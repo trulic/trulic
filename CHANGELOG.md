@@ -79,12 +79,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **A corpus snapshot for the VS Code grammar.**
+- **A corpus snapshot and an HTML preview for the VS Code grammar.**
   `vscode-extension/test/corpus.test.ts` tokenizes every `examples/*.trulic`
   file through the shipped grammar and holds one snapshot per example, as one
   line of source and one line of `"token"→scope`. A grammar edit that changes
   how a real file looks now shows a diff a reviewer reads; `npx vitest run -u`
-  regenerates the snapshots after that read.
+  regenerates the snapshots after that read. `npm run preview` renders the same
+  corpus to one self-contained page at `vscode-extension/out/preview.html`, with
+  one colour per scope family, a legend, and a tooltip that names the exact
+  scope of a token. The page is generated on demand and is never committed.
 
 - **`compile docs` writes a `README.md` indexing the modules it rendered**
   (#787). A Markdown run wrote one page per module and nothing naming the entry
