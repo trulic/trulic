@@ -21,7 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scopes, and a comparison there opens no generic type. Each rule takes the
   header the parser takes: a label, a `forall` list, and a list of strings in
   `fulfills(...)`. A header outside that shape reaches `#keywords`, which still
-  scopes the keyword.
+  scopes the keyword. `ParseQuantifiedBlock` skips newlines after the bindings
+  and after the `where` clause, so a header may break at those two points, and
+  `#quantifiedHeaderTail` scopes it there. A `where` clause that holds a `{`
+  ends the header early, and a case states that limit.
   `vscode-extension/test/grammarScopes.test.ts` pins each scope. The corpus
   snapshots for `Orders.trulic` and `PropertyVerification.trulic` record the
   change to real source.

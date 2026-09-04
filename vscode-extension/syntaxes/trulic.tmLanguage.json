@@ -526,9 +526,9 @@
       ]
     },
     "proofBlock": {
-      "comment": "`proof \"<label>\" [fulfills(\"<req>\", ...)] forall (<bindings>) [where <condition>] { <rows> }`. The label and the `forall` list are required, and `fulfills` takes a comma-separated list of strings, because `ParseQuantifiedBlock` and `ParseFulfillsClause` require exactly that. The header is one line: the parser takes no newline inside it, and a TextMate rule matches inside one line. A header the rule declines falls through to `#keywords`, which still scopes the keyword.",
+      "comment": "`proof \"<label>\" [fulfills(\"<req>\", ...)] forall (<bindings>) [where <condition>] { <rows> }`. The label and the `forall` list are required, and `fulfills` takes a comma-separated list of strings, because `ParseQuantifiedBlock` and `ParseFulfillsClause` require exactly that. This begin match covers the run through the bindings' `)`, which `ParseQuantifiedBlock` reads with no newline in it; `#quantifiedHeaderTail` covers the rest, which may break over lines. A header the rule declines falls through to `#keywords`, which still scopes the keyword.",
       "name": "meta.proof.trulic",
-      "begin": "(?m)^\\s*(proof)\\b\\s+(\"[^\"]*\")(?:\\s+(fulfills\\s*\\(\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(([^)]*)\\)(?:\\s+(where)\\b([^{]*))?\\s*(\\{)",
+      "begin": "(?m)^\\s*(proof)\\b\\s+(\"[^\"]*\")(?:\\s+(fulfills\\s*\\(\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(([^)]*)\\)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.proof.trulic"
@@ -552,19 +552,6 @@
               "include": "#forallBindings"
             }
           ]
-        },
-        "6": {
-          "name": "keyword.control.trulic"
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#quantifiedCondition"
-            }
-          ]
-        },
-        "8": {
-          "name": "punctuation.section.block.begin.trulic"
         }
       },
       "end": "\\}",
@@ -575,6 +562,9 @@
       },
       "patterns": [
         {
+          "include": "#quantifiedHeaderTail"
+        },
+        {
           "include": "#quantifiedBody"
         }
       ]
@@ -582,7 +572,7 @@
     "conjectureBlock": {
       "comment": "The `proof` header shape, with the same parser sources. See `#proofBlock`.",
       "name": "meta.conjecture.trulic",
-      "begin": "(?m)^\\s*(conjecture)\\b\\s+(\"[^\"]*\")(?:\\s+(fulfills\\s*\\(\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(([^)]*)\\)(?:\\s+(where)\\b([^{]*))?\\s*(\\{)",
+      "begin": "(?m)^\\s*(conjecture)\\b\\s+(\"[^\"]*\")(?:\\s+(fulfills\\s*\\(\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(([^)]*)\\)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.conjecture.trulic"
@@ -606,19 +596,6 @@
               "include": "#forallBindings"
             }
           ]
-        },
-        "6": {
-          "name": "keyword.control.trulic"
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#quantifiedCondition"
-            }
-          ]
-        },
-        "8": {
-          "name": "punctuation.section.block.begin.trulic"
         }
       },
       "end": "\\}",
@@ -629,7 +606,25 @@
       },
       "patterns": [
         {
+          "include": "#quantifiedHeaderTail"
+        },
+        {
           "include": "#quantifiedBody"
+        }
+      ]
+    },
+    "quantifiedHeaderTail": {
+      "comment": "From the bindings' `)` to the `{` that opens the body. `ParseQuantifiedBlock` skips newlines at both points, so the `where` clause and the `{` may sit on later lines. `\\G` enters the tail only where the header's begin match ended; the lookbehind stops it from entering again after the `{` it consumed.",
+      "begin": "(?<!\\{)\\G",
+      "end": "\\{",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#quantifiedCondition"
         }
       ]
     },

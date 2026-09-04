@@ -101,7 +101,7 @@
 62 |   }
    | "}"→punctuation.section.block.end.trulic
 63 |   proof "no discount leaves the total unchanged" forall (order) {
-   | "proof"→keyword.declaration.proof.trulic  "\"no discount leaves the total unchanged\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.proof.trulic  "order"→variable.parameter.trulic  ") "→meta.proof.trulic  "{"→punctuation.section.block.begin.trulic
+   | "proof"→keyword.declaration.proof.trulic  "\"no discount leaves the total unchanged\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.proof.trulic  "order"→variable.parameter.trulic  ")"→meta.proof.trulic  "{"→punctuation.section.block.begin.trulic
 64 |     (order, 0.0) == order.Total
    | "    (order, "→meta.proof.trulic  "0.0"→constant.numeric.decimal.trulic  ") "→meta.proof.trulic  "=="→keyword.operator.comparison.trulic  " order"→meta.proof.trulic  "."→punctuation.accessor.trulic  "Total"→variable.other.member.trulic
 65 |   }

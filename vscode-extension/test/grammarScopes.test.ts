@@ -556,11 +556,100 @@ describe("P13 — proof and conjecture headers and bodies", () => {
       declines('proof "p" fulfills(Policy.Monotone) forall (a) {\n  (a) == a\n}');
     });
 
-    it("declines a header broken over two lines", () => {
-      // A TextMate rule matches inside one line, so `\s` never reads a newline.
-      // The parser reads none there either.
+    it("declines a break between the keyword and the label", () => {
+      // This boundary is the strict one. `Expect` does not skip newlines, so a
+      // newline here is a parse error. The parser skips newlines at three other
+      // points inside the header, and the cases below cover those.
       declines('proof\n  "label" forall (a) {\n  (a) == a\n}');
     });
+  });
+
+  // `ParseQuantifiedBlock` calls `SkipNewlines()` after the bindings' `)`, after
+  // the `where` expression, and after the `{`. So a header may break at those
+  // three points, and every shape below is a program the parser accepts.
+  describe("a header the parser accepts over more than one line", () => {
+    // The header scopes, the body opens on the right brace, and the block ends
+    // on the right one. The declaration after it recovers, which is what a rule
+    // that ran past the end would break.
+    function scopesTheSplitHeader(lines: string[]): void {
+      const all = tokens([...lines, "pure After(): Integer", "{ return 1; }"].join("\n"));
+      expect(scopeOf(all, "proof")).toBe("keyword.declaration.proof.trulic");
+      expect(scopeOf(all, '"p"')).toBe("string.quoted.double.title.trulic");
+      expect(scopeOf(all, "forall")).toBe("keyword.control.trulic");
+      expect(scopeOf(all, "where")).toBe("keyword.control.trulic");
+      expect(scopeOf(all, ">=")).toBe("keyword.operator.comparison.trulic");
+      // The first brace of each kind is the block's own; the trailing ones
+      // belong to the function that follows.
+      expect(scopesOf(all, "{")[0]).toBe("punctuation.section.block.begin.trulic");
+      expect(scopesOf(all, "}")[0]).toBe("punctuation.section.block.end.trulic");
+      expect(scopeOf(all, "==")).toBe("keyword.operator.comparison.trulic");
+      expect(scopeOf(all, "After")).toBe("entity.name.function.trulic");
+    }
+
+    it("scopes a header that breaks before `where`", () => {
+      scopesTheSplitHeader(['proof "p" forall (n)', "  where n >= 0 {", "  (n) == n", "}"]);
+    });
+
+    it("scopes a header that breaks before `{`", () => {
+      scopesTheSplitHeader(['proof "p" forall (n) where n >= 0', "{", "  (n) == n", "}"]);
+    });
+
+    it("scopes a header that breaks at both points", () => {
+      scopesTheSplitHeader(['proof "p" forall (n)', "  where n >= 0", "{", "  (n) == n", "}"]);
+    });
+
+    // `src/Trulic.Compiler.Tests.E2E/probes/839-pattern-edge-in-the-value-site-walk/
+    // PatternEdge.trulic`, line 58. CI asserts this module is clean.
+    const PATTERN_EDGE = [
+      "pure ClassifyUnderAWhere(s: Signal): Integer",
+      '  proof "classify is non-negative" forall (s: Signal)',
+      "    where (match s { Ready(4 / 2) => 0",
+      "      _ => 0 }) == 0 {",
+      "    (s) >= 0",
+      "  }",
+      "{ return 0; }",
+    ].join("\n");
+
+    it("scopes the header of the PatternEdge probe", () => {
+      const all = tokens(PATTERN_EDGE);
+      expect(scopeOf(all, "proof")).toBe("keyword.declaration.proof.trulic");
+      expect(scopeOf(all, '"classify is non-negative"')).toBe(
+        "string.quoted.double.title.trulic",
+      );
+      expect(scopeOf(all, "forall")).toBe("keyword.control.trulic");
+      expect(scopeOf(all, "where")).toBe("keyword.control.trulic");
+      // Index 1 is the `forall` binding's type; index 0 is the parameter's.
+      expect(scopesOf(all, "Signal")[1]).toBe("entity.name.type.custom.trulic");
+    });
+
+    it("stops the PatternEdge body at the `match` brace, and recovers after it", () => {
+      // THE LIMIT, stated as an assertion. The tail ends at the first `{` it
+      // reads, and a `where` expression may hold one: here `match s {` opens a
+      // block, so the rows below the header take no `meta.proof` scope. A rule
+      // that closed on the right brace would need to count braces, which a
+      // TextMate pattern cannot do. Nothing runs past the declaration, and the
+      // rows keep their operator scopes, so the cost is the `meta` context
+      // alone. This case goes red when a future rule counts the braces.
+      const all = tokens(PATTERN_EDGE);
+      const row = find(all, "(s)").at(-1);
+      expect(row?.scopes ?? []).not.toContain("meta.proof.trulic");
+      expect(scopeOf(all, ">=")).toBe("keyword.operator.comparison.trulic");
+      expect(scopeOf(all, "return")).toBe("keyword.control.trulic");
+    });
+  });
+
+  it("keeps a `{` inside a `where` string out of the block", () => {
+    // A string is a legal operand, and it may hold a brace. The brace inside it
+    // does not open the body.
+    const all = tokens(
+      'proof "p" forall (s) where s == "a{b" {\n  (s) != s\n}\npure After(): Integer\n{ return 1; }',
+    );
+    expect(scopeOf(all, "proof")).toBe("keyword.declaration.proof.trulic");
+    expect(scopeOf(all, "a{b")).toBe("string.quoted.double.trulic");
+    expect(scopesOf(all, "{")[0]).toBe("punctuation.section.block.begin.trulic");
+    expect(scopeOf(all, "!=")).toBe("keyword.operator.comparison.trulic");
+    expect(scopesOf(all, "}")[0]).toBe("punctuation.section.block.end.trulic");
+    expect(scopeOf(all, "After")).toBe("entity.name.function.trulic");
   });
 
   it("keeps a `fulfills` list of two strings", () => {
