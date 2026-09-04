@@ -393,8 +393,8 @@ jobs:
   # Merge every suite's cobertura report and enforce the coverage thresholds.
   # This is the job branch protection gates on ("test"): it is green only when
   # `suites`, every `verification` shard and the `no-solver-probe` gate passed
-  # and the unioned coverage clears the line/branch floors. `timezone` is not
-  # in `needs`: it runs on main pushes only, where nothing gates on this job.
+  # and the unioned coverage clears the line and branch thresholds. `timezone` is
+  # not in `needs`: it runs on main pushes only, where nothing gates on this job.
   test:
     # Skips drafts (see the `types` note above), survives a FAILED dependency
     # since a skipped dependent does not block a merge, and stays cancellation-
@@ -450,18 +450,28 @@ jobs:
           reportgenerator -reports:"coverage/*.xml" -targetdir:coverage-remerged -reporttypes:Cobertura
 
       - name: The merge must give the same answer twice
+        env:
+          # The totals the threshold step reads, named once so the count below
+          # cannot disagree with the list beside it. It lives here rather than in
+          # the script because the crash-dump gate reads a value an `env:` block
+          # spells and refuses one the shell builds, and a job it cannot read is
+          # a job it must treat as a test host.
+          TOTALS: line-rate|branch-rate|lines-covered|lines-valid|branches-covered|branches-valid
         run: |
+          EXPECTED=$(echo "$TOTALS" | tr '|' '\n' | wc -l)
+
           totals() {
             sed -n 's/.*<coverage\([^>]*\)>.*/\1/p' "$1" | head -1 | tr ' ' '\n' \
-              | grep -E '^(line-rate|branch-rate|lines-covered|lines-valid|branches-covered|branches-valid)=' \
+              | grep -E "^($TOTALS)=" \
               | sort
           }
 
           totals coverage-merged/Cobertura.xml > first-answer.txt
           totals coverage-remerged/Cobertura.xml > second-answer.txt
 
-          if [ ! -s first-answer.txt ]; then
-            echo "::error::ReportGenerator wrote no coverage totals, so the thresholds below decide on nothing"
+          FOUND=$(wc -l < first-answer.txt)
+          if [ "$FOUND" -ne "$EXPECTED" ]; then
+            echo "::error::ReportGenerator wrote ${FOUND} of the ${EXPECTED} coverage totals this gate reads, so the thresholds below decide on nothing"
             exit 1
           fi
 

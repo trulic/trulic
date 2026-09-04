@@ -63,9 +63,11 @@ branch figure.
 The tool swap moves both populations. ReportGenerator keeps every condition
 record instead of merging the conflicting sets away, so for this repository it
 counts about 8000 more branches and about 950 more lines. Both rates are
-therefore lower for the same code: 92.5% to 92.7% becomes 91.09% for branches,
-and 97.69% becomes 97.59% for lines. **No coverage figure from one tool
-compares with a figure from the other, for branches or for lines.** The CI job
+therefore lower for the same code. The eight merges above span 92.54% to
+92.72% for branches, and CI reported 92.43% on one run of its own; under
+ReportGenerator the same code is 91.09%. For lines, 97.69% becomes 97.59%.
+**No coverage figure from one tool compares with a figure from the other, for
+branches or for lines.** The CI job
 pins the ReportGenerator version for that reason, merges twice, and fails when
 the two answers differ.
 
