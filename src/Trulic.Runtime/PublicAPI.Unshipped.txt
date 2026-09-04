@@ -274,3 +274,27 @@ static Trulic.Runtime.CalendarShiftFault.NoSuchDayInMonth.get -> Trulic.Runtime.
 static Trulic.Runtime.TrulicCalendar.Between(System.DateTime from, System.DateTime to) -> Trulic.Runtime.CalendarDuration
 static Trulic.Runtime.TrulicCalendar.Clamp(System.DateTime label, Trulic.Runtime.CalendarDuration span) -> System.DateTime
 static Trulic.Runtime.TrulicCalendar.Plus(System.DateTime label, Trulic.Runtime.CalendarDuration span) -> Trulic.Runtime.Result<System.DateTime, Trulic.Runtime.CalendarShiftFault!>
+Trulic.Runtime.TrulicBytes
+Trulic.Runtime.TrulicBytes.TrulicBytes() -> void
+static Trulic.Runtime.TrulicBytes.Empty.get -> Trulic.Runtime.TrulicBytes
+static Trulic.Runtime.TrulicBytes.From(byte[]! source) -> Trulic.Runtime.TrulicBytes
+static Trulic.Runtime.TrulicBytes.From(System.ReadOnlySpan<byte> source) -> Trulic.Runtime.TrulicBytes
+static Trulic.Runtime.TrulicBytes.FromHex(string! hex) -> Trulic.Runtime.TrulicBytes
+static Trulic.Runtime.TrulicBytes.FromUtf8(string! text) -> Trulic.Runtime.TrulicBytes
+Trulic.Runtime.TrulicBytes.Length.get -> int
+Trulic.Runtime.TrulicBytes.this[long index].get -> byte
+Trulic.Runtime.TrulicBytes.Get(long index) -> Trulic.Runtime.Option<byte>
+Trulic.Runtime.TrulicBytes.Contains(byte value) -> bool
+Trulic.Runtime.TrulicBytes.Take(long count) -> Trulic.Runtime.TrulicBytes
+Trulic.Runtime.TrulicBytes.Drop(long count) -> Trulic.Runtime.TrulicBytes
+Trulic.Runtime.TrulicBytes.Reverse() -> Trulic.Runtime.TrulicBytes
+Trulic.Runtime.TrulicBytes.AsSpan() -> System.ReadOnlySpan<byte>
+Trulic.Runtime.TrulicBytes.Memory.get -> System.ReadOnlyMemory<byte>
+Trulic.Runtime.TrulicBytes.ToArray() -> byte[]!
+Trulic.Runtime.TrulicBytes.Equals(Trulic.Runtime.TrulicBytes other) -> bool
+override Trulic.Runtime.TrulicBytes.Equals(object? obj) -> bool
+override Trulic.Runtime.TrulicBytes.GetHashCode() -> int
+static Trulic.Runtime.TrulicBytes.operator ==(Trulic.Runtime.TrulicBytes left, Trulic.Runtime.TrulicBytes right) -> bool
+static Trulic.Runtime.TrulicBytes.operator !=(Trulic.Runtime.TrulicBytes left, Trulic.Runtime.TrulicBytes right) -> bool
+override Trulic.Runtime.TrulicBytes.ToString() -> string!
+Trulic.Runtime.TrulicBytes.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
