@@ -49,15 +49,31 @@ public sealed class BytesReceiverGridTests
                 + BytesMembers.DeferredToTimeMembers.Count
                 + IntrinsicMemberCalls.UniversalProjectionNames.Count);
 
-    [Theory]
-    [MemberData(nameof(Refused))]
-    public void AMemberAByteStringDoesNotCarry_IsRefusedOnce(string member)
+    /// <summary>How the member is SPELLED. A name a byte string does not carry
+    /// names no operation on one in either spelling, and the emitter writes the
+    /// Trulic name straight into C# for both — so the refusal is an axis of the
+    /// spelling, not only of the name.</summary>
+    public static readonly string[] Spellings = ["call", "parenless"];
+
+    public static TheoryData<string, string> RefusedBySpelling()
     {
+        var data = new TheoryData<string, string>();
+        foreach (var name in BytesMembers.RefusedNames)
+            foreach (var spelling in Spellings)
+                data.Add(name, spelling);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(RefusedBySpelling))]
+    public void AMemberAByteStringDoesNotCarry_IsRefusedOnce(string member, string spelling)
+    {
+        var applied = spelling == "call" ? $"{member}()" : member;
         var diagnostics = Analyze($$"""
             module Probe.BytesRefusal
 
             pure F(d: Bytes): Integer {
-              let x = d.{{member}}();
+              let x = d.{{applied}};
               return 0;
             }
             """);
@@ -259,6 +275,95 @@ public sealed class BytesReceiverGridTests
             SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
         CompileOrFail(module, "A member forty alias hops above `Bytes` does not compile");
+    }
+
+    /// <summary>
+    /// The chain the deep-hop cell above does not reach: a member applied to
+    /// the RESULT of another, forty hops down. The outer member reads the
+    /// inner one's type from the binder, so the binder's own alias walk must
+    /// count as far as the table's — a shallower one loses the receiver and
+    /// takes the collection lowering.
+    /// </summary>
+    [Fact]
+    public void AChainedMemberAtTheBottomOfADeepChain_IsStillAByteString()
+    {
+        var aliases = string.Join(
+            "\n", Enumerable.Range(1, 40).Select(i => $"type A{i}: A{i - 1}"));
+
+        var module = TrulicParser.Parse($$"""
+            module Probe.DeepChained
+
+            type A0: Bytes
+            {{aliases}}
+
+            pure F(d: A40): Bytes
+              verify "chained, forty hops down" {
+                (Bytes.FromHex("00ff7f")) == Bytes.FromHex("00")
+              }
+            {
+              return d.take(1).reverse();
+            }
+            """);
+
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        CompileOrFail(module, "A chained member forty alias hops above `Bytes` does not compile");
+    }
+
+    /// <summary>
+    /// The argument's TYPE, not only its count. Each carried member that takes
+    /// one takes an <c>Integer</c>, and a `Decimal` reaching the slot compiles
+    /// to a `decimal` the runtime call refuses. The rule that owns numeric
+    /// narrowing states the fault; this cell asks that the slot is visible to
+    /// it at all.
+    /// </summary>
+    [Theory]
+    [InlineData("d.take(1 / 2)")]
+    [InlineData("d.drop(1 / 2)")]
+    [InlineData("d.get(1 / 2)")]
+    [InlineData("d.contains(1 / 2)")]
+    public void ACarriedMemberGivenANonIntegerArgument_IsRefused(string apply)
+    {
+        var diagnostics = Analyze($$"""
+            module Probe.BytesArgument
+
+            pure F(d: Bytes): Integer {
+              let x = {{apply}};
+              return 0;
+            }
+            """);
+
+        Assert.Contains(
+            diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Location.Line == 4);
+    }
+
+    /// <summary>The silence beside it: an Integer argument, however it is
+    /// spelled, reaches the slot and compiles.</summary>
+    [Theory]
+    [InlineData("d.take(1 + 1)")]
+    [InlineData("d.drop(d.length)")]
+    [InlineData("d.get(2 * 1)")]
+    public void ACarriedMemberGivenAnIntegerArgument_IsSilent(string apply)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Probe.BytesGoodArgument
+
+            pure F(d: Bytes): Integer
+              verify "an integer argument" {
+                (Bytes.FromHex("00ff7f")) == 0
+              }
+            {
+              let x = {{apply}};
+              return 0;
+            }
+            """);
+
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        CompileOrFail(module, $"`{apply}` does not compile");
     }
 
     /// <summary>An alias over <c>Bytes</c> resolves to <c>Bytes</c>, so the

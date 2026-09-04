@@ -42,7 +42,14 @@ public static class BytesMembers
     /// </para>
     /// </summary>
     public readonly record struct Member(
-        string Name, string Result, int Arity, string Call, bool Static = false);
+        string Name, string Result, int Arity, string Call, bool Static = false)
+    {
+        /// <summary>The Trulic type of the one argument an arity-1 member
+        /// takes, or null for a member that takes none. Every member here
+        /// counts bytes, so the slot is an <c>Integer</c>; the narrowing rule
+        /// reads it and states what a wider number does to it.</summary>
+        public string? Parameter => Arity == 1 ? "Integer" : null;
+    }
 
     /// <summary>Where a member is spelled: the node's span. The emitter reads
     /// no names, so it asks by position.</summary>
@@ -165,6 +172,20 @@ public static class BytesMembers
         public bool Refused => Member is not { } member || member.Arity != Arguments;
     }
 
+    /// <summary>
+    /// Whether <paramref name="receiver"/> is a byte string, through any number
+    /// of alias hops. The binder asks this rather than resolving the base name
+    /// itself, so the depth it reads is the depth this table reads — a walk
+    /// that stops sooner loses the receiver, and the member takes the
+    /// collection lowering on a program analysis passed.
+    /// </summary>
+    internal static bool ReceiverIsAByteString(
+        AstNode receiver, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis);
+        return declared is not null && AliasHops(declared, analysis) >= 0;
+    }
+
     private static bool IsCandidate(AstNode node) =>
         node is MemberAccessExpr or CallExpr { Target: MemberAccessExpr };
 
@@ -179,16 +200,13 @@ public static class BytesMembers
             case CallExpr { Target: MemberAccessExpr target } call:
                 Add(call, target, call.Arguments.Count, scope, analysis, sites);
                 return;
-            case MemberAccessExpr access
-                when IntrinsicMemberCalls.ZeroArgument(access.MemberName)
-                     || Of(access.MemberName) is not null:
-                // A parenless spelling names a complete operation only for a
-                // zero-argument member. A parenless `d.take` names none, and
-                // it reaches the refusal through the same arity comparison the
-                // call form does — zero arguments where the member takes one.
-                // A name this table does not carry is left to the general
-                // vocabulary, which meets an incomplete spelling the same way
-                // for every receiver.
+            case MemberAccessExpr access:
+                // Every parenless spelling is a site at zero arguments, and the
+                // table answers it: a zero-argument member is complete, a name
+                // taking one is short of it, and a name the table does not
+                // carry is refused whether or not it is spelled as a call. The
+                // receiver decides which sites exist at all — `Add` records
+                // nothing above a type that is not a byte string.
                 Add(access, access, 0, scope, analysis, sites);
                 return;
         }

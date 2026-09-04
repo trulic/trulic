@@ -77,7 +77,7 @@ internal static class ExpressionTypes
             case MemberAccessExpr bytesMember
                 when BytesMembers.Of(bytesMember.MemberName) is { Arity: 0 }
                      && BytesMembers.ScalarResultOf(bytesMember.MemberName) is { } zeroResult
-                     && BaseTypeOf(bytesMember.Object, scope, analysis) == "Bytes":
+                     && BytesMembers.ReceiverIsAByteString(bytesMember.Object, scope, analysis):
                 return Synthesised(zeroResult, analysis);
             case MemberAccessExpr m:
             {
@@ -208,7 +208,7 @@ internal static class ExpressionTypes
                 when BytesMembers.Of(bytesCall.MemberName) is { } bytesMember
                      && bytesMember.Arity == bytesMemberCall.Arguments.Count
                      && BytesMembers.ScalarResultOf(bytesCall.MemberName) is { } bytesResult
-                     && BaseTypeOf(bytesCall.Object, scope, analysis) == "Bytes":
+                     && BytesMembers.ReceiverIsAByteString(bytesCall.Object, scope, analysis):
                 return Synthesised(bytesResult, analysis);
             case CallExpr call:
                 // The callee's DECLARED return type. Null for anything that is

@@ -184,25 +184,17 @@ public static class ManifestEmitter
         // parameter's declared type through the same EmitCoerced. Local only;
         // see the registry's own remarks.
         ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
-        // The one-hop aliases a row may LIFT an expectation into. An extern
-        // module declares no alias (ADR-0001), so an alias-typed extern return
-        // always arrives through an import — and a row's expected value lands
-        // in an inferred `var`, which takes no implicit conversion. Only the
-        // outermost NAME is read here; the chain stays local, because a chain
+        // The one-hop aliases a row may LIFT an expectation into. Two scopes
+        // meet here and neither is the caller's whole project set. The NAME is
+        // read through `VisibleDeclarations`, the walk the field index and the
+        // callee index below already ask, so an alias a module cannot see
+        // cannot re-bind one it can. The CHAIN stays local, because a chain
         // resolved over the consumer's names re-binds an imported alias's
-        // internal link (probes/602-alias-chain-intermediate-collision).
-        // The module and what it IMPORTS, never the whole project set the
-        // caller passes: an unimported module declaring an alias of the same
-        // name re-binds the link below a visible one, and the lift then
-        // silently drops — a correct vector reports Failed against its own
-        // value. The drop is a VERDICT, not a compile error, so the pin is
-        // `BytesValueSemanticsE2ETests.AVerifyRowOverAnAliasANonImportedModuleAlsoNames_StillPasses`,
-        // which runs the row; the same fixture sits in
-        // probes/961-alias-name-collision-lift as a repro, where an unlifted
-        // expectation still compiles and the corpus classifies it clean. Read
-        // through `VisibleDeclarations`, the walk the field index and the
-        // callee index below already ask, so the three answer "what can this
-        // module see" once and honour an import's selective list.
+        // internal link (probes/602-alias-chain-intermediate-collision). A lift
+        // that drops is a verify-row VERDICT rather than a compile error, so it
+        // is pinned by
+        // `BytesValueSemanticsE2ETests.AVerifyRowOverAnAliasANonImportedModuleAlsoNames_StillPasses`
+        // and reproduced by probes/961-alias-name-collision-lift.
         var visibleAliases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         foreach (var (decl, _) in
                  UfcsRewriter.VisibleDeclarations(module, rewriteScope, importLookup))
