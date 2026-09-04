@@ -33,8 +33,20 @@ namespace Trulic.Compiler.Tests.E2E;
 /// instead, over one token class, and shares this file's corpus so the two
 /// cannot disagree about which prose is ours.</para>
 /// </summary>
+[Collection(TreeMutatingCollection)]
 public class CitationIntegrityTests
 {
+    /// <summary>
+    /// The classes that read this repository's own working tree run one at a
+    /// time. <see cref="AnUntrackedDocumentInTheCheckout_ReddensNeitherCitationGate"/>
+    /// writes a Markdown file into that tree and removes it again, and
+    /// <see cref="ProseSeverityClaimTests"/> walks the same tree and READS every
+    /// Markdown file the walk yields. In parallel the two can make a file
+    /// disappear between the walk and the read, which is a red result the code
+    /// did not cause.
+    /// </summary>
+    internal const string TreeMutatingCollection = "the repository working tree";
+
     private static readonly Regex TestTypeCitation = new(@"\b([A-Z]\w*Tests)\b", RegexOptions.Compiled);
     private static readonly Regex DefaultItemExcludes = new(
         @"<DefaultItemExcludes>([^<]*)</DefaultItemExcludes>",
@@ -237,6 +249,91 @@ public class CitationIntegrityTests
             + "The extractor stopped matching, so this gate proves nothing. Repair it, do not lower the floor.");
 
         Assert.True(report.Length == 0, $"A cited reference section does not exist:\n{report}");
+    }
+
+    /// <summary>
+    /// The prose half reads the documents the repository HAS, so a document
+    /// only the working directory holds reddens neither citation gate (#927).
+    /// </summary>
+    /// <remarks>
+    /// The plant is a real file, written where this tooling puts its agent
+    /// worktrees and where <c>.gitignore</c> already sends them. Both gates then
+    /// run over the whole tree rather than over a stub, so the property holds
+    /// for the reader the suite runs and not for a copy of it.
+    /// <para>
+    /// <b>The plant is proved to be rot before it is planted.</b> A file whose
+    /// citations resolve leaves both gates green while they read it, and this
+    /// test would then pass for the wrong reason. So the type name and the
+    /// section are asserted absent first, and those two assertions fail the day
+    /// somebody declares either one.
+    /// </para>
+    /// <para>
+    /// <b>The plant cannot reach the tests beside it.</b> Every reader that
+    /// resolves a citation takes its file set from git, and git does not hold
+    /// this file. <see cref="AllMarkdown"/> does find it, and the two gates over
+    /// that walk are safe by their own shapes:
+    /// <see cref="EveryMarkdownScope_HasFilesInIt"/> asks each kind for one
+    /// file, which a further file cannot deny it, and
+    /// <see cref="ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified"/>
+    /// counts diagnostic-code mentions, of which the plant carries none. The
+    /// class this test sits in shares a collection with that one, for the
+    /// reason <see cref="TreeMutatingCollection"/> states.
+    /// </para>
+    /// <para>
+    /// <b>The trade this gate takes.</b> <see cref="TrackedMarkdown"/> asks git
+    /// for the index, so the citations in a NEW Markdown file are read once it
+    /// is committed or staged, and not before. #870 priced that trade for the
+    /// census and this gate takes the same one: a population the working
+    /// directory decides is a population local state decides, which is the
+    /// defect rather than the price of the fix.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void AnUntrackedDocumentInTheCheckout_ReddensNeitherCitationGate()
+    {
+        const string PlantedType = "ZzUntrackedPlantTests";
+        const string PlantedSection = "4242.4242";
+
+        Assert.DoesNotContain(PlantedType, CitableTypeNames());
+        Assert.DoesNotContain(PlantedSection, ReferenceSections());
+
+        // Under .gitignore's own entry for the agent worktrees, so the plant is
+        // untracked by the repository's rule rather than by this test's luck,
+        // and git reports no change while it stands. The name is unique and the
+        // removal takes only this directory, because the real worktrees beside
+        // it belong to other agents.
+        var worktrees = Path.Combine(GoldenFile.RepoRoot(), ".claude", "worktrees");
+        var worktreesStood = Directory.Exists(worktrees);
+        var planted = Directory.CreateDirectory(
+            Path.Combine(worktrees, "citation-plant-" + Guid.NewGuid().ToString("n")));
+
+        try
+        {
+            var document = Path.Combine(planted.FullName, "doc.md");
+            File.WriteAllText(
+                document,
+                $"# A planted document\n\n{PlantedType} runs it, and it states the rule at "
+                + $"§{PlantedSection}.\n");
+
+            Assert.False(
+                AuthoredMarkdown().Any(found => string.Equals(
+                    Path.GetFullPath(found), Path.GetFullPath(document), StringComparison.Ordinal)),
+                $"{Show(document)} is a file the repository does not track, and the prose half "
+                + "read it. That population follows the working directory again, so a checkout "
+                + "holding a nested clone reports rot nobody here can repair.");
+
+            EveryCitedTestTypeExists();
+            EveryCitedReferenceSection_NamesAHeading();
+        }
+        finally
+        {
+            planted.Delete(recursive: true);
+
+            if (!worktreesStood && !Directory.EnumerateFileSystemEntries(worktrees).Any())
+            {
+                Directory.Delete(worktrees);
+            }
+        }
     }
 
     /// <summary>
