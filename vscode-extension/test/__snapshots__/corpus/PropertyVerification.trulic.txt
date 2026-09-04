@@ -51,11 +51,11 @@
 30 |   }
    | "}"→punctuation.section.block.end.trulic
 31 |   proof "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
-   | "proof"→keyword.declaration.trulic  "\""→punctuation.definition.string.begin.trulic  "doubling equals self addition"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "forall"→keyword.control.trulic  " (n) "→-  "where"→keyword.control.trulic  " n "→-  ">="→keyword.operator.comparison.trulic  "-"→keyword.operator.arithmetic.trulic  "1000000000"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " n "→-  "<="→keyword.operator.comparison.trulic  "1000000000"→constant.numeric.decimal.trulic  " {"→-
+   | "proof"→keyword.declaration.proof.trulic  "\"doubling equals self addition\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.proof.trulic  "n"→variable.parameter.trulic  ") "→meta.proof.trulic  "where"→keyword.control.trulic  " n "→meta.proof.trulic  ">="→keyword.operator.comparison.trulic  "-"→keyword.operator.arithmetic.trulic  "1000000000"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " n "→meta.proof.trulic  "<="→keyword.operator.comparison.trulic  "1000000000"→constant.numeric.decimal.trulic  "{"→punctuation.section.block.begin.trulic
 32 |     (n) == n + n
-   | "    (n) "→-  "=="→keyword.operator.comparison.trulic  " n "→-  "+"→keyword.operator.arithmetic.trulic  " n"→-
+   | "    (n) "→meta.proof.trulic  "=="→keyword.operator.comparison.trulic  " n "→meta.proof.trulic  "+"→keyword.operator.arithmetic.trulic  " n"→meta.proof.trulic
 33 |   }
-   | "  }"→-
+   | "}"→punctuation.section.block.end.trulic
 34 | {
    | "{"→-
 35 |   return n * 2;
@@ -77,17 +77,17 @@
 44 |   }
    | "}"→punctuation.section.block.end.trulic
 45 |   proof "addition commutes" forall (a, b) {
-   | "proof"→keyword.declaration.trulic  "\""→punctuation.definition.string.begin.trulic  "addition commutes"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "forall"→keyword.control.trulic  " (a, b) {"→-
+   | "proof"→keyword.declaration.proof.trulic  "\"addition commutes\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.proof.trulic  "a"→variable.parameter.trulic  ","→punctuation.separator.comma.trulic  "b"→variable.parameter.trulic  ") "→meta.proof.trulic  "{"→punctuation.section.block.begin.trulic
 46 |     (a, b) == it(b, a)
-   | "    (a, b) "→-  "=="→keyword.operator.comparison.trulic  "it"→variable.language.subject.trulic  "(b, a)"→-
+   | "    (a, b) "→meta.proof.trulic  "=="→keyword.operator.comparison.trulic  "it"→variable.language.subject.trulic  "(b, a)"→meta.proof.trulic
 47 |   }
-   | "  }"→-
+   | "}"→punctuation.section.block.end.trulic
 48 |   proof "zero is the additive identity" forall (a) {
-   | "proof"→keyword.declaration.trulic  "\""→punctuation.definition.string.begin.trulic  "zero is the additive identity"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "forall"→keyword.control.trulic  " (a) {"→-
+   | "proof"→keyword.declaration.proof.trulic  "\"zero is the additive identity\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.proof.trulic  "a"→variable.parameter.trulic  ") "→meta.proof.trulic  "{"→punctuation.section.block.begin.trulic
 49 |     (a, 0.0) == a
-   | "    (a, "→-  "0.0"→constant.numeric.decimal.trulic  ") "→-  "=="→keyword.operator.comparison.trulic  " a"→-
+   | "    (a, "→meta.proof.trulic  "0.0"→constant.numeric.decimal.trulic  ") "→meta.proof.trulic  "=="→keyword.operator.comparison.trulic  " a"→meta.proof.trulic
 50 |   }
-   | "  }"→-
+   | "}"→punctuation.section.block.end.trulic
 51 | {
    | "{"→-
 52 |   return a + b;
@@ -111,11 +111,11 @@
 62 |   }
    | "}"→punctuation.section.block.end.trulic
 63 |   proof "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
-   | "proof"→keyword.declaration.trulic  "\""→punctuation.definition.string.begin.trulic  "non-negative input passes through unchanged"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "forall"→keyword.control.trulic  " (n"→-  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic  ") "→-  "where"→keyword.control.trulic  " n "→-  ">="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  " {"→-
+   | "proof"→keyword.declaration.proof.trulic  "\"non-negative input passes through unchanged\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.proof.trulic  "n"→variable.parameter.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic  ") "→meta.proof.trulic  "where"→keyword.control.trulic  " n "→meta.proof.trulic  ">="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "{"→punctuation.section.block.begin.trulic
 64 |     (n) == n
-   | "    (n) "→-  "=="→keyword.operator.comparison.trulic  " n"→-
+   | "    (n) "→meta.proof.trulic  "=="→keyword.operator.comparison.trulic  " n"→meta.proof.trulic
 65 |   }
-   | "  }"→-
+   | "}"→punctuation.section.block.end.trulic
 66 | {
    | "{"→-
 67 |   if (n < 0) {
@@ -149,17 +149,17 @@
 82 |   }
    | "}"→punctuation.section.block.end.trulic
 83 |   proof "zero rate is the identity" forall (amount) {
-   | "proof"→keyword.declaration.trulic  "\""→punctuation.definition.string.begin.trulic  "zero rate is the identity"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "forall"→keyword.control.trulic  " (amount) {"→-
+   | "proof"→keyword.declaration.proof.trulic  "\"zero rate is the identity\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.proof.trulic  "amount"→variable.parameter.trulic  ") "→meta.proof.trulic  "{"→punctuation.section.block.begin.trulic
 84 |     (amount, 0.0) == amount
-   | "    (amount, "→-  "0.0"→constant.numeric.decimal.trulic  ") "→-  "=="→keyword.operator.comparison.trulic  " amount"→-
+   | "    (amount, "→meta.proof.trulic  "0.0"→constant.numeric.decimal.trulic  ") "→meta.proof.trulic  "=="→keyword.operator.comparison.trulic  " amount"→meta.proof.trulic
 85 |   }
-   | "  }"→-
+   | "}"→punctuation.section.block.end.trulic
 86 |   conjecture "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
-   | "conjecture"→keyword.declaration.trulic  "\""→punctuation.definition.string.begin.trulic  "non-negative rate never inflates a non-negative amount"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "forall"→keyword.control.trulic  " (amount, rate) "→-  "where"→keyword.control.trulic  " amount "→-  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " rate "→-  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " rate "→-  "<="→keyword.operator.comparison.trulic  "1.0"→constant.numeric.decimal.trulic  " {"→-
+   | "conjecture"→keyword.declaration.conjecture.trulic  "\"non-negative rate never inflates a non-negative amount\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.conjecture.trulic  "amount"→variable.parameter.trulic  ","→punctuation.separator.comma.trulic  "rate"→variable.parameter.trulic  ") "→meta.conjecture.trulic  "where"→keyword.control.trulic  " amount "→meta.conjecture.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " rate "→meta.conjecture.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " rate "→meta.conjecture.trulic  "<="→keyword.operator.comparison.trulic  "1.0"→constant.numeric.decimal.trulic  "{"→punctuation.section.block.begin.trulic
 87 |     (amount, rate) <= amount
-   | "    (amount, rate) "→-  "<="→keyword.operator.comparison.trulic  " amount"→-
+   | "    (amount, rate) "→meta.conjecture.trulic  "<="→keyword.operator.comparison.trulic  " amount"→meta.conjecture.trulic
 88 |   }
-   | "  }"→-
+   | "}"→punctuation.section.block.end.trulic
 89 | {
    | "{"→-
 90 |   return amount * (1.0 - rate);

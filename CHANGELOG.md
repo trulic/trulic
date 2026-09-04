@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The VS Code grammar gives a `proof` block and a `conjecture` block a
+  structural rule.** The keyword scoped through the `#keywords` fallback alone.
+  The label read as an ordinary string. The `forall` bindings, the `where`
+  condition and the braces took no scope. The rows sat in no `meta` context.
+  Two rules now scope the keyword, and the label as a title. They scope
+  `fulfills(...)` through the shared `#fulfillsCall` rule. They scope each
+  binding as a parameter, and a typed binding's type as a type. They scope both
+  braces as block punctuation. The body takes the rules the `verify` body
+  takes. The `where` condition keeps its operator, number and identifier
+  scopes, and a comparison there opens no generic type.
+  `vscode-extension/test/grammarScopes.test.ts` pins each scope. The corpus
+  snapshots for `Orders.trulic` and `PropertyVerification.trulic` record the
+  change to real source.
+
 - **A field of refined-alias type carries its `check` into the solver
   (#946).** `order.Total` over `Total: Money` with `type Money: Decimal
   check value >= 0.0` ranged over the whole base sort, so a true claim over

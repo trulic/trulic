@@ -36,6 +36,12 @@
       "include": "#verify"
     },
     {
+      "include": "#proofBlock"
+    },
+    {
+      "include": "#conjectureBlock"
+    },
+    {
       "include": "#examples"
     },
     {
@@ -486,6 +492,191 @@
           "name": "punctuation.section.block.end.trulic"
         }
       },
+      "patterns": [
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#annotations"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#identTypes"
+        }
+      ]
+    },
+    "proofBlock": {
+      "comment": "`proof \"<label>\" [fulfills(...)] forall (<bindings>) [where <condition>] { <rows> }`. The header is one line, as the parser reads it: `ParseQuantifiedBlock` takes no newline between the label and the `{`. A header the rule declines falls through to `#keywords`, which still colours the keyword.",
+      "name": "meta.proof.trulic",
+      "begin": "(?m)^\\s*(proof)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills\\s*\\([^)]*\\)))?\\s+(forall)\\b\\s*\\(([^)]*)\\)(?:\\s+(where)\\b([^{]*))?\\s*(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.declaration.proof.trulic"
+        },
+        "2": {
+          "name": "string.quoted.double.title.trulic"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#fulfillsCall"
+            }
+          ]
+        },
+        "4": {
+          "name": "keyword.control.trulic"
+        },
+        "5": {
+          "patterns": [
+            {
+              "include": "#forallBindings"
+            }
+          ]
+        },
+        "6": {
+          "name": "keyword.control.trulic"
+        },
+        "7": {
+          "patterns": [
+            {
+              "include": "#quantifiedCondition"
+            }
+          ]
+        },
+        "8": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#quantifiedBody"
+        }
+      ]
+    },
+    "conjectureBlock": {
+      "name": "meta.conjecture.trulic",
+      "begin": "(?m)^\\s*(conjecture)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills\\s*\\([^)]*\\)))?\\s+(forall)\\b\\s*\\(([^)]*)\\)(?:\\s+(where)\\b([^{]*))?\\s*(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.declaration.conjecture.trulic"
+        },
+        "2": {
+          "name": "string.quoted.double.title.trulic"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#fulfillsCall"
+            }
+          ]
+        },
+        "4": {
+          "name": "keyword.control.trulic"
+        },
+        "5": {
+          "patterns": [
+            {
+              "include": "#forallBindings"
+            }
+          ]
+        },
+        "6": {
+          "name": "keyword.control.trulic"
+        },
+        "7": {
+          "patterns": [
+            {
+              "include": "#quantifiedCondition"
+            }
+          ]
+        },
+        "8": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#quantifiedBody"
+        }
+      ]
+    },
+    "forallBindings": {
+      "comment": "The `forall (...)` list. A binding is a name, and a typed binding adds `: Type`. `#identTypes` runs first, so the type takes a type scope and the name takes the parameter scope.",
+      "patterns": [
+        {
+          "include": "#identTypes"
+        },
+        {
+          "name": "punctuation.separator.keyvalue.trulic",
+          "match": ":"
+        },
+        {
+          "name": "punctuation.separator.comma.trulic",
+          "match": ","
+        },
+        {
+          "name": "variable.parameter.trulic",
+          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*\\b"
+        }
+      ]
+    },
+    "quantifiedCondition": {
+      "comment": "The `where` condition is an expression, so it takes the expression rules. `#identTypes` carries the guard that keeps `Total < Limit` a comparison rather than a generic argument list.",
+      "patterns": [
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#identTypes"
+        }
+      ]
+    },
+    "quantifiedBody": {
+      "comment": "The rows of a proof or a conjecture body. The same includes the `verify` body carries, because a row has the same shape.",
       "patterns": [
         {
           "include": "#docComments"
