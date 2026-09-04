@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using YamlDotNet.RepresentationModel;
@@ -7,7 +8,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// What the coverage gate must be able to say about its own number: which tool
 /// counted it, that the tool is pinned, that the merge gives the same answer
-/// twice, and where each floor comes from.
+/// twice, and where each threshold comes from.
 /// </summary>
 /// <remarks>
 /// <b>The defect.</b> The gate merged every suite's report with
@@ -22,13 +23,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the job, not here: the <c>test</c> job merges twice and compares the two
 /// answers, so a tool that moves fails the gate that reads it. This class holds
 /// the shape that measurement needs — one pinned tool, a gate that reads what
-/// that tool wrote, two merges over one input, and a floor that names the
+/// that tool wrote, two merges over one input, and a threshold that names the
 /// measurement it comes from. A tool that is deterministic today and moves
 /// tomorrow is caught by the job; a workflow that stops asking is caught here.
 /// </para>
 /// <para>
 /// <b>Where the readings are bounded.</b> A threshold is found in the workflow's
-/// own environment, so a floor moved to job or step scope leaves this reading
+/// own environment, so a threshold moved to job or step scope leaves this reading
 /// with nothing and fails by name rather than passing over a value it cannot
 /// see. The merge tool's own option spelling — <c>-reports:</c>,
 /// <c>-targetdir:</c> — is read directly, which is admissible because the job
@@ -40,11 +41,25 @@ public class WorkflowCoverageMergeTests
 {
     private const string WorkflowPath = ".github/workflows/dotnet-tests.yml";
 
+    private const string ContributorGuidePath = "CONTRIBUTING.md";
+
     /// <summary>The report file the merge tool writes for <c>-reporttypes:Cobertura</c>.</summary>
     private const string CoberturaFileName = "Cobertura.xml";
 
+    /// <summary>The shell the runner gives a <c>run:</c> script.</summary>
+    private const string Shell = "bash";
+
+    private static readonly TimeSpan ScriptTimeout = TimeSpan.FromMinutes(1);
+
     private static readonly Regex Measurement = new(
         @"Measured\s+(?<percent>\d+(?:\.\d+)?)%", RegexOptions.Compiled);
+
+    private static readonly Regex Headroom = new(
+        @"keeps\s+(?<points>\d+(?:\.\d+)?)\s+points?\s+of\s+headroom", RegexOptions.Compiled);
+
+    /// <summary>A coverage percentage the contributor guide states in bold.</summary>
+    private static readonly Regex StatedCoverage = new(
+        @"\*\*(?<percent>\d+(?:\.\d+)?)%[^*]*coverage[^*]*\*\*", RegexOptions.Compiled);
 
     /// <summary>
     /// The membership pin every class the draft-reachable job selects carries,
@@ -62,7 +77,7 @@ public class WorkflowCoverageMergeTests
     /// The merged total is a property of the tool as much as of the reports:
     /// this tool keeps every condition record the per-suite reports carry, and
     /// another version may count a different population. A floating install
-    /// makes the floor below a floor on a number nobody chose.
+    /// makes the threshold below a threshold on a number nobody chose.
     /// </remarks>
     [Fact]
     public void TheMergeTool_IsInstalledWithAnExactVersion()
@@ -92,7 +107,7 @@ public class WorkflowCoverageMergeTests
     /// The tool writes <c>&lt;targetdir&gt;/Cobertura.xml</c> rather than a path
     /// the command gives it, so the reading step names a path the merge step
     /// never spells. A gate reading a file the merge did not write finds no
-    /// rate, and the floor then fails on an empty string rather than on the
+    /// rate, and the threshold then fails on an empty string rather than on the
     /// code.
     /// </remarks>
     [Fact]
@@ -120,11 +135,11 @@ public class WorkflowCoverageMergeTests
     /// answers.
     /// </summary>
     /// <remarks>
-    /// This is the claim CI re-takes on every run: two merges of one input, and
-    /// a step that reads both. What it cannot see is that the step COMPARES
-    /// them — a reading of shell text does not know what the shell decides — so
-    /// the step's own failure message carries that, and the step exits non-zero
-    /// on a difference.
+    /// This is the shape the claim CI re-takes needs: two merges of one input,
+    /// and a step that reads both. A reading of shell text does not know what
+    /// the shell DECIDES, so this half cannot say the step compares. The other
+    /// half runs it — <see cref="TheComparison_FailsWhenTheTwoAnswersDiffer"/>
+    /// executes the committed script against reports that differ.
     /// </remarks>
     [Fact]
     public void TheMerge_IsTakenTwiceOverTheSameReports()
@@ -152,30 +167,104 @@ public class WorkflowCoverageMergeTests
             + "another's report leaves one answer, and the comparison then holds a file against "
             + "itself.");
 
+        Assert.NotNull(ComparisonScript(gate));
+    }
+
+    /// <summary>
+    /// The comparison step exits non-zero when the two merges disagree, and zero
+    /// when they agree.
+    /// </summary>
+    /// <remarks>
+    /// The committed script is RUN, against reports this test writes. A reading
+    /// of the shell can say the step names both reports; only a run can say it
+    /// decides on them. A step that read both files and compared nothing would
+    /// satisfy every other property here, and #925 would then pass the gate that
+    /// exists to catch it.
+    /// <para>
+    /// Three cases, and each closes a way the step can be green over nothing.
+    /// Two answers that differ only in <c>timestamp</c> AGREE, which is what
+    /// keeps the comparison from failing on every run. Two answers that differ
+    /// in a count FAIL. An empty report FAILS rather than comparing two empty
+    /// files, which are equal.
+    /// </para>
+    /// <para>
+    /// The shell is the workflow's own, so a machine that cannot run it cannot
+    /// run the workflow either. This fails rather than skips, which is the
+    /// reason <c>WorkflowMutationHonestyTests</c> gives for running the
+    /// aggregate step's interpreter.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void TheComparison_FailsWhenTheTwoAnswersDiffer()
+    {
+        var gate = Gate();
+        var script = ComparisonScript(gate);
+        var reports = MergedReports(gate);
+
+        Assert.True(reports.Count >= 2, "The comparison needs two reports to hold against each other.");
+
+        var agreeing = RunComparison(script, reports, report => report == reports[0]
+            ? CoberturaHeader(44253, 48584, timestamp: 1)
+            : CoberturaHeader(44253, 48584, timestamp: 2));
+
         Assert.True(
-            gate.Scripts.Any(script => written.All(path => XmlPaths(script).Contains(path, StringComparer.Ordinal))),
-            "No step of the coverage gate reads every merged report: "
-            + string.Join(", ", written) + ". A second merge nothing reads is a step that cannot fail.");
+            agreeing.Exit == 0,
+            "The comparison step fails on two answers that differ only in their timestamp, so it "
+            + "fails on every run and says nothing about the merge:\n" + agreeing.Output);
+
+        var differing = RunComparison(script, reports, report => report == reports[0]
+            ? CoberturaHeader(44253, 48584, timestamp: 1)
+            : CoberturaHeader(44252, 48584, timestamp: 1));
+
+        Assert.True(
+            differing.Exit != 0,
+            "The comparison step exits 0 on two merges that report different branch totals. That is "
+            + "the defect #925 records, and this step is what CI has to catch it with:\n"
+            + differing.Output);
+
+        var empty = RunComparison(script, reports, report => report == reports[0]
+            ? ""
+            : CoberturaHeader(44253, 48584, timestamp: 1));
+
+        Assert.True(
+            empty.Exit != 0,
+            "The comparison step exits 0 on a merged report that carries no totals. Two empty "
+            + "answers are equal, so without this the thresholds decide on nothing:\n" + empty.Output);
     }
 
     /// <summary>
     /// Every figure the gate prints names the tool that counted it.
     /// </summary>
     /// <remarks>
-    /// The population this tool counts is about 8000 branches larger than the
-    /// one the gate reported before #925, because it keeps every condition
-    /// record rather than merging the conflicting sets away. A branch figure
-    /// from before that commit does not compare with one after it, and a reader
-    /// holding two numbers side by side has no other way to know.
+    /// This tool counts about 8000 more branches and about 950 more lines than
+    /// the merge the gate used before #925, because it keeps every condition
+    /// record rather than merging the conflicting sets away. No figure from
+    /// before that commit compares with one after it, and a reader who holds two
+    /// numbers side by side has no other way to know.
+    /// <para>
+    /// The population is every step that READS a merged report, rather than the
+    /// threshold step alone. The comparison step reports a figure too, and a
+    /// reading bounded to one step credited its anonymous failure message in
+    /// silence.
+    /// </para>
     /// </remarks>
     [Fact]
     public void EveryFigureTheGatePrints_NamesTheToolThatCountedIt()
     {
         var gate = Gate();
         var tool = ToolCommand(gate);
-        var script = ThresholdScript(gate);
+        var written = MergedReports(gate);
 
-        var summary = Lines(script).Where(line => line.Contains("GITHUB_STEP_SUMMARY", StringComparison.Ordinal)).ToList();
+        var reporting = gate.Scripts
+            .Where(script => XmlPaths(script).Any(path => written.Contains(path, StringComparer.Ordinal)))
+            .ToList();
+
+        Assert.NotEmpty(reporting);
+
+        var summary = reporting
+            .SelectMany(Lines)
+            .Where(line => line.Contains("GITHUB_STEP_SUMMARY", StringComparison.Ordinal))
+            .ToList();
 
         Assert.NotEmpty(summary);
 
@@ -185,7 +274,10 @@ public class WorkflowCoverageMergeTests
             + string.Join('\n', summary)
             + $"\nThe merge is '{tool}', and a figure from another merge is another population.");
 
-        var failures = Lines(script).Where(line => line.Contains("::error::", StringComparison.Ordinal)).ToList();
+        var failures = reporting
+            .SelectMany(Lines)
+            .Where(line => line.Contains("::error::", StringComparison.Ordinal))
+            .ToList();
 
         Assert.NotEmpty(failures);
 
@@ -195,23 +287,61 @@ public class WorkflowCoverageMergeTests
 
         Assert.True(
             anonymous.Count == 0,
-            "The coverage gate fails with a figure and does not say which tool counted it:\n"
-            + string.Join('\n', anonymous)
+            "A step of the coverage gate reads a merged report and fails without saying which tool "
+            + "counted it:\n" + string.Join('\n', anonymous)
             + $"\nThe merge is '{tool}', and its population is not the one an earlier gate reported.");
     }
 
     /// <summary>
-    /// Every floor records the measurement it comes from, and sits below it.
+    /// The contributor guide states the thresholds the workflow declares.
     /// </summary>
     /// <remarks>
-    /// A floor above its own measurement fails the commit it was derived from. A
-    /// floor equal to it fails on the first movement in either direction, which
-    /// is what 92.5 against a measured 92.54 was. The measurement is read from
-    /// the comment the value carries, so a floor moved without a re-measurement
-    /// fails here rather than in a build somebody re-runs.
+    /// The guide restates two numbers, and a restated count goes stale in
+    /// silence — AGENTS.md § "Cite the test that re-takes a measurement". Both
+    /// sides are read: the values from the workflow's environment, the
+    /// percentages from the sentence the guide writes them in. The next move of
+    /// a threshold therefore reddens here instead of leaving a false sentence
+    /// standing.
     /// </remarks>
     [Fact]
-    public void EveryFloor_RecordsTheMeasurementItComesFrom()
+    public void TheContributorGuide_StatesTheThresholdsTheWorkflowDeclares()
+    {
+        var declared = Gate().Thresholds.Values.OrderBy(value => value).ToList();
+
+        var stated = StatedCoverage
+            .Matches(TestingDocuments.Text(ContributorGuidePath))
+            .Select(match => decimal.Parse(
+                match.Groups["percent"].Value, NumberStyles.Number, CultureInfo.InvariantCulture))
+            .OrderBy(value => value)
+            .ToList();
+
+        Assert.True(
+            declared.SequenceEqual(stated),
+            $"{ContributorGuidePath} states the coverage thresholds "
+            + string.Join(", ", stated) + " and " + WorkflowPath + " declares "
+            + string.Join(", ", declared)
+            + ". A number a document restates and nothing crosses goes stale in silence.");
+    }
+
+    /// <summary>
+    /// Every threshold records the derivation it comes from: the tool, the
+    /// measurement, and the headroom it keeps below that measurement.
+    /// </summary>
+    /// <remarks>
+    /// A threshold above its own measurement fails the commit it was derived
+    /// from. A threshold equal to it fails on the first movement in either
+    /// direction, which is what 92.5 against a measured 92.54 was.
+    /// <para>
+    /// <b>The headroom is asserted, not described.</b> "Below the measurement"
+    /// alone admits 90.5 and 80 equally, so it says which numbers are legal and
+    /// not which number this is. The comment names the distance it keeps, and
+    /// this holds that distance equal to the subtraction — a threshold dropped
+    /// for room it does not need then reddens rather than passing as a
+    /// deliberate choice nobody made.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void EveryThreshold_RecordsTheDerivationItComesFrom()
     {
         var gate = Gate();
         var tool = ToolCommand(gate);
@@ -219,37 +349,54 @@ public class WorkflowCoverageMergeTests
 
         Assert.NotEmpty(gate.Thresholds);
 
-        foreach (var (name, floor) in gate.Thresholds.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        foreach (var (name, threshold) in gate.Thresholds.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
             var derivation = CommentAbove(text, name);
 
             Assert.True(
                 derivation.Contains(tool, StringComparison.OrdinalIgnoreCase),
-                $"{name} carries no note of which tool measured it: \"{derivation}\". The floor is a "
-                + $"floor on what '{tool}' counts, and the same code under another merge is another "
-                + "number.");
+                $"{name} carries no note of which tool measured it: \"{derivation}\". The threshold "
+                + $"is a threshold on what '{tool}' counts, and the same code under another merge is "
+                + "another number.");
 
             var measured = Measurement.Match(derivation);
 
             Assert.True(
                 measured.Success,
                 $"{name} carries no measurement it comes from: \"{derivation}\". Write "
-                + "\"Measured <percent>%\" beside the value, so a floor raised past the code that "
-                + "produced it fails here.");
+                + "\"Measured <percent>%\" beside the value, so a threshold raised past the code "
+                + "that produced it fails here.");
 
             var percent = decimal.Parse(
                 measured.Groups["percent"].Value, NumberStyles.Number, CultureInfo.InvariantCulture);
 
             Assert.True(
-                percent > floor,
-                $"{name} is {floor}% and the measurement beside it is {percent}%. A floor at or above "
-                + "its own measurement fails the commit it was derived from.");
+                percent > threshold,
+                $"{name} is {threshold}% and the measurement beside it is {percent}%. A threshold at "
+                + "or above its own measurement fails the commit it was derived from.");
+
+            var kept = Headroom.Match(derivation);
+
+            Assert.True(
+                kept.Success,
+                $"{name} names no headroom: \"{derivation}\". The measurement alone says which "
+                + "thresholds are legal, not which one this is. Write \"keeps <points> points of "
+                + "headroom\" beside the value.");
+
+            var points = decimal.Parse(
+                kept.Groups["points"].Value, NumberStyles.Number, CultureInfo.InvariantCulture);
+
+            Assert.True(
+                Math.Abs(percent - threshold - points) < 0.005m,
+                $"{name} claims {points} points of headroom, and {percent}% less {threshold}% is "
+                + $"{percent - threshold}. The distance a threshold keeps is the reason it is that "
+                + "number, so the two must agree.");
         }
     }
 
     // ---- the workflow --------------------------------------------------------
 
-    /// <summary>The coverage gate: its scripts and the floors it compares against.</summary>
+    /// <summary>The coverage gate: its scripts and the thresholds it compares against.</summary>
     private sealed record GateJob(string Name, IReadOnlyList<string> Scripts, IReadOnlyDictionary<string, decimal> Thresholds);
 
     /// <summary>
@@ -303,9 +450,9 @@ public class WorkflowCoverageMergeTests
     /// </summary>
     /// <remarks>
     /// The population is the environment rather than a list of names, so a
-    /// second floor added beside these two is held to the same rules. A numeric
-    /// variable that is not a floor pays for that by needing a derivation
-    /// comment, which is the safe direction: the alternative credits a floor
+    /// second threshold added beside these two is held to the same rules. A numeric
+    /// variable that is not a threshold pays for that by needing a derivation
+    /// comment, which is the safe direction: the alternative credits a threshold
     /// nobody wrote down.
     /// </remarks>
     private static Dictionary<string, decimal> NumericEnvironment()
@@ -335,7 +482,28 @@ public class WorkflowCoverageMergeTests
         ShellScript.Commands(script)
             .Any(command => Regex.IsMatch(command, @"\$\{?" + Regex.Escape(name) + @"\}?"));
 
-    /// <summary>The one script that compares a figure against a floor.</summary>
+    /// <summary>
+    /// The one script that reads every merged report: the comparison between the
+    /// two merges.
+    /// </summary>
+    private static string ComparisonScript(GateJob gate)
+    {
+        var written = MergedReports(gate);
+
+        var scripts = gate.Scripts
+            .Where(script => written.All(path => XmlPaths(script).Contains(path, StringComparer.Ordinal)))
+            .ToList();
+
+        Assert.True(
+            scripts.Count == 1,
+            $"{scripts.Count} steps of the '{gate.Name}' job read every merged report: "
+            + string.Join(", ", written) + ". One step holds the two answers against each other, "
+            + "and a second one leaves which of them decides an open question.");
+
+        return scripts[0];
+    }
+
+    /// <summary>The one script that compares a figure against a threshold.</summary>
     private static string ThresholdScript(GateJob gate)
     {
         var scripts = gate.Scripts
@@ -344,7 +512,7 @@ public class WorkflowCoverageMergeTests
 
         Assert.True(
             scripts.Count == 1,
-            $"{scripts.Count} steps of the '{gate.Name}' job read a coverage floor. This gate reads "
+            $"{scripts.Count} steps of the '{gate.Name}' job read a coverage threshold. This gate reads "
             + "the one that reports the figure, and it cannot choose between two.");
 
         return scripts[0];
@@ -484,6 +652,88 @@ public class WorkflowCoverageMergeTests
             .Where(word => word.StartsWith(name + ":", StringComparison.Ordinal))
             .Select(word => word[(name.Length + 1)..].Trim('"', '\''))
             .FirstOrDefault();
+
+    // ---- running the committed step ------------------------------------------
+
+    /// <summary>What one run of a workflow script left behind.</summary>
+    private sealed record Run(int Exit, string Output);
+
+    /// <summary>
+    /// Runs the committed script in a directory holding the reports the caller
+    /// writes for it.
+    /// </summary>
+    /// <remarks>
+    /// The script is the workflow's own text, so this gate and the job cannot
+    /// disagree about what runs. The reports are the paths the merges write, so
+    /// a renamed target directory moves the fixture with the step.
+    /// </remarks>
+    private static Run RunComparison(
+        string script, IEnumerable<string> reports, Func<string, string> content)
+    {
+        var work = Directory.CreateTempSubdirectory("trulic-coverage-merge-");
+
+        try
+        {
+            foreach (var report in reports)
+            {
+                var path = Path.Combine(work.FullName, report.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, content(report));
+            }
+
+            var start = new ProcessStartInfo(Shell)
+            {
+                WorkingDirectory = work.FullName,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+
+            using var process = Process.Start(start)
+                ?? throw new InvalidOperationException(
+                    $"could not start '{Shell}'. The workflow runs this step in that shell, so a "
+                    + "machine without it cannot run the job either.");
+
+            var output = process.StandardOutput.ReadToEndAsync();
+            var errors = process.StandardError.ReadToEndAsync();
+            process.StandardInput.Write(script);
+            process.StandardInput.Close();
+
+            if (!process.WaitForExit((int)ScriptTimeout.TotalMilliseconds))
+            {
+                process.Kill(entireProcessTree: true);
+                Assert.Fail(
+                    $"The comparison step did not finish within {ScriptTimeout.TotalSeconds}s. It "
+                    + "reads two small reports, so a step that hangs here hangs the job.");
+            }
+
+            return new Run(process.ExitCode, output.Result + errors.Result);
+        }
+        finally
+        {
+            work.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A Cobertura report carrying only the header the gate reads.
+    /// </summary>
+    /// <remarks>
+    /// The attribute names and the doctype are the merge tool's own, taken from
+    /// its output: the doctype is here because the reading must not mistake it
+    /// for the element, and <c>timestamp</c> because the comparison must ignore
+    /// it.
+    /// </remarks>
+    private static string CoberturaHeader(int branchesCovered, int branchesValid, int timestamp) =>
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+        + "<!DOCTYPE coverage SYSTEM \"http://cobertura.sourceforge.net/xml/coverage-04.dtd\">\n"
+        + "<coverage line-rate=\"0.9759173261822225\" branch-rate=\"0.9108554256545365\" "
+        + "lines-covered=\"149208\" lines-valid=\"152890\" "
+        + $"branches-covered=\"{branchesCovered}\" branches-valid=\"{branchesValid}\" "
+        + $"complexity=\"53403\" version=\"0\" timestamp=\"{timestamp}\">\n"
+        + "  <packages />\n"
+        + "</coverage>\n";
 
     // ---- the text ------------------------------------------------------------
 

@@ -994,10 +994,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "two shapes that did not compile, each asserted by building"),
             ["WorkflowCoverageMergeTests"] = new(
-                Derived, "EveryFloor_RecordsTheMeasurementItComesFrom",
-                "the floors come from the workflow's own environment rather than from a list of "
-                + "names, so a floor added beside them is held to the same rules, and a floor "
-                + "whose value moves past the measurement beside it fails by name",
+                Derived, "EveryThreshold_RecordsTheDerivationItComesFrom",
+                "the thresholds come from the workflow's own environment rather than from a list "
+                + "of names, so a threshold added beside them is held to the same rules, and a "
+                + "threshold whose value moves past the measurement beside it fails by name",
                 Owner.Filling(".github/workflows/dotnet-tests.yml")),
             ["WorkflowCrashDumpTests"] = new(
                 Unowned, "TheReaderNamesNoSupplierOutsideThatType",

@@ -56,15 +56,18 @@ It unions conflicting per-line `<conditions>` sets in an order it does not
 fix, so the count of condition records moves between runs and the branch
 population moves with it. Eight merges of one set of reports gave seven
 branch totals across 0.18 points, and this repository's CI failed a commit at
-92.43% and then passed the same commit on a re-run (#925). Line totals were
-identical every time, so the defect is visible only in the branch figure.
+92.43% and then passed the same commit on a re-run (#925). Across those eight
+merges the line total held, so the non-determinism is visible only in the
+branch figure.
 
-ReportGenerator keeps every condition record instead of merging the
-conflicting sets away. Its branch population is therefore larger — about 8000
-branches larger for this repository — and its branch rate is lower for the
-same code. **A branch figure from one tool does not compare with a figure
-from the other.** The CI job pins the ReportGenerator version for that
-reason, merges twice, and fails when the two answers differ.
+The tool swap moves both populations. ReportGenerator keeps every condition
+record instead of merging the conflicting sets away, so for this repository it
+counts about 8000 more branches and about 950 more lines. Both rates are
+therefore lower for the same code: 92.5% to 92.7% becomes 91.09% for branches,
+and 97.69% becomes 97.59% for lines. **No coverage figure from one tool
+compares with a figure from the other, for branches or for lines.** The CI job
+pins the ReportGenerator version for that reason, merges twice, and fails when
+the two answers differ.
 
 ## Generated C# is excluded from IL coverage
 

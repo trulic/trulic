@@ -19,11 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   re-checked on every run. The step summary and both failure messages name
   the tool that counted the number. `MIN_BRANCH_COVERAGE` moves from 92.5 to
   90.5 in the same commit, because ReportGenerator keeps every condition
-  record and counts about 8000 more branches for the same code; a branch
-  figure from before this commit does not compare with one after it.
-  `WorkflowCoverageMergeTests` holds the version pin, the two merges, the
-  read path, the named tool, and each floor against the measurement recorded
-  beside it.
+  record and counts about 8000 more branches and about 950 more lines for the
+  same code; no coverage figure from before this commit compares with one
+  after it. `WorkflowCoverageMergeTests` holds the version pin, the two
+  merges, the read path, the named tool, and each threshold against the
+  measurement recorded beside it. It also runs the comparison step against
+  fixtures, so the failure path is executed rather than described.
 - **A field of refined-alias type carries its `check` into the solver
   (#946).** `order.Total` over `Total: Money` with `type Money: Decimal
   check value >= 0.0` ranged over the whole base sort, so a true claim over

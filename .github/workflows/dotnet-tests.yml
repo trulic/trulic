@@ -26,15 +26,18 @@ concurrency:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  # Both floors below come from one merge of the ten suite reports at d0b22c4,
-  # taken with the ReportGenerator version the `test` job pins. That tool keeps
-  # every per-line condition record the suite reports carry, so its branch
-  # population is about 8000 larger than the one `dotnet-coverage merge`
-  # reported before #925: a branch figure from a run before that commit does not
-  # compare with one after it.
-  # Measured 97.59% by ReportGenerator (149208 of 152890 lines) at d0b22c4.
+  # Both thresholds below come from one merge of the ten suite reports at
+  # d0b22c4, taken with the ReportGenerator version the `test` job pins. That
+  # tool keeps every per-line condition record the suite reports carry, so BOTH
+  # populations are larger than the ones `dotnet-coverage merge` counted before
+  # #925: about 8000 more branches and about 950 more lines. Neither a branch
+  # figure nor a line figure from a run before that commit compares with one
+  # after it.
+  # Measured 97.59% by ReportGenerator (149208 of 152890 lines) at d0b22c4, so
+  # the threshold keeps 0.59 points of headroom.
   MIN_LINE_COVERAGE: 97
-  # Measured 91.09% by ReportGenerator (44253 of 48584 branches) at d0b22c4.
+  # Measured 91.09% by ReportGenerator (44253 of 48584 branches) at d0b22c4, so
+  # the threshold keeps 0.59 points of headroom.
   MIN_BRANCH_COVERAGE: 90.5
   # Capture a crash dump when the runtime/test host aborts on a native fault —
   # the recurring Z3-load segfault (exit 139) otherwise dies with no stack
@@ -421,13 +424,11 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Install ReportGenerator
-        # ReportGenerator merges, and `dotnet-coverage merge` no longer does.
-        # That tool unions conflicting per-line <conditions> sets in an order it
-        # does not fix, so eight merges of one set of reports gave seven branch
-        # totals and CI failed a commit at 92.43% then passed the same commit on
-        # a re-run (#925). The version is pinned because the merged total is a
-        # property of the tool: this one keeps every condition record, which is
-        # what makes its branch population larger and its rate lower.
+        # ReportGenerator merges, because `dotnet-coverage merge` returns a
+        # different branch total for the same reports and cannot decide a gate
+        # (#925). The version is pinned because the merged total is a property
+        # of the tool: this one keeps every per-line condition record, so it
+        # counts a larger population than a tool that merges those records away.
         run: dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
 
       - name: Add .NET tools to PATH
@@ -460,7 +461,7 @@ jobs:
           totals coverage-remerged/Cobertura.xml > second-answer.txt
 
           if [ ! -s first-answer.txt ]; then
-            echo "::error::the merged report carries no coverage totals, so the thresholds below decide on nothing"
+            echo "::error::ReportGenerator wrote no coverage totals, so the thresholds below decide on nothing"
             exit 1
           fi
 
