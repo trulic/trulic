@@ -94,6 +94,22 @@ not the expected primitive shape", and that is the whole of this refusal: unlike
 texts into an accepted one. The boundary and the compiler call ONE method, so a
 text a host may pass in is a text an author may write down.
 
+## `Bytes` at the boundary
+
+A `Bytes` takes a host `byte[]` or a Base64 string. Anything else is
+`InvalidFormat`.
+
+**The array is COPIED.** A host that keeps its array and writes to it after the
+parse does not change the value it built. `Bytes` is an immutable value type
+([ADR-0032](adr/0032-bytes-is-an-immutable-value-type.md)), so the boundary is
+the one place a host array becomes a value, and it copies there.
+
+`Bytes` has no length cap and gets no dedicated code. A domain that bounds a
+byte string states it as an alias `check` on `value.length`, and that check
+maps to `InvalidLength` through the rescue-inference rule above — so
+`InvalidLength` appears for a `Bytes` field exactly where the domain asked for
+a length, and never because the language chose a limit.
+
 ## Relationship to the spec
 
 This vocabulary is locked alongside the `ParseError` / `ParseResult` shape in
