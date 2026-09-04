@@ -74,8 +74,9 @@ internal static class ExpressionTypes
             // scalar's own members. Without it a chained `d.reverse.take(1)`
             // cannot type its receiver, so the outer member takes the
             // collection lowering and hands back a list (CS0029).
-            case MemberAccessExpr bytesMember
-                when BytesMembers.Of(bytesMember.MemberName) is { Arity: 0 }
+            case MemberAccessExpr or QualifiedIdentifierExpr
+                when BytesMembers.AsMemberPath(node, scope) is { } bytesMember
+                     && BytesMembers.Of(bytesMember.MemberName) is { Arity: 0 }
                      && BytesMembers.ScalarResultOf(bytesMember.MemberName) is { } zeroResult
                      && BytesMembers.ReceiverIsAByteString(bytesMember.Object, scope, analysis):
                 return Synthesised(zeroResult, analysis);
@@ -204,8 +205,9 @@ internal static class ExpressionTypes
             // reason the projection above is ordered here: the callee lookup
             // answers null for a member target, so a chained `d.take(2).reverse()`
             // would lose its receiver's type and take the collection lowering.
-            case CallExpr { Target: MemberAccessExpr bytesCall } bytesMemberCall
-                when BytesMembers.Of(bytesCall.MemberName) is { } bytesMember
+            case CallExpr bytesMemberCall
+                when BytesMembers.AsMemberPath(bytesMemberCall.Target, scope) is { } bytesCall
+                     && BytesMembers.Of(bytesCall.MemberName) is { } bytesMember
                      && bytesMember.Arity == bytesMemberCall.Arguments.Count
                      && BytesMembers.ScalarResultOf(bytesCall.MemberName) is { } bytesResult
                      && BytesMembers.ReceiverIsAByteString(bytesCall.Object, scope, analysis):

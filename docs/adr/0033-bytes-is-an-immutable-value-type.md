@@ -105,14 +105,17 @@ receiver is still a byte string.
 
 **The rule reaches the receivers the binder types, and declines the rest.
 Typedness is INHERITED.** A parameter and an alias chain of any depth are typed
-at the root. A `let` and a field hop are typed where the value beneath them is,
-and untyped where it is not — `let e = xs[0]; e.sort()` and `hs[0].Data.sort()`
-both draw nothing. A call result is the one inheriting form that survives an
+at the root, and so is a field read inside its own shape's `check`, one member
+per SEGMENT — a dotted name's prefix is no node, so it can carry no lowering.
+A `let` and a field hop are typed where the value beneath them
+is, and untyped where it is not — `let e = xs[0]; e.sort()` and
+`hs[0].Data.sort()` both draw nothing. A call result is the one inheriting form that survives an
 untyped subject, because the callee's declared return type answers whatever the
 argument was. The roots the binder does not type are an indexed element, a
 lambda's parameter, a match arm's payload binding over an untyped subject, a
-`with` result, an `if` result and a qualified name; on one of those no site is
-recorded and no diagnostic is written. Declining is the rule
+`with` result, an `if` result, a `match` result, a decision-table result and a
+qualified name; on one of those no site is recorded and no diagnostic is
+written. Declining is the rule
 (`AGENTS.md`: determine positively, or decline) — the fault is not the silence
 but what fills it. A site no rule claims is answered by the emitter's member
 fallthrough, which writes the Trulic name into C# as a positive claim rather

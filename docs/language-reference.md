@@ -5260,7 +5260,14 @@ paragraph above states. A time member on a byte string is **TRULIC2111**, which
 names the types the member does live on.
 
 **The rule reads a receiver the binder TYPES, and typedness is INHERITED.** A
-parameter and an alias chain of any depth are typed at the root. A `let` and a
+parameter and an alias chain of any depth are typed at the root, and so is a
+field read inside its own shape's `check`, where the receiver is a BARE NAME
+and a member on it is spelled as a dotted name rather than a member access.
+That root reaches one member per SEGMENT, which is what the emitter can key a
+lowering on: `Data.take(1).reverse()` is three nodes with three spans, and
+`Data.reverse.length()` is one three-segment name whose prefix is no node at
+all. The narrowing rule does not read a member's argument slot there either.
+Both are recorded as `probes/961-*` entries against **#810**. A `let` and a
 field hop are typed where the value beneath them is, and untyped where it is
 not: `let e = xs[0]; e.sort()` and `hs[0].Data.sort()` both draw nothing. A
 call result is the one inheriting form that survives an untyped subject,
@@ -5269,8 +5276,9 @@ because the callee's declared return type answers whatever the argument was —
 
 The roots the binder does not type are an indexed element, a lambda's
 parameter, a match arm's payload binding over an untyped subject, a `with`
-result, an `if` result and a qualified name such as `Bytes.Empty`. On one of
-those, no site is recorded and the rule says nothing — it determines positively
+result, an `if` result, a `match` result, a decision-table result and a
+qualified name such as `Bytes.Empty`. On one of those, no site is recorded and
+the rule says nothing — it determines positively
 or declines. What answers such a site instead is the emitter, which writes the
 member name into C# unchanged; that fallthrough is the mechanism issue **#810**
 owns, and closing it is what extends this rule to every provenance.

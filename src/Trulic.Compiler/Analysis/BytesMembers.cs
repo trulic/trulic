@@ -20,7 +20,11 @@ namespace Trulic.Compiler.Analysis;
 /// <para>Every consumer reads this one table — the rule that reports a
 /// refusal, the rule that states what an argument must be, the binder that
 /// types a member's result, and the emitter that lowers it — so the
-/// diagnostic a rule meets and the C# it gets cannot disagree.
+/// diagnostic a rule meets and the C# it gets cannot disagree. They read one
+/// SPELLING rule too: <see cref="AsMemberPath"/> answers what a node spells,
+/// and a receiver rooted in a value and one that IS a bare name are the same
+/// member path to all four. A consumer that read only the first typed a chain
+/// for its root hop and lost the rest.
 /// <c>BytesReceiverGridTests</c> crosses the whole vocabulary against an
 /// emitted, compiled, executed program rather than restating the table.</para>
 /// </summary>
@@ -187,30 +191,45 @@ public static class BytesMembers
         return declared is not null && AliasHops(declared, analysis) >= 0;
     }
 
+    // A node that MIGHT spell a member path, in either spelling, called or
+    // parenless. `AsMemberPath` decides; this only bounds the walk, so the two
+    // must admit the same shapes — a clause here that `Record` does not handle
+    // is a branch nothing reaches.
     private static bool IsCandidate(AstNode node) =>
         node is MemberAccessExpr
-            or CallExpr { Target: MemberAccessExpr }
             or QualifiedIdentifierExpr { Parts.Count: 2 }
-            or CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } };
+            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: 2 } };
 
     /// <summary>
-    /// A two-segment dotted name read as a member path, or null when the head
-    /// names something other than a value.
+    /// The member path a node spells, in either spelling, or null when it
+    /// spells none. THE predicate: every rule that types, refuses or lowers a
+    /// byte string's member asks this one, so a spelling one of them reads and
+    /// another does not cannot exist — which is what left a chain rooted in a
+    /// bare name typed for its first hop and untyped for the rest.
     /// <para>
-    /// One spelling reaches this rule two ways. A receiver rooted in a
-    /// parameter parses as a member access — <c>b.Data.fold(…)</c> — but a
-    /// receiver that IS a bare name parses as a qualified name, which is what
-    /// a shape's own <c>check</c> clause writes: <c>Data.fold(…)</c>. Reading
-    /// only the first shape left every VC root unjudged while the same member
-    /// on the same field was refused in a body.
+    /// One spelling reaches the rule two ways. A receiver rooted in a value
+    /// parses as a member access — <c>b.Data.fold(…)</c> — but a receiver that
+    /// IS a bare name parses as a dotted name, which is what a shape's own
+    /// <c>check</c> clause writes: <c>Data.fold(…)</c>.
     /// </para>
     /// <para>
     /// The head must be a VALUE in scope. That is the binder's own rule for
     /// what a dotted name means, and it is what keeps <c>Bytes.FromHex("…")</c>
     /// out: its head names a type, so the spelling is a constructor rather
-    /// than a member of anything.
+    /// than a member of anything. The path is ONE member deep, because that is
+    /// what the emitter can key a lowering on — a longer dotted name's prefix
+    /// is no node and has no span
+    /// (<c>probes/961-parenless-hop-in-a-check-chain</c>).
     /// </para>
     /// </summary>
+    internal static MemberAccessExpr? AsMemberPath(
+        AstNode node, IReadOnlyDictionary<string, string> scope) => node switch
+    {
+        MemberAccessExpr member => member,
+        QualifiedIdentifierExpr { Parts.Count: 2 } qualified => MemberPath(qualified, scope),
+        _ => null,
+    };
+
     private static MemberAccessExpr? MemberPath(
         QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, string> scope) =>
         scope.ContainsKey(qualified.Parts[0])
@@ -228,14 +247,10 @@ public static class BytesMembers
     {
         switch (node)
         {
-            case CallExpr { Target: MemberAccessExpr target } call:
-                Add(call, target, call.Arguments.Count, scope, analysis, sites);
+            case CallExpr call when AsMemberPath(call.Target, scope) is { } callPath:
+                Add(call, callPath, call.Arguments.Count, scope, analysis, sites);
                 return;
-            case CallExpr { Target: QualifiedIdentifierExpr qualifiedTarget } qualifiedCall
-                when MemberPath(qualifiedTarget, scope) is { } callPath:
-                Add(qualifiedCall, callPath, qualifiedCall.Arguments.Count, scope, analysis, sites);
-                return;
-            case QualifiedIdentifierExpr qualified when MemberPath(qualified, scope) is { } path:
+            case QualifiedIdentifierExpr qualified when AsMemberPath(qualified, scope) is { } path:
                 Add(qualified, path, 0, scope, analysis, sites);
                 return;
             case MemberAccessExpr access:

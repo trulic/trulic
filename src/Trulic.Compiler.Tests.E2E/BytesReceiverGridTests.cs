@@ -278,6 +278,74 @@ public sealed class BytesReceiverGridTests
     }
 
     /// <summary>
+    /// A chain rooted in a shape `check`'s bare name. The root hop and every
+    /// hop after it must be the same member path to the binder: reading only
+    /// the member-access spelling typed the root and lost the rest, so the
+    /// outer member took the collection lowering on a program `compile check`
+    /// accepted.
+    /// <para>
+    /// The reach is one member deep PER SEGMENT, which is what the emitter can
+    /// key a lowering on: `Data.take(1).reverse()` is three nodes with three
+    /// spans, and `Data.reverse.length()` is one three-segment name with no
+    /// node for its prefix. The second is
+    /// probes/961-parenless-hop-in-a-check-chain, on #810's list.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("Data.take(1).reverse().length() > 0")]
+    [InlineData("Data.reverse().take(1).length() > 0")]
+    [InlineData("Data.take(1).length() > 0")]
+    public void AChainOnACheckClauseRoot_IsSilentAndCompiles(string condition)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Probe.CheckChain
+
+            error BadBlob {
+              Empty
+            }
+
+            shape Blob {
+              Data: Bytes
+
+              check {{condition}} rejects BadBlob.Empty
+
+              example E { Data: Bytes.FromHex("0102") }
+            }
+            """);
+
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        CompileOrFail(module, $"`{condition}` in a check clause does not compile");
+    }
+
+    /// <summary>The refusal half: a member a byte string does not carry, on the
+    /// RESULT of one it does, inside the same root.</summary>
+    [Fact]
+    public void ARefusedMemberChainedOnACheckClauseRoot_IsRefused()
+    {
+        var diagnostics = Analyze("""
+            module Probe.CheckChainRefusal
+
+            error BadBlob {
+              Empty
+            }
+
+            shape Blob {
+              Data: Bytes
+
+              check Data.reverse().fold(0, acc => b => acc + b) > 0 rejects BadBlob.Empty
+
+              example E { Data: Bytes.FromHex("0102") }
+            }
+            """);
+
+        var refusal = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
+        Assert.Contains("'fold'", refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The chain the deep-hop cell above does not reach: a member applied to
     /// the RESULT of another, forty hops down. The outer member reads the
     /// inner one's type from the binder, so the binder's own alias walk must

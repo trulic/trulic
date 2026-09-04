@@ -52,17 +52,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   byte string answers `length`, `get`, `contains`, `take`, `drop` and
   `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,
   `add`, `head` and the rest are refused on a receiver the binder types — a
-  parameter, an alias chain, and a `let`, a field hop or a call result over
-  one; a receiver it cannot type draws nothing and reaches the host (#810).
-  `.reverse` and `.take` previously lowered to `TrulicList.From(…)` and
-  reached Roslyn as CS0029 on a program `compile check` accepted. The rule
-  also refuses a carried member spelled at an arity it does not take, in
-  either spelling — `d.take(1, 2)` and a parenless `d.take` both report it,
-  and a name a byte string does not carry is refused in either spelling too.
-  Each member that takes an argument takes an `Integer`, so a wider number is
-  refused where it stands rather than reaching the host. A time member on a
-  byte string stays `TRULIC2111`, which names the types the member does live
-  on. An alias over `Bytes` carries the same members at any chain depth.
+  parameter, an alias chain, a field read in its own shape's `check`, and a
+  `let`, a field hop or a call result over one; a receiver it cannot type
+  draws nothing and reaches the host (#810). `.reverse` and `.take` previously
+  lowered to `TrulicList.From(…)` and reached Roslyn as CS0029 on a program
+  `compile check` accepted. The rule also refuses a carried member spelled at
+  an arity it does not take, in either spelling — `d.take(1, 2)` and a
+  parenless `d.take` both report it, and a name a byte string does not carry
+  is refused in either spelling too. Each member that takes an argument takes
+  an `Integer`, so a wider number is refused where it stands rather than
+  reaching the host. A time member on a byte string stays `TRULIC2111`, which
+  names the types the member does live on. An alias over `Bytes` carries the
+  same members at any chain depth.
 
 ### Fixed
 

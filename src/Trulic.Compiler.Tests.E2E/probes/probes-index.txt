@@ -241,6 +241,8 @@
 961-bytes-member-on-an-alias
 961-bytes-sequence-member
 961-bytes-truncation-members
+961-check-clause-argument-narrowing
+961-parenless-hop-in-a-check-chain
 961-parenless-time-member-on-a-byte-string
 961-receiver-from-a-field-over-an-index
 961-receiver-from-a-lambda-parameter
