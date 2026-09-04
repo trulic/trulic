@@ -207,8 +207,8 @@ characters, which is why the scan is over units.
   No gate finds bucket 5. #829 asked for a verbatim-duplication detector and
   was declined. A paraphrase — "carries concatenation and ordinal ordering",
   "all comparison and search operations are ordinal", "the UTF-16 code unit,
-  as before" — is invisible to every pattern that can be written (#813). That is the whole reason this recipe is recorded rather than
-  left to a gate.
+  as before" — is invisible to every pattern that can be written (#813). That
+  is the whole reason this recipe is recorded rather than left to a gate.
 - The order stays consistent with equality, which `TrulicMap` key identity
   depends on: the scan returns zero only after reading equal units to the end
   of both strings, so code-point equality and code-unit equality are one

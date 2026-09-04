@@ -27,11 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   re-read the issue it named, so a declined issue left a dead test behind
   with nothing to say so. `CitationIntegrityTests.NoTestProjectCarriesASkipMarker`
   reads every file the test projects compile and names each skip marker by
-  file and line. The convention it replaces moves the evidence to where a
-  reader looks for it: a `probes/` entry when the defect is expressible as
-  a probe module, otherwise the reproducing test posted on the tracking
-  issue with the SHA of the tree it was written against. AGENTS.md,
-  CONTRIBUTING.md and the create-pr skill state the new rule. The five
+  file and line. AGENTS.md states the rule that replaces the marker — a
+  `probes/` entry, or the reproducing test posted on the tracking issue —
+  and CONTRIBUTING.md and the create-pr skill cite it. The five
   parked tests are gone: one behind #829, which closed `not_planned`, and
   four behind the open #594, #704 and #791, whose reproducers move to those
   issues. Every control beside them stays.

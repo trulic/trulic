@@ -317,7 +317,7 @@ Every feature or change needs both happy-path and error-path tests.
 - `CodeGenCompilationTests` — feeds emitted C# into Roslyn and asserts it compiles without diagnostics
 - Add E2E tests when introducing a new language feature end-to-end, modifying an example `.trulic` file, or changing codegen
 
-Every test in the tree runs. Work blocked on an unimplemented feature is recorded where a reader looks for it: a `probes/` entry when the defect is expressible as a probe module, otherwise the reproducing test posted as a comment on the tracking issue, carrying the SHA of the tree it was written against. `CitationIntegrityTests.NoTestProjectCarriesASkipMarker` reads every file the test projects compile and names each skip marker by file and line.
+Every test in the tree runs. `CitationIntegrityTests.NoTestProjectCarriesASkipMarker` holds that line and names each skip marker it finds by file and line. Where the reproducer for blocked work goes instead is the evidence rule in [`AGENTS.md`](AGENTS.md).
 
 ## Diagnostic Codes
 

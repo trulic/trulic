@@ -51,14 +51,22 @@ public class CitationIntegrityTests
 
     private static readonly Regex ProbeCitation = new(@"\bprobes/([A-Za-z0-9][\w.-]*)", RegexOptions.Compiled);
 
+    private static readonly Regex XunitReference = new(
+        @"<PackageReference\s+Include=""xunit", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     /// <summary>
     /// The xunit skip property, with the whitespace C# allows around its
-    /// <c>=</c>. The escape that follows the property name is load-bearing: it
-    /// is what keeps this file clear of the text the pattern looks for. See
-    /// <see cref="NoTestProjectCarriesASkipMarker"/>.
+    /// <c>=</c>. It stops AT the <c>=</c> and reads no further: the argument is
+    /// any constant expression, so a pattern that demanded a string literal
+    /// would walk past a named constant, a <c>nameof(…)</c> and a verbatim
+    /// string alike.
+    ///
+    /// <para>The escape that follows the property name is load-bearing: it is
+    /// what keeps this file clear of the text the pattern looks for. See
+    /// <see cref="NoTestProjectCarriesASkipMarker"/>.</para>
     /// </summary>
     private static readonly Regex SkipMarker = new(
-        @"\bSkip\s*=\s*""", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        @"\bSkip\s*=", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>
     /// The floor under each extractor. A regex that silently stops matching
@@ -524,33 +532,51 @@ public class CitationIntegrityTests
     /// tests it described. It reads whole file text rather than single lines,
     /// so the property split over two lines is still found.</para>
     ///
-    /// <para>This file needs no exclusion of its own: the escape after the
-    /// property name in <see cref="SkipMarker"/> keeps the pattern clear of
-    /// what it looks for, so the gate reads itself like every other file. Any
-    /// edit here that spells the marker out reddens this test and names the
-    /// line, which is the behaviour an exclusion would have hidden.</para>
+    /// <para>This file needs no exclusion of its own: <see cref="SkipMarker"/>
+    /// keeps the pattern clear of what it looks for, so the gate reads itself
+    /// like every other file. An edit here that spells the marker out reddens
+    /// this test and names the line.</para>
     ///
-    /// <para>The population is every file the test projects compile.
-    /// <c>Skip</c> is an xunit concept, so a production file carrying the same
-    /// characters is not a parked test. Every test project must contribute a
-    /// file, or the path filter has gone quiet and this gate proves nothing
-    /// about the projects it missed.</para>
+    /// <para>The population is every file a project that RUNS TESTS compiles,
+    /// and a project runs tests when it references xunit. <c>Skip</c> is an
+    /// xunit concept, so the reference is the same fact the needle rests on
+    /// rather than a proxy for it, and a production file carrying the same
+    /// characters is not a parked test. Each file is attributed to the nearest
+    /// project above it, because a project nested under a test project
+    /// compiles its own sources.</para>
+    ///
+    /// <para>Two guards hold the population, because one derivation on both
+    /// sides of a comparison cannot see itself shrink. The xunit reading must
+    /// agree with the project file names, which is how <c>AGENTS.md</c> reads
+    /// the same question — either one moving alone reddens. And every project
+    /// in the population must contribute a file.</para>
     /// </summary>
     [Fact]
     public void NoTestProjectCarriesASkipMarker()
     {
         const string Property = "Skip";
         Assert.Matches(SkipMarker, $"[Fact({Property} = \"reason\")]");
+        Assert.Matches(SkipMarker, $"[Theory({Property}=ParkedReason)]");
 
-        var projects = TestProjectDirectories();
+        var running = ProjectsThatRunTests();
+        var named = ProjectsNamedForTests();
+        Assert.True(
+            running.SequenceEqual(named, StringComparer.Ordinal),
+            "Two readings of 'which project runs tests' disagree.\nBy xunit reference:\n"
+            + string.Join('\n', running.Select(Show))
+            + "\nBy project file name:\n" + string.Join('\n', named.Select(Show))
+            + "\nThis gate reads the first. AGENTS.md reads the second. Repair whichever "
+            + "moved, because a population that shrinks on one side alone goes unread here.");
+
+        var owners = ProjectsByDirectory();
+        var runs = running.ToHashSet(StringComparer.Ordinal);
         var read = new HashSet<string>(StringComparer.Ordinal);
         var report = new StringBuilder();
 
         foreach (var path in CompiledFiles())
         {
-            var project = projects.FirstOrDefault(directory =>
-                path.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.Ordinal));
-            if (project is null)
+            var project = OwningProject(owners, path);
+            if (project is null || !runs.Contains(project))
             {
                 continue;
             }
@@ -564,11 +590,11 @@ public class CitationIntegrityTests
             }
         }
 
-        var unread = projects.Where(directory => !read.Contains(directory)).Select(Show).ToList();
+        var unread = running.Where(project => !read.Contains(project)).Select(Show).ToList();
         Assert.True(
             unread.Count == 0,
-            $"No file was read from {string.Join(", ", unread)}. The path filter stopped "
-            + "matching those projects, so this gate proves nothing about them.");
+            $"No file was read from {string.Join(", ", unread)}. This gate proves nothing "
+            + "about those projects.");
 
         Assert.True(
             report.Length == 0,
@@ -581,17 +607,55 @@ public class CitationIntegrityTests
     }
 
     /// <summary>
-    /// Every project that runs tests, read from the project file names rather
-    /// than a list here, so a new test project joins the population on the day
-    /// it is added.
+    /// Every project that runs tests, by the property that makes a skip marker
+    /// mean anything: it references xunit.
     /// </summary>
-    private static List<string> TestProjectDirectories() =>
-        Directory.EnumerateFiles(
-                Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj", SearchOption.AllDirectories)
+    private static List<string> ProjectsThatRunTests() =>
+        Projects()
+            .Where(project => XunitReference.IsMatch(File.ReadAllText(project)))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>
+    /// The second reading of the same question, from the project file names.
+    /// <c>AGENTS.md</c> derives the test projects this way, so the two must
+    /// name the same set.
+    /// </summary>
+    private static List<string> ProjectsNamedForTests() =>
+        Projects()
             .Where(project => Path.GetFileNameWithoutExtension(project)
                 .Contains("Tests", StringComparison.Ordinal))
-            .Select(project => Path.GetDirectoryName(project)!)
+            .Order(StringComparer.Ordinal)
             .ToList();
+
+    private static List<string> Projects() =>
+        Directory.EnumerateFiles(
+            Path.Combine(GoldenFile.RepoRoot(), "src"), "*.csproj", SearchOption.AllDirectories)
+            .ToList();
+
+    private static Dictionary<string, string> ProjectsByDirectory() =>
+        Projects().ToDictionary(project => Path.GetDirectoryName(project)!, project => project,
+            StringComparer.Ordinal);
+
+    /// <summary>
+    /// The project that compiles a file: the nearest one above it. A project
+    /// nested under a test project compiles its own sources, so a prefix test
+    /// against the outer directory would read them as the outer project's.
+    /// </summary>
+    private static string? OwningProject(Dictionary<string, string> owners, string path)
+    {
+        for (var directory = Path.GetDirectoryName(path);
+             directory is not null;
+             directory = Path.GetDirectoryName(directory))
+        {
+            if (owners.TryGetValue(directory, out var project))
+            {
+                return project;
+            }
+        }
+
+        return null;
+    }
 
     private static string Show(string path) =>
         Path.GetRelativePath(GoldenFile.RepoRoot(), path).Replace('\\', '/');
