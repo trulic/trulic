@@ -1,9 +1,8 @@
 module Cl.Foreign
 
-// #704 needs the consumer beside this module never to import it, which is why
-// the issue calls the two modules unrelated. This import names `Bump`, and the
-// spelling under test is `Risky`. See probes/README.md, "A module the consumer
-// must not import".
+// The consumer beside this module must never import it: that is the condition
+// #704 reproduces. This import points the other way and names `Bump` only, so
+// the directory forms one program. See probes/README.md.
 import Cl.App2 { Bump }
 
 /// A failure.

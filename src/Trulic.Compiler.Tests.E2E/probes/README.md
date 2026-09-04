@@ -124,47 +124,18 @@ a directory holding an orphan component is refused, the marker cannot rescue it,
 and you must split it. An unpinned directory is judged by the program count
 above.
 
-### A module the consumer must not import
+### The #704 probe's two modules
 
-Some defects need a module the consumer must NOT import. A foreign namesake
-the emitter reads through a project-wide index is the shape: the bug exists
-only because the foreign declaration is invisible in the CONSUMER's scope, so
-nothing there can diagnose the collision. Such a module carries code and
-nothing imports it, so it is a root, and the directory then holds two programs.
-
-Point a **selective import the other way** — from the module that must stay
-foreign, into the consumer — naming only declarations that are not the spelling
-under test. The consumer still imports nothing, so the condition the probe pins
-is untouched; the CONSUMER's declaration of that spelling stays out of the
-foreign module's scope, so the two declarations never share one scope and no
-collision diagnostic appears; and the directory forms one import closure.
-
-Name the declaration you keep out, not the spelling. The foreign module keeps
-its OWN declaration of that spelling — that namesake is the defect — so a rule
-written about the spelling reads as an instruction to delete it.
-
-The coupling already exists, and this import spells it BACKWARDS on purpose.
-The real direction runs from the consumer to the foreign module, whose
-declarations the consumer's emitted code takes through a project-wide index.
-That direction has no import spelling available: the consumer importing the
-foreign module raises a collision diagnostic and removes the condition the
-probe pins. So the corpus writes the only edge it can, and this rule reads
-imports.
-
-`probes/704-bare-call-foreign-rejecting-namesake` is the instance. Cite this
-section from the module, and add only what belongs to the defect: which
-declarations the import names, and which spelling is under test. A reader
-comparing the probe against its issue needs that much, because the issue
-describes the two modules as unrelated. Leave the rule itself here, so a
-change to it does not stand contradicted in every module that met it.
+`probes/704-bare-call-foreign-rejecting-namesake` holds two modules. `Cl.App2`
+never imports `Cl.Foreign`, which is the condition #704 reproduces. So that
+the directory forms one import closure with a single program root,
+`Cl.Foreign` imports `Cl.App2` selectively, naming `Bump`.
 
 ### Known gaps
 
-A module that is never imported but does carry code is counted as a root, and
-the gate refuses that directory. `agreement-pin:` is the wrong words for it,
-because such a directory pins inertness rather than agreement. The section "A
-module the consumer must not import" above resolves it instead, without a
-marker and without a change to the gate.
+A module that is never imported but does carry code is counted as a root. The
+gate refuses that directory. And `agreement-pin:` is the wrong words for it,
+because such a directory pins inertness. Raise it when a probe needs it.
 
 **The corpus cannot hold a repro for TRULIC2060, the duplicate-module
 diagnostic.** That repro needs two files declaring one module name, because a
