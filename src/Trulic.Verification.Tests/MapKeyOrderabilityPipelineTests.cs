@@ -7,9 +7,11 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// A <c>Map</c> key must be orderable. A built-in scalar key works, and so does
-/// an alias over one. A user-declared <c>shape</c> or <c>union</c> key does not:
-/// it throws when the row runs (#791).
+/// A <c>Map</c> key must be orderable. A built-in scalar key works
+/// (<see cref="AStringKeyedMap_FoldsAndCounts"/>), and so does an alias over
+/// one (<see cref="AnAliasKeyedMap_FoldsAndCounts"/>). A user-declared
+/// <c>shape</c> or <c>union</c> key does not: it throws when the row runs
+/// (#791).
 /// <para>
 /// <c>TrulicMap</c> is a sorted store (<c>keys</c> is documented as ascending key
 /// order), so its key type must implement <c>IComparable</c>. A generated
@@ -73,5 +75,45 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Single(run.Results);
         Assert.Equal(VerificationState.Verified, run.Results[0].State);
+    }
+
+    /// <summary>
+    /// A refined alias over a built-in scalar orders as its base type does.
+    /// #791's boundary table records this row and nothing asserted it, so the
+    /// claim above could go stale in silence.
+    ///
+    /// <para>Two obligations, not one: the fold row, and the alias's own
+    /// check-satisfiability obligation. Both must verify — a run that dropped
+    /// the second would still show the first green.</para>
+    /// </summary>
+    [Fact]
+    public void AnAliasKeyedMap_FoldsAndCounts()
+    {
+        WriteSource("alias-key.trulic", """
+            module Test.AliasKey
+
+            error InvalidMoney {
+              Negative(Why: String)
+            }
+
+            type Money: Decimal
+              check value >= 0.0 rejects InvalidMoney.Negative("Money cannot be negative")
+
+            pure Distinct(xs: List<Money>): Integer
+              verify "repeated amounts collapse" {
+                ([1.50, 1.50, 2.00]) == 2
+              }
+            {
+              return xs.fold(Map<Money, Integer> { }, acc => k => acc.set(k, 1)).length;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, result =>
+            Assert.Equal(VerificationState.Verified, result.State));
+        Assert.Contains(run.Results, result => result.TargetFunction == "Test.AliasKey.Distinct");
     }
 }
