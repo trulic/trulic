@@ -47,7 +47,7 @@
 28 |   verify "concrete case" {
    | "verify"→keyword.declaration.verify.trulic  "\"concrete case\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 29 |     (3) == 6
-   | "    ("→meta.verify.attached.trulic  "3"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "6"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "3"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "6"→constant.numeric.decimal.trulic
 30 |   }
    | "}"→punctuation.section.block.end.trulic
 31 |   proof "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
@@ -73,7 +73,7 @@
 42 |   verify "concrete case" {
    | "verify"→keyword.declaration.verify.trulic  "\"concrete case\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 43 |     (1.50, 2.50) == 4.00
-   | "    ("→meta.verify.attached.trulic  "1.50"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "2.50"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "4.00"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "1.50"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "2.50"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "4.00"→constant.numeric.decimal.trulic
 44 |   }
    | "}"→punctuation.section.block.end.trulic
 45 |   proof "addition commutes" forall (a, b) {
@@ -107,7 +107,7 @@
 60 |   verify "negative input flips sign" {
    | "verify"→keyword.declaration.verify.trulic  "\"negative input flips sign\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 61 |     (-5) == 5
-   | "    (-"→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "-"→keyword.operator.arithmetic.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "5"→constant.numeric.decimal.trulic
 62 |   }
    | "}"→punctuation.section.block.end.trulic
 63 |   proof "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
@@ -145,7 +145,7 @@
 80 |   verify "10% off 100" {
    | "verify"→keyword.declaration.verify.trulic  "\"10% off 100\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 81 |     (100.00, 0.10) == 90.00
-   | "    ("→meta.verify.attached.trulic  "100.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "90.00"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "100.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "90.00"→constant.numeric.decimal.trulic
 82 |   }
    | "}"→punctuation.section.block.end.trulic
 83 |   proof "zero rate is the identity" forall (amount) {

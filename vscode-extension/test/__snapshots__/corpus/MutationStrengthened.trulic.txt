@@ -23,11 +23,11 @@
 14 |   verify "Bulk and standard rates" {
    | "verify"→keyword.declaration.verify.trulic  "\"Bulk and standard rates\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 15 |     (30) == 12
-   | "    ("→meta.verify.attached.trulic  "30"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "12"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "30"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "12"→constant.numeric.decimal.trulic
 16 |     (20) == 5
-   | "    ("→meta.verify.attached.trulic  "20"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "20"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "5"→constant.numeric.decimal.trulic
 17 |     (10) == 5
-   | "    ("→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "5"→constant.numeric.decimal.trulic
 18 |   }
    | "}"→punctuation.section.block.end.trulic
 19 | {

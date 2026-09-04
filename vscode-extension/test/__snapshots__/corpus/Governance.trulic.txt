@@ -41,29 +41,29 @@
  30 | shape User {
     | "shape"→storage.type.shape.trulic  "User"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
  31 |   Id: Uuid
-    | "Id: "→variable.other.field.trulic  "Uuid"→meta.shape.trulic
+    | "Id: "→variable.other.field.trulic  "Uuid"→support.type.primitive.trulic
  33 |   @PII
     | "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic
  34 |   Email: Email
-    | "Email: "→variable.other.field.trulic  "Email"→meta.shape.trulic
+    | "Email: "→variable.other.field.trulic  "Email"→support.type.primitive.trulic
  36 |   @PII
     | "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic
  37 |   FullName: String
-    | "FullName: "→variable.other.field.trulic  "String"→meta.shape.trulic
+    | "FullName: "→variable.other.field.trulic  "String"→support.type.primitive.trulic
  39 |   @Secret
     | "@"→meta.annotation.trulic  "Secret"→entity.name.tag.trulic
  40 |   PasswordHash: String
-    | "PasswordHash: "→variable.other.field.trulic  "String"→meta.shape.trulic
+    | "PasswordHash: "→variable.other.field.trulic  "String"→support.type.primitive.trulic
  42 |   example Standard {
     | "example"→keyword.declaration.example.trulic  "Standard"→entity.name.struct.trulic  " {"→meta.example.trulic
  43 |     Id: "11111111-1111-1111-1111-111111111111"
-    | "Id"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  44 |     Email: "alice@example.com"
-    | "Email"→support.type.primitive.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "alice@example.com"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "Email"→support.type.primitive.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "alice@example.com"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  45 |     FullName: "Alice Smith"
-    | "FullName"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "Alice Smith"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "FullName"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "Alice Smith"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  46 |     PasswordHash: "hash-123"
-    | "PasswordHash"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "hash-123"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "PasswordHash"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "hash-123"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  47 |   }
     | "}"→punctuation.section.block.end.trulic
  48 | }
@@ -71,21 +71,21 @@
  50 | shape PublicProfile {
     | "shape"→storage.type.shape.trulic  "PublicProfile"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
  51 |   Id: Uuid
-    | "Id: "→variable.other.field.trulic  "Uuid"→meta.shape.trulic
+    | "Id: "→variable.other.field.trulic  "Uuid"→support.type.primitive.trulic
  53 |   @Public
     | "@"→meta.annotation.trulic  "Public"→entity.name.tag.trulic
  54 |   DisplayName: String
-    | "DisplayName: "→variable.other.field.trulic  "String"→meta.shape.trulic
+    | "DisplayName: "→variable.other.field.trulic  "String"→support.type.primitive.trulic
  56 |   @Public
     | "@"→meta.annotation.trulic  "Public"→entity.name.tag.trulic
  57 |   EmailDomain: String
-    | "EmailDomain: "→variable.other.field.trulic  "String"→meta.shape.trulic
+    | "EmailDomain: "→variable.other.field.trulic  "String"→support.type.primitive.trulic
  58 | }
     | "}"→punctuation.section.block.end.trulic
  60 | error SecurityError {
     | "error"→storage.type.error.trulic  "SecurityError"→entity.name.enum.trulic  "{"→punctuation.section.block.begin.trulic
  61 |   InvalidOperation(Message: String)
-    | "InvalidOperation"→variable.other.variant.trulic  "("→meta.error.trulic  "Message"→variable.other.variant.trulic  ": "→meta.error.trulic  "String"→variable.other.variant.trulic  ")"→meta.error.trulic
+    | "InvalidOperation"→variable.other.variant.trulic  "("→meta.error.trulic  "Message"→variable.other.field.trulic  ": "→meta.error.trulic  "String"→support.type.primitive.trulic  ")"→meta.error.trulic
  62 | }
     | "}"→punctuation.section.block.end.trulic
  64 | // -----------------------------------------------------------------------------

@@ -13,7 +13,7 @@
  9 |   Shipped
    | "Shipped"→variable.other.variant.trulic
 10 |   Cancelled(Reason: String)
-   | "Cancelled"→variable.other.variant.trulic  "("→meta.union.trulic  "Reason"→variable.other.variant.trulic  ": "→meta.union.trulic  "String"→variable.other.variant.trulic  ")"→meta.union.trulic
+   | "Cancelled"→variable.other.variant.trulic  "("→meta.union.trulic  "Reason"→variable.other.field.trulic  ": "→meta.union.trulic  "String"→support.type.primitive.trulic  ")"→meta.union.trulic
 11 | }
    | "}"→punctuation.section.block.end.trulic
 13 | error OrderError {
@@ -21,19 +21,19 @@
 14 |   InvalidMoney
    | "InvalidMoney"→variable.other.variant.trulic
 15 |   InvalidPayment(Expected: Money, Received: Money)
-   | "InvalidPayment"→variable.other.variant.trulic  "("→meta.error.trulic  "Expected"→variable.other.variant.trulic  ": "→meta.error.trulic  "Money"→variable.other.variant.trulic  ", "→meta.error.trulic  "Received"→variable.other.variant.trulic  ": "→meta.error.trulic  "Money"→variable.other.variant.trulic  ")"→meta.error.trulic
+   | "InvalidPayment"→variable.other.variant.trulic  "("→meta.error.trulic  "Expected"→variable.other.field.trulic  ": "→meta.error.trulic  "Money"→support.type.primitive.trulic  ", "→meta.error.trulic  "Received"→variable.other.field.trulic  ": "→meta.error.trulic  "Money"→support.type.primitive.trulic  ")"→meta.error.trulic
 16 | }
    | "}"→punctuation.section.block.end.trulic
 18 | entity Order {
    | "entity"→storage.type.entity.trulic  "Order"→entity.name.class.trulic  "{"→punctuation.section.block.begin.trulic
 19 |   Id: Uuid
-   | "Id: "→variable.other.field.trulic  "Uuid"→meta.entity.trulic
+   | "Id: "→variable.other.field.trulic  "Uuid"→support.type.primitive.trulic
 20 |   Total: Money
-   | "Total: "→variable.other.field.trulic  "Money"→meta.entity.trulic
+   | "Total: "→variable.other.field.trulic  "Money"→support.type.primitive.trulic
 21 |   DueAt: Instant
-   | "DueAt: "→variable.other.field.trulic  "Instant"→meta.entity.trulic
+   | "DueAt: "→variable.other.field.trulic  "Instant"→support.type.primitive.trulic
 22 |   Status: OrderStatus
-   | "Status: "→variable.other.field.trulic  "OrderStatus"→meta.entity.trulic
+   | "Status: "→variable.other.field.trulic  "OrderStatus"→entity.name.type.custom.trulic
 24 |   transitions on Status {
    | "transitions"→keyword.declaration.transitions.trulic  "on"→keyword.other.on.trulic  "Status"→variable.other.member.state-field.trulic  " {"→meta.transitions.trulic
 25 |     Pay(amount: Money) {
@@ -79,13 +79,13 @@
 50 |   example Draft {
    | "example"→keyword.declaration.example.trulic  "Draft"→entity.name.struct.trulic  " {"→meta.example.trulic
 51 |     Id: "11111111-1111-1111-1111-111111111111"
-   | "Id"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+   | "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
 52 |     Total: 20.00
-   | "Total"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "20.00"→constant.numeric.decimal.trulic
+   | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "20.00"→constant.numeric.decimal.trulic
 53 |     DueAt: "2026-03-01T00:00:00Z"
-   | "DueAt"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+   | "DueAt"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
 54 |     Status: OrderStatus.Draft
-   | "Status"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic
+   | "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic
 55 |   }
    | "}"→punctuation.section.block.end.trulic
 56 | }
@@ -95,9 +95,9 @@
 59 |   verify "discount applies to the total" {
    | "verify"→keyword.declaration.verify.trulic  "\"discount applies to the total\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 60 |     (Order.Draft, 0.10) == 18.00
-   | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "18.00"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "18.00"→constant.numeric.decimal.trulic
 61 |     (Order.Draft, 0.00) == 20.00
-   | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "0.00"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "20.00"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "0.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "20.00"→constant.numeric.decimal.trulic
 62 |   }
    | "}"→punctuation.section.block.end.trulic
 63 | {
@@ -113,11 +113,11 @@
 69 |   verify "overdue is judged against the supplied clock" {
    | "verify"→keyword.declaration.verify.trulic  "\"overdue is judged against the supplied clock\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 70 |     (Order.Draft, moment: "2026-03-02T00:00:00Z") == true
-   | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "moment"→keyword.other.time.trulic  ": "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-02T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") == "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic
+   | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-02T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
 71 |     (Order.Draft, moment: "2026-02-01T00:00:00Z") == false
-   | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "moment"→keyword.other.time.trulic  ": "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-02-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") == "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic
+   | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-02-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
 72 |     (Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z") == false
-   | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic  "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Paid"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic  ", "→meta.verify.attached.trulic  "moment"→keyword.other.time.trulic  ": "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-02T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") == "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic
+   | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic  "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Paid"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-02T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
 73 |   }
    | "}"→punctuation.section.block.end.trulic
 74 | {

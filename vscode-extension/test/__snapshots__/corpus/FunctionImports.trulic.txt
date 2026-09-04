@@ -1,7 +1,7 @@
  1 | module Examples.FunctionImports
    | "module"→keyword.declaration.module.trulic  "Examples.FunctionImports"→entity.name.namespace.trulic
  3 | import Examples.Shared as Shared { Clamp }
-   | "import"→keyword.control.import.trulic  "Examples.Shared"→entity.name.namespace.trulic  " as Shared"→meta.import.trulic  " { "→-  "Clamp"→entity.name.type.custom.trulic  " }"→-
+   | "import"→keyword.control.import.trulic  "Examples.Shared"→entity.name.namespace.trulic  "as"→keyword.other.as.trulic  "Shared"→entity.name.namespace.alias.trulic  " { "→-  "Clamp"→entity.name.type.custom.trulic  " }"→-
  5 | rationale {
    | "rationale"→keyword.declaration.rationale.trulic  " {"→meta.rationale.trulic
  6 |   Demonstrates cross-module function imports and the two call forms
@@ -21,19 +21,19 @@
 14 |   verify "below range is clamped up" {
    | "verify"→keyword.declaration.verify.trulic  "\"below range is clamped up\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 15 |     (0, 10, 100) == 10
-   | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic
 16 |   }
    | "}"→punctuation.section.block.end.trulic
 17 |   verify "above range is clamped down" {
    | "verify"→keyword.declaration.verify.trulic  "\"above range is clamped down\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 18 |     (200, 0, 100) == 100
-   | "    ("→meta.verify.attached.trulic  "200"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "200"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "100"→constant.numeric.decimal.trulic
 19 |   }
    | "}"→punctuation.section.block.end.trulic
 20 |   verify "value in range is unchanged" {
    | "verify"→keyword.declaration.verify.trulic  "\"value in range is unchanged\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 21 |     (50, 0, 100) == 50
-   | "    ("→meta.verify.attached.trulic  "50"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "50"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "50"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "50"→constant.numeric.decimal.trulic
 22 |   }
    | "}"→punctuation.section.block.end.trulic
 23 | {
@@ -49,7 +49,7 @@
 29 |   verify "qualified call below range" {
    | "verify"→keyword.declaration.verify.trulic  "\"qualified call below range\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 30 |     (0, 10, 100) == 10
-   | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic
+   | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic
 31 |   }
    | "}"→punctuation.section.block.end.trulic
 32 | {

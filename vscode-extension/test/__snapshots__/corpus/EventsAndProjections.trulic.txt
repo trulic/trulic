@@ -33,35 +33,35 @@
  22 | shape Order : Billable {
     | "shape"→storage.type.shape.trulic  "Order"→entity.name.struct.trulic  ":"→punctuation.separator.inheritance.trulic  "Billable"→entity.name.type.trulic  "{"→punctuation.section.block.begin.trulic
  23 |   Id: Uuid
-    | "Id: "→variable.other.field.trulic  "Uuid"→meta.shape.trulic
+    | "Id: "→variable.other.field.trulic  "Uuid"→support.type.primitive.trulic
  24 |   CustomerId: Uuid
-    | "CustomerId: "→variable.other.field.trulic  "Uuid"→meta.shape.trulic
+    | "CustomerId: "→variable.other.field.trulic  "Uuid"→support.type.primitive.trulic
  25 |   Status: OrderStatus
-    | "Status: "→variable.other.field.trulic  "OrderStatus"→meta.shape.trulic
+    | "Status: "→variable.other.field.trulic  "OrderStatus"→entity.name.type.custom.trulic
  26 |   Total: Money
-    | "Total: "→variable.other.field.trulic  "Money"→meta.shape.trulic
+    | "Total: "→variable.other.field.trulic  "Money"→support.type.primitive.trulic
  28 |   example Draft {
     | "example"→keyword.declaration.example.trulic  "Draft"→entity.name.struct.trulic  " {"→meta.example.trulic
  29 |     Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
-    | "Id"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  30 |     CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
-    | "CustomerId"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "CustomerId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  31 |     Status: OrderStatus.Draft
-    | "Status"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic
+    | "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic
  32 |     Total: 120.00
-    | "Total"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "120.00"→constant.numeric.decimal.trulic
+    | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "120.00"→constant.numeric.decimal.trulic
  33 |   }
     | "}"→punctuation.section.block.end.trulic
  35 |   example Submitted {
     | "example"→keyword.declaration.example.trulic  "Submitted"→entity.name.struct.trulic  " {"→meta.example.trulic
  36 |     Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
-    | "Id"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  37 |     CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
-    | "CustomerId"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "CustomerId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  38 |     Status: OrderStatus.Submitted
-    | "Status"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Submitted"→variable.other.member.trulic
+    | "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Submitted"→variable.other.member.trulic
  39 |     Total: 120.00
-    | "Total"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "120.00"→constant.numeric.decimal.trulic
+    | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "120.00"→constant.numeric.decimal.trulic
  40 |   }
     | "}"→punctuation.section.block.end.trulic
  41 | }
@@ -75,7 +75,7 @@
  46 |   verify "10% off a draft order" {
     | "verify"→keyword.declaration.verify.trulic  "\"10% off a draft order\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
  47 |     (Order.Draft, 0.10) == 108.00
-    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "108.00"→constant.numeric.decimal.trulic
+    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "108.00"→constant.numeric.decimal.trulic
  48 |   }
     | "}"→punctuation.section.block.end.trulic
  49 | {
@@ -93,17 +93,17 @@
  57 | union OrderEvent {
     | "union"→storage.type.union.trulic  "OrderEvent"→entity.name.union.trulic  "{"→punctuation.section.block.begin.trulic
  58 |   OrderSubmitted(OrderId: Uuid, CustomerId: Uuid, At: Instant)
-    | "OrderSubmitted"→variable.other.variant.trulic  "("→meta.union.trulic  "OrderId"→variable.other.variant.trulic  ": "→meta.union.trulic  "Uuid"→variable.other.variant.trulic  ", "→meta.union.trulic  "CustomerId"→variable.other.variant.trulic  ": "→meta.union.trulic  "Uuid"→variable.other.variant.trulic  ", "→meta.union.trulic  "At"→variable.other.variant.trulic  ": "→meta.union.trulic  "Instant"→variable.other.variant.trulic  ")"→meta.union.trulic
+    | "OrderSubmitted"→variable.other.variant.trulic  "("→meta.union.trulic  "OrderId"→variable.other.field.trulic  ": "→meta.union.trulic  "Uuid"→support.type.primitive.trulic  ", "→meta.union.trulic  "CustomerId"→variable.other.field.trulic  ": "→meta.union.trulic  "Uuid"→support.type.primitive.trulic  ", "→meta.union.trulic  "At"→variable.other.field.trulic  ": "→meta.union.trulic  "Instant"→support.type.primitive.trulic  ")"→meta.union.trulic
  59 |   PaymentCaptured(OrderId: Uuid, Amount: Money, At: Instant)
-    | "PaymentCaptured"→variable.other.variant.trulic  "("→meta.union.trulic  "OrderId"→variable.other.variant.trulic  ": "→meta.union.trulic  "Uuid"→variable.other.variant.trulic  ", "→meta.union.trulic  "Amount"→variable.other.variant.trulic  ": "→meta.union.trulic  "Money"→variable.other.variant.trulic  ", "→meta.union.trulic  "At"→variable.other.variant.trulic  ": "→meta.union.trulic  "Instant"→variable.other.variant.trulic  ")"→meta.union.trulic
+    | "PaymentCaptured"→variable.other.variant.trulic  "("→meta.union.trulic  "OrderId"→variable.other.field.trulic  ": "→meta.union.trulic  "Uuid"→support.type.primitive.trulic  ", "→meta.union.trulic  "Amount"→variable.other.field.trulic  ": "→meta.union.trulic  "Money"→support.type.primitive.trulic  ", "→meta.union.trulic  "At"→variable.other.field.trulic  ": "→meta.union.trulic  "Instant"→support.type.primitive.trulic  ")"→meta.union.trulic
  60 |   InventoryReserved(Sku: String, Quantity: Quantity)
-    | "InventoryReserved"→variable.other.variant.trulic  "("→meta.union.trulic  "Sku"→variable.other.variant.trulic  ": "→meta.union.trulic  "String"→variable.other.variant.trulic  ", "→meta.union.trulic  "Quantity"→variable.other.variant.trulic  ": "→meta.union.trulic  "Quantity"→variable.other.variant.trulic  ")"→meta.union.trulic
+    | "InventoryReserved"→variable.other.variant.trulic  "("→meta.union.trulic  "Sku"→variable.other.field.trulic  ": "→meta.union.trulic  "String"→support.type.primitive.trulic  ", "→meta.union.trulic  "Quantity"→variable.other.field.trulic  ": "→meta.union.trulic  "Quantity"→support.type.primitive.trulic  ")"→meta.union.trulic
  61 | }
     | "}"→punctuation.section.block.end.trulic
  63 | error OrderError {
     | "error"→storage.type.error.trulic  "OrderError"→entity.name.enum.trulic  "{"→punctuation.section.block.begin.trulic
  64 |   InvalidStateTransition(From: String, To: String)
-    | "InvalidStateTransition"→variable.other.variant.trulic  "("→meta.error.trulic  "From"→variable.other.variant.trulic  ": "→meta.error.trulic  "String"→variable.other.variant.trulic  ", "→meta.error.trulic  "To"→variable.other.variant.trulic  ": "→meta.error.trulic  "String"→variable.other.variant.trulic  ")"→meta.error.trulic
+    | "InvalidStateTransition"→variable.other.variant.trulic  "("→meta.error.trulic  "From"→variable.other.field.trulic  ": "→meta.error.trulic  "String"→support.type.primitive.trulic  ", "→meta.error.trulic  "To"→variable.other.field.trulic  ": "→meta.error.trulic  "String"→support.type.primitive.trulic  ")"→meta.error.trulic
  65 | }
     | "}"→punctuation.section.block.end.trulic
  67 | // -----------------------------------------------------------------------------
@@ -121,7 +121,7 @@
  74 |   verify "Submit emits OrderSubmitted" {
     | "verify"→keyword.declaration.verify.trulic  "\"Submit emits OrderSubmitted\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
  75 |     (Order.Draft, moment: "2026-01-20T12:00:00Z") == Order.Draft with {
-    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "moment"→keyword.other.time.trulic  ": "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-20T12:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") == "→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
+    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-20T12:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
  76 |       Status: OrderStatus.Submitted,
     | "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Submitted"→variable.other.member.trulic  ","→meta.block.trulic
  77 |     } emits [
@@ -143,7 +143,7 @@
  85 |   verify "Submitting an order that is not a draft is refused" {
     | "verify"→keyword.declaration.verify.trulic  "\"Submitting an order that is not a draft is refused\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
  86 |     (Order.Submitted, moment: "2026-01-20T12:00:00Z") rejects OrderError.InvalidStateTransition
-    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Submitted"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "moment"→keyword.other.time.trulic  ": "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-20T12:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "OrderError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "InvalidStateTransition"→variable.other.member.trulic
+    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Submitted"→variable.other.member.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-20T12:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "OrderError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "InvalidStateTransition"→variable.other.member.trulic
  87 |   }
     | "}"→punctuation.section.block.end.trulic
  88 | {
@@ -181,13 +181,13 @@
 106 | shape CustomerDashboard {
     | "shape"→storage.type.shape.trulic  "CustomerDashboard"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
 107 |   CustomerId: Uuid
-    | "CustomerId: "→variable.other.field.trulic  "Uuid"→meta.shape.trulic
+    | "CustomerId: "→variable.other.field.trulic  "Uuid"→support.type.primitive.trulic
 108 |   OrdersSubmitted: Integer
-    | "OrdersSubmitted: "→variable.other.field.trulic  "Integer"→meta.shape.trulic
+    | "OrdersSubmitted: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
 109 |   TotalPaid: Money
-    | "TotalPaid: "→variable.other.field.trulic  "Money"→meta.shape.trulic
+    | "TotalPaid: "→variable.other.field.trulic  "Money"→support.type.primitive.trulic
 110 |   LastActivityAt: Option<Instant>
-    | "LastActivityAt: "→variable.other.field.trulic  "Option<Instant>"→meta.shape.trulic
+    | "LastActivityAt: "→variable.other.field.trulic  "Option"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Instant"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
 111 | }
     | "}"→punctuation.section.block.end.trulic
 113 | projection CustomerDashboard handles OrderEvent {
@@ -285,15 +285,15 @@
 165 | error LedgerError {
     | "error"→storage.type.error.trulic  "LedgerError"→entity.name.enum.trulic  "{"→punctuation.section.block.begin.trulic
 166 |   PaymentBeforeSubmission(OrderId: Uuid)
-    | "PaymentBeforeSubmission"→variable.other.variant.trulic  "("→meta.error.trulic  "OrderId"→variable.other.variant.trulic  ": "→meta.error.trulic  "Uuid"→variable.other.variant.trulic  ")"→meta.error.trulic
+    | "PaymentBeforeSubmission"→variable.other.variant.trulic  "("→meta.error.trulic  "OrderId"→variable.other.field.trulic  ": "→meta.error.trulic  "Uuid"→support.type.primitive.trulic  ")"→meta.error.trulic
 167 | }
     | "}"→punctuation.section.block.end.trulic
 169 | shape PaymentLedger {
     | "shape"→storage.type.shape.trulic  "PaymentLedger"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
 170 |   Submitted: Boolean
-    | "Submitted: "→variable.other.field.trulic  "Boolean"→meta.shape.trulic
+    | "Submitted: "→variable.other.field.trulic  "Boolean"→support.type.primitive.trulic
 171 |   Received: Money
-    | "Received: "→variable.other.field.trulic  "Money"→meta.shape.trulic
+    | "Received: "→variable.other.field.trulic  "Money"→support.type.primitive.trulic
 172 | }
     | "}"→punctuation.section.block.end.trulic
 174 | // A projection is a total fold unless it declares `rejects`. With the

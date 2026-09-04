@@ -21,15 +21,15 @@
  15 | entity Product {
     | "entity"→storage.type.entity.trulic  "Product"→entity.name.class.trulic  "{"→punctuation.section.block.begin.trulic
  16 |   ProductId: Uuid
-    | "ProductId: "→variable.other.field.trulic  "Uuid"→meta.entity.trulic
+    | "ProductId: "→variable.other.field.trulic  "Uuid"→support.type.primitive.trulic
  17 |   Name: String
-    | "Name: "→variable.other.field.trulic  "String"→meta.entity.trulic
+    | "Name: "→variable.other.field.trulic  "String"→support.type.primitive.trulic
  19 |   example Widget {
     | "example"→keyword.declaration.example.trulic  "Widget"→entity.name.struct.trulic  " {"→meta.example.trulic
  20 |     ProductId: "11111111-1111-1111-1111-111111111111"
-    | "ProductId"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "ProductId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  21 |     Name: "Widget"
-    | "Name"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "Widget"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "Name"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "Widget"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  22 |   }
     | "}"→punctuation.section.block.end.trulic
  23 | }
@@ -39,9 +39,9 @@
  26 | entity Customer(Email) {
     | "entity"→storage.type.entity.trulic  "Customer"→entity.name.class.trulic  "("→punctuation.section.group.begin.trulic  "Email"→variable.other.identity.trulic  ")"→punctuation.section.group.end.trulic  "{"→punctuation.section.block.begin.trulic
  27 |   Email: Email
-    | "Email: "→variable.other.field.trulic  "Email"→meta.entity.trulic
+    | "Email: "→variable.other.field.trulic  "Email"→support.type.primitive.trulic
  28 |   Name: String
-    | "Name: "→variable.other.field.trulic  "String"→meta.entity.trulic
+    | "Name: "→variable.other.field.trulic  "String"→support.type.primitive.trulic
  29 | }
     | "}"→punctuation.section.block.end.trulic
  31 | // Explicit: composite key — conventions cannot infer this
@@ -49,11 +49,11 @@
  32 | entity Enrollment(StudentId, CourseId) {
     | "entity"→storage.type.entity.trulic  "Enrollment"→entity.name.class.trulic  "("→punctuation.section.group.begin.trulic  "StudentId, CourseId"→variable.other.identity.trulic  ")"→punctuation.section.group.end.trulic  "{"→punctuation.section.block.begin.trulic
  33 |   StudentId: Uuid
-    | "StudentId: "→variable.other.field.trulic  "Uuid"→meta.entity.trulic
+    | "StudentId: "→variable.other.field.trulic  "Uuid"→support.type.primitive.trulic
  34 |   CourseId: Uuid
-    | "CourseId: "→variable.other.field.trulic  "Uuid"→meta.entity.trulic
+    | "CourseId: "→variable.other.field.trulic  "Uuid"→support.type.primitive.trulic
  35 |   Grade: Option<String>
-    | "Grade: "→variable.other.field.trulic  "Option<String>"→meta.entity.trulic
+    | "Grade: "→variable.other.field.trulic  "Option"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
  36 | }
     | "}"→punctuation.section.block.end.trulic
  38 | // -----------------------------------------------------------------------------
@@ -65,21 +65,21 @@
  42 | shape Page<T> {
     | "shape"→storage.type.shape.trulic  "Page"→entity.name.struct.trulic  "<"→meta.shape.trulic  "T"→variable.parameter.type.trulic  "> "→meta.shape.trulic  "{"→punctuation.section.block.begin.trulic
  43 |   Items: List<T>
-    | "Items: "→variable.other.field.trulic  "List<T>"→meta.shape.trulic
+    | "Items: "→variable.other.field.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "T"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic
  44 |   PageNumber: Integer
-    | "PageNumber: "→variable.other.field.trulic  "Integer"→meta.shape.trulic
+    | "PageNumber: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
  45 |   PageSize: Integer
-    | "PageSize: "→variable.other.field.trulic  "Integer"→meta.shape.trulic
+    | "PageSize: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
  46 |   TotalCount: Integer
-    | "TotalCount: "→variable.other.field.trulic  "Integer"→meta.shape.trulic
+    | "TotalCount: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
  47 | }
     | "}"→punctuation.section.block.end.trulic
  49 | shape ApiResult<T> {
     | "shape"→storage.type.shape.trulic  "ApiResult"→entity.name.struct.trulic  "<"→meta.shape.trulic  "T"→variable.parameter.type.trulic  "> "→meta.shape.trulic  "{"→punctuation.section.block.begin.trulic
  50 |   Data: Option<T>
-    | "Data: "→variable.other.field.trulic  "Option<T>"→meta.shape.trulic
+    | "Data: "→variable.other.field.trulic  "Option"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "T"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic
  51 |   Message: String
-    | "Message: "→variable.other.field.trulic  "String"→meta.shape.trulic
+    | "Message: "→variable.other.field.trulic  "String"→support.type.primitive.trulic
  52 | }
     | "}"→punctuation.section.block.end.trulic
  54 | // -----------------------------------------------------------------------------
@@ -91,15 +91,15 @@
  58 | shape Attachment {
     | "shape"→storage.type.shape.trulic  "Attachment"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
  59 |   Name: String
-    | "Name: "→variable.other.field.trulic  "String"→meta.shape.trulic
+    | "Name: "→variable.other.field.trulic  "String"→support.type.primitive.trulic
  60 |   Content: Bytes
-    | "Content: "→variable.other.field.trulic  "Bytes"→meta.shape.trulic
+    | "Content: "→variable.other.field.trulic  "Bytes"→support.type.primitive.trulic
  62 |   example Tiny {
     | "example"→keyword.declaration.example.trulic  "Tiny"→entity.name.struct.trulic  " {"→meta.example.trulic
  63 |     Name: "hello.bin"
-    | "Name"→entity.name.type.custom.trulic  ": "→meta.example.trulic  "\""→punctuation.definition.string.begin.trulic  "hello.bin"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "Name"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "hello.bin"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  64 |     Content: [0x48, 0x69]
-    | "Content"→entity.name.type.custom.trulic  ": ["→meta.example.trulic  "0x48"→constant.numeric.hex.trulic  ", "→meta.example.trulic  "0x69"→constant.numeric.hex.trulic  "]"→meta.example.trulic
+    | "Content"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " ["→meta.example.trulic  "0x48"→constant.numeric.hex.trulic  ", "→meta.example.trulic  "0x69"→constant.numeric.hex.trulic  "]"→meta.example.trulic
  65 |   }
     | "}"→punctuation.section.block.end.trulic
  66 | }
@@ -109,7 +109,7 @@
  69 |   verify "Attachment size" {
     | "verify"→keyword.declaration.verify.trulic  "\"Attachment size\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
  70 |     (Attachment.Tiny) == 2
-    | "    ("→meta.verify.attached.trulic  "Attachment"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Tiny"→variable.other.member.trulic  ") == "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic
+    | "    ("→meta.verify.attached.trulic  "Attachment"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Tiny"→variable.other.member.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "2"→constant.numeric.decimal.trulic
  71 |   }
     | "}"→punctuation.section.block.end.trulic
  72 | {
@@ -141,11 +141,11 @@
  87 |   verify "Discount tiers" {
     | "verify"→keyword.declaration.verify.trulic  "\"Discount tiers\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
  88 |     (1000.00) == "platinum"
-    | "    ("→meta.verify.attached.trulic  "1000.00"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "platinum"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "    ("→meta.verify.attached.trulic  "1000.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "platinum"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  89 |     (100.00) == "gold"
-    | "    ("→meta.verify.attached.trulic  "100.00"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "gold"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "    ("→meta.verify.attached.trulic  "100.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "gold"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  90 |     (0.00) == "standard"
-    | "    ("→meta.verify.attached.trulic  "0.00"→constant.numeric.decimal.trulic  ") == "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "standard"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "    ("→meta.verify.attached.trulic  "0.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "standard"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  91 |   }
     | "}"→punctuation.section.block.end.trulic
  92 | {
@@ -179,7 +179,7 @@
 109 |   verify "Audit stamp" {
     | "verify"→keyword.declaration.verify.trulic  "\"Audit stamp\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
 110 |     ("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001") == "user-1"
-    | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "user-1"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "moment"→keyword.other.time.trulic  ": "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-02-01T10:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", causeId: "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "10000000-0000-0000-0000-000000000001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") == "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "user-1"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+    | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "user-1"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-02-01T10:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", causeId"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "10000000-0000-0000-0000-000000000001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "user-1"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
 111 |   }
     | "}"→punctuation.section.block.end.trulic
 112 | {

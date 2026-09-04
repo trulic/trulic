@@ -79,6 +79,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A corpus snapshot for the VS Code grammar.**
+  `vscode-extension/test/corpus.test.ts` tokenizes every `examples/*.trulic`
+  file through the shipped grammar and holds one snapshot per example, as one
+  line of source and one line of `"token"→scope`. A grammar edit that changes
+  how a real file looks now shows a diff a reviewer reads; `npx vitest run -u`
+  regenerates the snapshots after that read.
+
 - **`compile docs` writes a `README.md` indexing the modules it rendered**
   (#787). A Markdown run wrote one page per module and nothing naming the entry
   point, so a reader who opened the output directory got a flat list of file
@@ -272,6 +279,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   count of documented rows outside `emit` altogether are each pinned.
 
 ### Fixed
+
+- **The VS Code grammar scopes what the lexer actually accepts.** The grammar
+  covered every keyword and still mis-coloured real source, because a rule that
+  is right at the top level can be absent from a declaration body. A shape or
+  entity body carried no type rule, so `Total: Money` left `Money` plain. A
+  union or error body scoped every identifier as a variant, so `Cancelled(Reason:
+  String)` painted the field name and its type the same colour as the variant.
+  A `verify`, `example`, `transitions` or `projection` body carried no operator
+  rule, so the `==` of a top-level row lost its colour while the same row inside
+  a shape kept it. The generic-type rule opened on any `<` after an upper-case
+  word, so `Total < 50.00` in a predicate row opened a type argument list and
+  swallowed the rest of the file. Numbers stopped at the first digit separator,
+  missed a leading-dot decimal, and split a leading zero in two. The string rule
+  accepted `\q` as an escape and highlighted only the `\x` of `\x41`. `from`,
+  `context`, `traceId`, `Logging` and `moment` coloured as language words that
+  the language does not have, while the real capabilities `Moment` and `CauseId`
+  stay. Unary `!` and the `=` of a `let` had no scope. An import alias
+  (`import Finance.Common.Rates as R`) had no scope. A rounding clause broken
+  over two lines lost both `rounded` and the mode. The built-in errors
+  `ExternFault`, `DaylightSavingFault` and `CalendarShiftFault` read as user
+  types. A declaration keyword outside a well-formed header — `shape Foo<T>`
+  with the brace on the next line, or `samples/bad/union-missing-braces.trulic`
+  — stayed uncoloured. Each defect now has a case in
+  `vscode-extension/test/grammarScopes.test.ts` that pins the scope inside the
+  body where the defect lived.
 
 - **An `Option` arm's payload binding resolves** (#725). `Some(x)` parses to its
   own AST node rather than a call over `Some`, and the readers that answer "what
