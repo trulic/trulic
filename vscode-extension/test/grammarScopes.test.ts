@@ -533,4 +533,55 @@ describe("P13 — proof and conjecture headers and bodies", () => {
     expect(scopeOf(all, "x")).toBe("variable.parameter.trulic");
     expect(scopeOf(all, "verify")).toBe("keyword.declaration.verify.trulic");
   });
+
+  // The rule takes only a header the parser takes. A header it declines reaches
+  // `#keywords`, which still colours the keyword. Every source below is a
+  // program the parser rejects, so the structural scopes must stay away.
+  describe("a header the parser rejects takes no structural rule", () => {
+    function declines(source: string): void {
+      const all = tokens(source);
+      expect(scopeOf(all, "proof")).toBe("keyword.declaration.trulic");
+      expect(all.flatMap((t) => t.scopes).filter((s) => s.startsWith("meta.proof"))).toEqual([]);
+    }
+
+    it("declines a header with no label", () => {
+      // `samples/bad/proof-missing-label.trulic`: `ParseQuantifiedBlock` calls
+      // `Expect(TokenKind.StringLiteral)` right after the keyword.
+      declines("pure Identity(n: Integer): Integer\n  proof forall (n) {\n    (n) == n\n  }\n{ return n; }");
+    });
+
+    it("declines a `fulfills` argument that is not a string", () => {
+      // `ParseFulfillsClause` expects a `StringLiteral`, then a comma-separated
+      // list of them. A bare name is a parse error.
+      declines('proof "p" fulfills(Policy.Monotone) forall (a) {\n  (a) == a\n}');
+    });
+
+    it("declines a header broken over two lines", () => {
+      // A TextMate rule matches inside one line, so `\s` never reads a newline.
+      // The parser reads none there either.
+      declines('proof\n  "label" forall (a) {\n  (a) == a\n}');
+    });
+  });
+
+  it("keeps a `fulfills` list of two strings", () => {
+    const all = tokens('proof "p" fulfills("REQ-1", "REQ-2") forall (a) {\n  (a) == a\n}');
+    expect(scopeOf(all, "proof")).toBe("keyword.declaration.proof.trulic");
+    expect(scopeOf(all, ",")).toBe("punctuation.separator.comma.trulic");
+  });
+
+  it("holds a generic the `where` heuristic opens inside the header", () => {
+    // The generic rule needs an upper-case name after `<` and a `>` later on
+    // the same line. A `where` clause can hold both, and then the header reads
+    // `Total <` as an argument list. Capture 7 stops at the `{`, so the damage
+    // cannot leave the header line: the rows and the closing brace still scope.
+    const source = ['proof "p" forall (o) where Total < Limit and Count > 3 {', "  (o) == o", "}"];
+    const all = tokens(source.join("\n"));
+    const belowTheHeader = tokenizeWith(grammar, source.join("\n")).slice(1).flat();
+    expect(
+      belowTheHeader.flatMap((t) => t.scopes).filter((s) => s.startsWith("meta.type.generic")),
+    ).toEqual([]);
+    expect(scopeOf(all, "==")).toBe("keyword.operator.comparison.trulic");
+    expect(scopeOf(all, "}")).toBe("punctuation.section.block.end.trulic");
+    expect(scopeOf(all, "{")).toBe("punctuation.section.block.begin.trulic");
+  });
 });

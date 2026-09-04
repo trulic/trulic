@@ -526,9 +526,9 @@
       ]
     },
     "proofBlock": {
-      "comment": "`proof \"<label>\" [fulfills(...)] forall (<bindings>) [where <condition>] { <rows> }`. The header is one line, as the parser reads it: `ParseQuantifiedBlock` takes no newline between the label and the `{`. A header the rule declines falls through to `#keywords`, which still colours the keyword.",
+      "comment": "`proof \"<label>\" [fulfills(\"<req>\", ...)] forall (<bindings>) [where <condition>] { <rows> }`. The label and the `forall` list are required, and `fulfills` takes a comma-separated list of strings, because `ParseQuantifiedBlock` and `ParseFulfillsClause` require exactly that. The header is one line: the parser takes no newline inside it, and a TextMate rule matches inside one line. A header the rule declines falls through to `#keywords`, which still scopes the keyword.",
       "name": "meta.proof.trulic",
-      "begin": "(?m)^\\s*(proof)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills\\s*\\([^)]*\\)))?\\s+(forall)\\b\\s*\\(([^)]*)\\)(?:\\s+(where)\\b([^{]*))?\\s*(\\{)",
+      "begin": "(?m)^\\s*(proof)\\b\\s+(\"[^\"]*\")(?:\\s+(fulfills\\s*\\(\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(([^)]*)\\)(?:\\s+(where)\\b([^{]*))?\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.proof.trulic"
@@ -580,8 +580,9 @@
       ]
     },
     "conjectureBlock": {
+      "comment": "The `proof` header shape, with the same parser sources. See `#proofBlock`.",
       "name": "meta.conjecture.trulic",
-      "begin": "(?m)^\\s*(conjecture)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills\\s*\\([^)]*\\)))?\\s+(forall)\\b\\s*\\(([^)]*)\\)(?:\\s+(where)\\b([^{]*))?\\s*(\\{)",
+      "begin": "(?m)^\\s*(conjecture)\\b\\s+(\"[^\"]*\")(?:\\s+(fulfills\\s*\\(\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(([^)]*)\\)(?:\\s+(where)\\b([^{]*))?\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.conjecture.trulic"
@@ -653,7 +654,7 @@
       ]
     },
     "quantifiedCondition": {
-      "comment": "The `where` condition is an expression, so it takes the expression rules. `#identTypes` carries the guard that keeps `Total < Limit` a comparison rather than a generic argument list.",
+      "comment": "The `where` condition is an expression, so it takes the expression rules. `#identTypes` keeps `where Total < Limit` a comparison, because its generic rule needs a `>` later on the line. One `>` defeats it: in `where Total < Limit and Count > 3` the generic opens over `and`. The capture stops at the `{`, so the header line bounds the damage; `grammarScopes.test.ts` pins that bound.",
       "patterns": [
         {
           "include": "#strings"

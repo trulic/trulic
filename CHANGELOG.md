@@ -18,7 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   binding as a parameter, and a typed binding's type as a type. They scope both
   braces as block punctuation. The body takes the rules the `verify` body
   takes. The `where` condition keeps its operator, number and identifier
-  scopes, and a comparison there opens no generic type.
+  scopes, and a comparison there opens no generic type. Each rule takes the
+  header the parser takes: a label, a `forall` list, and a list of strings in
+  `fulfills(...)`. A header outside that shape reaches `#keywords`, which still
+  scopes the keyword.
   `vscode-extension/test/grammarScopes.test.ts` pins each scope. The corpus
   snapshots for `Orders.trulic` and `PropertyVerification.trulic` record the
   change to real source.
