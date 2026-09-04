@@ -128,9 +128,9 @@ above.
 
 Some defects need a module the consumer must NOT import. A foreign namesake
 the emitter reads through a project-wide index is the shape: the bug exists
-only because the two modules never meet in one scope. Such a module carries
-code and nothing imports it, so it is a root, and the directory then holds two
-programs.
+only because the foreign declaration is invisible in the CONSUMER's scope, so
+nothing there can diagnose the collision. Such a module carries code and
+nothing imports it, so it is a root, and the directory then holds two programs.
 
 Point a **selective import the other way** — from the module that must stay
 foreign, into the consumer — naming only declarations that are not the spelling

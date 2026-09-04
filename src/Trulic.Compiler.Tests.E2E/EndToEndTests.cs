@@ -106,7 +106,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // Core.trulic (skipped — parser doesn't handle full syntax yet)
+    // Core.trulic
     // =========================================================================
 
     [Fact]
@@ -147,7 +147,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // EventsAndProjections.trulic (skipped)
+    // EventsAndProjections.trulic
     // =========================================================================
 
     [Fact]
@@ -180,7 +180,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // AdvancedPatterns.trulic (skipped)
+    // AdvancedPatterns.trulic
     // =========================================================================
 
     [Fact]
@@ -217,7 +217,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // Governance.trulic (skipped)
+    // Governance.trulic
     // =========================================================================
 
     [Fact]
@@ -291,7 +291,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // Cross-module (skipped — depends on parsing all files)
+    // Cross-module
     // =========================================================================
 
     [Fact]
@@ -327,7 +327,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // Code gen (skipped — depends on parsing)
+    // Code gen
     // =========================================================================
 
     [Fact]

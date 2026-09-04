@@ -6,10 +6,8 @@ union Shape {
     Point
 }
 
-/// The arm body is an EXPRESSION, not a block. UndefinedReferenceAnalyzer.Walk
-/// has no case for the statement kinds that would reach it, so the name below
-/// is never checked and analysis reports nothing. The block-bodied spelling of
-/// the same arm IS checked.
+/// The arm body must stay an EXPRESSION: the block-bodied spelling of the same
+/// arm is checked, and the probe then classifies clean. #594 has the mechanism.
 pure A(s: Shape): Integer
     verify "the payload-free arm answers" {
         (Shape.Point) == 0
