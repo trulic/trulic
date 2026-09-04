@@ -218,39 +218,43 @@
     | "/// The top `n` media keys by impressions, best first."→comment.line.documentation.trulic
 122 | ///
     | "///"→comment.line.documentation.trulic
-123 | /// `sort` is ascending and its key here is a String, which cannot be negated
-    | "/// `sort` is ascending and its key here is a String, which cannot be negated"→comment.line.documentation.trulic
-124 | /// into a descending order — which is why `reverse` exists rather than a
-    | "/// into a descending order — which is why `reverse` exists rather than a"→comment.line.documentation.trulic
-125 | /// descending flag. `take` is total, so a request for more than there are
-    | "/// descending flag. `take` is total, so a request for more than there are"→comment.line.documentation.trulic
-126 | /// yields everything rather than a defect.
-    | "/// yields everything rather than a defect."→comment.line.documentation.trulic
-127 | pure TopMedia(rows: List<MediaImpression>, n: Integer): List<String>
+123 | /// `sort` is ascending, and `reverse` exists because there is no descending
+    | "/// `sort` is ascending, and `reverse` exists because there is no descending"→comment.line.documentation.trulic
+124 | /// flag — a negated key would only work for a numeric one. The key here is
+    | "/// flag — a negated key would only work for a numeric one. The key here is"→comment.line.documentation.trulic
+125 | /// `TotalFor`, an Integer. Text order enters through `keys` alone, which is
+    | "/// `TotalFor`, an Integer. Text order enters through `keys` alone, which is"→comment.line.documentation.trulic
+126 | /// ascending by code point (§3.1.2) and is what makes a tie between two media
+    | "/// ascending by code point (§3.1.2) and is what makes a tie between two media"→comment.line.documentation.trulic
+127 | /// deterministic rather than arbitrary. `take` is total, so a request for more
+    | "/// deterministic rather than arbitrary. `take` is total, so a request for more"→comment.line.documentation.trulic
+128 | /// than there are yields everything rather than a defect.
+    | "/// than there are yields everything rather than a defect."→comment.line.documentation.trulic
+129 | pure TopMedia(rows: List<MediaImpression>, n: Integer): List<String>
     | "pure"→storage.type.function.trulic  "TopMedia"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "rows"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "MediaImpression"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ","→punctuation.separator.parameter.trulic  "n"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
-128 |   verify "ranks descending and cuts to the top n" {
+130 |   verify "ranks descending and cuts to the top n" {
     | "verify"→keyword.declaration.verify.trulic  "\"ranks descending and cuts to the top n\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
-129 |     ([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2) == ["ab", "ex"]
+131 |     ([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2) == ["ab", "ex"]
     | "    (["→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "sv"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  "), "→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Ab"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "40"→constant.numeric.decimal.trulic  "), "→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "AB"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "60"→constant.numeric.decimal.trulic  "), "→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "ex"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "50"→constant.numeric.decimal.trulic  ")], "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "ab"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "ex"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
-130 |   }
+132 |   }
     | "}"→punctuation.section.block.end.trulic
-131 |   verify "a cut past the end keeps everything" {
+133 |   verify "a cut past the end keeps everything" {
     | "verify"→keyword.declaration.verify.trulic  "\"a cut past the end keeps everything\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
-132 |     ([Row("sv", 10)], 99) == ["sv"]
+134 |     ([Row("sv", 10)], 99) == ["sv"]
     | "    (["→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "sv"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ")], "→meta.verify.attached.trulic  "99"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "sv"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
-133 |   }
+135 |   }
     | "}"→punctuation.section.block.end.trulic
-134 |   verify "a cut at zero keeps nothing" {
+136 |   verify "a cut at zero keeps nothing" {
     | "verify"→keyword.declaration.verify.trulic  "\"a cut at zero keeps nothing\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
-135 |     ([Row("sv", 10)], 0) == []
+137 |     ([Row("sv", 10)], 0) == []
     | "    (["→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "sv"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ")], "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " []"→meta.verify.attached.trulic
-136 |   }
+138 |   }
     | "}"→punctuation.section.block.end.trulic
-137 | {
+139 | {
     | "{"→-
-138 |   let totals = Totals(rows);
+140 |   let totals = Totals(rows);
     | "let"→keyword.other.trulic  " totals "→-  "="→keyword.operator.assignment.trulic  "Totals"→entity.name.type.custom.trulic  "(rows)"→-  ";"→punctuation.terminator.statement.trulic
-139 |   return totals.keys.sort(k => TotalFor(totals, k)).reverse.take(n);
+141 |   return totals.keys.sort(k => TotalFor(totals, k)).reverse.take(n);
     | "return"→keyword.control.trulic  " totals"→-  "."→punctuation.accessor.trulic  "keys"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(k "→-  "=>"→keyword.operator.arrow.trulic  "TotalFor"→entity.name.type.custom.trulic  "(totals, k))"→-  "."→punctuation.accessor.trulic  "reverse"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "take"→variable.other.member.trulic  "(n)"→-  ";"→punctuation.terminator.statement.trulic
-140 | }
+142 | }
     | "}"→-
