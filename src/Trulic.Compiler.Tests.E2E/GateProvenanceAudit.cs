@@ -556,6 +556,16 @@ internal static class GateProvenanceAudit
                 "the fixtures are read from the snapshot directory, so a new snapshot is "
                 + "compiled here without an edit",
                 Owner.Filling("the codegen snapshot directory")),
+            ["BytesReceiverGridTests"] = new(
+                Derived, "TheGrid_CoversTheWholeVocabulary",
+                "the axis is IntrinsicMemberCalls.All, split by BytesMembers into the members a "
+                + "byte string carries and the refusals derived from the remainder, and the "
+                + "closure test asserts the three sets sum to the vocabulary",
+                Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["BytesValueSemanticsE2ETests"] = new(
+                NoClaim, "",
+                "round-trip pins over named fixtures; each mutates a host array after "
+                + "construction and asserts the value did not move"),
             ["CollectionIntrinsicReceiverGridTests"] = new(
                 Closed, "Grid_CoversEveryListIntrinsic",
                 "the axes are hand-authored and the requirement is read from "

@@ -551,6 +551,39 @@ public static class ExpressionEmitter
         _aliasBases is null ? [target] : AliasChain(target, _aliasBases);
 
     /// <summary>
+    /// The names an emitted value may be LIFTED into: the one-hop aliases
+    /// visible to the module being emitted. Registered separately from
+    /// <see cref="SetAliasBases"/>, and never merged into it: that registry
+    /// resolves a CHAIN, and a chain resolved over the consumer's names
+    /// subjects an imported alias's internal link to a name the consumer
+    /// merely happens to share (probes/602-alias-chain-intermediate-collision).
+    /// A lift needs only the outermost name, and the cast it emits reads the
+    /// alias's own declared conversion.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyCollection<string>? _liftableAliases;
+
+    /// <summary>Registers the set above. Null clears it.</summary>
+    public static void SetLiftableAliases(IReadOnlyCollection<string>? names) =>
+        _liftableAliases = names;
+
+    /// <summary>
+    /// The cast that lifts an emitted value INTO a one-hop alias. The alias
+    /// carries an implicit conversion from its base, which a target-typed
+    /// position takes on its own; an INFERRED position (a manifest's
+    /// <c>var __expected = …</c>) has no target to trigger it, so the value
+    /// stays at the base type and never equals an alias-typed actual. A longer
+    /// chain already spells every hop in <c>EmitCoerced</c>.
+    /// </summary>
+    public static string EmitAliasLift(string expr, TypeRef? declaredType) =>
+        declaredType is { TypeArgs.Count: 0 } named
+        && _liftableAliases is { } liftable
+        && liftable.Contains(named.Name)
+        && AliasChain(declaredType) is { Count: <= 2 }
+            ? $"({CommonEmitter.ResolveType(declaredType)})({expr})"
+            : expr;
+
+    /// <summary>
     /// Wraps <paramref name="expr"/> in the INTERMEDIATE hops of
     /// <paramref name="declaredType"/>'s alias chain, so an explicit cast to
     /// the chain's terminal primitive compiles: <c>(bool)((Bit)(x))</c> where
@@ -559,19 +592,6 @@ public static class ExpressionEmitter
     /// no-op for a non-alias or a one-hop alias, which convert in one step
     /// (#645).
     /// </summary>
-    /// <summary>
-    /// The cast that lifts an emitted value INTO a one-hop alias. The alias
-    /// carries an implicit conversion from its base, which a target-typed
-    /// position takes on its own; an INFERRED position (a manifest's
-    /// <c>var __expected = …</c>) has no target to trigger it, so the value
-    /// stays at the base type and never equals an alias-typed actual. A longer
-    /// chain already spells every hop in <see cref="EmitCoerced"/>.
-    /// </summary>
-    public static string EmitAliasLift(string expr, TypeRef? declaredType) =>
-        declaredType is not null && AliasChain(declaredType) is { Count: 2 }
-            ? $"({CommonEmitter.ResolveType(declaredType)})({expr})"
-            : expr;
-
     public static string EmitAliasHopsDown(string expr, TypeRef? declaredType)
     {
         if (declaredType is null) return expr;
@@ -603,6 +623,7 @@ public static class ExpressionEmitter
         _calleeParamsFromBuild = null;
         _aliasBases = null;
         _bytesMembers = null;
+        _liftableAliases = null;
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>

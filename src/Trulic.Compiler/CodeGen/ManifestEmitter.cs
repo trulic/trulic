@@ -179,14 +179,26 @@ public static class ManifestEmitter
                 module, Analysis.UfcsRewriter.BuildModuleLookup([module, .. importedModules]));
         ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
-        // #645: the type aliases a row can name, for the same reason a verify
-        // row needs the field registry — a row's input is coerced to the
-        // parameter's declared type through the same EmitCoerced. The IMPORTS
-        // ride along: an extern module declares no alias (ADR-0001), so an
-        // alias-typed extern return always resolves through one. The module
-        // comes first, so a local declaration wins a shared name.
-        ExpressionEmitter.SetAliasBases(
-            ExpressionEmitter.BuildAliasBases([module, .. importedModules]));
+        // #645: the module's own type aliases, for the same reason a verify row
+        // needs the field registry — a row's input is coerced to the
+        // parameter's declared type through the same EmitCoerced. Local only;
+        // see the registry's own remarks.
+        ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
+        // The one-hop aliases a row may LIFT an expectation into. An extern
+        // module declares no alias (ADR-0001), so an alias-typed extern return
+        // always arrives through an import — and a row's expected value lands
+        // in an inferred `var`, which takes no implicit conversion. Only the
+        // outermost NAME is read here; the chain stays local, because a chain
+        // resolved over the consumer's names re-binds an imported alias's
+        // internal link (probes/602-alias-chain-intermediate-collision).
+        var visibleAliases = ExpressionEmitter.BuildAliasBases([module, .. importedModules]);
+        ExpressionEmitter.SetLiftableAliases(
+            new HashSet<string>(
+                visibleAliases
+                    .Where(entry =>
+                        ExpressionEmitter.AliasChain(entry.Value, visibleAliases).Count == 1)
+                    .Select(entry => entry.Key),
+                StringComparer.Ordinal));
         // Declared parameter types of every VISIBLE callable, so a call NESTED
         // inside a verify input/expected expression coerces its own arguments
         // exactly as the row's top-level inputs are coerced (an
@@ -1474,12 +1486,8 @@ public static class ManifestEmitter
     /// <summary>
     /// Expectation-value emission (`var __expected = …`): unlike inputs and
     /// construct fields, the initializer is not target-typed, so an untyped
-    /// `None` must be spelled as a typed `default(T)`.
-    /// </summary>
-    /// <summary>
-    /// A row's expected value at the declared type. The expectation lands in
-    /// <c>var __expected = …</c>, which infers, so a one-hop alias target
-    /// takes the lift the implicit conversion would give a target-typed
+    /// `None` must be spelled as a typed `default(T)`, and a one-hop alias
+    /// target takes the lift the implicit conversion would give a target-typed
     /// position — otherwise an alias-typed actual and a base-typed expected
     /// compare as two different types and no row over an alias can pass.
     /// </summary>
