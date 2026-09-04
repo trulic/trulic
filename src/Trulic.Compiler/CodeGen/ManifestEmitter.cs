@@ -195,16 +195,17 @@ public static class ManifestEmitter
         // caller passes: an unimported module declaring an alias of the same
         // name re-binds the link below a visible one, and the lift then
         // silently drops — a correct vector reports Failed against its own
-        // value. The import list is the consumer's own scope.
-        var aliasScope = new List<ModuleDecl> { module };
-        foreach (var import in module.Imports)
-            foreach (var imported in importedModules)
-                if (string.Equals(imported.Name, import.ModulePath, StringComparison.Ordinal)
-                    && !ReferenceEquals(imported, module))
-                {
-                    aliasScope.Add(imported);
-                }
-        var visibleAliases = ExpressionEmitter.BuildAliasBases(aliasScope);
+        // value (probes/961-alias-name-collision-lift). Read through
+        // `VisibleDeclarations`, the walk the field index and the callee index
+        // below already ask, so the three answer "what can this module see"
+        // once and honour an import's selective list.
+        var visibleAliases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        foreach (var (decl, _) in
+                 UfcsRewriter.VisibleDeclarations(module, rewriteScope, importLookup))
+        {
+            if (decl is TypeAliasDecl alias && !visibleAliases.ContainsKey(alias.Name))
+                visibleAliases[alias.Name] = alias.BaseType;
+        }
         ExpressionEmitter.SetLiftableAliases(
             new HashSet<string>(
                 visibleAliases

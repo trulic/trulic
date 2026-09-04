@@ -44,10 +44,15 @@ public class StdlibVectorsTests
     }
 
     /// <summary>
-    /// The module each cell judges. A cell reads only its own module's results
-    /// and diagnostics, so the axis still separates the two: a vector that
-    /// fails in `Standard.Security` cannot be hidden by `Standard.Encoding`
-    /// passing, and the run that carries both stays one compilation.
+    /// The module each cell judges. A cell reads only its own module's
+    /// RESULTS, so the axis separates the two: a vector that fails in
+    /// `Standard.Security` cannot be hidden by `Standard.Encoding` passing,
+    /// and the run that carries both stays one compilation.
+    /// <para>
+    /// Diagnostics stay unscoped on purpose. An analysis error in either module
+    /// aborts the verify phase for both, so a cell that read only its own
+    /// module's diagnostics would report green on a run that executed nothing.
+    /// </para>
     /// </summary>
     private static string Of(string trulicName) =>
         "Standard." + Path.GetFileNameWithoutExtension(trulicName);

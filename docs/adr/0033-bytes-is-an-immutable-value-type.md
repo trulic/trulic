@@ -53,8 +53,9 @@ deliberately, exactly as it defeats the generated nullable annotations. The
 guarantee is what a Trulic build enforces, not a claim about arbitrary C#.
 
 netstandard2.0 has no `ImmutableCollectionsMarshal`, so there is no true
-no-copy adoption to keep private: every construction copies once, and
-`FromHex` and `FromUtf8` build straight into the immutable builder.
+no-copy adoption to keep private. `FromHex` builds straight into the immutable
+builder. `FromUtf8` encodes into an array and copies that array in, exactly as
+a host array crossing the boundary does.
 
 **An extern implementation takes and returns the value type.** Never a
 `byte[]`, and never a span. The copy happens inside `TrulicBytes.From` when an

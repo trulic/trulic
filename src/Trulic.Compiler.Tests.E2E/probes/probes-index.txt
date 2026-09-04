@@ -234,6 +234,8 @@
 881-an-option-payload-loses-qualified-variant-rooting
 882-an-option-payload-divisor-is-refused
 887-division-in-a-check-clause
+961-alias-intermediate-rebound-receiver
+961-alias-name-collision-lift
 961-bytes-member-on-an-alias
 961-bytes-sequence-member
 961-bytes-truncation-members

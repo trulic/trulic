@@ -148,6 +148,53 @@ public sealed class BytesReceiverGridTests
             $"A `{receiver}` receiver's `{member}` emitted C# that does not compile");
     }
 
+    /// <summary>
+    /// A chain far deeper than anyone writes. The walk that counts the alias
+    /// hops has no depth cap, because a cap needs a second answer for "I
+    /// stopped counting" — and a caller reading one answer for two facts loses
+    /// the byte string silently past it: no refusal, no shape, and the host
+    /// meets the author. Forty hops is well past the 32 the capped walk
+    /// admitted.
+    /// </summary>
+    [Fact]
+    public void AByteStringAtTheBottomOfADeepChain_IsStillAByteString()
+    {
+        var aliases = string.Join(
+            "\n", Enumerable.Range(1, 40).Select(i => $"type A{i}: A{i - 1}"));
+
+        var refused = Analyze($$"""
+            module Probe.DeepRefusal
+
+            type A0: Bytes
+            {{aliases}}
+
+            pure F(d: A40): Integer {
+              let x = d.map(b => b);
+              return 0;
+            }
+            """);
+        Assert.Single(refused, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
+
+        var module = TrulicParser.Parse($$"""
+            module Probe.DeepCarried
+
+            type A0: Bytes
+            {{aliases}}
+
+            pure F(d: A40): Bytes
+              verify "the first byte, forty hops down" {
+                (Bytes.FromHex("00ff")) == Bytes.FromHex("00")
+              }
+            {
+              return d.take(1);
+            }
+            """);
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        CompileOrFail(module, "A member forty alias hops above `Bytes` does not compile");
+    }
+
     /// <summary>An alias over <c>Bytes</c> resolves to <c>Bytes</c>, so the
     /// rule reads the base type rather than the spelling.</summary>
     [Fact]
@@ -196,9 +243,8 @@ public sealed class BytesReceiverGridTests
 
     /// <summary>
     /// A member applied to the RESULT of another. The inner member's type comes
-    /// from the binder, and without it the outer member cannot know its
-    /// receiver is a byte string: it took the collection lowering and handed
-    /// back a list no `Bytes` slot accepts.
+    /// from the binder, and the outer member reads it to know its own receiver
+    /// is still a byte string.
     /// </summary>
     [Fact]
     public void AMemberAppliedToAnotherMembersResult_IsSilentAndCompiles()
@@ -230,9 +276,9 @@ public sealed class BytesReceiverGridTests
 
     /// <summary>
     /// A member the table CARRIES, spelled with an arity it does not take. The
-    /// name alone is not the question: a wrong-arity call drew no refusal and
-    /// no lowering, so it fell through to the collection path this rule exists
-    /// to keep a byte string off.
+    /// name alone is not the question, so the refusal reads the argument count
+    /// beside it — in either spelling, because a parenless <c>d.take</c> is the
+    /// same member at zero arguments.
     /// </summary>
     [Theory]
     [InlineData("d.take(1, 2)", "take", 1, 2)]
@@ -240,6 +286,10 @@ public sealed class BytesReceiverGridTests
     [InlineData("d.reverse(1)", "reverse", 0, 1)]
     [InlineData("d.get(0, 1)", "get", 1, 2)]
     [InlineData("d.contains()", "contains", 1, 0)]
+    [InlineData("d.take", "take", 1, 0)]
+    [InlineData("d.drop", "drop", 1, 0)]
+    [InlineData("d.get", "get", 1, 0)]
+    [InlineData("d.contains", "contains", 1, 0)]
     public void ACarriedMemberAtTheWrongArity_IsRefused(
         string apply, string member, int takes, int passes)
     {

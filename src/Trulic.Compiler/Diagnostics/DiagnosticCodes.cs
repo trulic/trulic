@@ -1494,15 +1494,21 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// An intrinsic member written on a <c>Bytes</c> receiver that a byte
-    /// string does not carry.
+    /// string does not carry, or one it carries at an arity it does not take.
     /// <para>
     /// <see cref="Analysis.BytesMembers"/> owns the table, and the refusal is
     /// derived from it: the reserved vocabulary minus the members a byte
-    /// string carries minus the projections the language gives every value. A
-    /// byte string is a binary VALUE, so it answers <c>length</c>,
-    /// <c>get</c>, <c>contains</c>, <c>take</c>, <c>drop</c> and
-    /// <c>reverse</c>, and nothing that treats it as a sequence to work
-    /// through.
+    /// string carries, minus the projections the language gives every value,
+    /// minus the call-spelled time members. A byte string is a binary VALUE,
+    /// so it answers <c>length</c>, <c>get</c>, <c>contains</c>, <c>take</c>,
+    /// <c>drop</c> and <c>reverse</c>, and nothing that treats it as a
+    /// sequence to work through.
+    /// </para>
+    /// <para>
+    /// A time member on a byte string is
+    /// <see cref="TemporalMemberReceiver"/>'s, not this code's: that rule
+    /// names the types the member DOES live on, which this one cannot, and one
+    /// mistake earns one report.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable. A knob would leave the author a

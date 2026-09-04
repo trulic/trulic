@@ -37,7 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,
   `add`, `head` and the rest are refused; `.reverse` and `.take` previously
   lowered to `TrulicList.From(…)` and reached Roslyn as CS0029 on a program
-  `compile check` accepted.
+  `compile check` accepted. The rule also refuses a carried member spelled at
+  an arity it does not take, in either spelling — `d.take(1, 2)` and a
+  parenless `d.take` both report it. A time member on a byte string stays
+  `TRULIC2111`, which names the types the member does live on. An alias over
+  `Bytes` carries the same members at any chain depth.
 
 ### Fixed
 

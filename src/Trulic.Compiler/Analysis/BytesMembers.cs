@@ -180,10 +180,15 @@ public static class BytesMembers
                 Add(call, target, call.Arguments.Count, scope, analysis, sites);
                 return;
             case MemberAccessExpr access
-                when IntrinsicMemberCalls.ZeroArgument(access.MemberName):
+                when IntrinsicMemberCalls.ZeroArgument(access.MemberName)
+                     || Of(access.MemberName) is not null:
                 // A parenless spelling names a complete operation only for a
-                // zero-argument member. Any other one is an incomplete
-                // spelling, which every receiver meets the same way.
+                // zero-argument member. A parenless `d.take` names none, and
+                // it reaches the refusal through the same arity comparison the
+                // call form does — zero arguments where the member takes one.
+                // A name this table does not carry is left to the general
+                // vocabulary, which meets an incomplete spelling the same way
+                // for every receiver.
                 Add(access, access, 0, scope, analysis, sites);
                 return;
         }
@@ -225,24 +230,36 @@ public static class BytesMembers
 
     /// <summary>
     /// The alias hops between <paramref name="declared"/> and <c>Bytes</c>, or
-    /// -1 when the type is not a byte string at all. Zero for the raw scalar.
+    /// -1 when the type is not a byte string. Zero for the raw scalar.
     /// <para>
     /// The count is what the receiver spelling needs: an alias emits a record
     /// struct wrapping its base in <c>Value</c>, and C# applies no user-defined
     /// conversion to an invocation's receiver, so each hop is peeled by hand.
     /// </para>
+    /// <para>
+    /// -1 carries one fact, that the type is not a byte string, so the walk
+    /// takes no depth cap: a cap would give -1 the second meaning <em>the walk
+    /// stopped</em>, and a byte string deeper than it would then get neither a
+    /// refusal nor a shape. The alias set bounds the walk instead. Every name
+    /// reached is recorded, and a chain that returns to a name it already
+    /// holds has no base below it. <c>BytesReceiverGridTests</c> pins the depth
+    /// a cap would have cut.
+    /// </para>
     /// </summary>
     private static int AliasHops(string declared, ModuleAnalysis analysis)
     {
         var current = declared;
-        for (var hops = 0; hops < 32; hops++)
+        var seen = new HashSet<string>(StringComparer.Ordinal) { current };
+        for (var hops = 0; ; hops++)
         {
             if (string.Equals(current, "Bytes", StringComparison.Ordinal)) return hops;
             var next = analysis.ResolveBaseTypeName(current, maxDepth: 1);
-            if (string.Equals(next, current, StringComparison.Ordinal)) return -1;
+            // The base is the name itself (not an alias), or one already on the
+            // walk (a cycle the semantic analyzer refuses). Neither has a base
+            // below it, so neither is a byte string.
+            if (!seen.Add(next)) return -1;
             current = next;
         }
-        return -1;
     }
 
     /// <summary>The receiver slot, peeled through <paramref name="hops"/> alias
