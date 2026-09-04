@@ -815,6 +815,25 @@ describe("P13 — the proof and conjecture header contract", () => {
     ]);
   });
 
+  it("ends an unterminated string at the line, as the lexer does", () => {
+    // `Lexer.cs` stops a string literal at `\n` and reports
+    // `UnterminatedString`; its help says "a newline ends it". Without the same
+    // bound here, an unterminated string swallowed every line below it.
+    const all = tokens('proof "p" forall (a) where a == "open\npure Other(x: Integer): Integer\n{ return x; }');
+    expect(scopeOf(all, "pure")).toBe("storage.type.function.trulic");
+    expect(scopeOf(all, "Other")).toBe("entity.name.function.trulic");
+    const leaked = all.filter((t) => t.scopes.some((s) => s.startsWith("string.")));
+    expect(leaked.map((t) => t.text.trim()).join("")).not.toContain("Other");
+  });
+
+  it("keeps a blank line inside a body from closing the block", () => {
+    // The body takes the declaration exits but not the blank-line exit, because
+    // a blank line between two rows is legal.
+    const all = tokens('proof "p" forall (a) {\n  (a) == a\n\n  (a) != a\n}');
+    expect(allScopesOn(all, "!=")).toContain("meta.proof.trulic");
+    expect(scopeOf(all, "}")).toBe("punctuation.section.block.end.trulic");
+  });
+
   it("reports a bad escape inside a title", () => {
     // Before the structural rule the title reached `#strings` and kept this
     // feedback. It keeps it now.
@@ -862,7 +881,10 @@ describe("P13 — the proof and conjecture header contract", () => {
     expect(ends.map(([name]) => name).sort()).toEqual([
       "conjectureBlock",
       "forallBindingList",
+      "fulfillsCall",
       "proofBlock",
+      "quantifiedBlockBody",
+      "quantifiedNestedBlock",
     ]);
     const lists = ends.map(([, end]) => /\(\?:([a-z|]+)\)/.exec(end)?.[1] ?? "");
     expect(new Set(lists).size).toBe(1);

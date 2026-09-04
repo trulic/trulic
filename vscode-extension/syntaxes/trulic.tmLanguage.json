@@ -164,7 +164,7 @@
           "name": "punctuation.definition.string.begin.trulic"
         }
       },
-      "end": "\"",
+      "end": "\"|$",
       "endCaptures": {
         "0": {
           "name": "punctuation.definition.string.end.trulic"
@@ -623,17 +623,62 @@
       }
     },
     "quantifiedBlockBody": {
-      "comment": "The braces of a proof or a conjecture body, and the rows between them. The rule leaves its closing `}` for the enclosing rule to consume, so a `}` the header scanned earlier cannot close the block.",
+      "comment": "The braces of a proof or a conjecture body, and the rows between them. The rule leaves its closing `}` for the enclosing rule to consume, so a `}` the header scanned earlier cannot close the block. An unfinished body ends at a line that opens a declaration, but not at a blank line, because a blank line between two rows is legal.",
       "begin": "\\{",
       "beginCaptures": {
         "0": {
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "(?=\\})",
+      "end": "(?=\\})|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "include": "#quantifiedBody"
+        }
+      ]
+    },
+    "quantifiedNestedBlock": {
+      "comment": "A braced group inside a proof or a conjecture row. Unlike the shared `#block` it takes the declaration exits, because a row never opens a declaration and an unclosed brace here would otherwise swallow the rest of the file.",
+      "name": "meta.block.trulic",
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
+      },
+      "end": "\\}|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#identTypes"
+        },
+        {
+          "include": "#quantifiedNestedBlock"
         }
       ]
     },
@@ -722,7 +767,7 @@
           "include": "#comments"
         },
         {
-          "include": "#block"
+          "include": "#quantifiedNestedBlock"
         },
         {
           "include": "#strings"
@@ -1623,12 +1668,12 @@
           "name": "keyword.other.trulic"
         }
       },
-      "end": "\\)",
+      "end": "\\)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "name": "string.quoted.double.requirement.trulic",
           "begin": "\"",
-          "end": "\"",
+          "end": "\"|$",
           "patterns": [
             {
               "include": "#stringEscapes"
@@ -1639,7 +1684,8 @@
           "name": "punctuation.separator.comma.trulic",
           "match": ","
         }
-      ]
+      ],
+      "comment": "A `fulfills(...)` list. It takes the declaration exits, so an unfinished list costs its own lines alone."
     },
     "operators": {
       "patterns": [

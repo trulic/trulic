@@ -23,7 +23,7 @@
 14 |     deterministic seed. A verified conjecture means "no
    | "    deterministic seed. A verified conjecture means "→string.unquoted.rationale.trulic  "\""→punctuation.definition.string.begin.trulic  "no"→string.quoted.double.trulic
 15 |     counter-example in N seeded cases", never "proven".
-   | "    counter-example in N seeded cases"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", never "→string.unquoted.rationale.trulic  "\""→punctuation.definition.string.begin.trulic  "proven"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "."→string.unquoted.rationale.trulic
+   | "    counter-example in N seeded cases"→string.unquoted.rationale.trulic  "\""→punctuation.definition.string.begin.trulic  ", never "→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "proven"→string.unquoted.rationale.trulic  "\""→punctuation.definition.string.begin.trulic  "."→string.quoted.double.trulic
 17 |   Together they extend `verify`'s by-row enumeration to whole
    | "  Together they extend `verify`'s by-row enumeration to whole"→string.unquoted.rationale.trulic
 18 |   input domains without leaving the language.

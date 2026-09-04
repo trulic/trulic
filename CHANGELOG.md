@@ -16,7 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   header and the body. The `proofBlock` comment states which header layouts they
   take and which fall to `#keywords` and the LSP's semantic tokens; `P13` in
   `vscode-extension/test/grammarScopes.test.ts` holds one group per clause of
-  that contract, and pins the declined layouts too. The corpus snapshots for
+  that contract, and pins the declined layouts too. `grammarTruncation.test.ts`
+  cuts every claimed header at every character and asserts the declaration after
+  it still scopes, so an unfinished header cannot swallow the file. A string
+  literal now also ends at the line, as `Lexer.cs` ends one: an unterminated
+  string used to take every line below it. The corpus snapshots for
   `Orders.trulic` and `PropertyVerification.trulic` record the change to real
   source.
 
