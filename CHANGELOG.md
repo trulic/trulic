@@ -113,7 +113,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Token.Keywords` gains a keyword colour, no generic type runs over a value,
   and no built-in type reads as a union variant. Git supplies the population,
   and the lexer and the symbol table supply the two name sets, so no list here
-  is a copy. `npm run preview` renders the same corpus to one self-contained
+  is a copy. Each invariant is also a predicate that
+  `test/grammarInvariants.test.ts` hands a violating token, because a sweep over
+  a clean corpus cannot say whether its own check would notice one. `npm run preview` renders the same corpus to one self-contained
   page at `vscode-extension/out/preview.html`, with one colour per scope family,
   a legend, and a tooltip that names the exact scope of a token. The page is
   generated on demand and is never committed.
