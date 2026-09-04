@@ -36,15 +36,35 @@ form. Transitions and projections are not yet reported.
 The report merges with ordinary .NET coverage artifacts:
 
 ```bash
-dotnet-coverage merge coverage/*.xml -f cobertura -o coverage/merged.xml
-# or: reportgenerator -reports:"coverage/*.xml" -targetdir:coverage-report
+reportgenerator -reports:"coverage/*.xml" -targetdir:coverage-merged -reporttypes:Cobertura
 ```
+
+The merged report is `coverage-merged/Cobertura.xml`, and its `<coverage>`
+element carries the totals a gate reads: `line-rate`, `branch-rate`,
+`lines-covered`, `lines-valid`, `branches-covered` and `branches-valid`.
 
 Codecov, Coveralls, GitLab, and Azure DevOps ingest the file as-is; the
 `.trulic` files appear next to your C# sources in the merged report. This
 repository's own CI does exactly this: the dogfooded
 `VerificationPolicy.trulic` and `CliPolicy.trulic` coverage merges into the
 same gate that checks the C# suites (`.github/workflows/dotnet-tests.yml`).
+
+### Do not merge with `dotnet-coverage merge`
+
+`dotnet-coverage merge` gives a different branch total for the same reports.
+It unions conflicting per-line `<conditions>` sets in an order it does not
+fix, so the count of condition records moves between runs and the branch
+population moves with it. Eight merges of one set of reports gave seven
+branch totals across 0.18 points, and this repository's CI failed a commit at
+92.43% and then passed the same commit on a re-run (#925). Line totals were
+identical every time, so the defect is visible only in the branch figure.
+
+ReportGenerator keeps every condition record instead of merging the
+conflicting sets away. Its branch population is therefore larger — about 8000
+branches larger for this repository — and its branch rate is lower for the
+same code. **A branch figure from one tool does not compare with a figure
+from the other.** The CI job pins the ReportGenerator version for that
+reason, merges twice, and fails when the two answers differ.
 
 ## Generated C# is excluded from IL coverage
 

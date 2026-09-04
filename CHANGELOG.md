@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The coverage gate gives the same answer for the same commit (#925).**
+  `dotnet-coverage merge` unioned conflicting per-line `<conditions>` sets in
+  an order it did not fix, so eight merges of one set of reports gave seven
+  branch totals and CI failed a commit at 92.43% then passed the same commit
+  on a re-run. The `test` job now merges with ReportGenerator 5.5.11, pinned
+  at the install, and takes the merge twice: the job compares the two
+  `<coverage>` totals and fails when they differ, so the determinism is
+  re-checked on every run. The step summary and both failure messages name
+  the tool that counted the number. `MIN_BRANCH_COVERAGE` moves from 92.5 to
+  90.5 in the same commit, because ReportGenerator keeps every condition
+  record and counts about 8000 more branches for the same code; a branch
+  figure from before this commit does not compare with one after it.
+  `WorkflowCoverageMergeTests` holds the version pin, the two merges, the
+  read path, the named tool, and each floor against the measurement recorded
+  beside it.
 - **A field of refined-alias type carries its `check` into the solver
   (#946).** `order.Total` over `Total: Money` with `type Money: Decimal
   check value >= 0.0` ranged over the whole base sort, so a true claim over
