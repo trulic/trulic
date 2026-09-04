@@ -636,20 +636,13 @@ public static class NumericNarrowingAnalyzer
                 break;
             }
 
-            // A function call, a variant construction, an error form, a record
-            // construction and a pattern destructuring share one syntax
-            // (ADR-0030), so "is this node a call" is not a question about the
-            // node. `CallParameterSlots` answers about the SPELLING, from the
-            // declarations — which is what closes this door rather than a list
-            // of nodes to skip. A slot it declines individually is skipped
-            // individually; the rest of the signature still answers.
-            // A member of a byte string declares its slot in the table that owns
-            // the member, not in a function signature, so the door above cannot
-            // see it: `CallParameterSlots` answers about a SPELLING that names
-            // a declaration, and a member target names none. Every carried
-            // member that takes an argument counts bytes, so the slot is an
-            // Integer, and a wider number reaching it compiles to a `decimal`
-            // the runtime call refuses.
+            // A member of a byte string declares its slot in the table that
+            // owns the member, not in a function signature, so the door below
+            // cannot see it: `CallParameterSlots` answers about a SPELLING that
+            // names a declaration, and a member target names none. Every
+            // carried member that takes an argument counts bytes, so the slot
+            // is an Integer, and a wider number reaching it compiles to a
+            // `decimal` the runtime call refuses.
             case CallExpr { Target: MemberAccessExpr bytesTarget } bytesCall
                 when !ctx.NotCalls.Contains(bytesCall)
                      && ctx.Analysis is { } bytesAnalysis
@@ -663,6 +656,13 @@ public static class NumericNarrowingAnalyzer
                 break;
             }
 
+            // A function call, a variant construction, an error form, a record
+            // construction and a pattern destructuring share one syntax
+            // (ADR-0030), so "is this node a call" is not a question about the
+            // node. `CallParameterSlots` answers about the SPELLING, from the
+            // declarations — which is what closes this door rather than a list
+            // of nodes to skip. A slot it declines individually is skipped
+            // individually; the rest of the signature still answers.
             case CallExpr call when !ctx.NotCalls.Contains(call)
                                     && ctx.Analysis?.CallParameterSlots(call.Target) is { } slots
                                     && slots.Count == call.Arguments.Count:

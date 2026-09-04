@@ -4,7 +4,7 @@
     {
       "name": "Standard.Digests",
       "isExtern": false,
-      "rationale": "A digest, a tag and a key are byte strings of a FIXED length, and the\nlength is what a caller checks by hand today. Each alias states it once,\nso a hash function's return type carries the guarantee and the check\nruns at the boundary rather than in every rule downstream.\n\nRETURN types only. A parameter stays Bytes: an input is whatever the\ncaller has, and Standard.Security already rejects a weak salt through\nSecurityError rather than through a type. The module is not extern,\nbecause an extern module may hold only extern declarations, error types\nand unions (ADR-0001); Standard.Security imports these.",
+      "rationale": "A digest and an authentication tag are byte strings of a FIXED length,\nand the length is what a caller checks by hand today. Each alias states\nit once, so a hash function's return type carries the guarantee and the\ncheck runs at the boundary rather than in every rule downstream.\n\nRETURN types only. A parameter stays Bytes: an input is whatever the\ncaller has, and Standard.Security already rejects a weak salt through\nSecurityError rather than through a type. The module is not extern,\nbecause an extern module may hold only extern declarations, error types\nand unions (ADR-0001); Standard.Security imports these.",
       "imports": [],
       "tags": [],
       "types": [

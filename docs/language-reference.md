@@ -2914,8 +2914,7 @@ The `Result<T,E>` return form is **extern-only**: the host implementation is wha
 - `verify` and `conjecture` execute concrete (or sampled) inputs against the linked implementation, so they are legal on an `extern` and run during the library build. A mismatch is a build error. If the implementation throws, the generated wrapper converts that throw into `Unexpected(...)`, so the row is reported as a **failed** vector naming the exception rather than `Unverified`. (`conjecture` over `Bytes`/`String` domains refuses until a generator for them exists.)
 - `proof` is refused across the boundary: a proof on any function whose call graph transitively reaches an `extern` is reported as **`Unverified`** with reason **`ExternTaint`** and **`TRULIC3013`** — a permanent "can't-ever", distinct from the widenable `Refused`/`TRULIC3006` raised by a non-exact Decimal operation. The four-state model (ADR-0002) is unchanged; extern taint is `Unverified` carrying a structured reason, not a fifth state. The generated documentation flags every affected function with a `reachesExtern` boolean.
 
-A `public extern` with no `verify` vectors warns with **`TRULIC3014`** (escalatable to an error via `trulic.json`); bare, library-internal externs are exempt — the obligation applies to the exported surface. `Bytes` test-vector literals use the total compile-time constructors `Bytes.Empty`, `Bytes.FromHex("…")` (hex validated at compile time, `TRULIC2042` on bad input), and `Bytes.FromString("…")` (UTF-8; **`TRULIC2042`** on a literal UTF-8 cannot
-encode):
+A `public extern` with no `verify` vectors warns with **`TRULIC3014`** (escalatable to an error via `trulic.json`); bare, library-internal externs are exempt — the obligation applies to the exported surface. `Bytes` test-vector literals use the total compile-time constructors `Bytes.Empty`, `Bytes.FromHex("…")` (hex validated at compile time, `TRULIC2042` on bad input), and `Bytes.FromString("…")` (UTF-8; **`TRULIC2042`** on a literal UTF-8 cannot encode):
 
 ```trulic ignore
 public extern Sha256(data: Bytes): Sha256Digest
@@ -5239,7 +5238,9 @@ own is an `Integer` (§3.1.1).
 gives an `Option<Byte>`; `.contains(b)` answers membership; `.take(n)`,
 `.drop(n)` and `.reverse()` each give a `Bytes` back and are total — a count at
 or below zero and a count past the length both give an answer rather than a
-defect. Each takes the result of another, so `d.take(2).reverse()` is a
+defect. Each of `i`, `b` and `n` is an `Integer`, and a wider number is
+refused where it stands: `d.take(1 / 2)` reports **`TRULIC2076`** and a
+`Decimal`-typed operand reports **`TRULIC2115`**. Each takes the result of another, so `d.take(2).reverse()` is a
 `Bytes`. An alias over `Bytes` carries the same members, at any chain depth.
 
 **TRULIC2118 refuses the rest.** The rule refuses every other collection or
@@ -5247,8 +5248,19 @@ string intrinsic on a `Bytes` receiver — `map`, `filter`, `sort`, `fold`,
 `reduce`, `any`, `all`, `add`, `set`, `head`, `firstOrNone`, `keys`, `values`,
 `split`, `toLower`, `toUpper` — because a byte string is a value, not a
 sequence to work through. It also refuses a member the byte string DOES carry,
-spelled with an arity that member does not take. A time member on a byte string
-is **TRULIC2111**, which names the types the member does live on.
+spelled with an arity that member does not take, or given an argument that is
+not an `Integer`. Both spellings are refused: `d.map` and `d.map(x => x)` alike.
+A time member on a byte string is **TRULIC2111**, which names the types the
+member does live on.
+
+**The rule reads a receiver the binder TYPES.** A parameter, a `let`, a field,
+a call result and an alias chain of any depth are all typed, so a member on one
+of them is judged. A lambda's parameter, an indexed element and a match arm's
+payload binding over an untyped subject are not, so no site is recorded and the
+rule says nothing — it determines positively or declines. What answers such a
+site instead is the emitter, which writes the member name into C# unchanged;
+that fallthrough is the mechanism issue **#810** owns, and closing it is what
+extends this rule to every provenance.
 
 ```trulic ignore
 pure Prefix(digest: Bytes): Bytes {

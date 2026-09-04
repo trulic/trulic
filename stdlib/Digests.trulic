@@ -1,10 +1,10 @@
 module Standard.Digests
 
 rationale {
-  A digest, a tag and a key are byte strings of a FIXED length, and the
-  length is what a caller checks by hand today. Each alias states it once,
-  so a hash function's return type carries the guarantee and the check
-  runs at the boundary rather than in every rule downstream.
+  A digest and an authentication tag are byte strings of a FIXED length,
+  and the length is what a caller checks by hand today. Each alias states
+  it once, so a hash function's return type carries the guarantee and the
+  check runs at the boundary rather than in every rule downstream.
 
   RETURN types only. A parameter stays Bytes: an input is whatever the
   caller has, and Standard.Security already rejects a weak salt through

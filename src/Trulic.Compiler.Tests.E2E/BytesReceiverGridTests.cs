@@ -319,24 +319,50 @@ public sealed class BytesReceiverGridTests
     /// it at all.
     /// </summary>
     [Theory]
-    [InlineData("d.take(1 / 2)")]
-    [InlineData("d.drop(1 / 2)")]
-    [InlineData("d.get(1 / 2)")]
-    [InlineData("d.contains(1 / 2)")]
-    public void ACarriedMemberGivenANonIntegerArgument_IsRefused(string apply)
+    [InlineData("d.take(1 / 2)", "Bytes", DiagnosticCodes.DivisionResultRequiresExplicitRounding)]
+    [InlineData("d.drop(1 / 2)", "Bytes", DiagnosticCodes.DivisionResultRequiresExplicitRounding)]
+    [InlineData("d.get(1 / 2)", "Bytes", DiagnosticCodes.DivisionResultRequiresExplicitRounding)]
+    [InlineData("d.contains(1 / 2)", "Bytes",
+        DiagnosticCodes.DivisionResultRequiresExplicitRounding)]
+    [InlineData("d.take(w)", "Bytes", DiagnosticCodes.ScalarSlotTypeMismatch)]
+    [InlineData("d.drop(w)", "Bytes", DiagnosticCodes.ScalarSlotTypeMismatch)]
+    // The depth axis, crossed with this one: the arm reads its receiver through
+    // its OWN call to `ReceiverIsAByteString`, a different site from the ones
+    // the depth cells exercise, so a walk narrowed there would go silent past
+    // the old cap while every other cell stayed green.
+    [InlineData("d.take(1 / 2)", "A40", DiagnosticCodes.DivisionResultRequiresExplicitRounding)]
+    [InlineData("d.take(w)", "A40", DiagnosticCodes.ScalarSlotTypeMismatch)]
+    public void ACarriedMemberGivenANonIntegerArgument_IsRefused(
+        string apply, string receiver, string expected)
     {
-        var diagnostics = Analyze($$"""
-            module Probe.BytesArgument
+        var aliases = receiver == "Bytes"
+            ? ""
+            : "\ntype A0: Bytes\n"
+              + string.Join("\n", Enumerable.Range(1, 40).Select(i => $"type A{i}: A{i - 1}"))
+              + "\n";
 
-            pure F(d: Bytes): Integer {
+        var source = $$"""
+            module Probe.BytesArgument
+            {{aliases}}
+            pure F(d: {{receiver}}, w: Decimal): Integer {
               let x = {{apply}};
               return 0;
             }
-            """);
+            """;
+        // Read the site's line from the fixture rather than counting it: the
+        // alias block moves it, and a hard-coded number silently lands on the
+        // declaration instead.
+        var line = 1 + Array.FindIndex(
+            source.Split('\n'), l => l.Contains("let x", StringComparison.Ordinal));
 
-        Assert.Contains(
-            diagnostics,
-            d => d.Severity == DiagnosticSeverity.Error && d.Location.Line == 4);
+        var diagnostics = Analyze(source);
+
+        // The sibling theory's standard: one mistake earns one report, and the
+        // code says which rule answered. A regression that turned this into an
+        // arity refusal would keep a bare "some error here" green.
+        var refusal = Assert.Single(
+            diagnostics, d => d.Location.Line == line && d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(expected, refusal.Code);
     }
 
     /// <summary>The silence beside it: an Integer argument, however it is
@@ -400,6 +426,197 @@ public sealed class BytesReceiverGridTests
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
     }
+
+    /// <summary>
+    /// Where the receiver COMES FROM. The rule reads a receiver
+    /// <c>ExpressionTypes</c> types, and that binder types some spellings and
+    /// not others — so what bounds the site set is the receiver's provenance,
+    /// not the member table. A form the binder does not type records no site
+    /// and draws no refusal, which is the correct decline: this rule
+    /// determines positively or says nothing. What answers such a site instead
+    /// is the emitter's own positive lowering, which writes the Trulic name
+    /// into C#; that mechanism is issue #810 and it is not this change's.
+    /// </summary>
+    public static readonly string[] TypedProvenances =
+        ["parameter", "let", "field", "call-result", "alias-chain"];
+
+    /// <summary>The provenance forms the binder does not type. Baselined, not
+    /// accepted: each cell asserts the emitted C# does NOT compile, so closing
+    /// #810 for a form turns its cell red and moves it to the list above.
+    /// </summary>
+    public static readonly string[] UntypedProvenances =
+        ["lambda-parameter", "index", "arm-binding"];
+
+    /// <summary>The issue that owns the lowering a declined site falls to.
+    /// Data rather than prose, so the baseline names what would close it.
+    /// </summary>
+    private const int EmitterFallthroughIssue = 810;
+
+    public static TheoryData<string> TypedProvenanceCells()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in TypedProvenances) data.Add(name);
+        return data;
+    }
+
+    public static TheoryData<string> UntypedProvenanceCells()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in UntypedProvenances) data.Add(name);
+        return data;
+    }
+
+    /// <summary>
+    /// Both halves of the axis, and nothing between them: every form this grid
+    /// names has a fixture, and a form named twice would be classified twice.
+    /// A provenance added to either list with no fixture fails here rather
+    /// than passing silently in whichever half it was put.
+    /// </summary>
+    [Fact]
+    public void TheProvenanceAxis_ClassifiesEveryFormItCarries()
+    {
+        var all = TypedProvenances.Concat(UntypedProvenances).ToList();
+
+        Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(5, TypedProvenances.Length);
+        Assert.Equal(3, UntypedProvenances.Length);
+        foreach (var provenance in all) Assert.NotNull(ProvenanceFixture(provenance));
+    }
+
+    [Theory]
+    [MemberData(nameof(TypedProvenanceCells))]
+    public void AReceiverTheBinderTypes_IsSilentAndCompiles(string provenance)
+    {
+        var module = TrulicParser.Parse(ProvenanceFixture(provenance));
+
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        CompileOrFail(module, $"A `{provenance}` receiver's member does not compile");
+    }
+
+    [Theory]
+    [MemberData(nameof(UntypedProvenanceCells))]
+    public void AReceiverTheBinderDoesNotType_IsBaselinedAgainstItsOwnIssue(string provenance)
+    {
+        var module = TrulicParser.Parse(ProvenanceFixture(provenance));
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(
+            diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
+        Assert.False(
+            Compiles(module),
+            $"A `{provenance}` receiver now compiles. Issue #{EmitterFallthroughIssue} is "
+            + "closed for this form: move it to `TypedProvenances`.");
+    }
+
+    /// <summary>One module per provenance, each spelling a member of a byte
+    /// string on a receiver that reaches the rule a different way.</summary>
+    private static string ProvenanceFixture(string provenance) => provenance switch
+    {
+        "parameter" => """
+            module Probe.ProvParameter
+
+            pure F(d: Bytes): Bytes
+              verify "v" { (Bytes.FromHex("0102")) == Bytes.FromHex("01") }
+            {
+              return d.take(1);
+            }
+            """,
+        "let" => """
+            module Probe.ProvLet
+
+            pure F(d: Bytes): Bytes
+              verify "v" { (Bytes.FromHex("0102")) == Bytes.FromHex("01") }
+            {
+              let e = d;
+              return e.take(1);
+            }
+            """,
+        "field" => """
+            module Probe.ProvField
+
+            shape Holder {
+              Data: Bytes
+
+              example E { Data: Bytes.FromHex("0102") }
+            }
+
+            pure F(h: Holder): Bytes
+              verify "v" { (Holder.E) == Bytes.FromHex("01") }
+            {
+              return h.Data.take(1);
+            }
+            """,
+        "call-result" => """
+            module Probe.ProvCall
+
+            pure H(d: Bytes): Bytes
+              verify "v" { (Bytes.FromHex("01")) == Bytes.FromHex("01") }
+            {
+              return d;
+            }
+
+            pure F(d: Bytes): Bytes
+              verify "v" { (Bytes.FromHex("0102")) == Bytes.FromHex("01") }
+            {
+              return H(d).take(1);
+            }
+            """,
+        "alias-chain" => """
+            module Probe.ProvAlias
+
+            type Digest: Bytes
+
+            type Fingerprint: Digest
+
+            pure F(d: Fingerprint): Bytes
+              verify "v" { (Bytes.FromHex("0102")) == Bytes.FromHex("01") }
+            {
+              return d.take(1);
+            }
+            """,
+        "lambda-parameter" => """
+            module Probe.ProvLambda
+
+            pure F(xs: List<Bytes>): List<Bytes>
+              verify "v" { ([Bytes.FromHex("0102")]) == [Bytes.FromHex("01")] }
+            {
+              return xs.map(b => b.take(1));
+            }
+            """,
+        "index" => """
+            module Probe.ProvIndex
+
+            pure F(xs: List<Bytes>): Bytes
+              verify "v" { ([Bytes.FromHex("0102")]) == Bytes.FromHex("01") }
+            {
+              return xs[0].take(1);
+            }
+            """,
+        "arm-binding" => """
+            module Probe.ProvArm
+
+            shape Holder {
+              Maybe: Option<Bytes>
+
+              example E { Maybe: Some(Bytes.FromHex("0102")) }
+            }
+
+            pure F(h: Holder): Bytes
+              verify "v" { (Holder.E) == Bytes.FromHex("0201") }
+            {
+              return match h.Maybe {
+                Some(b) => b.reverse
+                None => Bytes.Empty
+              };
+            }
+            """,
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(provenance), provenance,
+            "The provenance axis gained a form with no fixture."),
+    };
 
     /// <summary>The declared receiver type and the alias declarations it
     /// needs. Every hop wraps the value in one more record struct.</summary>
@@ -507,6 +724,21 @@ public sealed class BytesReceiverGridTests
 
         var refusal = Assert.Single(atSite);
         Assert.Equal(DiagnosticCodes.TemporalMemberReceiver, refusal.Code);
+    }
+
+    /// <summary>Whether the module's emitted C# builds. The baselined half of
+    /// the provenance axis reads this rather than failing on it.</summary>
+    private static bool Compiles(Trulic.Compiler.Ast.ModuleDecl module)
+    {
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = CSharpCompilation.Create(
+            "BytesGrid_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(
+                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var peStream = new MemoryStream();
+        return compilation.Emit(peStream).Success;
     }
 
     private static void CompileOrFail(Trulic.Compiler.Ast.ModuleDecl module, string because)

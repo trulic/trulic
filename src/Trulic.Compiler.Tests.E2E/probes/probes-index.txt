@@ -239,3 +239,7 @@
 961-bytes-member-on-an-alias
 961-bytes-sequence-member
 961-bytes-truncation-members
+961-parenless-time-member-on-a-byte-string
+961-receiver-from-a-lambda-parameter
+961-receiver-from-a-match-arm-binding
+961-receiver-from-an-index

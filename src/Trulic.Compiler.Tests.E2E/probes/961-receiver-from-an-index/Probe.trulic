@@ -1,0 +1,14 @@
+module Probe.IndexReceiver
+
+// The receiver is an indexed element. Same provenance axis as
+// probes/961-receiver-from-a-lambda-parameter: the binder does not type the
+// element, so no site is recorded and the emitter writes the Trulic name
+// verbatim. #810 owns the fallthrough.
+
+pure First(xs: List<Bytes>): Bytes
+  verify "the first byte of the first row" {
+    ([Bytes.FromHex("0102")]) == Bytes.FromHex("01")
+  }
+{
+  return xs[0].take(1);
+}

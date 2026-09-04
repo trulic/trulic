@@ -37,7 +37,11 @@ public class StdlibVectorsTests
         finally
         {
             // Best-effort cleanup so repeated runs don't leak temp directories.
+            // A run that failed before the cache was written leaves nothing to
+            // delete, and throwing here would replace the real failure with
+            // this one.
             try { Directory.Delete(cacheRoot, recursive: true); }
+            catch (DirectoryNotFoundException) { }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }

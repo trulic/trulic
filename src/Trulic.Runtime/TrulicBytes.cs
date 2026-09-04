@@ -14,10 +14,17 @@ namespace Trulic.Runtime;
 /// <see cref="From(ReadOnlySpan{byte})"/>), so a caller that keeps its array
 /// and writes to it later cannot change a value already built. Every read
 /// hands back either a read-only view (<see cref="AsSpan"/>,
-/// <see cref="Memory"/>) or a fresh copy (<see cref="ToArray"/>), so no
-/// consumer receives a writable view of a value. There is no conversion to or
-/// from <c>byte[]</c>: a conversion out would defeat the second half, and one
-/// in would make an aliasing construction implicit.</para>
+/// <see cref="Memory"/>) or a fresh copy (<see cref="ToArray"/>). There is no
+/// conversion to or from <c>byte[]</c>: a conversion out would defeat the
+/// second half, and one in would make an aliasing construction implicit.</para>
+///
+/// <para>A read-only view is read-only against the TYPE SYSTEM.
+/// <c>MemoryMarshal</c> and <c>Unsafe</c> reach the array behind either view,
+/// and no runtime type can stop them. What stops them is the purity gate,
+/// which bans both in the one host code a Trulic build compiles and checks —
+/// an <c>extern</c> implementation. Host code outside that gate defeats the
+/// guarantee deliberately, exactly as it defeats the generated nullable
+/// annotations. ADR-0033 states the boundary.</para>
 ///
 /// <para>Equality is by CONTENT, and there is no ordering — Trulic defines
 /// none over <c>Bytes</c> (TRULIC2117). The value has no length cap; a domain

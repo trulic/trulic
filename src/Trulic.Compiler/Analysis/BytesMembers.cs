@@ -17,9 +17,10 @@ namespace Trulic.Compiler.Analysis;
 /// value. A name added to the vocabulary is therefore refused on a byte string
 /// with no edit here.</para>
 ///
-/// <para>Two consumers read this one table. <see cref="BytesReceiverAnalyzer"/>
-/// reports the refusals, and <c>ExpressionEmitter</c> lowers the members from
-/// it, so the diagnostic a rule meets and the C# it gets cannot disagree.
+/// <para>Every consumer reads this one table — the rule that reports a
+/// refusal, the rule that states what an argument must be, the binder that
+/// types a member's result, and the emitter that lowers it — so the
+/// diagnostic a rule meets and the C# it gets cannot disagree.
 /// <c>BytesReceiverGridTests</c> crosses the whole vocabulary against an
 /// emitted, compiled, executed program rather than restating the table.</para>
 /// </summary>
