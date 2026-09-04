@@ -54,11 +54,17 @@ public static class BytesReceiverAnalyzer
     /// it carries at another arity are two mistakes, and the message says which
     /// one the author made: naming the members is useless advice to someone who
     /// already named one.
+    /// <para>
+    /// The arity clause says SPELLING rather than call. A parenless <c>d.take</c>
+    /// reaches this message as the same member at zero arguments, and it is not
+    /// a call — telling its author that their call passes none names a thing
+    /// they did not write.
+    /// </para>
     /// </summary>
     private static string Message(BytesMembers.Found site) =>
         site.Member is { } member
             ? $"'{member.Name}' on a 'Bytes' takes {Arguments(member.Arity)}; "
-                + $"this call passes {Arguments(site.Arguments)}."
+                + $"this spelling passes {Arguments(site.Arguments)}."
             : $"'{site.Name}' is not a member of 'Bytes'. A byte string is a binary value, "
                 + $"not a sequence to work through; it carries {Members()}.";
 

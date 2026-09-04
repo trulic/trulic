@@ -30,6 +30,11 @@ which no `Bytes` slot accepts. The program reached Roslyn as CS0029 with
 `compile check` clean, which breaks the guarantee in `README.md` that accepted
 source compiles.
 
+`README.md` states the rule this ADR serves: *a value never changes after it
+exists, and what crosses the host boundary, in either direction, is copied or
+read-only.* The sections below are the mechanism for `Bytes` and for the
+host-facing result types the boundary returns.
+
 ## Decision
 
 **`Bytes` lowers to `Trulic.Runtime.TrulicBytes`, a readonly struct over an

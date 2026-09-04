@@ -15,6 +15,38 @@ public class DomainOutcomeTests
 {
     private sealed record Ev(string Name) : IDomainEvent;
 
+    /// <summary>
+    /// The bag a host receives is a snapshot, and it is read-only. The emitted
+    /// code hands the record a <c>List&lt;IDomainIntent&gt;</c> it built; without
+    /// the snapshot a host casts the property back to that list and adds to an
+    /// outcome it already received, and the producer's own list stays wired to
+    /// the value it returned. `README.md`: a value never changes after it
+    /// exists.
+    /// </summary>
+    [Fact]
+    public void TheIntentBag_IsNeitherTheCallersListNorWritable()
+    {
+        var built = new List<IDomainIntent> { new Ev("a") };
+        var outcome = new DomainOutcome<int>(1, built);
+
+        Assert.IsNotType<List<IDomainIntent>>(outcome.Intents);
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<IDomainIntent>)outcome.Intents).Add(new Ev("b")));
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<IDomainIntent>)outcome.Intents)[0] = new Ev("b"));
+
+        built.Add(new Ev("b"));
+        Assert.Single(outcome.Intents);
+
+        var withResult = outcome with { Result = 2 };
+        Assert.IsNotType<List<IDomainIntent>>(withResult.Intents);
+        Assert.Single(withResult.Intents);
+
+        var rebound = outcome with { Intents = built };
+        Assert.IsNotType<List<IDomainIntent>>(rebound.Intents);
+        Assert.Equal(2, rebound.Intents.Count);
+    }
+
     [Fact]
     public void EqualResultAndEmptyIntents_AreEqual()
     {

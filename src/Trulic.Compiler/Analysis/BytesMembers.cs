@@ -255,8 +255,10 @@ public static class BytesMembers
             if (string.Equals(current, "Bytes", StringComparison.Ordinal)) return hops;
             var next = analysis.ResolveBaseTypeName(current, maxDepth: 1);
             // The base is the name itself (not an alias), or one already on the
-            // walk (a cycle the semantic analyzer refuses). Neither has a base
-            // below it, so neither is a byte string.
+            // walk. The second is a malformed `type A: B; type B: A`, which no
+            // rule refuses, so this record of the names reached is what ends the
+            // walk. Neither name has a base below it, so neither is a byte
+            // string.
             if (!seen.Add(next)) return -1;
             current = next;
         }

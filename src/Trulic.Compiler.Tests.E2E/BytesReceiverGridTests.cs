@@ -77,8 +77,13 @@ public sealed class BytesReceiverGridTests
     }
 
     /// <summary>
-    /// The receiver decides, not the member's name: the same member on a list
-    /// receiver is legal, so the rule must stay silent on it.
+    /// The receiver decides, not the member's name. The spelling is the fire
+    /// corpus's own, character for character, with the receiver swapped — so
+    /// the receiver is the only variable between the two theories, and a name
+    /// that fires on a byte string is silent here. The spelling is not a legal
+    /// list call at this arity; that is the control, not an oversight, and
+    /// <see cref="ALegalMemberOnANonBytesReceiver_IsSilentAndCompiles"/> holds
+    /// the legal half.
     /// </summary>
     [Theory]
     [MemberData(nameof(Refused))]
@@ -94,6 +99,69 @@ public sealed class BytesReceiverGridTests
             """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
+    }
+
+    /// <summary>
+    /// The silence the theory above cannot state: a program that is legal, that
+    /// the emitter lowers, and that Roslyn accepts. The rule must not reach any
+    /// of it. A legal spelling for every refused name would need an arity and a
+    /// receiver for each, which the language does not carry anywhere — so this
+    /// is a corpus rather than the derived axis beside it.
+    /// </summary>
+    [Theory]
+    [InlineData("List<Integer>", "xs.map(x => x + 1).length", "[1, 2]", "2")]
+    [InlineData("List<Integer>", "xs.filter(x => x > 0).length", "[1, 2]", "2")]
+    [InlineData("List<Integer>", "xs.fold(0, acc => x => acc + x)", "[1, 2]", "3")]
+    [InlineData("List<Integer>", "xs.sort(x => x).length", "[2, 1]", "2")]
+    [InlineData("String", "xs.split(\",\").length", "\"a,b\"", "2")]
+    public void ALegalMemberOnANonBytesReceiver_IsSilentAndCompiles(
+        string declared, string apply, string argument, string expected)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Probe.LegalSilence
+
+            pure F(xs: {{declared}}): Integer
+              verify "a legal spelling on a receiver that is not a byte string" {
+                ({{argument}}) == {{expected}}
+              }
+            {
+              return {{apply}};
+            }
+            """);
+
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        CompileOrFail(module, $"`{apply}` on a `{declared}` does not compile");
+    }
+
+    /// <summary>
+    /// A cyclic alias in front of the hop walk. Nothing above the walk refuses
+    /// the cycle, so the walk's own record of the names it reached is the only
+    /// thing that ends it. The cell asks first that analysis RETURNS — a walk
+    /// that spins is a hang, the one failure with no diagnostic and no stack —
+    /// and then that a receiver with no base draws no refusal.
+    /// </summary>
+    [Fact]
+    public async Task ACyclicAliasReceiver_TerminatesAndDrawsNoRefusal()
+    {
+        var walk = Task.Run(() => Analyze("""
+            module Probe.CyclicAlias
+
+            type A: B
+            type B: A
+
+            pure F(d: A): Integer {
+              let x = d.map(b => b);
+              return 0;
+            }
+            """));
+
+        Assert.Same(
+            walk,
+            await Task.WhenAny(walk, Task.Delay(TimeSpan.FromSeconds(30))));
+        Assert.DoesNotContain(
+            await walk, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
     }
 
     /// <summary>How the receiver is DECLARED. A receiver whose type is an
@@ -304,7 +372,7 @@ public sealed class BytesReceiverGridTests
             diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
         Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
         Assert.Equal(
-            $"'{member}' on a 'Bytes' takes {Count(takes)}; this call passes {Count(passes)}.",
+            $"'{member}' on a 'Bytes' takes {Count(takes)}; this spelling passes {Count(passes)}.",
             refusal.Message);
         Assert.Equal(4, refusal.Location.Line);
     }

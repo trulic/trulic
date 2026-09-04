@@ -195,10 +195,14 @@ public static class ManifestEmitter
         // caller passes: an unimported module declaring an alias of the same
         // name re-binds the link below a visible one, and the lift then
         // silently drops — a correct vector reports Failed against its own
-        // value (probes/961-alias-name-collision-lift). Read through
-        // `VisibleDeclarations`, the walk the field index and the callee index
-        // below already ask, so the three answer "what can this module see"
-        // once and honour an import's selective list.
+        // value. The drop is a VERDICT, not a compile error, so the pin is
+        // `BytesValueSemanticsE2ETests.AVerifyRowOverAnAliasANonImportedModuleAlsoNames_StillPasses`,
+        // which runs the row; the same fixture sits in
+        // probes/961-alias-name-collision-lift as a repro, where an unlifted
+        // expectation still compiles and the corpus classifies it clean. Read
+        // through `VisibleDeclarations`, the walk the field index and the
+        // callee index below already ask, so the three answer "what can this
+        // module see" once and honour an import's selective list.
         var visibleAliases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         foreach (var (decl, _) in
                  UfcsRewriter.VisibleDeclarations(module, rewriteScope, importLookup))

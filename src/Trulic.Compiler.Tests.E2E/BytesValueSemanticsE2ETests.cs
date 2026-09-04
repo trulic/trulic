@@ -311,6 +311,56 @@ public sealed class BytesValueSemanticsE2ETests
     }
 
     /// <summary>
+    /// The manifest lifts a row's expectation into the alias the function
+    /// returns, and it reads the aliases the module can SEE. A module nobody
+    /// imports declares the same name over a two-hop chain; a lift scope drawn
+    /// from the whole project set binds the outer name to that declaration,
+    /// drops this row's alias out of the liftable set, and the row then
+    /// compares an alias-typed actual against a base-typed expected and reports
+    /// Failed against its own value.
+    /// <para>
+    /// The corpus entry <c>probes/961-alias-name-collision-lift</c> holds the
+    /// same fixture, and it cannot see this: the unlifted expectation COMPILES,
+    /// so the probe classifies <c>clean</c> on both sides. The defect is the
+    /// row's verdict, so the verdict is what this cell reads.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AVerifyRowOverAnAliasANonImportedModuleAlsoNames_StillPasses()
+    {
+        var entries = CompileManifest([
+            ("""
+            module Probe.AOther
+
+            type Inner: Bytes
+
+            type Tag: Inner
+            """, false),
+            ("""
+            module Probe.Types
+
+            type Tag: Bytes
+            """, false),
+            ("""
+            module Probe.Cell
+
+            import Probe.Types { Tag }
+
+            pure Make(d: Bytes): Tag
+              verify "the tag is the bytes" {
+                (Bytes.FromHex("00ff")) == Bytes.FromHex("00ff")
+              }
+            {
+              return d;
+            }
+            """, true),
+        ], null);
+
+        var row = Run(Assert.Single(entries));
+        Assert.Equal(VerifyOutcome.Pass, row.Outcome);
+    }
+
+    /// <summary>
     /// The boundary parser's ingest contract: a host <c>byte[]</c> is COPIED
     /// into the value, and a Base64 string is accepted.
     /// </summary>

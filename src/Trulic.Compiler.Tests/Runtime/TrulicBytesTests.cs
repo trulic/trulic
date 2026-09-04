@@ -100,6 +100,33 @@ public class TrulicBytesTests
             TrulicBytes.From(Encoding.UTF8.GetBytes("abc")),
             TrulicBytes.FromUtf8("abc"));
 
+    /// <summary>
+    /// A string UTF-8 cannot represent is a defect, not a value. The shared
+    /// lenient encoder answers `efbfbd` here — the encoding of a string the
+    /// author did not write — and says nothing, which is silent corruption on
+    /// a conversion that has no rejection channel.
+    /// <para>
+    /// One `Fact` rather than a theory: xUnit serialises a theory's arguments,
+    /// and an unpaired surrogate does not survive that round trip — it arrives
+    /// as U+FFFD, a valid string the strict encoder accepts, so every cell
+    /// would pass over a value this test is not about.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void FromUtf8_AnUnpairedSurrogate_IsADefect()
+    {
+        var high = ((char)0xD800).ToString();
+        var low = ((char)0xDC00).ToString();
+
+        Assert.Equal("efbfbd", TrulicBytes.From(Encoding.UTF8.GetBytes(high)).ToString());
+
+        Assert.Throws<EncoderFallbackException>(() => TrulicBytes.FromUtf8(high));
+        Assert.Throws<EncoderFallbackException>(() => TrulicBytes.FromUtf8(low));
+        Assert.Throws<EncoderFallbackException>(() => TrulicBytes.FromUtf8("a" + high + "b"));
+
+        Assert.Equal("f0908080", TrulicBytes.FromUtf8(high + low).ToString());
+    }
+
     [Fact]
     public void Indexer_ReadsTheByte()
     {

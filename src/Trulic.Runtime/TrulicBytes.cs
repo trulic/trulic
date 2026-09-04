@@ -84,12 +84,28 @@ public readonly struct TrulicBytes : IEquatable<TrulicBytes>, IFormattable
     /// <summary>
     /// The UTF-8 encoding of <paramref name="text"/>. The compile target of
     /// <c>Bytes.FromString("…")</c>.
+    /// <para>
+    /// The encoder is STRICT. The shared <see cref="Encoding.UTF8"/> replaces
+    /// an unpaired surrogate with U+FFFD, which encodes a DIFFERENT string
+    /// than the author wrote and reports nothing; the lexer accepts
+    /// <c>"\uD800"</c>, so the source can reach here. This operation has no
+    /// rejection channel (<c>String -> Bytes</c>), so a string UTF-8 cannot
+    /// represent is a defect and throws, exactly as
+    /// <c>Standard.Encoding.ToUtf8</c> decided for the same conversion.
+    /// </para>
     /// </summary>
+    /// <exception cref="EncoderFallbackException">
+    /// <paramref name="text"/> holds an unpaired surrogate.
+    /// </exception>
     public static TrulicBytes FromUtf8(string text)
     {
         if (text is null) throw new ArgumentNullException(nameof(text));
-        return From(Encoding.UTF8.GetBytes(text));
+        return From(StrictUtf8.GetBytes(text));
     }
+
+    // Stateless and thread-safe, so one instance serves every call.
+    private static readonly UTF8Encoding StrictUtf8 =
+        new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     /// <summary>The number of bytes the value holds.</summary>
     public int Length => Content.Length;
