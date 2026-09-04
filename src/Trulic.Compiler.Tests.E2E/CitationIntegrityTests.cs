@@ -333,17 +333,23 @@ public class CitationIntegrityTests
         {
             planted.Delete(recursive: true);
 
-            if (!worktreesStood && !Directory.EnumerateFileSystemEntries(worktrees).Any())
+            if (!worktreesStood)
             {
+                // The read and the delete both race the agent tooling, which
+                // writes into this directory, and a parallel run of this test
+                // that also created it. A worktree that arrives makes the
+                // directory somebody else's, and a parallel run may have
+                // removed it already. Either outcome leaves the tree as this
+                // test found it, so neither is a red this test should cause.
                 try
                 {
-                    Directory.Delete(worktrees);
+                    if (!Directory.EnumerateFileSystemEntries(worktrees).Any())
+                    {
+                        Directory.Delete(worktrees);
+                    }
                 }
                 catch (IOException)
                 {
-                    // A real worktree arrived between the read and the delete.
-                    // The directory is somebody else's now, so leaving it is the
-                    // answer; a throw here would be a red this test caused.
                 }
             }
         }
