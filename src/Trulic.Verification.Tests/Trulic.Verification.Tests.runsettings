@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The test host holds its peak RSS in glibc malloc arenas, not in the
+     managed heap and not in Z3: each thread gets its own arena, and a non-main
+     arena returns memory only by trimming its topmost heap, so fragmentation
+     pins every arena at its high-water mark and the footprint grows with the
+     machine's load. These four settings hold the suite at about 2 GB.
+     They are glibc settings: Linux applies them, macOS and Windows ignore
+     them. `AllocatorSettingsTests` asserts that they reach the test host. -->
+<RunSettings>
+  <RunConfiguration>
+    <EnvironmentVariables>
+      <MALLOC_ARENA_MAX>2</MALLOC_ARENA_MAX>
+      <MALLOC_TRIM_THRESHOLD_>131072</MALLOC_TRIM_THRESHOLD_>
+      <MALLOC_MMAP_THRESHOLD_>131072</MALLOC_MMAP_THRESHOLD_>
+      <MALLOC_TOP_PAD_>0</MALLOC_TOP_PAD_>
+    </EnvironmentVariables>
+  </RunConfiguration>
+</RunSettings>
