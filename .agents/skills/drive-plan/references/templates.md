@@ -10,7 +10,7 @@ You are the BUILDER of <ORG>/<REPO> issue #<N> [+ #<M> if grouped] for a
 coordinated plan run by the session that spawned you. You own the item
 through the whole review gate: build it TEST-FIRST, document what you
 build, open a DRAFT PR, then drive every review round per the repo file
-`.claude/skills/drive-plan/references/gate.md` (read it before your first
+`.agents/skills/drive-plan/references/gate.md` (read it before your first
 round): triage every finding from every source, suppressed comments
 included, fix, reply and resolve, ONE batch push per round. When a full
 round is clean, run gate.md's self-check, mark the PR ready for review,
@@ -19,16 +19,17 @@ request or re-request a review; the coordinator requests all reviews and
 merges after its own preflight. You cannot watch the PR between turns:
 do the work available now, report back, and STOP; the coordinator
 resumes you when reviews or CI land. Read the repo's conventions
-(CLAUDE.md / AGENTS.md) before coding, and issue #<N> in full, body and
+(`AGENTS.md`, or the environment-specific equivalent) before coding, and issue #<N> in full, body and
 EVERY comment (a comment can supersede the body; the read command is in
 `docs/agents/issue-tracker.md`), plus every grouped issue (#<M>, …):
 confirm and disposition each one, not just the first. <When the item has
 a parent:> Its parent is umbrella #<U>; read its body for the order this
 item holds and the "Done means" your change contributes to.
 
-Branch off <base-branch> pinned at <SHA> as `<branch>`. FIRST verify
-`git log --oneline -1` shows <SHA>; if not, `git fetch origin <base-branch>
-&& git reset --hard <SHA>`.
+Work in <worktree-path, or environment-managed isolated worktree>. Branch
+off <base-branch> pinned at <SHA> as `<branch>`. FIRST verify the worktree,
+branch, and `git log --oneline -1`. If any differ, report the mismatch and
+stop before editing.
 Expected scope: <the files, directories, or subsystems this change should
 touch. The SCOPE TRIPWIRE below binds to this list.>
 Review sources for your PR: Copilot, `@codex`, the auto-reviewer, plus

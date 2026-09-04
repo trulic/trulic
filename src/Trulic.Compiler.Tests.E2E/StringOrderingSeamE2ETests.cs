@@ -6,19 +6,24 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
 using Trulic.Runtime.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Round-trip pins for <c>String</c> ordering (#906, #907). Every spelling of
-/// <c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c> and <c>&gt;=</c> over text lowers to
-/// one comparison, and that comparison answers the same on every machine.
+/// Round-trip pins for <c>String</c> ordering (#906, #907, #896). Every
+/// spelling of <c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c> and <c>&gt;=</c> over
+/// text lowers to one comparison, that comparison answers the same on every
+/// machine, and it answers in the unit §3.1.2 states.
 /// <para>
-/// Ordinal order and every linguistic order disagree in ASCII: ordinal puts
-/// <c>"B"</c> (0x42) below <c>"a"</c> (0x61), and every culture — including
-/// the invariant one — puts <c>"a"</c> below <c>"B"</c>. So the ordinal answer
-/// is the discriminator, and no astral or accented text is needed to see it.
+/// Two discriminators, and they need different text. For the MACHINE
+/// question, an ordinal order and every linguistic order disagree in ASCII:
+/// the ordinal one puts <c>"B"</c> (0x42) below <c>"a"</c> (0x61), and every
+/// culture — including the invariant one — puts <c>"a"</c> below <c>"B"</c>.
+/// For the UNIT question, only a supplementary character separates the two
+/// answers, which is what
+/// <see cref="AstralText_SortsAboveTheBmpTail_AtEveryOrderingSite"/> carries.
 /// </para>
 /// </summary>
 public sealed class StringOrderingSeamE2ETests
@@ -295,7 +300,7 @@ public sealed class StringOrderingSeamE2ETests
         // The expected side is an expression rather than a literal, so the row
         // has no primitive to cast to and both sides box. The emitted
         // comparison is `Compare<object?>`, and it must still read the values:
-        // "a" is above "AB" by code unit and below it under every culture,
+        // "a" is above "AB" by code point and below it under every culture,
         // where case folds before length decides.
         var entries = CompileManifest("""
             module Test.BoxedRow
@@ -311,6 +316,74 @@ public sealed class StringOrderingSeamE2ETests
 
         Assert.Single(entries);
         UnderCulture(culture, () => AssertAllPass(entries));
+    }
+
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void AstralText_SortsAboveTheBmpTail_AtEveryOrderingSite(string culture)
+    {
+        // #896's discriminator, through one compiled module. U+1F600 is code
+        // point 128,512 and U+FFFF is 65,535, so the emoji sorts last. Its
+        // UTF-16 lead unit D83D is 55,357, which says the opposite. So each
+        // site below answers the unit question, and the four must agree.
+        var assembly = LoadAssembly("""
+            module Test.AstralOrdering
+
+            pure Ascending(items: List<String>): List<String>
+              verify "a supplementary character sorts after U+FFFF" {
+                (["😀", "￿"]) == ["￿", "😀"]
+              }
+            {
+              return items.sort(s => s);
+            }
+
+            pure KeyOrder(totals: Map<String, Integer>): List<String>
+              verify "a map orders its keys the same way" {
+                (Map<String, Integer> { "😀": 1, "￿": 2 })
+                  == ["￿", "😀"]
+              }
+            {
+              return totals.keys;
+            }
+
+            pure Below(a: String, b: String): Boolean
+              verify "a supplementary character is not below U+FFFF" {
+                ("😀", "￿") == false
+              }
+              verify "U+FFFF is below a supplementary character" {
+                ("￿", "😀") == true
+              }
+            {
+              return a < b;
+            }
+
+            pure Echo(s: String): String
+              verify "the row's own ordering operator agrees" {
+                ("￿") < "😀"
+              }
+            {
+              return s;
+            }
+            """, withManifest: true);
+
+        var functions = assembly.GetType("Test.AstralOrdering.AstralOrderingFunctions")!;
+        var entries = EmittedManifest.EntriesIn(assembly);
+        Assert.Equal(5, entries.Count);
+
+        UnderCulture(culture, () =>
+        {
+            // The `.sort` key order, read as a list rather than as a verdict.
+            var sorted = functions.GetMethod("Ascending", BindingFlags.Public | BindingFlags.Static)!
+                .Invoke(null, [TrulicList.Of("😀", "￿")])!;
+            Assert.Equal(TrulicList.Of("￿", "😀"), sorted);
+
+            // The raw `<` on two String locals.
+            Assert.False(Order(functions, "Below", "😀", "￿"));
+            Assert.True(Order(functions, "Below", "￿", "😀"));
+
+            // The map's key order and the two verify rows above, run.
+            AssertAllPass(entries);
+        });
     }
 
     [Fact]

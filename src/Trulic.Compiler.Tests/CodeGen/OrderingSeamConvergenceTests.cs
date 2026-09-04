@@ -248,11 +248,13 @@ public class OrderingSeamConvergenceTests
     }
 
     [Fact]
-    public void TheSeam_OrdersTextByCodeUnit_AndLeavesEveryOtherTypeToTheHost()
+    public void TheSeam_OrdersTextByCodePoint_AndLeavesEveryOtherTypeToTheHost()
     {
-        // The properties #896 will change one of: text orders by code unit, so
-        // "B" (0x42) is below "a" (0x61) — the opposite of every culture — and
-        // a number keeps the host's order.
+        // The dispatch, not the unit: text reaches the seam's own comparison,
+        // so "B" (0x42) is below "a" (0x61) — the opposite of every culture —
+        // and a number keeps the host's order. The unit itself is stated in
+        // TextCodePointOrderTests, which is where a supplementary character
+        // separates the two candidate answers.
         Assert.True(TrulicOrdering.Compare("B", "a") < 0);
         Assert.True(TrulicOrdering.Compare("a", "B") > 0);
         Assert.Equal(0, TrulicOrdering.Compare("a", "a"));

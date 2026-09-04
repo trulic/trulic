@@ -120,6 +120,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The citation gate's prose half is pinned against a document the
+  repository does not track (#927).**
+  `CitationIntegrityTests.AnUntrackedDocumentInTheCheckout_ReddensNeitherCitationGate`
+  plants an untracked Markdown file under `.claude/worktrees/`, where this
+  tooling puts its agent worktrees, and requires the prose population to
+  exclude it and both citation gates to stay green. #889 made the population
+  git's; nothing held it there.
+
 - **A corpus snapshot and an HTML preview for the VS Code grammar.**
   `vscode-extension/test/corpus.test.ts` tokenizes every `examples/*.trulic`
   file through the shipped grammar and holds one snapshot per example, as one
@@ -464,9 +472,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   four ordering operators of a `verify` row, a constrained alias's `CompareTo`,
   a raw `String` comparison, a map's key order, a `.sort` key and a parsed
   map's key order now call `TrulicOrdering` in the runtime, the one place that
-  knows how text orders. The order is unchanged: the UTF-16 code unit, as
-  before. `OrderingSeamConvergenceTests` reads the emitters' own literals and
-  the runtime's call edges, so a sixth site cannot order text on its own.
+  knows how text orders. That seam is what let the unit move in one place; the
+  entry below moves it to the code point. `OrderingSeamConvergenceTests` reads
+  the emitters' own literals and the runtime's call edges, so a sixth site
+  cannot order text on its own.
   `TrulicString`'s summary no longer promises a comparison it does not hold; it
   names the one that does. `Bytes` still has no order and stays refused
   (TRULIC2117).
@@ -538,6 +547,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (breaking)
 
+- **`String` orders by code point, not by UTF-16 code unit** (#896,
+  [ADR-0032](docs/adr/0032-string-orders-by-code-point.md)). §3.1.2 promised
+  code points and the runtime compared code units, so shipped code returned an
+  order the language reference said it did not.
+  `TrulicOrdering.CompareText` — the one function every emitted ordering
+  reaches since #944 — now gives the lexicographic order of the two code-point
+  sequences, the unit `.length` already counts. **This moves the order of
+  `.sort` and `Map.keys` for a program that holds text above the Basic
+  Multilingual Plane**, and `keys` order is documented output: `"😀"` (U+1F600)
+  now sorts above `"￿"` (U+FFFF) and sorted below it before. A comparison of
+  BMP-only text is unchanged, so nothing in `examples/`, `stdlib/` or
+  `patterns/` moves. An unpaired surrogate is not a Unicode scalar value but is
+  still a code point, so it orders by that — inside `D800`–`DFFF`, below every
+  supplementary character — under the same rule, not an exception to it.
+  `TextCodePointOrderTests` states the order as properties over a derived
+  corpus of every short UTF-16 unit sequence, and
+  `StringOrderingSeamE2ETests` runs one astral pair through `.sort`, a map's
+  keys, a `verify` row and a raw `<`. One comparison costs up to 7.9× the
+  host's, on a 512-character pair that shares all but its last character
+  (`TextOrderingBenchmarks`); short pairs are within a few nanoseconds, and
+  most of that is the ordering seam's generic dispatch rather than the unit.
+  The figure is PER COMPARISON, and `.sort` and a `Map` build each spend
+  O(n log n) of them, so it compounds over a large collection.
 - **Arithmetic and ordering over a non-temporal governed scalar is a closed
   table** (#882, `TRULIC2117`). `Decimal / Uuid` passed `compile check` and
   reached the author as CS0019 naming `Guid`; `Boolean / Decimal` as CS0030;
@@ -545,23 +577,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the language never did. `ExpressionTypes.ClassifyScalarArithmetic` now
   owns the rest of the table beside the temporal one: the numeric scalars
   carry `+`, `-`, `*`, `/` and ordering across widths, a `String` carries `+`
-  with a `String` and ordinal ordering, and every other governed name carries
-  equality alone. Anything else is refused in Trulic vocabulary, and the
+  with a `String` and code-point ordering (§3.1.2), and every other governed
+  name carries equality alone. Anything else is refused in Trulic vocabulary, and the
   binder no longer types a refused pair. A temporal operand, `String + T` and
   equality keep their own codes, so one fault keeps one cause.
   `ScalarArithmeticGridTests` crosses every non-temporal governed pair against
   every operator, and with `TemporalArithmeticGridTests` partitions the
   vocabulary.
 - **Two `String` values order, and the emitted C# compiles.** §3.1.2 has
-  defined ordinal ordering since #729; the emitter lowered `a < b` to the bare
-  operator, which C# does not define over `string`, so a documented program
-  failed to compile (#907). `StringOrdering` names the site and the emitter
-  lowers it through `string.CompareOrdinal` — the comparator a constrained
-  alias over `String` already orders by, so the two spellings agree. That
-  comparator orders by UTF-16 code unit, and §3.1.2 promises code points; the
-  two differ only outside the Basic Multilingual Plane, and #896 has decided
-  for code points. When that lands, this site and the alias `CompareTo` move
-  together; until it does, a raw `String` orders exactly as an alias does.
+  promised an order over the text itself since #729; the emitter lowered
+  `a < b` to the bare operator, which C# does not define over `string`, so a
+  documented program failed to compile (#907). `StringOrdering` names the site,
+  and the emitter lowers it through the ordering seam — the same comparator a
+  constrained alias over `String` orders by, so the two spellings agree by
+  construction rather than by coincidence. The unit that seam keeps is the code
+  point, decided in #896 and recorded in the entry above.
 
 - **`==` / `!=` take identical declared bases** (#789, `TRULIC2116`). The
   emitter lowers every equality through `TrulicEquality.AreEqual<T>`, and two
