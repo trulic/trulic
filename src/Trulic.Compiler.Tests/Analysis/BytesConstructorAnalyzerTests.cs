@@ -34,6 +34,51 @@ public class BytesConstructorAnalyzerTests
         Assert.Empty(diags);
     }
 
+    /// <summary>
+    /// The argument is a literal, so the encoder's answer is known at analysis.
+    /// A lone surrogate has no UTF-8 form; without this arm the program passes
+    /// `compile check` and its verify row reports Unverified, where the twin
+    /// `Bytes.FromHex("zz")` is refused at the same position.
+    /// </summary>
+    [Fact]
+    public void AStringLiteralUtf8CannotEncode_IsRejected_WithTRULIC2042()
+    {
+        var high = ((char)0xD800).ToString();
+        var low = ((char)0xDC00).ToString();
+
+        foreach (var (literal, index) in
+                 new[] { (high, 0), (low, 0), ("ab" + high + "c", 2), ("a" + low + high, 1) })
+        {
+            var diags = Analyze(Header + $$"""
+
+                  verify "bad" {
+                    (Bytes.Empty) == Bytes.FromString("{{literal}}")
+                  }
+                """);
+            var d = Assert.Single(diags);
+            Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+            Assert.Contains($"index {index}", d.Message, StringComparison.Ordinal);
+            Assert.Contains("unpaired surrogate", d.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// The silence case: a well-formed surrogate PAIR is one character with a
+    /// UTF-8 form, so the rule must not read "holds a surrogate" as the fault.
+    /// </summary>
+    [Fact]
+    public void AWellFormedSurrogatePair_IsAccepted()
+    {
+        var pair = ((char)0xD800).ToString() + (char)0xDC00;
+
+        Assert.Empty(Analyze(Header + $$"""
+
+              verify "good" {
+                (Bytes.Empty) == Bytes.FromString("{{pair}}")
+              }
+            """));
+    }
+
     [Fact]
     public void OddLengthHexLiteral_IsRejected_WithTRULIC2042()
     {

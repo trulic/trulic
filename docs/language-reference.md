@@ -5221,11 +5221,14 @@ time: `Bytes.Empty`, `Bytes.FromHex("…")` (**TRULIC2042** on a bad literal) an
 `Bytes.FromString("…")` (UTF-8). Runtime or partial decoding is
 `Standard.Encoding.FromHex`, which returns a `Result`.
 
-`Bytes.FromString` encodes strictly. A string UTF-8 cannot represent — one
-holding an unpaired surrogate, which `"\uD800"` writes — is a defect and
-throws, because the conversion has no rejection channel to report it through.
-The alternative is the encoding of a different string, reported as a success.
-`Standard.Encoding.ToUtf8` follows the same rule.
+`Bytes.FromString` encodes strictly. A string UTF-8 cannot represent is one
+holding an unpaired surrogate, which `"\uD800"` writes. The argument is a
+literal, so **TRULIC2042** refuses it at `compile check` and names the offending
+position, exactly as it refuses `Bytes.FromHex("zz")`. At run time — where
+`Standard.Encoding.ToUtf8` takes a value rather than a literal — the same
+string is a defect and throws, because the conversion has no rejection channel
+to report it through. The alternative is the encoding of a different string,
+reported as a success.
 
 **One literal spelling.** A list of byte values in a `Bytes` slot builds one:
 `[0x00, 0xff]`. There is no hexadecimal `Bytes` literal — `0xDEADBEEF` on its

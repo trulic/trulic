@@ -28,16 +28,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Bytes.FromString` refuses a string UTF-8 cannot represent.** The shared
   lenient encoder replaced an unpaired surrogate with U+FFFD, so
   `Bytes.FromString("\uD800")` answered the bytes of a string the author did
-  not write and reported nothing. The conversion has no rejection channel, so
-  a malformed string is a defect and throws, which is the rule
-  `Standard.Encoding.ToUtf8` already followed for the same conversion.
+  not write and reported nothing. The argument is a literal, so **TRULIC2042**
+  now refuses it at `compile check` and names the offending position, as it
+  already did for `Bytes.FromHex("zz")`. At run time the same string is a
+  defect and throws, because the conversion has no rejection channel — the
+  rule `Standard.Encoding.ToUtf8` already followed for the same conversion.
 - **The host-facing result types hand out read-only collections.**
   `DomainOutcome.Intents`, the errors of a failed `ParseResult`, and the error
   list of a failed `ValidationResult` each exposed the array or list behind
   them, so a host cast the property back and wrote to a value it had already
   received. Each one now snapshots into a read-only collection at
-  construction. `README.md` states the rule: a value never changes after it
-  exists.
+  construction, and `ZoneDatabase.Ids` — one process-wide listing behind a
+  `Lazy` — does the same. `README.md` states the rule: a value never changes
+  after it exists.
 - **`Standard.Security` returns fixed-length aliases.** `Sha256`, `Sha512`,
   `HmacSha256`, `HmacSha512`, `Md5` and `Sha1` return the aliases the new
   `Standard.Digests` module declares, each with one `check` on the byte count.
