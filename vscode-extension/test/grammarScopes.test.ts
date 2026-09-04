@@ -872,8 +872,8 @@ describe("P13 — the proof and conjecture header contract", () => {
   it("keeps every word of the recovery boundary a lexer keyword", () => {
     // The boundary list is hand-written in the grammar. `Token.Keywords` is the
     // other side of the comparison, so a word that leaves the lexer fails here.
-    // Three rules carry the boundary; a scan finds them, so a fourth cannot be
-    // added without one, and all of them must carry the same list.
+    // A scan finds every rule that carries the boundary, so a new one cannot
+    // arrive unnamed, and all of them must carry the same list.
     const keywords = lexerKeywords();
     const ends = Object.entries(grammarJson().repository)
       .map(([name, rule]) => [name, String(rule.end ?? "")] as const)
@@ -916,7 +916,7 @@ describe("P13 — the proof and conjecture header contract", () => {
   it("holds a generic the `where` heuristic opens inside the header", () => {
     // The generic rule needs an upper-case name after `<` and a `>` later on
     // the same line. A `where` clause can hold both, and then the header reads
-    // `Total <` as an argument list. Capture 7 stops at the `{`, so the damage
+    // `Total <` as an argument list. The body rule owns the `{`, so the damage
     // cannot leave the header line: the rows and the closing brace still scope.
     const source = ['proof "p" forall (o) where Total < Limit and Count > 3 {', "  (o) == o", "}"];
     const all = tokens(source.join("\n"));

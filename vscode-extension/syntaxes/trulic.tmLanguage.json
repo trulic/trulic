@@ -623,7 +623,7 @@
       }
     },
     "quantifiedBlockBody": {
-      "comment": "The braces of a proof or a conjecture body, and the rows between them. The rule leaves its closing `}` for the enclosing rule to consume, so a `}` the header scanned earlier cannot close the block. An unfinished body ends at a line that opens a declaration, but not at a blank line, because a blank line between two rows is legal.",
+      "comment": "The rule leaves its closing `}` for the enclosing rule to consume, so a `}` the header scanned earlier cannot close the block. An unfinished body ends at a line that opens a declaration, but not at a blank line, because a blank line between two rows is legal.",
       "begin": "\\{",
       "beginCaptures": {
         "0": {
@@ -683,7 +683,7 @@
       ]
     },
     "forallBindingList": {
-      "comment": "The `forall (...)` list, up to its `)`. `\\G` with the lookbehind enters this rule only at the `(` the begin match just read, and never again after the `)`. It takes the enclosing rule's recovery exits, so an unfinished list costs its own lines alone.",
+      "comment": "`\\G` with the lookbehind enters this rule only at the `(` the begin match just read, and never again after the `)`. It takes the enclosing rule's recovery exits, so an unfinished list costs its own lines alone.",
       "begin": "(?<=\\()\\G",
       "end": "\\)|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
