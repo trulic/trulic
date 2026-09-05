@@ -26,18 +26,18 @@ concurrency:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  # Both thresholds below come from one merge of the ten suite reports at
-  # d0b22c4, taken with the ReportGenerator version the `test` job pins. That
-  # tool keeps every per-line condition record the suite reports carry, so BOTH
-  # populations are larger than the ones `dotnet-coverage merge` counted before
-  # #925: about 8000 more branches and about 950 more lines. Neither a branch
-  # figure nor a line figure from a run before that commit compares with one
-  # after it.
-  # Measured 97.59% by ReportGenerator (149208 of 152890 lines) at d0b22c4, so
-  # the threshold keeps 0.59 points of headroom.
+  # Both thresholds below come from one merge of the suite reports at d0b22c4,
+  # taken with the ReportGenerator version the `test` job pins. That tool keeps
+  # every per-line condition record the suite reports carry, so both populations
+  # are larger than the ones `dotnet-coverage merge` counted before #925 and no
+  # coverage figure from a run before that commit compares with one after it.
+  # Every figure below is read: WorkflowCoverageMergeTests holds each threshold
+  # under the measurement beside it, and the headroom equal to the difference.
+  # Measured 97.59% by ReportGenerator at d0b22c4, so the threshold keeps 0.59
+  # points of headroom.
   MIN_LINE_COVERAGE: 97
-  # Measured 91.09% by ReportGenerator (44253 of 48584 branches) at d0b22c4, so
-  # the threshold keeps 0.59 points of headroom.
+  # Measured 91.09% by ReportGenerator at d0b22c4, so the threshold keeps 0.59
+  # points of headroom.
   MIN_BRANCH_COVERAGE: 90.5
   # Capture a crash dump when the runtime/test host aborts on a native fault —
   # the recurring Z3-load segfault (exit 139) otherwise dies with no stack

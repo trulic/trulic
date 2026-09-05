@@ -295,14 +295,11 @@ public class WorkflowCoverageMergeTests
     /// extraction's pipeline fails when its <c>grep</c> matches nothing, so the
     /// harness would measure one shell while the runner ran another.
     /// <para>
-    /// <b>The key is searched for, not looked up.</b> Three named paths were
-    /// two paths wrong: a default shell lives at <c>defaults.run.shell</c>, and
-    /// a reader asking for <c>defaults.shell</c> credits the file it cannot
-    /// read — a job-scoped <c>defaults: run: shell: pwsh</c> left every test
-    /// here green. A path is a spelling somebody wrote down, and the spellings
-    /// GitHub has are not this reader's to enumerate. So the whole subtree is
-    /// walked and ANY mapping carrying a <c>shell</c> key fails, wherever the
-    /// schema puts it and wherever it puts one next.
+    /// <b>The key is searched for, not looked up.</b> A path is a spelling, and
+    /// the spellings the schema has are not this reader's to enumerate: a
+    /// reader that asks for one credits every file written in another. So the
+    /// whole subtree is walked and ANY mapping carrying a <c>shell</c> key
+    /// fails, wherever the schema puts it and wherever it puts one next.
     /// </para>
     /// </remarks>
     [Fact]

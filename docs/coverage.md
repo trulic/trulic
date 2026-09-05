@@ -59,9 +59,11 @@ visible only in the branch figure. [#925](https://github.com/trulic/trulic/issue
 records the measurement: repeated merges of one set of reports, and a commit
 this repository's CI failed and then passed on a re-run.
 
-This is the open upstream issue
-[microsoft/codecoverage#104](https://github.com/microsoft/codecoverage/issues/104),
-reopened and unfixed in 18.11.0, the latest release. Merging through the
+The upstream issue
+[microsoft/codecoverage#104](https://github.com/microsoft/codecoverage/issues/104)
+is open: the Cobertura writer omits the condition records for a line whose
+branches are all covered, so two reports of one line disagree about whether it
+carries any. 18.11.0, the latest release, still does this. Merging through the
 native `.coverage` format is not a way round it: that format carries no branch
 data, so the branch gate would pass at `branch-rate="1"` on any code.
 
