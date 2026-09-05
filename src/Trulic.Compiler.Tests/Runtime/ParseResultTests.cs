@@ -276,4 +276,30 @@ public class ParseResultTests
         Assert.Single(result.Errors);
         Assert.Equal("a", result.Errors[0].Path);
     }
+
+    /// <summary>
+    /// The snapshot is handed out read-only. A snapshot exposed as the array
+    /// behind it is a snapshot a receiver casts back and writes an element
+    /// into, which changes a result it did not produce. `README.md`: a value
+    /// never changes after it exists.
+    /// </summary>
+    [Fact]
+    public void FailureErrors_CannotBeWrittenThroughACastBack()
+    {
+        var one = ParseResult.Failure<int>(new ParseError("a", "Required"));
+        var many = ParseResult.Failure<int>(
+            new List<ParseError> { new("a", "Required"), new("b", "OutOfRange") });
+
+        foreach (var errors in new[] { one.Errors, many.Errors })
+        {
+            Assert.IsNotType<ParseError[]>(errors);
+            Assert.Throws<NotSupportedException>(
+                () => ((IList<ParseError>)errors)[0] = new ParseError("z", "Z"));
+            Assert.Throws<NotSupportedException>(
+                () => ((IList<ParseError>)errors).Add(new ParseError("z", "Z")));
+        }
+
+        Assert.Equal("a", one.Errors[0].Path);
+        Assert.Equal("a", many.Errors[0].Path);
+    }
 }

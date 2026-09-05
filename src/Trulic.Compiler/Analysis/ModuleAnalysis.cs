@@ -1296,9 +1296,9 @@ internal sealed class ModuleAnalysis
     /// Walk the alias chain to the underlying primitive (Integer, Decimal,
     /// Boolean, String, …) so type-mapping and sort-gate decisions don't
     /// silently degrade refined-type aliases to uninterpreted sorts.
-    /// Cycles are not possible by construction (the semantic analyzer
-    /// rejects them), but the loop bounds at <paramref name="maxDepth"/>
-    /// as a defensive limit.
+    /// No rule refuses a cyclic alias, so <paramref name="maxDepth"/> is what
+    /// ends the walk on a malformed <c>type A: B; type B: A</c>. It returns
+    /// the name it stopped on, which resolves nothing and degrades no further.
     /// </summary>
     public string ResolveBaseTypeName(string typeName, int maxDepth = 32)
     {

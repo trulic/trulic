@@ -45,6 +45,9 @@ internal static class RoslynReferences
             Path.Combine(runtimeDir, "System.Collections.dll"),
             Path.Combine(runtimeDir, "System.Collections.Immutable.dll"),
             Path.Combine(runtimeDir, "System.Linq.dll"),
+            // `TrulicBytes` exposes read-only views (`AsSpan`, `Memory`), so
+            // any overload set it takes part in names ReadOnlySpan.
+            Path.Combine(runtimeDir, "System.Memory.dll"),
             Path.Combine(runtimeDir, "System.Console.dll"),
             Path.Combine(runtimeDir, "System.Security.Cryptography.dll"),
             Path.Combine(runtimeDir, "System.Text.Encoding.dll"),

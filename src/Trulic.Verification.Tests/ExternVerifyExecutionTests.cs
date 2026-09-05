@@ -48,11 +48,12 @@ public class ExternVerifyExecutionTests : IDisposable
             """);
         Write("M.impl.cs", """
             using System;
+            using Trulic.Runtime;
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial byte[] Sha256__Impl(byte[] data) =>
-                    System.Security.Cryptography.SHA256.HashData(data);
+                private static partial TrulicBytes Sha256__Impl(TrulicBytes data) =>
+                    TrulicBytes.From(System.Security.Cryptography.SHA256.HashData(data.AsSpan()));
             }
             """);
 
@@ -77,11 +78,12 @@ public class ExternVerifyExecutionTests : IDisposable
             """);
         Write("M.impl.cs", """
             using System;
+            using Trulic.Runtime;
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial byte[] Sha256__Impl(byte[] data) =>
-                    System.Security.Cryptography.SHA256.HashData(data);
+                private static partial TrulicBytes Sha256__Impl(TrulicBytes data) =>
+                    TrulicBytes.From(System.Security.Cryptography.SHA256.HashData(data.AsSpan()));
             }
             """);
 
@@ -90,13 +92,12 @@ public class ExternVerifyExecutionTests : IDisposable
     }
 
     [Fact]
-    public void NullReturningImpl_BytesVector_IsAFailure_NotUnverified()
+    public void DefaultReturningImpl_BytesVector_IsAFailure_NotUnverified()
     {
-        // A buggy impl returning null must fail the vector cleanly, not
-        // surface as Unverified. Since #475 the wrapper's Result.Ok factory
-        // rejects null inside the facade's try/catch, so the vector's actual
-        // is ExternFault.Unexpected naming the ArgumentNullException — the
-        // null never reaches the comparison.
+        // A `Bytes` is a struct, so an impl cannot return null at all: the
+        // absent answer a buggy impl gives is `default`, which is the EMPTY
+        // byte string. It must fail the vector cleanly, comparing empty hex
+        // against the vector rather than surfacing as Unverified.
         Write("M.trulic", """
             extern module Test.Ext impl "M.impl.cs"
 
@@ -106,21 +107,19 @@ public class ExternVerifyExecutionTests : IDisposable
               }
             """);
         Write("M.impl.cs", """
+            using Trulic.Runtime;
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial byte[] Sha256__Impl(byte[] data) => null!;
+                private static partial TrulicBytes Sha256__Impl(TrulicBytes data) => default;
             }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
         var result = Assert.Single(run.Results, r => r.TargetFunction == "Test.Ext.Sha256");
         Assert.Equal(VerificationState.Failed, result.State);
-        Assert.StartsWith("Unexpected { Extern = Test.Ext.Sha256", result.Actual, StringComparison.Ordinal);
-        Assert.Contains("System.ArgumentNullException", result.Actual, StringComparison.Ordinal);
-        // The unexpected-error arm of the generated harness reports the
-        // error against the "<value>" placeholder, not the vector literal.
-        Assert.Equal("<value>", result.Expected);
+        Assert.Equal("", result.Actual);
+        Assert.Equal("00ff", result.Expected);
     }
 
     [Fact]
@@ -142,8 +141,8 @@ public class ExternVerifyExecutionTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial Result<byte[], DecodeError> FromHex__Impl(string text) =>
-                    Result.Ok<byte[], DecodeError>(System.Convert.FromHexString(text));
+                private static partial Result<TrulicBytes, DecodeError> FromHex__Impl(string text) =>
+                    Result.Ok<TrulicBytes, DecodeError>(TrulicBytes.FromHex(text));
             }
             """);
 
@@ -166,10 +165,11 @@ public class ExternVerifyExecutionTests : IDisposable
             """);
         Write("M.impl.cs", """
             using System;
+            using Trulic.Runtime;
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial byte[] Sha256__Impl(byte[] data) =>
+                private static partial TrulicBytes Sha256__Impl(TrulicBytes data) =>
                     throw new InvalidOperationException("boom");
             }
             """);

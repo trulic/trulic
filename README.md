@@ -217,7 +217,7 @@ dotnet run --project src/Trulic.Cli -c Release --no-build -- compile verify --in
 
 Trulic is built with AI coding agents under human direction and review, including adversarial review rounds run by other agents. Nothing merges on the strength of who wrote it. Every change passes the same gates in CI:
 
-- Unit, end-to-end, language server, and CLI test suites, with a crash-dump gate so an aborted test host cannot read as a pass.
+- Unit, end-to-end, language server, and CLI test suites. Every step reads the exit code, so an aborted test host cannot read as a pass, and a host that dies on a native fault also leaves a crash dump.
 - Every example, standard library module, and documentation snippet is parsed, analysed, emitted to C#, and compiled by Roslyn.
 - A corpus of captured defect repros (`src/Trulic.Compiler.Tests.E2E/probes/`) whose classification must hold in both directions: a fixed defect fails the gate until its entry is updated, and a regression fails it again.
 - Mutation testing of the compiler with Stryker, and mutation analysis of the toolchain's own `.trulic` modules with `trulic compile mutate`.
@@ -230,6 +230,7 @@ Trulic is also built with Trulic. The toolchain's own decision logic, such as ve
 - Every function terminates. Recursion is rejected.
 - Every function is deterministic. Time and identity arrive only as declared capabilities, never ambiently.
 - A value that exists is valid.
+- A value never changes after it exists. What crosses the host boundary, in either direction, is copied or read-only.
 - A function exits only through the rejections it declares.
 - A forbidden transition is unreachable, directly and transitively.
 - Accepted source compiles. Trulic never emits C# that fails to build or means something other than the source.

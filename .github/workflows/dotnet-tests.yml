@@ -305,10 +305,11 @@ jobs:
   # runtime cut — and `!~` catches EVERYTHING outside `Smt.`, so a newly added
   # test class can never silently fall out of CI. Each shard is its own process
   # on its own runner, so this stays consistent with the #524 mitigation of
-  # never co-locating two Z3 workloads on one runner; running fewer tests per
-  # process also caps the accumulated native Z3 state that slows a whole-suite
-  # run. Merging the per-shard cobertura reports unions their coverage back to
-  # the whole-suite signal.
+  # never co-locating two Z3 workloads on one runner. The shard size does not
+  # bound the memory: the test host holds its peak in glibc malloc arenas, and
+  # the project's run settings bound those on every shard (#926). Merging the
+  # per-shard cobertura reports unions their coverage back to the whole-suite
+  # signal.
   verification:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false

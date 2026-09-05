@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -33,7 +35,15 @@ public class PurityGateTests : IDisposable
     private void Write(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
-    /// <summary>Writes a single-extern module bound to a body and runs verify.</summary>
+    /// <summary>
+    /// Writes a single-extern module bound to a body and runs verify.
+    /// <para>
+    /// The body keeps the host's own vocabulary — it takes a <c>byte[]</c> and
+    /// returns one — and a one-line partial lifts it into the value type the
+    /// extern boundary now carries. The gate reads the WHOLE impl file, so a
+    /// body in a helper is checked exactly as one in the partial is.
+    /// </para>
+    /// </summary>
     private VerifyRun RunWithImpl(string returnType, string body, string usings = "")
     {
         Write("M.trulic", """
@@ -42,13 +52,24 @@ public class PurityGateTests : IDisposable
             public extern Run(data: Bytes): RETURN
             """.Replace("RETURN", returnType));
 
+        var (implType, bodyType, lift) = returnType switch
+        {
+            "Bytes" => ("TrulicBytes", "byte[]", "TrulicBytes.From(Body(data.ToArray()))"),
+            "Integer" => ("int", "int", "Body(data.ToArray())"),
+            "String" => ("string", "string", "Body(data.ToArray())"),
+            _ => (returnType, returnType, "Body(data.ToArray())"),
+        };
+
         Write("M.impl.cs", $$"""
+            using Trulic.Runtime;
             {{usings}}
             namespace Test.Ext;
 
             public static partial class ExtFunctions
             {
-                private static partial {{returnType switch { "Bytes" => "byte[]", "Integer" => "int", "String" => "string", _ => returnType }}} Run__Impl(byte[] data)
+                private static partial {{implType}} Run__Impl(TrulicBytes data) => {{lift}};
+
+                private static {{bodyType}} Body(byte[] data)
                 {
                     {{body}}
                 }
@@ -72,6 +93,15 @@ public class PurityGateTests : IDisposable
             "Bytes",
             "return System.Security.Cryptography.SHA256.HashData(data);");
 
+        // A purity count of zero is only worth reading over the program the
+        // cell means to test. Two ways it is not: a run that never reached the
+        // gate (an unresolved import, `StdlibExternModule_PassesPurityGate`),
+        // and a run that reached it over a program that never compiled — the
+        // gate reads a semantic model of a compilation WITH errors, so it
+        // still answers, about a shape the extern boundary had already
+        // rejected. Both read exactly like a pass, so the cell states which
+        // errors it expects before it reads the count.
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC0001");
     }
@@ -87,16 +117,144 @@ public class PurityGateTests : IDisposable
             public extern Run(data: Bytes): Integer
             """);
         Write("M.impl.cs", """
+            using Trulic.Runtime;
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
                 private static readonly int[] Table = { 1, 2, 3 };
-                private static partial int Run__Impl(byte[] data) => Table[data.Length % 3];
+                private static partial long Run__Impl(TrulicBytes data) => Table[data.Length % 3];
             }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
+
+        // A purity count of zero is only worth reading over the program the
+        // cell means to test. Two ways it is not: a run that never reached the
+        // gate (an unresolved import, `StdlibExternModule_PassesPurityGate`),
+        // and a run that reached it over a program that never compiled — the
+        // gate reads a semantic model of a compilation WITH errors, so it
+        // still answers, about a shape the extern boundary had already
+        // rejected. Both read exactly like a pass, so the cell states which
+        // errors it expects before it reads the count.
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
+    }
+
+    // =========================================================================
+    // The boundary type — an impl cannot take or hold a writable array
+    // =========================================================================
+
+    /// <summary>
+    /// The purity gate bans ambient reads, <c>unsafe</c> and mutable statics,
+    /// and it does not check argument mutation. The TYPE closes that half: a
+    /// <c>Bytes</c> parameter is a <c>TrulicBytes</c>, so an impl written
+    /// against a <c>byte[]</c> does not bind to the declaration at all.
+    /// </summary>
+    [Fact]
+    public void AnImplTakingAWritableArray_DoesNotCompile()
+    {
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Run(data: Bytes): Bytes
+            """);
+        Write("M.impl.cs", """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial byte[] Run__Impl(byte[] data) => data;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var failures = run.Diagnostics.Where(d => d.Code == "TRULIC0001").ToList();
+        Assert.Equal(2, failures.Count);
+        Assert.Contains(failures, d => d.Message.Contains(
+            "Partial method 'ExtFunctions.Run__Impl(TrulicBytes)' must have an implementation part",
+            StringComparison.Ordinal));
+        Assert.Contains(failures, d => d.Message.Contains(
+            "No defining declaration found for implementing declaration of partial method "
+            + "'ExtFunctions.Run__Impl(byte[])'",
+            StringComparison.Ordinal));
+
+        // Same shape as the clean cells: every error must be one this cell
+        // named, or the purity count below is read off a run that stopped for
+        // an unrelated reason.
+        Assert.All(
+            run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error),
+            d => Assert.Equal("TRULIC0001", d.Code));
+        Assert.Equal(0, CountPurity(run));
+    }
+
+    /// <summary>
+    /// Three mutating bodies, none of them representable against the value:
+    /// it grants no write.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "data[0] = 0; return data;",
+        "Property or indexer 'TrulicBytes.this[long]' cannot be assigned to -- it is read only")]
+    [InlineData(
+        "System.Array.Reverse(data); return data;",
+        "Argument 1: cannot convert from 'Trulic.Runtime.TrulicBytes' to 'System.Array'")]
+    [InlineData(
+        "System.Array.Clear(data, 0, data.Length); return data;",
+        "Argument 1: cannot convert from 'Trulic.Runtime.TrulicBytes' to 'System.Array'")]
+    public void AMutatingImplBody_DoesNotCompile(string body, string expectedError)
+    {
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Run(data: Bytes): Bytes
+            """);
+        Write("M.impl.cs", $$"""
+            using Trulic.Runtime;
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial TrulicBytes Run__Impl(TrulicBytes data)
+                {
+                    {{body}}
+                }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var failure = Assert.Single(run.Diagnostics, d => d.Code == "TRULIC0001");
+        Assert.EndsWith(expectedError, failure.Message, StringComparison.Ordinal);
+
+        // Same shape as the clean cells: every error must be one this cell
+        // named, or the purity count below is read off a run that stopped for
+        // an unrelated reason.
+        Assert.All(
+            run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error),
+            d => Assert.Equal("TRULIC0001", d.Code));
+        Assert.Equal(0, CountPurity(run));
+    }
+
+    /// <summary>
+    /// A read-only view is read-only against the TYPE SYSTEM.
+    /// <c>MemoryMarshal</c> reaches the array behind <c>AsSpan()</c> and
+    /// <c>Memory</c>, so the immutability claim rests on the gate refusing it —
+    /// which it does under the whole <c>System.Runtime.InteropServices</c>
+    /// namespace. Without this the claim in ADR-0033 has no red counterpart.
+    /// </summary>
+    [Fact]
+    public void AnImplReachingThroughAReadOnlyView_FiresTrulic3011()
+    {
+        var run = RunWithImpl(
+            "Integer",
+            "if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray("
+            + "new System.ReadOnlyMemory<byte>(data), out var segment)) "
+            + "{ segment.Array![0] = 0; } return data.Length;");
+
+        var diag = Assert.Single(
+            run.Diagnostics, d => d.Code == DiagnosticCodes.ImpureExternImplementation);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains(
+            "System.Runtime.InteropServices", diag.Message, StringComparison.Ordinal);
     }
 
     // =========================================================================
@@ -153,6 +311,15 @@ public class PurityGateTests : IDisposable
             "return System.Security.Cryptography.SHA256.HashData(data);",
             usings: "using System.Net.Http;");
 
+        // A purity count of zero is only worth reading over the program the
+        // cell means to test. Two ways it is not: a run that never reached the
+        // gate (an unresolved import, `StdlibExternModule_PassesPurityGate`),
+        // and a run that reached it over a program that never compiled — the
+        // gate reads a semantic model of a compilation WITH errors, so it
+        // still answers, about a shape the extern boundary had already
+        // rejected. Both read exactly like a pass, so the cell states which
+        // errors it expects before it reads the count.
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
     }
 
@@ -171,7 +338,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial byte[] Run__Impl(byte[] data) => F.ReadAllBytes("x");
+                private static partial TrulicBytes Run__Impl(TrulicBytes data) => TrulicBytes.From(F.ReadAllBytes("x"));
             }
             """);
 
@@ -231,7 +398,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static int Counter { get; set; }
-                private static partial int Run__Impl(byte[] data) { Counter = data.Length; return Counter; }
+                private static partial int Run__Impl(TrulicBytes data) { Counter = data.Length; return Counter; }
             }
             """);
 
@@ -252,16 +419,27 @@ public class PurityGateTests : IDisposable
             public extern Run(data: Bytes): Integer
             """);
         Write("M.impl.cs", """
+            using Trulic.Runtime;
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
                 private static int Expr => 7;
                 private static int GetOnly { get; } = 9;
-                private static partial int Run__Impl(byte[] data) => Expr + GetOnly + data.Length;
+                private static partial long Run__Impl(TrulicBytes data) => Expr + GetOnly + data.Length;
             }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
+
+        // A purity count of zero is only worth reading over the program the
+        // cell means to test. Two ways it is not: a run that never reached the
+        // gate (an unresolved import, `StdlibExternModule_PassesPurityGate`),
+        // and a run that reached it over a program that never compiled — the
+        // gate reads a semantic model of a compilation WITH errors, so it
+        // still answers, about a shape the extern boundary had already
+        // rejected. Both read exactly like a pass, so the cell states which
+        // errors it expects before it reads the count.
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
     }
 
@@ -281,7 +459,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static event EventHandler Evt { add { } remove { } }
-                private static partial int Run__Impl(byte[] data) { Evt += (_, _) => { }; return data.Length; }
+                private static partial int Run__Impl(TrulicBytes data) { Evt += (_, _) => { }; return data.Length; }
             }
             """);
 
@@ -304,7 +482,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static event EventHandler? Changed;
-                private static partial int Run__Impl(byte[] data) { Changed?.Invoke(null, EventArgs.Empty); return data.Length; }
+                private static partial int Run__Impl(TrulicBytes data) { Changed?.Invoke(null, EventArgs.Empty); return data.Length; }
             }
             """);
 
@@ -326,7 +504,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static unsafe partial int Run__Impl(byte[] data) { return data.Length; }
+                private static unsafe partial int Run__Impl(TrulicBytes data) { return data.Length; }
             }
             """);
 
@@ -348,7 +526,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static int _counter;
-                private static partial int Run__Impl(byte[] data) { _counter++; return _counter; }
+                private static partial int Run__Impl(TrulicBytes data) { _counter++; return _counter; }
             }
             """);
 
@@ -369,7 +547,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial int Run__Impl(byte[] data)
+                private static partial int Run__Impl(TrulicBytes data)
                 {
                     unsafe { fixed (byte* p = data) { return *p; } }
                 }
@@ -394,7 +572,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial byte[] Run__Impl(byte[] data)
+                private static partial TrulicBytes Run__Impl(TrulicBytes data)
                 {
                     System.Console.WriteLine("a");
                     var n = System.DateTime.Now;
@@ -422,14 +600,43 @@ public class PurityGateTests : IDisposable
     public void StdlibExternModule_PassesPurityGate(string trulicName, string implName)
     {
         var stdlibDir = FindStdlibDir();
-        File.Copy(Path.Combine(stdlibDir, trulicName), Path.Combine(_tempDir, trulicName));
+        CopyWithImports(stdlibDir, trulicName);
         File.Copy(Path.Combine(stdlibDir, implName), Path.Combine(_tempDir, implName));
 
         var run = VerifyRunner.Run(_tempDir);
 
+        // ANY analysis error, not only the two named below. A missing import
+        // stops the run before the purity gate, so a purity count of zero over
+        // a program that never reached the gate reads exactly like a pass —
+        // which is what an unresolved `Standard.Digests` did here.
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(0, CountPurity(run));
         Assert.DoesNotContain(run.Diagnostics, d =>
             d.Code == DiagnosticCodes.ExternImplFileNotFound || d.Code == "TRULIC0001");
+    }
+
+    /// <summary>
+    /// The module and every stdlib module it imports, transitively. Reading the
+    /// import list rather than naming the dependency keeps the fixture honest
+    /// when a stdlib module gains one.
+    /// </summary>
+    private void CopyWithImports(string stdlibDir, string trulicName)
+    {
+        var pending = new Queue<string>([trulicName]);
+        var copied = new HashSet<string>(StringComparer.Ordinal);
+        while (pending.Count > 0)
+        {
+            var name = pending.Dequeue();
+            if (!copied.Add(name)) continue;
+            var source = Path.Combine(stdlibDir, name);
+            if (!File.Exists(source)) continue;
+            File.Copy(source, Path.Combine(_tempDir, name), overwrite: true);
+            foreach (var import in TrulicParser.Parse(File.ReadAllText(source)).Imports)
+            {
+                var last = import.ModulePath.Split('.')[^1];
+                pending.Enqueue(last + ".trulic");
+            }
+        }
     }
 
     private static string FindStdlibDir()
@@ -509,7 +716,7 @@ public class PurityGateTests : IDisposable
         // An absolute path that *does* point inside the source tree still binds
         // to a machine-local checkout location; it must be rejected too.
         File.WriteAllText(Path.Combine(_tempDir, "Inside.impl.cs"),
-            "namespace Test.Ext; public static partial class ExtFunctions { private static partial byte[] Run__Impl(byte[] data) => data; }");
+            "using Trulic.Runtime; namespace Test.Ext; public static partial class ExtFunctions { private static partial TrulicBytes Run__Impl(TrulicBytes data) => data; }");
         var absInside = Path.Combine(_tempDir, "Inside.impl.cs").Replace("\\", "/");
 
         Write("M.trulic", $"""
@@ -531,7 +738,7 @@ public class PurityGateTests : IDisposable
         // target escapes, and File.ReadAllText would otherwise follow the link.
         var outside = Path.Combine(Path.GetTempPath(), "outside-" + Guid.NewGuid().ToString("N") + ".cs");
         File.WriteAllText(outside,
-            "namespace Test.Ext; public static partial class ExtFunctions { private static partial byte[] Run__Impl(byte[] data) => data; }");
+            "using Trulic.Runtime; namespace Test.Ext; public static partial class ExtFunctions { private static partial TrulicBytes Run__Impl(TrulicBytes data) => data; }");
         var link = Path.Combine(_tempDir, "Linked.impl.cs");
         try
         {

@@ -33,7 +33,7 @@ public static class TypeMappingPolicyFunctions
     ///   <item><description>Scalar ABI mapping: &quot;DayOfWeek&quot; == &quot;Trulic.Runtime.DayOfWeek&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Zone&quot; == &quot;Trulic.Runtime.Zone&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Void&quot; == &quot;void&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Bytes&quot; == &quot;byte[]&quot;</description></item>
+    ///   <item><description>Scalar ABI mapping: &quot;Bytes&quot; == &quot;TrulicBytes&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Invoice&quot; == &quot;Invoice&quot;</description></item>
     /// </list>
     /// </remarks>
@@ -61,7 +61,7 @@ public static class TypeMappingPolicyFunctions
             "DayOfWeek" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 13, "Trulic.Runtime.DayOfWeek"),
             "Zone" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 14, "Trulic.Runtime.Zone"),
             "Void" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 15, "void"),
-            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 16, "byte[]"),
+            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 16, "TrulicBytes"),
             _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 17, name),
         };
         #line default

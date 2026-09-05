@@ -1,0 +1,23 @@
+module App.Rebound
+
+// `Digest` unfolds in Lib.Digests' scope, where `Inner` is a byte string. The
+// consumer imports only `Digest` and declares its own `Inner`, and the shared
+// alias walk resolves each hop in the CONSUMER's scope — so `Digest` reads as
+// an Integer here. The receiver is then not determined to be a byte string,
+// TRULIC2118 declines, no peel is written, and the general lowering runs.
+//
+// The same shape as probes/602-alias-chain-intermediate-collision, one level
+// down: that one pins the emitter's alias hops, this one pins what an
+// intrinsic receiver does with them.
+
+import Lib.Digests { Digest }
+
+type Inner: Integer
+
+pure Prefix(d: Digest): Bytes
+  verify "the first two bytes" {
+    (Bytes.FromHex("00ff7f")) == Bytes.FromHex("00ff")
+  }
+{
+  return d.take(2);
+}

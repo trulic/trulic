@@ -1,0 +1,23 @@
+module Probe.WithReceiver
+
+// The receiver is a field of a `with` result. Same provenance axis as
+// probes/961-receiver-from-a-lambda-parameter: the binder does not type a
+// `with` result, so the field hop off it is untyped too, no site is recorded
+// and the emitter writes the member name into C# unchanged. #810 owns that
+// fallthrough.
+
+shape Holder {
+  Data: Bytes
+
+  example E {
+    Data: Bytes.FromHex("0102")
+  }
+}
+
+pure Prefix(h: Holder): Bytes
+  verify "the first byte of an updated holder" {
+    (Holder.E) == Bytes.FromHex("01")
+  }
+{
+  return (h with { Data: h.Data }).Data.take(1);
+}

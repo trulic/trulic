@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Xml.Linq;
 using Xunit;
 
@@ -70,7 +69,7 @@ public class NuGetConfigMappingTests
     /// </summary>
     private static string[] TrackedNuGetConfigs()
     {
-        var root = Path.GetFullPath(RecordedRepositoryRoot());
+        var root = RecordedProjectMetadata.RepositoryRoot;
         var info = new ProcessStartInfo(
             "git", "ls-files -z -- \":(icase)**/nuget.config\" \":(icase)nuget.config\"")
         {
@@ -89,15 +88,5 @@ public class NuGetConfigMappingTests
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(relative => Path.Combine(root, relative))
             .ToArray();
-    }
-
-    private static string RecordedRepositoryRoot()
-    {
-        var value = typeof(NuGetConfigMappingTests).Assembly
-            .GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(a => a.Key == "TrulicRepositoryRoot")
-            ?.Value;
-        Assert.False(string.IsNullOrEmpty(value), "the test project must record TrulicRepositoryRoot");
-        return value!;
     }
 }

@@ -41,11 +41,10 @@ public static class TrulicText
     /// </exception>
     public static string Of(object? value) => value switch
     {
-        // NOT `string.Empty`. A null here is reachable — `Bytes` lowers to
-        // `byte[]`, and §3.1 does not declare it non-null the way it does
-        // `String`, so a host that defeats the generated constructor's nullable
-        // annotations can put one where a value belongs (measured, and pinned
-        // by `TextProjection_OnANullValue_IsADefect`).
+        // NOT `string.Empty`. A null here is reachable: a host that defeats
+        // the generated constructor's nullable annotations can put one where a
+        // `String` value belongs (measured, and pinned by
+        // `TextProjection_OnANullValue_IsADefect`).
         //
         // Rendering it as "" would PRETEND the value existed and happened to
         // render as nothing (design-philosophy §6). That is the exact shape of

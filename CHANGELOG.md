@@ -7,6 +7,83 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`Bytes` is an immutable value type ([ADR-0033](docs/adr/0033-bytes-is-an-immutable-value-type.md)).**
+  `Bytes` lowered to a bare `byte[]`, so a host array reached the domain by
+  reference: a write to it after construction changed a shape's `Equals` and
+  `GetHashCode`, a `with` clone shared it, and a function returning its
+  parameter handed the caller its own array back. It now lowers to
+  `Trulic.Runtime.TrulicBytes`, which copies every array that crosses in and
+  hands back only read-only views (`AsSpan()`, `Memory`) or fresh copies
+  (`ToArray()`). There is no conversion to or from `byte[]`, and no runtime
+  length cap — bound one with an alias `check`. **Breaking:** a host
+  constructing a generated type passes `TrulicBytes.From(array)`, and an
+  extern implementation takes and returns `TrulicBytes`.
+- **An extern implementation can no longer mutate its input.** The purity gate
+  bans ambient reads, `unsafe` and mutable statics, and never checked argument
+  mutation: `data[0] = 0`, `Array.Reverse(data)` and `Array.Clear(…)` all
+  passed with zero diagnostics. The value type closes both directions, so each
+  of those bodies is now a compile error.
+- **`Bytes.FromString` refuses a string UTF-8 cannot represent.** The shared
+  lenient encoder replaced an unpaired surrogate with U+FFFD, so
+  `Bytes.FromString("\uD800")` answered the bytes of a string the author did
+  not write and reported nothing. The argument is a literal, so **TRULIC2042**
+  now refuses it at `compile check` and names the offending position, as it
+  already did for `Bytes.FromHex("zz")`. At run time the same string is a
+  defect and throws, because the conversion has no rejection channel — the
+  rule `Standard.Encoding.ToUtf8` already followed for the same conversion.
+- **The host-facing result types hand out read-only collections.**
+  `DomainOutcome.Intents`, the errors of a failed `ParseResult`, and the error
+  list of a failed `ValidationResult` each exposed the array or list behind
+  them, so a host cast the property back and wrote to a value it had already
+  received. Each one now snapshots into a read-only collection at
+  construction, and `ZoneDatabase.Ids` — one process-wide listing behind a
+  `Lazy` — does the same. `README.md` states the rule: a value never changes
+  after it exists.
+- **`Standard.Security` returns fixed-length aliases.** `Sha256`, `Sha512`,
+  `HmacSha256`, `HmacSha512`, `Md5` and `Sha1` return the aliases the new
+  `Standard.Digests` module declares, each with one `check` on the byte count.
+  Parameters stay `Bytes`.
+- **A verify row whose expectation a ONE-HOP alias refuses compares the raw
+  value instead of throwing.** The manifest lifts a row's expectation into the
+  alias the function returns, and that lift runs the alias's checking
+  conversion. A row such as `verify "wrong" { () == "" }` over
+  `type Name: String check value.length > 0` therefore threw while it built its
+  expected value and reported "could not run", where the release before it
+  reported `Failed` with `expected  / actual x`. The row now falls back to the
+  comparison it made before the lift existed, so the OPERATOR decides: `==`
+  reports the mismatch with the raw expected and actual, `!=` passes, and an
+  ordering answers over the values. Three expectation positions take the rule:
+  a row's own expectation, a field inside an `is { … }` pattern, and an `emits`
+  event's field. The fallback covers the one statement that writes the lift and
+  everything it can raise — the alias's refusal, and a `check` that divides by
+  the expected value or overflows on it. It covers no other statement: a row
+  that throws elsewhere, its own call included, reports `Unverified`. It also
+  reaches only the conversion the manifest writes, so a longer alias chain and
+  a construct expectation's alias-typed field still report `Unverified`, as
+  they did before this change
+  (`probes/961-construct-expectation-alias-field`).
+
+### Added
+
+- **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
+  byte string answers `length`, `get`, `contains`, `take`, `drop` and
+  `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,
+  `add`, `head` and the rest are refused on a receiver the binder types — a
+  parameter, an alias chain, a field read in its own shape's `check`, and a
+  `let`, a field hop or a call result over one; a receiver it cannot type
+  draws nothing and reaches the host (#810). `.reverse` and `.take` previously
+  lowered to `TrulicList.From(…)` and reached Roslyn as CS0029 on a program
+  `compile check` accepted. The rule also refuses a carried member spelled at
+  an arity it does not take, in either spelling — `d.take(1, 2)` and a
+  parenless `d.take` both report it, and a name a byte string does not carry
+  is refused in either spelling too. Each member that takes an argument takes
+  an `Integer`, so a wider number is refused where it stands rather than
+  reaching the host. A time member on a byte string stays `TRULIC2111`, which
+  names the types the member does live on. An alias over `Bytes` carries the
+  same members at any chain depth.
+
 ### Fixed
 
 - **The coverage gate gives the same answer for the same commit (#925).**
@@ -25,6 +102,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   merges, the read path, the named tool, and each threshold against the
   measurement recorded beside it. It also runs the comparison step against
   fixtures, so the failure path is executed rather than described.
+- **The verification suite's memory follows the code, not the machine's load
+  (#926).** `Trulic.Verification.Tests` held its peak in glibc malloc arenas.
+  A non-main arena returns memory only by trimming its topmost heap, so each
+  arena stayed at its high-water mark, and a busier machine gave the test host
+  more threads, more arenas and a higher peak for the same tests — the suite
+  passed on an idle box and was killed on a busy one.
+  `Trulic.Verification.Tests.runsettings` now sets four `MALLOC_*` variables,
+  `RunSettingsFilePath` applies that file to every `dotnet test` on the
+  project, and `AllocatorSettingsTests` fails when the settings stop reaching
+  the test host. `CONTRIBUTING.md` states the arena mechanism in place of
+  accumulated native solver memory, and says that a managed-heap cap bounds a
+  heap the growth was never in; `AGENTS.md`, the workflow comment and the run
+  settings point at that section. The README names the exit code, not the crash
+  dump, as what stops an aborted host from reading as a pass: a host the kernel
+  kills for memory writes no dump.
+  `VerificationPipeline.BuildReferences` reads the platform metadata once for
+  the process instead of once per verification run, and the SMT encoder tests
+  dispose their Z3 context on the failing path as well as on the passing one.
+
+- **The VS Code grammar gives a `proof` block and a `conjecture` block a
+  structural rule.** The keyword scoped through the `#keywords` fallback alone,
+  so the label read as an ordinary string, the `forall` bindings and the braces
+  took no scope, and the rows sat in no `meta` context. Two rules now scope the
+  header and the body. The `proofBlock` comment states which header layouts they
+  take and which fall to `#keywords` and the LSP's semantic tokens; `P13` in
+  `vscode-extension/test/grammarScopes.test.ts` holds one group per clause of
+  that contract, and pins the declined layouts too. `grammarTruncation.test.ts`
+  cuts every claimed header at every character and asserts the declaration after
+  it still scopes, so an unfinished header cannot swallow the file. A string
+  literal now also ends at the line, as `Lexer.cs` ends one: an unterminated
+  string used to take every line below it. The recovery stays inside a `proof`
+  and a `conjecture`, because a `transitions` body opens a line with the same
+  boundary words, so an unfinished brace in another body still takes the lines
+  under it. The corpus snapshots for `Orders.trulic` and
+  `PropertyVerification.trulic` record the change to real source.
+
 - **A field of refined-alias type carries its `check` into the solver
   (#946).** `order.Total` over `Total: Money` with `type Money: Decimal
   check value >= 0.0` ranged over the whole base sort, so a true claim over
@@ -117,6 +230,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Trulic.Verification.Execution`, which carries no solver.
 
 ### Added
+
+- **The citation gate's prose half is pinned against a document the
+  repository does not track (#927).**
+  `CitationIntegrityTests.AnUntrackedDocumentInTheCheckout_ReddensNeitherCitationGate`
+  plants an untracked Markdown file under `.claude/worktrees/`, where this
+  tooling puts its agent worktrees, and requires the prose population to
+  exclude it and both citation gates to stay green. #889 made the population
+  git's; nothing held it there.
 
 - **A corpus snapshot and an HTML preview for the VS Code grammar.**
   `vscode-extension/test/corpus.test.ts` tokenizes every `examples/*.trulic`

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Trulic.Runtime;
 
 namespace Trulic.Compiler.Tests.Runtime;
@@ -153,6 +155,26 @@ public class ValidationErrorTests
         var result = ValidationResult.Error<int>(errors);
 
         errors[0] = new ValidationError("$.B", "E2", "err2");
+
+        Assert.Equal("$.A", result.Error[0].Path);
+    }
+
+    /// <summary>
+    /// The snapshot is handed out read-only, for the reason
+    /// <see cref="ParseResultTests.FailureErrors_CannotBeWrittenThroughACastBack"/>
+    /// states: a receiver that casts the list back to the array behind it
+    /// changes a result it did not produce.
+    /// </summary>
+    [Fact]
+    public void ErrorList_CannotBeWrittenThroughACastBack()
+    {
+        var result = ValidationResult.Error<int>(new ValidationError("$.A", "E1", "err1"));
+
+        Assert.IsNotType<ValidationError[]>(result.Error);
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<ValidationError>)result.Error)[0] = new ValidationError("$.B", "E2"));
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<ValidationError>)result.Error).Add(new ValidationError("$.B", "E2")));
 
         Assert.Equal("$.A", result.Error[0].Path);
     }

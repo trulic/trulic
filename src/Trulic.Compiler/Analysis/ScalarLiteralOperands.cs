@@ -92,7 +92,8 @@ public static class ScalarLiteralOperands
     public static (IReadOnlyDictionary<SourceLocation, string> Spellings,
                    IReadOnlyDictionary<SourceLocation, string> Operands,
                    IReadOnlyDictionary<TemporalMembers.Site, string> TimeComponents,
-                   IReadOnlyDictionary<TemporalMembers.Site, string> TimeRejections) EmitMaps(
+                   IReadOnlyDictionary<TemporalMembers.Site, string> TimeRejections,
+                   IReadOnlyDictionary<BytesMembers.Site, string> BytesMemberShapes) EmitMaps(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
@@ -120,7 +121,16 @@ public static class ScalarLiteralOperands
         // it for the analyzers too, so the emitter's `Result` wrapping and the
         // obligations cannot disagree about one program (#797).
         var rejections = TemporalRejectionSites.Collect(module, analysis).ByLocation;
-        return (spellings, operands, temporal, rejections);
+        // The members a `Bytes` receiver carries whose lowering the emitter
+        // cannot read off the spelling. Only the sites that resolved to a
+        // shape reach the emitter; the refusals are BytesReceiverAnalyzer's
+        // half of the same table.
+        var bytesMembers = new Dictionary<BytesMembers.Site, string>();
+        foreach (var entry in BytesMembers.Collect(module, analysis))
+        {
+            if (entry.Value.Shape is { } shape) bytesMembers[entry.Key] = shape;
+        }
+        return (spellings, operands, temporal, rejections, bytesMembers);
     }
 
     private static bool IsCandidate(AstNode node) =>

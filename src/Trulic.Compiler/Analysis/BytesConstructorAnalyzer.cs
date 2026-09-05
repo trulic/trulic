@@ -13,10 +13,10 @@ namespace Trulic.Compiler.Analysis;
 /// projection init/handler bodies, example blocks, and field defaults. They
 /// are total and <em>literal-argument-only</em>: runtime or partial decoding
 /// stays <c>Standard.Encoding.FromHex</c> (which returns a <c>Result</c>). A
-/// non-literal argument, the wrong argument count, or an invalid hex literal
-/// is reported as <c>TRULIC2042</c> at compile time, so a bad crypto test
-/// vector fails the build with a precise location rather than surfacing as a
-/// runtime decode error.
+/// non-literal argument, the wrong argument count, an invalid hex literal, or
+/// a string literal UTF-8 cannot encode is reported as <c>TRULIC2042</c> at
+/// compile time, so a bad crypto test vector fails the build with a precise
+/// location rather than surfacing as a runtime decode error.
 /// </summary>
 public static class BytesConstructorAnalyzer
 {
@@ -150,7 +150,16 @@ public static class BytesConstructorAnalyzer
                         call.Location));
                 break;
             case "FromString":
-                TrySingleStringLiteral(call, "Bytes.FromString", diagnostics, out _);
+                if (!TrySingleStringLiteral(call, "Bytes.FromString", diagnostics, out var text)) return;
+                var unpaired = UnpairedSurrogateAt(text);
+                if (unpaired >= 0)
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.InvalidBytesLiteral,
+                        $"'Bytes.FromString' cannot encode this literal: the code unit at "
+                        + $"index {unpaired} is an unpaired surrogate, which has no UTF-8 "
+                        + "encoding.",
+                        DiagnosticSeverity.Error,
+                        call.Location));
                 break;
             // `Bytes.Empty` parses as a bare QualifiedIdentifierExpr, not a
             // call; an `Empty(...)` call form is the only thing to flag here.
@@ -179,6 +188,30 @@ public static class BytesConstructorAnalyzer
             DiagnosticSeverity.Error,
             call.Location));
         return false;
+    }
+
+    /// <summary>
+    /// The index of the first UTF-16 code unit the literal cannot encode, or
+    /// -1. A surrogate carries half a character, so it encodes only next to its
+    /// pair; alone it has no UTF-8 form, and the runtime constructor throws on
+    /// it. The argument is a literal, so the answer is known here — the same
+    /// reason a bad hexadecimal literal is refused rather than run.
+    /// </summary>
+    private static int UnpairedSurrogateAt(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (!char.IsSurrogate(text[i])) continue;
+            if (char.IsHighSurrogate(text[i])
+                && i + 1 < text.Length
+                && char.IsLowSurrogate(text[i + 1]))
+            {
+                i++;
+                continue;
+            }
+            return i;
+        }
+        return -1;
     }
 
     private static bool IsHexDigit(char c) =>

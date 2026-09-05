@@ -1,0 +1,5 @@
+module Lib.Digests
+
+type Inner: Bytes
+
+type Digest: Inner
