@@ -19,10 +19,6 @@ internal static class InvariantFormat
         value switch
         {
             null => string.Empty,
-            // `Bytes` lowers to byte[], whose ToString is the type name — so two
-            // different byte strings render identically, and a failing verify row
-            // reports an actual and an expected that read the same (ADR-0020).
-            byte[] bytes => Hex(bytes),
             // A built-in union is a record, and a record renders itself as
             // `Thursday { }`. A domain string wants the variant name.
             // Recognised by the MARKER rather than by a list of type names: a
@@ -33,18 +29,4 @@ internal static class InvariantFormat
             IFormattable f => f.ToString(format, provider ?? CultureInfo.InvariantCulture),
             _ => value.ToString() ?? string.Empty,
         };
-
-    internal static string Hex(byte[] bytes)
-    {
-        var chars = new char[bytes.Length * 2];
-        for (var i = 0; i < bytes.Length; i++)
-        {
-            chars[i * 2] = Digit(bytes[i] >> 4);
-            chars[(i * 2) + 1] = Digit(bytes[i] & 0xF);
-        }
-        return new string(chars);
-    }
-
-    private static char Digit(int nibble) =>
-        (char)(nibble < 10 ? '0' + nibble : 'a' + (nibble - 10));
 }

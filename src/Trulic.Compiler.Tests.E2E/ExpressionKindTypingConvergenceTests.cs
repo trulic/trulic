@@ -715,9 +715,11 @@ public class ExpressionKindTypingConvergenceTests
     /// The <see cref="AstNode"/> kinds <c>ExpressionEmitter.Emit</c> type-tests,
     /// read from its IL so the axis tracks the actual switch rather than a
     /// hand-maintained mirror — the same technique the binder's convergence
-    /// gates use.
+    /// gates use. Shared with <see cref="BytesReceiverGridTests"/>, whose
+    /// receiver-kind axis derives its population from this read rather than
+    /// keeping a second list of the same kinds.
     /// </summary>
-    private static HashSet<string> EmitterExpressionKinds()
+    internal static HashSet<string> EmitterExpressionKinds()
     {
         var emitter = typeof(Trulic.Compiler.CodeGen.ExpressionEmitter);
         var emit = emitter

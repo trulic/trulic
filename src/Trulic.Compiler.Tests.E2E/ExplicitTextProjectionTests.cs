@@ -288,11 +288,9 @@ public class ExplicitTextProjectionTests
     }
 
     /// <summary>
-    /// REACHABILITY, pinned rather than argued. <c>Bytes</c> lowers to
-    /// <c>byte[]</c>, a reference type that §3.1 does not declare non-null the
-    /// way it does <c>String</c> — so a host that defeats the nullable
-    /// annotations on a generated constructor can put a null where a value
-    /// belongs, and <c>.text</c> reaches it.
+    /// REACHABILITY, pinned rather than argued. A host that defeats the
+    /// nullable annotations on a generated constructor can put a null where a
+    /// value belongs, and <c>.text</c> reaches it.
     /// <para>
     /// The answer is a DEFECT, not empty text. Rendering a value that does not
     /// exist as <c>""</c> is pretending (design-philosophy §6), and it is the
@@ -305,18 +303,18 @@ public class ExplicitTextProjectionTests
     public void TextProjection_OnANullValue_IsADefect()
     {
         var row = Compiled.GetType("Test.Text.Row")!;
-        var withNullBytes = Activator.CreateInstance(row,
-            "abc", -1234567L, -42, -42L, -1234.5m, true,
+        var withNullText = Activator.CreateInstance(row,
+            null, -1234567L, -42, -42L, -1234.5m, true,
             Guid.Parse("00000000-0000-0000-0000-000000000001"),
             new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
             new DateOnly(2026, 1, 1), new TimeOnly(9, 30),
-            null)!;
+            Trulic.Runtime.TrulicBytes.From(new byte[] { 1, 2 }))!;
 
         var method = Compiled.GetType("Test.Text.TextFunctions")!
-            .GetMethod("TextOfBytes", BindingFlags.Public | BindingFlags.Static)!;
+            .GetMethod("TextOfString", BindingFlags.Public | BindingFlags.Static)!;
 
         var thrown = Assert.Throws<TargetInvocationException>(
-            () => method.Invoke(null, [withNullBytes]));
+            () => method.Invoke(null, [withNullText]));
         Assert.IsType<InvalidOperationException>(thrown.InnerException);
     }
 
@@ -355,7 +353,7 @@ public class ExplicitTextProjectionTests
             Guid.Parse("00000000-0000-0000-0000-000000000001"),
             new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
             new DateOnly(2026, 1, 1), new TimeOnly(9, 30),
-            new byte[] { 1, 2 })!;
+            Trulic.Runtime.TrulicBytes.From(new byte[] { 1, 2 }))!;
     }
 
     private static Dictionary<string, object?> SampleInput() => new()

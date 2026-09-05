@@ -230,7 +230,7 @@ public class TemporalConversionOwnerTests
     public void TheShapeMap_AndTheRejectionMap_AgreeOnEverySite(string source, int expected)
     {
         var module = TrulicParser.Parse(source);
-        var (_, _, shapes, rejections) = ScalarLiteralOperands.EmitMaps(module, [module]);
+        var (_, _, shapes, rejections, _) = ScalarLiteralOperands.EmitMaps(module, [module]);
 
         var shapeToChannel = Rejecting.ToDictionary(m => m.Shape, m => m.Rejects!);
 

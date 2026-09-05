@@ -254,6 +254,16 @@ public class AliasWalkConvergenceTests
                     + "neither may grow a walk the other lacks. An ALIAS-named error channel is "
                     + "simply not found, and the refusal declines — the conservative answer here, "
                     + "because a refusal of a SHARED channel would reject a program that compiles"),
+            ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
+                (1, 1, "two SEPARATE questions in one file, and neither walks a chain to a "
+                    + "domain: the alias mention reads the BASE of each alias "
+                    + "`VisibleDeclarations` yields, building the one-hop index the expectation "
+                    + "lift consults for its outermost NAME only, and the domain lookup is a "
+                    + "single first-wins DomainOf naming the union a `rejects` row states. The "
+                    + "lift deliberately does NOT continue through the base: a chain resolved "
+                    + "over the CONSUMER's names re-binds an imported alias's internal link "
+                    + "(probes/602-alias-chain-intermediate-collision), so the walk that stops "
+                    + "at one hop is the correct one here"),
             ["src/Trulic.Compiler/CodeGen/ExpressionEmitter.cs"] =
                 (1, 2, "two SEPARATE questions in one file, and the domain side walks no chain: the "
                     + "alias mention builds the ONE-HOP base map AliasChain reads for coercion "

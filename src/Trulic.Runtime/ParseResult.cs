@@ -145,8 +145,11 @@ public static class ParseResult
     /// silently turning the failure into a success carrying a null value — a
     /// refactor collapsing <c>errors.Any() ? Failure(errors) : …</c> into an
     /// unconditional call would mint a "valid" null domain value with no
-    /// exception. The list is snapshotted so a caller mutating it afterwards
-    /// (adding, clearing) cannot change the result.
+    /// exception. The list is snapshotted, and the snapshot is handed out
+    /// read-only, so neither a caller mutating its own list afterwards nor a
+    /// receiver casting <see cref="ParseResult{T}.Errors"/> back to the array
+    /// behind it can change the result (`README.md`, "a value never changes
+    /// after it exists").
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="errors"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="errors"/> is empty or contains a null entry.</exception>
@@ -163,10 +166,11 @@ public static class ParseResult
             copy[i] = errors[i] ?? throw new ArgumentException(
                 $"Error list contains a null entry at index {i}.", nameof(errors));
         }
-        return ParseResult<T>.CreateFailure(copy);
+        return ParseResult<T>.CreateFailure(Array.AsReadOnly(copy));
     }
 
     /// <summary>A failed parse carrying a single error.</summary>
     public static ParseResult<T> Failure<T>(ParseError error) =>
-        ParseResult<T>.CreateFailure(new[] { error ?? throw new ArgumentNullException(nameof(error)) });
+        ParseResult<T>.CreateFailure(Array.AsReadOnly(
+            new[] { error ?? throw new ArgumentNullException(nameof(error)) }));
 }

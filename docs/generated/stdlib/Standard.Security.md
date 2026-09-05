@@ -11,6 +11,8 @@ _Implemented by: `Security.impl.cs`_
 > implementation in Security.impl.cs and purity-checked at verify time
 > (ADR-0005). Every public extern carries known-answer `verify` vectors
 > (NIST/FIPS/RFC) that execute against the bundled implementation.
+> A hash and a tag have a FIXED length, so each one returns the alias
+> Standard.Digests states it in; inputs stay Bytes.
 
 ## Unions
 
@@ -34,7 +36,7 @@ that prevent silently-broken derivations (#436).
 
 ## Functions
 
-### `public extern Sha256(data: Bytes): Bytes`
+### `public extern Sha256(data: Bytes): Sha256Digest`
 
 Computes SHA-256 hash of the input data.
 Used for data integrity, checksums, and PII masking.
@@ -47,7 +49,7 @@ Used for data integrity, checksums, and PII masking.
   - `Bytes.Empty` == Bytes.FromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
   - `Bytes.FromString("abc")` == Bytes.FromHex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 
-### `public extern Sha512(data: Bytes): Bytes`
+### `public extern Sha512(data: Bytes): Sha512Digest`
 
 Computes SHA-512 hash of the input data.
 Used for enhanced security requirements.
@@ -60,7 +62,7 @@ Used for enhanced security requirements.
   - `Bytes.Empty` == Bytes.FromHex("cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e")
   - `Bytes.FromString("abc")` == Bytes.FromHex("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")
 
-### `public extern HmacSha256(key: Bytes, data: Bytes): Bytes`
+### `public extern HmacSha256(key: Bytes, data: Bytes): HmacSha256Tag`
 
 Computes HMAC-SHA256 using the provided key and data.
 Used for message authentication and API key generation.
@@ -72,7 +74,7 @@ Used for message authentication and API key generation.
 - **RFC 4231 test case 1** _[verified]_
   - `(Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), Bytes.FromString("Hi There"))` == Bytes.FromHex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
 
-### `public extern HmacSha512(key: Bytes, data: Bytes): Bytes`
+### `public extern HmacSha512(key: Bytes, data: Bytes): HmacSha512Tag`
 
 Computes HMAC-SHA512 using the provided key and data.
 Used for enhanced message authentication.
@@ -157,7 +159,7 @@ Not cryptographically secure - use for error detection only.
 - **canonical check value (0xCBF43926)** _[verified]_
   - `Bytes.FromString("123456789")` == 3421780262
 
-### `public extern Md5(data: Bytes): Bytes`
+### `public extern Md5(data: Bytes): Md5Digest`
 
 Computes MD5 hash (INSECURE - legacy systems only).
 DO NOT use for new systems. Retained only for legacy integration.
@@ -170,7 +172,7 @@ DO NOT use for new systems. Retained only for legacy integration.
   - `Bytes.Empty` == Bytes.FromHex("d41d8cd98f00b204e9800998ecf8427e")
   - `Bytes.FromString("abc")` == Bytes.FromHex("900150983cd24fb0d6963f7d28e17f72")
 
-### `public extern Sha1(data: Bytes): Bytes`
+### `public extern Sha1(data: Bytes): Sha1Digest`
 
 Computes SHA-1 hash (INSECURE - legacy systems only).
 DO NOT use for new systems. Retained only for legacy integration.

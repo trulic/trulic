@@ -415,13 +415,11 @@ public static class CommonEmitter
     /// by VALUE, for a record type named <paramref name="fullName"/>.
     ///
     /// <para>A record's synthesized equality compares each member with
-    /// <c>EqualityComparer&lt;T&gt;.Default</c>, and Trulic's <c>Bytes</c>
-    /// lowers to <c>byte[]</c>, whose default comparer is REFERENCE equality.
-    /// Every shape, entity, union variant and alias wrapper carrying a
-    /// <c>Bytes</c> at any depth therefore reported two equal domain values as
-    /// unequal. Routing every member through <c>TrulicEquality</c> puts the
-    /// rule in one place, and recursion is free: a composite member's own
-    /// <c>Equals</c> arrives back here.</para>
+    /// <c>EqualityComparer&lt;T&gt;.Default</c>, which a member of an
+    /// unconstrained type parameter cannot reach through <c>==</c>. Routing
+    /// every member through <c>TrulicEquality</c> puts the rule in one place,
+    /// and recursion is free: a composite member's own <c>Equals</c> arrives
+    /// back here.</para>
     ///
     /// <para>Emitted for every record. Each one gets the same <c>Equals</c> and
     /// <c>GetHashCode</c>, so the rule holds by construction and no member's

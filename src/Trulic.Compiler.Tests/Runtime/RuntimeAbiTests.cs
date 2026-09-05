@@ -268,15 +268,15 @@ public class RuntimeAbiTests
     }
 
     // The runtime generics hold the other half of the dispatch chain: an
-    // emitted record delegates a member to them, and they delegated it to
-    // EqualityComparer<T>.Default — reference equality for a `Bytes` (ADR-0020).
+    // emitted record delegates a member to them, and a `Bytes` element must
+    // reach the value's own equality at every depth.
 
     [Fact]
     public void TrulicList_OfBytes_ComparesElementsByContent()
     {
-        var one = TrulicList.Of<byte[]>([0x00, 0xff]);
-        var same = TrulicList.Of<byte[]>([0x00, 0xff]);
-        var different = TrulicList.Of<byte[]>([0x00, 0xfe]);
+        var one = TrulicList.Of(TrulicBytes.From([0x00, 0xff]));
+        var same = TrulicList.Of(TrulicBytes.From([0x00, 0xff]));
+        var different = TrulicList.Of(TrulicBytes.From([0x00, 0xfe]));
 
         Assert.True(one.Equals(same));
         Assert.Equal(one.GetHashCode(), same.GetHashCode());
@@ -286,9 +286,9 @@ public class RuntimeAbiTests
     [Fact]
     public void TrulicMap_WithBytesValues_ComparesThemByContent()
     {
-        var one = TrulicMap.Of<string, byte[]>(("k", [0x00, 0xff]));
-        var same = TrulicMap.Of<string, byte[]>(("k", [0x00, 0xff]));
-        var different = TrulicMap.Of<string, byte[]>(("k", [0x00, 0xfe]));
+        var one = TrulicMap.Of(("k", TrulicBytes.From([0x00, 0xff])));
+        var same = TrulicMap.Of(("k", TrulicBytes.From([0x00, 0xff])));
+        var different = TrulicMap.Of(("k", TrulicBytes.From([0x00, 0xfe])));
 
         Assert.True(one.Equals(same));
         Assert.Equal(one.GetHashCode(), same.GetHashCode());
@@ -298,29 +298,28 @@ public class RuntimeAbiTests
     [Fact]
     public void Option_OfBytes_ComparesByContent()
     {
-        var one = Option.Some<byte[]>([0x00, 0xff]);
-        var same = Option.Some<byte[]>([0x00, 0xff]);
+        var one = Option.Some(TrulicBytes.From([0x00, 0xff]));
+        var same = Option.Some(TrulicBytes.From([0x00, 0xff]));
 
         Assert.True(one.Equals(same));
         Assert.Equal(one.GetHashCode(), same.GetHashCode());
-        Assert.False(one.Equals(Option.Some<byte[]>([0x00, 0xfe])));
+        Assert.False(one.Equals(Option.Some(TrulicBytes.From([0x00, 0xfe]))));
     }
 
     [Fact]
     public void Result_CarryingBytes_ComparesBothChannelsByContent()
     {
-        var ok = Result.Ok<byte[], string>([0x00, 0xff]);
-        var okSame = Result.Ok<byte[], string>([0x00, 0xff]);
+        var ok = Result.Ok<TrulicBytes, string>(TrulicBytes.From([0x00, 0xff]));
+        var okSame = Result.Ok<TrulicBytes, string>(TrulicBytes.From([0x00, 0xff]));
 
         Assert.True(ok.Equals(okSame));
         Assert.Equal(ok.GetHashCode(), okSame.GetHashCode());
-        Assert.False(ok.Equals(Result.Ok<byte[], string>([0x00, 0xfe])));
+        Assert.False(ok.Equals(Result.Ok<TrulicBytes, string>(TrulicBytes.From([0x00, 0xfe]))));
     }
 
     [Fact]
-    public void TrulicEquality_OnANonBytesValue_KeepsTheDeclaredComparer()
+    public void TrulicEquality_KeepsTheDeclaredComparer()
     {
-        // The Bytes branch must not change any other type's answer.
         Assert.True(TrulicEquality.AreEqual("a", "a"));
         Assert.False(TrulicEquality.AreEqual("a", "b"));
         Assert.True(TrulicEquality.AreEqual<string?>(null, null));
@@ -332,8 +331,8 @@ public class RuntimeAbiTests
     [Fact]
     public void TrulicRender_DescribesBytesAsHex()
     {
-        Assert.Equal("00ff", TrulicRender.Describe(new byte[] { 0x00, 0xff }));
-        Assert.Equal("", TrulicRender.Describe(Array.Empty<byte>()));
+        Assert.Equal("00ff", TrulicRender.Describe(TrulicBytes.From([0x00, 0xff])));
+        Assert.Equal("", TrulicRender.Describe(TrulicBytes.Empty));
         Assert.Null(TrulicRender.Describe(null));
     }
 
@@ -347,7 +346,7 @@ public class RuntimeAbiTests
     [Fact]
     public void TrulicText_NeverReturnsNull()
     {
-        Assert.NotNull(TrulicText.Of(Array.Empty<byte>()));
+        Assert.NotNull(TrulicText.Of(TrulicBytes.Empty));
         Assert.NotNull(TrulicText.Of(0L));
         Assert.NotNull(TrulicText.Of(""));
     }
@@ -356,8 +355,9 @@ public class RuntimeAbiTests
     /// A null is a DEFECT, never empty text. Empty text would pretend the value
     /// existed and rendered as nothing — a wrong answer that looks fine, and one
     /// a verify row comparing against <c>""</c> would even pass. The null is
-    /// reachable: <c>Bytes</c> lowers to <c>byte[]</c>, which §3.1 does not
-    /// declare non-null. Part of the ABI because a host calls this directly.
+    /// reachable: a host that defeats the generated nullable annotations can
+    /// put one where a <c>String</c> belongs. Part of the ABI because a host
+    /// calls this directly.
     /// </summary>
     [Fact]
     public void TrulicText_OnNull_IsADefect() =>

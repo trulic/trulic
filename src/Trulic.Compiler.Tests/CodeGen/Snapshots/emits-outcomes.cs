@@ -780,15 +780,16 @@ internal static class __TrulicParseSupport
         "yyyy-MM-dd'T'HH:mm",
         "yyyy-MM-dd HH:mm",
     };
-    internal static bool TryBytes(object? raw, out byte[] value)
+    internal static bool TryBytes(object? raw, out TrulicBytes value)
     {
         raw = Unwrap(raw);
-        if (raw is byte[] b) { value = b; return true; }
+        if (raw is TrulicBytes tb) { value = tb; return true; }
+        if (raw is byte[] b) { value = TrulicBytes.From(b); return true; }
         if (raw is string s)
         {
-            try { value = System.Convert.FromBase64String(s); return true; }
+            try { value = TrulicBytes.From(System.Convert.FromBase64String(s)); return true; }
             catch (System.FormatException) { }
         }
-        value = System.Array.Empty<byte>(); return false;
+        value = TrulicBytes.Empty; return false;
     }
 }

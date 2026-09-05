@@ -549,9 +549,9 @@ public class FunctionEmitterTests
             """);
 
         // Declaration only — partial method, no body, terminated by ';'.
-        Assert.Contains("private static partial byte[] Sha256__Impl(byte[] data);", code);
-        Assert.Contains("public static Result<byte[], ExternFault> Sha256(byte[] data)", code);
-        Assert.Contains("return Result.Ok<byte[], ExternFault>(Sha256__Impl(data));", code);
+        Assert.Contains("private static partial TrulicBytes Sha256__Impl(TrulicBytes data);", code);
+        Assert.Contains("public static Result<TrulicBytes, ExternFault> Sha256(TrulicBytes data)", code);
+        Assert.Contains("return Result.Ok<TrulicBytes, ExternFault>(Sha256__Impl(data));", code);
     }
 
     [Fact]

@@ -39,11 +39,10 @@ public class CodegenPathParityTests
 
     /// <summary>
     /// Valid inputs that must emit identically. The #231 codegen snapshots are
-    /// the canonical pinned forms (one self-contained module each); the shipped
-    /// <c>examples/</c> corpus is exercised as one multi-module compilation
-    /// (the canonical adopter command verifies the whole directory); each
-    /// <c>stdlib</c> module — including the extern ones — is exercised on its
-    /// own, matching how the stdlib is verified.
+    /// the canonical pinned forms (one self-contained module each); the
+    /// shipped <c>examples/</c> and <c>stdlib/</c> corpora are each exercised
+    /// as one multi-module compilation, which is the canonical adopter
+    /// command over a directory and the way both are verified.
     /// </summary>
     public static IEnumerable<object[]> ValidCorpus()
     {
@@ -55,8 +54,12 @@ public class CodegenPathParityTests
             .OrderBy(p => p, StringComparer.Ordinal).ToArray();
         yield return new object[] { "examples (group)", examples };
 
-        foreach (var f in Directory.GetFiles(Path.Combine(Root, "stdlib"), "*.trulic").OrderBy(p => p, StringComparer.Ordinal))
-            yield return new object[] { "stdlib:" + Path.GetFileNameWithoutExtension(f), new[] { f } };
+        // The stdlib is ONE compilation, like the examples: `Standard.Security`
+        // imports the fixed-length aliases `Standard.Digests` declares, so a
+        // module on its own no longer names every type it uses.
+        var stdlib = Directory.GetFiles(Path.Combine(Root, "stdlib"), "*.trulic")
+            .OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        yield return new object[] { "stdlib (group)", stdlib };
     }
 
     /// <summary>Invalid inputs whose diagnostics must match across both paths.</summary>
