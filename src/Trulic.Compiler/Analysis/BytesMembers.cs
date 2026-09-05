@@ -23,11 +23,9 @@ namespace Trulic.Compiler.Analysis;
 /// one SPELLING rule as well: <see cref="AsMemberPath"/> answers what a node
 /// spells, so a receiver rooted in a value and one that IS a bare name are the
 /// same member path to the refusal rule, the binder and the emitter's site
-/// map. A consumer that read only the first typed a chain for its root hop and
-/// lost the rest. The rule that states what an argument must be reads the
-/// member access alone, so it says nothing about a bare-name root
-/// (<c>probes/961-check-clause-argument-narrowing</c>): widening its site set
-/// is a decision about that rule rather than about this table.
+/// map. The rule that states what an argument must be reads the member access
+/// alone, so it says nothing about a bare-name root
+/// (<c>probes/961-check-clause-argument-narrowing</c>).
 /// <c>BytesReceiverGridTests</c> crosses the whole vocabulary against an
 /// emitted, compiled, executed program rather than restating the table.</para>
 /// </summary>

@@ -45,15 +45,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `HmacSha256`, `HmacSha512`, `Md5` and `Sha1` return the aliases the new
   `Standard.Digests` module declares, each with one `check` on the byte count.
   Parameters stay `Bytes`.
-- **A verify row whose expectation a constrained alias refuses reports
-  `Failed`, not `Unverified`.** The manifest lifts a row's expectation into
-  the alias the function returns, and that lift runs the alias's checking
-  conversion. A row such as `verify "wrong" { () == "" }` over
+- **A verify row whose expectation a ONE-HOP alias refuses reports `Failed`,
+  not `Unverified`.** The manifest lifts a row's expectation into the alias
+  the function returns, and that lift runs the alias's checking conversion. A
+  row such as `verify "wrong" { () == "" }` over
   `type Name: String check value.length > 0` therefore threw while it built
   its expected value, and reported "could not run" for a claim no value can
   satisfy. The row now reports the mismatch with the raw expected and actual,
-  the same rendering a plain mismatch uses. A row that throws for any other
-  reason still reports `Unverified`.
+  the same rendering a plain mismatch uses. Three expectation positions take
+  the rule: a row's own expectation, a field inside an `is { … }` pattern, and
+  an `emits` event's field. The guard covers the conversion the manifest
+  writes, so a longer alias chain and a construct expectation's alias-typed
+  field still report `Unverified`, as they do before this change
+  (`probes/961-construct-expectation-alias-field`). A row that throws
+  elsewhere, its own call included, still reports `Unverified` too.
 
 ### Added
 

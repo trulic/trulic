@@ -1519,23 +1519,8 @@ public static class ManifestEmitter
     private static string CoerceValue(AstNode value, TypeRef? targetType) =>
         ExpressionEmitter.EmitCoerced(value, targetType);
 
-    /// <summary>
-    /// Expectation-value emission (`var __expected = …`): unlike inputs and
-    /// construct fields, the initializer is not target-typed, so an untyped
-    /// `None` must be spelled as a typed `default(T)`, and a one-hop alias
-    /// target takes the lift the implicit conversion would give a target-typed
-    /// position — otherwise an alias-typed actual and a base-typed expected
-    /// compare as two different types and no row over an alias can pass.
-    /// </summary>
-    private static string CoerceExpectation(AstNode value, TypeRef? targetType) =>
-        ExpressionEmitter.EmitAliasLift(
-            ExpressionEmitter.EmitCoerced(value, targetType, typeUntypedNone: true),
-            targetType);
-
     /// <summary>The expectation before the lift, and the lift's target when
-    /// the target type takes one. <see cref="Lifts"/> tells the two apart, and
-    /// a lift is the only expectation that can THROW where a comparison would
-    /// answer.</summary>
+    /// the target type takes one. <see cref="Lifts"/> tells the two apart.</summary>
     private readonly record struct Expectation(string Raw, string? AliasType)
     {
         public bool Lifts => AliasType is not null;
@@ -1543,9 +1528,22 @@ public static class ManifestEmitter
 
     /// <summary>
     /// The expectation split into the value the row wrote and the alias it is
-    /// lifted into. The lift runs the alias's checking conversion, so an
+    /// lifted into. Unlike an input or a construct field, the initializer is
+    /// not target-typed, so an untyped `None` is spelled as a typed
+    /// `default(T)` and a one-hop alias target takes the lift a target-typed
+    /// position would take on its own — otherwise an alias-typed actual and a
+    /// base-typed expected compare as two different types and no row over an
+    /// alias can pass. The lift runs the alias's checking conversion, so an
     /// expectation the alias REFUSES throws while the row builds its expected
     /// value.
+    /// <para>
+    /// The split reaches the conversion the MANIFEST adds and no other. A chain
+    /// longer than one hop, and a construct expectation's alias-typed field,
+    /// are conversions <c>EmitCoerced</c> already wrote into
+    /// <see cref="Expectation.Raw"/>: they run outside the guard below, and
+    /// their refusal reports Unverified, identically at the merge-base
+    /// (<c>probes/961-construct-expectation-alias-field</c>).
+    /// </para>
     /// </summary>
     private static Expectation ExpectationOf(AstNode value, TypeRef? targetType)
     {
@@ -1563,9 +1561,13 @@ public static class ManifestEmitter
     /// refusal reports a mismatch against the RAW value the row wrote, in
     /// <paramref name="onRefusal"/>, which reads <c>{local}Raw</c>.
     /// <para>
-    /// The catch takes the alias's own <see cref="System.ArgumentException"/>
-    /// and nothing wider, so a row that throws for any other reason still
-    /// reaches the entry's catch and reports Unverified. The two directions are
+    /// The scope is this one STATEMENT: a row that throws anywhere else, its
+    /// own call included, reaches the entry's catch and reports Unverified.
+    /// Inside the statement the whole <see cref="System.ArgumentException"/>
+    /// family is taken, an index inside a <c>check</c> included, and the report
+    /// stays true either way — the actual value ran that same check when the
+    /// function returned it, so a value whose validation throws is a value the
+    /// function did not return. Both directions are
     /// <c>AliasExpectationRefusalE2ETests</c>.
     /// </para>
     /// </summary>

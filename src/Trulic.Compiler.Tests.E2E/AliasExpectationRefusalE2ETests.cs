@@ -16,14 +16,32 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// A claim the function cannot satisfy is FALSE, not unrunnable, so the row
 /// reports <c>Failed</c> with the raw expected and actual — the rendering a
-/// plain mismatch uses. The manifest catches the alias's own
-/// <c>ArgumentException</c> and nothing wider; any other throw still reports
-/// <c>Unverified</c>, which is what the last row here holds.
+/// plain mismatch uses. THREE positions take that rule, and each words the
+/// mismatch the way its own position does: a row's own expectation, a field
+/// inside an <c>is { … }</c> pattern, and an <c>emits</c> event's field.
 /// </para>
 /// <para>
-/// The differential is the point of the file: the three scalar rows separate a
-/// true claim, a false claim the alias ACCEPTS and a false claim the alias
-/// REFUSES, and only the third one moved.
+/// The scope is a STATEMENT, not an exception type: only the assignment the
+/// manifest guards is caught, so a row whose CALL refuses its input throws the
+/// same exception one statement earlier and still reports <c>Unverified</c>.
+/// Inside that statement the whole <c>ArgumentException</c> family is taken,
+/// including the throw an index inside a <c>check</c> raises, and such a report
+/// cannot be false: the actual value ran the same check when the function
+/// returned it, so a value whose validation throws is a value the function did
+/// not return.
+/// </para>
+/// <para>
+/// The guard reaches exactly the conversion the MANIFEST writes — the one-hop
+/// lift. A longer alias chain and a construct expectation's alias-typed field
+/// are conversions the coercion already spelled into the expectation itself,
+/// and both still report <c>Unverified</c>, identically at the merge-base
+/// (<c>probes/961-construct-expectation-alias-field</c>). The two cells below
+/// pin that boundary rather than leaving a reader to find it.
+/// </para>
+/// <para>
+/// The differential is the point of the file: a true claim, a false claim the
+/// alias ACCEPTS and a false claim the alias REFUSES, in each position that
+/// moved.
 /// <c>BytesValueSemanticsE2ETests.AVerifyRowWhoseVectorIsNotADigest_ReportsFailedWithTheRawVector</c>
 /// is the same cell over a <c>Bytes</c> digest alias.
 /// </para>
@@ -41,6 +59,10 @@ public class AliasExpectationRefusalE2ETests
 
         shape Ticket {
           Price: Positive
+        }
+
+        union OrderEvent {
+          Submitted(Total: Positive)
         }
 
         pure One(): Positive
@@ -66,8 +88,23 @@ public class AliasExpectationRefusalE2ETests
           verify "a field the alias refuses" {
             () is { Price: 0 }
           }
+          verify "a construct expectation the alias refuses" {
+            () == Ticket { Price: 0 }
+          }
         {
           return Ticket { Price: 1 };
+        }
+
+        pure Submit(total: Positive): Positive
+          verify "an emitted field the alias accepts" {
+            (1) == 1 emits [ OrderEvent.Submitted { Total: 1 } ]
+          }
+          verify "an emitted field the alias refuses" {
+            (1) == 1 emits [ OrderEvent.Submitted { Total: 0 } ]
+          }
+        {
+          emit OrderEvent.Submitted { Total: total };
+          return total;
         }
         """;
 
@@ -108,16 +145,127 @@ public class AliasExpectationRefusalE2ETests
         Assert.Equal("", row.Expected);
     }
 
-    /// <summary>An expectation stands in two positions, and a refusal is the
-    /// same false claim in both: a FIELD of a constrained alias reports the
-    /// mismatch its own position words, not Unverified.</summary>
+    /// <summary>A refusal is the same false claim in a PATTERN field, and that
+    /// position words a failure as the field that missed. The rendering is
+    /// stated whole, because the position has one.</summary>
     [Fact]
     public void AFieldExpectationTheAliasRefuses_ReportsFailed()
     {
         var row = Run(RowOf("a field the alias refuses"));
 
         Assert.Equal(VerifyOutcome.Fail, row.Outcome);
-        Assert.Contains("Price", row.Actual);
+        Assert.Equal("mismatch at Price", row.Actual);
+        Assert.Equal("<pattern>", row.Expected);
+    }
+
+    /// <summary>The third position: an <c>emits</c> event's field. It renders
+    /// both values like a row's own expectation and names the event field it
+    /// stands in.</summary>
+    [Fact]
+    public void AnEmittedFieldTheAliasRefuses_ReportsFailedWithTheRawValues()
+    {
+        var row = Run(RowOf("an emitted field the alias refuses"));
+
+        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
+        Assert.Equal("1", row.Actual);
+        Assert.Equal("0", row.Expected);
+        Assert.Equal("events[0].Total", row.Message);
+    }
+
+    /// <summary>The control for the position above: an emitted field the alias
+    /// accepts still compares, and a true claim over it passes.</summary>
+    [Fact]
+    public void AnEmittedFieldTheAliasAccepts_Passes()
+    {
+        var row = Run(RowOf("an emitted field the alias accepts"));
+
+        Assert.Equal(VerifyOutcome.Pass, row.Outcome);
+    }
+
+    /// <summary>
+    /// The boundary, pinned rather than described. The guard reaches the
+    /// conversion the MANIFEST writes, and a construct expectation spells its
+    /// own field conversion, so the same claim answers two ways: the pattern
+    /// spelling reports the mismatch, and the construct spelling reports
+    /// Unverified. Both read that way at the merge-base too, so the boundary is
+    /// pre-existing rather than something this change drew
+    /// (<c>probes/961-construct-expectation-alias-field</c>).
+    /// </summary>
+    [Fact]
+    public void AConstructExpectationWhoseFieldTheAliasRefuses_StaysUnverified()
+    {
+        var pattern = Run(RowOf("a field the alias refuses"));
+        var construct = Run(RowOf("a construct expectation the alias refuses"));
+
+        Assert.Equal(VerifyOutcome.Fail, pattern.Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, construct.Outcome);
+        Assert.Equal("Value '0' is not a valid Positive (Parameter 'value')", construct.Message);
+    }
+
+    /// <summary>
+    /// The other half of the same boundary: a two-hop chain. The coercion
+    /// spells both hops into the expectation itself, so the manifest adds no
+    /// lift of its own and the outer hop's refusal is outside the guard. This
+    /// reads the same at the merge-base.
+    /// </summary>
+    [Fact]
+    public void AnExpectationATwoHopChainRefuses_StaysUnverified()
+    {
+        var entries = CompileManifest("""
+            module Probe.Chain
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            type Big: Positive
+              check value > 10 rejects InvalidBig("must be big")
+
+            pure Ten(): Big
+              verify "an outer hop refuses the expectation" {
+                () == 5
+              }
+            {
+              return 20;
+            }
+            """);
+
+        var row = Run(Assert.Single(entries));
+
+        Assert.Equal(VerifyOutcome.Unverified, row.Outcome);
+        Assert.Equal("Value '5' is not a valid Big (Parameter 'value')", row.Message);
+    }
+
+    /// <summary>
+    /// The catch takes the whole <c>ArgumentException</c> family inside the
+    /// guarded statement, including the throw an index inside a <c>check</c>
+    /// raises. The report is still true: the actual value ran that same check
+    /// when the function returned it, so a value whose validation throws is a
+    /// value the function did not return. The merge-base reports this row the
+    /// same way, through a comparison rather than a catch.
+    /// </summary>
+    [Fact]
+    public void AnExpectationWhoseCheckThrows_ReportsFailedWithTheRawValues()
+    {
+        var entries = CompileManifest("""
+            module Probe.Throwing
+
+            type Sixth: List<Integer>
+              check value[5] > 0 rejects InvalidSixth("the sixth entry must be positive")
+
+            pure Six(): Sixth
+              verify "an expectation whose check throws" {
+                () == [1]
+              }
+            {
+              return [0, 0, 0, 0, 0, 9];
+            }
+            """);
+
+        var row = Run(Assert.Single(entries));
+
+        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
+        Assert.Equal("[0, 0, 0, 0, 0, 9]", row.Actual);
+        Assert.Equal("[1]", row.Expected);
     }
 
     /// <summary>
