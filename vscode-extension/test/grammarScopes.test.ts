@@ -987,6 +987,50 @@ describe("P14 — the verify header contract", () => {
     expect(scopesOf(all, "}")[0]).toBe("punctuation.section.block.end.trulic");
   });
 
+  it("scopes a `fulfills` list of two references", () => {
+    // `docs/language-reference.md` attaches the clause to a verify header:
+    // `verify "Heavy Surcharge" fulfills("SPEC-104-B", "GH-123") {`.
+    const all = tokens(
+      ['verify "counts" fulfills("SPEC-104-B", "GH-123") {', "  (1) == 1", "}"].join("\n"),
+    );
+    expect(scopeOf(all, "verify")).toBe("keyword.declaration.verify.trulic");
+    expect(scopeOf(all, '"counts"')).toBe("string.quoted.double.title.trulic");
+    expect(scopeOf(all, "fulfills")).toBe("keyword.other.trulic");
+    expect(scopesOf(all, "SPEC-104-B")).toEqual(["string.quoted.double.requirement.trulic"]);
+    expect(scopesOf(all, "GH-123")).toEqual(["string.quoted.double.requirement.trulic"]);
+    expect(scopeOf(all, ",")).toBe("punctuation.separator.comma.trulic");
+    expect(scopesOf(all, "{")[0]).toBe("punctuation.section.block.begin.trulic");
+    expect(allScopesOn(all, "==")).toContain("meta.verify.trulic");
+  });
+
+  it("scopes an escaped quote inside one requirement", () => {
+    const all = tokens(
+      ['verify "counts" fulfills("REQ-\\"1\\"") {', "  (1) == 1", "}"].join("\n"),
+    );
+    expect(scopeOf(all, "fulfills")).toBe("keyword.other.trulic");
+    expect(scopeOf(all, "REQ-")).toBe("string.quoted.double.requirement.trulic");
+    expect(scopesOf(all, '\\"')).toEqual([
+      "constant.character.escape.trulic",
+      "constant.character.escape.trulic",
+    ]);
+    expect(scopesOf(all, "}")[0]).toBe("punctuation.section.block.end.trulic");
+  });
+
+  it("scopes a `fulfills` list on a header attached to a signature", () => {
+    const all = tokens(
+      [
+        "pure Add(a: Integer): Integer",
+        '  verify "counts" fulfills("REQ-1") {',
+        "    (1) == 2",
+        "  }",
+        "{ return a + 1; }",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, "fulfills")).toBe("keyword.other.trulic");
+    expect(scopeOf(all, "REQ-1")).toBe("string.quoted.double.requirement.trulic");
+    expect(allScopesOn(all, "==")).toContain("meta.verify.attached.trulic");
+  });
+
   it("scopes the one-line block the formatter writes for a block with no row", () => {
     const all = tokens('verify "nothing to say" { }');
     expect(scopeOf(all, "{")).toBe("punctuation.section.block.begin.trulic");
@@ -1008,8 +1052,8 @@ describe("P14 — the verify header contract", () => {
       declines(["verify {", "  (1) == 1", "}"].join("\n"));
     });
 
-    it("declines a `fulfills` clause, which no verify parse site reads", () => {
-      declines(['verify "labelled" fulfills("REQ-1") {', "  (1) == 1", "}"].join("\n"));
+    it("declines a `fulfills` argument that is not a string", () => {
+      declines(['verify "labelled" fulfills(REQ) {', "  (1) == 1", "}"].join("\n"));
     });
 
     it("declines a header broken between the keyword and the label", () => {

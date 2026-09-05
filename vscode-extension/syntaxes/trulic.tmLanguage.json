@@ -418,7 +418,7 @@
     "verifyAttached": {
       "comment": "The same header, indented under a signature. See `#verify`.",
       "name": "meta.verify.attached.trulic",
-      "begin": "(?m)^\\s+(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")\\s*(\\{)",
+      "begin": "(?m)^\\s+(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.verify.trulic"
@@ -432,6 +432,13 @@
           ]
         },
         "3": {
+          "patterns": [
+            {
+              "include": "#fulfillsCall"
+            }
+          ]
+        },
+        "4": {
           "name": "punctuation.section.block.begin.trulic"
         }
       },
@@ -483,9 +490,9 @@
       ]
     },
     "verify": {
-      "comment": "The rule scopes the header `DocBuilder.BuildVerifyBlock` writes: `verify`, a required escape-aware label, and the opening brace, all on one line. Every other layout — a header over two lines, a `fulfills(...)` clause no parse site reads, a block with no label — falls to `#keywords` and the LSP's semantic tokens.",
+      "comment": "The rule scopes a verify header on one line: the keyword, a required escape-aware label, an optional `fulfills(...)` list, and the opening brace. `DocBuilder.BuildVerifyBlock` writes the label and the brace, and `docs/language-reference.md` attaches the `fulfills` list to a verify header. Every other layout — a header over two lines, a block with no label — falls to `#keywords` and the LSP's semantic tokens.",
       "name": "meta.verify.trulic",
-      "begin": "(?m)^\\s*(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")\\s*(\\{)",
+      "begin": "(?m)^\\s*(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.verify.trulic"
@@ -499,6 +506,13 @@
           ]
         },
         "3": {
+          "patterns": [
+            {
+              "include": "#fulfillsCall"
+            }
+          ]
+        },
+        "4": {
           "name": "punctuation.section.block.begin.trulic"
         }
       },

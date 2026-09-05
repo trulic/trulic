@@ -112,6 +112,18 @@ const DECLARATIONS = [
     ],
   ],
   [
+    "a verify with a fulfills list",
+    [
+      "pure Add(a: Integer): Integer",
+      '  verify "adds" fulfills("REQ-1", "REQ-2") {',
+      "    (1) == 2",
+      "  }",
+      "{",
+      "  return a + 1;",
+      "}",
+    ],
+  ],
+  [
     "a verify with an escaped quote in its label",
     [
       "pure Add(a: Integer): Integer",

@@ -68,15 +68,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The VS Code grammar scopes a `verify` header under the same contract as a
   `proof` header.** The label was optional where `Parser.ExpectVerifyName`
   requires one, an escaped quote inside a label ended the match, the opening
-  brace carried no punctuation scope, and the rule scoped a `fulfills(...)`
-  clause that no `verify` parse site reads. Both rules now scope the header
-  `DocBuilder.BuildVerifyBlock` writes — the keyword, a required escape-aware
-  label and the brace, on one line — and share one body rule instead of two
-  copies. The `#verify` comment states the contract and names what falls to
-  `#keywords` and the LSP's semantic tokens; `P14` in `grammarScopes.test.ts`
-  holds one group per clause and pins each declined layout: a header over two
-  lines, a `fulfills(...)` clause, and a block with no label. The corpus
-  snapshots move 55 lines, every one the header's opening brace.
+  brace carried no punctuation scope, and the `fulfills(...)` references were
+  not escape-aware either. Both rules now scope a verify header on one line:
+  the keyword, a required escape-aware label, an optional `fulfills(...)` list
+  through the shared `#fulfillsCall`, and the brace. They also share one body
+  rule instead of two copies. The `#verify` comment states the contract and
+  names what falls to `#keywords` and the LSP's semantic tokens; `P14` in
+  `grammarScopes.test.ts` holds one group per clause and pins each declined
+  layout: a header over two lines, a block with no label, and a `fulfills`
+  argument that is not a string. The corpus snapshots move 55 lines, every one
+  the header's opening brace.
 
 - **A field of refined-alias type carries its `check` into the solver
   (#946).** `order.Total` over `Total: Money` with `type Money: Decimal
