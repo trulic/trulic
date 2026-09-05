@@ -2692,4 +2692,43 @@ public class TaintAnalyzerTests
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
     }
+
+    /// <summary>
+    /// Turnstile pin for #979: the construct-assignment rule runs for a
+    /// construction only. The same tagged value written into the same
+    /// untagged field through <c>with { … }</c> draws nothing. The paired
+    /// construction proves the rule fires at all, so a green here means the
+    /// <c>with</c> path is unchecked, not that the rule is off. Retire by
+    /// asserting one TRULIC2023 per function.
+    /// </summary>
+    [Fact]
+    public void WithUpdate_IntoUntaggedField_DrawsNoTRULIC2023_WhereConstructionDoes()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape User {
+              @PII
+              Email: String
+              Note: String
+            }
+
+            pure ViaWith(u: User): User
+            {
+              return u with { Note: u.Email };
+            }
+
+            pure ViaConstruction(u: User): User
+            {
+              return User { Email: u.Email, Note: u.Email };
+            }
+            """);
+
+        var violations = diags.Where(d => d.Code == DiagnosticCodes.TagPropagationViolation).ToList();
+        var single = Assert.Single(violations);
+        Assert.Contains("Note", single.Message, StringComparison.Ordinal);
+        Assert.Equal(18, single.Location.Line);
+    }
 }

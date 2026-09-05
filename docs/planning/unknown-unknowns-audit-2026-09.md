@@ -9,7 +9,7 @@ Each finding carries an evidence tag:
 - **[run]** — reproduced by executing the CLI or the language server from this tree; the module shown is the one that ran.
 - **[read]** — traced in the source, not executed; the file and line are given.
 
-The reproduction modules live only in this document. None was added to `probes/`, `samples/bad/`, or `examples/`, so none is gated yet. Every **[run]** module is a probe candidate.
+The **[run]** findings that the gates can express are pinned against #979, in the turnstile shape `probes/README.md` prescribes: eight probes named `979-*` under `src/Trulic.Compiler.Tests.E2E/probes/`, four verdict pins in `AuditVerdictPinTests`, one analyzer pin in `TaintAnalyzerTests`, and one wire pin in `LiveDecorationsWireTests`. Each records the current wrong answer and fails when it changes. The remaining **[run]** findings are CLI and scaffold behaviour the existing CLI tests already pin as intended, or documentation.
 
 ## Guarantees that do not hold
 

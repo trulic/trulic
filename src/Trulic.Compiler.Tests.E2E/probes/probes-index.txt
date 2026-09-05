@@ -258,3 +258,11 @@
 961-receiver-from-an-if-result
 961-receiver-from-an-index
 961-refused-bytes-member-in-a-shape-check
+979-comparison-pattern-swallows-member-access
+979-labelled-check-with-parenthesised-condition
+979-map-contains-passes-check
+979-pattern-head-spelled-like-the-function
+979-pure-calls-contextual
+979-short-circuit-guard-not-threaded
+979-transition-target-payload-unresolved
+979-verify-row-edge-closes-a-cycle
