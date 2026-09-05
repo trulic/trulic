@@ -54,9 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   other rule cites it. The word list is the parser's own: `compilerFacts.ts`
   reads the cases of `Parser.ParseDeclaration` plus the three file-header
   words, so a new declaration kind fails the grammar test instead of leaving
-  the boundary short. `grammarTruncation.test.ts` cuts twelve corpus-shaped
-  declarations at every character and asserts the declaration after each cut
-  carries the scope stack it carries at the top of a file. `P15` in
+  the boundary short. `grammarTruncation.test.ts` cuts every corpus-shaped
+  declaration it holds at every character, and asserts the declaration after
+  each cut carries the scope stack it carries at the top of a file; it asserts
+  its own source count, so the population cannot shrink in silence. `P15` in
   `vscode-extension/test/grammarScopes.test.ts` holds one case per body, the
   clause words that must not end a body, and a gate that asks every begin/end
   rule in the grammar whether it recovers or ends on its own line. Three
@@ -76,8 +77,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names what falls to `#keywords` and the LSP's semantic tokens; `P14` in
   `grammarScopes.test.ts` holds one group per clause and pins each declined
   layout: a header over two lines, a block with no label, and a `fulfills`
-  argument that is not a string. The corpus snapshots move 55 lines, every one
-  the header's opening brace.
+  argument that is not a string. The corpus snapshots in `corpus.test.ts`
+  record the change to real source: every line they move is a verify header's
+  opening brace.
 
 - **A field of refined-alias type carries its `check` into the solver
   (#946).** `order.Total` over `Total: Money` with `type Money: Decimal

@@ -9,7 +9,9 @@ import {
   lexerKeywords,
   parseBuiltInGenericNames,
   parseBuiltInTypeNames,
+  fileHeaderKeywords,
   parseDeclarationKinds,
+  parseFileHeaderKinds,
   parseKeywordLexemes,
   parseLexerKeywords,
   topLevelDeclarationKeywords,
@@ -71,6 +73,45 @@ const DECLARATION_SWITCH = `
             case TokenKind.Verify:
                 break;
         }
+    }
+`;
+
+const COMBINED_CASE = DECLARATION_SWITCH.replace(
+  "case TokenKind.Shape:",
+  "case TokenKind.Shape or TokenKind.Entity:",
+);
+
+const FILE_HEADER = `
+    private ModuleDecl ParseModuleRoot()
+    {
+        var (name, isExtern, implPaths) = ParseModuleHeader();
+        while (true)
+        {
+            if (Kind != TokenKind.Import) break;
+        }
+        if (Kind == TokenKind.Rationale) { }
+        var declarations = ParseDeclarations();
+    }
+
+    private bool TryRejectNamespaceClause()
+    {
+        if (Kind != TokenKind.Identifier) return false;
+        while (Kind == TokenKind.Dot) { }
+    }
+
+    private (string Name, bool IsExtern) ParseModuleHeader()
+    {
+        var isExtern = Match(TokenKind.Extern);
+        if (Kind != TokenKind.Module) { }
+        if (Kind == TokenKind.ImplKeyword)
+        {
+            while (Match(TokenKind.Comma)) { }
+        }
+    }
+
+    private ImportDecl ParseImportDecl()
+    {
+        if (Kind == TokenKind.Verify) { }
     }
 `;
 
@@ -152,6 +193,36 @@ describe("top-level declaration keywords", () => {
     expect(() => parseDeclarationKinds("class Empty { }")).toThrow();
   });
 
+  it("refuses a case label it cannot read, in place of dropping it", () => {
+    // A combined label is legal C#. A reader that matches one kind per label
+    // would drop both kinds here, and the boundary would lose two openers with
+    // every gate still green.
+    expect(() => parseDeclarationKinds(COMBINED_CASE)).toThrow(/Shape or TokenKind\.Entity/);
+  });
+
+  it("scans every keyword the parser reads before the declarations", () => {
+    // The population is scanned, not listed, so a new pre-declaration section
+    // arrives here on its own.
+    expect([...parseFileHeaderKinds(FILE_HEADER)].sort()).toEqual([
+      "Comma",
+      "Dot",
+      "Extern",
+      "Identifier",
+      "ImplKeyword",
+      "Import",
+      "Module",
+      "Rationale",
+    ]);
+  });
+
+  it("stops the file-header scan before the declarations", () => {
+    expect(parseFileHeaderKinds(FILE_HEADER).has("Verify")).toBe(false);
+  });
+
+  it("refuses a source with no file-header region", () => {
+    expect(() => parseFileHeaderKinds("class Empty { }")).toThrow();
+  });
+
   it("reads the parser's own dispatch", () => {
     const words = topLevelDeclarationKeywords();
     expect([...words].sort()).toEqual([
@@ -171,6 +242,19 @@ describe("top-level declaration keywords", () => {
       "type",
       "union",
     ]);
+  });
+
+  it("takes the file-header openers from the scan, not from a list", () => {
+    // The scan finds five keywords before the declarations. `impl` is a clause
+    // on the module line rather than a line opener, so it alone is dropped;
+    // `extern` prefixes the module header and opens a declaration as well.
+    const scanned = [...fileHeaderKeywords()].sort();
+    expect(scanned).toEqual(["extern", "impl", "import", "module", "rationale"]);
+    const boundary = topLevelDeclarationKeywords();
+    expect(boundary.has("impl")).toBe(false);
+    for (const opener of scanned.filter((word) => word !== "impl")) {
+      expect(boundary.has(opener), opener).toBe(true);
+    }
   });
 
   it("holds no word that opens a member of a body", () => {

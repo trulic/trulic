@@ -92,7 +92,7 @@
   ],
   "repository": {
     "block": {
-      "comment": "The shared braced group, and the owner of the recovery exit every body below takes. It ends at its `}`, or at a line that opens a top-level declaration in column 0: the formatter indents every member of every body, so a column-0 declaration means the brace above it never closed. The exit is a lookahead, so a stack of unclosed bodies unwinds on one line.",
+      "comment": "The shared braced group, and the owner of the recovery exit every body below takes: it ends at its `}`, or at a line that opens a top-level declaration in column 0. The formatter indents every member of every body, so a column-0 declaration means the brace above it never closed, and the lookahead unwinds a whole stack of unclosed bodies on one line.",
       "name": "meta.block.trulic",
       "begin": "\\{",
       "beginCaptures": {
@@ -490,7 +490,7 @@
       ]
     },
     "verify": {
-      "comment": "The rule scopes a verify header on one line: the keyword, a required escape-aware label, an optional `fulfills(...)` list, and the opening brace. `DocBuilder.BuildVerifyBlock` writes the label and the brace, and `docs/language-reference.md` attaches the `fulfills` list to a verify header. Every other layout — a header over two lines, a block with no label — falls to `#keywords` and the LSP's semantic tokens.",
+      "comment": "The rule scopes a verify header on one line: the keyword, a required escape-aware label, an optional `fulfills(...)` list, and the opening brace — `DocBuilder.BuildVerifyBlock` writes the label and the brace, and `docs/language-reference.md` attaches the list. Every other layout — a header over two lines, a block with no label — falls to `#keywords` and the LSP's semantic tokens.",
       "name": "meta.verify.trulic",
       "begin": "(?m)^\\s*(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s*(\\{)",
       "beginCaptures": {

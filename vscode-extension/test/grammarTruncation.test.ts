@@ -192,13 +192,35 @@ const ANCHORS: ReadonlyArray<readonly [string, string]> = [
   ["x", "variable.parameter.trulic"],
 ];
 
+/**
+ * The index of the first token that differs. `findIndex` answers -1 when one
+ * list is a prefix of the other, which names no token at all, so a list that
+ * ran short reports at its own end instead.
+ */
+function firstDifference(actual: string[], expected: string[]): number {
+  const at = actual.findIndex((token, index) => token !== expected[index]);
+  return at === -1 ? Math.min(actual.length, expected.length) : at;
+}
+
 /** Why this prefix is a violation, or null when it is clean. */
 function violation(expected: string[], prefix: string, continuation: string): string | null {
   const actual = declarationTokens(prefix + continuation).map(print);
   if (actual.join("\n") === expected.join("\n")) return null;
-  const at = actual.findIndex((token, index) => token !== expected[index]);
+  const at = firstDifference(actual, expected);
   return `${actual[at] ?? "(no token)"}, wanted ${expected[at] ?? "(no token)"}`;
 }
+
+describe("the mismatch reporter", () => {
+  // A failure names the first divergent token. A report that names none sends
+  // the reader to the wrong place, so the three shapes are pinned here.
+  it.each([
+    ["a divergence in the middle", ["a", "X", "c"], ["a", "b", "c"], 1],
+    ["a list that ran short", ["a"], ["a", "b"], 1],
+    ["a list that ran long", ["a", "b"], ["a"], 1],
+  ])("points at the first difference for %s", (_name, actual, expected, at) => {
+    expect(firstDifference(actual as string[], expected as string[])).toBe(at);
+  });
+});
 
 describe("the truncation invariant", () => {
   it("anchors the declaration's scopes at the top of a file", () => {
@@ -212,11 +234,16 @@ describe("the truncation invariant", () => {
   });
 
   it("sweeps a population the sources define", () => {
-    // A floor, not an exact count. An empty source list would make every sweep
-    // below vacuous, and this is what reports that instead of passing on none.
+    // The source counts are EXACT, because a floor cannot report that the
+    // population moved: a source deleted below a floor passes in silence, and
+    // any surface that cites the number goes stale with it. The cut count
+    // stays a floor, since it follows the length of the text each source
+    // holds, and an empty source list is what it reports.
+    expect(DECLARATIONS.length).toBe(13);
+    expect(HEADERS.length).toBe(14);
+    expect(BLOCKS.length).toBe(4);
+    expect(ALL_SOURCES.length).toBe(31);
     const count = ALL_SOURCES.reduce((n, s) => n + prefixes(s).length, 0);
-    expect(ALL_SOURCES.length).toBeGreaterThan(28);
-    expect(DECLARATIONS.length).toBeGreaterThan(10);
     expect(count).toBeGreaterThan(2000);
   });
 
