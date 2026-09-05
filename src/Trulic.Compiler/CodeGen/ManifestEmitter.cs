@@ -1561,7 +1561,7 @@ public static class ManifestEmitter
     /// longer than one hop, and a construct expectation's alias-typed field,
     /// are conversions <c>EmitCoerced</c> already wrote into
     /// <see cref="Expectation.Raw"/>: they run outside the guard below, and
-    /// their refusal reports Unverified, identically at the merge-base
+    /// their refusal reports Unverified
     /// (<c>probes/961-construct-expectation-alias-field</c>).
     /// </para>
     /// </summary>
@@ -1588,9 +1588,16 @@ public static class ManifestEmitter
     /// does not admit. A row that throws ANYWHERE ELSE, its own call included,
     /// reaches the entry's catch and reports Unverified, which is the line
     /// between a claim the values decide and a row that could not run.
-    /// <c>OperationCanceledException</c> is the one exclusion: a cancelled run
-    /// is neither, and the executor propagates it. Every direction is
-    /// <c>AliasExpectationRefusalE2ETests</c>.
+    /// <c>AliasExpectationRefusalE2ETests</c> carries both sides of that line,
+    /// and every operator over a refused expectation.
+    /// <para>
+    /// <c>OperationCanceledException</c> is the one exclusion, and it changes
+    /// which verdict a cancelled row reports rather than whether it reports
+    /// one: the entry's own catch takes it and reports Unverified, as it did
+    /// before this guard existed. Only <c>VerificationExecutor</c> propagates a
+    /// cancellation, and only for the token it was given. No cell covers this
+    /// arm, because no <c>check</c> observes a token.
+    /// </para>
     /// </para>
     /// </summary>
     /// <returns>The flag each comparison over this expectation reads, or null

@@ -268,13 +268,17 @@ public sealed class BytesValueSemanticsE2ETests
 
     /// <summary>
     /// The differential twin of the row above: an expectation whose LENGTH the
-    /// alias check refuses. The lift into the alias throws while the row builds
-    /// its expected value, so the row never compares — and the claim is still
-    /// false, because no digest this function returns is four bytes long. The
-    /// row reports Failed with the raw vector rendered as hex, the same
-    /// rendering the mismatch above uses.
+    /// alias check refuses. The lift into the alias throws, so the row compares
+    /// the RAW vector instead — no digest this function returns is four bytes
+    /// long, so the equality is false and the row reports Failed with that
+    /// vector rendered as hex, the same rendering the mismatch above uses.
+    /// This is the one position with no cast type, so the two operands are a
+    /// boxed alias and a boxed base and equality answers by TYPE as well as by
+    /// content — sound here, because a value the check refuses is a value the
+    /// function cannot return.
     /// <c>AliasExpectationRefusalE2ETests</c> holds the scalar-alias half of
-    /// the same rule, and the cell that keeps a row which cannot RUN Unverified.
+    /// the same rule, the other operators, and the cell that keeps a row which
+    /// cannot RUN Unverified.
     /// </summary>
     [Fact]
     public void AVerifyRowWhoseVectorIsNotADigest_ReportsFailedWithTheRawVector()

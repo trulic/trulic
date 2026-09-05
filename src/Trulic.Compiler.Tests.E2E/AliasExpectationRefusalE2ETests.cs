@@ -86,6 +86,15 @@ public class AliasExpectationRefusalE2ETests
           verify "an ordering the alias refuses" {
             () > -1
           }
+          verify "a greater-or-equal the alias refuses" {
+            () >= -1
+          }
+          verify "a less-than the alias refuses" {
+            () < -1
+          }
+          verify "a less-or-equal the alias refuses" {
+            () <= -1
+          }
         {
           return 1;
         }
@@ -183,14 +192,35 @@ public class AliasExpectationRefusalE2ETests
         Assert.Equal(VerifyOutcome.Pass, row.Outcome);
     }
 
-    /// <summary>The same for an ordering: the raw values answer it, and
-    /// <c>1 &gt; -1</c> holds.</summary>
-    [Fact]
-    public void AnOrderingTheAliasRefuses_AnswersOverTheValues()
+    /// <summary>The same for an ordering the values satisfy: <c>1</c> is above
+    /// <c>-1</c> either way, so both rows pass.</summary>
+    [Theory]
+    [InlineData("an ordering the alias refuses")]
+    [InlineData("a greater-or-equal the alias refuses")]
+    public void AnOrderingTheAliasRefuses_AnswersOverTheValues(string block)
     {
-        var row = Run(RowOf("an ordering the alias refuses"));
+        var row = Run(RowOf(block));
 
         Assert.Equal(VerifyOutcome.Pass, row.Outcome);
+    }
+
+    /// <summary>
+    /// The two operators whose FAILING rendering carries the operator itself,
+    /// so the raw value reaches an interpolation hole rather than a bare
+    /// argument. Both read what the merge-base reads: <c>1</c> is not below
+    /// <c>-1</c>, and the expected side names the operator with the raw value.
+    /// </summary>
+    [Theory]
+    [InlineData("a less-than the alias refuses", "< -1")]
+    [InlineData("a less-or-equal the alias refuses", "<= -1")]
+    public void AnOrderingTheAliasRefuses_RendersTheOperatorWithTheRawValue(
+        string block, string expected)
+    {
+        var row = Run(RowOf(block));
+
+        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
+        Assert.Equal("1", row.Actual);
+        Assert.Equal(expected, row.Expected);
     }
 
     /// <summary>The third position: an <c>emits</c> event's field. It renders

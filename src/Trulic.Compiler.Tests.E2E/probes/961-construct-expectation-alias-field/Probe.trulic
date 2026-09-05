@@ -2,11 +2,11 @@ module Probe.ConstructExpectation
 
 // The same claim, spelled two ways, answered two ways. A verify row's
 // expectation is lifted into the alias its function returns, and the manifest
-// guards that lift: an expectation the alias refuses reports Failed with the
-// raw values. A CONSTRUCT expectation carries its own field conversions —
-// `EmitCoerced` writes them into the expectation itself — so a refused field
-// throws outside the guard and the row reports Unverified, while the pattern
-// spelling of the same field reports the mismatch.
+// guards that lift: where it refuses the expectation, the row compares the raw
+// value and the operator decides. A CONSTRUCT expectation carries its own
+// field conversions — `EmitCoerced` writes them into the expectation itself —
+// so a refused field throws outside the guard and the row reports Unverified,
+// while the pattern spelling of the same field reports the mismatch.
 //
 // The corpus classifies a compile-time outcome and both rows compile, so this
 // entry is the repro and not the pin: the verdicts are pinned by

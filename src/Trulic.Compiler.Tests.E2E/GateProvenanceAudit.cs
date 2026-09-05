@@ -436,7 +436,8 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "a differential over one fixture: a true claim, a false claim the alias accepts, "
                 + "a false claim it refuses in each of the three expectation positions and under "
-                + "each operator, three checks that throw rather than refuse, the two spellings "
+                + "each of the six comparison operators, three checks that throw rather than "
+                + "refuse, the two spellings "
                 + "the fallback does not reach, and a row that throws outside the guarded "
                 + "statement. Each cell runs the emitted row and reads its verdict"),
             ["AliasChainForeignHopE2ETests"] = new(
