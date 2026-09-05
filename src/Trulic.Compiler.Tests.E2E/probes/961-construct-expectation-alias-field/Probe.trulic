@@ -12,10 +12,11 @@ module Probe.ConstructExpectation
 // entry is the repro and not the pin: the verdicts are pinned by
 // AliasExpectationRefusalE2ETests.AConstructExpectationWhoseFieldTheAliasRefuses_StaysUnverified.
 //
-// Both spellings read the same at the merge base, so the boundary is
-// pre-existing. Closing it means guarding the conversions the coercion writes,
-// in `ExpressionEmitter.EmitCoerced`, which is the alias-coercion item on the
-// owner list rather than a manifest change.
+// Each spelling reports what it reported at the merge base — the construct
+// row Unverified, the pattern row the mismatch — so the boundary between them
+// is pre-existing. Closing it means guarding the conversions the coercion
+// writes, in `ExpressionEmitter.EmitCoerced`, which is the alias-coercion item
+// on the owner list rather than a manifest change.
 
 type Positive: Integer
   check value > 0 rejects InvalidPositive("must be positive")

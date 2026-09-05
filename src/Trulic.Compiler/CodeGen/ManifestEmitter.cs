@@ -1561,13 +1561,15 @@ public static class ManifestEmitter
     /// refusal reports a mismatch against the RAW value the row wrote, in
     /// <paramref name="onRefusal"/>, which reads <c>{local}Raw</c>.
     /// <para>
-    /// The scope is this one STATEMENT: a row that throws anywhere else, its
-    /// own call included, reaches the entry's catch and reports Unverified.
-    /// Inside the statement the whole <see cref="System.ArgumentException"/>
-    /// family is taken, an index inside a <c>check</c> included, and the report
-    /// stays true either way — the actual value ran that same check when the
-    /// function returned it, so a value whose validation throws is a value the
-    /// function did not return. Both directions are
+    /// The scope is this one STATEMENT, not a set of exception types. Anything
+    /// the lift raises says the same thing — the row wrote a value the alias
+    /// does not admit — and the report stays true whichever way it is raised,
+    /// because the actual value ran that same <c>check</c> when the function
+    /// returned it. A row that throws ANYWHERE ELSE, its own call included,
+    /// reaches the entry's catch and reports Unverified, which is the line
+    /// between a false claim and a row that could not run.
+    /// <c>OperationCanceledException</c> is the one exclusion: a cancelled run
+    /// is neither, and the executor propagates it. Every direction is
     /// <c>AliasExpectationRefusalE2ETests</c>.
     /// </para>
     /// </summary>
@@ -1586,7 +1588,8 @@ public static class ManifestEmitter
         sb.AppendLine("                    {");
         sb.AppendLine($"                        {local} = ({expectation.AliasType})({local}Raw);");
         sb.AppendLine("                    }");
-        sb.AppendLine("                    catch (System.ArgumentException)");
+        sb.AppendLine("                    catch (System.Exception __refused) "
+            + "when (__refused is not System.OperationCanceledException)");
         sb.AppendLine("                    {");
         foreach (var statement in onRefusal)
             sb.AppendLine($"                        {statement}");

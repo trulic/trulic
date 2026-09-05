@@ -21,14 +21,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// inside an <c>is { … }</c> pattern, and an <c>emits</c> event's field.
 /// </para>
 /// <para>
-/// The scope is a STATEMENT, not an exception type: only the assignment the
-/// manifest guards is caught, so a row whose CALL refuses its input throws the
-/// same exception one statement earlier and still reports <c>Unverified</c>.
-/// Inside that statement the whole <c>ArgumentException</c> family is taken,
-/// including the throw an index inside a <c>check</c> raises, and such a report
-/// cannot be false: the actual value ran the same check when the function
-/// returned it, so a value whose validation throws is a value the function did
-/// not return.
+/// The scope is a STATEMENT, not a set of exception types. Only the assignment
+/// the manifest guards is caught, and everything that assignment can raise says
+/// one thing: the row wrote a value the alias does not admit. A refusal, an
+/// index inside a <c>check</c>, and a division by the expected value itself all
+/// report the mismatch, and none of those reports can be false — the actual
+/// value ran that same <c>check</c> when the function returned it, so a value
+/// whose validation throws is a value the function did not return. A row that
+/// throws ANYWHERE ELSE reports <c>Unverified</c>: its own call raises the same
+/// exception one statement earlier and the row keeps that verdict, which is the
+/// line between a false claim and a row that could not run.
 /// </para>
 /// <para>
 /// The guard reaches exactly the conversion the MANIFEST writes — the one-hop
@@ -236,12 +238,10 @@ public class AliasExpectationRefusalE2ETests
     }
 
     /// <summary>
-    /// The catch takes the whole <c>ArgumentException</c> family inside the
-    /// guarded statement, including the throw an index inside a <c>check</c>
-    /// raises. The report is still true: the actual value ran that same check
-    /// when the function returned it, so a value whose validation throws is a
-    /// value the function did not return. The merge-base reports this row the
-    /// same way, through a comparison rather than a catch.
+    /// A throw the lift raises from INSIDE the check, rather than the alias's
+    /// own refusal: an index past the end. The row reports the mismatch, and
+    /// the merge-base reports the same row the same way, through a comparison
+    /// rather than a catch.
     /// </summary>
     [Fact]
     public void AnExpectationWhoseCheckThrows_ReportsFailedWithTheRawValues()
@@ -269,11 +269,43 @@ public class AliasExpectationRefusalE2ETests
     }
 
     /// <summary>
-    /// The catch is scoped to the EXPECTATION's own lift, not to the row. Here
-    /// the same alias throws the same <c>ArgumentException</c> from the
-    /// function's own return, with an expectation the alias accepts: the row
-    /// never reached a comparison, so it stays Unverified. A row that cannot
-    /// run is still not a false claim.
+    /// The same rule for a throw that is no <c>ArgumentException</c> at all:
+    /// the <c>check</c> divides BY the expected value, so lifting <c>0</c>
+    /// raises <c>DivideByZeroException</c>. The row states a false claim either
+    /// way — <c>0</c> is no <c>NonZero</c> — and the merge-base reports it as a
+    /// mismatch, so an exception-type bound here would move that verdict.
+    /// </summary>
+    [Fact]
+    public void AnExpectationWhoseCheckDividesByIt_ReportsFailedWithTheRawValues()
+    {
+        var entries = CompileManifest("""
+            module Probe.NonZero
+
+            type NonZero: Integer
+              check 100 / value > 0 rejects InvalidNonZero("must not be zero")
+
+            pure Five(): NonZero
+              verify "an expectation the check divides by" {
+                () == 0
+              }
+            {
+              return 5;
+            }
+            """);
+
+        var row = Run(Assert.Single(entries));
+
+        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
+        Assert.Equal("5", row.Actual);
+        Assert.Equal("0", row.Expected);
+    }
+
+    /// <summary>
+    /// The guard is scoped to the EXPECTATION's own lift, not to the row. Here
+    /// the alias refuses the value the function returns, with an expectation
+    /// the alias accepts: the row never reached a comparison, so it stays
+    /// Unverified. A row that cannot run is still not a false claim, and this
+    /// cell is the line the widened catch must not cross.
     /// </summary>
     [Fact]
     public void ARowWhoseCallRefusesTheValue_StaysUnverified()

@@ -54,11 +54,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   satisfy. The row now reports the mismatch with the raw expected and actual,
   the same rendering a plain mismatch uses. Three expectation positions take
   the rule: a row's own expectation, a field inside an `is { … }` pattern, and
-  an `emits` event's field. The guard covers the conversion the manifest
-  writes, so a longer alias chain and a construct expectation's alias-typed
-  field still report `Unverified`, as they do before this change
-  (`probes/961-construct-expectation-alias-field`). A row that throws
-  elsewhere, its own call included, still reports `Unverified` too.
+  an `emits` event's field. The guard covers the one statement that writes
+  the lift, whatever that statement raises — a refusal, or a `check` that
+  throws on the expected value — because each says the row wrote a value the
+  alias does not admit. It covers no other statement: a row that throws
+  elsewhere, its own call included, still reports `Unverified`. It also
+  reaches only the conversion the manifest writes, so a longer alias chain and
+  a construct expectation's alias-typed field still report `Unverified`, as
+  they do before this change
+  (`probes/961-construct-expectation-alias-field`).
 
 ### Added
 
