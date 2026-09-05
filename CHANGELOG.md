@@ -39,11 +39,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cuts every claimed header at every character and asserts the declaration after
   it still scopes, so an unfinished header cannot swallow the file. A string
   literal now also ends at the line, as `Lexer.cs` ends one: an unterminated
-  string used to take every line below it. The recovery stays inside a `proof`
-  and a `conjecture`, because a `transitions` body opens a line with the same
-  boundary words, so an unfinished brace in another body still takes the lines
-  under it. The corpus snapshots for `Orders.trulic` and
-  `PropertyVerification.trulic` record the change to real source.
+  string used to take every line below it. Every other body recovers through
+  the column-0 boundary named in the entry below. The corpus snapshots for
+  `Orders.trulic` and `PropertyVerification.trulic` record the change to real
+  source.
+
+- **The VS Code grammar recovers a declaration body at the next top-level
+  declaration.** An unclosed `{` in a shape, an entity, a union, an error, a
+  trait, a projection, a `transitions` body, an example, an `implement` block,
+  a `verify` body, a parameter list or the shared `#block` took every line
+  below it to the end of the file, so one missing brace turned a whole module
+  one colour. Every such rule now ends at a line that opens a top-level
+  construct in column 0. The `#block` comment states the contract, and every
+  other rule cites it. The word list is the parser's own: `compilerFacts.ts`
+  reads the cases of `Parser.ParseDeclaration` plus the three file-header
+  words, so a new declaration kind fails the grammar test instead of leaving
+  the boundary short. `grammarTruncation.test.ts` cuts twelve corpus-shaped
+  declarations at every character and asserts the declaration after each cut
+  carries the scope stack it carries at the top of a file. `P15` in
+  `vscode-extension/test/grammarScopes.test.ts` holds one case per body, the
+  clause words that must not end a body, and a gate that asks every begin/end
+  rule in the grammar whether it recovers or ends on its own line. Three
+  limits: recovery happens in column 0 alone, so a file that indents its
+  declarations gets none; a `rationale` body and a block comment take no exit,
+  because free text may open a line with any word. No line of any tracked
+  `.trulic` file changes scope.
+
+- **The VS Code grammar scopes a `verify` header under the same contract as a
+  `proof` header.** The label was optional where `Parser.ExpectVerifyName`
+  requires one, an escaped quote inside a label ended the match, the opening
+  brace carried no punctuation scope, and the rule scoped a `fulfills(...)`
+  clause that no `verify` parse site reads. Both rules now scope the header
+  `DocBuilder.BuildVerifyBlock` writes — the keyword, a required escape-aware
+  label and the brace, on one line — and share one body rule instead of two
+  copies. The `#verify` comment states the contract and names what falls to
+  `#keywords` and the LSP's semantic tokens; `P14` in `grammarScopes.test.ts`
+  holds one group per clause and pins each declined layout: a header over two
+  lines, a `fulfills(...)` clause, and a block with no label. The corpus
+  snapshots move 55 lines, every one the header's opening brace.
 
 - **A field of refined-alias type carries its `check` into the solver
   (#946).** `order.Total` over `Total: Money` with `type Money: Decimal
