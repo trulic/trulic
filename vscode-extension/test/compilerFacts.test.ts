@@ -9,7 +9,10 @@ import {
   lexerKeywords,
   parseBuiltInGenericNames,
   parseBuiltInTypeNames,
+  parseDeclarationKinds,
+  parseKeywordLexemes,
   parseLexerKeywords,
+  topLevelDeclarationKeywords,
 } from "./compilerFacts";
 
 const FIVE_GENERICS = `
@@ -44,6 +47,31 @@ const KEYWORDS = `
         ["shape"] = TokenKind.Shape,
         ["rounded"] = TokenKind.Rounded,
     };
+`;
+
+const DECLARATION_SWITCH = `
+    private AstNode? ParseDeclaration()
+    {
+        var doc = ParseDocComments();
+        switch (Kind)
+        {
+            case TokenKind.Type:
+                return ParseTypeAliasDecl(doc);
+            case TokenKind.Shape:
+                return ParseShapeDecl(doc, tags);
+            default:
+                throw ExpectedDeclarationError();
+        }
+    }
+
+    private void Decoy()
+    {
+        switch (Kind)
+        {
+            case TokenKind.Verify:
+                break;
+        }
+    }
 `;
 
 describe("built-in generic names", () => {
@@ -104,5 +132,53 @@ describe("lexer keywords", () => {
     expect(keywords.has("verify")).toBe(true);
     expect(keywords.has("from")).toBe(false);
     expect(keywords.size).toBeGreaterThan(70);
+  });
+
+  it("spells each lexeme by the kind it produces", () => {
+    expect(parseKeywordLexemes(KEYWORDS).get("Shape")).toBe("shape");
+  });
+});
+
+describe("top-level declaration keywords", () => {
+  it("reads every case above the switch's default arm", () => {
+    expect([...parseDeclarationKinds(DECLARATION_SWITCH)].sort()).toEqual(["Shape", "Type"]);
+  });
+
+  it("reads no case from another method's switch", () => {
+    expect(parseDeclarationKinds(DECLARATION_SWITCH).has("Verify")).toBe(false);
+  });
+
+  it("refuses a source it could not parse", () => {
+    expect(() => parseDeclarationKinds("class Empty { }")).toThrow();
+  });
+
+  it("reads the parser's own dispatch", () => {
+    const words = topLevelDeclarationKeywords();
+    expect([...words].sort()).toEqual([
+      "contextual",
+      "entity",
+      "error",
+      "extern",
+      "import",
+      "module",
+      "projection",
+      "public",
+      "pure",
+      "rationale",
+      "shape",
+      "tag",
+      "trait",
+      "type",
+      "union",
+    ]);
+  });
+
+  it("holds no word that opens a member of a body", () => {
+    // The grammar's recovery boundary is this set. A member word in it would
+    // end a body the member legally sits in.
+    const words = topLevelDeclarationKeywords();
+    for (const member of ["verify", "example", "implement", "check", "transitions", "using"]) {
+      expect(words.has(member), member).toBe(false);
+    }
   });
 });

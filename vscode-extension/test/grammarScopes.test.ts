@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as textmate from "vscode-textmate";
-import { lexerKeywords } from "./compilerFacts";
+import { lexerKeywords, topLevelDeclarationKeywords } from "./compilerFacts";
 import { Token, loadTrulicGrammar, paintedScope, tokenizeWith } from "./tokenizer";
 
 /** The committed grammar, read as data rather than tokenized. */
@@ -783,15 +783,13 @@ describe("P13 — the proof and conjecture header contract", () => {
       expect(all.flatMap((t) => t.scopes).filter((s) => s.startsWith("meta.proof"))).toEqual([]);
     });
 
-    it("leaves an unfinished brace outside a proof body to the shared `#block`", () => {
-      // The recovery exits stop at a line that opens a declaration, and a
-      // `transitions` body writes `using`, `check` and `rejects` there legally.
-      // So `#block` and every body that holds it keep no exit, and an unfinished
-      // brace under one takes the declaration below. A proof row opens with no
-      // such word, so the same rows under `proof` recover.
+    it("recovers an unfinished brace under a verify body and under a proof body alike", () => {
+      // The shared `#block` takes the column-0 exit, so a brace left open under
+      // a `verify` row hands the declaration below back exactly as one left
+      // open under a quantified row does.
       const rows = ["    (a) is { Total: 1", "", "pure After(): Integer", "{ return 1; }"];
       const shared = tokens(['  verify "v" {', ...rows].join("\n"));
-      expect(scopeOf(shared, "After")).toBe("entity.name.type.custom.trulic");
+      expect(scopeOf(shared, "After")).toBe("entity.name.function.trulic");
       const quantified = tokens(['  proof "p" forall (a) {', ...rows].join("\n"));
       expect(scopeOf(quantified, "After")).toBe("entity.name.function.trulic");
     });
@@ -940,5 +938,173 @@ describe("P13 — the proof and conjecture header contract", () => {
     expect(scopeOf(all, "==")).toBe("keyword.operator.comparison.trulic");
     expect(scopeOf(all, "}")).toBe("punctuation.section.block.end.trulic");
     expect(scopeOf(all, "{")).toBe("punctuation.section.block.begin.trulic");
+  });
+});
+
+describe("P15 — the recovery exit every declaration body takes", () => {
+  // The exit is one lookahead: a line that opens a top-level construct in
+  // column 0. The formatter indents every member of every body, so a body can
+  // never hold one, and a stack of unclosed bodies unwinds on that one line.
+  const TAIL = ["pure After(x: Integer): Integer", "{ return x; }"];
+
+  /** The declaration below an unfinished body scopes as it does at the top. */
+  function recovers(body: string[], separator: string[]): void {
+    const all = tokens([...body, ...separator, ...TAIL].join("\n"));
+    expect(scopeOf(all, "After")).toBe("entity.name.function.trulic");
+    expect(scopesOf(all, "x")[0]).toBe("variable.parameter.trulic");
+    const leaked = find(all, "After")[0].scopes.filter(
+      (s) => s.startsWith("meta.") && s !== "meta.function.trulic",
+    );
+    expect(leaked).toEqual([]);
+  }
+
+  const UNFINISHED: ReadonlyArray<readonly [string, string[]]> = [
+    ["a shape", ["shape Order {", "  Total: Money"]],
+    ["an entity", ["entity Account(Id) {", "  Id: Uuid"]],
+    ["a union", ["union OrderStatus {", "  Draft"]],
+    ["an error", ["error OrderError {", "  InvalidMoney"]],
+    ["a trait", ["trait Billable {", "  Total: Money"]],
+    ["an example", ["shape Order {", "  example Draft {", "    Total: 20.00"]],
+    ["an implement block", ["entity Order {", "  implement Billable {", "    Total = Total"]],
+    [
+      "a projection",
+      ["projection Dash handles OrderEvent {", "  when Sent(evt) {", "    return state;"],
+    ],
+    [
+      "a transitions body",
+      ["entity Order {", "  transitions on Status {", "    Pay(a: Money) {", "      Draft => Paid"],
+    ],
+    ["a verify body", ['  verify "v" {', "    (a) is { Total: 1"]],
+    ["a nested block", ["shape Order {", "  check Total > 0 rejects Bad { Field: 1"]],
+    ["a parameter list", ["pure Add(a: Integer"]],
+    // `#using` is reachable from a transitions body alone, so the case opens one.
+    ["a using list", ["entity Order {", "  transitions on Status {", "    using [Moment"]],
+  ];
+
+  it.each(UNFINISHED)("hands the next declaration back from %s", (_name, body) => {
+    recovers(body, [""]);
+    recovers(body, []);
+  });
+
+  // The other half of the contract. Each word below opens a line INSIDE a body,
+  // so the boundary must not hold it.
+  it("keeps a transitions body open over its own clause words", () => {
+    const all = tokens(
+      [
+        "entity Order {",
+        "  Status: OrderStatus",
+        "  transitions on Status {",
+        "    Pay(amount: Money) {",
+        "      Draft => Paid",
+        "        check amount == Total",
+        "          rejects OrderError.Bad",
+        "    }",
+        '    verify "lifecycle" {',
+        "      Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }",
+        "    }",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    for (const word of ["check", "rejects", "verify"]) {
+      expect(allScopesOn(all, word), word).toContain("meta.transitions.trulic");
+    }
+  });
+
+  it("keeps a shape body open over its member blocks", () => {
+    const all = tokens(
+      [
+        "shape Order {",
+        "  Total: Money",
+        "  example Draft {",
+        "    Total: 20.00",
+        "  }",
+        "  implement Billable {",
+        "    Total = Total",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    for (const word of ["example", "implement"]) {
+      expect(allScopesOn(all, word), word).toContain("meta.shape.trulic");
+    }
+  });
+
+  it("keeps a projection body open over its member blocks", () => {
+    const all = tokens(
+      [
+        "projection Dash handles OrderEvent {",
+        "  init {",
+        "    Count: 0,",
+        "  }",
+        "  when Sent(evt) {",
+        "    return state;",
+        "  }",
+        '  verify "counts" {',
+        "    [Sent] is { Count: 1 }",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    for (const word of ["init", "when", "verify"]) {
+      expect(allScopesOn(all, word), word).toContain("meta.projection.trulic");
+    }
+  });
+
+  it("carries one boundary, spelled the same on every rule that recovers", () => {
+    // A scan finds every rule that recovers, so a new one cannot arrive
+    // unnamed, and the word list is the parser's own dispatch rather than a
+    // second hand-written copy of it.
+    const ends = Object.entries(grammarJson().repository)
+      .map(([name, rule]) => [name, String(rule.end ?? "")] as const)
+      .filter(([, end]) => end.includes("(?=^(?:@|///|"));
+    expect(ends.map(([name]) => name).sort()).toEqual([
+      "block",
+      "contextualFns",
+      "entityDefs",
+      "errors",
+      "examples",
+      "externFns",
+      "implementBlock",
+      "projectionDefs",
+      "pureFns",
+      "shapeDefs",
+      "traitDefs",
+      "transitionFunctions",
+      "transitions",
+      "unionDefs",
+      "using",
+      "verify",
+      "verifyAttached",
+    ]);
+    const lists = ends.map(([, end]) => /\(\?:@\|\/\/\/\|\(\?:([a-z|]+)\)/.exec(end)?.[1] ?? "");
+    expect(new Set(lists).size).toBe(1);
+    expect(lists[0].split("|").sort()).toEqual([...topLevelDeclarationKeywords()].sort());
+  });
+
+  it("ends a body at a doc comment or a tag that opens the next declaration", () => {
+    for (const opener of ["/// The next one.", "@Audited"]) {
+      const all = tokens(["shape Order {", "  Total: Money", "", opener, ...TAIL].join("\n"));
+      expect(scopeOf(all, "After"), opener).toBe("entity.name.function.trulic");
+    }
+  });
+
+  // Layouts outside the contract. Each case asserts what the rule does there,
+  // not a rosier version, so a later widening turns the case red and gets read.
+  describe("contract: a layout outside it, pinned", () => {
+    it("recovers in column 0 alone, so an indented file keeps no exit", () => {
+      const all = tokens(
+        ["  shape Order {", "    Total: Money", "", "  pure After(x: Integer): Integer"].join("\n"),
+      );
+      expect(allScopesOn(all, "After")).toContain("meta.shape.trulic");
+    });
+
+    it("leaves a rationale body no exit, because prose may open any line", () => {
+      const lines = tokenizeWith(
+        grammar,
+        ["rationale {", "  The prose runs on.", "", "shape After {", "  Total: Money"].join("\n"),
+      );
+      expect(lines.at(-1)!.flatMap((t) => t.scopes)).toContain("meta.rationale.trulic");
+    });
   });
 });
