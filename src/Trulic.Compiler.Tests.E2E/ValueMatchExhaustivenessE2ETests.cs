@@ -254,7 +254,8 @@ public class ValueMatchExhaustivenessE2ETests
         // Guid.Variant reads the variant field, not a whole byte: this pair is
         // 1 and 0, checked in the assertion below rather than assumed.
         "Uuid" => (Guid.Parse("11111111-1111-1111-1111-111111111111"), Guid.Empty),
-        "Bytes" => (new byte[1], new byte[3]),
+        "Bytes" => (Trulic.Runtime.TrulicBytes.From(new byte[1]),
+                    Trulic.Runtime.TrulicBytes.From(new byte[3])),
         "Duration" => (TimeSpan.FromDays(1), TimeSpan.FromDays(2)),
         "CalendarDuration" => (Trulic.Runtime.CalendarDuration.OfMonths(1),
                                Trulic.Runtime.CalendarDuration.OfMonths(2)),

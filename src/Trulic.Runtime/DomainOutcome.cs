@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 
 namespace Trulic.Runtime;
@@ -19,6 +20,26 @@ namespace Trulic.Runtime;
 /// <typeparam name="T">The function's declared return type.</typeparam>
 public sealed record DomainOutcome<T>(T Result, IReadOnlyList<IDomainIntent> Intents)
 {
+    private readonly IReadOnlyList<IDomainIntent> _intents = Snapshot(Intents)!;
+
+    /// <summary>
+    /// The intents the function produced, in commit order. The bag is
+    /// SNAPSHOTTED at construction and handed out read-only, so the caller
+    /// that built the list cannot add to an outcome afterwards and the
+    /// receiver cannot cast the property back to the list it was given
+    /// (`README.md`, "a value never changes after it exists").
+    /// </summary>
+    public IReadOnlyList<IDomainIntent> Intents
+    {
+        get => _intents;
+        init => _intents = Snapshot(value)!;
+    }
+
+    // Null and empty stay distinct (equality below reads them apart), so a
+    // null passes through rather than becoming an empty collection.
+    private static ReadOnlyCollection<IDomainIntent>? Snapshot(IReadOnlyList<IDomainIntent> intents) =>
+        intents is null ? null : new ReadOnlyCollection<IDomainIntent>(intents.ToArray());
+
     /// <summary>
     /// Typed view over the subset of <see cref="Intents"/> that are
     /// events. Equivalent to <c>Intents.OfType&lt;IDomainEvent&gt;()</c>;

@@ -432,6 +432,14 @@ internal static class GateProvenanceAudit
             ["AliasChainDepthE2ETests"] = new(
                 NoClaim, "",
                 "one property over the chain lengths the defect was measured at"),
+            ["AliasExpectationRefusalE2ETests"] = new(
+                NoClaim, "",
+                "a differential over one fixture: a true claim, a false claim the alias accepts, "
+                + "a false claim it refuses in each of the three expectation positions and under "
+                + "each of the six comparison operators, three checks that throw rather than "
+                + "refuse, the two spellings "
+                + "the fallback does not reach, and a row that throws outside the guarded "
+                + "statement. Each cell runs the emitted row and reads its verdict"),
             ["AliasChainForeignHopE2ETests"] = new(
                 NoClaim, "",
                 "two named fixtures for one defect, each asserting its own emitted text"),
@@ -556,6 +564,16 @@ internal static class GateProvenanceAudit
                 "the fixtures are read from the snapshot directory, so a new snapshot is "
                 + "compiled here without an edit",
                 Owner.Filling("the codegen snapshot directory")),
+            ["BytesReceiverGridTests"] = new(
+                Derived, "TheGrid_CoversTheWholeVocabulary",
+                "the axis is IntrinsicMemberCalls.All, split by BytesMembers into the members a "
+                + "byte string carries and the refusals derived from the remainder, and the "
+                + "closure test asserts the three sets sum to the vocabulary",
+                Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["BytesValueSemanticsE2ETests"] = new(
+                NoClaim, "",
+                "round-trip pins over named fixtures; each mutates a host array after "
+                + "construction and asserts the value did not move"),
             ["CollectionIntrinsicReceiverGridTests"] = new(
                 Closed, "Grid_CoversEveryListIntrinsic",
                 "the axes are hand-authored and the requirement is read from "

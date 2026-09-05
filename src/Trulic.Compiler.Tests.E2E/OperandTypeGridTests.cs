@@ -1153,6 +1153,13 @@ public class OperandTypeGridTests
             + "`example-value` position crosses on a shape; the entity spelling is not crossed",
             CoveredBy: null),
 
+        // A byte string's member declares its argument slot in the table that
+        // owns the member rather than in a signature, so the pair under test is
+        // not a declared one this grid can cross.
+        ["MemberAccessExpr"] = new("the receiver of a byte string's member call, whose argument "
+            + "slot the member table states rather than a declaration",
+            nameof(BytesReceiverGridTests)),
+
         ["FunctionDecl"] = new("a declaration, not a slot", CoveredBy: null),
         ["IdentifierExpr"] = new("a name, not a slot", CoveredBy: null),
         ["QualifiedIdentifierExpr"] = new("a name, not a slot", CoveredBy: null),

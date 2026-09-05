@@ -164,12 +164,13 @@ public static class ManifestEmitter
         // ADR-0029 and #794: a verify row lowers through the same
         // ExpressionEmitter as a function body. So it needs the same literal
         // spellings and target-typed operands.
-        var (rowSpellings, rowOperands, rowTimeComponents, rowTimeRejections) =
+        var (rowSpellings, rowOperands, rowTimeComponents, rowTimeRejections, rowBytesMembers) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, [module, .. importedModules]);
         ExpressionEmitter.SetScalarLiteralSpellings(rowSpellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(rowOperands);
         ExpressionEmitter.SetTemporalMemberShapes(rowTimeComponents);
         ExpressionEmitter.SetTemporalMemberRejections(rowTimeRejections);
+        ExpressionEmitter.SetBytesMemberShapes(rowBytesMembers);
         // The question here is what the EMITTED C# resolves, so it asks who
         // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
         // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).
@@ -183,6 +184,31 @@ public static class ManifestEmitter
         // parameter's declared type through the same EmitCoerced. Local only;
         // see the registry's own remarks.
         ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
+        // The one-hop aliases a row may LIFT an expectation into. Two scopes
+        // meet here and neither is the caller's whole project set. The NAME is
+        // read through `VisibleDeclarations`, the walk the field index and the
+        // callee index below already ask, so an alias a module cannot see
+        // cannot re-bind one it can. The CHAIN stays local, because a chain
+        // resolved over the consumer's names re-binds an imported alias's
+        // internal link (probes/602-alias-chain-intermediate-collision). A lift
+        // that drops is a verify-row VERDICT rather than a compile error, so it
+        // is pinned by
+        // `BytesValueSemanticsE2ETests.AVerifyRowOverAnAliasANonImportedModuleAlsoNames_StillPasses`
+        // and reproduced by probes/961-alias-name-collision-lift.
+        var visibleAliases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        foreach (var (decl, _) in
+                 UfcsRewriter.VisibleDeclarations(module, rewriteScope, importLookup))
+        {
+            if (decl is TypeAliasDecl alias && !visibleAliases.ContainsKey(alias.Name))
+                visibleAliases[alias.Name] = alias.BaseType;
+        }
+        ExpressionEmitter.SetLiftableAliases(
+            new HashSet<string>(
+                visibleAliases
+                    .Where(entry =>
+                        ExpressionEmitter.AliasChain(entry.Value, visibleAliases).Count == 1)
+                    .Select(entry => entry.Key),
+                StringComparer.Ordinal));
         // Declared parameter types of every VISIBLE callable, so a call NESTED
         // inside a verify input/expected expression coerces its own arguments
         // exactly as the row's top-level inputs are coerced (an
@@ -276,16 +302,9 @@ public static class ManifestEmitter
         // and entries fall back to 0UL.
         var targetHashes = precomputedTargetHashes ?? LogicHasher.ComputeTargetHashes(importedModules);
 
-        // Alias-over-Bytes resolution (e.g. `type Digest: Bytes`): the alias
-        // can live in this module (a non-extern `rejects` function) or an
-        // imported one (an extern module cannot declare aliases per ADR-0001,
-        // so an alias-typed extern return always resolves through an import).
-        // Pre-resolve every visible alias chain to its base type name once.
-        var aliasBases = BuildAliasBaseMap(module, importedModules);
-
         foreach (var func in functions)
         {
-            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, aliasBases, inferredEmits, siblingCalls);
+            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, inferredEmits, siblingCalls);
         }
 
         foreach (var (declName, transitions) in transitionsWithVerify)
@@ -399,7 +418,6 @@ public static class ManifestEmitter
         StringBuilder sb, FunctionDecl func, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
-        IReadOnlyDictionary<string, string> aliasBases,
         IReadOnlyDictionary<string, string> inferredEmits,
         SiblingCallQualifier.Context siblingCalls)
     {
@@ -435,7 +453,7 @@ public static class ManifestEmitter
                     // same in different modules don't collide.
                     targetFunction,
                     logicHash,
-                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, aliasBases, emits));
+                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, emits));
             }
         }
     }
@@ -571,7 +589,7 @@ public static class ManifestEmitter
     private static void EmitFunctionRunBody(
         StringBuilder sb, FunctionDecl func, VerifyAssertion assertion,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
-        IReadOnlyDictionary<string, string> aliasBases, bool emits)
+        bool emits)
     {
         var call = BuildFunctionCall(assertion, func, functionsClass);
         var (returnsResult, successType) = ResolveResultShape(func);
@@ -595,7 +613,7 @@ public static class ManifestEmitter
         }
         else if (expected.EqualityValue is not null)
         {
-            EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, emits, successType, aliasBases, expected.ComparisonOp);
+            EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, emits, successType, expected.ComparisonOp);
         }
         else if (expected.PatternItems is not null)
         {
@@ -675,7 +693,6 @@ public static class ManifestEmitter
 
         if (expected.EqualityValue is not null)
         {
-            var expectedCode = CoerceExpectation(expected.EqualityValue, func.ReturnType);
             var castType = LiteralCastType(expected.EqualityValue, func.ReturnType);
             var actualCast = castType is not null
                 ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown("__actual", func.ReturnType)})"
@@ -684,10 +701,19 @@ public static class ManifestEmitter
                 ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown("__expected", func.ReturnType)})"
                 : "(object?)__expected";
 
-            sb.AppendLine($"                    var __expected = {expectedCode};");
+            var refusedFlag = EmitExpectationLocal(
+                sb, "__expected", ExpectationOf(expected.EqualityValue, func.ReturnType));
+            expectedCast = OrRaw(
+                refusedFlag,
+                expectedCast,
+                castType is not null ? $"({castType})(__expectedRaw)" : "(object?)__expectedRaw");
+            var expectedRender = OrRaw(
+                refusedFlag,
+                $"{CommonEmitter.RuntimeRender}.Describe(__expected)",
+                $"{CommonEmitter.RuntimeRender}.Describe(__expectedRaw)");
             sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe(__actual) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe(__expected) ?? \"null\");");
+            sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe(__actual) ?? \"null\", {expectedRender} ?? \"null\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
         }
@@ -734,26 +760,44 @@ public static class ManifestEmitter
             if (constructExpr is not null)
             {
                 var parts = CommonEmitter.ResolveType(constructExpr.Type).Split('.');
-                foreach (var field in constructExpr.Assignments)
+                for (var f = 0; f < constructExpr.Assignments.Count; f++)
                 {
+                    var field = constructExpr.Assignments[f];
                     var fieldAccess = AccessPath($"__evt{i}", field.Path);
                     var fieldLabel = string.Join(".", field.Path);
                     var fieldType = parts.Length >= 2 && field.Path.Count == 1
                         ? ResolveVariantFieldType(module, parts[0], parts[^1], field.Path[0])
                         : null;
-                    var expectedFieldCode = CoerceExpectation(field.Value, fieldType);
+                    var expectation = ExpectationOf(field.Value, fieldType);
+                    var expectedFieldCode = expectation.Raw;
+                    string? fieldRefused = null;
+                    if (expectation.Lifts)
+                    {
+                        expectedFieldCode = $"__evtExp{i}_{f}";
+                        fieldRefused = EmitExpectationLocal(sb, expectedFieldCode, expectation);
+                    }
                     var castType = LiteralCastType(field.Value, fieldType);
                     string actualCast, expectedCast;
                     if (castType is not null)
                     {
                         actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(fieldAccess, fieldType)})";
-                        expectedCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedFieldCode, fieldType)})";
+                        expectedCast = OrRaw(
+                            fieldRefused,
+                            $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedFieldCode, fieldType)})",
+                            $"({castType})({expectedFieldCode}Raw)");
                     }
                     else
                     {
                         actualCast = $"(object?){fieldAccess}";
-                        expectedCast = $"(object?){expectedFieldCode}";
+                        expectedCast = OrRaw(
+                            fieldRefused,
+                            $"(object?){expectedFieldCode}",
+                            $"(object?){expectedFieldCode}Raw");
                     }
+                    var expectedFieldRender = OrRaw(
+                        fieldRefused,
+                        $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode})",
+                        $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode}Raw)");
                     var cmpType = castType ?? "object?";
                     // Render the expected value in the `expected` slot (mirroring
                     // the top-level result equality check); the field path is the
@@ -763,7 +807,7 @@ public static class ManifestEmitter
                     // renders through the same TrulicRender.Describe path as actual.
                     sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
                     sb.AppendLine("                    {");
-                    sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe({expectedFieldCode}) ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
+                    sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {expectedFieldRender} ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
                     sb.AppendLine("                        return;");
                     sb.AppendLine("                    }");
                 }
@@ -980,82 +1024,19 @@ public static class ManifestEmitter
 
     private static void EmitEqualityCheck(
         StringBuilder sb, string callExpr, AstNode expectedValue, bool returnsResult, bool emits, TypeRef successType,
-        IReadOnlyDictionary<string, string> aliasBases, string comparisonOp = "==")
+        string comparisonOp = "==")
     {
         EmitUnwrapSuccessValue(sb, callExpr, returnsResult, emits, "__actual");
 
-        var expectedCode = CoerceExpectation(expectedValue, successType);
-        sb.AppendLine($"                    var __expected = {expectedCode};");
-
-        // Bytes (byte[]) has no value equality — compare structurally. This is
-        // what makes crypto known-answer vectors on Bytes-returning externs
-        // (#280) compare by content rather than reference. The success type is
-        // resolved through the visible alias chains so a domain alias over
-        // Bytes (e.g. `type Digest: Bytes`) takes the same branch — its
-        // emitted record-struct wrapper has reference equality on the
-        // underlying byte[] and would otherwise never match a vector.
-        var baseTypeName = aliasBases.TryGetValue(successType.Name, out var resolved)
-            ? resolved
-            : successType.Name;
-        if (baseTypeName == "Bytes")
-        {
-            EmitBytesComparison(sb, comparisonOp);
-            return;
-        }
+        var refusedFlag = EmitExpectationLocal(
+            sb, "__expected", ExpectationOf(expectedValue, successType));
 
         // Match XUnitTestEmitter's cast-to-common-primitive — handles
         // constrained-alias equality (e.g. Money over Decimal) where boxed
         // equality on object fails even when underlying values match.
         var castType = LiteralCastType(expectedValue, successType);
-        EmitComparisonOrEqualityCheck(sb, comparisonOp, castType, "__actual", "__expected", successType);
-    }
-
-    /// <summary>Structural <c>byte[]</c> comparison for a verify row, rendering
-    /// mismatches as hex. Only <c>==</c> / <c>!=</c> are meaningful on Bytes;
-    /// any ordering operator fails fast at emit time (matching
-    /// <see cref="EmitComparisonOrEqualityCheck"/>) instead of silently
-    /// degrading to equality. A <c>null</c> from a buggy impl renders as a
-    /// failed comparison (<c>"null"</c> vs the expected hex) rather than
-    /// throwing inside the generated entry and degrading the row to
-    /// Unverified. <c>__actual</c> is first normalised to <c>byte[]</c> so an
-    /// alias-over-Bytes return (an emitted record-struct wrapper with an
-    /// implicit conversion to its base) compares by content like raw Bytes —
-    /// and so the null guards compile for struct-typed actuals.</summary>
-    private static void EmitBytesComparison(StringBuilder sb, string comparisonOp)
-    {
-        // Ordering operators on Bytes are rejected at analysis time (TRULIC2117,
-        // ComparisonOperatorAnalyzer), so this throw is unreachable
-        // defense-in-depth — it can only fire if the emitter runs on an
-        // un-analyzed AST.
-        if (comparisonOp is not ("==" or "!="))
-            throw new InvalidOperationException($"unsupported comparison operator `{comparisonOp}` on Bytes");
-
-        sb.AppendLine("                    byte[] __actualBytes = __actual;");
-        var equal = "(__actualBytes == null && __expected == null) || (__actualBytes != null && __expected != null && System.Linq.Enumerable.SequenceEqual(__actualBytes, __expected))";
-        var cond = comparisonOp == "!=" ? $"!({equal})" : equal;
-        sb.AppendLine($"                    if ({cond})");
-        sb.AppendLine("                        ctx.Pass();");
-        sb.AppendLine("                    else");
-        sb.AppendLine("                        ctx.Fail(__actualBytes == null ? \"null\" : System.Convert.ToHexString(__actualBytes).ToLowerInvariant(), __expected == null ? \"null\" : System.Convert.ToHexString(__expected).ToLowerInvariant());");
-    }
-
-    /// <summary>Resolves every type-alias name visible from the module (its
-    /// own declarations plus its imports') to the underlying base type name.
-    /// Used to detect alias-over-Bytes success types so verify equality
-    /// compares structurally.
-    /// <para>The chain walk and its cycle guard belong to
-    /// <see cref="ExpressionEmitter.AliasChain(TypeRef, IReadOnlyDictionary{string, TypeRef})"/>
-    /// — the coercion in <c>EmitCoerced</c> needs the intermediate hops and
-    /// this needs only the terminal, and two walks over one relation is how
-    /// they come to disagree.</para></summary>
-    private static Dictionary<string, string> BuildAliasBaseMap(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
-    {
-        var direct = ExpressionEmitter.BuildAliasBases(importedModules.Prepend(module));
-        var bases = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var entry in direct)
-            bases[entry.Key] = ExpressionEmitter.AliasChain(entry.Value, direct)[^1].Name;
-        return bases;
+        EmitComparisonOrEqualityCheck(
+            sb, comparisonOp, castType, "__actual", "__expected", successType, refusedFlag);
     }
 
     /// <summary>
@@ -1070,7 +1051,7 @@ public static class ManifestEmitter
     /// </summary>
     private static void EmitComparisonOrEqualityCheck(
         StringBuilder sb, string comparisonOp, string? castType, string actualVar, string expectedVar,
-        TypeRef? declaredType = null)
+        TypeRef? declaredType = null, string? refusedFlag = null)
     {
         // Both sides carry the DECLARED type, so both take the same hops down
         // an alias chain before the cast to the primitive (#645) — one hop
@@ -1078,7 +1059,14 @@ public static class ManifestEmitter
         var actualHops = ExpressionEmitter.EmitAliasHopsDown(actualVar, declaredType);
         var expectedHops = ExpressionEmitter.EmitAliasHopsDown(expectedVar, declaredType);
         var actualCast = castType is not null ? $"({castType})({actualHops})" : $"(object?){actualVar}";
-        var expectedCast = castType is not null ? $"({castType})({expectedHops})" : $"(object?){expectedVar}";
+        var expectedCast = OrRaw(
+            refusedFlag,
+            castType is not null ? $"({castType})({expectedHops})" : $"(object?){expectedVar}",
+            castType is not null ? $"({castType})({expectedVar}Raw)" : $"(object?){expectedVar}Raw");
+        var expectedRender = OrRaw(
+            refusedFlag,
+            $"{CommonEmitter.RuntimeRender}.Describe({expectedVar})",
+            $"{CommonEmitter.RuntimeRender}.Describe({expectedVar}Raw)");
         var cmpType = castType ?? "object?";
 
         string condition = comparisonOp switch
@@ -1095,8 +1083,8 @@ public static class ManifestEmitter
         // HOLE, and `global::` carries a colon, which opens a format specifier
         // there. Parenthesized, the colon is part of an expression instead.
         var failExpected = comparisonOp == "=="
-            ? $"{CommonEmitter.RuntimeRender}.Describe({expectedVar}) ?? \"null\""
-            : $"$\"{{\"{comparisonOp}\"}} {{({CommonEmitter.RuntimeRender}.Describe({expectedVar}) ?? \"null\")}}\"";
+            ? $"{expectedRender} ?? \"null\""
+            : $"$\"{{\"{comparisonOp}\"}} {{({expectedRender} ?? \"null\")}}\"";
 
         sb.AppendLine($"                    if ({condition})");
         sb.AppendLine("                        ctx.Pass();");
@@ -1197,8 +1185,9 @@ public static class ManifestEmitter
                 module.Declarations.OfType<FunctionDecl>().Select(f => f.Name), StringComparer.Ordinal),
             EmittedTypeNames.FunctionsClass(module.Name));
         sb.AppendLine("                    var __mismatch = (string?)null;");
-        foreach (var item in items)
+        for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
         {
+            var item = items[itemIndex];
             if (item.Field is not null)
             {
                 var field = item.Field;
@@ -1209,18 +1198,29 @@ public static class ManifestEmitter
                 // into DateTime/Uuid/etc. — matches what the equality check
                 // does at the top level.
                 var fieldType = ResolvePathType(module, subjectTypeName, field.Path);
-                var expectedCode = CoerceExpectation(field.Value, fieldType);
+                var expectation = ExpectationOf(field.Value, fieldType);
+                var expectedCode = expectation.Raw;
+                string? patternRefused = null;
+                if (expectation.Lifts)
+                {
+                    expectedCode = $"__patExp{itemIndex}";
+                    patternRefused = EmitExpectationLocal(sb, expectedCode, expectation);
+                }
                 var castType = LiteralCastType(field.Value, fieldType);
                 string actualCast, expectedCast;
                 if (castType is not null)
                 {
                     actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(access, fieldType)})";
-                    expectedCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedCode, fieldType)})";
+                    expectedCast = OrRaw(
+                        patternRefused,
+                        $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedCode, fieldType)})",
+                        $"({castType})({expectedCode}Raw)");
                 }
                 else
                 {
                     actualCast = $"(object?){access}";
-                    expectedCast = $"(object?){expectedCode}";
+                    expectedCast = OrRaw(
+                        patternRefused, $"(object?){expectedCode}", $"(object?){expectedCode}Raw");
                 }
                 var cmpType = castType ?? "object?";
                 sb.AppendLine($"                    if (__mismatch is null && !{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
@@ -1539,13 +1539,99 @@ public static class ManifestEmitter
     private static string CoerceValue(AstNode value, TypeRef? targetType) =>
         ExpressionEmitter.EmitCoerced(value, targetType);
 
+    /// <summary>The expectation before the lift, and the lift's target when
+    /// the target type takes one. <see cref="Lifts"/> tells the two apart.</summary>
+    private readonly record struct Expectation(string Raw, string? AliasType)
+    {
+        public bool Lifts => AliasType is not null;
+    }
+
     /// <summary>
-    /// Expectation-value emission (`var __expected = …`): unlike inputs and
-    /// construct fields, the initializer is not target-typed, so an untyped
-    /// `None` must be spelled as a typed `default(T)`.
+    /// The expectation split into the value the row wrote and the alias it is
+    /// lifted into. Unlike an input or a construct field, the initializer is
+    /// not target-typed, so an untyped `None` is spelled as a typed
+    /// `default(T)` and a one-hop alias target takes the lift a target-typed
+    /// position would take on its own — otherwise an alias-typed actual and a
+    /// base-typed expected compare as two different types and no row over an
+    /// alias can pass. The lift runs the alias's checking conversion, so an
+    /// expectation the alias REFUSES throws while the row builds its expected
+    /// value.
+    /// <para>
+    /// The split reaches the conversion the MANIFEST adds and no other. A chain
+    /// longer than one hop, and a construct expectation's alias-typed field,
+    /// are conversions <c>EmitCoerced</c> already wrote into
+    /// <see cref="Expectation.Raw"/>: they run outside the guard below, and
+    /// their refusal reports Unverified
+    /// (<c>probes/961-construct-expectation-alias-field</c>).
+    /// </para>
     /// </summary>
-    private static string CoerceExpectation(AstNode value, TypeRef? targetType) =>
-        ExpressionEmitter.EmitCoerced(value, targetType, typeUntypedNone: true);
+    private static Expectation ExpectationOf(AstNode value, TypeRef? targetType)
+    {
+        var raw = ExpressionEmitter.EmitCoerced(value, targetType, typeUntypedNone: true);
+        var lifted = ExpressionEmitter.EmitAliasLift(raw, targetType);
+        return string.Equals(lifted, raw, StringComparison.Ordinal)
+            ? new Expectation(raw, null)
+            : new Expectation(raw, CommonEmitter.ResolveType(targetType!));
+    }
+
+    /// <summary>
+    /// Declares the expectation local, guarding the lift when the target type
+    /// takes one. The lift VALIDATES, so a refused expectation would otherwise
+    /// throw where a comparison answers. A refusal is not a verdict of its own:
+    /// the row compares the RAW value the author wrote, which is what the
+    /// comparison did before the lift existed, so every operator keeps its
+    /// meaning — `==` reports the mismatch, `!=` passes, and an ordering
+    /// answers over the values.
+    /// <para>
+    /// The scope is this one STATEMENT, not a set of exception types. Anything
+    /// the lift raises says the same thing: the row wrote a value the alias
+    /// does not admit. A row that throws ANYWHERE ELSE, its own call included,
+    /// reaches the entry's catch and reports Unverified, which is the line
+    /// between a claim the values decide and a row that could not run.
+    /// <c>AliasExpectationRefusalE2ETests</c> carries both sides of that line,
+    /// and every operator over a refused expectation.
+    /// <para>
+    /// <c>OperationCanceledException</c> is the one exclusion, and it changes
+    /// which verdict a cancelled row reports rather than whether it reports
+    /// one: the entry's own catch takes it and reports Unverified, as it did
+    /// before this guard existed. Only <c>VerificationExecutor</c> propagates a
+    /// cancellation, and only for the token it was given. No cell covers this
+    /// arm, because no <c>check</c> observes a token.
+    /// </para>
+    /// </para>
+    /// </summary>
+    /// <returns>The flag each comparison over this expectation reads, or null
+    /// where no lift can refuse it.</returns>
+    private static string? EmitExpectationLocal(
+        StringBuilder sb, string local, Expectation expectation)
+    {
+        if (!expectation.Lifts)
+        {
+            sb.AppendLine($"                    var {local} = {expectation.Raw};");
+            return null;
+        }
+
+        sb.AppendLine($"                    var {local}Raw = {expectation.Raw};");
+        sb.AppendLine($"                    {expectation.AliasType} {local} = default;");
+        sb.AppendLine($"                    var {local}Refused = false;");
+        sb.AppendLine("                    try");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        {local} = ({expectation.AliasType})({local}Raw);");
+        sb.AppendLine("                    }");
+        sb.AppendLine("                    catch (System.Exception __refusal) "
+            + "when (__refusal is not System.OperationCanceledException)");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        {local}Refused = true;");
+        sb.AppendLine("                    }");
+        return $"{local}Refused";
+    }
+
+    /// <summary>The expectation as ONE operand: the lifted value, or the raw
+    /// one where the lift refused it. Both sides are already cast to the
+    /// comparison's own type, so the choice is an expression and every operator
+    /// reads it the same way.</summary>
+    private static string OrRaw(string? refusedFlag, string lifted, string raw) =>
+        refusedFlag is null ? lifted : $"({refusedFlag} ? {raw} : {lifted})";
 
     /// <summary>
     /// Emits the C# access expression for a verify expectation field path

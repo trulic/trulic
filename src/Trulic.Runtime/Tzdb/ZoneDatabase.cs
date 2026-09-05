@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
@@ -34,7 +35,14 @@ public static class ZoneDatabase
     public static string Version => Data.Value.Version;
 
     /// <summary>Every zone identifier the bundled data carries, in ordinal
-    /// order.</summary>
+    /// order.
+    /// <para>
+    /// One instance, read-only. The listing is process-wide state behind a
+    /// <see cref="Lazy{T}"/>, so a host that could write through it would
+    /// change the answer every later reader gets (`README.md`, "what crosses
+    /// the host boundary, in either direction, is copied or read-only").
+    /// </para>
+    /// </summary>
     public static IReadOnlyList<string> Ids => Data.Value.Ids;
 
     /// <summary>Whether <paramref name="id"/> names a zone of the bundled
@@ -68,7 +76,7 @@ public static class ZoneDatabase
             byte[] payload)
         {
             Version = version;
-            Ids = ids;
+            Ids = Array.AsReadOnly(ids);
             BlockByZone = blockByZone;
             Spans = spans;
             Payload = payload;
@@ -76,7 +84,7 @@ public static class ZoneDatabase
         }
 
         internal string Version { get; }
-        internal string[] Ids { get; }
+        internal ReadOnlyCollection<string> Ids { get; }
         internal Dictionary<string, int> BlockByZone { get; }
         internal (int Offset, int Length)[] Spans { get; }
         internal byte[] Payload { get; }

@@ -64,10 +64,11 @@ public class GeneratedIngressNormalizationTests
             data.Add("snapshot:" + Path.GetFileNameWithoutExtension(file), [file]);
         }
 
+        // The examples and the stdlib are each ONE compilation: the canonical
+        // adopter command verifies a whole directory, and one stdlib module
+        // imports another for its fixed-length return aliases.
         data.Add("examples (group)", Modules(Path.Combine(root, "examples")));
-
-        foreach (var file in Modules(Path.Combine(root, "stdlib")))
-            data.Add("stdlib:" + Path.GetFileNameWithoutExtension(file), [file]);
+        data.Add("stdlib (group)", Modules(Path.Combine(root, "stdlib")));
 
         return data;
 

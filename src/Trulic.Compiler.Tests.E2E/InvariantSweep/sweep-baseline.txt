@@ -132,10 +132,10 @@ name/Boolean/error | invariant-violation [CS0117] | #653
 name/Boolean/shape | invariant-violation [CS0117] | #653
 name/Boolean/union | invariant-violation [CS0117] | #653
 name/Bytes/alias | invariant-violation [CS1503] | #661
-name/Bytes/entity | invariant-violation [CS0443, CS1525] | #653
-name/Bytes/error | invariant-violation [CS0443, CS1525] | #653
-name/Bytes/shape | invariant-violation [CS0443, CS1525] | #653
-name/Bytes/union | invariant-violation [CS0443, CS1525] | #653
+name/Bytes/entity | invariant-violation [CS0117] | #653
+name/Bytes/error | invariant-violation [CS0117] | #653
+name/Bytes/shape | invariant-violation [CS0117] | #653
+name/Bytes/union | invariant-violation [CS0117] | #653
 name/Date/alias | invariant-violation [CS1503] | #661
 name/Date/entity | invariant-violation [CS0117] | #653
 name/Date/error | invariant-violation [CS0117] | #653

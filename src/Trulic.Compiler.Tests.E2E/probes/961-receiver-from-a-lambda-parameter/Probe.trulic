@@ -1,0 +1,16 @@
+module Probe.LambdaReceiver
+
+// The receiver is a lambda's parameter. `ExpressionTypes` types a parameter,
+// a `let`, a field and a call result, and it does not type this one — so
+// `BytesMembers` records no site, TRULIC2118 declines, and the emitter's
+// fallthrough writes the Trulic name into C#. The decline is correct; what
+// answers a site nobody claims is the emitter's positive lowering, which is
+// the mechanism #810 owns.
+
+pure Prefixes(xs: List<Bytes>): List<Bytes>
+  verify "the first byte of each" {
+    ([Bytes.FromHex("0102")]) == [Bytes.FromHex("01")]
+  }
+{
+  return xs.map(b => b.take(1));
+}

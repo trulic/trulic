@@ -121,12 +121,12 @@ name/Byte/tag | clean
 name/Byte/trait | clean
 name/Byte/union | clean
 name/Bytes/alias | invariant-violation [CS1503]
-name/Bytes/entity | invariant-violation [CS0443, CS1525]
-name/Bytes/error | invariant-violation [CS0443, CS1525]
-name/Bytes/shape | invariant-violation [CS0443, CS1525]
+name/Bytes/entity | invariant-violation [CS0117]
+name/Bytes/error | invariant-violation [CS0117]
+name/Bytes/shape | invariant-violation [CS0117]
 name/Bytes/tag | clean
 name/Bytes/trait | clean
-name/Bytes/union | invariant-violation [CS0443, CS1525]
+name/Bytes/union | invariant-violation [CS0117]
 name/CalendarDuration/alias | clean
 name/CalendarDuration/entity | clean
 name/CalendarDuration/error | clean

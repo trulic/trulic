@@ -33,21 +33,21 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void BytesEmpty_EmitsArrayEmptyByte()
+    public void BytesEmpty_EmitsTheRuntimeEmptyValue()
     {
-        Assert.Contains("System.Array.Empty<byte>()", EmitBytesBody("return Bytes.Empty;"));
+        Assert.Contains("TrulicBytes.Empty", EmitBytesBody("return Bytes.Empty;"));
     }
 
     [Fact]
-    public void BytesFromHex_EmitsConvertFromHexString()
+    public void BytesFromHex_EmitsTheRuntimeHexDecoder()
     {
-        Assert.Contains("System.Convert.FromHexString(\"abcd\")", EmitBytesBody("return Bytes.FromHex(\"abcd\");"));
+        Assert.Contains("TrulicBytes.FromHex(\"abcd\")", EmitBytesBody("return Bytes.FromHex(\"abcd\");"));
     }
 
     [Fact]
-    public void BytesFromString_EmitsUtf8GetBytes()
+    public void BytesFromString_EmitsTheRuntimeUtf8Encoder()
     {
-        Assert.Contains("System.Text.Encoding.UTF8.GetBytes(\"abc\")", EmitBytesBody("return Bytes.FromString(\"abc\");"));
+        Assert.Contains("TrulicBytes.FromUtf8(\"abc\")", EmitBytesBody("return Bytes.FromString(\"abc\");"));
     }
 
     [Fact]

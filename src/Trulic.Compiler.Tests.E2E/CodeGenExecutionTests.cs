@@ -172,16 +172,17 @@ public class CodeGenExecutionTests
             public extern Sha256(data: Bytes): Bytes
             """, """
             using System;
+            using Trulic.Runtime;
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial byte[] Sha256__Impl(byte[] data) =>
+                private static partial TrulicBytes Sha256__Impl(TrulicBytes data) =>
                     throw new InvalidOperationException("boom");
             }
             """);
 
         var method = GetFunction(asm, "Test.Ext", "Sha256");
-        var result = method.Invoke(null, [Array.Empty<byte>()])!;
+        var result = method.Invoke(null, [Trulic.Runtime.TrulicBytes.Empty])!;
 
         Assert.True((bool)PropertyOf(result, "IsError")!);
         var error = PropertyOf(result, "Error")!;
@@ -208,7 +209,7 @@ public class CodeGenExecutionTests
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial Result<byte[], DecodeError> FromHex__Impl(string text) =>
+                private static partial Result<TrulicBytes, DecodeError> FromHex__Impl(string text) =>
                     throw new FormatException("bad hex");
             }
             """);
@@ -242,7 +243,7 @@ public class CodeGenExecutionTests
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial Result<string, HashError> Derive__Impl(string password, byte[] salt) =>
+                private static partial Result<string, HashError> Derive__Impl(string password, TrulicBytes salt) =>
                     Result.Ok<string, HashError>(password + ":" + salt.Length);
             }
             """);
@@ -250,7 +251,7 @@ public class CodeGenExecutionTests
         var method = GetFunction(asm, "Test.Ext", "Derive");
 
         // Below the floor: the guard rejects before the impl runs.
-        var rejected = method.Invoke(null, ["pw", new byte[4]])!;
+        var rejected = method.Invoke(null, ["pw", Trulic.Runtime.TrulicBytes.From(new byte[4])])!;
         Assert.True((bool)PropertyOf(rejected, "IsError")!);
         var error = PropertyOf(rejected, "Error")!;
         Assert.Equal("WeakSalt", error.GetType().Name);
@@ -258,7 +259,7 @@ public class CodeGenExecutionTests
         Assert.Equal(8, PropertyOf(error, "MinimumLength"));
 
         // At the floor: the impl executes normally.
-        var accepted = method.Invoke(null, ["pw", new byte[8]])!;
+        var accepted = method.Invoke(null, ["pw", Trulic.Runtime.TrulicBytes.From(new byte[8])])!;
         Assert.True((bool)PropertyOf(accepted, "IsOk")!);
         Assert.Equal("pw:8", PropertyOf(accepted, "Value"));
     }
@@ -283,13 +284,13 @@ public class CodeGenExecutionTests
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial Result<string, HashError> Derive__Impl(string password, byte[] salt) =>
+                private static partial Result<string, HashError> Derive__Impl(string password, TrulicBytes salt) =>
                     throw new InvalidOperationException("boom");
             }
             """);
 
         var method = GetFunction(asm, "Test.Ext", "Derive");
-        var result = method.Invoke(null, ["pw", new byte[8]])!;
+        var result = method.Invoke(null, ["pw", Trulic.Runtime.TrulicBytes.From(new byte[8])])!;
 
         Assert.True((bool)PropertyOf(result, "IsError")!);
         var error = PropertyOf(result, "Error")!;

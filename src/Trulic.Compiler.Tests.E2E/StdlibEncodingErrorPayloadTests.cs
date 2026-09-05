@@ -84,7 +84,8 @@ public class StdlibEncodingErrorPayloadTests
     private static byte[] OkValue(object result)
     {
         Assert.False(IsError(result), "Expected Ok, got Error: " + ErrorOrNull(result));
-        return (byte[])result.GetType().GetProperty("Value")!.GetValue(result)!;
+        return ((Trulic.Runtime.TrulicBytes)result.GetType()
+            .GetProperty("Value")!.GetValue(result)!).ToArray();
     }
 
     private static object ErrorValue(object result)
@@ -132,7 +133,7 @@ public class StdlibEncodingErrorPayloadTests
         var bytes = System.Text.Encoding.ASCII.GetBytes(text);
         // The public facade of a non-Result extern wraps the value in
         // Result<string, ExternFault>; unwrap it before comparing.
-        var encodeResult = toBase64.Invoke(null, [bytes])!;
+        var encodeResult = toBase64.Invoke(null, [Trulic.Runtime.TrulicBytes.From(bytes)])!;
         Assert.False(IsError(encodeResult));
         Assert.Equal(encoded,
             (string)encodeResult.GetType().GetProperty("Value")!.GetValue(encodeResult)!);

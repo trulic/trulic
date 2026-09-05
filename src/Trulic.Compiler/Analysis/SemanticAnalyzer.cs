@@ -477,6 +477,15 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 ComparisonOperatorAnalyzer.Analyze(module, rewrittenModules));
 
+        // Phase 17b: an intrinsic member a `Bytes` receiver does not carry
+        // (TRULIC2118). `BytesMembers` owns the table both this rule and the
+        // emitter read, so a byte string's refusal and its lowering come from
+        // one place. Runs on the rewritten AST, which is the text codegen
+        // lowers.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                BytesReceiverAnalyzer.Analyze(module, rewrittenModules));
+
         // Phase 18: refuse a Decimal division result flowing into an integer
         // position (#531). `/` always yields Decimal and never truncates, so
         // `return a / b` in an Integer function (or an integer let/field) must

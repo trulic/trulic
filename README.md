@@ -230,6 +230,7 @@ Trulic is also built with Trulic. The toolchain's own decision logic, such as ve
 - Every function terminates. Recursion is rejected.
 - Every function is deterministic. Time and identity arrive only as declared capabilities, never ambiently.
 - A value that exists is valid.
+- A value never changes after it exists. What crosses the host boundary, in either direction, is copied or read-only.
 - A function exits only through the rejections it declares.
 - A forbidden transition is unreachable, directly and transitively.
 - Accepted source compiles. Trulic never emits C# that fails to build or means something other than the source.
