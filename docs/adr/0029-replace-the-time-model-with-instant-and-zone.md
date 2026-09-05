@@ -393,8 +393,8 @@ only. A zone-data difference changes which day a payment falls on.
   all, and `ZoneDataProvenanceTests` states that as an IL fact over the whole
   assembly. A second runner samples one alternative; the IL walk closes the
   question.
-- #782's skipped test is retired. It then asserts discharge for `Instant` and
-  `Duration` arithmetic.
+- #782 gains a test that asserts discharge for `Instant` and `Duration`
+  arithmetic.
 - A new probe pins a daylight-saving gap and an overlap, in both directions.
 - `probes/739-untyped-member-access-reads-machine/` keeps its classification, or
   it moves with #739. It does not move silently.

@@ -1,0 +1,20 @@
+module Probe.ArmBodyUndefined
+
+/// A subject with one payload variant and one payload-free variant.
+union Shape {
+  Circle(Radius: Integer)
+  Point
+}
+
+/// The arm body must stay an EXPRESSION: the block-bodied spelling of the same
+/// arm is checked, and the probe would then classify clean. #594 has the mechanism.
+pure A(s: Shape): Integer
+  verify "the payload-free arm answers" {
+    (Shape.Point) == 0
+  }
+{
+  return match s {
+    Point => zzzUndefinedInArmBody
+    _ => 0
+  };
+}

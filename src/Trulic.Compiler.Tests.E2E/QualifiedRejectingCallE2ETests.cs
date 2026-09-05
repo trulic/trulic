@@ -452,7 +452,7 @@ public class QualifiedRejectingCallE2ETests
     // PROJECT, so it answers for the foreign declaration. A qualified target now
     // asks the visible-scope registry instead, which is the scope the call
     // actually resolves in. The bare spelling still reads the project-wide map;
-    // that half is #704 and is skip-pinned below.
+    // that half is #704, reproduced by probes/704-bare-call-foreign-rejecting-namesake.
     // -----------------------------------------------------------------
 
     private const string ForeignRejectingNamesake = """
@@ -1406,49 +1406,6 @@ public class QualifiedRejectingCallE2ETests
         var rejected = bump.Invoke(null, [-1L])!;
         Assert.True((bool)Member(rejected, "IsError"));
         Assert.Equal(7L, Member(bump.Invoke(null, [3L])!, "Value"));
-    }
-
-    [Fact(Skip = "Requires #704: a BARE call reads the project-wide rejection map")]
-    public void ALocalTotalCallee_IsNotWrappedByAForeignNamesakesRejection()
-    {
-        // Stays bare through the rewriter (a same-module callee in a function
-        // body), so it reads the project-wide map and takes the foreign
-        // namesake's rejects: CS1061 on `long`, at efb9a91 and today.
-        var modules = new[] { ForeignRejectingNamesake, """
-            module Cl.App2
-
-            /// A failure.
-            error E {
-              Bad(Why: String)
-            }
-
-            /// Doubles a number.
-            pure Risky(n: Integer): Integer
-              verify "doubles a number" {
-                (2) == 4
-              }
-            {
-              return n * 2;
-            }
-
-            /// Adds one to a doubled number.
-            pure Bump(n: Integer): Integer
-              rejects E
-              verify "bumps a non-negative number" {
-                (2) == 5
-              }
-            {
-              let safe = Risky(n);
-              return safe + 1;
-            }
-            """ }.Select(TrulicParser.Parse).ToList();
-        var assembly = Load(modules, ["Foreign.trulic", "App2.trulic"],
-            "local total callee under a foreign rejecting namesake");
-
-        var bump = Function(assembly, "Cl.App2", "App2Functions", "Bump");
-        var accepted = bump.Invoke(null, [-3L])!;
-        Assert.True((bool)Member(accepted, "IsOk"));
-        Assert.Equal(-5L, Member(accepted, "Value"));
     }
 
     /// <summary>

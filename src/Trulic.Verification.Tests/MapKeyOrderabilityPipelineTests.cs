@@ -7,7 +7,11 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// #791 — a <c>Map</c> key must be orderable, and no user-declared type is.
+/// A <c>Map</c> key must be orderable. A built-in scalar key works
+/// (<see cref="AStringKeyedMap_FoldsAndCounts"/>), and so does an alias over
+/// one (<see cref="AnAliasKeyedMap_FoldsAndCounts"/>). A user-declared
+/// <c>shape</c> or <c>union</c> key does not: it throws when the row runs
+/// (#791).
 /// <para>
 /// <c>TrulicMap</c> is a sorted store (<c>keys</c> is documented as ascending key
 /// order), so its key type must implement <c>IComparable</c>. A generated
@@ -17,14 +21,13 @@ namespace Trulic.Verification.Tests;
 /// </para>
 /// <para>
 /// This tier is the only one that can see it. The <c>probes/</c> corpus classifies
-/// on analysis plus emit-compiles, so it scores this program <c>clean</c>; the
+/// on analysis plus emit-compiles, so it scores such a program <c>clean</c>; the
 /// construct matrix does the same. Only parse → analyze → emit → Roslyn → execute
-/// reaches the throw, which is why the repro lives here rather than as a probe.
+/// reaches the throw.
 /// </para>
 /// <para>
-/// The <c>String</c> control is NOT skipped, deliberately: it proves the fold, the
-/// harness and this file all work, so the two skipped tests are pinned against a
-/// green sibling rather than against nothing.
+/// The two controls below are the side that works, and they hold the fold and
+/// this harness green. #791 carries the union and shape rows.
 /// </para>
 /// </summary>
 public class MapKeyOrderabilityPipelineTests : IDisposable
@@ -49,7 +52,7 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, fileName), source);
 
     /// <summary>
-    /// A built-in scalar key works. The control for both tests below.
+    /// A built-in scalar key works.
     /// </summary>
     [Fact]
     public void AStringKeyedMap_FoldsAndCounts()
@@ -74,66 +77,45 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
     }
 
     /// <summary>
-    /// A per-union aggregate — <c>Dictionary&lt;Channel, decimal&gt;</c> in the host
-    /// this was found in. Ordinary business code.
+    /// A refined alias over a built-in scalar orders as its base type does.
+    /// #791's boundary table records the row — a constrained alias over
+    /// <c>Decimal</c>, verified — and this test is what keeps the summary's
+    /// claim from going stale in silence.
+    ///
+    /// <para>Two obligations, not one: the fold row, and the alias's own
+    /// check-satisfiability obligation.</para>
     /// </summary>
-    [Fact(Skip = "Requires #791: a union Map key throws IComparable at run time")]
-    public void AUnionKeyedMap_FoldsAndCounts()
+    [Fact]
+    public void AnAliasKeyedMap_FoldsAndCounts()
     {
-        WriteSource("union-key.trulic", """
-            module Test.UnionKey
+        WriteSource("alias-key.trulic", """
+            module Test.AliasKey
 
-            union Channel {
-              GoogleAds
-              Meta
+            error InvalidMoney {
+              Negative(Why: String)
             }
 
-            pure Distinct(xs: List<Channel>): Integer
-              verify "repeated channels collapse" {
-                ([Channel.GoogleAds, Channel.GoogleAds, Channel.Meta]) == 2
+            type Money: Decimal
+              check value >= 0.0 rejects InvalidMoney.Negative("Money cannot be negative")
+
+            pure Distinct(xs: List<Money>): Integer
+              verify "repeated amounts collapse" {
+                ([1.50, 1.50, 2.00]) == 2
               }
             {
-              return xs.fold(Map<Channel, Integer> { }, acc => k => acc.set(k, 1)).length;
+              return xs.fold(Map<Money, Integer> { }, acc => k => acc.set(k, 1)).length;
             }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Single(run.Results);
-        Assert.Equal(VerificationState.Verified, run.Results[0].State);
-    }
-
-    /// <summary>
-    /// The composite key C# spells <c>Dictionary&lt;(Guid, int, int), _&gt;</c>. A
-    /// <c>shape</c> is the natural Trulic spelling and is what makes the "Trulic needs
-    /// tuples" diagnosis wrong — a tuple RETURN is already just a shape; only the key
-    /// position is blocked.
-    /// </summary>
-    [Fact(Skip = "Requires #791: a shape Map key throws IComparable at run time")]
-    public void AShapeKeyedMap_FoldsAndCounts()
-    {
-        WriteSource("shape-key.trulic", """
-            module Test.ShapeKey
-
-            shape PeriodKey {
-              Year: Integer
-              Month: Integer
-            }
-
-            pure Distinct(xs: List<PeriodKey>): Integer
-              verify "distinct periods do not collapse" {
-                ([PeriodKey { Year: 2026, Month: 1 }, PeriodKey { Year: 2026, Month: 2 }]) == 2
-              }
-            {
-              return xs.fold(Map<PeriodKey, Integer> { }, acc => k => acc.set(k, 1)).length;
-            }
-            """);
-
-        var run = VerifyRunner.Run(_tempDir);
-
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Single(run.Results);
-        Assert.Equal(VerificationState.Verified, run.Results[0].State);
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, result =>
+            Assert.Equal(VerificationState.Verified, result.State));
+        Assert.Contains(run.Results, result => result.TargetFunction == "Test.AliasKey.Distinct");
+        Assert.Contains(run.Results, result =>
+            result.EntryName == "vc.check.Money"
+            && result.Claim == ModuleVcClaim.CheckSatisfiability);
     }
 }
