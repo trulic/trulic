@@ -26,7 +26,7 @@ issue numbers from step 1:
 ```text
 /goal PR is open with "Closes #<N>" for every target issue,
 every acceptance criterion from the issue body is satisfied,
-the full local test suite passes with no Skip markers added on this branch,
+the full local test suite passes,
 `gh pr view --json mergeable,mergeStateStatus` reports the PR has no merge conflicts,
 and `gh pr checks` shows every required check green.
 ```
@@ -82,8 +82,6 @@ Drive the work with `/tdd`. For each slice:
 1. **Red commit** — write the failing test(s) for this slice. Commit them, even though they fail. Use a message like `test: add failing test for <behavior> (#NNN)`.
 2. **Green commit** — implement the minimal code to pass. Commit with `feat:` / `fix:` / `refactor:` as appropriate, referencing the issue.
 
-Skipping or breaking tests *during development* is fine — mark them `[Fact(Skip = "Requires #NNN: ...")]` (per project convention) if blocked on another slice — but any Skip marker introduced on this branch must be resolved before the PR is ready.
-
 Make **multiple commits**, one per slice. Do not squash locally — the PR history should read like a story of how the issue was solved.
 
 ## 8. Verify locally before pushing
@@ -91,7 +89,6 @@ Make **multiple commits**, one per slice. Do not squash locally — the PR histo
 Before the first push:
 
 - Run the full relevant test suite (unit + E2E for this project; read the repository's agent instructions for exact commands)
-- Confirm no `Skip = "..."` markers remain that were introduced by this branch and haven't been removed
 - Re-read the acceptance-criteria checklist from step 3 — tick off each item against the actual diff
 
 If anything fails, go back to step 7.

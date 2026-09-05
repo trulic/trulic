@@ -181,29 +181,6 @@ public class UndefinedReferenceAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
 
-    [Fact(Skip = "Requires #594: expression-shaped match arm bodies are never walked")]
-    public void UndefinedName_InExpressionShapedArmBody_ProducesTRULIC2002()
-    {
-        // Walk has no ExprStatement/Return/Let/Reject/Emit case — those live in
-        // WalkStatement — so an arm whose body is an EXPRESSION is never
-        // effectively checked and this yields zero diagnostics today. The
-        // block-bodied spelling of the same arm IS checked, so the two
-        // spellings disagree. Filed as #594 rather than fixed here: turning the
-        // check on lights up a body position never checked before, corpus-wide,
-        // as a hard error.
-        var diags = Analyze("""
-            module Test.Undef
-            union Shape { Circle(Radius: Integer), Point }
-            pure A(s: Shape): Integer {
-              return match s {
-                Point => zzzUndefinedInArmBody
-                _ => 0
-              };
-            }
-            """);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
-    }
-
     [Fact]
     public void NamedRecordPatternBindings_InArmGuardAndBlockBody_NoDiagnostic()
     {
@@ -218,8 +195,9 @@ public class UndefinedReferenceAnalyzerTests
         // half always was: a two-field variant CANNOT be destructured
         // positionally (TRULIC2067), so the named form is the only way to guard
         // over its payload. The BODY half was NOT — an expression-shaped arm
-        // body is never walked (#594), so a binding used there would have
-        // produced no diagnostic either way and the assertion passed
+        // body is never walked (#594, reproduced by
+        // probes/594-expression-shaped-arm-body), so a binding used there would
+        // have produced no diagnostic either way and the assertion passed
         // vacuously. The bodies below are therefore BLOCKS, which do route
         // through WalkStatement and would report an unbound `w` / `h` / `r`.
         var diags = Analyze("""

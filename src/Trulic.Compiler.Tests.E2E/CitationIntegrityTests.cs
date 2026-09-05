@@ -606,44 +606,6 @@ public class CitationIntegrityTests
             + "counted it. An exclusion route has stopped being read.");
     }
 
-    /// <summary>
-    /// The second limit, as committed evidence rather than an intention.
-    /// Cross-surface VERBATIM duplication is detectable, unlike a paraphrase,
-    /// and nothing here detects it.
-    ///
-    /// <para>The corpus below is SYNTHETIC on purpose. A duplication the tree
-    /// happens to hold today can be repaired by any unrelated change, and this
-    /// test would then pass with no detector existing. A fixed corpus keeps it
-    /// red until one does.</para>
-    ///
-    /// <para>#829 owns the detector. Its implementer runs this grouping over
-    /// the live corpus and deletes these rows.</para>
-    /// </summary>
-    [Fact(Skip = "Requires #829: no gate finds verbatim cross-surface duplication")]
-    public void EveryRuleIsStatedVerbatimInOnePlaceOnly()
-    {
-        const string Rule =
-            "A module is a program root when two facts hold: no other module in the "
-            + "directory imports it, and it carries at least one expression the compiler lowers.";
-
-        (string Surface, string Text)[] corpus =
-        [
-            ("probes/README.md", Rule),
-            ("src/Trulic.Compiler.Tests.E2E/ProbeCorpusTests.cs", Rule),
-            ("src/Trulic.Compiler/Trulic.Compiler.csproj", Rule),
-        ];
-
-        var duplicated = corpus
-            .GroupBy(row => row.Text, StringComparer.Ordinal)
-            .Where(group => group.Count() > 1)
-            .Select(group => string.Join(", ", group.Select(row => row.Surface)))
-            .ToList();
-
-        Assert.True(
-            duplicated.Count == 0,
-            "One rule is stated verbatim in several surfaces:\n" + string.Join('\n', duplicated));
-    }
-
     private static string Show(string path) =>
         Path.GetRelativePath(GoldenFile.RepoRoot(), path).Replace('\\', '/');
 

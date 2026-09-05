@@ -9,12 +9,6 @@ namespace Trulic.Verification.Tests.Smt;
 /// <summary>
 /// End-to-end corpus for the whole-module VC generator (ADR-0003).
 ///
-/// <para>The skeleton generator is wired but each family's encoding logic
-/// lands in a follow-up slice; tests for unimplemented families are
-/// marked <c>[Fact(Skip = "Requires #201 slice: …")]</c> per the project
-/// convention in <c>AGENTS.md</c> ("Tests blocked on an
-/// unimplemented feature are marked …").</para>
-///
 /// <para>The first group of tests exercises the dispatcher itself — every
 /// claim family flows through one entry point and produces zero results
 /// on an empty / unrelated module.</para>

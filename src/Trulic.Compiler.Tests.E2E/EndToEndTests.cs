@@ -8,8 +8,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// End-to-end tests exercising the full compiler pipeline:
 /// source -> Lexer.Tokenize -> TrulicParser.Parse -> SemanticAnalyzer.Analyze -> CSharpEmitter.Emit
-///
-/// Tests marked Skip require parser support for advanced syntax landing in later milestones.
 /// </summary>
 public class EndToEndTests
 {
@@ -108,7 +106,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // Core.trulic (skipped — parser doesn't handle full syntax yet)
+    // Core.trulic
     // =========================================================================
 
     [Fact]
@@ -149,7 +147,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // EventsAndProjections.trulic (skipped)
+    // EventsAndProjections.trulic
     // =========================================================================
 
     [Fact]
@@ -182,7 +180,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // AdvancedPatterns.trulic (skipped)
+    // AdvancedPatterns.trulic
     // =========================================================================
 
     [Fact]
@@ -219,7 +217,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // Governance.trulic (skipped)
+    // Governance.trulic
     // =========================================================================
 
     [Fact]
@@ -293,7 +291,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // Cross-module (skipped — depends on parsing all files)
+    // Cross-module
     // =========================================================================
 
     [Fact]
@@ -329,7 +327,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // Code gen (skipped — depends on parsing)
+    // Code gen
     // =========================================================================
 
     [Fact]
@@ -358,7 +356,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // Edge cases (these pass now)
+    // Edge cases
     // =========================================================================
 
     [Fact]

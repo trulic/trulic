@@ -261,8 +261,8 @@ references, and a `TRULICNNNN` code beside a severity word. No claim stated in
 prose here is read at all, so a sentence that was never true is exactly as
 invisible as one that went stale — which is why the paragraphs above cite the
 badge and the derived blocks instead of restating them.
-`CitationIntegrityTests.EveryRuleIsStatedVerbatimInOnePlaceOnly` is skipped
-pending #829 and is the record of what would hold the rest.
+No gate holds the rest: #829 asked for a verbatim-duplication detector and was
+declined, because a threshold and a list of exclusions would both be arbitrary.
 
 ## Doc-Emitter Golden Tests
 
@@ -326,8 +326,6 @@ Every feature or change needs both happy-path and error-path tests.
 - `EndToEndTests` — verifies no errors and non-empty output; tests cross-module imports and verify/test generation
 - `CodeGenCompilationTests` — feeds emitted C# into Roslyn and asserts it compiles without diagnostics
 - Add E2E tests when introducing a new language feature end-to-end, modifying an example `.trulic` file, or changing codegen
-
-Tests blocked on an unimplemented feature are marked `[Fact(Skip = "Requires #NNN: <short reason>")]` with the tracking issue number.
 
 ## Diagnostic Codes
 
