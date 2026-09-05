@@ -8,7 +8,13 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as textmate from "vscode-textmate";
 import { lexerKeywords, topLevelDeclarationKeywords } from "./compilerFacts";
-import { Token, loadTrulicGrammar, paintedScope, tokenizeWith } from "./tokenizer";
+import {
+  Token,
+  endsOnItsOwnLine,
+  loadTrulicGrammar,
+  paintedScope,
+  tokenizeWith,
+} from "./tokenizer";
 
 /** The committed grammar, read as data rather than tokenized. */
 function grammarJson(): { repository: Record<string, Record<string, unknown>> } {
@@ -51,6 +57,37 @@ function scopesOf(all: Token[], text: string): string[] {
 /** Every scope on every token with this text. */
 function allScopesOn(all: Token[], text: string): string[] {
   return find(all, text).flatMap((t) => t.scopes);
+}
+
+/**
+ * Every begin/end rule in the grammar as `[path, end]`, nested rules included.
+ * A rule reached through a `patterns` list or a capture is as able to run past
+ * the file as a repository entry, so both gates below read this one population.
+ */
+function everyBeginEndRule(): Array<readonly [string, string]> {
+  const rules: Array<readonly [string, string]> = [];
+  const walk = (node: unknown, path: string): void => {
+    if (Array.isArray(node)) return node.forEach((child, i) => walk(child, `${path}[${i}]`));
+    if (!node || typeof node !== "object") return;
+    const rule = node as Record<string, unknown>;
+    if (typeof rule.begin === "string" && typeof rule.end === "string") {
+      rules.push([path, rule.end]);
+    }
+    for (const key of ["patterns", "beginCaptures", "endCaptures", "captures"]) {
+      const child = rule[key];
+      if (Array.isArray(child)) walk(child, path);
+      else if (child && typeof child === "object") {
+        for (const [name, value] of Object.entries(child)) walk(value, `${path}.${name}`);
+      }
+    }
+  };
+  for (const [name, rule] of Object.entries(grammarJson().repository)) walk(rule, name);
+  return rules;
+}
+
+/** Whether an end carries one of the grammar's two recovery boundaries. */
+function recoveryBoundary(end: string): boolean {
+  return end.includes("(?=^(?:@|///|") || end.includes("(?=^[ \\t]*@)");
 }
 
 describe("P1 — field types in shape and entity bodies", () => {
@@ -1177,12 +1214,11 @@ describe("P15 — the recovery exit every declaration body takes", () => {
   });
 
   it("carries one boundary, spelled the same on every rule that recovers", () => {
-    // A scan finds every rule that recovers, so a new one cannot arrive
-    // unnamed, and the word list is the parser's own dispatch rather than a
-    // second hand-written copy of it.
-    const ends = Object.entries(grammarJson().repository)
-      .map(([name, rule]) => [name, String(rule.end ?? "")] as const)
-      .filter(([, end]) => end.includes("(?=^(?:@|///|"));
+    // The population is every begin/end rule in the grammar, nested ones
+    // included, so a rule that recovers from under a `patterns` list cannot
+    // carry a different boundary unseen. The word list is the parser's own
+    // dispatch rather than a second hand-written copy of it.
+    const ends = everyBeginEndRule().filter(([, end]) => end.includes("(?=^(?:@|///|"));
     expect(ends.map(([name]) => name).sort()).toEqual([
       "block",
       "contextualFns",
@@ -1207,39 +1243,36 @@ describe("P15 — the recovery exit every declaration body takes", () => {
     expect(lists[0].split("|").sort()).toEqual([...topLevelDeclarationKeywords()].sort());
   });
 
-  it("leaves no rule able to run past the end of the file", () => {
+  it.each([
+    ["an end that reaches the line end", "\"|$", true],
+    ["an end that matches an empty string", "\\)?", true],
+    ["an end that takes the newline itself", "(?:\\}|(?<=\\])|\\n)", true],
+    ["an end that holds `\\n` inside a negated class", "[^\\n]*\\}", false],
+    ["an end that needs its own text", "\\*/", false],
+  ])("answers the line-end question for %s", async (_name, pattern, answer) => {
+    // The fourth pattern is why the question is put to the pattern rather than
+    // to its source text: it HOLDS `\n`, so a textual test reads it as
+    // line-bounded, and it still leaves a rule open across every line.
+    expect(await endsOnItsOwnLine(pattern)).toBe(answer);
+  });
+
+  it("leaves no rule able to run past the end of the file", async () => {
     // The axis is derived, not listed: every begin/end rule in the grammar
-    // either recovers, or cannot outlive its own line, or is named below with
-    // its reason. A new body rule that forgets the exit fails here.
-    const rules: Array<readonly [string, string]> = [];
-    const walk = (node: unknown, path: string): void => {
-      if (Array.isArray(node)) return node.forEach((child, i) => walk(child, `${path}[${i}]`));
-      if (!node || typeof node !== "object") return;
-      const rule = node as Record<string, unknown>;
-      if (typeof rule.begin === "string" && typeof rule.end === "string") {
-        rules.push([path, rule.end]);
-      }
-      for (const key of ["patterns", "beginCaptures", "endCaptures", "captures"]) {
-        const child = rule[key];
-        if (Array.isArray(child)) walk(child, path);
-        else if (child && typeof child === "object") {
-          for (const [name, value] of Object.entries(child)) walk(value, `${path}.${name}`);
-        }
-      }
-    };
-    for (const [name, rule] of Object.entries(grammarJson().repository)) walk(rule, name);
+    // either recovers, or ends on its own line, or is named below with its
+    // reason. A new body rule that forgets the exit fails here.
+    const rules = everyBeginEndRule();
     expect(rules.length).toBeGreaterThan(25);
 
-    /** A rule cannot outlive its line when its end can match at the line's end. */
-    const lineBounded = (end: string) => /\$|\\n/.test(end) || end.endsWith("?");
-    const recovers = (end: string) => end.includes("(?=^(?:@|///|") || end.includes("(?=^[ \\t]*@)");
-
-    const unbounded = rules
-      .filter(([, end]) => !recovers(end) && !lineBounded(end))
-      .map(([path]) => path)
-      .sort();
+    const unbounded: string[] = [];
+    for (const [path, end] of rules) {
+      if (recoveryBoundary(end)) continue;
+      // The question is put to the pattern, not to its source text: a pattern
+      // that holds `$` or `\n` without reaching the line end fails this.
+      if (await endsOnItsOwnLine(end)) continue;
+      unbounded.push(path);
+    }
     // Both hold free text, where a line may legitimately open with any word.
-    expect(unbounded).toEqual(["comments[1]", "rationale"]);
+    expect(unbounded.sort()).toEqual(["comments[1]", "rationale"]);
   });
 
   it("ends a body at a doc comment or a tag that opens the next declaration", () => {

@@ -81,6 +81,18 @@ const COMBINED_CASE = DECLARATION_SWITCH.replace(
   "case TokenKind.Shape or TokenKind.Entity:",
 );
 
+// The other two legal spellings of one case label. Each puts something after
+// the colon, so a reader anchored to the end of the line sees no label at all.
+const INLINE_CASE = DECLARATION_SWITCH.replace(
+  "case TokenKind.Shape:\n                return ParseShapeDecl(doc, tags);",
+  "case TokenKind.Shape: return ParseShapeDecl(doc, tags);",
+);
+
+const COMMENTED_CASE = DECLARATION_SWITCH.replace(
+  "case TokenKind.Shape:",
+  "case TokenKind.Shape: // the shape arm",
+);
+
 const FILE_HEADER = `
     private ModuleDecl ParseModuleRoot()
     {
@@ -191,6 +203,16 @@ describe("top-level declaration keywords", () => {
 
   it("refuses a source it could not parse", () => {
     expect(() => parseDeclarationKinds("class Empty { }")).toThrow();
+  });
+
+  it.each([
+    ["an arm on the label's own line", INLINE_CASE],
+    ["a comment after the label", COMMENTED_CASE],
+  ])("reads a label with %s", (_name, source) => {
+    // The label ends at its colon, not at the end of the line. A reader that
+    // required the line to end there dropped both of these in silence, and the
+    // boundary then shipped one opener short with every gate green.
+    expect([...parseDeclarationKinds(source)].sort()).toEqual(["Shape", "Type"]);
   });
 
   it("refuses a case label it cannot read, in place of dropping it", () => {

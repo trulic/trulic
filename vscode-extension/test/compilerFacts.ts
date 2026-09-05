@@ -83,17 +83,17 @@ export function parseDeclarationKinds(source: string): Set<string> {
   const open = source.indexOf("switch (Kind)", method);
   const close = source.indexOf("default:", open);
   if (open < 0 || close < 0) throw new Error("no dispatch switch in ParseDeclaration");
-  // Every label is read, and a form this reader cannot spell is an error. A
-  // reader that matched one kind per label would drop a combined label such as
-  // `case TokenKind.A or TokenKind.B:` whole, and the boundary would lose two
-  // openers with the floor and the equality test still green.
-  const kinds = [...source.slice(open, close).matchAll(/^[ \t]*case[ \t]+(.+?):[ \t]*$/gm)].map(
-    (match) => {
-      const kind = /^TokenKind\.(\w+)$/.exec(match[1].trim());
-      if (!kind) throw new Error(`ParseDeclaration holds a case label this reader cannot read: ${match[1].trim()}`);
-      return kind[1];
-    },
-  );
+  // A label runs from `case` to its own colon, and nothing about the rest of
+  // the line is assumed: an arm and a comment both sit after that colon. Every
+  // label is then read, and a form this reader cannot spell — a combined
+  // `case TokenKind.A or TokenKind.B:` — is an error rather than a silent drop
+  // that ships the boundary an opener short.
+  const kinds = [...source.slice(open, close).matchAll(/\bcase\b([^:]*):/g)].map((match) => {
+    const label = match[1].trim();
+    const kind = /^TokenKind\.(\w+)$/.exec(label);
+    if (!kind) throw new Error(`ParseDeclaration holds a case label this reader cannot read: ${label}`);
+    return kind[1];
+  });
   return nonEmpty("declaration token kinds", kinds);
 }
 

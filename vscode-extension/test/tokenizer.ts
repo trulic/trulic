@@ -25,15 +25,40 @@ const WASM_PATH = join(
 /** The repository root, one level above the extension package. */
 export const REPO_ROOT = join(process.cwd(), "..");
 
+/** The WASM loads once per process; a second `loadWASM` throws. */
+let onigReady: Promise<void> | null = null;
+
+function loadOniguruma(): Promise<void> {
+  if (onigReady === null) {
+    const wasmBin = readFileSync(WASM_PATH);
+    // Slice to the Buffer's exact byte range: a Node Buffer can be a view into
+    // a larger pooled ArrayBuffer, and loadWASM needs only these bytes.
+    const wasmBytes = wasmBin.buffer.slice(
+      wasmBin.byteOffset,
+      wasmBin.byteOffset + wasmBin.byteLength,
+    ) as ArrayBuffer;
+    onigReady = oniguruma.loadWASM(wasmBytes) as Promise<void>;
+  }
+  return onigReady;
+}
+
+/**
+ * Whether an `end` pattern matches at an end-of-line position — the position
+ * TextMate reaches when a line runs out. A rule whose end matches there closes
+ * on its own line and can never take the line below it. The probe RUNS the
+ * pattern rather than reading its source text, so a pattern that merely holds
+ * `$` or `\n` without reaching the line end cannot pass it.
+ */
+export async function endsOnItsOwnLine(pattern: string): Promise<boolean> {
+  await loadOniguruma();
+  // TextMate hands each line to the scanner with its newline, so the end-of-
+  // line position is the start of a string holding only that newline.
+  const match = new oniguruma.OnigScanner([pattern]).findNextMatchSync("\n", 0);
+  return match !== null && match.captureIndices[0].start === 0;
+}
+
 export async function loadTrulicGrammar(): Promise<textmate.IGrammar> {
-  const wasmBin = readFileSync(WASM_PATH);
-  // Slice to the Buffer's exact byte range: a Node Buffer can be a view into a
-  // larger pooled ArrayBuffer, and loadWASM needs only these bytes.
-  const wasmBytes = wasmBin.buffer.slice(
-    wasmBin.byteOffset,
-    wasmBin.byteOffset + wasmBin.byteLength,
-  ) as ArrayBuffer;
-  const onigLib = oniguruma.loadWASM(wasmBytes).then(() => ({
+  const onigLib = loadOniguruma().then(() => ({
     createOnigScanner: (patterns: string[]) => new oniguruma.OnigScanner(patterns),
     createOnigString: (s: string) => new oniguruma.OnigString(s),
   }));
