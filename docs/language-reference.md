@@ -5197,7 +5197,9 @@ compares it, and passes it on; it does not work through it element by element.
 **Immutable by construction.** A host array that builds a `Bytes` is COPIED at
 the boundary, so a caller that keeps the array and writes to it later cannot
 change the value, its equality, or its hash. Every read gives back a read-only
-view or a fresh copy, so no consumer gets a writable view of a value. An
+view or a fresh copy, so the type hands out no writable view of a value. "The
+host boundary" below states what still reaches the array behind a read-only
+view, and which host code the purity gate stops there. An
 `extern` implementation therefore takes and returns the value type and never a
 `byte[]` (§4.1), which closes argument mutation — a hole the purity gate does
 not check.
@@ -5267,9 +5269,13 @@ That root reaches one member per SEGMENT, which is what the emitter can key a
 lowering on: `Data.take(1).reverse()` is three nodes with three spans, and
 `Data.reverse.length()` is one three-segment name whose prefix is no node at
 all. The narrowing rule does not read a member's argument slot there either.
-Both are recorded as `probes/961-*` entries against **#810**. A `let` and a
-field hop are typed where the value beneath them is, and untyped where it is
-not: `let e = xs[0]; e.sort()` and `hs[0].Data.sort()` both draw nothing. A
+Each edge is a probe: `probes/961-parenless-hop-in-a-check-chain` for the
+segment boundary, whose mechanism is **#810**, and
+`probes/961-check-clause-argument-narrowing` for the unread slot, which is a
+decision about the narrowing rule's site set. Both manifests key to this pull
+request. A `let` and a field hop are typed where the value beneath them is, and
+untyped where it is not: `let e = xs[0]; e.sort()` and `hs[0].Data.sort()` both
+draw nothing. A
 call result is the one inheriting form that survives an untyped subject,
 because the callee's declared return type answers whatever the argument was —
 `H(xs[0]).sort()` is refused.

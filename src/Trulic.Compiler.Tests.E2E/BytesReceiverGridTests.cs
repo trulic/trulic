@@ -288,7 +288,8 @@ public sealed class BytesReceiverGridTests
     /// key a lowering on: `Data.take(1).reverse()` is three nodes with three
     /// spans, and `Data.reverse.length()` is one three-segment name with no
     /// node for its prefix. The second is
-    /// probes/961-parenless-hop-in-a-check-chain, on #810's list.
+    /// probes/961-parenless-hop-in-a-check-chain, whose manifest keys to this
+    /// pull request and whose mechanism is #810's member fallthrough.
     /// </para>
     /// </summary>
     [Theory]
