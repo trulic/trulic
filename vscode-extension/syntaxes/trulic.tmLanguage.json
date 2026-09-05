@@ -416,26 +416,23 @@
       ]
     },
     "verifyAttached": {
-      "comment": "A verify body attached to a signature. See `#verify`.",
+      "comment": "The same header, indented under a signature. See `#verify`.",
       "name": "meta.verify.attached.trulic",
-      "begin": "(?m)^\\s+(verify)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills)\\s*\\(((?:\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*)\\s*)\\))?\\s*\\{",
+      "begin": "(?m)^\\s+(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.verify.trulic"
         },
         "2": {
-          "name": "string.quoted.double.title.trulic"
-        },
-        "3": {
-          "name": "keyword.other.trulic"
-        },
-        "4": {
+          "name": "string.quoted.double.title.trulic",
           "patterns": [
             {
-              "name": "string.quoted.double.requirement.trulic",
-              "match": "\"[^\"]*\""
+              "include": "#stringEscapes"
             }
           ]
+        },
+        "3": {
+          "name": "punctuation.section.block.begin.trulic"
         }
       },
       "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
@@ -444,6 +441,14 @@
           "name": "punctuation.section.block.end.trulic"
         }
       },
+      "patterns": [
+        {
+          "include": "#verifyRows"
+        }
+      ]
+    },
+    "verifyRows": {
+      "comment": "The rows of a verify block. Both verify rules scope the same body.",
       "patterns": [
         {
           "include": "#docComments"
@@ -478,26 +483,23 @@
       ]
     },
     "verify": {
-      "comment": "A verify body opens its own lines with a row, and a row never opens a declaration. It takes `#block`'s column-0 exit.",
+      "comment": "The rule scopes the header `DocBuilder.BuildVerifyBlock` writes: `verify`, a required escape-aware label, and the opening brace, all on one line. Every other layout — a header over two lines, a `fulfills(...)` clause no parse site reads, a block with no label — falls to `#keywords` and the LSP's semantic tokens.",
       "name": "meta.verify.trulic",
-      "begin": "(?m)^\\s*(verify)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills)\\s*\\(((?:\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*)\\s*)\\))?\\s*\\{",
+      "begin": "(?m)^\\s*(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.verify.trulic"
         },
         "2": {
-          "name": "string.quoted.double.title.trulic"
-        },
-        "3": {
-          "name": "keyword.other.trulic"
-        },
-        "4": {
+          "name": "string.quoted.double.title.trulic",
           "patterns": [
             {
-              "name": "string.quoted.double.requirement.trulic",
-              "match": "\"[^\"]*\""
+              "include": "#stringEscapes"
             }
           ]
+        },
+        "3": {
+          "name": "punctuation.section.block.begin.trulic"
         }
       },
       "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
@@ -508,34 +510,7 @@
       },
       "patterns": [
         {
-          "include": "#docComments"
-        },
-        {
-          "include": "#comments"
-        },
-        {
-          "include": "#block"
-        },
-        {
-          "include": "#strings"
-        },
-        {
-          "include": "#numbers"
-        },
-        {
-          "include": "#keywords"
-        },
-        {
-          "include": "#constants"
-        },
-        {
-          "include": "#annotations"
-        },
-        {
-          "include": "#operators"
-        },
-        {
-          "include": "#identTypes"
+          "include": "#verifyRows"
         }
       ]
     },

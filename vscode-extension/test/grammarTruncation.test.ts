@@ -112,6 +112,18 @@ const DECLARATIONS = [
     ],
   ],
   [
+    "a verify with an escaped quote in its label",
+    [
+      "pure Add(a: Integer): Integer",
+      '  verify "adds \\"one\\"" {',
+      "    (1) == 2",
+      "  }",
+      "{",
+      "  return a + 1;",
+      "}",
+    ],
+  ],
+  [
     "a contextual function with a using clause",
     [
       "contextual IsOverdue(order: Order): Boolean",

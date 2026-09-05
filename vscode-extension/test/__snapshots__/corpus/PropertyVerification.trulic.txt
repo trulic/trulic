@@ -45,7 +45,7 @@
 27 | pure Double(n: Integer): Integer
    | "pure"→storage.type.function.trulic  "Double"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "n"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
 28 |   verify "concrete case" {
-   | "verify"→keyword.declaration.verify.trulic  "\"concrete case\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+   | "verify"→keyword.declaration.verify.trulic  "\"concrete case\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 29 |     (3) == 6
    | "    ("→meta.verify.attached.trulic  "3"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "6"→constant.numeric.decimal.trulic
 30 |   }
@@ -71,7 +71,7 @@
 41 | pure Sum(a: Decimal, b: Decimal): Decimal
    | "pure"→storage.type.function.trulic  "Sum"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "a"→variable.parameter.trulic  ": "→meta.function.trulic  "Decimal"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "b"→variable.parameter.trulic  ": "→meta.function.trulic  "Decimal"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
 42 |   verify "concrete case" {
-   | "verify"→keyword.declaration.verify.trulic  "\"concrete case\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+   | "verify"→keyword.declaration.verify.trulic  "\"concrete case\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 43 |     (1.50, 2.50) == 4.00
    | "    ("→meta.verify.attached.trulic  "1.50"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "2.50"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "4.00"→constant.numeric.decimal.trulic
 44 |   }
@@ -105,7 +105,7 @@
 59 | pure Abs(n: Integer): Integer
    | "pure"→storage.type.function.trulic  "Abs"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "n"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
 60 |   verify "negative input flips sign" {
-   | "verify"→keyword.declaration.verify.trulic  "\"negative input flips sign\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+   | "verify"→keyword.declaration.verify.trulic  "\"negative input flips sign\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 61 |     (-5) == 5
    | "    ("→meta.verify.attached.trulic  "-"→keyword.operator.arithmetic.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "5"→constant.numeric.decimal.trulic
 62 |   }
@@ -143,7 +143,7 @@
 79 | pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
    | "pure"→storage.type.function.trulic  "ApplyDiscount"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "amount"→variable.parameter.trulic  ": "→meta.function.trulic  "Decimal"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "rate"→variable.parameter.trulic  ": "→meta.function.trulic  "Decimal"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
 80 |   verify "10% off 100" {
-   | "verify"→keyword.declaration.verify.trulic  "\"10% off 100\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+   | "verify"→keyword.declaration.verify.trulic  "\"10% off 100\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 81 |     (100.00, 0.10) == 90.00
    | "    ("→meta.verify.attached.trulic  "100.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "90.00"→constant.numeric.decimal.trulic
 82 |   }

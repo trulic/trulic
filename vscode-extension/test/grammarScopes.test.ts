@@ -941,6 +941,87 @@ describe("P13 — the proof and conjecture header contract", () => {
   });
 });
 
+describe("P14 — the verify header contract", () => {
+  // `DocBuilder.BuildVerifyBlock` writes `verify "<label>" {` on one line, and
+  // the label is not optional: `Parser.ExpectVerifyName` calls
+  // `Expect(TokenKind.StringLiteral)`. Both verify rules scope that shape.
+  const STANDALONE = ['verify "counts the rows" {', "  (1) == 1", "}"].join("\n");
+  const ATTACHED = [
+    "pure Add(a: Integer): Integer",
+    '  verify "counts the rows" {',
+    "    (1) == 1",
+    "  }",
+    "{ return a + 1; }",
+  ].join("\n");
+
+  it.each([
+    ["a standalone header", STANDALONE, "meta.verify.trulic"],
+    ["a header attached to a signature", ATTACHED, "meta.verify.attached.trulic"],
+  ])("scopes %s", (_name, source, context) => {
+    const all = tokens(source);
+    expect(scopeOf(all, "verify")).toBe("keyword.declaration.verify.trulic");
+    expect(scopeOf(all, '"counts the rows"')).toBe("string.quoted.double.title.trulic");
+    expect(scopesOf(all, "{")[0]).toBe("punctuation.section.block.begin.trulic");
+    expect(scopesOf(all, "}")[0]).toBe("punctuation.section.block.end.trulic");
+    expect(allScopesOn(all, "==")).toContain(context);
+  });
+
+  it("puts both rules under one `meta.verify` context", () => {
+    // A theme selects on the dotted prefix, so the attached rule's longer name
+    // answers `meta.verify` as well. The two names keep the contexts apart.
+    for (const source of [STANDALONE, ATTACHED]) {
+      const carried = allScopesOn(tokens(source), "==").filter((s) => s.startsWith("meta.verify"));
+      expect(carried.length).toBe(1);
+    }
+  });
+
+  it("scopes an escaped quote in the label", () => {
+    const all = tokens(['verify "a \\"quoted\\" case" {', "  (1) == 1", "}"].join("\n"));
+    expect(scopeOf(all, "verify")).toBe("keyword.declaration.verify.trulic");
+    expect(scopesOf(all, '\\"')).toEqual([
+      "constant.character.escape.trulic",
+      "constant.character.escape.trulic",
+    ]);
+    // The escape does not end the label, so the row below still scopes.
+    expect(scopeOf(all, "==")).toBe("keyword.operator.comparison.trulic");
+    expect(scopesOf(all, "}")[0]).toBe("punctuation.section.block.end.trulic");
+  });
+
+  it("scopes the one-line block the formatter writes for a block with no row", () => {
+    const all = tokens('verify "nothing to say" { }');
+    expect(scopeOf(all, "{")).toBe("punctuation.section.block.begin.trulic");
+    expect(scopeOf(all, "}")).toBe("punctuation.section.block.end.trulic");
+  });
+
+  // The contract's last clause. Every layout below sits outside it, so the
+  // keyword reaches `#keywords` and no verify context appears.
+  describe("contract: every other layout falls to #keywords", () => {
+    function declines(source: string): void {
+      const all = tokens(source);
+      expect(scopeOf(all, "verify")).toBe("keyword.declaration.trulic");
+      expect(all.flatMap((t) => t.scopes).filter((s) => s.startsWith("meta.verify"))).toEqual([]);
+    }
+
+    it("declines a header with no label", () => {
+      // `samples/bad/verify-transition-missing-name.trulic` is this program,
+      // and the parser refuses it.
+      declines(["verify {", "  (1) == 1", "}"].join("\n"));
+    });
+
+    it("declines a `fulfills` clause, which no verify parse site reads", () => {
+      declines(['verify "labelled" fulfills("REQ-1") {', "  (1) == 1", "}"].join("\n"));
+    });
+
+    it("declines a header broken between the keyword and the label", () => {
+      declines(["verify", '  "labelled" {', "  (1) == 1", "}"].join("\n"));
+    });
+
+    it("declines a header broken between the label and the brace", () => {
+      declines(['verify "labelled"', "{", "  (1) == 1", "}"].join("\n"));
+    });
+  });
+});
+
 describe("P15 — the recovery exit every declaration body takes", () => {
   // The exit is one lookahead: a line that opens a top-level construct in
   // column 0. The formatter indents every member of every body, so a body can
