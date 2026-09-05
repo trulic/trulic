@@ -83,8 +83,7 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
     /// claim from going stale in silence.
     ///
     /// <para>Two obligations, not one: the fold row, and the alias's own
-    /// check-satisfiability obligation. Each is named as well as counted,
-    /// because a count alone passes a substitution that keeps it at two.</para>
+    /// check-satisfiability obligation.</para>
     /// </summary>
     [Fact]
     public void AnAliasKeyedMap_FoldsAndCounts()
