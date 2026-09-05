@@ -155,10 +155,10 @@ above equal to the two the workflow declares.
 
 The branch threshold dropped from 92.5% at #925, and the code did not get
 worse. The previous merge tool discarded conflicting per-line condition
-records; ReportGenerator keeps them, so it counts about 8000 more branches and
-about 950 more lines, and it reports a lower rate for both. No coverage figure
-from before #925 compares with one after it.
-[`docs/coverage.md`](docs/coverage.md) has the measurement.
+records; ReportGenerator keeps them, so both populations are larger and both
+rates are lower for the same code. No coverage figure from before #925
+compares with one after it. [`docs/coverage.md`](docs/coverage.md) says why,
+and the workflow carries the measurement beside each threshold.
 
 ## Mutation Testing
 

@@ -70,10 +70,11 @@ public class WorkflowCoverageMergeTests
     /// pre-release and build parts a package may carry.
     /// </summary>
     /// <remarks>
-    /// The end anchor is the half that does the work. Matching a prefix accepts
-    /// <c>5.5.11-preview</c> and <c>5.5.11anything</c> alike, so the assertion
-    /// reads as "an exact version" while admitting a version the author did not
-    /// write down.
+    /// The end anchor is the half that does the work: without it the pattern
+    /// accepts <c>5.5.11*</c>, which names a range rather than a version, and
+    /// the assertion then reads as "an exact version" while admitting a tool
+    /// the author did not choose. A pre-release such as <c>5.5.11-preview.2</c>
+    /// passes deliberately, because it names one version.
     /// </remarks>
     private static readonly Regex ExactVersion = new(
         @"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$", RegexOptions.Compiled);
@@ -199,12 +200,14 @@ public class WorkflowCoverageMergeTests
     /// satisfy every other property here, and #925 would then pass the gate that
     /// exists to catch it.
     /// <para>
-    /// Four cases, and each closes a way the step can be green over nothing.
+    /// Five cases, and each closes a way the step can be green over nothing.
     /// Two answers that differ only in <c>timestamp</c> AGREE, which is what
     /// keeps the comparison from failing on every run. Two answers that differ
-    /// in a count FAIL. The last two are about answers that agree and say
-    /// nothing: two EMPTY answers, and two answers carrying one total each.
-    /// A comparison alone passes both, because equal is equal.
+    /// in a count FAIL. The last three are about answers that agree and say
+    /// nothing, which a comparison alone passes because equal is equal: two
+    /// EMPTY answers, two carrying one total each, and two that repeat one
+    /// total and omit another — the last of which a count of records credits
+    /// and a count of names refuses.
     /// </para>
     /// <para>
     /// <b>Every incomplete case gives BOTH reports the same content.</b> An
@@ -234,7 +237,7 @@ public class WorkflowCoverageMergeTests
 
         Assert.True(reports.Count >= 2, "The comparison needs two reports to hold against each other.");
 
-        var agreeing = RunComparison(step, reports, report => report == reports[0]
+        var agreeing = RunComparison(gate, step, reports, report => report == reports[0]
             ? CoberturaHeader(44253, 48584, timestamp: 1)
             : CoberturaHeader(44253, 48584, timestamp: 2));
 
@@ -243,7 +246,7 @@ public class WorkflowCoverageMergeTests
             "The comparison step fails on two answers that differ only in their timestamp, so it "
             + "fails on every run and says nothing about the merge:\n" + agreeing.Output);
 
-        var differing = RunComparison(step, reports, report => report == reports[0]
+        var differing = RunComparison(gate, step, reports, report => report == reports[0]
             ? CoberturaHeader(44253, 48584, timestamp: 1)
             : CoberturaHeader(44252, 48584, timestamp: 1));
 
@@ -253,7 +256,7 @@ public class WorkflowCoverageMergeTests
             + "the defect #925 records, and this step is what CI has to catch it with:\n"
             + differing.Output);
 
-        var empty = RunComparison(step, reports, _ => "");
+        var empty = RunComparison(gate, step, reports, _ => "");
 
         Assert.True(
             empty.Exit != 0,
@@ -261,59 +264,119 @@ public class WorkflowCoverageMergeTests
             + "empty answers are equal, so the comparison passes them and the thresholds then "
             + "decide on nothing:\n" + empty.Output);
 
-        var partial = RunComparison(step, reports, _ => PartialCoberturaHeader());
+        var partial = RunComparison(gate, step, reports, _ => PartialCoberturaHeader());
 
         Assert.True(
             partial.Exit != 0,
             "The comparison step exits 0 on two merged reports that carry one total each. Two "
             + "incomplete answers are equal, so the comparison passes them and the thresholds then "
             + "read an empty rate for every total the report is missing:\n" + partial.Output);
+
+        var repeated = RunComparison(gate, step, reports, _ => RepeatedCoberturaHeader());
+
+        Assert.True(
+            repeated.Exit != 0,
+            "The comparison step exits 0 on two merged reports that repeat one total and omit "
+            + "another. The repeat brings the count back up, so a reading that counts records "
+            + "rather than names credits a report that is missing a figure the thresholds read:\n"
+            + repeated.Output);
     }
 
     /// <summary>
-    /// The job names no shell, so the shell this harness runs is the one the
-    /// runner gives it.
+    /// Nothing that reaches the coverage gate names a shell, so the shell this
+    /// harness runs is the one the runner gives it.
     /// </summary>
     /// <remarks>
     /// <see cref="TheComparison_FailsWhenTheTwoAnswersDiffer"/> runs the step
     /// under <c>bash -e</c>. That is GitHub's default for a <c>run:</c> script
-    /// on Linux, and it is a default rather than a fact about the file: a
-    /// <c>shell:</c> key at any of the three scopes replaces it, and the harness
-    /// would then run something the job does not. This reads the three scopes
-    /// and fails by name, which is cheaper than a harness that quietly measures
-    /// a different shell.
+    /// on Linux, and it is a default rather than a fact about the file. Even
+    /// <c>shell: bash</c> replaces it, with
+    /// <c>bash --noprofile --norc -eo pipefail</c>: under <c>pipefail</c> the
+    /// extraction's pipeline fails when its <c>grep</c> matches nothing, so the
+    /// harness would measure one shell while the runner ran another.
+    /// <para>
+    /// <b>The key is searched for, not looked up.</b> Three named paths were
+    /// two paths wrong: a default shell lives at <c>defaults.run.shell</c>, and
+    /// a reader asking for <c>defaults.shell</c> credits the file it cannot
+    /// read — a job-scoped <c>defaults: run: shell: pwsh</c> left every test
+    /// here green. A path is a spelling somebody wrote down, and the spellings
+    /// GitHub has are not this reader's to enumerate. So the whole subtree is
+    /// walked and ANY mapping carrying a <c>shell</c> key fails, wherever the
+    /// schema puts it and wherever it puts one next.
+    /// </para>
     /// </remarks>
     [Fact]
     public void TheComparison_RunsUnderTheShellThisHarnessUses()
     {
         var gate = Gate();
 
-        var named = new List<string>();
-
-        if (WorkflowYaml.Scalar(
-            WorkflowYaml.Child(WorkflowYaml.Root(WorkflowPath), "defaults"), "shell") is not null)
-        {
-            named.Add("the workflow's defaults");
-        }
-
-        if (WorkflowYaml.Scalar(WorkflowYaml.Child(gate.Node, "defaults"), "shell") is not null)
-        {
-            named.Add($"the '{gate.Name}' job's defaults");
-        }
-
-        if (WorkflowYaml.Child(gate.Node, "steps") is YamlSequenceNode steps)
-        {
-            named.AddRange(steps.Children
-                .Where(step => WorkflowYaml.Scalar(step, "shell") is not null)
-                .Select(step => "the step '" + (WorkflowYaml.Scalar(step, "name") ?? "?") + "'"));
-        }
+        var named = ShellKeysUnder(WorkflowYaml.Child(WorkflowYaml.Root(WorkflowPath), "defaults"))
+            .Select(_ => "the workflow's defaults")
+            .Concat(ShellKeysUnder(gate.Node).Select(_ => $"the '{gate.Name}' job"))
+            .ToList();
 
         Assert.True(
             named.Count == 0,
-            "These name a shell for the coverage gate: " + string.Join(", ", named)
+            "These name a shell for the coverage gate: " + string.Join(", ", named.Distinct(StringComparer.Ordinal))
             + $". The harness runs the comparison step under '{Shell} {ShellOption}', which is what "
             + "the runner gives a script that names none. Teach the harness the new shell, or the "
             + "two measure different things.");
+    }
+
+    /// <summary>
+    /// Every <c>shell</c> key a subtree carries, at any depth.
+    /// </summary>
+    /// <remarks>
+    /// A search rather than a path, because a path is an enumeration of the
+    /// spellings the author knew. The subtree of a job holds its defaults and
+    /// its steps, so one walk answers for every scope inside it.
+    /// </remarks>
+    private static IEnumerable<YamlNode> ShellKeysUnder(YamlNode? subtree) =>
+        subtree is null
+            ? []
+            : subtree.AllNodes
+                .OfType<YamlMappingNode>()
+                .Where(node => WorkflowYaml.Child(node, "shell") is not null)
+                .Select(node => (YamlNode)node);
+
+    /// <summary>
+    /// The totals the comparison holds complete are the totals the thresholds
+    /// read.
+    /// </summary>
+    /// <remarks>
+    /// The comparison step declares the list once, and the threshold step asks
+    /// for each name it needs. Nothing crossed the two, so the list was a
+    /// hand-kept set with no owner: dropping <c>lines-covered</c> and
+    /// <c>lines-valid</c> from it left every test here green while the gate
+    /// stopped noticing a report missing them.
+    /// <para>
+    /// Both sides come from the workflow and neither from this file. The
+    /// declared side is the comparison step's <c>env:</c>; the read side is
+    /// every argument the threshold step hands the reader it defines for
+    /// pulling one attribute out of the report. A seventh total the thresholds
+    /// start reading forces the list to gain it, and a name dropped from the
+    /// list fails against the step that still reads it.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void TheTotalsHeldComplete_AreTheTotalsTheThresholdsRead()
+    {
+        var gate = Gate();
+
+        var declared = DeclaredTotals(gate);
+        var read = TotalsTheThresholdsRead(gate);
+
+        Assert.NotEmpty(declared);
+        Assert.NotEmpty(read);
+
+        Assert.True(
+            declared.SetEquals(read),
+            "The comparison step holds these totals complete: "
+            + string.Join(", ", declared.OrderBy(name => name, StringComparer.Ordinal))
+            + ". The threshold step reads these: "
+            + string.Join(", ", read.OrderBy(name => name, StringComparer.Ordinal))
+            + ". A total the thresholds read and the comparison does not count is a total a "
+            + "merged report can lose without the gate saying so.");
     }
 
     /// <summary>
@@ -616,37 +679,118 @@ public class WorkflowCoverageMergeTests
             : [];
 
     /// <summary>
-    /// The environment a step declares, which the runner gives its script.
+    /// The environment the runner gives a step's script: the workflow's, then
+    /// the job's, then the step's own.
     /// </summary>
     /// <remarks>
-    /// A harness that runs the script without this runs a different script: the
-    /// step reads the totals it compares from <c>env:</c>. A value carrying a
-    /// workflow expression is refused rather than passed through, because the
-    /// runner would substitute it and this cannot.
+    /// A harness that runs the script under one scope runs a different script.
+    /// The runner layers all three and the innermost wins, so a threshold this
+    /// job takes from the workflow scope is as much part of the script's
+    /// environment as the step's own list of totals.
+    /// <para>
+    /// <b>A value this reader cannot resolve is refused when the script reads
+    /// it, and dropped when it does not.</b> The workflow scope carries
+    /// <c>${{ github.workspace }}</c>, which the runner substitutes and this
+    /// cannot. Passing it through would hand the shell a literal expression;
+    /// failing on it would refuse a value no script here touches. So the name
+    /// decides: unread, it is not the harness's business.
+    /// </para>
     /// </remarks>
-    private static Dictionary<string, string> EnvironmentOf(YamlMappingNode step)
+    private static Dictionary<string, string> EnvironmentFor(
+        GateJob gate, YamlMappingNode step, string script)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        if (WorkflowYaml.Child(step, "env") is not YamlMappingNode declared)
+        var scopes = new (string Where, YamlNode? Node)[]
         {
-            return values;
-        }
+            ("the workflow", WorkflowYaml.Child(WorkflowYaml.Root(WorkflowPath), "env")),
+            ($"the '{gate.Name}' job", WorkflowYaml.Child(gate.Node, "env")),
+            ("the comparison step", WorkflowYaml.Child(step, "env")),
+        };
 
-        foreach (var (key, value) in declared.Children)
+        foreach (var (where, node) in scopes)
         {
-            Assert.True(
-                key is YamlScalarNode { Value: not null }
-                && value is YamlScalarNode { Value: not null } scalar
-                && !scalar.Value.Contains("${{", StringComparison.Ordinal),
-                $"The comparison step declares '{key}' as a value this harness cannot give its "
-                + "shell. The runner substitutes it and this does not, so the two would run "
-                + "different scripts. Spell it plainly, or teach this reader the expression.");
+            if (node is not YamlMappingNode declared) continue;
 
-            values[((YamlScalarNode)key).Value!] = ((YamlScalarNode)value).Value!;
+            foreach (var (key, value) in declared.Children)
+            {
+                Assert.True(
+                    key is YamlScalarNode { Value: not null },
+                    $"{where} declares an environment name this reader cannot read.");
+
+                var name = ((YamlScalarNode)key).Value!;
+                var text = value is YamlScalarNode { Value: not null } scalar ? scalar.Value : null;
+
+                if (text is null || text.Contains("${{", StringComparison.Ordinal))
+                {
+                    Assert.False(
+                        Reads(script, name),
+                        $"{where} declares '{name}' as a value this harness cannot give its shell, "
+                        + "and the comparison step reads it. The runner substitutes it and this "
+                        + "does not, so the two would run different scripts. Spell it plainly, or "
+                        + "teach this reader the expression.");
+
+                    continue;
+                }
+
+                values[name] = text;
+            }
         }
 
         return values;
+    }
+
+    /// <summary>
+    /// The totals the comparison step declares it holds complete: the names in
+    /// the alternation its environment carries.
+    /// </summary>
+    private static HashSet<string> DeclaredTotals(GateJob gate)
+    {
+        var step = ComparisonStep(gate);
+        var script = WorkflowYaml.Scalar(step, "run")!;
+
+        var lists = EnvironmentFor(gate, step, script)
+            .Where(entry => Reads(script, entry.Key))
+            .Select(entry => entry.Value)
+            .Where(value => value.Contains('|', StringComparison.Ordinal))
+            .ToList();
+
+        Assert.True(
+            lists.Count == 1,
+            $"{lists.Count} values the comparison step reads look like a list of totals. This gate "
+            + "crosses that list against the totals the thresholds read, and it cannot choose "
+            + "between two.");
+
+        return lists[0].Split('|', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// The totals the threshold step reads: every argument it hands the reader
+    /// it defines for pulling one attribute out of the merged report.
+    /// </summary>
+    /// <remarks>
+    /// Read from the step's own text rather than kept here, because a list kept
+    /// here is a third copy of the same set and the two that already exist are
+    /// what this crossing is for.
+    /// </remarks>
+    private static HashSet<string> TotalsTheThresholdsRead(GateJob gate)
+    {
+        var script = ThresholdScript(gate);
+
+        var defined = Regex.Matches(script, @"(?<name>\w+)\s*\(\s*\)\s*\{")
+            .Select(match => match.Groups["name"].Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.True(
+            defined.Count == 1,
+            $"The threshold step defines {defined.Count} shell functions: "
+            + string.Join(", ", defined.OrderBy(name => name, StringComparer.Ordinal))
+            + ". This reading takes the totals from the arguments of the one that reads an "
+            + "attribute, and it cannot choose between two.");
+
+        return Regex.Matches(script, @"\$\(\s*" + Regex.Escape(defined.Single()) + @"\s+(?<total>[A-Za-z][\w-]*)\s*\)")
+            .Select(match => match.Groups["total"].Value)
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>The one script that compares a figure against a threshold.</summary>
@@ -814,7 +958,7 @@ public class WorkflowCoverageMergeTests
     /// write, so a renamed target directory moves the fixture with the step.
     /// </remarks>
     private static Run RunComparison(
-        YamlMappingNode step, IEnumerable<string> reports, Func<string, string> content)
+        GateJob gate, YamlMappingNode step, IEnumerable<string> reports, Func<string, string> content)
     {
         var script = WorkflowYaml.Scalar(step, "run")!;
         var work = Directory.CreateTempSubdirectory("trulic-coverage-merge-");
@@ -837,7 +981,7 @@ public class WorkflowCoverageMergeTests
                 UseShellExecute = false,
             };
 
-            foreach (var (name, value) in EnvironmentOf(step))
+            foreach (var (name, value) in EnvironmentFor(gate, step, script))
             {
                 start.Environment[name] = value;
             }
@@ -897,6 +1041,24 @@ public class WorkflowCoverageMergeTests
     private static string PartialCoberturaHeader() =>
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
         + "<coverage line-rate=\"0.9759173261822225\" version=\"0\" timestamp=\"1\">\n"
+        + "  <packages />\n"
+        + "</coverage>\n";
+
+    /// <summary>
+    /// A Cobertura report that repeats one total and omits another, so it
+    /// carries as many records as a whole one.
+    /// </summary>
+    /// <remarks>
+    /// This is the state a count of RECORDS cannot see and a count of NAMES
+    /// can: <c>branches-valid</c> is missing and <c>line-rate</c> arrives
+    /// twice, so the thresholds would divide by an empty denominator while the
+    /// answer looked complete.
+    /// </remarks>
+    private static string RepeatedCoberturaHeader() =>
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+        + "<coverage line-rate=\"0.9759173261822225\" line-rate=\"0.9759173261822225\" "
+        + "branch-rate=\"0.9108554256545365\" lines-covered=\"149208\" lines-valid=\"152890\" "
+        + "branches-covered=\"44253\" version=\"0\" timestamp=\"1\">\n"
         + "  <packages />\n"
         + "</coverage>\n";
 

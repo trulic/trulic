@@ -54,22 +54,26 @@ same gate that checks the C# suites (`.github/workflows/dotnet-tests.yml`).
 `dotnet-coverage merge` gives a different branch total for the same reports.
 It unions conflicting per-line `<conditions>` sets in an order it does not
 fix, so the count of condition records moves between runs and the branch
-population moves with it. Eight merges of one set of reports gave seven
-branch totals across 0.18 points, and this repository's CI failed a commit at
-92.43% and then passed the same commit on a re-run (#925). Across those eight
-merges the line total held, so the non-determinism is visible only in the
-branch figure.
+population moves with it. The line total holds, so the non-determinism is
+visible only in the branch figure. [#925](https://github.com/trulic/trulic/issues/925)
+records the measurement: repeated merges of one set of reports, and a commit
+this repository's CI failed and then passed on a re-run.
 
-The tool swap moves both populations. ReportGenerator keeps every condition
-record instead of merging the conflicting sets away, so for this repository it
-counts about 8000 more branches and about 950 more lines. Both rates are
-therefore lower for the same code. The eight merges above span 92.54% to
-92.72% for branches, and CI reported 92.43% on one run of its own; under
-ReportGenerator the same code is 91.09%. For lines, 97.69% becomes 97.59%.
-**No coverage figure from one tool compares with a figure from the other, for
-branches or for lines.** The CI job
-pins the ReportGenerator version for that reason, merges twice, and fails when
-the two answers differ.
+This is the open upstream issue
+[microsoft/codecoverage#104](https://github.com/microsoft/codecoverage/issues/104),
+reopened and unfixed in 18.11.0, the latest release. Merging through the
+native `.coverage` format is not a way round it: that format carries no branch
+data, so the branch gate would pass at `branch-rate="1"` on any code.
+
+ReportGenerator keeps every condition record instead of merging the
+conflicting sets away, so both populations are larger and both rates are lower
+for the same code. **No coverage figure from one tool compares with a figure
+from the other, for branches or for lines.** The `test` job of
+`.github/workflows/dotnet-tests.yml` carries the measurement each threshold
+comes from, beside the threshold, and
+`WorkflowCoverageMergeTests.EveryThreshold_RecordsTheDerivationItComesFrom`
+holds the two together. The job pins the ReportGenerator version, merges
+twice, and fails when the two answers differ or when either is incomplete.
 
 ## Generated C# is excluded from IL coverage
 

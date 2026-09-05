@@ -426,9 +426,10 @@ jobs:
       - name: Install ReportGenerator
         # ReportGenerator merges, because `dotnet-coverage merge` returns a
         # different branch total for the same reports and cannot decide a gate
-        # (#925). The version is pinned because the merged total is a property
-        # of the tool: this one keeps every per-line condition record, so it
-        # counts a larger population than a tool that merges those records away.
+        # (#925; docs/coverage.md carries the upstream issue). The version is
+        # pinned because the merged total is a property of the tool: this one
+        # keeps every per-line condition record, so it counts a larger
+        # population than a tool that merges those records away.
         run: dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
 
       - name: Add .NET tools to PATH
@@ -469,11 +470,16 @@ jobs:
           totals coverage-merged/Cobertura.xml > first-answer.txt
           totals coverage-remerged/Cobertura.xml > second-answer.txt
 
-          FOUND=$(wc -l < first-answer.txt)
-          if [ "$FOUND" -ne "$EXPECTED" ]; then
-            echo "::error::ReportGenerator wrote ${FOUND} of the ${EXPECTED} coverage totals this gate reads, so the thresholds below decide on nothing"
-            exit 1
-          fi
+          # Distinct NAMES, and both answers. Counting lines lets a repeated
+          # attribute stand in for a missing one, and counting the first answer
+          # alone reports an incomplete second merge as a disagreement.
+          for ANSWER in first-answer.txt second-answer.txt; do
+            FOUND=$(cut -d= -f1 < "$ANSWER" | sort -u | wc -l)
+            if [ "$FOUND" -ne "$EXPECTED" ]; then
+              echo "::error::ReportGenerator wrote ${FOUND} of the ${EXPECTED} coverage totals this gate reads into ${ANSWER}, so the thresholds below decide on nothing"
+              exit 1
+            fi
+          done
 
           if ! diff -u first-answer.txt second-answer.txt; then
             echo "::error::ReportGenerator gave two answers for one set of reports, so this gate does not decide on the code alone (#925)"
