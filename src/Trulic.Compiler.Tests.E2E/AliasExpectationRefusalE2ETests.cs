@@ -14,23 +14,29 @@ namespace Trulic.Compiler.Tests.E2E;
 /// base. An expectation the alias check refuses therefore throws where a plain
 /// mismatch compares.
 /// <para>
-/// A claim the function cannot satisfy is FALSE, not unrunnable, so the row
-/// reports <c>Failed</c> with the raw expected and actual — the rendering a
-/// plain mismatch uses. THREE positions take that rule, and each words the
-/// mismatch the way its own position does: a row's own expectation, a field
-/// inside an <c>is { … }</c> pattern, and an <c>emits</c> event's field.
+/// A claim the function cannot satisfy is one the VALUES decide, not one the
+/// row failed to run, so an <c>==</c> row reports <c>Failed</c> with the raw
+/// expected and actual — the rendering a plain mismatch uses. THREE positions
+/// take that rule, and each words the mismatch the way its own position does:
+/// a row's own expectation, a field inside an <c>is { … }</c> pattern, and an
+/// <c>emits</c> event's field.
+/// </para>
+/// <para>
+/// A refusal is not a verdict of its own. The row compares the RAW value the
+/// author wrote, which is what the comparison did before the lift existed, so
+/// the OPERATOR keeps deciding: <c>==</c> reports the mismatch, <c>!=</c> and
+/// an ordering answer over the values. Every cell below reads the verdict its
+/// merge-base counterpart reads.
 /// </para>
 /// <para>
 /// The scope is a STATEMENT, not a set of exception types. Only the assignment
 /// the manifest guards is caught, and everything that assignment can raise says
 /// one thing: the row wrote a value the alias does not admit. A refusal, an
 /// index inside a <c>check</c>, and a division by the expected value itself all
-/// report the mismatch, and none of those reports can be false — the actual
-/// value ran that same <c>check</c> when the function returned it, so a value
-/// whose validation throws is a value the function did not return. A row that
-/// throws ANYWHERE ELSE reports <c>Unverified</c>: its own call raises the same
-/// exception one statement earlier and the row keeps that verdict, which is the
-/// line between a false claim and a row that could not run.
+/// fall back the same way. A row that throws ANYWHERE ELSE reports
+/// <c>Unverified</c>: its own call raises the same exception one statement
+/// earlier and the row keeps that verdict, which is the line between a claim
+/// the values decide and a row that could not run.
 /// </para>
 /// <para>
 /// The guard reaches exactly the conversion the MANIFEST writes — the one-hop
@@ -73,6 +79,12 @@ public class AliasExpectationRefusalE2ETests
           }
           verify "a false claim the alias accepts" {
             () == 2
+          }
+          verify "an inequality the alias refuses" {
+            () != -1
+          }
+          verify "an ordering the alias refuses" {
+            () > -1
           }
         {
           return 1;
@@ -158,6 +170,27 @@ public class AliasExpectationRefusalE2ETests
         Assert.Equal(VerifyOutcome.Fail, row.Outcome);
         Assert.Equal("mismatch at Price", row.Actual);
         Assert.Equal("<pattern>", row.Expected);
+    }
+
+    /// <summary>The operator decides, not the refusal. Every valid
+    /// <c>Positive</c> differs from <c>-1</c>, so the inequality is TRUE and
+    /// the row passes, as it does at the merge-base.</summary>
+    [Fact]
+    public void AnInequalityTheAliasRefuses_Passes()
+    {
+        var row = Run(RowOf("an inequality the alias refuses"));
+
+        Assert.Equal(VerifyOutcome.Pass, row.Outcome);
+    }
+
+    /// <summary>The same for an ordering: the raw values answer it, and
+    /// <c>1 &gt; -1</c> holds.</summary>
+    [Fact]
+    public void AnOrderingTheAliasRefuses_AnswersOverTheValues()
+    {
+        var row = Run(RowOf("an ordering the alias refuses"));
+
+        Assert.Equal(VerifyOutcome.Pass, row.Outcome);
     }
 
     /// <summary>The third position: an <c>emits</c> event's field. It renders
@@ -266,6 +299,36 @@ public class AliasExpectationRefusalE2ETests
         Assert.Equal(VerifyOutcome.Fail, row.Outcome);
         Assert.Equal("[0, 0, 0, 0, 0, 9]", row.Actual);
         Assert.Equal("[1]", row.Expected);
+    }
+
+    /// <summary>
+    /// An overflow inside the <c>check</c>, which is a third way for the lift
+    /// to throw and the same fallback. The merge-base reports this row as the
+    /// mismatch it is.
+    /// </summary>
+    [Fact]
+    public void AnExpectationWhoseCheckOverflows_ReportsFailedWithTheRawValues()
+    {
+        var entries = CompileManifest("""
+            module Probe.Overflow
+
+            type Small: Integer
+              check value * 9223372036854775807 > 0 rejects InvalidSmall("must stay small")
+
+            pure One(): Small
+              verify "an expectation the check overflows on" {
+                () == 2
+              }
+            {
+              return 1;
+            }
+            """);
+
+        var row = Run(Assert.Single(entries));
+
+        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
+        Assert.Equal("1", row.Actual);
+        Assert.Equal("2", row.Expected);
     }
 
     /// <summary>

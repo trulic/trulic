@@ -701,13 +701,19 @@ public static class ManifestEmitter
                 ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown("__expected", func.ReturnType)})"
                 : "(object?)__expected";
 
-            EmitExpectationLocal(
-                sb, "__expected",
-                ExpectationOf(expected.EqualityValue, func.ReturnType),
-                RefusalIsAMismatch("__actual"), "return;");
+            var refusedFlag = EmitExpectationLocal(
+                sb, "__expected", ExpectationOf(expected.EqualityValue, func.ReturnType));
+            expectedCast = OrRaw(
+                refusedFlag,
+                expectedCast,
+                castType is not null ? $"({castType})(__expectedRaw)" : "(object?)__expectedRaw");
+            var expectedRender = OrRaw(
+                refusedFlag,
+                $"{CommonEmitter.RuntimeRender}.Describe(__expected)",
+                $"{CommonEmitter.RuntimeRender}.Describe(__expectedRaw)");
             sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe(__actual) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe(__expected) ?? \"null\");");
+            sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe(__actual) ?? \"null\", {expectedRender} ?? \"null\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
         }
@@ -764,27 +770,34 @@ public static class ManifestEmitter
                         : null;
                     var expectation = ExpectationOf(field.Value, fieldType);
                     var expectedFieldCode = expectation.Raw;
+                    string? fieldRefused = null;
                     if (expectation.Lifts)
                     {
                         expectedFieldCode = $"__evtExp{i}_{f}";
-                        EmitExpectationLocal(
-                            sb, expectedFieldCode, expectation,
-                            RefusalIsAMismatch(
-                                fieldAccess, expectedFieldCode, $"events[{i}].{fieldLabel}"),
-                            "return;");
+                        fieldRefused = EmitExpectationLocal(sb, expectedFieldCode, expectation);
                     }
                     var castType = LiteralCastType(field.Value, fieldType);
                     string actualCast, expectedCast;
                     if (castType is not null)
                     {
                         actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(fieldAccess, fieldType)})";
-                        expectedCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedFieldCode, fieldType)})";
+                        expectedCast = OrRaw(
+                            fieldRefused,
+                            $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedFieldCode, fieldType)})",
+                            $"({castType})({expectedFieldCode}Raw)");
                     }
                     else
                     {
                         actualCast = $"(object?){fieldAccess}";
-                        expectedCast = $"(object?){expectedFieldCode}";
+                        expectedCast = OrRaw(
+                            fieldRefused,
+                            $"(object?){expectedFieldCode}",
+                            $"(object?){expectedFieldCode}Raw");
                     }
+                    var expectedFieldRender = OrRaw(
+                        fieldRefused,
+                        $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode})",
+                        $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode}Raw)");
                     var cmpType = castType ?? "object?";
                     // Render the expected value in the `expected` slot (mirroring
                     // the top-level result equality check); the field path is the
@@ -794,7 +807,7 @@ public static class ManifestEmitter
                     // renders through the same TrulicRender.Describe path as actual.
                     sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
                     sb.AppendLine("                    {");
-                    sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe({expectedFieldCode}) ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
+                    sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {expectedFieldRender} ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
                     sb.AppendLine("                        return;");
                     sb.AppendLine("                    }");
                 }
@@ -1015,15 +1028,15 @@ public static class ManifestEmitter
     {
         EmitUnwrapSuccessValue(sb, callExpr, returnsResult, emits, "__actual");
 
-        EmitExpectationLocal(
-            sb, "__expected", ExpectationOf(expectedValue, successType),
-            RefusalIsAMismatch("__actual"), "return;");
+        var refusedFlag = EmitExpectationLocal(
+            sb, "__expected", ExpectationOf(expectedValue, successType));
 
         // Match XUnitTestEmitter's cast-to-common-primitive — handles
         // constrained-alias equality (e.g. Money over Decimal) where boxed
         // equality on object fails even when underlying values match.
         var castType = LiteralCastType(expectedValue, successType);
-        EmitComparisonOrEqualityCheck(sb, comparisonOp, castType, "__actual", "__expected", successType);
+        EmitComparisonOrEqualityCheck(
+            sb, comparisonOp, castType, "__actual", "__expected", successType, refusedFlag);
     }
 
     /// <summary>
@@ -1038,7 +1051,7 @@ public static class ManifestEmitter
     /// </summary>
     private static void EmitComparisonOrEqualityCheck(
         StringBuilder sb, string comparisonOp, string? castType, string actualVar, string expectedVar,
-        TypeRef? declaredType = null)
+        TypeRef? declaredType = null, string? refusedFlag = null)
     {
         // Both sides carry the DECLARED type, so both take the same hops down
         // an alias chain before the cast to the primitive (#645) — one hop
@@ -1046,7 +1059,14 @@ public static class ManifestEmitter
         var actualHops = ExpressionEmitter.EmitAliasHopsDown(actualVar, declaredType);
         var expectedHops = ExpressionEmitter.EmitAliasHopsDown(expectedVar, declaredType);
         var actualCast = castType is not null ? $"({castType})({actualHops})" : $"(object?){actualVar}";
-        var expectedCast = castType is not null ? $"({castType})({expectedHops})" : $"(object?){expectedVar}";
+        var expectedCast = OrRaw(
+            refusedFlag,
+            castType is not null ? $"({castType})({expectedHops})" : $"(object?){expectedVar}",
+            castType is not null ? $"({castType})({expectedVar}Raw)" : $"(object?){expectedVar}Raw");
+        var expectedRender = OrRaw(
+            refusedFlag,
+            $"{CommonEmitter.RuntimeRender}.Describe({expectedVar})",
+            $"{CommonEmitter.RuntimeRender}.Describe({expectedVar}Raw)");
         var cmpType = castType ?? "object?";
 
         string condition = comparisonOp switch
@@ -1063,8 +1083,8 @@ public static class ManifestEmitter
         // HOLE, and `global::` carries a colon, which opens a format specifier
         // there. Parenthesized, the colon is part of an expression instead.
         var failExpected = comparisonOp == "=="
-            ? $"{CommonEmitter.RuntimeRender}.Describe({expectedVar}) ?? \"null\""
-            : $"$\"{{\"{comparisonOp}\"}} {{({CommonEmitter.RuntimeRender}.Describe({expectedVar}) ?? \"null\")}}\"";
+            ? $"{expectedRender} ?? \"null\""
+            : $"$\"{{\"{comparisonOp}\"}} {{({expectedRender} ?? \"null\")}}\"";
 
         sb.AppendLine($"                    if ({condition})");
         sb.AppendLine("                        ctx.Pass();");
@@ -1180,27 +1200,27 @@ public static class ManifestEmitter
                 var fieldType = ResolvePathType(module, subjectTypeName, field.Path);
                 var expectation = ExpectationOf(field.Value, fieldType);
                 var expectedCode = expectation.Raw;
+                string? patternRefused = null;
                 if (expectation.Lifts)
                 {
-                    // This position words a failure as the field that missed,
-                    // so a refused expectation is that field and the rows after
-                    // it still run.
                     expectedCode = $"__patExp{itemIndex}";
-                    EmitExpectationLocal(
-                        sb, expectedCode, expectation,
-                        $"if (__mismatch is null) __mismatch = \"{Escape(label)}\";");
+                    patternRefused = EmitExpectationLocal(sb, expectedCode, expectation);
                 }
                 var castType = LiteralCastType(field.Value, fieldType);
                 string actualCast, expectedCast;
                 if (castType is not null)
                 {
                     actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(access, fieldType)})";
-                    expectedCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedCode, fieldType)})";
+                    expectedCast = OrRaw(
+                        patternRefused,
+                        $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedCode, fieldType)})",
+                        $"({castType})({expectedCode}Raw)");
                 }
                 else
                 {
                     actualCast = $"(object?){access}";
-                    expectedCast = $"(object?){expectedCode}";
+                    expectedCast = OrRaw(
+                        patternRefused, $"(object?){expectedCode}", $"(object?){expectedCode}Raw");
                 }
                 var cmpType = castType ?? "object?";
                 sb.AppendLine($"                    if (__mismatch is null && !{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
@@ -1556,56 +1576,55 @@ public static class ManifestEmitter
 
     /// <summary>
     /// Declares the expectation local, guarding the lift when the target type
-    /// takes one. A claim the alias refuses is FALSE, not unrunnable — no value
-    /// the function can return equals a value the type does not admit — so the
-    /// refusal reports a mismatch against the RAW value the row wrote, in
-    /// <paramref name="onRefusal"/>, which reads <c>{local}Raw</c>.
+    /// takes one. The lift VALIDATES, so a refused expectation would otherwise
+    /// throw where a comparison answers. A refusal is not a verdict of its own:
+    /// the row compares the RAW value the author wrote, which is what the
+    /// comparison did before the lift existed, so every operator keeps its
+    /// meaning — `==` reports the mismatch, `!=` passes, and an ordering
+    /// answers over the values.
     /// <para>
     /// The scope is this one STATEMENT, not a set of exception types. Anything
-    /// the lift raises says the same thing — the row wrote a value the alias
-    /// does not admit — and the report stays true whichever way it is raised,
-    /// because the actual value ran that same <c>check</c> when the function
-    /// returned it. A row that throws ANYWHERE ELSE, its own call included,
+    /// the lift raises says the same thing: the row wrote a value the alias
+    /// does not admit. A row that throws ANYWHERE ELSE, its own call included,
     /// reaches the entry's catch and reports Unverified, which is the line
-    /// between a false claim and a row that could not run.
+    /// between a claim the values decide and a row that could not run.
     /// <c>OperationCanceledException</c> is the one exclusion: a cancelled run
     /// is neither, and the executor propagates it. Every direction is
     /// <c>AliasExpectationRefusalE2ETests</c>.
     /// </para>
     /// </summary>
-    private static void EmitExpectationLocal(
-        StringBuilder sb, string local, Expectation expectation, params string[] onRefusal)
+    /// <returns>The flag each comparison over this expectation reads, or null
+    /// where no lift can refuse it.</returns>
+    private static string? EmitExpectationLocal(
+        StringBuilder sb, string local, Expectation expectation)
     {
         if (!expectation.Lifts)
         {
             sb.AppendLine($"                    var {local} = {expectation.Raw};");
-            return;
+            return null;
         }
 
         sb.AppendLine($"                    var {local}Raw = {expectation.Raw};");
         sb.AppendLine($"                    {expectation.AliasType} {local} = default;");
+        sb.AppendLine($"                    var {local}Refused = false;");
         sb.AppendLine("                    try");
         sb.AppendLine("                    {");
         sb.AppendLine($"                        {local} = ({expectation.AliasType})({local}Raw);");
         sb.AppendLine("                    }");
-        sb.AppendLine("                    catch (System.Exception __refused) "
-            + "when (__refused is not System.OperationCanceledException)");
+        sb.AppendLine("                    catch (System.Exception __refusal) "
+            + "when (__refusal is not System.OperationCanceledException)");
         sb.AppendLine("                    {");
-        foreach (var statement in onRefusal)
-            sb.AppendLine($"                        {statement}");
+        sb.AppendLine($"                        {local}Refused = true;");
         sb.AppendLine("                    }");
+        return $"{local}Refused";
     }
 
-    /// <summary>The refusal a row reports where it renders both values: the
-    /// mismatch a comparison would have reported, over the raw expectation.
-    /// <paramref name="label"/> names the field position when the expectation
-    /// stands in one.</summary>
-    private static string RefusalIsAMismatch(
-        string actualExpr, string local = "__expected", string? label = null) =>
-        $"ctx.Fail({CommonEmitter.RuntimeRender}.Describe({actualExpr}) ?? \"null\", "
-        + $"{CommonEmitter.RuntimeRender}.Describe({local}Raw) ?? \"null\""
-        + (label is null ? "" : $", \"{Escape(label)}\"")
-        + ");";
+    /// <summary>The expectation as ONE operand: the lifted value, or the raw
+    /// one where the lift refused it. Both sides are already cast to the
+    /// comparison's own type, so the choice is an expression and every operator
+    /// reads it the same way.</summary>
+    private static string OrRaw(string? refusedFlag, string lifted, string raw) =>
+        refusedFlag is null ? lifted : $"({refusedFlag} ? {raw} : {lifted})";
 
     /// <summary>
     /// Emits the C# access expression for a verify expectation field path
