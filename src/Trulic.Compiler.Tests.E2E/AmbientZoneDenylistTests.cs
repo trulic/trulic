@@ -143,8 +143,8 @@ public class AmbientZoneDenylistTests : IDisposable
             "extern module Test.Ext impl \"M.impl.cs\"\n\npublic extern Run(data: Bytes): Bytes\n");
         File.WriteAllText(
             Path.Combine(_root, "M.impl.cs"),
-            "namespace Test.Ext;\npublic static partial class ExtFunctions\n{\n"
-            + "    public static partial byte[] Run(byte[] data)\n    {\n"
+            "using Trulic.Runtime;\nnamespace Test.Ext;\npublic static partial class ExtFunctions\n{\n"
+            + "    public static partial TrulicBytes Run(TrulicBytes data)\n    {\n"
             + $"        {body}\n    }}\n}}\n");
         return VerifyRunner.Run(_root);
     }

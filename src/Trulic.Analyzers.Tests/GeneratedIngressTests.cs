@@ -29,24 +29,25 @@ public class GeneratedIngressTests
 {
     /// <summary>
     /// The corpus, mirroring <c>CodegenPathParityTests.ValidCorpus</c>: the
-    /// examples as one multi-module compilation (the canonical adopter command
-    /// verifies a whole directory), each stdlib and snapshot module on its own,
-    /// plus this suite's own fixture.
+    /// examples and the stdlib as one multi-module compilation each (the
+    /// canonical adopter command verifies a whole directory, and one stdlib
+    /// module imports another), each snapshot module on its own, plus this
+    /// suite's own fixture.
     /// </summary>
     public static TheoryData<string, string[]> Corpus()
     {
         var root = Path.Combine(AppContext.BaseDirectory, "corpus");
         var data = new TheoryData<string, string[]> { { "fixture", [] } };
 
-        var examples = Modules(Path.Combine(root, "examples"));
-        if (examples.Length > 0)
-            data.Add("examples (group)", examples);
-
-        foreach (var group in new[] { "stdlib", "snapshots" })
+        foreach (var group in new[] { "examples", "stdlib" })
         {
-            foreach (var module in Modules(Path.Combine(root, group)))
-                data.Add($"{group}:{Path.GetFileNameWithoutExtension(module)}", [module]);
+            var modules = Modules(Path.Combine(root, group));
+            if (modules.Length > 0)
+                data.Add($"{group} (group)", modules);
         }
+
+        foreach (var module in Modules(Path.Combine(root, "snapshots")))
+            data.Add($"snapshots:{Path.GetFileNameWithoutExtension(module)}", [module]);
 
         return data;
 

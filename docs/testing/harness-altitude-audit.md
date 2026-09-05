@@ -98,6 +98,7 @@ remediation guidance below is where it is named.
 | `SlotObligationTests` | 1 | named | low | Same, naming the abort in `VerifyRunner` as the reason |
 | `TraceCoverageClosureTests` | 8 | named | low | Same, with the un-gated call sites saying so where they are |
 | `ProofRowTypeTests` | 1 | named | low | Gates its fixtures, and runs `VerifyRunner.Run` over a directory for the pipeline tier |
+| `PurityGateTests` | 1 | named | low | Parses only to READ a stdlib module's import list, so the copy step names the files the run needs; every assertion goes through `VerifyRunner.Run` over real stdlib sources and refuses any analysis error |
 | `UnorderableSortRefusalTests` | 1 | named | low | Runs `VerifyRunner.Run` over a directory for every cell, and gates the one below-analysis fixture — the exit it measures is one the language now answers first (#908) |
 | `EncoderTypeContextTests` | 1 | named | low | Same |
 | `ForallBindingTypeTests` | 1 | named | low | Same |

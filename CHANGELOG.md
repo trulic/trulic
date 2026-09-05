@@ -7,8 +7,101 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`Bytes` is an immutable value type ([ADR-0033](docs/adr/0033-bytes-is-an-immutable-value-type.md)).**
+  `Bytes` lowered to a bare `byte[]`, so a host array reached the domain by
+  reference: a write to it after construction changed a shape's `Equals` and
+  `GetHashCode`, a `with` clone shared it, and a function returning its
+  parameter handed the caller its own array back. It now lowers to
+  `Trulic.Runtime.TrulicBytes`, which copies every array that crosses in and
+  hands back only read-only views (`AsSpan()`, `Memory`) or fresh copies
+  (`ToArray()`). There is no conversion to or from `byte[]`, and no runtime
+  length cap — bound one with an alias `check`. **Breaking:** a host
+  constructing a generated type passes `TrulicBytes.From(array)`, and an
+  extern implementation takes and returns `TrulicBytes`.
+- **An extern implementation can no longer mutate its input.** The purity gate
+  bans ambient reads, `unsafe` and mutable statics, and never checked argument
+  mutation: `data[0] = 0`, `Array.Reverse(data)` and `Array.Clear(…)` all
+  passed with zero diagnostics. The value type closes both directions, so each
+  of those bodies is now a compile error.
+- **`Bytes.FromString` refuses a string UTF-8 cannot represent.** The shared
+  lenient encoder replaced an unpaired surrogate with U+FFFD, so
+  `Bytes.FromString("\uD800")` answered the bytes of a string the author did
+  not write and reported nothing. The argument is a literal, so **TRULIC2042**
+  now refuses it at `compile check` and names the offending position, as it
+  already did for `Bytes.FromHex("zz")`. At run time the same string is a
+  defect and throws, because the conversion has no rejection channel — the
+  rule `Standard.Encoding.ToUtf8` already followed for the same conversion.
+- **The host-facing result types hand out read-only collections.**
+  `DomainOutcome.Intents`, the errors of a failed `ParseResult`, and the error
+  list of a failed `ValidationResult` each exposed the array or list behind
+  them, so a host cast the property back and wrote to a value it had already
+  received. Each one now snapshots into a read-only collection at
+  construction, and `ZoneDatabase.Ids` — one process-wide listing behind a
+  `Lazy` — does the same. `README.md` states the rule: a value never changes
+  after it exists.
+- **`Standard.Security` returns fixed-length aliases.** `Sha256`, `Sha512`,
+  `HmacSha256`, `HmacSha512`, `Md5` and `Sha1` return the aliases the new
+  `Standard.Digests` module declares, each with one `check` on the byte count.
+  Parameters stay `Bytes`.
+- **A verify row whose expectation a ONE-HOP alias refuses compares the raw
+  value instead of throwing.** The manifest lifts a row's expectation into the
+  alias the function returns, and that lift runs the alias's checking
+  conversion. A row such as `verify "wrong" { () == "" }` over
+  `type Name: String check value.length > 0` therefore threw while it built its
+  expected value and reported "could not run", where the release before it
+  reported `Failed` with `expected  / actual x`. The row now falls back to the
+  comparison it made before the lift existed, so the OPERATOR decides: `==`
+  reports the mismatch with the raw expected and actual, `!=` passes, and an
+  ordering answers over the values. Three expectation positions take the rule:
+  a row's own expectation, a field inside an `is { … }` pattern, and an `emits`
+  event's field. The fallback covers the one statement that writes the lift and
+  everything it can raise — the alias's refusal, and a `check` that divides by
+  the expected value or overflows on it. It covers no other statement: a row
+  that throws elsewhere, its own call included, reports `Unverified`. It also
+  reaches only the conversion the manifest writes, so a longer alias chain and
+  a construct expectation's alias-typed field still report `Unverified`, as
+  they did before this change
+  (`probes/961-construct-expectation-alias-field`).
+
+### Added
+
+- **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
+  byte string answers `length`, `get`, `contains`, `take`, `drop` and
+  `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,
+  `add`, `head` and the rest are refused on a receiver the binder types — a
+  parameter, an alias chain, a field read in its own shape's `check`, and a
+  `let`, a field hop or a call result over one; a receiver it cannot type
+  draws nothing and reaches the host (#810). `.reverse` and `.take` previously
+  lowered to `TrulicList.From(…)` and reached Roslyn as CS0029 on a program
+  `compile check` accepted. The rule also refuses a carried member spelled at
+  an arity it does not take, in either spelling — `d.take(1, 2)` and a
+  parenless `d.take` both report it, and a name a byte string does not carry
+  is refused in either spelling too. Each member that takes an argument takes
+  an `Integer`, so a wider number is refused where it stands rather than
+  reaching the host. A time member on a byte string stays `TRULIC2111`, which
+  names the types the member does live on. An alias over `Bytes` carries the
+  same members at any chain depth.
+
 ### Fixed
 
+- **The coverage gate gives the same answer for the same commit (#925).**
+  `dotnet-coverage merge` unioned conflicting per-line `<conditions>` sets in
+  an order it did not fix, so eight merges of one set of reports gave seven
+  branch totals and CI failed a commit at 92.43% then passed the same commit
+  on a re-run. The `test` job now merges with ReportGenerator 5.5.11, pinned
+  at the install, and takes the merge twice: the job compares the two
+  `<coverage>` totals and fails when they differ, so the determinism is
+  re-checked on every run. The step summary and both failure messages name
+  the tool that counted the number. `MIN_BRANCH_COVERAGE` moves from 92.5 to
+  90.5 in the same commit, because ReportGenerator keeps every condition
+  record and counts about 8000 more branches and about 950 more lines for the
+  same code; no coverage figure from before this commit compares with one
+  after it. `WorkflowCoverageMergeTests` holds the version pin, the two
+  merges, the read path, the named tool, and each threshold against the
+  measurement recorded beside it. It also runs the comparison step against
+  fixtures, so the failure path is executed rather than described.
 - **The verification suite's memory follows the code, not the machine's load
   (#926).** `Trulic.Verification.Tests` held its peak in glibc malloc arenas.
   A non-main arena returns memory only by trimming its topmost heap, so each

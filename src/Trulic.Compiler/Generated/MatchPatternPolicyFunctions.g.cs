@@ -23,7 +23,7 @@ public static class MatchPatternPolicyFunctions
     /// decides what the emitter writes. Byte is Integral because CsType emits
     /// `Byte` and a numeric constant pattern against it compiles; Date is
     /// Opaque because CsType emits DateOnly, which has no constant-pattern
-    /// spelling. Bytes (byte[]) and Byte (the 8-bit scalar) are one letter
+    /// spelling. Bytes (TrulicBytes) and Byte (the 8-bit scalar) are one letter
     /// apart and a different class.
     /// 
     /// The DECLINES are decisions. Money, Quantity, Sku, Email, Weight,

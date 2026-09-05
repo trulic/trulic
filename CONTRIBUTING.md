@@ -144,7 +144,19 @@ failed.
 Beware pipelines: `dotnet test ... | tail -5` reports `tail`'s exit code, not
 the test host's. Redirect to a file, or read `${PIPESTATUS[0]}`.
 
-CI enforces **97% line coverage** and **92.5% branch coverage**.
+CI enforces **97% line coverage** and **90.5% branch coverage**. The `test`
+job merges every suite's Cobertura report with a pinned ReportGenerator, takes
+the merge twice, and fails when the two answers differ. Both thresholds are
+derived from that merge, and the workflow records the measurement and the
+headroom beside each value. `WorkflowCoverageMergeTests` holds the two numbers
+above equal to the two the workflow declares.
+
+The branch threshold dropped from 92.5% at #925, and the code did not get
+worse. The previous merge tool discarded conflicting per-line condition
+records; ReportGenerator keeps them, so both populations are larger and both
+rates are lower for the same code. No coverage figure from before #925
+compares with one after it. [`docs/coverage.md`](docs/coverage.md) says why,
+and the workflow carries the measurement beside each threshold.
 
 ## Mutation Testing
 

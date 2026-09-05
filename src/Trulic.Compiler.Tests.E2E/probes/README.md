@@ -28,6 +28,12 @@ is refused.
 because a review found them and the same pull request fixed them. Cite that
 pull request instead. The directory name then carries its number.
 
+A defect a review found and the pull request neither files nor fixes cites that
+pull request the same way, until an issue exists. The probe is the record that
+it was measured, and the pull request body is where it is handed to an owner;
+citing an unrelated issue is worse, because the corpus then expects the entry to
+flip when that issue closes and it will not.
+
 Valid statuses:
 
 - `clean` — semantic analysis reports no errors AND the emitted C# compiles.

@@ -10,20 +10,20 @@ error SecurityError
 
 public extern Crc32(data: Bytes): Integer
 
-public extern HmacSha256(key: Bytes, data: Bytes): Bytes
+public extern HmacSha256(key: Bytes, data: Bytes): HmacSha256Tag
 
-public extern HmacSha512(key: Bytes, data: Bytes): Bytes
+public extern HmacSha512(key: Bytes, data: Bytes): HmacSha512Tag
 
-public extern Md5(data: Bytes): Bytes
+public extern Md5(data: Bytes): Md5Digest
 
 public extern Pbkdf2(password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Result<String, SecurityError>
 
 public extern Pbkdf2Bytes(password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Result<Bytes, SecurityError>
 
-public extern Sha1(data: Bytes): Bytes
+public extern Sha1(data: Bytes): Sha1Digest
 
-public extern Sha256(data: Bytes): Bytes
+public extern Sha256(data: Bytes): Sha256Digest
 
-public extern Sha512(data: Bytes): Bytes
+public extern Sha512(data: Bytes): Sha512Digest
 
 public extern VerifyPbkdf2Bytes(storedHash: Bytes, password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Boolean

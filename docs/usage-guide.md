@@ -223,7 +223,7 @@ The compiler enforces a closed rejection set — a function cannot reject with a
 
 One error name resolves without an import or a declaration — don't redeclare it:
 
-- **`ExternFault`** — the built-in error union every `extern` function carries, with the single variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`. When an extern's host implementation throws, the generated wrapper converts the exception into `ExternFault.Unexpected(...)`, so callers handle or propagate it exactly like any declared rejection. A bare-return extern like `Sha256(data: Bytes): Bytes` therefore has the effective contract `Result<Bytes, ExternFault>` (see the language reference for externs).
+- **`ExternFault`** — the built-in error union every `extern` function carries, with the single variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`. When an extern's host implementation throws, the generated wrapper converts the exception into `ExternFault.Unexpected(...)`, so callers handle or propagate it exactly like any declared rejection. A bare-return extern like `Sha256(data: Bytes): Sha256Digest` therefore has the effective contract `Result<Sha256Digest, ExternFault>` (see the language reference for externs).
 
 `DivisionError` is **not** a built-in. Division by zero — like arithmetic overflow and out-of-bounds indexing — is a **defect** (ADR-0009): it throws at runtime, never appears in a `rejects` contract, and has no error-union representation. Defects are programmer errors, disjoint from domain rejections; the verification tiers prove them unreachable rather than modelling them as outcomes.
 

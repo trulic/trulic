@@ -45,8 +45,10 @@ public static class ValidationResult
     /// <remarks>
     /// Guarded at the public boundary: zero errors would produce an "error"
     /// carrying no diagnosable errors — a vacuous failure. The params array is
-    /// snapshotted so a caller mutating it after construction cannot change the
-    /// result.
+    /// snapshotted, and the snapshot is handed out read-only, so neither a
+    /// caller mutating its own array afterwards nor a receiver casting the
+    /// error list back to an array can change the result (`README.md`, "a value
+    /// never changes after it exists").
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="errors"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="errors"/> is empty or contains a null entry.</exception>
@@ -63,6 +65,6 @@ public static class ValidationResult
             copy[i] = errors[i] ?? throw new ArgumentException(
                 $"Error list contains a null entry at index {i}.", nameof(errors));
         }
-        return Result.Error<T, IReadOnlyList<ValidationError>>(copy);
+        return Result.Error<T, IReadOnlyList<ValidationError>>(Array.AsReadOnly(copy));
     }
 }

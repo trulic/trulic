@@ -388,6 +388,49 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<Analysis.TemporalMembers.Site, string>? unionsBySite) =>
         _temporalRejects = unionsBySite;
 
+    /// <summary>
+    /// The C# a member on a <c>Bytes</c> receiver lowers to, at the sites
+    /// <c>Analysis.BytesMembers</c> found them. A byte string's truncations
+    /// give a byte string back, and the collection lowering gives a list — so
+    /// the receiver's TYPE decides, and this emitter resolves no names. The
+    /// analysis tier answers, exactly as it does for a time member.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.BytesMembers.Site, string>? _bytesMembers;
+
+    /// <summary>Registers the map above. Null clears it.</summary>
+    public static void SetBytesMemberShapes(
+        IReadOnlyDictionary<Analysis.BytesMembers.Site, string>? shapesBySite) =>
+        _bytesMembers = shapesBySite;
+
+    /// <summary>The C# shape this node lowers to as a member on a byte string,
+    /// or null when it names none.</summary>
+    private static string? BytesShapeOf(AstNode node) =>
+        _bytesMembers is { } shapes
+        && shapes.TryGetValue(
+            new Analysis.BytesMembers.Site(node.Location, node.End), out var shape)
+            ? shape
+            : null;
+
+    /// <summary>
+    /// The receiver a byte string's member hangs off, for either spelling the
+    /// site map records. A receiver rooted in a value is a member access; a
+    /// receiver that IS a bare name — a field inside its own shape's
+    /// <c>check</c> — parses as a two-segment qualified name.
+    /// <para>
+    /// This resolves no name. The site map answers only where the analysis
+    /// tier decided the head is a value in scope, so reading the head here
+    /// reads a decision already made rather than making one.
+    /// </para>
+    /// </summary>
+    private static AstNode? BytesReceiverOf(AstNode target) => target switch
+    {
+        MemberAccessExpr member => member.Object,
+        QualifiedIdentifierExpr { Parts.Count: 2 } qualified =>
+            new IdentifierExpr(qualified.Parts[0], qualified.Location),
+        _ => null,
+    };
+
     /// <summary>The error union this node's conversion rejects with, or null
     /// when it names no rejecting member.</summary>
     private static string? TemporalRejectsOf(AstNode node) =>
@@ -527,6 +570,39 @@ public static class ExpressionEmitter
         _aliasBases is null ? [target] : AliasChain(target, _aliasBases);
 
     /// <summary>
+    /// The names an emitted value may be LIFTED into: the one-hop aliases
+    /// visible to the module being emitted. Registered separately from
+    /// <see cref="SetAliasBases"/>, and never merged into it: that registry
+    /// resolves a CHAIN, and a chain resolved over the consumer's names
+    /// subjects an imported alias's internal link to a name the consumer
+    /// merely happens to share (probes/602-alias-chain-intermediate-collision).
+    /// A lift needs only the outermost name, and the cast it emits reads the
+    /// alias's own declared conversion.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyCollection<string>? _liftableAliases;
+
+    /// <summary>Registers the set above. Null clears it.</summary>
+    public static void SetLiftableAliases(IReadOnlyCollection<string>? names) =>
+        _liftableAliases = names;
+
+    /// <summary>
+    /// The cast that lifts an emitted value INTO a one-hop alias. The alias
+    /// carries an implicit conversion from its base, which a target-typed
+    /// position takes on its own; an INFERRED position (a manifest's
+    /// <c>var __expected = …</c>) has no target to trigger it, so the value
+    /// stays at the base type and never equals an alias-typed actual. A longer
+    /// chain already spells every hop in <c>EmitCoerced</c>.
+    /// </summary>
+    public static string EmitAliasLift(string expr, TypeRef? declaredType) =>
+        declaredType is { TypeArgs.Count: 0 } named
+        && _liftableAliases is { } liftable
+        && liftable.Contains(named.Name)
+        && AliasChain(declaredType) is { Count: <= 2 }
+            ? $"({CommonEmitter.ResolveType(declaredType)})({expr})"
+            : expr;
+
+    /// <summary>
     /// Wraps <paramref name="expr"/> in the INTERMEDIATE hops of
     /// <paramref name="declaredType"/>'s alias chain, so an explicit cast to
     /// the chain's terminal primitive compiles: <c>(bool)((Bit)(x))</c> where
@@ -565,6 +641,8 @@ public static class ExpressionEmitter
         _emittingDomains = null;
         _calleeParamsFromBuild = null;
         _aliasBases = null;
+        _bytesMembers = null;
+        _liftableAliases = null;
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
@@ -1155,8 +1233,11 @@ public static class ExpressionEmitter
         {
             return $"Option.Some<{CommonEmitter.ResolveType(scalarElement)}>({EmitCoerced(someValue.Value, scalarElement)})";
         }
+        // The one spelling of a `Bytes` literal: a list of byte values in a
+        // Bytes slot (language reference §10.1). The array the construction
+        // reads never escapes `TrulicBytes.From`.
         if (targetType is { Name: "Bytes" } && value is ListExpr list)
-            return $"new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }}";
+            return $"TrulicBytes.From(new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }})";
         if (targetType is { Name: "List", TypeArgs.Count: 1 } && value is ListExpr typedList)
         {
             var elementType = targetType.TypeArgs[0];
@@ -1213,6 +1294,13 @@ public static class ExpressionEmitter
     {
         LiteralExpr lit => EmitLiteral(lit),
         IdentifierExpr id => EmitIdentifier(id),
+        // A parenless member on a byte string spelled as a bare dotted name —
+        // a field inside its own shape's `check`. Same table, same reason as
+        // the member-access form below; only the spelling differs.
+        QualifiedIdentifierExpr bytesQualified
+            when BytesShapeOf(bytesQualified) is { } qualifiedShape
+                 && BytesReceiverOf(bytesQualified) is { } qualifiedReceiver
+            => FormatTemporal(qualifiedShape, Emit(qualifiedReceiver)),
         QualifiedIdentifierExpr qid => EmitQualifiedIdentifier(qid),
         BinaryExpr bin => EmitBinary(bin),
         UnaryExpr un => EmitUnary(un),
@@ -1230,6 +1318,14 @@ public static class ExpressionEmitter
         // enumeration.
         MemberAccessExpr component when TemporalShapeOf(component, 0) is { } shape
             => FormatTemporal(shape, Emit(component.Object)),
+        // A member on a `Bytes` receiver whose lowering the general path would
+        // get wrong: `.reverse` gives a byte string back where the collection
+        // path gives a list, and an alias-typed receiver needs its wrapper
+        // peeled, which no static helper's argument conversion reaches past
+        // one hop. Ordered before `length` and the zero-argument route for
+        // those two reasons.
+        MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
+            => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
         MemberAccessExpr { MemberName: "length" } ma => $"TrulicString.Length({Emit(ma.Object)})",
         // `.text` is the EXPLICIT invariant rendering (#724); `String + T`
         // emits no implicit `ToString()`. Like
@@ -1668,15 +1764,15 @@ public static class ExpressionEmitter
     {
         if (qid.Parts.Count == 0)
             return "";
-        // `Bytes` maps to `byte[]`, so the bare member access would otherwise
-        // emit the invalid `byte[].Empty`. `Uuid.Empty` needs no branch — the
-        // head maps to `Guid` and `Guid.Empty` is the value — but both are in
-        // `IntrinsicValues`, so the membership test and the type the binder
-        // reads come from one list.
+        // `Bytes` maps to `TrulicBytes`, whose empty value the head does not
+        // spell. `Uuid.Empty` needs no branch — the head maps to `Guid` and
+        // `Guid.Empty` is the value — but both are in `IntrinsicValues`, so
+        // the membership test and the type the binder reads come from one
+        // list.
         if (qid.Parts.Count == 2
             && IntrinsicValueDenotes(qid.Parts[0], qid.Parts[1]) == "Bytes")
         {
-            return "System.Array.Empty<byte>()";
+            return "TrulicBytes.Empty";
         }
         var parts = StripImportQualifier(qid.Parts);
         // The head names a type/value; trailing segments are member accesses, so
@@ -1743,9 +1839,9 @@ public static class ExpressionEmitter
         var left = EmitOperand(bin.Left);
         var right = EmitOperand(bin.Right);
         var op = CommonEmitter.MapOperator(bin.Operator);
-        // C# has no `==` for an unconstrained type parameter (#738), and a
-        // reference one for `byte[]` (#723). The helper applies declared
-        // equality, and C# infers the operand type from the operands.
+        // C# has no `==` for an unconstrained type parameter (#738). The
+        // helper applies declared equality, and C# infers the operand type
+        // from the operands.
         if (bin.Operator is "==" or "!=")
         {
             var same = $"{CommonEmitter.RuntimeEquality}.AreEqual({left}, {right})";
@@ -1923,9 +2019,9 @@ public static class ExpressionEmitter
     {
         [("List", "Repeat")] = new(2, args => $"TrulicList.Repeat({args[0]}, {args[1]})"),
         [("Bytes", "FromHex")] = new(
-            null, args => $"System.Convert.FromHexString({SoleArgument(args)})", "Bytes"),
+            null, args => $"TrulicBytes.FromHex({SoleArgument(args)})", "Bytes"),
         [("Bytes", "FromString")] = new(
-            null, args => $"System.Text.Encoding.UTF8.GetBytes({SoleArgument(args)})", "Bytes"),
+            null, args => $"TrulicBytes.FromUtf8({SoleArgument(args)})", "Bytes"),
         // The zone constructors (#795, ADR-0029). `FixedOffset` is total and
         // machine-independent. `Of` names a zone of the bundled release, and
         // `BuiltInConstructorAnalyzer` has already checked that the release
@@ -2115,6 +2211,18 @@ public static class ExpressionEmitter
                 spelling.TypeName, EmitLiteral(spelling.Literal)) is { } literalValue)
         {
             return literalValue;
+        }
+
+        // A member on a `Bytes` receiver, from the table Analysis owns. Before
+        // the intrinsic dispatch below, which reads the emitted target's
+        // suffix and so cannot tell a byte string from a list.
+        if (BytesShapeOf(call) is { } bytesShape
+            && BytesReceiverOf(call.Target) is { } bytesReceiver)
+        {
+            return FormatTemporal(
+                bytesShape,
+                Emit(bytesReceiver),
+                call.Arguments.Count == 1 ? Emit(call.Arguments[0]) : null);
         }
 
         // `at.in(zone)` — the one projection that takes a zone (#795,

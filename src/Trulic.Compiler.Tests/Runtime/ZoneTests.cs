@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Trulic.Runtime;
@@ -207,6 +208,27 @@ public class ZoneTests
         Assert.Contains("Australia/Sydney", ZoneDatabase.Ids);
         Assert.Contains("UTC", ZoneDatabase.Ids);
         Assert.True(ZoneDatabase.Ids.Count > 400, $"only {ZoneDatabase.Ids.Count} zones");
+    }
+
+    /// <summary>
+    /// The listing is process-wide state behind a `Lazy`, and every read hands
+    /// back the same instance — so handing out the array itself lets one reader
+    /// write a zone name every later reader sees. `README.md`: what crosses the
+    /// host boundary, in either direction, is copied or read-only.
+    /// </summary>
+    [Fact]
+    public void TheZoneListing_CannotBeWrittenThroughACastBack()
+    {
+        var ids = ZoneDatabase.Ids;
+        var first = ids[0];
+
+        Assert.Same(ids, ZoneDatabase.Ids);
+        Assert.IsNotType<string[]>(ids);
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<string>)ids)[0] = "Mars/Olympus");
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)ids).Add("Mars/Olympus"));
+
+        Assert.Equal(first, ZoneDatabase.Ids[0]);
     }
 
     [Fact]

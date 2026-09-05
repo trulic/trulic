@@ -43,6 +43,6 @@ The C# type a Trulic scalar type name emits as.
   - `"DayOfWeek"` == "Trulic.Runtime.DayOfWeek"
   - `"Zone"` == "Trulic.Runtime.Zone"
   - `"Void"` == "void"
-  - `"Bytes"` == "byte[]"
+  - `"Bytes"` == "TrulicBytes"
   - `"Invoice"` == "Invoice"
 

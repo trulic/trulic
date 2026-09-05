@@ -1,0 +1,13 @@
+module Standard.Digests
+
+type HmacSha256Tag: Bytes rejects InvalidHmacSha256Tag
+
+type HmacSha512Tag: Bytes rejects InvalidHmacSha512Tag
+
+type Md5Digest: Bytes rejects InvalidMd5Digest
+
+type Sha1Digest: Bytes rejects InvalidSha1Digest
+
+type Sha256Digest: Bytes rejects InvalidSha256Digest
+
+type Sha512Digest: Bytes rejects InvalidSha512Digest

@@ -139,6 +139,7 @@
 | TRULIC2115 | ScalarSlotTypeMismatch |
 | TRULIC2116 | MismatchedScalarEquality |
 | TRULIC2117 | UndefinedScalarArithmetic |
+| TRULIC2118 | BytesMemberReceiver |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

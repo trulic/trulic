@@ -37,7 +37,7 @@ pure CsType(name: String): String
     ("DayOfWeek") == "Trulic.Runtime.DayOfWeek"
     ("Zone") == "Trulic.Runtime.Zone"
     ("Void") == "void"
-    ("Bytes") == "byte[]"
+    ("Bytes") == "TrulicBytes"
     ("Invoice") == "Invoice"
   }
 {
@@ -58,7 +58,7 @@ pure CsType(name: String): String
     "DayOfWeek" => "Trulic.Runtime.DayOfWeek"
     "Zone" => "Trulic.Runtime.Zone"
     "Void" => "void"
-    "Bytes" => "byte[]"
+    "Bytes" => "TrulicBytes"
     _ => name
   };
 }

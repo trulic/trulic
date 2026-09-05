@@ -210,14 +210,19 @@ public class EqualityCompositionTests
     }
 
     private static object NewAttachment(string name, byte[] content) =>
-        Activator.CreateInstance(GetLatticeType("Test.EqLattice.Attachment"), name, content)!;
+        Activator.CreateInstance(
+            GetLatticeType("Test.EqLattice.Attachment"),
+            name,
+            Trulic.Runtime.TrulicBytes.From(content))!;
 
     /// <summary>A <c>Fingerprint</c> wraps a <c>Digest</c>, which wraps the
-    /// <c>byte[]</c> — the chain is the point, so it is built hop by hop.</summary>
+    /// byte string — the chain is the point, so it is built hop by hop.</summary>
     private static object NewFingerprint(byte[] value) =>
         Activator.CreateInstance(
             GetLatticeType("Test.EqLattice.Fingerprint"),
-            Activator.CreateInstance(GetLatticeType("Test.EqLattice.Digest"), value)!)!;
+            Activator.CreateInstance(
+                GetLatticeType("Test.EqLattice.Digest"),
+                Trulic.Runtime.TrulicBytes.From(value))!)!;
 
     private static object NewManifest(object head, object chain) =>
         Activator.CreateInstance(GetLatticeType("Test.EqLattice.Manifest"), head, chain)!;
@@ -225,9 +230,8 @@ public class EqualityCompositionTests
     [Fact]
     public void EmittedShape_WithABytesField_ComparesItByContent()
     {
-        // `Bytes` lowers to byte[], whose default comparer is REFERENCE
-        // equality, so the synthesized record equality reported two equal
-        // domain values as unequal (ADR-0020).
+        // Two values built from two different host arrays with one content
+        // are one domain value, and the emitted record equality must say so.
         var one = NewAttachment("a.bin", [0x00, 0xff]);
         var otherArraySameContent = NewAttachment("a.bin", [0x00, 0xff]);
 
@@ -271,9 +275,9 @@ public class EqualityCompositionTests
     [Fact]
     public void EmittedAliasOverBytes_RendersItsContent()
     {
-        // An alias emits a record struct with an explicit ToString, which wins
-        // over the record's PrintMembers — so the wrapper rendered as its
-        // underlying type name while the shape holding one rendered hex.
+        // An alias emits a record struct with an explicit ToString, which
+        // wins over the record's PrintMembers, so the wrapper must render the
+        // content the shape holding one renders.
         var rendered = NewFingerprint([0x00, 0xff]).ToString()!;
 
         Assert.Equal("00ff", rendered);
@@ -282,9 +286,8 @@ public class EqualityCompositionTests
     [Fact]
     public void EmittedShape_WithABytesField_RendersItsContent()
     {
-        // A comparison that can fail must render a failure a reader can act on.
-        // byte[].ToString() is the type name, so two different byte strings
-        // rendered identically and a failing row read as a contradiction.
+        // A comparison that can fail must render a failure a reader can act
+        // on, so a byte string renders its content rather than its type name.
         var rendered = NewAttachment("a.bin", [0x00, 0xff]).ToString()!;
 
         Assert.Equal("Attachment { Name = a.bin, Content = 00ff }", rendered);

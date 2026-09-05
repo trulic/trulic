@@ -122,6 +122,7 @@ TRULIC2114	ScalarLiteralNamesNoValue
 TRULIC2115	ScalarSlotTypeMismatch
 TRULIC2116	MismatchedScalarEquality
 TRULIC2117	UndefinedScalarArithmetic
+TRULIC2118	BytesMemberReceiver
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
