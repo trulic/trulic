@@ -1163,6 +1163,41 @@ describe("P15 — the recovery exit every declaration body takes", () => {
     expect(lists[0].split("|").sort()).toEqual([...topLevelDeclarationKeywords()].sort());
   });
 
+  it("leaves no rule able to run past the end of the file", () => {
+    // The axis is derived, not listed: every begin/end rule in the grammar
+    // either recovers, or cannot outlive its own line, or is named below with
+    // its reason. A new body rule that forgets the exit fails here.
+    const rules: Array<readonly [string, string]> = [];
+    const walk = (node: unknown, path: string): void => {
+      if (Array.isArray(node)) return node.forEach((child, i) => walk(child, `${path}[${i}]`));
+      if (!node || typeof node !== "object") return;
+      const rule = node as Record<string, unknown>;
+      if (typeof rule.begin === "string" && typeof rule.end === "string") {
+        rules.push([path, rule.end]);
+      }
+      for (const key of ["patterns", "beginCaptures", "endCaptures", "captures"]) {
+        const child = rule[key];
+        if (Array.isArray(child)) walk(child, path);
+        else if (child && typeof child === "object") {
+          for (const [name, value] of Object.entries(child)) walk(value, `${path}.${name}`);
+        }
+      }
+    };
+    for (const [name, rule] of Object.entries(grammarJson().repository)) walk(rule, name);
+    expect(rules.length).toBeGreaterThan(25);
+
+    /** A rule cannot outlive its line when its end can match at the line's end. */
+    const lineBounded = (end: string) => /\$|\\n/.test(end) || end.endsWith("?");
+    const recovers = (end: string) => end.includes("(?=^(?:@|///|") || end.includes("(?=^[ \\t]*@)");
+
+    const unbounded = rules
+      .filter(([, end]) => !recovers(end) && !lineBounded(end))
+      .map(([path]) => path)
+      .sort();
+    // Both hold free text, where a line may legitimately open with any word.
+    expect(unbounded).toEqual(["comments[1]", "rationale"]);
+  });
+
   it("ends a body at a doc comment or a tag that opens the next declaration", () => {
     for (const opener of ["/// The next one.", "@Audited"]) {
       const all = tokens(["shape Order {", "  Total: Money", "", opener, ...TAIL].join("\n"));
