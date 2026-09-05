@@ -14,6 +14,18 @@ import { REPO_ROOT } from "./tokenizer";
 
 const TOKEN_CS = join(REPO_ROOT, "src", "Trulic.Compiler", "Syntax", "Token.cs");
 const SYMBOL_TABLE_CS = join(REPO_ROOT, "src", "Trulic.Compiler", "Analysis", "SymbolTable.cs");
+const PARSER_CS = join(
+  REPO_ROOT,
+  "src",
+  "Trulic.Compiler",
+  "Syntax",
+  "Parsing",
+  "Parser.Declarations.cs",
+);
+
+/** `impl` binds a host file on the module line, so it opens no line of its own.
+ * Every other keyword the file-header scan finds opens a top-level line. */
+const NOT_A_LINE_OPENER = new Set(["impl"]);
 
 /** The text of the collection initializer that follows `field`. */
 function initializerAfter(source: string, field: string): string {
@@ -53,9 +65,84 @@ export function parseBuiltInGenericNames(source: string): Set<string> {
   return nonEmpty("built-in generic names", names);
 }
 
+/** Every lexeme in `Token.Keywords`, by the `TokenKind` it produces. */
+export function parseKeywordLexemes(source: string): Map<string, string> {
+  const pairs = [...source.matchAll(/\["([^"]+)"\]\s*=\s*TokenKind\.(\w+)/g)];
+  if (pairs.length === 0) throw new Error("read no lexer keywords from the source");
+  return new Map(pairs.map((m) => [m[2], m[1]]));
+}
+
+/**
+ * The token kinds `Parser.ParseDeclaration` dispatches on: every word that can
+ * open a declaration at the top of a file. The switch's `default:` arm throws,
+ * so the cases above it are the whole set.
+ */
+export function parseDeclarationKinds(source: string): Set<string> {
+  const method = source.indexOf("AstNode? ParseDeclaration()");
+  if (method < 0) throw new Error("no ParseDeclaration in the parser source");
+  const open = source.indexOf("switch (Kind)", method);
+  const close = source.indexOf("default:", open);
+  if (open < 0 || close < 0) throw new Error("no dispatch switch in ParseDeclaration");
+  // A label runs from `case` to its own colon, and nothing about the rest of
+  // the line is assumed: an arm and a comment both sit after that colon. Every
+  // label is then read, and a form this reader cannot spell — a combined
+  // `case TokenKind.A or TokenKind.B:` — is an error rather than a silent drop
+  // that ships the boundary an opener short.
+  const kinds = [...source.slice(open, close).matchAll(/\bcase\b([^:]*):/g)].map((match) => {
+    const label = match[1].trim();
+    const kind = /^TokenKind\.(\w+)$/.exec(label);
+    if (!kind) throw new Error(`ParseDeclaration holds a case label this reader cannot read: ${label}`);
+    return kind[1];
+  });
+  return nonEmpty("declaration token kinds", kinds);
+}
+
+/**
+ * Every token kind the parser names before it reaches `ParseDeclarations`:
+ * `ParseModuleRoot`, the removed-namespace probe between them, and
+ * `ParseModuleHeader`. The region is scanned rather than listed, so a new
+ * pre-declaration section arrives here on its own.
+ */
+export function parseFileHeaderKinds(source: string): Set<string> {
+  // The end anchor is the next method's SIGNATURE. Its call site sits inside
+  // the region, so an anchor on the bare name would cut the region short.
+  const start = source.indexOf("ParseModuleRoot()");
+  const end = source.indexOf("private ImportDecl ParseImportDecl()", start);
+  if (start < 0 || end < 0) throw new Error("no file-header region in the parser source");
+  const kinds = [...source.slice(start, end).matchAll(/TokenKind\.(\w+)/g)].map((m) => m[1]);
+  return nonEmpty("file header token kinds", kinds);
+}
+
 /** Every lexeme in `Token.Keywords`. */
 export function lexerKeywords(): Set<string> {
   return atLeast("lexer keywords", parseLexerKeywords(readFileSync(TOKEN_CS, "utf-8")), 70);
+}
+
+/** The keyword lexemes the file-header scan finds, in the parser's own source. */
+export function fileHeaderKeywords(): Set<string> {
+  const lexemes = parseKeywordLexemes(readFileSync(TOKEN_CS, "utf-8"));
+  const kinds = parseFileHeaderKinds(readFileSync(PARSER_CS, "utf-8"));
+  // The region names punctuation and identifier kinds too. `Token.Keywords`
+  // is the allowlist: a kind with no keyword lexeme spells no word.
+  const words = [...kinds].map((kind) => lexemes.get(kind)).filter((word) => word !== undefined);
+  return atLeast("file header keywords", new Set(words), 4);
+}
+
+/**
+ * Every word that opens a top-level construct: `ParseDeclaration`'s own token
+ * kinds, plus the words the parser reads before it, both spelled through
+ * `Token.Keywords`. The grammar's recovery boundary is compared against this
+ * set, so a new declaration kind or a new file-header section fails there.
+ */
+export function topLevelDeclarationKeywords(): Set<string> {
+  const lexemes = parseKeywordLexemes(readFileSync(TOKEN_CS, "utf-8"));
+  const words = [...parseDeclarationKinds(readFileSync(PARSER_CS, "utf-8"))].map((kind) => {
+    const word = lexemes.get(kind);
+    if (!word) throw new Error(`no keyword lexeme for TokenKind.${kind}`);
+    return word;
+  });
+  const headers = [...fileHeaderKeywords()].filter((word) => !NOT_A_LINE_OPENER.has(word));
+  return atLeast("top-level declaration keywords", new Set([...words, ...headers]), 15);
 }
 
 /** `SymbolTable.BuiltInTypeNames`. */

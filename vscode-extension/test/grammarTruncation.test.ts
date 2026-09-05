@@ -2,15 +2,16 @@
 //
 // A structural rule is a stack of begin/end rules, and each one has its own
 // unfinished state: a header stopped after `forall`, a binding list stopped
-// after a comma, a body stopped inside a row. This derives that axis instead of
-// listing it: every prefix of every header the contract claims — cut at every
-// character, which is a superset of every token boundary — is tokenized with a
-// declaration after it. The declaration must scope exactly as it does at the top
-// of a file, and nothing in it may carry a proof or conjecture context, so a
-// rule that runs past its own construct fails here unwritten.
+// after a comma, a shape body stopped inside a field, a `verify` row stopped
+// inside an `is { … }` group. This derives that axis instead of listing it:
+// every prefix of every construct the grammar claims — cut at every character,
+// which is a superset of every token boundary — is tokenized with a top-level
+// declaration after it. The declaration must carry the exact scope stack it
+// carries at the top of a file, so a rule that runs past its own construct
+// fails here unwritten.
 import { beforeAll, describe, expect, it } from "vitest";
 import * as textmate from "vscode-textmate";
-import { Token, loadTrulicGrammar, paintedScope, tokenizeWith } from "./tokenizer";
+import { Token, loadTrulicGrammar, tokenizeWith } from "./tokenizer";
 
 let grammar: textmate.IGrammar;
 
@@ -18,7 +19,7 @@ beforeAll(async () => {
   grammar = await loadTrulicGrammar();
 });
 
-/** Headers the contract claims, including the ones the corpus writes. */
+/** Headers the quantified contract claims, including the ones the corpus writes. */
 const HEADERS = [
   'proof "p" forall (a)',
   'proof "p" fulfills("REQ-14") forall (amount)',
@@ -38,7 +39,7 @@ const HEADERS = [
   'proof "p" forall (a, // note\n  b: Integer) // note',
 ];
 
-/** Whole blocks, so the sweep also covers every unfinished state of a body. */
+/** Quantified blocks, so the sweep also covers every unfinished state of a body. */
 const BLOCKS = [
   'proof "p" forall (a) {\n  (a) == a\n}',
   'proof "p" forall (o) {\n  (o) is { Total < 50.00 }\n}',
@@ -46,6 +47,110 @@ const BLOCKS = [
   'conjecture "c" forall (a) {\n  (a) == a\n}',
 ];
 
+// Every declaration kind that nests a braced body, written the way the
+// formatter writes it: the declaration in column 0 and every member indented.
+// Each one is cut at every character, so every body in it — and every body
+// nested in that body — is swept in every unfinished state it has.
+const DECLARATIONS = [
+  ["a shape", ["shape Order {", "  Total: Money", "  check Total >= 0.0 rejects Bad", "}"]],
+  ["an entity", ["entity Account(Id) {", "  Id: Uuid", "  Balance: Money", "}"]],
+  ["a union", ["union OrderStatus {", "  Draft", "  Cancelled(Reason: String)", "}"]],
+  ["an error", ["error OrderError {", "  InvalidMoney", "  InvalidPayment(Expected: Money)", "}"]],
+  ["a trait", ["trait Billable {", "  Total: Money", "}"]],
+  [
+    "a shape with an example",
+    ["shape Order {", "  Total: Money", "  example Draft {", "    Total: 20.00", "  }", "}"],
+  ],
+  [
+    "an entity with an implement block",
+    ["entity Order {", "  Total: Money", "  implement Billable {", "    Total = Total", "  }", "}"],
+  ],
+  [
+    "an entity with transitions",
+    [
+      "entity Order {",
+      "  Status: OrderStatus",
+      "  transitions on Status {",
+      "    Pay(amount: Money) {",
+      "      Draft => Paid",
+      "        check amount == Total",
+      "          rejects OrderError.InvalidPayment { Received: amount }",
+      "    }",
+      '    verify "lifecycle" {',
+      "      Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }",
+      "    }",
+      "  }",
+      "}",
+    ],
+  ],
+  [
+    "a projection",
+    [
+      "projection Dashboard handles OrderEvent {",
+      "  init {",
+      "    Count: 0,",
+      "  }",
+      "  when Submitted(evt) {",
+      "    return state with { Count: state.Count + 1 };",
+      "  }",
+      '  verify "counts submissions" {',
+      "    [Submitted] is { Count: 1 }",
+      "  }",
+      "}",
+    ],
+  ],
+  [
+    "a function with a body",
+    [
+      "pure AmountDue(order: Order, discount: Decimal): Money",
+      '  verify "discount applies to the total" {',
+      "    (Order.Draft, 0.10) == 18.00",
+      "  }",
+      "{",
+      "  return order.Total * (1.0 - discount);",
+      "}",
+    ],
+  ],
+  [
+    "a verify with a fulfills list",
+    [
+      "pure Add(a: Integer): Integer",
+      '  verify "adds" fulfills("REQ-1", "REQ-2") {',
+      "    (1) == 2",
+      "  }",
+      "{",
+      "  return a + 1;",
+      "}",
+    ],
+  ],
+  [
+    "a verify with an escaped quote in its label",
+    [
+      "pure Add(a: Integer): Integer",
+      '  verify "adds \\"one\\"" {',
+      "    (1) == 2",
+      "  }",
+      "{",
+      "  return a + 1;",
+      "}",
+    ],
+  ],
+  [
+    "a contextual function with a using clause",
+    [
+      "contextual IsOverdue(order: Order): Boolean",
+      "  using [Moment]",
+      '  verify "judged against the clock" {',
+      '    (Order.Draft, moment: "2026-03-02T00:00:00Z") == true',
+      "  }",
+      "{",
+      "  return Moment > order.DueAt;",
+      "}",
+    ],
+  ],
+] as const satisfies ReadonlyArray<readonly [string, readonly string[]]>;
+
+/** The declaration every case appends. It scopes one way at the top of a file. */
 const DECLARATION = "pure Other(x: Integer): Integer\n{ return x; }";
 
 /** What follows the truncated text. The declaration must survive all of these. */
@@ -59,59 +164,95 @@ function prefixes(text: string): string[] {
   return Array.from({ length: text.length + 1 }, (_, i) => text.slice(0, i));
 }
 
-const ALL_SOURCES = [...HEADERS, ...BLOCKS];
-
-/** The expected scope of each token the trailing declaration holds. */
-const EXPECTED: ReadonlyArray<readonly [string, string]> = [
-  ["pure", "storage.type.function.trulic"],
-  ["Other", "entity.name.function.trulic"],
-  ["x", "variable.parameter.trulic"],
-];
+const ALL_SOURCES = [...HEADERS, ...BLOCKS, ...DECLARATIONS.map(([, lines]) => lines.join("\n"))];
 
 /** The two declaration lines, which are always the last two. */
 function declarationTokens(source: string): Token[] {
   return tokenizeWith(grammar, source).slice(-2).flat();
 }
 
-/** Why this prefix is a violation, or null when it is clean. */
-function violation(prefix: string, continuation: string): string | null {
-  const declaration = declarationTokens(prefix + continuation);
-  for (const [text, scope] of EXPECTED) {
-    const hit = declaration.find((t) => t.text.trim() === text);
-    if (!hit) return `no ${JSON.stringify(text)} token`;
-    if (paintedScope(hit) !== scope) {
-      return `${JSON.stringify(text)} → ${paintedScope(hit)}, wanted ${scope}`;
-    }
-  }
-  const claimed = declaration.filter((t) =>
-    t.scopes.some((s) => s.startsWith("meta.proof") || s.startsWith("meta.conjecture")),
-  );
-  if (claimed.length > 0) {
-    return `${JSON.stringify(claimed[0].text)} still carries a quantified context`;
-  }
-  const leaked = declaration.filter((t) =>
-    t.scopes.some((s) => s.startsWith("string.") || s.startsWith("comment.")),
-  );
-  if (leaked.length > 0) {
-    return `${JSON.stringify(leaked[0].text)} → ${paintedScope(leaked[0])} leaked from the prefix`;
-  }
-  return null;
+/** One token as `"text"→scope stack`, which is what a violation names. */
+function print(token: Token): string {
+  return `${JSON.stringify(token.text)}→${token.scopes.join(" ")}`;
 }
 
+/**
+ * The whole scope stack of every token of the declaration, read at the top of a
+ * file. One side of the comparison comes from the subject in a context no rule
+ * can be open in; the other from the same declaration after a truncated prefix.
+ */
+function baseline(): string[] {
+  return declarationTokens(DECLARATION).map(print);
+}
+
+/** The three anchors, so a baseline that itself went wrong cannot pass a sweep. */
+const ANCHORS: ReadonlyArray<readonly [string, string]> = [
+  ["pure", "storage.type.function.trulic"],
+  ["Other", "entity.name.function.trulic"],
+  ["x", "variable.parameter.trulic"],
+];
+
+/**
+ * The index of the first token that differs. `findIndex` answers -1 when one
+ * list is a prefix of the other, which names no token at all, so a list that
+ * ran short reports at its own end instead.
+ */
+function firstDifference(actual: string[], expected: string[]): number {
+  const at = actual.findIndex((token, index) => token !== expected[index]);
+  return at === -1 ? Math.min(actual.length, expected.length) : at;
+}
+
+/** Why this prefix is a violation, or null when it is clean. */
+function violation(expected: string[], prefix: string, continuation: string): string | null {
+  const actual = declarationTokens(prefix + continuation).map(print);
+  if (actual.join("\n") === expected.join("\n")) return null;
+  const at = firstDifference(actual, expected);
+  return `${actual[at] ?? "(no token)"}, wanted ${expected[at] ?? "(no token)"}`;
+}
+
+describe("the mismatch reporter", () => {
+  // A failure names the first divergent token. A report that names none sends
+  // the reader to the wrong place, so the three shapes are pinned here.
+  it.each([
+    ["a divergence in the middle", ["a", "X", "c"], ["a", "b", "c"], 1],
+    ["a list that ran short", ["a"], ["a", "b"], 1],
+    ["a list that ran long", ["a", "b"], ["a"], 1],
+  ])("points at the first difference for %s", (_name, actual, expected, at) => {
+    expect(firstDifference(actual as string[], expected as string[])).toBe(at);
+  });
+});
+
 describe("the truncation invariant", () => {
+  it("anchors the declaration's scopes at the top of a file", () => {
+    // The baseline is derived, so this states what it must hold. A grammar that
+    // stopped scoping the declaration everywhere would agree with itself.
+    const all = declarationTokens(DECLARATION);
+    for (const [text, scope] of ANCHORS) {
+      const hit = all.find((t) => t.text.trim() === text);
+      expect(hit?.scopes.at(-1), `${text} at the top of a file`).toBe(scope);
+    }
+  });
+
   it("sweeps a population the sources define", () => {
-    // A floor, not an exact count. An empty source list would make every sweep
-    // below vacuous, and this is what reports that instead of passing on none.
+    // The source counts are EXACT, because a floor cannot report that the
+    // population moved: a source deleted below a floor passes in silence, and
+    // any surface that cites the number goes stale with it. The cut count
+    // stays a floor, since it follows the length of the text each source
+    // holds, and an empty source list is what it reports.
+    expect(DECLARATIONS.length).toBe(13);
+    expect(HEADERS.length).toBe(14);
+    expect(BLOCKS.length).toBe(4);
+    expect(ALL_SOURCES.length).toBe(31);
     const count = ALL_SOURCES.reduce((n, s) => n + prefixes(s).length, 0);
-    expect(ALL_SOURCES.length).toBeGreaterThan(15);
-    expect(count).toBeGreaterThan(700);
+    expect(count).toBeGreaterThan(2000);
   });
 
   it.each(CONTINUATIONS)("hands the declaration back after %s", (_name, continuation) => {
+    const expected = baseline();
     const violations: string[] = [];
     for (const source of ALL_SOURCES) {
       for (const prefix of prefixes(source)) {
-        const why = violation(prefix, continuation);
+        const why = violation(expected, prefix, continuation);
         if (why) violations.push(`${JSON.stringify(prefix)}: ${why}`);
       }
     }

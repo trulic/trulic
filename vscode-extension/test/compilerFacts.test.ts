@@ -9,7 +9,12 @@ import {
   lexerKeywords,
   parseBuiltInGenericNames,
   parseBuiltInTypeNames,
+  fileHeaderKeywords,
+  parseDeclarationKinds,
+  parseFileHeaderKinds,
+  parseKeywordLexemes,
   parseLexerKeywords,
+  topLevelDeclarationKeywords,
 } from "./compilerFacts";
 
 const FIVE_GENERICS = `
@@ -44,6 +49,82 @@ const KEYWORDS = `
         ["shape"] = TokenKind.Shape,
         ["rounded"] = TokenKind.Rounded,
     };
+`;
+
+const DECLARATION_SWITCH = `
+    private AstNode? ParseDeclaration()
+    {
+        var doc = ParseDocComments();
+        switch (Kind)
+        {
+            case TokenKind.Type:
+                return ParseTypeAliasDecl(doc);
+            case TokenKind.Shape:
+                return ParseShapeDecl(doc, tags);
+            default:
+                throw ExpectedDeclarationError();
+        }
+    }
+
+    private void Decoy()
+    {
+        switch (Kind)
+        {
+            case TokenKind.Verify:
+                break;
+        }
+    }
+`;
+
+const COMBINED_CASE = DECLARATION_SWITCH.replace(
+  "case TokenKind.Shape:",
+  "case TokenKind.Shape or TokenKind.Entity:",
+);
+
+// The other two legal spellings of one case label. Each puts something after
+// the colon, so a reader anchored to the end of the line sees no label at all.
+const INLINE_CASE = DECLARATION_SWITCH.replace(
+  "case TokenKind.Shape:\n                return ParseShapeDecl(doc, tags);",
+  "case TokenKind.Shape: return ParseShapeDecl(doc, tags);",
+);
+
+const COMMENTED_CASE = DECLARATION_SWITCH.replace(
+  "case TokenKind.Shape:",
+  "case TokenKind.Shape: // the shape arm",
+);
+
+const FILE_HEADER = `
+    private ModuleDecl ParseModuleRoot()
+    {
+        var (name, isExtern, implPaths) = ParseModuleHeader();
+        while (true)
+        {
+            if (Kind != TokenKind.Import) break;
+        }
+        if (Kind == TokenKind.Rationale) { }
+        var declarations = ParseDeclarations();
+    }
+
+    private bool TryRejectNamespaceClause()
+    {
+        if (Kind != TokenKind.Identifier) return false;
+        while (Kind == TokenKind.Dot) { }
+    }
+
+    private (string Name, bool IsExtern) ParseModuleHeader()
+    {
+        var isExtern = Match(TokenKind.Extern);
+        if (Kind != TokenKind.Module) { }
+        if (Kind == TokenKind.ImplKeyword)
+        {
+            while (Match(TokenKind.Comma)) { }
+        }
+    }
+
+    private ImportDecl ParseImportDecl()
+    {
+        if (Kind == TokenKind.Verify) { }
+    }
 `;
 
 describe("built-in generic names", () => {
@@ -104,5 +185,106 @@ describe("lexer keywords", () => {
     expect(keywords.has("verify")).toBe(true);
     expect(keywords.has("from")).toBe(false);
     expect(keywords.size).toBeGreaterThan(70);
+  });
+
+  it("spells each lexeme by the kind it produces", () => {
+    expect(parseKeywordLexemes(KEYWORDS).get("Shape")).toBe("shape");
+  });
+});
+
+describe("top-level declaration keywords", () => {
+  it("reads every case above the switch's default arm", () => {
+    expect([...parseDeclarationKinds(DECLARATION_SWITCH)].sort()).toEqual(["Shape", "Type"]);
+  });
+
+  it("reads no case from another method's switch", () => {
+    expect(parseDeclarationKinds(DECLARATION_SWITCH).has("Verify")).toBe(false);
+  });
+
+  it("refuses a source it could not parse", () => {
+    expect(() => parseDeclarationKinds("class Empty { }")).toThrow();
+  });
+
+  it.each([
+    ["an arm on the label's own line", INLINE_CASE],
+    ["a comment after the label", COMMENTED_CASE],
+  ])("reads a label with %s", (_name, source) => {
+    // The label ends at its colon, not at the end of the line. A reader that
+    // required the line to end there dropped both of these in silence, and the
+    // boundary then shipped one opener short with every gate green.
+    expect([...parseDeclarationKinds(source)].sort()).toEqual(["Shape", "Type"]);
+  });
+
+  it("refuses a case label it cannot read, in place of dropping it", () => {
+    // A combined label is legal C#. A reader that matches one kind per label
+    // would drop both kinds here, and the boundary would lose two openers with
+    // every gate still green.
+    expect(() => parseDeclarationKinds(COMBINED_CASE)).toThrow(/Shape or TokenKind\.Entity/);
+  });
+
+  it("scans every keyword the parser reads before the declarations", () => {
+    // The population is scanned, not listed, so a new pre-declaration section
+    // arrives here on its own.
+    expect([...parseFileHeaderKinds(FILE_HEADER)].sort()).toEqual([
+      "Comma",
+      "Dot",
+      "Extern",
+      "Identifier",
+      "ImplKeyword",
+      "Import",
+      "Module",
+      "Rationale",
+    ]);
+  });
+
+  it("stops the file-header scan before the declarations", () => {
+    expect(parseFileHeaderKinds(FILE_HEADER).has("Verify")).toBe(false);
+  });
+
+  it("refuses a source with no file-header region", () => {
+    expect(() => parseFileHeaderKinds("class Empty { }")).toThrow();
+  });
+
+  it("reads the parser's own dispatch", () => {
+    const words = topLevelDeclarationKeywords();
+    expect([...words].sort()).toEqual([
+      "contextual",
+      "entity",
+      "error",
+      "extern",
+      "import",
+      "module",
+      "projection",
+      "public",
+      "pure",
+      "rationale",
+      "shape",
+      "tag",
+      "trait",
+      "type",
+      "union",
+    ]);
+  });
+
+  it("takes the file-header openers from the scan, not from a list", () => {
+    // The scan finds five keywords before the declarations. `impl` is a clause
+    // on the module line rather than a line opener, so it alone is dropped;
+    // `extern` prefixes the module header and opens a declaration as well.
+    const scanned = [...fileHeaderKeywords()].sort();
+    expect(scanned).toEqual(["extern", "impl", "import", "module", "rationale"]);
+    const boundary = topLevelDeclarationKeywords();
+    expect(boundary.has("impl")).toBe(false);
+    for (const opener of scanned.filter((word) => word !== "impl")) {
+      expect(boundary.has(opener), opener).toBe(true);
+    }
+  });
+
+  it("holds no word that opens a member of a body", () => {
+    // The grammar's recovery boundary is this set. A member word in it would
+    // end a body the member legally sits in.
+    const words = topLevelDeclarationKeywords();
+    for (const member of ["verify", "example", "implement", "check", "transitions", "using"]) {
+      expect(words.has(member), member).toBe(false);
+    }
   });
 });

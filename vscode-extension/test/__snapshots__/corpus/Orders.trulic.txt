@@ -65,7 +65,7 @@
 41 |     }
    | "}"→punctuation.section.block.end.trulic
 43 |     verify "lifecycle" {
-   | "verify"→keyword.declaration.verify.trulic  "\"lifecycle\""→string.quoted.double.title.trulic  " {"→meta.verify.trulic
+   | "verify"→keyword.declaration.verify.trulic  "\"lifecycle\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 44 |       Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }
    | "Pay"→entity.name.type.custom.trulic  "("→meta.verify.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.trulic  "20.00"→constant.numeric.decimal.trulic  ") "→meta.verify.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic  "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Paid"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic
 45 |       Pay(Order.Draft, 19.99) rejects OrderError.InvalidPayment
@@ -93,7 +93,7 @@
 58 | pure AmountDue(order: Order, discount: Decimal): Money
    | "pure"→storage.type.function.trulic  "AmountDue"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "order"→variable.parameter.trulic  ": "→meta.function.trulic  "Order"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "discount"→variable.parameter.trulic  ": "→meta.function.trulic  "Decimal"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Money"→support.type.primitive.trulic
 59 |   verify "discount applies to the total" {
-   | "verify"→keyword.declaration.verify.trulic  "\"discount applies to the total\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+   | "verify"→keyword.declaration.verify.trulic  "\"discount applies to the total\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 60 |     (Order.Draft, 0.10) == 18.00
    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "18.00"→constant.numeric.decimal.trulic
 61 |     (Order.Draft, 0.00) == 20.00
@@ -117,7 +117,7 @@
 71 |   using [Moment]
    | "using"→keyword.other.trulic  " ["→-  "Moment"→variable.language.capability.trulic  "]"→-
 72 |   verify "overdue is judged against the supplied clock" {
-   | "verify"→keyword.declaration.verify.trulic  "\"overdue is judged against the supplied clock\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+   | "verify"→keyword.declaration.verify.trulic  "\"overdue is judged against the supplied clock\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 73 |     (Order.Draft, moment: "2026-03-02T00:00:00Z") == true
    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-02T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
 74 |     (Order.Draft, moment: "2026-02-01T00:00:00Z") == false

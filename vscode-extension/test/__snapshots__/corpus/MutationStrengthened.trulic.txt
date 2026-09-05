@@ -21,7 +21,7 @@
 13 | pure ParcelFee(weightKg: Integer): Integer
    | "pure"→storage.type.function.trulic  "ParcelFee"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "weightKg"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
 14 |   verify "Bulk and standard rates" {
-   | "verify"→keyword.declaration.verify.trulic  "\"Bulk and standard rates\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+   | "verify"→keyword.declaration.verify.trulic  "\"Bulk and standard rates\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 15 |     (30) == 12
    | "    ("→meta.verify.attached.trulic  "30"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "12"→constant.numeric.decimal.trulic
 16 |     (20) == 5
