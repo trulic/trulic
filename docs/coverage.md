@@ -36,15 +36,46 @@ form. Transitions and projections are not yet reported.
 The report merges with ordinary .NET coverage artifacts:
 
 ```bash
-dotnet-coverage merge coverage/*.xml -f cobertura -o coverage/merged.xml
-# or: reportgenerator -reports:"coverage/*.xml" -targetdir:coverage-report
+reportgenerator -reports:"coverage/*.xml" -targetdir:coverage-merged -reporttypes:Cobertura
 ```
+
+The merged report is `coverage-merged/Cobertura.xml`, and its `<coverage>`
+element carries the totals a gate reads: `line-rate`, `branch-rate`,
+`lines-covered`, `lines-valid`, `branches-covered` and `branches-valid`.
 
 Codecov, Coveralls, GitLab, and Azure DevOps ingest the file as-is; the
 `.trulic` files appear next to your C# sources in the merged report. This
 repository's own CI does exactly this: the dogfooded
 `VerificationPolicy.trulic` and `CliPolicy.trulic` coverage merges into the
 same gate that checks the C# suites (`.github/workflows/dotnet-tests.yml`).
+
+### Do not merge with `dotnet-coverage merge`
+
+`dotnet-coverage merge` gives a different branch total for the same reports.
+It unions conflicting per-line `<conditions>` sets in an order it does not
+fix, so the count of condition records moves between runs and the branch
+population moves with it. The line total holds, so the non-determinism is
+visible only in the branch figure. [#925](https://github.com/trulic/trulic/issues/925)
+records the measurement: repeated merges of one set of reports, and a commit
+this repository's CI failed and then passed on a re-run.
+
+The upstream issue
+[microsoft/codecoverage#104](https://github.com/microsoft/codecoverage/issues/104)
+is open: the Cobertura writer omits the condition records for a line whose
+branches are all covered, so two reports of one line disagree about whether it
+carries any. 18.11.0, the latest release, still does this. Merging through the
+native `.coverage` format is not a way round it: that format carries no branch
+data, so the branch gate would pass at `branch-rate="1"` on any code.
+
+ReportGenerator keeps every condition record instead of merging the
+conflicting sets away, so both populations are larger and both rates are lower
+for the same code. **No coverage figure from one tool compares with a figure
+from the other, for branches or for lines.** The `test` job of
+`.github/workflows/dotnet-tests.yml` carries the measurement each threshold
+comes from, beside the threshold, and
+`WorkflowCoverageMergeTests.EveryThreshold_RecordsTheDerivationItComesFrom`
+holds the two together. The job pins the ReportGenerator version, merges
+twice, and fails when the two answers differ or when either is incomplete.
 
 ## Generated C# is excluded from IL coverage
 

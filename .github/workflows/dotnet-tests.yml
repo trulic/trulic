@@ -26,8 +26,19 @@ concurrency:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # Both thresholds below come from one merge of the suite reports at d0b22c4,
+  # taken with the ReportGenerator version the `test` job pins. That tool keeps
+  # every per-line condition record the suite reports carry, so both populations
+  # are larger than the ones `dotnet-coverage merge` counted before #925 and no
+  # coverage figure from a run before that commit compares with one after it.
+  # Every figure below is read: WorkflowCoverageMergeTests holds each threshold
+  # under the measurement beside it, and the headroom equal to the difference.
+  # Measured 97.59% by ReportGenerator at d0b22c4, so the threshold keeps 0.59
+  # points of headroom.
   MIN_LINE_COVERAGE: 97
-  MIN_BRANCH_COVERAGE: 92.5
+  # Measured 91.09% by ReportGenerator at d0b22c4, so the threshold keeps 0.59
+  # points of headroom.
+  MIN_BRANCH_COVERAGE: 90.5
   # Capture a crash dump when the runtime/test host aborts on a native fault —
   # the recurring Z3-load segfault (exit 139) otherwise dies with no stack
   # (#524). createdump handles SIGSEGV too when this is set, so a native Z3
@@ -383,8 +394,8 @@ jobs:
   # Merge every suite's cobertura report and enforce the coverage thresholds.
   # This is the job branch protection gates on ("test"): it is green only when
   # `suites`, every `verification` shard and the `no-solver-probe` gate passed
-  # and the unioned coverage clears the line/branch floors. `timezone` is not
-  # in `needs`: it runs on main pushes only, where nothing gates on this job.
+  # and the unioned coverage clears the line and branch thresholds. `timezone` is
+  # not in `needs`: it runs on main pushes only, where nothing gates on this job.
   test:
     # Skips drafts (see the `types` note above), survives a FAILED dependency
     # since a skipped dependent does not block a merge, and stays cancellation-
@@ -413,8 +424,14 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Install dotnet-coverage
-        run: dotnet tool install --global dotnet-coverage
+      - name: Install ReportGenerator
+        # ReportGenerator merges, because `dotnet-coverage merge` returns a
+        # different branch total for the same reports and cannot decide a gate
+        # (#925; docs/coverage.md carries the upstream issue). The version is
+        # pinned because the merged total is a property of the tool: this one
+        # keeps every per-line condition record, so it counts a larger
+        # population than a tool that merges those records away.
+        run: dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
 
       - name: Add .NET tools to PATH
         run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
@@ -426,30 +443,85 @@ jobs:
           path: coverage
           merge-multiple: true
 
-      - name: Merge coverage reports
-        run: dotnet-coverage merge coverage/*.xml -f cobertura -o coverage/merged.xml
+      - name: Merge coverage reports twice
+        # The second merge is the measurement, not a spare. A gate that takes
+        # one merge cannot report that the tool answered differently, which is
+        # exactly the failure #925 records.
+        run: |
+          reportgenerator -reports:"coverage/*.xml" -targetdir:coverage-merged -reporttypes:Cobertura
+          reportgenerator -reports:"coverage/*.xml" -targetdir:coverage-remerged -reporttypes:Cobertura
+
+      - name: The merge must give the same answer twice
+        env:
+          # The totals the threshold step reads, named once so the count below
+          # cannot disagree with the list beside it. It lives here rather than in
+          # the script because the crash-dump gate reads a value an `env:` block
+          # spells and refuses one the shell builds, and a job it cannot read is
+          # a job it must treat as a test host.
+          TOTALS: line-rate|branch-rate|lines-covered|lines-valid|branches-covered|branches-valid
+        run: |
+          EXPECTED=$(echo "$TOTALS" | tr '|' '\n' | wc -l)
+
+          totals() {
+            sed -n 's/.*<coverage\([^>]*\)>.*/\1/p' "$1" | head -1 | tr ' ' '\n' \
+              | grep -E "^($TOTALS)=" \
+              | sort
+          }
+
+          totals coverage-merged/Cobertura.xml > first-answer.txt
+          totals coverage-remerged/Cobertura.xml > second-answer.txt
+
+          # Distinct NAMES, and both answers. Counting lines lets a repeated
+          # attribute stand in for a missing one, and counting the first answer
+          # alone reports an incomplete second merge as a disagreement.
+          for ANSWER in first-answer.txt second-answer.txt; do
+            FOUND=$(cut -d= -f1 < "$ANSWER" | sort -u | wc -l)
+            if [ "$FOUND" -ne "$EXPECTED" ]; then
+              echo "::error::ReportGenerator wrote ${FOUND} of the ${EXPECTED} coverage totals this gate reads into ${ANSWER}, so the thresholds below decide on nothing"
+              exit 1
+            fi
+          done
+
+          if ! diff -u first-answer.txt second-answer.txt; then
+            echo "::error::ReportGenerator gave two answers for one set of reports, so this gate does not decide on the code alone (#925)"
+            exit 1
+          fi
+
+          echo "The merge gave the same answer twice:"
+          cat first-answer.txt
 
       - name: Check coverage thresholds
         run: |
-          LINE_RATE=$(sed -n 's/.*<coverage[^>]* line-rate="\([^"]*\)".*/\1/p' coverage/merged.xml | head -1)
-          BRANCH_RATE=$(sed -n 's/.*<coverage[^>]* branch-rate="\([^"]*\)".*/\1/p' coverage/merged.xml | head -1)
+          REPORT=coverage-merged/Cobertura.xml
+
+          attribute() {
+            sed -n "s/.*<coverage[^>]* $1=\"\([^\"]*\)\".*/\1/p" "$REPORT" | head -1
+          }
+
+          LINE_RATE=$(attribute line-rate)
+          BRANCH_RATE=$(attribute branch-rate)
+          LINES_COVERED=$(attribute lines-covered)
+          LINES_VALID=$(attribute lines-valid)
+          BRANCHES_COVERED=$(attribute branches-covered)
+          BRANCHES_VALID=$(attribute branches-valid)
 
           LINE_PCT=$(echo "$LINE_RATE * 100" | bc -l | xargs printf "%.2f")
           BRANCH_PCT=$(echo "$BRANCH_RATE * 100" | bc -l | xargs printf "%.2f")
 
           echo "## Code Coverage" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Metric | Coverage | Threshold |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|--------|----------|-----------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Line | ${LINE_PCT}% | ${MIN_LINE_COVERAGE}% |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Branch | ${BRANCH_PCT}% | ${MIN_BRANCH_COVERAGE}% |" >> "$GITHUB_STEP_SUMMARY"
+          echo "ReportGenerator merged the suite reports and counted the totals below. It keeps every per-line condition record, so its branch population is larger than the one this gate reported before #925." >> "$GITHUB_STEP_SUMMARY"
+          echo "| Metric | Covered | Total | Coverage | Threshold |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|--------|---------|-------|----------|-----------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Line | ${LINES_COVERED} | ${LINES_VALID} | ${LINE_PCT}% | ${MIN_LINE_COVERAGE}% |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Branch | ${BRANCHES_COVERED} | ${BRANCHES_VALID} | ${BRANCH_PCT}% | ${MIN_BRANCH_COVERAGE}% |" >> "$GITHUB_STEP_SUMMARY"
 
           FAILED=0
           if (( $(echo "$LINE_PCT < $MIN_LINE_COVERAGE" | bc -l) )); then
-            echo "::error::Line coverage ${LINE_PCT}% is below the minimum threshold of ${MIN_LINE_COVERAGE}%"
+            echo "::error::Line coverage ${LINE_PCT}%, as ReportGenerator counts it, is below the minimum threshold of ${MIN_LINE_COVERAGE}%"
             FAILED=1
           fi
           if (( $(echo "$BRANCH_PCT < $MIN_BRANCH_COVERAGE" | bc -l) )); then
-            echo "::error::Branch coverage ${BRANCH_PCT}% is below the minimum threshold of ${MIN_BRANCH_COVERAGE}%"
+            echo "::error::Branch coverage ${BRANCH_PCT}%, as ReportGenerator counts it, is below the minimum threshold of ${MIN_BRANCH_COVERAGE}%"
             FAILED=1
           fi
 
@@ -458,7 +530,7 @@ jobs:
           fi
 
           printf '%s\n' \
-            "🧪 Coverage thresholds satisfied" \
+            "🧪 Coverage thresholds satisfied, on the totals ReportGenerator counted" \
             "  Line:   ${LINE_PCT}% (minimum ${MIN_LINE_COVERAGE}%)" \
             "  Branch: ${BRANCH_PCT}% (minimum ${MIN_BRANCH_COVERAGE}%)"
 

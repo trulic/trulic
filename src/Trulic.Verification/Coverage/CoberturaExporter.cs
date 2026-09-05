@@ -9,10 +9,10 @@ namespace Trulic.Verification.Coverage;
 
 /// <summary>
 /// Serializes <see cref="FunctionCoverage"/> rows into Cobertura XML — the
-/// interchange format .NET coverage tooling (dotnet-coverage merge,
-/// ReportGenerator, Codecov/Coveralls/GitLab/Azure DevOps ingesters) already
-/// consumes, so Trulic source coverage folds into an adopter's existing
-/// coverage pipeline next to their C# reports.
+/// interchange format .NET coverage tooling (ReportGenerator,
+/// Codecov/Coveralls/GitLab/Azure DevOps ingesters) already consumes, so
+/// Trulic source coverage folds into an adopter's existing coverage pipeline
+/// next to their C# reports.
 ///
 /// <para>Layout: one <c>&lt;package&gt;</c> per Trulic module, one
 /// <c>&lt;class&gt;</c> per function (named by its target FQN, filename
