@@ -269,13 +269,15 @@ public sealed class BytesValueSemanticsE2ETests
     /// <summary>
     /// The differential twin of the row above: an expectation whose LENGTH the
     /// alias check refuses. The lift into the alias throws while the row builds
-    /// its expected value, so the row reports Unverified — it never compares.
-    /// Unverified is honest here (the row states no digest, so there is nothing
-    /// to compare), and it is a weaker report than Failed: a vector typed with
-    /// the wrong number of bytes reads as "could not run" rather than "wrong".
+    /// its expected value, so the row never compares — and the claim is still
+    /// false, because no digest this function returns is four bytes long. The
+    /// row reports Failed with the raw vector rendered as hex, the same
+    /// rendering the mismatch above uses.
+    /// <c>AliasExpectationRefusalE2ETests</c> holds the scalar-alias half of
+    /// the same rule, and the cell that keeps a row which cannot RUN Unverified.
     /// </summary>
     [Fact]
-    public void AVerifyRowWhoseVectorIsNotADigest_ReportsUnverified()
+    public void AVerifyRowWhoseVectorIsNotADigest_ReportsFailedWithTheRawVector()
     {
         var entries = CompileManifest([
             ("""
@@ -307,7 +309,11 @@ public sealed class BytesValueSemanticsE2ETests
             """);
 
         var row = Run(Assert.Single(entries));
-        Assert.Equal(VerifyOutcome.Unverified, row.Outcome);
+        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
+        Assert.Equal(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            row.Actual);
+        Assert.Equal("deadbeef", row.Expected);
     }
 
     /// <summary>

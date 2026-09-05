@@ -45,6 +45,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `HmacSha256`, `HmacSha512`, `Md5` and `Sha1` return the aliases the new
   `Standard.Digests` module declares, each with one `check` on the byte count.
   Parameters stay `Bytes`.
+- **A verify row whose expectation a constrained alias refuses reports
+  `Failed`, not `Unverified`.** The manifest lifts a row's expectation into
+  the alias the function returns, and that lift runs the alias's checking
+  conversion. A row such as `verify "wrong" { () == "" }` over
+  `type Name: String check value.length > 0` therefore threw while it built
+  its expected value, and reported "could not run" for a claim no value can
+  satisfy. The row now reports the mismatch with the raw expected and actual,
+  the same rendering a plain mismatch uses. A row that throws for any other
+  reason still reports `Unverified`.
 
 ### Added
 
