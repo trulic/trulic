@@ -18,8 +18,9 @@ namespace Trulic.Cli.Commands;
 /// distinguished (by channel), indistinguishable, no independent oracle,
 /// unassessed, equivalent. Refuses on a non-green baseline (exit 2, the run
 /// never measured anything); gate findings under <c>--fail-on</c> /
-/// <c>--fail-on-new</c> exit 3. The CLI renders; every decision lives in the
-/// dogfooded <c>MutationPolicy.trulic</c>.
+/// <c>--fail-on-new</c> exit 3, and a selected gate that lost a variant to
+/// the harness with no finding exits 4. The CLI renders; every decision
+/// lives in the dogfooded <c>MutationPolicy.trulic</c>.
 /// </summary>
 public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings>
 {
@@ -60,6 +61,10 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         [CommandOption("--write-baseline <PATH>")]
         [Description("Write the per-declaration Logic-Hash baseline file consumed by --fail-on-new")]
         public string? WriteBaseline { get; init; }
+
+        [CommandOption("--allow-empty")]
+        [Description("Exit 0 and end the run when the input directory holds no .trulic file (without it, an empty tree fails the run)")]
+        public bool AllowEmpty { get; init; }
     }
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -160,6 +165,18 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
         Array.Sort(files, StringComparer.Ordinal);
 
+        // A tree with no module has nothing to mutate. The baseline already
+        // refuses it (exit 2, "carries no modules"), which reads like a red
+        // baseline rather than an empty one, so the gate answers first and in
+        // the same words as its sibling commands. An allowed empty tree ends
+        // the run here: there is no baseline to report on.
+        switch (CommandInput.SourcesVerdict(files.Length, settings.InputDir, settings.AllowEmpty, Status))
+        {
+            case CliPolicy.EmptyInputDecision.Variants.RejectEmpty: return 1;
+            case CliPolicy.EmptyInputDecision.Variants.AllowEmpty: return 0;
+            default: break;
+        }
+
         // The green-baseline gate (ADR-0019): a run against a red baseline
         // measures nothing, so the smart constructor refuses Result-style and
         // the refusal renders the offenders — honestly, on the warning path,
@@ -225,14 +242,11 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
             Render(settings, baseline, report, indistinguishable, config);
         }
 
-        // A gate that cannot go red must not report success. A variant lost to
-        // the harness is Unassessed, and a run whose derived variants all left
-        // the denominator measured no distinguishing power at all — in both
-        // cases a finding count of zero is silence, not evidence (#979).
+        // A gate that cannot go red must not report success; MutationPolicy's
+        // MutateMeasurementLost states which outcome reports a loss (#979).
         var unassessed = report.Variants.Count(v => v.Outcome == MutationVariantOutcome.Unassessed);
         var gateSelected = failOnIndistinguishable || storedBaseline is not null;
-        var measurementLost = MutationPolicyAdapter.MutateMeasurementLost(
-            unassessed, report.DenominatorSize, report.Variants.Count, gateSelected);
+        var measurementLost = MutationPolicyAdapter.MutateMeasurementLost(unassessed, gateSelected);
 
         var findings = MutationPolicyAdapter.MutateGateFindings(
             indistinguishable.Count, newIndistinguishable,
@@ -243,8 +257,8 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         if (measurementLost)
         {
             Status(
-                $"[red]Mutation gate measured nothing: {unassessed} unassessed variant(s), "
-                + $"{report.DenominatorSize} of {report.Variants.Count} variant(s) in the denominator.[/]");
+                $"[red]Mutation gate lost {unassessed} of {report.Variants.Count} variant(s) "
+                + "to the harness; a lost variant is not a measurement.[/]");
         }
         if (findings > 0)
             Status($"[red]Mutation gate failed: {findings} gated finding(s).[/]");

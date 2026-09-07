@@ -161,10 +161,10 @@ trulic compile verify --input ./domain --logger trx
 trulic compile verify --input ./domain --logger junit
 
 # Choose the states that fail the build. --fail-on ADDS to the default set
-# failed,unverified; --fail-on-only REPLACES it. Use `none` for the empty set.
+# failed,unverified; --fail-on-only REPLACES it, and carries the empty set.
 trulic compile verify --input ./domain --fail-on refused
 trulic compile verify --input ./domain --fail-on-only failed
-trulic compile verify --input ./domain --fail-on none
+trulic compile verify --input ./domain --fail-on-only none
 
 # Accept a directory that holds no .trulic file (without the flag it fails)
 trulic compile verify --input ./domain --allow-empty
@@ -188,11 +188,13 @@ trulic compile emit --input ./domain --output ./Generated
 trulic compile docs --input ./domain --output ./docs-out
 ```
 
-**The gate commands refuse an empty tree.** `compile verify`, `compile check` and `compile format --check` exit non-zero when the input directory holds no `.trulic` file, and the message names the directory. A renamed or emptied domain directory is a defect in the pipeline, not a pass. Pass `--allow-empty` where a tree legitimately holds no module.
+**The gate commands refuse an empty tree.** `compile verify`, `compile check`, `compile format --check` and `compile mutate` exit non-zero when the input directory holds no `.trulic` file, and the message names the directory. A renamed or emptied domain directory is a defect in the pipeline, not a pass. Pass `--allow-empty` where a tree legitimately holds no module; `compile verify` then runs on and writes an empty report for `--logger` and `--coverage`.
 
-**The `--fail-on` family selects the failing states.** The default set holds `failed` and `unverified`; `refused` is warning-level. `--fail-on <states>` adds the named states to that set, so `--fail-on refused` is strictly stricter and still fails on a failed row. `--fail-on-only <states>` replaces the set, which is the only way to drop a default state. The two flags together are an error, and `none` on either flag is the explicit empty set.
+**The `--fail-on` family selects the failing states.** The default set holds `failed` and `unverified`; `refused` is warning-level. `--fail-on <states>` adds the named states to that set, so `--fail-on refused` is strictly stricter and still fails on a failed row. `--fail-on-only <states>` replaces the set, which is the only way to drop a default state, and `--fail-on-only none` is the explicit empty set. The two flags together are an error, and so is `none` on `--fail-on`, which adds rather than replaces.
 
-**An aborted run still writes its `--logger` file.** When analysis or the host compile stops the run, the TRX or JUnit file holds one failed entry that carries the aborting diagnostics. A CI publisher then reports a failed suite instead of no suite.
+**The verdict names the states it left out.** A state that occurs but sits outside the failing set does not flip the exit code, so the last line says which: `All verifications passed (1 failed excluded by --fail-on-only — see the rows above).` A bare `All verifications passed.` therefore means what it says.
+
+**An aborted run still writes its `--logger` file.** When the config, analysis, the host compile or an empty tree stops the run, the TRX or JUnit file holds one failed entry that names the offending file and carries the aborting diagnostics. A CI publisher then reports a failed suite instead of no suite. An invalid command line is the exception: it reports itself, and the run never chose a tree to report on.
 
 When a verification fails, `compile verify` re-runs that row and prints the parameter and `let` binding values that produced the failure inline beneath it — a value-level trace, no debugger or breakpoints (see language-reference §6.11). Runtime faults also resolve back to the `.trulic` line via emitted `#line` mapping.
 

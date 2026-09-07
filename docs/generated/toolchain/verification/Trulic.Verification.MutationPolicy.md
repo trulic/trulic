@@ -224,35 +224,36 @@ neither selected the run is informational and nothing gates.
   - `(3, 1, true, true)` == 3
   - `(3, 1, false, false)` == 0
 
-### `pure MutateMeasurementLost(unassessed: Integer, denominator: Integer, variants: Integer, gateSelected: Boolean): Boolean`
+### `pure MutateMeasurementLost(unassessed: Integer, gateSelected: Boolean): Boolean`
 
-Whether a selected gate measured nothing. A variant lost to the harness
-is Unassessed: the gate cannot see what that variant would have shown,
-so a lost tier is not a clean measurement. A run that derived variants
-and put none of them in the distinguishing-power denominator says the
-same thing about the whole run — the gate had nothing to report on. A
-run that derived no variant measured nothing either, but that is the
-catalog's reach and not a loss. With no gate selected the run is
-informational, so it reports no loss.
+Whether a selected gate lost evidence it was entitled to. Unassessed is
+the one outcome that reports a loss: the harness dropped the run, so the
+gate cannot see what that variant would have shown. Every other outcome
+outside the denominator is evidence rather than loss — an
+analysis-rejected variant is the type system doing the gate's work, a
+proved-equivalent variant carries a certificate, and a no-oracle variant
+is a finding the report names. An empty denominator is therefore not a
+loss on its own. With no gate selected the run is informational, so it
+reports no loss.
 
 **Verified behaviors:**
 
 - **Measurement loss** _[verified]_
-  - `(0, 1, 1, true)` == false
-  - `(1, 1, 2, true)` == true
-  - `(0, 0, 1, true)` == true
-  - `(0, 0, 0, true)` == false
-  - `(1, 0, 1, false)` == false
+  - `(0, true)` == false
+  - `(1, true)` == true
+  - `(1, false)` == false
+  - `(0, false)` == false
 
 ### `pure MutateExitCode(baselineRefused: Boolean, measurementLost: Boolean, gateFindings: Integer): Integer`
 
 The `compile mutate` process exit code. A refused (non-green) baseline
 is its own failure mode with its own code — the run never measured
-anything, which must not read like a gate failure. A gate that measured
-nothing takes a fourth code, above the findings code: a finding count of
-zero from a lost tier is not the same claim as a clean gate. Gate
-findings exit with the third code so CI can tell the cases apart. Option
-and input errors exit 1 before this decision is ever consulted.
+anything, which must not read like a gate failure. A real finding takes
+the third code and outranks a loss, because a run that produced a
+finding did measure something and the finding is the actionable half. A
+lost tier with no finding takes a fourth code: zero findings from a lost
+run is not the same claim as a clean gate. Option and input errors exit
+1 before this decision is ever consulted.
 
 **Verified behaviors:**
 
@@ -261,7 +262,7 @@ and input errors exit 1 before this decision is ever consulted.
   - `(true, false, 3)` == 2
   - `(true, true, 0)` == 2
   - `(false, true, 0)` == 4
-  - `(false, true, 2)` == 4
+  - `(false, true, 2)` == 3
   - `(false, false, 0)` == 0
   - `(false, false, 2)` == 3
 

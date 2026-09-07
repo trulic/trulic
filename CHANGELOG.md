@@ -15,30 +15,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `unverified` and exited 0 on a tree with a failing row. `--fail-on <states>`
   now adds the named states to the default set `failed,unverified`, and the new
   `--fail-on-only <states>` replaces it, which keeps "failed but not unverified"
-  expressible. `none` on either flag is the explicit empty set, and the two
-  flags together are an error. **Breaking:** a job that used `--fail-on` to
-  narrow the set moves to `--fail-on-only`.
-- **`compile verify`, `compile check` and `compile format --check` refuse an
-  empty input tree.** All three exited 0 when the directory held no `.trulic`
-  file, so a renamed or emptied domain directory read as a green gate — the
-  state the scaffolded `trulic-verify.yml` gates on. Each now exits 1 and the
-  message names the directory. Pass the new `--allow-empty` where a tree
-  legitimately holds no module. `compile format` in place and `--stdout` are
-  not gates and keep their notice. **Breaking:** a pipeline that points a gate
-  at a tree that may be empty adds `--allow-empty`.
-- **`compile mutate` fails a selected gate that measured nothing.** The gate
+  expressible. `--fail-on-only none` is the explicit empty set; `--fail-on none`
+  is an error, because a token that empties the set contradicts a flag that
+  adds to it. The two flags together are an error. **Breaking:** a job that used
+  `--fail-on` to narrow the set moves to `--fail-on-only`.
+- **The `compile verify` verdict names the states it left out.** A `failed` or
+  `unverified` row outside the failing set printed a bare
+  `All verifications passed.`, which is the green line over a red row this
+  release exists to remove. The verdict now carries the counts, as
+  `All verifications passed (1 failed excluded by --fail-on-only — see the rows
+  above).`
+- **The gate commands refuse an empty input tree.** `compile verify`,
+  `compile check` and `compile format --check` exited 0 when the directory held
+  no `.trulic` file, so a renamed or emptied domain directory read as a green
+  gate — the state the scaffolded `trulic-verify.yml` gates on. Each now exits 1
+  and the message names the directory. `compile mutate` joins them, in place of
+  the baseline's "carries no modules" refusal (exit 2), which read like a red
+  baseline rather than an empty one. Pass the new `--allow-empty` where a tree
+  legitimately holds no module: `compile verify` then runs on and writes an
+  empty `--logger` and `--coverage` report, and `compile mutate` ends the run.
+  `compile format` in place and `--stdout` are not gates and keep their notice.
+  **Breaking:** a pipeline that points a gate at a tree that may be empty adds
+  `--allow-empty`.
+- **`compile mutate` fails a selected gate that lost a variant.** The gate
   counted indistinguishable variants only, so a variant lost to the harness
   (`Unassessed`) — a codegen regression that breaks every variant's manifest —
   produced zero findings and exit 0. With `--fail-on` or `--fail-on-new`
-  selected, the run now exits 4 when any variant is `Unassessed`, or when it
-  derived variants and put none of them in the distinguishing-power
-  denominator; the message names both counts. Exit 4 is distinct from the
-  refused baseline (2) and from gate findings (3).
-- **`compile verify --logger` writes its file when the run aborts.** An abort
-  on config, analysis or host-compile errors returned before the TRX or JUnit
-  file was written, so a CI publisher saw no suite rather than a failed one.
-  The abort now writes the requested artifact with one failed entry that
-  carries the aborting diagnostics.
+  selected, the run now exits 4 when a variant is `Unassessed` and the gate
+  found nothing else; the message names the lost count and the variant count. A
+  real finding outranks a loss and keeps exit 3, and exit 4 is distinct from the
+  refused baseline (2).
+- **`compile verify --logger` writes its file when the run aborts.** An abort on
+  config, analysis or host-compile errors, and the new empty-tree refusal,
+  returned before the TRX or JUnit file was written, so a CI publisher saw no
+  suite rather than a failed one. Every abort that is a property of the
+  workspace now writes the requested artifact with one failed entry, which names
+  the offending file and carries the aborting diagnostics.
 
 - **`Bytes` is an immutable value type ([ADR-0033](docs/adr/0033-bytes-is-an-immutable-value-type.md)).**
   `Bytes` lowered to a bare `byte[]`, so a host array reached the domain by

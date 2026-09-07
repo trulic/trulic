@@ -45,16 +45,22 @@ source but has never been discharged.
 - **`Refused`**
 - **`Uncached`**
 
+### `FailOnSet`
+
+The set of verification states that fails the build.
+
+- **`Default`** — The default set of ADR-0002, which holds failed and unverified.
+- **`AddToDefault`** — The default set plus the states the caller named.
+- **`ReplaceDefault`** — The states the caller named, in place of the default set.
+- **`Empty`** — The empty set. No state fails the build.
+
 ### `FailOnMode`
 
-How the `--fail-on` family of `compile verify` selects the verification
-states that fail the build.
+What the flags select, or why the command stops.
 
-- **`Default`** — Neither flag: the default set of ADR-0002, which holds failed and unverified.
-- **`AddToDefault`** — `--fail-on <states>`: the named states join the default set, so a stricter request stays stricter.
-- **`ReplaceDefault`** — `--fail-on-only <states>`: the named states replace the default set, which is the only way to drop a default state.
-- **`SelectNone`** — `none`: the explicit empty set. No state fails the build.
-- **`RejectBothFlags`** — Both flags at once. One adds and the other replaces, so the pair has no single meaning and the command reports the conflict.
+- **`Select`(Set: FailOnSet)** — The flags select a set.
+- **`RejectBothFlags`** — Both flags at once. One adds and the other replaces, so the pair has no single meaning.
+- **`RejectNoneOnAdditive`** — `none` under the additive flag. The flag adds to the default set, so a token that empties the set contradicts the flag's own law; the empty set has one spelling, on the replacing flag.
 
 ### `EmptyInputDecision`
 
@@ -87,47 +93,47 @@ rejected because it would otherwise be dropped without effect.
 
 ### `pure FailOnSelection(hasAdditive: Boolean, hasReplacing: Boolean, noneRequested: Boolean): FailOnMode`
 
-Select the mode from the two flags. The conflict dominates, because a
-command line that asks for two different sets selects neither; `none`
-dominates the flag that carries it, because the empty set is the same
-set from both spellings.
+Select the mode from the two flags and the `none` token they may carry.
+Each rejection names one rule the command line breaks, and every other
+spelling selects a set. A `none` token belongs to the flag that carries
+it, so `noneRequested` with neither flag is a combination the command
+line cannot produce; it reads as the default set.
 
 **Verified behaviors:**
 
 - **Fail-on flag selection** _[verified]_
   - `(true, true, false)` == FailOnMode.RejectBothFlags
   - `(true, true, true)` == FailOnMode.RejectBothFlags
-  - `(true, false, true)` == FailOnMode.SelectNone
-  - `(false, true, true)` == FailOnMode.SelectNone
-  - `(true, false, false)` == FailOnMode.AddToDefault
-  - `(false, true, false)` == FailOnMode.ReplaceDefault
-  - `(false, false, false)` == FailOnMode.Default
+  - `(true, false, true)` == FailOnMode.RejectNoneOnAdditive
+  - `(false, true, true)` == FailOnMode.Select(FailOnSet.Empty)
+  - `(true, false, false)` == FailOnMode.Select(FailOnSet.AddToDefault)
+  - `(false, true, false)` == FailOnMode.Select(FailOnSet.ReplaceDefault)
+  - `(false, false, false)` == FailOnMode.Select(FailOnSet.Default)
 
-### `pure StateFailsBuild(mode: FailOnMode, mentioned: Boolean, inDefaultSet: Boolean): Boolean`
+### `pure StateFailsBuild(set: FailOnSet, mentioned: Boolean, inDefaultSet: Boolean): Boolean`
 
-Whether one verification state fails the build under the selected mode.
+Whether one verification state fails the build under the selected set.
 `mentioned` says the caller named the state on the flag; `inDefaultSet`
-says the state belongs to the default set of ADR-0002. The rejected
-mode selects nothing, because the command stops before it runs.
+says the state belongs to the default set of ADR-0002. Only a selected
+set reaches this fold, so a rejected command line has no row here.
 
 **Verified behaviors:**
 
-- **State selection per mode** _[verified]_
-  - `(FailOnMode.Default, false, true)` == true
-  - `(FailOnMode.Default, true, false)` == false
-  - `(FailOnMode.AddToDefault, false, true)` == true
-  - `(FailOnMode.AddToDefault, true, false)` == true
-  - `(FailOnMode.AddToDefault, false, false)` == false
-  - `(FailOnMode.ReplaceDefault, true, false)` == true
-  - `(FailOnMode.ReplaceDefault, false, true)` == false
-  - `(FailOnMode.SelectNone, true, true)` == false
-  - `(FailOnMode.RejectBothFlags, true, true)` == false
+- **State selection per set** _[verified]_
+  - `(FailOnSet.Default, false, true)` == true
+  - `(FailOnSet.Default, true, false)` == false
+  - `(FailOnSet.AddToDefault, false, true)` == true
+  - `(FailOnSet.AddToDefault, true, false)` == true
+  - `(FailOnSet.AddToDefault, false, false)` == false
+  - `(FailOnSet.ReplaceDefault, true, false)` == true
+  - `(FailOnSet.ReplaceDefault, false, true)` == false
+  - `(FailOnSet.Empty, true, true)` == false
 
 ### `pure EmptyInputVerdict(hasSources: Boolean, allowEmpty: Boolean): EmptyInputDecision`
 
-Decide the zero-input case for `compile verify`, `compile check` and
-`compile format --check`. Only an explicit `--allow-empty` turns an
-empty tree into a pass.
+Decide the zero-input case for the gate commands: `compile verify`,
+`compile check`, `compile format --check` and `compile mutate`. Only an
+explicit `--allow-empty` turns an empty tree into a pass.
 
 **Verified behaviors:**
 

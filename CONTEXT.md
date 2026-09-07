@@ -217,7 +217,16 @@ A place a verification result reaches a person. There are three: the LSP at edit
 _Avoid_: channel (ADR-0016's original word — it counted two, and there are three), integration, reporter.
 
 **`compile verify`**:
-The canonical CLI command that emits domain code (if stale) and executes every verification through the verification runtime. Exits non-zero on `failed` or `unverified`; `refused` is warning-level by default. `--fail-on <states>` ADDS states to that default set, so `--fail-on refused` stays stricter than the default; `--fail-on-only <states>` REPLACES it, and `none` on either flag is the empty set. `trulic.json` overrides the diagnostics. An input directory holding no `.trulic` file fails the run unless `--allow-empty` is passed. Replaces v0.1's `compile run`.
+The canonical CLI command that emits domain code (if stale) and executes every verification through the verification runtime. Exits non-zero on `failed` or `unverified`; `refused` is warning-level by default. `--fail-on <states>` ADDS states to that default set, so `--fail-on refused` stays stricter than the default; `--fail-on-only <states>` REPLACES it and carries the empty set as `--fail-on-only none`. A state that occurs outside the failing set is named beside the verdict, so a green line never stands alone over a red row. `trulic.json` overrides the diagnostics. Replaces v0.1's `compile run`.
+_Note_: `compile mutate --fail-on <outcomes>` SELECTS outcomes and defaults to none, so the two commands spell one flag with two grammars.
+
+**Gate command**:
+A CLI command a pipeline gates on, so its exit code must report what the run measured: `compile verify`, `compile check`, `compile format --check` and `compile mutate`. A gate command refuses an input directory that holds no `.trulic` file, because a renamed or emptied directory would otherwise read as a pass; `--allow-empty` is the opt-in. `compile docs`, `compile emit`, `compile fix` and `compile format` in place are not gate commands — they produce output rather than a verdict, and an empty tree leaves them with nothing to do.
+_Avoid_: check command, CI command.
+
+**Lost variant**:
+A mutation variant the harness dropped before it reached a verdict — the `Unassessed` outcome. A selected `compile mutate` gate reports the loss and exits 4, because zero findings over a variant nothing judged is silence rather than evidence. Distinct from a variant the type system rejected or the SMT tier proved equivalent: both leave the denominator carrying evidence. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+_Avoid_: lost tier, missed variant, skipped variant.
 
 **`trulic compile docs`**:
 The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.

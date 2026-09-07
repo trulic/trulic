@@ -62,29 +62,36 @@ pure LoggerSelection(format: LoggerFormat, hasLoggerFile: Boolean): LoggerDecisi
   };
 }
 
-/// How the `--fail-on` family of `compile verify` selects the verification
-/// states that fail the build.
-union FailOnMode {
-  /// Neither flag: the default set of ADR-0002, which holds failed and
-  /// unverified.
+/// The set of verification states that fails the build.
+union FailOnSet {
+  /// The default set of ADR-0002, which holds failed and unverified.
   Default
-  /// `--fail-on <states>`: the named states join the default set, so a
-  /// stricter request stays stricter.
+  /// The default set plus the states the caller named.
   AddToDefault
-  /// `--fail-on-only <states>`: the named states replace the default set,
-  /// which is the only way to drop a default state.
+  /// The states the caller named, in place of the default set.
   ReplaceDefault
-  /// `none`: the explicit empty set. No state fails the build.
-  SelectNone
-  /// Both flags at once. One adds and the other replaces, so the pair has
-  /// no single meaning and the command reports the conflict.
-  RejectBothFlags
+  /// The empty set. No state fails the build.
+  Empty
 }
 
-/// Select the mode from the two flags. The conflict dominates, because a
-/// command line that asks for two different sets selects neither; `none`
-/// dominates the flag that carries it, because the empty set is the same
-/// set from both spellings.
+/// What the flags select, or why the command stops.
+union FailOnMode {
+  /// The flags select a set.
+  Select(Set: FailOnSet)
+  /// Both flags at once. One adds and the other replaces, so the pair has
+  /// no single meaning.
+  RejectBothFlags
+  /// `none` under the additive flag. The flag adds to the default set, so
+  /// a token that empties the set contradicts the flag's own law; the
+  /// empty set has one spelling, on the replacing flag.
+  RejectNoneOnAdditive
+}
+
+/// Select the mode from the two flags and the `none` token they may carry.
+/// Each rejection names one rule the command line breaks, and every other
+/// spelling selects a set. A `none` token belongs to the flag that carries
+/// it, so `noneRequested` with neither flag is a combination the command
+/// line cannot produce; it reads as the default set.
 pure FailOnSelection(
   hasAdditive: Boolean,
   hasReplacing: Boolean,
@@ -93,40 +100,40 @@ pure FailOnSelection(
   verify "Fail-on flag selection" {
     (true, true, false) == FailOnMode.RejectBothFlags
     (true, true, true) == FailOnMode.RejectBothFlags
-    (true, false, true) == FailOnMode.SelectNone
-    (false, true, true) == FailOnMode.SelectNone
-    (true, false, false) == FailOnMode.AddToDefault
-    (false, true, false) == FailOnMode.ReplaceDefault
-    (false, false, false) == FailOnMode.Default
+    (true, false, true) == FailOnMode.RejectNoneOnAdditive
+    (false, true, true) == FailOnMode.Select(FailOnSet.Empty)
+    (true, false, false) == FailOnMode.Select(FailOnSet.AddToDefault)
+    (false, true, false) == FailOnMode.Select(FailOnSet.ReplaceDefault)
+    (false, false, false) == FailOnMode.Select(FailOnSet.Default)
   }
 {
   return table (hasAdditive, hasReplacing, noneRequested) {
     (true, true, _) => FailOnMode.RejectBothFlags
-    (_, _, true) => FailOnMode.SelectNone
-    (true, _, _) => FailOnMode.AddToDefault
-    (_, true, _) => FailOnMode.ReplaceDefault
-    (_, _, _) => FailOnMode.Default
+    (true, _, true) => FailOnMode.RejectNoneOnAdditive
+    (_, true, true) => FailOnMode.Select(FailOnSet.Empty)
+    (true, _, _) => FailOnMode.Select(FailOnSet.AddToDefault)
+    (_, true, _) => FailOnMode.Select(FailOnSet.ReplaceDefault)
+    (_, _, _) => FailOnMode.Select(FailOnSet.Default)
   };
 }
 
-/// Whether one verification state fails the build under the selected mode.
+/// Whether one verification state fails the build under the selected set.
 /// `mentioned` says the caller named the state on the flag; `inDefaultSet`
-/// says the state belongs to the default set of ADR-0002. The rejected
-/// mode selects nothing, because the command stops before it runs.
-pure StateFailsBuild(mode: FailOnMode, mentioned: Boolean, inDefaultSet: Boolean): Boolean
-  verify "State selection per mode" {
-    (FailOnMode.Default, false, true) == true
-    (FailOnMode.Default, true, false) == false
-    (FailOnMode.AddToDefault, false, true) == true
-    (FailOnMode.AddToDefault, true, false) == true
-    (FailOnMode.AddToDefault, false, false) == false
-    (FailOnMode.ReplaceDefault, true, false) == true
-    (FailOnMode.ReplaceDefault, false, true) == false
-    (FailOnMode.SelectNone, true, true) == false
-    (FailOnMode.RejectBothFlags, true, true) == false
+/// says the state belongs to the default set of ADR-0002. Only a selected
+/// set reaches this fold, so a rejected command line has no row here.
+pure StateFailsBuild(set: FailOnSet, mentioned: Boolean, inDefaultSet: Boolean): Boolean
+  verify "State selection per set" {
+    (FailOnSet.Default, false, true) == true
+    (FailOnSet.Default, true, false) == false
+    (FailOnSet.AddToDefault, false, true) == true
+    (FailOnSet.AddToDefault, true, false) == true
+    (FailOnSet.AddToDefault, false, false) == false
+    (FailOnSet.ReplaceDefault, true, false) == true
+    (FailOnSet.ReplaceDefault, false, true) == false
+    (FailOnSet.Empty, true, true) == false
   }
 {
-  return table (mode, mentioned, inDefaultSet) {
+  return table (set, mentioned, inDefaultSet) {
     (Default, _, _) => inDefaultSet
     (AddToDefault, _, _) => mentioned || inDefaultSet
     (ReplaceDefault, _, _) => mentioned
@@ -146,9 +153,9 @@ union EmptyInputDecision {
   RejectEmpty
 }
 
-/// Decide the zero-input case for `compile verify`, `compile check` and
-/// `compile format --check`. Only an explicit `--allow-empty` turns an
-/// empty tree into a pass.
+/// Decide the zero-input case for the gate commands: `compile verify`,
+/// `compile check`, `compile format --check` and `compile mutate`. Only an
+/// explicit `--allow-empty` turns an empty tree into a pass.
 pure EmptyInputVerdict(hasSources: Boolean, allowEmpty: Boolean): EmptyInputDecision
   verify "Empty-input verdict" {
     (true, false) == EmptyInputDecision.Proceed

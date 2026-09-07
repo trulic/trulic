@@ -102,6 +102,18 @@ point (green = zero failed/unverified verify rows; `Refused` rows are
 permitted, excluded from every oracle, and the effective-oracle size is
 reported — honesty applies to the denominator too).
 
+**Exit codes, and the one outcome that reports a loss.** The refused baseline
+exits 2, gate findings exit 3, and a selected gate that lost a variant to the
+harness with no finding exits 4. `Unassessed` is the only outcome that reports
+that loss: the harness dropped the run, so the gate cannot see what the variant
+would have shown, and zero findings over it is silence rather than evidence.
+Every other outcome the "in denominator" table above excludes leaves the
+denominator *with* evidence — the type system rejected the variant, the SMT
+tier certified it equivalent, or the report names its missing oracle — so an
+empty denominator is not a loss and the denominator column stays a ratio and
+never a gate. A run that derives no variant measures the catalog's reach, which
+is #755's question, not a loss.
+
 **Layout.** Variant generation is a pure, deterministic AST-to-AST transform
 and lives in `Trulic.Compiler` (netstandard2.0) beside the binder walks it
 consumes, pinned by structural goldens. Orchestration and execution live in

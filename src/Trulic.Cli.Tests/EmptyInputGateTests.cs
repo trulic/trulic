@@ -6,14 +6,13 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// The zero-input contract for the three gate commands: <c>compile check</c>
-/// and <c>compile format --check</c> here, <c>compile verify</c> in
-/// <see cref="CompileVerifyCommandTests"/>. A gate that passes on an empty
-/// directory reports a green build for a renamed or emptied domain tree, so
-/// each command refuses and names the directory it looked in;
-/// <c>--allow-empty</c> is the explicit opt-in for a tree that may hold no
-/// modules. The in-place and <c>--stdout</c> format modes are not gates and
-/// keep their notice.
+/// The zero-input contract for the gate commands: <c>compile check</c> and
+/// <c>compile format --check</c> here, <c>compile verify</c> in
+/// <see cref="CompileVerifyCommandTests"/>, <c>compile mutate</c> in
+/// <see cref="CompileMutateCommandTests"/>.
+/// <see cref="Trulic.Cli.CliPolicy.CliPolicyFunctions.EmptyInputVerdict"/>
+/// states the rule. The in-place and <c>--stdout</c> format modes are not
+/// gates and keep their notice.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class EmptyInputGateTests : IDisposable

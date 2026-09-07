@@ -36,7 +36,9 @@ public sealed class MutationGatePolicyTests
     [InlineData(true, false, 5, 2)]
     [InlineData(true, true, 0, 2)]
     [InlineData(false, true, 0, 4)]
-    [InlineData(false, true, 2, 4)]
+    // A finding outranks a loss: the run did measure something, and the
+    // finding is the actionable half.
+    [InlineData(false, true, 2, 3)]
     [InlineData(false, false, 0, 0)]
     [InlineData(false, false, 1, 3)]
     public void MutateExitCode_SeparatesRefusalFromLossAndFromGateFailure(
@@ -47,23 +49,19 @@ public sealed class MutationGatePolicyTests
     }
 
     [Theory]
-    // A clean measurement: one variant, one denominator entry, nothing lost.
-    [InlineData(0, 1, 1, true, false)]
-    // One variant lost to the harness — a lost tier is not a measurement, and
-    // the CLI cannot reach this state on demand (it needs a codegen or host
-    // regression), so the policy seam is where it is pinned.
-    [InlineData(1, 1, 2, true, true)]
-    // Variants derived, none of them in the distinguishing-power denominator.
-    [InlineData(0, 0, 1, true, true)]
-    // No variant derived at all: the catalog's reach, not a loss.
-    [InlineData(0, 0, 0, true, false)]
+    // Nothing lost: every variant the run derived reached a verdict.
+    [InlineData(0, true, false)]
+    // One variant lost to the harness. The CLI cannot reach this state on
+    // demand — it needs a codegen or host regression — so the policy seam is
+    // where the rule is pinned.
+    [InlineData(1, true, true)]
     // Without a selected gate the run is informational and reports no loss.
-    [InlineData(1, 0, 1, false, false)]
-    public void MutateMeasurementLost_ReportsALostTierAndAnEmptyDenominator(
-        int unassessed, int denominator, int variants, bool gateSelected, bool expected)
+    [InlineData(1, false, false)]
+    [InlineData(0, false, false)]
+    public void MutateMeasurementLost_ReportsOnlyALostVariant(
+        int unassessed, bool gateSelected, bool expected)
     {
-        Assert.Equal(expected, MutationOutcomePolicy.MutateMeasurementLost(
-            unassessed, denominator, variants, gateSelected));
+        Assert.Equal(expected, MutationOutcomePolicy.MutateMeasurementLost(unassessed, gateSelected));
     }
 
     [Fact]

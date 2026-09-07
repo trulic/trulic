@@ -38,7 +38,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             return badInput;
 
         var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
-        if (CommandInput.HasNoSources(files.Length, settings.InputDir, settings.AllowEmpty, out var emptyExit))
+        if (CommandInput.StopsOnNoSources(files.Length, settings.InputDir, settings.AllowEmpty, out var emptyExit))
             return emptyExit;
 
         // Load config

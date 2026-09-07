@@ -523,13 +523,14 @@ public sealed class CompileMutateCommandTests : IDisposable
             strongVariant.GetProperty("Replacement").GetString());
     }
 
-    // ---- The lost-tier gate ---------------------------------------------------
+    // ---- The lost-tier gate and the zero-input gate ---------------------------
 
-    // Every derived variant of this declaration is rejected by semantic
-    // analysis (`a / b` needs a division guard), so the run derives a variant
-    // but nothing enters the distinguishing-power denominator: the gate has
-    // nothing to report on.
-    private const string EmptyDenominatorSource = """
+    // Semantic analysis rejects every variant this declaration derives: the
+    // `*` -> `/` swap needs a division guard the source does not have. Those
+    // variants are Distinguished (by analysis) and stay out of the
+    // distinguishing-power denominator, so the run ends with an empty
+    // denominator while having lost nothing.
+    private const string AnalysisRejectedSource = """
         module Probe.AllAnalysis
 
         pure Product(a: Decimal, b: Decimal): Decimal
@@ -542,26 +543,25 @@ public sealed class CompileMutateCommandTests : IDisposable
         """;
 
     [Fact]
-    public void Mutate_FailOn_EmptyDenominator_ExitsFourAndNamesTheCounts()
+    public void Mutate_FailOn_EveryVariantRejectedByAnalysis_Passes()
     {
-        WriteFixture("AllAnalysis.trulic", EmptyDenominatorSource);
+        WriteFixture("AllAnalysis.trulic", AnalysisRejectedSource);
 
         var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
             "mutate", "--input", _dir, "--fail-on", "indistinguishable");
 
-        // A selected gate that cannot go red must not report success: the run
-        // measured nothing, which is its own exit code (4), not the gate's 3.
-        Assert.Equal(4, exit);
-        Assert.Contains(
-            "Mutation gate measured nothing: 0 unassessed variant(s), 0 of 1 variant(s) in the denominator.",
-            output,
-            StringComparison.Ordinal);
+        // An empty denominator is not a loss. The type system caught every
+        // variant, which is the strongest evidence a variant can produce, so
+        // the gate passes and says nothing about a lost variant.
+        Assert.Equal(0, exit);
+        Assert.Contains("analysis 1", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Mutate_FailOnNew_EmptyDenominator_ExitsFour()
+    public void Mutate_FailOnNew_EveryVariantRejectedByAnalysis_Passes()
     {
-        WriteFixture("AllAnalysis.trulic", EmptyDenominatorSource);
+        WriteFixture("AllAnalysis.trulic", AnalysisRejectedSource);
         var baselinePath = Path.Combine(_dir, "mutation-baseline.json");
         CliCommandHarness.Run<CompileMutateCommand>(
             "mutate", "--input", _dir, "--write-baseline", baselinePath);
@@ -569,38 +569,54 @@ public sealed class CompileMutateCommandTests : IDisposable
         var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
             "mutate", "--input", _dir, "--fail-on-new", baselinePath);
 
-        Assert.Equal(4, exit);
-        Assert.Contains(
-            "Mutation gate measured nothing: 0 unassessed variant(s), 0 of 1 variant(s) in the denominator.",
-            output,
-            StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Mutate_NoGate_EmptyDenominator_StaysInformational()
-    {
-        // Without a gate the run reports and exits 0; the loss is a property
-        // of the gate, not of the run.
-        WriteFixture("AllAnalysis.trulic", EmptyDenominatorSource);
-
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir);
-
         Assert.Equal(0, exit);
-        Assert.DoesNotContain("measured nothing", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Mutate_FailOn_MeasuredRun_DoesNotReportLoss()
+    public void Mutate_FailOn_MeasuredRun_ReportsNoLoss()
     {
         // The healthy twin: one variant, one denominator entry, distinguished
-        // by a row. The lost-tier rule must stay silent here.
+        // by a row. The lost-variant rule must stay silent here.
         WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
 
         var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
             "mutate", "--input", _dir, "--fail-on", "indistinguishable");
 
         Assert.Equal(0, exit);
-        Assert.DoesNotContain("measured nothing", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_EmptyTree_ExitsOne_AndNamesTheDirectory()
+    {
+        // The sibling gate commands refuse an empty tree; a mutation gate over
+        // a tree with no module derives no variant and would pass whatever the
+        // project says.
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        Assert.Equal(1, exit);
+        Assert.Contains(
+            $"Error: no .trulic files found in {_dir}. Pass --allow-empty if an empty tree is expected.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_EmptyTree_AllowEmpty_EndsTheRunAtZero()
+    {
+        // There is no baseline to mutate, so the allowed empty tree ends the
+        // run rather than reaching the baseline's own refusal (exit 2), which
+        // reads like a red baseline instead of an empty one.
+        var (exit, stdout, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--allow-empty", "--format", "json");
+
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            $"No .trulic files found in {_dir} (--allow-empty).", stderr, StringComparison.Ordinal);
+        // --format json owns standard output, so the notice stays off it.
+        Assert.Equal("", stdout);
+        Assert.DoesNotContain("refused", stderr, StringComparison.OrdinalIgnoreCase);
     }
 }

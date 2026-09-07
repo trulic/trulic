@@ -132,16 +132,16 @@ internal static class MutationOutcomePolicy
         (int)Policy.MutationPolicyFunctions.MutateGateFindings(
             indistinguishable, newIndistinguishable, failOnIndistinguishable, failOnNew);
 
-    /// <summary>Whether a selected gate measured nothing: a variant lost to
-    /// the harness, or a run that derived variants and put none of them in
-    /// the distinguishing-power denominator.</summary>
-    public static bool MutateMeasurementLost(
-        int unassessed, int denominator, int variants, bool gateSelected) =>
-        Policy.MutationPolicyFunctions.MutateMeasurementLost(
-            unassessed, denominator, variants, gateSelected);
+    /// <summary>
+    /// Whether a selected gate lost evidence it was entitled to. See
+    /// <see cref="Policy.MutationPolicyFunctions.MutateMeasurementLost"/> for
+    /// which outcome reports a loss and why.
+    /// </summary>
+    public static bool MutateMeasurementLost(int unassessed, bool gateSelected) =>
+        Policy.MutationPolicyFunctions.MutateMeasurementLost(unassessed, gateSelected);
 
     /// <summary>The `compile mutate` process exit code: 2 for a refused
-    /// baseline, 4 for a gate that measured nothing, 3 for gate findings,
+    /// baseline, 3 for gate findings, 4 for a lost tier with no finding,
     /// 0 otherwise.</summary>
     public static int MutateExitCode(bool baselineRefused, bool measurementLost, int gateFindings) =>
         (int)Policy.MutationPolicyFunctions.MutateExitCode(

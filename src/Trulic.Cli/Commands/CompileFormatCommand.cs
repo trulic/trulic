@@ -59,7 +59,7 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
             // two modes keep their notice and exit 0.
             if (settings.Check)
             {
-                CommandInput.HasNoSources(0, settings.InputDir, settings.AllowEmpty, out var emptyExit);
+                CommandInput.StopsOnNoSources(0, settings.InputDir, settings.AllowEmpty, out var emptyExit);
                 return emptyExit;
             }
 

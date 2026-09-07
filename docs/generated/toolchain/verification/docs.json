@@ -860,20 +860,12 @@
         },
         {
           "name": "MutateMeasurementLost",
-          "docs": "Whether a selected gate measured nothing. A variant lost to the harness\nis Unassessed: the gate cannot see what that variant would have shown,\nso a lost tier is not a clean measurement. A run that derived variants\nand put none of them in the distinguishing-power denominator says the\nsame thing about the whole run — the gate had nothing to report on. A\nrun that derived no variant measured nothing either, but that is the\ncatalog's reach and not a loss. With no gate selected the run is\ninformational, so it reports no loss.",
+          "docs": "Whether a selected gate lost evidence it was entitled to. Unassessed is\nthe one outcome that reports a loss: the harness dropped the run, so the\ngate cannot see what that variant would have shown. Every other outcome\noutside the denominator is evidence rather than loss — an\nanalysis-rejected variant is the type system doing the gate's work, a\nproved-equivalent variant carries a certificate, and a no-oracle variant\nis a finding the report names. An empty denominator is therefore not a\nloss on its own. With no gate selected the run is informational, so it\nreports no loss.",
           "kind": "pure",
           "returns": "Boolean",
           "params": [
             {
               "name": "unassessed",
-              "type": "Integer"
-            },
-            {
-              "name": "denominator",
-              "type": "Integer"
-            },
-            {
-              "name": "variants",
               "type": "Integer"
             },
             {
@@ -889,8 +881,6 @@
                 {
                   "inputs": [
                     "0",
-                    "1",
-                    "1",
                     "true"
                   ],
                   "expected": {
@@ -901,8 +891,6 @@
                 {
                   "inputs": [
                     "1",
-                    "1",
-                    "2",
                     "true"
                   ],
                   "expected": {
@@ -912,22 +900,8 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "0",
                     "1",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "0",
-                    "0",
-                    "0",
-                    "true"
+                    "false"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -936,9 +910,7 @@
                 },
                 {
                   "inputs": [
-                    "1",
                     "0",
-                    "1",
                     "false"
                   ],
                   "expected": {
@@ -952,7 +924,7 @@
         },
         {
           "name": "MutateExitCode",
-          "docs": "The `compile mutate` process exit code. A refused (non-green) baseline\nis its own failure mode with its own code — the run never measured\nanything, which must not read like a gate failure. A gate that measured\nnothing takes a fourth code, above the findings code: a finding count of\nzero from a lost tier is not the same claim as a clean gate. Gate\nfindings exit with the third code so CI can tell the cases apart. Option\nand input errors exit 1 before this decision is ever consulted.",
+          "docs": "The `compile mutate` process exit code. A refused (non-green) baseline\nis its own failure mode with its own code — the run never measured\nanything, which must not read like a gate failure. A real finding takes\nthe third code and outranks a loss, because a run that produced a\nfinding did measure something and the finding is the actionable half. A\nlost tier with no finding takes a fourth code: zero findings from a lost\nrun is not the same claim as a clean gate. Option and input errors exit\n1 before this decision is ever consulted.",
           "kind": "pure",
           "returns": "Integer",
           "params": [
@@ -1026,7 +998,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "4"
+                    "value": "3"
                   }
                 },
                 {

@@ -65,28 +65,48 @@
           ]
         },
         {
-          "name": "FailOnMode",
-          "docs": "How the `--fail-on` family of `compile verify` selects the verification\nstates that fail the build.",
+          "name": "FailOnSet",
+          "docs": "The set of verification states that fails the build.",
           "variants": [
             {
               "name": "Default",
-              "docs": "Neither flag: the default set of ADR-0002, which holds failed and\nunverified."
+              "docs": "The default set of ADR-0002, which holds failed and unverified."
             },
             {
               "name": "AddToDefault",
-              "docs": "`--fail-on <states>`: the named states join the default set, so a\nstricter request stays stricter."
+              "docs": "The default set plus the states the caller named."
             },
             {
               "name": "ReplaceDefault",
-              "docs": "`--fail-on-only <states>`: the named states replace the default set,\nwhich is the only way to drop a default state."
+              "docs": "The states the caller named, in place of the default set."
             },
             {
-              "name": "SelectNone",
-              "docs": "`none`: the explicit empty set. No state fails the build."
+              "name": "Empty",
+              "docs": "The empty set. No state fails the build."
+            }
+          ]
+        },
+        {
+          "name": "FailOnMode",
+          "docs": "What the flags select, or why the command stops.",
+          "variants": [
+            {
+              "name": "Select",
+              "docs": "The flags select a set.",
+              "fields": [
+                {
+                  "name": "Set",
+                  "type": "FailOnSet"
+                }
+              ]
             },
             {
               "name": "RejectBothFlags",
-              "docs": "Both flags at once. One adds and the other replaces, so the pair has\nno single meaning and the command reports the conflict."
+              "docs": "Both flags at once. One adds and the other replaces, so the pair has\nno single meaning."
+            },
+            {
+              "name": "RejectNoneOnAdditive",
+              "docs": "`none` under the additive flag. The flag adds to the default set, so\na token that empties the set contradicts the flag's own law; the\nempty set has one spelling, on the replacing flag."
             }
           ]
         },
@@ -219,7 +239,7 @@
         },
         {
           "name": "FailOnSelection",
-          "docs": "Select the mode from the two flags. The conflict dominates, because a\ncommand line that asks for two different sets selects neither; `none`\ndominates the flag that carries it, because the empty set is the same\nset from both spellings.",
+          "docs": "Select the mode from the two flags and the `none` token they may carry.\nEach rejection names one rule the command line breaks, and every other\nspelling selects a set. A `none` token belongs to the flag that carries\nit, so `noneRequested` with neither flag is a combination the command\nline cannot produce; it reads as the default set.",
           "kind": "pure",
           "returns": "FailOnMode",
           "params": [
@@ -271,7 +291,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "FailOnMode.SelectNone"
+                    "value": "FailOnMode.RejectNoneOnAdditive"
                   }
                 },
                 {
@@ -282,7 +302,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "FailOnMode.SelectNone"
+                    "value": "FailOnMode.Select(FailOnSet.Empty)"
                   }
                 },
                 {
@@ -293,7 +313,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "FailOnMode.AddToDefault"
+                    "value": "FailOnMode.Select(FailOnSet.AddToDefault)"
                   }
                 },
                 {
@@ -304,7 +324,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "FailOnMode.ReplaceDefault"
+                    "value": "FailOnMode.Select(FailOnSet.ReplaceDefault)"
                   }
                 },
                 {
@@ -315,7 +335,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "FailOnMode.Default"
+                    "value": "FailOnMode.Select(FailOnSet.Default)"
                   }
                 }
               ]
@@ -324,13 +344,13 @@
         },
         {
           "name": "StateFailsBuild",
-          "docs": "Whether one verification state fails the build under the selected mode.\n`mentioned` says the caller named the state on the flag; `inDefaultSet`\nsays the state belongs to the default set of ADR-0002. The rejected\nmode selects nothing, because the command stops before it runs.",
+          "docs": "Whether one verification state fails the build under the selected set.\n`mentioned` says the caller named the state on the flag; `inDefaultSet`\nsays the state belongs to the default set of ADR-0002. Only a selected\nset reaches this fold, so a rejected command line has no row here.",
           "kind": "pure",
           "returns": "Boolean",
           "params": [
             {
-              "name": "mode",
-              "type": "FailOnMode"
+              "name": "set",
+              "type": "FailOnSet"
             },
             {
               "name": "mentioned",
@@ -343,12 +363,12 @@
           ],
           "verifications": [
             {
-              "name": "State selection per mode",
+              "name": "State selection per set",
               "status": "verified",
               "assertions": [
                 {
                   "inputs": [
-                    "FailOnMode.Default",
+                    "FailOnSet.Default",
                     "false",
                     "true"
                   ],
@@ -359,7 +379,7 @@
                 },
                 {
                   "inputs": [
-                    "FailOnMode.Default",
+                    "FailOnSet.Default",
                     "true",
                     "false"
                   ],
@@ -370,7 +390,7 @@
                 },
                 {
                   "inputs": [
-                    "FailOnMode.AddToDefault",
+                    "FailOnSet.AddToDefault",
                     "false",
                     "true"
                   ],
@@ -381,7 +401,7 @@
                 },
                 {
                   "inputs": [
-                    "FailOnMode.AddToDefault",
+                    "FailOnSet.AddToDefault",
                     "true",
                     "false"
                   ],
@@ -392,7 +412,7 @@
                 },
                 {
                   "inputs": [
-                    "FailOnMode.AddToDefault",
+                    "FailOnSet.AddToDefault",
                     "false",
                     "false"
                   ],
@@ -403,7 +423,7 @@
                 },
                 {
                   "inputs": [
-                    "FailOnMode.ReplaceDefault",
+                    "FailOnSet.ReplaceDefault",
                     "true",
                     "false"
                   ],
@@ -414,7 +434,7 @@
                 },
                 {
                   "inputs": [
-                    "FailOnMode.ReplaceDefault",
+                    "FailOnSet.ReplaceDefault",
                     "false",
                     "true"
                   ],
@@ -425,18 +445,7 @@
                 },
                 {
                   "inputs": [
-                    "FailOnMode.SelectNone",
-                    "true",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnMode.RejectBothFlags",
+                    "FailOnSet.Empty",
                     "true",
                     "true"
                   ],
@@ -451,7 +460,7 @@
         },
         {
           "name": "EmptyInputVerdict",
-          "docs": "Decide the zero-input case for `compile verify`, `compile check` and\n`compile format --check`. Only an explicit `--allow-empty` turns an\nempty tree into a pass.",
+          "docs": "Decide the zero-input case for the gate commands: `compile verify`,\n`compile check`, `compile format --check` and `compile mutate`. Only an\nexplicit `--allow-empty` turns an empty tree into a pass.",
           "kind": "pure",
           "returns": "EmptyInputDecision",
           "params": [

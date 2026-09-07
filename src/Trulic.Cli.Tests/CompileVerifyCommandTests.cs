@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 using Trulic.Cli.Commands;
+using Trulic.Verification;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -298,14 +300,53 @@ public sealed class CompileVerifyCommandTests
     }
 
     [Fact]
-    public void FailOnNone_IsTheExplicitEmptySet()
+    public void FailOnNone_OnTheAdditiveFlag_ExitsOne()
     {
         InTempWorkspace(FailingModule, dir =>
         {
+            // `--fail-on` adds to the default set, so a token that empties the
+            // set contradicts the flag's own law. The empty set has one
+            // spelling, and the message names it.
             var (exit, output) = RunVerify(dir, "--fail-on", "none");
+            Assert.Equal(1, exit);
+            Assert.Contains(
+                "Error: --fail-on none contradicts --fail-on, which adds to the default set. "
+                + "Use --fail-on-only none for the empty set.",
+                output,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void FailOnOnlyNone_IsTheEmptySet_AndTheVerdictNamesTheFailedRow()
+    {
+        InTempWorkspace(FailingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "--fail-on-only", "none");
             Assert.Equal(0, exit);
             Assert.Equal(1, Occurrences(output, "FAIL"));
-            Assert.Contains("All verifications passed", output, StringComparison.Ordinal);
+            // A green line over a red row is the defect this command exists to
+            // remove, so the verdict names every state it left out.
+            Assert.Contains(
+                "All verifications passed (1 failed excluded by --fail-on-only — see the rows above).",
+                output,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void RefusedOutsideTheDefaultSet_IsNamedByTheVerdict()
+    {
+        InTempWorkspace(RefusedModule, dir =>
+        {
+            // The default set drops `refused`, so the same rule holds with no
+            // flag on the command line.
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(0, exit);
+            Assert.Contains(
+                "All verifications passed (1 refused excluded by the default failing set — see the rows above).",
+                output,
+                StringComparison.Ordinal);
         });
     }
 
@@ -314,10 +355,15 @@ public sealed class CompileVerifyCommandTests
     {
         InTempWorkspace(FailingModule, dir =>
         {
-            // The replacing spelling keeps "refused but not failed" expressible.
+            // The replacing spelling keeps "refused but not failed" expressible,
+            // and the verdict still names the failed row it dropped.
             var (exit, output) = RunVerify(dir, "--fail-on-only", "refused");
             Assert.Equal(0, exit);
             Assert.Equal(1, Occurrences(output, "FAIL"));
+            Assert.Contains(
+                "All verifications passed (1 failed excluded by --fail-on-only — see the rows above).",
+                output,
+                StringComparison.Ordinal);
         });
     }
 
@@ -336,14 +382,14 @@ public sealed class CompileVerifyCommandTests
     }
 
     [Fact]
-    public void FailOnNoneWithAnotherState_ExitsOne()
+    public void FailOnOnlyNoneWithAnotherState_ExitsOne()
     {
         InTempWorkspace(PassingModule, dir =>
         {
-            var (exit, output) = RunVerify(dir, "--fail-on", "none,refused");
+            var (exit, output) = RunVerify(dir, "--fail-on-only", "none,refused");
             Assert.Equal(1, exit);
             Assert.Contains(
-                "Error: --fail-on none is the empty set; it takes no other state.",
+                "Error: --fail-on-only none is the empty set; it takes no other state.",
                 output,
                 StringComparison.Ordinal);
         });
@@ -395,27 +441,69 @@ public sealed class CompileVerifyCommandTests
         });
     }
 
+    // The abort suite is one entry. Asserting its shape by existence would
+    // pass on three entries or on counters that disagree with the rows, which
+    // is the anti-pattern the mapping rule names, so each abort test reads the
+    // entry count and the counters together — the shape
+    // Trx_Summary_Counters_Match_Per_Test_Outcomes pins for this format.
+    private static void AssertSingleFailedTrxEntry(string path, string expectedInMessage)
+    {
+        Assert.True(File.Exists(path), $"no TRX written to {path}");
+        var doc = XDocument.Parse(File.ReadAllText(path));
+        var ns = doc.Root!.Name.Namespace;
+
+        var results = doc.Descendants(ns + "UnitTestResult").ToList();
+        var result = Assert.Single(results);
+        Assert.Equal("compile verify (aborted)", (string?)result.Attribute("testName"));
+        Assert.Equal("Failed", (string?)result.Attribute("outcome"));
+
+        var counters = doc.Descendants(ns + "Counters").Single();
+        Assert.Equal("1", (string?)counters.Attribute("total"));
+        Assert.Equal("0", (string?)counters.Attribute("passed"));
+        Assert.Equal("1", (string?)counters.Attribute("failed"));
+        Assert.Equal("0", (string?)counters.Attribute("notExecuted"));
+        Assert.Equal("Failed", (string?)doc.Descendants(ns + "ResultSummary").Single().Attribute("outcome"));
+
+        Assert.Contains(expectedInMessage, doc.Descendants(ns + "StdOut").Single().Value, StringComparison.Ordinal);
+    }
+
+    private static void AssertSingleFailedJUnitEntry(string path, string expectedInMessage)
+    {
+        Assert.True(File.Exists(path), $"no JUnit XML written to {path}");
+        var doc = XDocument.Parse(File.ReadAllText(path));
+
+        var cases = doc.Descendants("testcase").ToList();
+        var testCase = Assert.Single(cases);
+        Assert.Equal("compile verify (aborted)", (string?)testCase.Attribute("name"));
+        Assert.Single(testCase.Elements("failure"));
+
+        var suite = doc.Descendants("testsuite").Single();
+        Assert.Equal("1", (string?)suite.Attribute("tests"));
+        Assert.Equal("1", (string?)suite.Attribute("failures"));
+        Assert.Equal("0", (string?)suite.Attribute("skipped"));
+
+        Assert.Contains(expectedInMessage, doc.Descendants("failure").Single().Value, StringComparison.Ordinal);
+    }
+
     [Fact]
-    public void AnalysisAbort_Trx_CarriesTheAbortAsAFailedEntry()
+    public void AnalysisAbort_Trx_CarriesTheAbortAsOneFailedEntry()
     {
         InTempWorkspace(BrokenModule, dir =>
         {
-            // A CI publisher must see a failed suite, not an absent one: the
-            // abort writes the requested artifact with one failed entry.
+            // A CI publisher must see a failed suite, not an absent one.
             var trx = Path.Combine(dir, "results.trx");
             var (exit, _) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
 
             Assert.Equal(1, exit);
-            Assert.True(File.Exists(trx), $"no TRX written to {trx}");
-            var xml = File.ReadAllText(trx);
-            Assert.Contains("outcome=\"Failed\"", xml, StringComparison.Ordinal);
-            Assert.Contains("compile verify (aborted)", xml, StringComparison.Ordinal);
-            Assert.Contains("TRULIC2002", xml, StringComparison.Ordinal);
+            AssertSingleFailedTrxEntry(trx, "TRULIC2002");
+            // The entry names the file the diagnostic belongs to, so the
+            // publisher can open it.
+            Assert.Contains("Module.trulic", File.ReadAllText(trx), StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public void AnalysisAbort_JUnit_CarriesTheAbortAsAFailedEntry()
+    public void AnalysisAbort_JUnit_CarriesTheAbortAsOneFailedEntry()
     {
         InTempWorkspace(BrokenModule, dir =>
         {
@@ -423,11 +511,99 @@ public sealed class CompileVerifyCommandTests
             var (exit, _) = RunVerify(dir, "--logger", "junit", "--logger-file", junit);
 
             Assert.Equal(1, exit);
-            Assert.True(File.Exists(junit), $"no JUnit XML written to {junit}");
-            var xml = File.ReadAllText(junit);
-            Assert.Contains("failures=\"1\"", xml, StringComparison.Ordinal);
-            Assert.Contains("compile verify (aborted)", xml, StringComparison.Ordinal);
-            Assert.Contains("TRULIC2002", xml, StringComparison.Ordinal);
+            AssertSingleFailedJUnitEntry(junit, "TRULIC2002");
+            Assert.Contains("Module.trulic", File.ReadAllText(junit), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ConfigAbort_Trx_CarriesTheAbortAsOneFailedEntry()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            // The config abort is its own branch and its own cause; the
+            // host-compile abort shares the branch the analysis abort takes.
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), "{ not json");
+            var trx = Path.Combine(dir, "results.trx");
+            var (exit, _) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
+
+            Assert.Equal(1, exit);
+            AssertSingleFailedTrxEntry(trx, "invalid trulic.json");
+        });
+    }
+
+    [Fact]
+    public void EmptyWorkspaceRefusal_Trx_CarriesTheAbortAsOneFailedEntry()
+    {
+        InTempWorkspace(source: null, dir =>
+        {
+            // The refusal this change adds is a property of the workspace, so
+            // it writes the artifact like every other workspace abort.
+            var trx = Path.Combine(dir, "results.trx");
+            var (exit, _) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
+
+            Assert.Equal(1, exit);
+            AssertSingleFailedTrxEntry(trx, "no .trulic files found");
+        });
+    }
+
+    [Fact]
+    public void EmptyWorkspace_AllowEmpty_StillWritesItsReports()
+    {
+        InTempWorkspace(source: null, dir =>
+        {
+            // An allowed empty tree runs on: a job that asked for a TRX and a
+            // coverage report receives both, as an empty suite rather than as
+            // no suite at all.
+            var trx = Path.Combine(dir, "results.trx");
+            var coverage = Path.Combine(dir, "coverage.xml");
+            var (exit, _) = RunVerify(
+                dir, "--allow-empty", "--logger", "trx", "--logger-file", trx, "--coverage", coverage);
+
+            Assert.Equal(0, exit);
+            Assert.True(File.Exists(trx), $"no TRX written to {trx}");
+            var doc = XDocument.Parse(File.ReadAllText(trx));
+            var ns = doc.Root!.Name.Namespace;
+            Assert.Empty(doc.Descendants(ns + "UnitTestResult"));
+            Assert.Equal("0", (string?)doc.Descendants(ns + "Counters").Single().Attribute("total"));
+            Assert.Equal("Passed", (string?)doc.Descendants(ns + "ResultSummary").Single().Attribute("outcome"));
+            Assert.True(File.Exists(coverage), $"no coverage report written to {coverage}");
+        });
+    }
+
+    [Fact]
+    public void EverySelectableState_IsAcceptedByBothFlags()
+    {
+        // The token vocabulary is derived from the enum, not from the hand
+        // list the command holds: a fifth VerificationState must fail here
+        // until it gets an explicit selection rule.
+        var states = Enum.GetValues<VerificationState>();
+        Assert.Equal(4, states.Length);
+
+        InTempWorkspace(PassingModule, dir =>
+        {
+            foreach (var state in states)
+            {
+                var token = state.ToString().ToLowerInvariant();
+                var (additive, additiveOut) = RunVerify(dir, "--fail-on", token);
+                var (replacing, replacingOut) = RunVerify(dir, "--fail-on-only", token);
+
+                if (state == VerificationState.Verified)
+                {
+                    // Verified is not a failing state, so neither flag takes it.
+                    Assert.Equal(1, additive);
+                    Assert.Equal(1, replacing);
+                    Assert.Contains("Unknown --fail-on state 'verified'", additiveOut, StringComparison.Ordinal);
+                    Assert.Contains(
+                        "Unknown --fail-on-only state 'verified'", replacingOut, StringComparison.Ordinal);
+                    continue;
+                }
+
+                Assert.Equal(0, additive);
+                Assert.Equal(0, replacing);
+                Assert.DoesNotContain("Unknown", additiveOut, StringComparison.Ordinal);
+                Assert.DoesNotContain("Unknown", replacingOut, StringComparison.Ordinal);
+            }
         });
     }
 
