@@ -890,6 +890,7 @@ internal sealed class SmtExprEncoder
         if (sort == _ctx.IntSort) return "Integer";
         if (sort == _ctx.RealSort) return "Decimal";
         if (sort == _ctx.BoolSort) return "Boolean";
+        if (sort is SeqSort) return "List";
         // An uninterpreted sort is built as `MkUninterpretedSort(typeName)`, so
         // it already carries the author's name.
         return sort.ToString();
@@ -1320,13 +1321,13 @@ internal sealed class SmtExprEncoder
                 + "over it cannot be stated");
         }
 
-        throw new EncoderUnknownException($"expected arithmetic operand, got {e.Sort}");
+        throw new EncoderUnknownException($"expected arithmetic operand, got {DescribeSort(e)}");
     }
 
-    private static BoolExpr ToBool(Expr e)
+    private BoolExpr ToBool(Expr e)
     {
         if (e is BoolExpr b) return b;
-        throw new EncoderUnknownException($"expected boolean operand, got {e.Sort}");
+        throw new EncoderUnknownException($"expected boolean operand, got {DescribeSort(e)}");
     }
 
     private static bool IsLiteralOne(AstNode node)
