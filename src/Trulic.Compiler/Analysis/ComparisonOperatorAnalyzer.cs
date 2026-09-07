@@ -78,7 +78,7 @@ public static class ComparisonOperatorAnalyzer
         foreach (var assertion in assertions)
         {
             if (!ExpressionTypes.IsOrderingOperator(assertion.Expected.ComparisonOp)) continue;
-            if (assertion.Expected.EqualityValue is not { } expected) continue;
+            if (assertion.Expected.EqualityValue is null) continue;
 
             var comparison = ClaimRowComparison.Lower(assertion);
 
