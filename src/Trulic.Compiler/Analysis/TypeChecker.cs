@@ -62,20 +62,22 @@ public sealed partial class TypeChecker
         SymbolTable symbols,
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, SymbolTable>? symbolTables)
-        : this(symbols, allModules, symbolTables, analysis: null)
     {
+        _symbols = symbols;
+        _allModules = allModules;
+        _symbolTables = symbolTables;
     }
 
     internal TypeChecker(
         SymbolTable symbols,
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, SymbolTable>? symbolTables,
-        ModuleAnalysis? analysis)
+        ModuleAnalysis analysis)
     {
         _symbols = symbols;
         _allModules = allModules;
         _symbolTables = symbolTables;
-        _analysis = analysis;
+        _analysis = analysis ?? throw new ArgumentNullException(nameof(analysis));
     }
 
     public IReadOnlyList<Diagnostic> Check(ModuleDecl module)

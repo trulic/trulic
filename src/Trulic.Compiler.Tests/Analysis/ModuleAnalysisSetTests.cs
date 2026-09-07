@@ -23,8 +23,8 @@ public class ModuleAnalysisSetTests
                 """),
             TrulicParser.Parse("""
                 module App.Use
-                import Shared.Types { Box, Count, State }
-                pure Read(box: Box): Count { return box.Value; }
+                import Shared.Types { Box, Count, State, Make }
+                pure Read(box: Box): Count { return Make(); }
                 """),
         };
         var lookup = UfcsRewriter.BuildModuleLookup(original);
@@ -41,8 +41,21 @@ public class ModuleAnalysisSetTests
         Assert.Equal("Integer", app.ResolveBaseTypeName("Count"));
         Assert.Equal("Integer", app.MemberBaseTypeName("Box", "Value"));
         Assert.Equal("Count", app.VariantPayloadTypeName("State", "Ready", 0));
+        var call = rewritten[1].Declarations.OfType<FunctionDecl>()
+            .SelectMany(function => Descendants(function.Body!))
+            .OfType<CallExpr>()
+            .Single();
+        Assert.Equal("Count", app.CallReturnTypeName(call.Target));
         Assert.Throws<ArgumentException>(() => owner.For(original[1]));
         Assert.Throws<ArgumentException>(() => owner.For(
             TrulicParser.Parse("module App.Use")));
+    }
+
+    private static System.Collections.Generic.IEnumerable<AstNode> Descendants(AstNode node)
+    {
+        yield return node;
+        foreach (var child in AstWalk.Children(node))
+            foreach (var descendant in Descendants(child))
+                yield return descendant;
     }
 }
