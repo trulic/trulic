@@ -353,6 +353,7 @@ public class BindingWalkConvergenceTests
             ["BinaryExpr"] = "arithmetic or relational pattern (`4 / 2`, `> 100`) — computes, never binds",
             ["UnaryExpr"] = "negative literal pattern (`-1`) — constrains, never binds",
             ["FieldAssignment"] = "named-destructuring carrier; ConstructExpr's case reads its Value",
+            ["MemberAccessExpr"] = "member read in pattern position (`limits.Heavy`) — computes, never binds",
         };
 
     private static IEnumerable<AstNode> Descend(AstNode node)

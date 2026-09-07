@@ -44,6 +44,15 @@ that its population moved, which is the defect it exists to record wearing the
 audit's own clothes; what the derivation reaches and what stays judgement are
 in the audit's § "What holds this file".
 
+The home carries a SECOND table that this description does not cover: defects
+that landed outside the derived population, in the projects the audit declines
+to census and in a surface with no C# classes at all. It is hand-kept end to
+end — no gate reads it, and nothing re-takes its counts — which is the exposure
+this axis names, taken deliberately there because a derived population spanning
+three projects and a TypeScript entry point is a larger mechanism than the
+finding justifies. The audit's § "What holds this file" carries that reasoning;
+this row describes the derived half only.
+
 ### Cannot generate the input
 
 Two answers, because the axis has two shapes and only one of them has an owner
