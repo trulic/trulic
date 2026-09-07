@@ -4591,15 +4591,26 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 
 The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. Function calls inside the body or the enclosing function are inlined for visible in-module functions; calls into externs or imports are refused because their bodies are opaque under the encoding.
 
-An inlined callee's `check` preconditions are assumed only where the call is **reached**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used, and it says nothing about a path the call does not lie on. The tier asks that question of every expression it reads for the claim, and each expression is answered on its own:
+An inlined callee's `check` preconditions are assumed **under the condition that reaches the call**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used and says nothing about a path the call does not lie on. The tier writes that condition — the *guard* — as it descends, and assumes `guard ⇒ check`:
 
-- The **enclosing function's body**, and the `check` conditions beside it, are reached whichever way the claim is written. They take one answer for the whole discharge: a body with a branch — directly, or in a function it calls — assumes no callee `check` at all.
-- **Each row** answers for the spans the row itself wrote: its inputs and its expected value. A row that holds a branch there loses the assumption **for that row alone**. Every other row keeps its own, and the body keeps its answer under a branching row, because the row's branch says nothing about what the body reaches.
-- The **`where` clause** answers for itself, once for the block. Its callee checks restrict every row, so a branch there costs the whole block the assumption rather than one row.
+| The call sits in | The guard is |
+|---|---|
+| the body, a row, or a `where` clause, under no branch | nothing: the `check` is assumed as itself |
+| the `then` branch of an `if` | the `if` condition |
+| the `else` branch of an `if` | the negated `if` condition |
+| the right operand of `&&` | the left operand |
+| the right operand of `\|\|` | the negated left operand |
+| a nest of those | the conjunction of them |
 
-A **branch** is an `if`, a `match` or a decision table, and it is also the right operand of `&&` or `||` when that operand holds a call: those operators short-circuit, so the call runs on one side of a decision. A form the tier cannot classify counts as a branch as well — the assumption is dropped rather than risked.
+`&&` and `||` are on the table because they short-circuit: the right operand runs only when the left lets it through. The left operand runs whenever the expression does, so a call there is unguarded.
 
-A straight-line expression therefore carries the callee's precondition as its antecedent, and a branching one is answered without it. Where the claim is true only for the inputs the callee accepts, the row reports `failed` with a counter-example from the branch that does not call the callee, and the message names the drop. A `where` clause does not give the assumption back — the branch is still there, and the clause states only what the author writes in it — so restate the callee's condition yourself, or state the claim per branch.
+Nothing is dropped, and this is what a reader should take from the table: an `if` written around a call costs the claim only the part of the `check` the branch does not reach. Where the guard and the `check` say the same thing, the assumed fact is a tautology and the claim is answered as written. Where they differ, the guard carries the `check` into the claim: a row calling `Guarded` under `if (n > 0)`, with `check n >= 10` on `Guarded`, is answered on a domain that excludes 1 through 9 — the inputs on which the callee rejects and no value is produced.
+
+The rule reads the same in all three places, and each is asked for itself. A row's branch is that row's: a sibling row keeps its own antecedent, and so does the enclosing body, whose calls the row's branch does not gate. A `where` clause is one expression for the block, and a clause assumed true was evaluated to true, so every conjunct of its top-level `&&` spine was reached.
+
+Three forms carry a call whose guard the tier cannot write: a `match` arm, whose condition is a pattern; a decision-table row, the same over a tuple; and a lambda body, which runs where the lambda is applied. A `check`-carrying callee called in one of those makes the claim **`Refused`**, and the reason names the construct and the callee. The tier declines out loud rather than assume a guard it cannot state or report a counter-example the callee rejects.
+
+The enclosing function's OWN `check` preconditions are not conditional on anything, so every row assumes them whatever shape the body has.
 
 A `conjecture` (§6.10) reaches its answer by a different route: the sampler evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. Both tiers therefore answer under the same precondition, which is what makes one claim written twice worth comparing.
 
@@ -4644,7 +4655,7 @@ The rules divide by who owns the answer, in three cases and not two. Where the l
 | `verified` | Solver discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain | — |
 | `failed` | Solver produced a counter-example | error |
 | `unverified` | Solver returned `unknown` or timed out | error |
-| `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition | warning |
+| `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), a callee `check` whose reaching condition the tier cannot state (§6.9.2), or an undischarged defect-freedom side-condition | warning |
 
 Severities are overridable via `trulic.json` per the #194 policy.
 

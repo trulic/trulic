@@ -1,5 +1,7 @@
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -14,16 +16,31 @@ namespace Trulic.Verification.Tests.Smt;
 /// counter-example — which is then cached as a stable verdict.
 ///
 /// <para>#979 is the other direction of the same rule: a callee's `check` is a
-/// fact about the arguments the callee accepts, so a call the ROW reaches only
-/// under a branch must not put it into that row's antecedent. The row takes the
-/// straight-line test the body takes, and loses the assumption for itself
-/// alone.</para>
+/// fact about the arguments the callee accepts, so a call reached only under a
+/// branch carries it only there. The tier assumes <c>guard ⇒ check</c>, where
+/// the guard is the condition that reaches the call.</para>
 /// </summary>
 public class FunctionCheckAssumptionTests
 {
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+    }
+
+    /// <summary>
+    /// <see cref="Discharge"/> with the semantic analyser run first, asserting
+    /// the fixture is a program `compile check` accepts. A parse-only helper
+    /// will happily discharge a proof the pipeline never reaches, and an
+    /// assertion over such a fixture pins nothing production can produce
+    /// (AGENTS.md). Every fixture this suite adds goes through here.
+    /// </summary>
+    private static ProofDischargeEngine.Result DischargeAnalysed(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze(new[] { module });
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
         return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
     }
@@ -199,14 +216,15 @@ pure F(n: Integer): Integer
     }
 
     [Fact]
-    public void Proof_RowWithABranchedCall_DropsTheCalleeCheck()
+    public void Proof_BranchedRowCall_IsAssumedUnderItsGuard_AndStillFails()
     {
         // The ROW, not the body, holds the branch here: `Guarded` is called on
-        // one side of the row's `if`, so its `n >= 10` is a fact about that
-        // side alone. Assuming it as the row's antecedent excluded every input
-        // that takes the other side, and the row states 42 there while `F(0)`
-        // is -5. The claim is false, and the encoder must say so.
-        var r = Discharge(@"
+        // one side of the row's `if`, so what holds is `n >= 10 ⇒ n >= 10` — a
+        // tautology, which excludes nothing. Assuming the bare `n >= 10` as the
+        // row's antecedent excluded every input that takes the other side, and
+        // the row states 42 there while `F(0)` is -5. The claim is false, and
+        // the encoder must say so.
+        var r = DischargeAnalysed(@"
 module T
 
 error RangeError { TooSmall }
@@ -233,17 +251,16 @@ pure F(n: Integer): Integer
     }
 
     [Fact]
-    public void Proof_BranchedRow_KeepsTheCalleeCheckOnItsStraightLineSibling()
+    public void Proof_BranchingRow_DoesNotDisturbItsSiblingRow()
     {
-        // Row 1 is straight-line and needs `Guarded`'s `n >= 10`: without it
-        // n = -999 gives -1004 < 5. Row 2 branches and is true either way. The
-        // branch costs row 2 its own assumption and must cost row 1 nothing, so
-        // a drop that escapes its row reports Failed here.
+        // Row 1 needs `Guarded`'s `n >= 10`, which the BODY's call carries:
+        // without it n = -999 gives -1004 < 5. Row 2 branches and is true
+        // either way. A row's antecedent is its own (#499), so whatever row 2's
+        // branch does to row 2, row 1 still discharges.
         //
         // `F` propagates `Guarded`'s rejection, so it declares the channel and
-        // owes the two rows: the fixture is a program `compile check` accepts,
-        // which a parse-only helper does not check for you.
-        var r = Discharge(@"
+        // owes the two rows.
+        var r = DischargeAnalysed(@"
 module T
 
 error RangeError { TooSmall }

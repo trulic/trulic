@@ -86,21 +86,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A proof no longer assumes a callee's `check` it reaches only under a branch
-  (#979).** The encoder read the enclosing function's BODY to decide whether an
-  inlined callee's precondition could be assumed, and a `proof` or `conjecture`
-  writes expressions of its own. A call under a row's `if` then put the callee's
-  `check` into the row's antecedent, which excluded every input that takes the
-  other branch, and a claim false on that branch reported `Verified` while its
-  conjecture twin reported `Failed`. The straight-line test now runs over every
-  expression the tier reads for the claim: each row answers for its own inputs
-  and expected value, and the `where` clause answers for the block. A drop is
-  scoped to the expression that branches — a sibling row keeps its assumption,
-  and so does the enclosing body, whose calls a row's branch cannot gate. `&&`
-  and `||` short-circuit, so a call on their right operand now counts as a
-  branch on both sides of the rule, for a body as well as for a claim. A failed
-  row that lost the assumption says so in its message. Reference §6.9.2 states
-  the rule.
+- **A proof assumes a callee's `check` under the condition that reaches the
+  call (#979).** The encoder read the enclosing function's BODY to decide
+  whether an inlined callee's precondition could be assumed, and then applied
+  that one answer everywhere. A call under a `proof` row's own `if` inherited
+  it, so the callee's `check` became the whole row's antecedent, excluded every
+  input that takes the other branch, and a claim false there reported
+  `Verified` while its conjecture twin reported `Failed`. The tier now builds
+  the guard as it descends — an `if` condition, its negation on the else side, a
+  `&&` left operand, a negated `||` left operand, and the conjunction where they
+  nest — and assumes `guard ⇒ check`. Nothing is dropped, so a true claim is
+  never answered with a counter-example the callee rejects, and a claim the
+  branch really does falsify still reports `Failed`. Where the guard cannot be
+  written — a `match` arm, a decision-table row, a lambda body — the claim is
+  `Refused` and the reason names the construct and the callee. The `where`
+  clause takes the same rule, so a branch there no longer restricts every row in
+  the block. Reference §6.9.2 states the rule.
 
 - **The coverage gate gives the same answer for the same commit (#925).**
   `dotnet-coverage merge` unioned conflicting per-line `<conditions>` sets in

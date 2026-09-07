@@ -129,7 +129,11 @@ internal sealed class SmtExprEncoder
         if (_pathStack.Count > 0) _pathStack.RemoveAt(_pathStack.Count - 1);
     }
 
-    private BoolExpr? CurrentPathGuard() => _pathStack.Count switch
+    /// <summary>The conjunction of the branch conditions that reach the point
+    /// being encoded, or null at the top level. An inlined callee's <c>check</c>
+    /// is a fact only where the call is reached, so <c>SmtEncoder</c> assumes it
+    /// under this guard (#979).</summary>
+    public BoolExpr? CurrentPathGuard() => _pathStack.Count switch
     {
         0 => null,
         1 => _pathStack[0],
@@ -539,6 +543,16 @@ internal sealed class SmtExprEncoder
             return encoded;
         }
 
+        // `&&` and `||` short-circuit: the right operand runs only when the left
+        // lets it through. Encode it under that condition, so a callee `check`
+        // reached there is assumed under the guard that reaches it and its
+        // arithmetic carries the same reachability (#979, ADR-0009). The
+        // spellings are the set the operator switch below reads.
+        if (b.Operator is "&&" or "and" or "||" or "or")
+        {
+            return EncodeShortCircuit(b, env);
+        }
+
         var (left, right) = EncodeOperands(b, env, expectedBaseType);
 
         // Runtime width the result is checked at (ADR-0009). Only meaningful
@@ -569,6 +583,23 @@ internal sealed class SmtExprEncoder
             "||" or "or" => _ctx.MkOr(ToBool(left), ToBool(right)),
             _ => throw new EncoderUnknownException($"binary operator `{b.Operator}` is not encoded"),
         };
+    }
+
+    private BoolExpr EncodeShortCircuit(BinaryExpr b, IReadOnlyDictionary<string, Expr> env)
+    {
+        var isAnd = b.Operator is "&&" or "and";
+        // The left operand is evaluated first and unconditionally, so it is
+        // encoded outside the guard — its own arithmetic is not guarded by
+        // itself, the rule `EncodeIfExpr` follows for a branch condition.
+        var left = ToBool(Encode(b.Left, env));
+        PushPathGuard(isAnd ? left : (BoolExpr)_ctx.MkNot(left));
+        Expr right;
+        try { right = Encode(b.Right, env); }
+        finally { PopPathGuard(); }
+
+        return isAnd
+            ? _ctx.MkAnd(left, ToBool(right))
+            : _ctx.MkOr(left, ToBool(right));
     }
 
     // An ordering comparison asks the same question `==` does, so it runs the
