@@ -17,7 +17,7 @@ Done means: the scaffolded `trulic-verify.yml` cannot be green on an empty or un
 
 ## Phase 1. Verdicts that are wrong (M each, four pull requests)
 
-A wrong `Verified` is the worst thing this toolchain can produce. Each item retires one pin in `AuditVerdictPinTests`.
+A wrong `Verified` is the worst thing this toolchain can produce. Each item retires the pin or pins it names in `AuditVerdictPinTests`; the four items below cover five of that class's eight pins, and "Done means" at the end of the phase says which.
 
 1. **Callee checks assumed inside a row.** `SmtEncoder` decides `_assumeCalleeChecks` from the enclosing body; a call inside the row's own expression inherits the assumption. Decide the assumption per call site from the path that reaches it, or decline to assume for calls that appear inside a row expression. Add the proof-versus-conjecture differential as a permanent test: the two tiers must agree on every corpus claim.
 2. **Rejection rows that compare nothing.** `EmitRejectsCheck` type-tests only a qualified spelling. Resolve every spelling (bare, qualified, positional, braced) through the same owner the analyzer uses for `rejects`, compare the payload where one is written, and fold #967 into this.

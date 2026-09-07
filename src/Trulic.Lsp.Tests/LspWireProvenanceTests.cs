@@ -94,9 +94,10 @@ public class LspWireProvenanceTests
             await handshake.WaitAsync(Budget);
             await started.Task.WaitAsync(Budget);
 
-            // The serializer comes from the server's own container. It is not
-            // the process-global singleton — which is what the two pins beside
-            // this one used to reach for, and what they raced.
+            // The serializer comes from the server's own container, and is not
+            // the process-global singleton. The pins beside this one must not
+            // reach for that singleton: two classes holding it at once get the
+            // wrong naming strategy out of it.
             var production = (OmniSharp.Extensions.JsonRpc.ISerializer)
                 server.Services.GetService(typeof(OmniSharp.Extensions.JsonRpc.ISerializer))!;
             Assert.IsType<LspSerializer>(production);
