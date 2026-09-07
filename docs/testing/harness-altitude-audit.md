@@ -109,7 +109,26 @@ remediation guidance below is where it is named.
 Not audited class-by-class: `Trulic.Compiler.Tests` (its analyzers are the
 stage under test, so parse-only is usually the right altitude there) and
 `Trulic.Lsp.Tests` (runs against the in-memory workspace, which analyzes).
-Extend this table if a defect ever lands in their gap.
+Extend this table if a defect ever lands in their gap — see the section below,
+where three now have.
+
+## Defects that landed in the unaudited gap
+
+Three defects have landed where the paragraph above declines to audit, all
+recorded against #979. They are listed here and not in the table above because
+that table's population is DERIVED from `Trulic.Verification.Tests`: a row for
+anything else is a row the census cannot take, and adding one would fail the
+gate rather than extend it. Same five columns, so the two read as one shape.
+
+| Class | Parse sites | Analysis | Risk | Note |
+|---|---|---|---|---|
+| `ConfigSeverityOverrideWireTests` | 0 | named | low | The `Trulic.Lsp.Tests` premise held: the pin reaches the publish payload through `TrulicLanguageServer.BuildMergedDiagnostics`, so the workspace analyzed the fixture. What the gap hid is a different altitude question — the pin first asserted a hand-run conversion beside the workspace read, which the seam a fix would use never passes through |
+| `TaintAnalyzerTests` | 1 | none | medium | The `Trulic.Compiler.Tests` premise held for the subject and not for the ASSERTION width: parse-only is the right altitude for an analyzer, and an empty-diagnostics assertion over a fixture that also reaches an unrelated rule reddens for that rule instead. The pin now names the one code its retirement names, with the direct blocking case as its positive control |
+| `vscode-extension/src` | 0 | none | medium | Not in either unaudited project, and on no row anywhere: no test executes `extension.ts`. It imports `vscode` at module scope and the test setup declares no alias for that module, so the receive path is reachable only through the vscode-free modules it delegates to |
+
+The first two are assertion-width defects rather than fixture-altitude ones,
+which is the axis this file does not measure. The third is a coverage fact
+about a surface the file's population never reaches.
 
 ## Remediation guidance
 

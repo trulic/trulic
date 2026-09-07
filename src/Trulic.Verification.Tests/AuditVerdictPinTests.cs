@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Diagnostics;
@@ -134,8 +135,16 @@ public class AuditVerdictPinTests : IDisposable
     /// A literal-payload pattern covers one <c>Rect</c>, not every one, and
     /// the arm set has no wildcard. The exhaustiveness rule credits the
     /// variant name regardless of totality, so analysis is clean and the
-    /// third row reaches the emitted fallback at run time. Retire by
-    /// asserting analysis reports the match as non-total.
+    /// third row reaches the emitted fallback at run time.
+    ///
+    /// <para>Retire by asserting TRULIC2077 on the match — that is the code
+    /// <c>CheckMatchRules</c> raises once it asks the owner that knows the
+    /// arm is partial, and it is the one observable this pin asserts absent.
+    /// It is a Warning today, so an error-only assertion would have stayed
+    /// green through its own fix, and an empty-diagnostics assertion would
+    /// redden for any unrelated rule Phases 2 and 3 add to this fixture.
+    /// <see cref="NonExhaustiveVariantMatch_IsRaised_WhenAVariantIsTrulyUncovered"/>
+    /// is the positive control.</para>
     /// </summary>
     [Fact]
     public void PartialDestructuringPattern_IsCreditedAsCoverage_AndThrowsAtRunTime()
@@ -162,10 +171,43 @@ public class AuditVerdictPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.Empty(run.Diagnostics);
+        Assert.DoesNotContain(
+            run.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         var bigRect = Assert.Single(run.Results, r => r.EntryName == "Area_big_rect");
         Assert.Equal(VerificationState.Unverified, bigRect.State);
         Assert.Contains("Non-exhaustive match", bigRect.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The positive control for the pin above: the same observable, reached
+    /// through the same runner, on a match that omits a variant outright.
+    /// Without it, a green pin could mean the rule stopped running rather
+    /// than that it still credits a partial pattern.
+    /// </summary>
+    [Fact]
+    public void NonExhaustiveVariantMatch_IsRaised_WhenAVariantIsTrulyUncovered()
+    {
+        WriteSource("uncovered.trulic", """
+            module Audit.UncoveredVariant
+
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Circle(R: Integer)
+            }
+
+            pure Area(s: Shape): Integer
+              verify "unit" { (Shape.Rect { Width: 1, Height: 1 }) == 1 }
+            {
+              return match s {
+                Rect(w, h) => w * h
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Contains(
+            run.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     /// <summary>
@@ -213,6 +255,11 @@ public class AuditVerdictPinTests : IDisposable
     /// result is recorded, so the run prints no table and the proof's verdict
     /// cannot be observed at all. Retire by asserting the proof declines the
     /// claim, or records the overflow obligation and reports Failed.</para>
+    ///
+    /// <para>The retirement is a VERDICT, so the verdict is what is asserted
+    /// exactly and the diagnostic set is left at "no error". Phases 2 and 3
+    /// add diagnostics to fixtures shaped like this one, and none of them is
+    /// this pin's answer.</para>
     /// </summary>
     [Fact]
     public void ProofOverDecimal_ThatOverflowsAtRunTime_ReportsVerified()
@@ -232,7 +279,7 @@ public class AuditVerdictPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.Empty(run.Diagnostics);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var proof = Assert.Single(run.Results, r => r.EntryName.StartsWith("proof_Pow_", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, proof.State);
     }
@@ -244,9 +291,15 @@ public class AuditVerdictPinTests : IDisposable
     /// differ in <c>Total</c> and the row reports Verified.
     ///
     /// <para>The retirement is a DIAGNOSTIC, not a different verdict, so the
-    /// silence is the half that has to be pinned: the module draws no
-    /// diagnostic at all, at any severity. An error-only assertion would stay
-    /// green when the fix lands as the advisory it most likely is.</para>
+    /// silence is the half that has to be pinned. The named observable is
+    /// TRULIC2079, the trait-operand equality rule the audit records as not
+    /// reaching entities; it is the rule an author who meant the fields would
+    /// be answered by, and extending it here is the cheapest fix. A fix that
+    /// instead introduces a NEW code retires this pin by adding that code
+    /// beside TRULIC2079 in the assertion, which is a deliberate edit rather
+    /// than a silent pass.
+    /// <see cref="TraitOperandEquality_IsRaised_WhenTheOperandIsATrait"/> is
+    /// the positive control.</para>
     /// </summary>
     [Fact]
     public void EntityEqualityInAVerifyRow_ComparesIdentityOnly_AndReportsVerified()
@@ -270,9 +323,37 @@ public class AuditVerdictPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.Empty(run.Diagnostics);
+        Assert.DoesNotContain(
+            run.Diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
         var row = Assert.Single(run.Results, r => r.EntryName == "Same_differs_in_Total");
         Assert.Equal(VerificationState.Verified, row.State);
+    }
+
+    /// <summary>
+    /// The positive control for the pin above: TRULIC2079 through the same
+    /// runner, on the operand kind it does reach. A green pin then means the
+    /// rule does not reach entities, not that the rule stopped running.
+    /// </summary>
+    [Fact]
+    public void TraitOperandEquality_IsRaised_WhenTheOperandIsATrait()
+    {
+        WriteSource("trait-equality.trulic", """
+            module Audit.TraitEquality
+
+            trait Priced {
+              Amount: Integer
+            }
+
+            pure Same(a: Priced, b: Priced): Boolean
+            {
+              return a == b;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Contains(
+            run.Diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
     }
 
     /// <summary>
@@ -283,19 +364,23 @@ public class AuditVerdictPinTests : IDisposable
     /// absent option and a non-exhaustive match — so the row's message names
     /// no defect a rule author could act on.
     ///
-    /// <para>Both retirement paths are pinned, because either one alone
-    /// leaves the other invisible: the message is asserted WHOLE, so naming
-    /// the defect reddens this even if the host detail is kept alongside it,
-    /// and the module is asserted to draw no diagnostic at any severity, so a
-    /// warning on the unguarded receiver reddens it too.</para>
+    /// <para>The message is the observable, asserted WHOLE, so naming the
+    /// defect reddens this pin even if the host detail is kept alongside it.
+    /// The other retirement path — a diagnostic on the unguarded receiver —
+    /// has no code to name today, so it cannot be asserted the way the
+    /// entity-equality pin asserts TRULIC2079; when that code is declared,
+    /// this pin gains its absence. The diagnostic set is left at "no error"
+    /// rather than empty: this fixture is exactly the shape Phase 2 adds an
+    /// intrinsic-receiver rule to, and that rule is not this pin's
+    /// answer.</para>
     ///
     /// <para>The asserted text is the host's, not Trulic's: it is the BCL's
     /// message for an empty aggregate, so a runtime bump or a non-invariant
     /// culture reddens this pin without the emitter or the defect set having
-    /// moved. That is the cost of asserting it whole, and it is worth paying
-    /// while the message is the only thing distinguishing this defect from a
-    /// bug — but a red here is checked against the runtime before it is read
-    /// as the fix.</para>
+    /// moved. The culture half is closed — the assertion runs under a fixed
+    /// invariant UI culture, so a contributor's locale cannot answer for the
+    /// pin — and the runtime half is not, so a red here is checked against
+    /// the runtime version before it is read as the fix.</para>
     /// </summary>
     [Fact]
     public void ReduceOverAnEmptyList_ReachesRunTime_OutsideTheClosedDefectSet()
@@ -310,12 +395,15 @@ public class AuditVerdictPinTests : IDisposable
             }
             """);
 
-        var run = VerifyRunner.Run(_tempDir);
+        WithInvariantMessages(() =>
+        {
+            var run = VerifyRunner.Run(_tempDir);
 
-        Assert.Empty(run.Diagnostics);
-        var row = Assert.Single(run.Results, r => r.EntryName == "SumOf_empty");
-        Assert.Equal(VerificationState.Unverified, row.State);
-        Assert.Equal("Sequence contains no elements", row.Message);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+            var row = Assert.Single(run.Results, r => r.EntryName == "SumOf_empty");
+            Assert.Equal(VerificationState.Unverified, row.State);
+            Assert.Equal("Sequence contains no elements", row.Message);
+        });
     }
 
     /// <summary>
@@ -326,10 +414,16 @@ public class AuditVerdictPinTests : IDisposable
     /// the run-time one. Retire by asserting the row is Verified once
     /// <c>.length</c> arithmetic is widened.
     ///
-    /// <para>Same coupling as the pin above: the asserted message is
-    /// <c>OverflowException</c>'s default text, owned and localized by the
-    /// host, so a runtime bump can redden this without <c>.length</c> having
-    /// been widened.</para>
+    /// <para>Same coupling as the pin above, and closed the same way: the
+    /// asserted message is <c>OverflowException</c>'s default text, owned by
+    /// the host, so the assertion runs under a fixed invariant UI culture and
+    /// what remains is a runtime bump reddening it without <c>.length</c>
+    /// having been widened.</para>
+    ///
+    /// <para>The retirement is a VERDICT, so the diagnostic set is left at
+    /// "no error" — #973's compile-time symptom is a separate answer on a
+    /// separate fixture, and a diagnostic added there must not redden
+    /// this.</para>
     /// </summary>
     [Fact]
     public void LengthArithmetic_OverflowsAtThirtyTwoBits_AndReportsUnverified()
@@ -344,14 +438,33 @@ public class AuditVerdictPinTests : IDisposable
             }
             """);
 
-        var run = VerifyRunner.Run(_tempDir);
+        WithInvariantMessages(() =>
+        {
+            var run = VerifyRunner.Run(_tempDir);
 
-        Assert.Empty(run.Diagnostics);
-        var row = Assert.Single(run.Results, r => r.EntryName == "Scaled_five");
-        Assert.Equal(VerificationState.Unverified, row.State);
-        Assert.Equal("Arithmetic operation resulted in an overflow.", row.Message);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+            var row = Assert.Single(run.Results, r => r.EntryName == "Scaled_five");
+            Assert.Equal(VerificationState.Unverified, row.State);
+            Assert.Equal("Arithmetic operation resulted in an overflow.", row.Message);
+        });
     }
 
     private void WriteSource(string name, string source) =>
         File.WriteAllText(Path.Combine(_tempDir, name), source);
+
+    /// <summary>
+    /// Runs <paramref name="pin"/> with the UI culture fixed to invariant.
+    /// The two pins that assert a host exception's text read a resource the
+    /// BCL localizes, so without this a contributor's locale reddens them
+    /// while the runtime and the defect are both unchanged. Fixing the
+    /// culture keeps the pin sensitive to a RUNTIME message change, which is
+    /// the coupling its docstring names, and deaf to the machine it runs on.
+    /// </summary>
+    private static void WithInvariantMessages(Action pin)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+        try { pin(); }
+        finally { CultureInfo.CurrentUICulture = previous; }
+    }
 }
