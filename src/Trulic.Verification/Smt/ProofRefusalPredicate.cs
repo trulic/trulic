@@ -470,6 +470,16 @@ public static class ProofRefusalPredicate
             // the emitted switch never calls (#979). The arguments are already
             // walked by the caller, so the operation-shape refusals still see
             // every subterm a pattern holds.
+            //
+            // The suppression covers the whole pattern SUBTREE, not the head
+            // alone, so a call in a relational pattern operand — `(> Limit(x))`
+            // — resolves to no callee either, and neither its extern reach nor
+            // its callee's body reaches this gate. The host bounds that
+            // silence: C# requires a constant pattern, so a pattern operand
+            // holding a call does not emit, and no such program reaches a
+            // discharge. `probes/874-a-pattern-division-needs-a-constant`
+            // records that line and owns any move of it — the same bound
+            // `CallGraph.CollectCalleeRefs` cites for the same skip.
             if (_patternDepth > 0) return null;
 
             // A built-in scalar's constructor is a VALUE SPELLING, not a call

@@ -626,16 +626,30 @@ public class DivisionGuardAnalyzerTests
     /// it anywhere else — `TheShortCircuitRemedy_IsRefusedWhereThePositionIsNotBoolean`
     /// is the control for that restriction.
     /// </para>
+    /// <para>
+    /// The claim is "a spelling the author CAN WRITE", so each row runs the
+    /// whole analyzer rather than this rule alone: a rewrite that satisfies
+    /// `TRULIC2053` and then draws a second code is not a remedy, and a
+    /// rule-only assertion cannot tell the two apart. That is what the
+    /// short-circuit rows most need — the `TRULIC2115` refusal above is
+    /// exactly this failure, met at three of the six cells before the help
+    /// text carried its condition.
+    /// </para>
     /// </summary>
     [Theory]
     [InlineData("lambda", "if-expression", """
         pure Ratios(a: Decimal, xs: List<Decimal>): List<Decimal>
+          verify "the guarded element" { (4.0, [2.0]) == [2.0] }
         {
           return xs.map(b => if (b != 0.0) { a / b } else { 0.0 });
         }
         """)]
     [InlineData("table-row", "if-expression", """
         pure Ratio(a: Decimal, p: P): Decimal
+          verify "both rows" {
+            (4.0, P.R(2.0)) == 2.0
+            (4.0, P.M) == 0.0
+          }
         {
           return table (p) {
             (R(b)) => if (b != 0.0) { a / b } else { 0.0 }
@@ -645,6 +659,7 @@ public class DivisionGuardAnalyzerTests
         """)]
     [InlineData("expression-arm", "if-expression", """
         pure Ratio(a: Decimal, p: P): Decimal
+          verify "the guarded arm" { (4.0, P.R(2.0)) == 2.0 }
         {
           return match p {
             R(b) => if (b != 0.0) { a / b } else { 0.0 }
@@ -654,12 +669,17 @@ public class DivisionGuardAnalyzerTests
         """)]
     [InlineData("lambda", "short-circuit", """
         pure Ratios(a: Decimal, xs: List<Decimal>): List<Boolean>
+          verify "the guarded element" { (4.0, [2.0]) == [true] }
         {
           return xs.map(b => b != 0.0 && a / b > 1.0);
         }
         """)]
     [InlineData("table-row", "short-circuit", """
         pure Ratio(a: Decimal, p: P): Boolean
+          verify "both rows" {
+            (4.0, P.R(2.0)) == true
+            (4.0, P.M) == false
+          }
         {
           return table (p) {
             (R(b)) => b != 0.0 && a / b > 1.0
@@ -669,6 +689,7 @@ public class DivisionGuardAnalyzerTests
         """)]
     [InlineData("expression-arm", "short-circuit", """
         pure Ratio(a: Decimal, p: P): Boolean
+          verify "the guarded arm" { (4.0, P.R(2.0)) == true }
         {
           return match p {
             R(b) => b != 0.0 && a / b > 1.0
@@ -678,6 +699,7 @@ public class DivisionGuardAnalyzerTests
         """)]
     [InlineData("lambda", "short-circuit-disjunction", """
         pure Ratios(a: Decimal, xs: List<Decimal>): List<Boolean>
+          verify "the guarded element" { (4.0, [2.0]) == [true] }
         {
           return xs.map(b => b == 0.0 || a / b > 1.0);
         }
@@ -685,19 +707,31 @@ public class DivisionGuardAnalyzerTests
     public void EveryRemedyTheHelpNames_IsHonouredAtThePositionItNames(
         string position, string spelling, string function)
     {
-        var diagnostics = Analyze($$"""
+        var source = $$"""
             module Test.Div
             union P {
               R(A: Decimal)
               M
             }
             {{function}}
-            """);
+            """;
 
-        Assert.True(diagnostics.Count == 0,
+        var guarded = Analyze(source);
+        Assert.True(guarded.Count == 0,
             $"The `{spelling}` guard proves the `{position}` binder's divisor non-zero, so no "
             + "diagnostic is owed. The fact walk is not reading it:\n"
-            + string.Join("\n", diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+            + string.Join("\n", guarded.Select(d => $"{d.Code}: {d.Message}")));
+
+        // The whole analyzer, because the claim is that the author can WRITE
+        // this. A rewrite that silences TRULIC2053 and draws a second code is
+        // not a remedy, and the rule alone cannot see the difference.
+        var everything = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(everything.Count == 0,
+            $"The `{spelling}` spelling at the `{position}` position is a remedy the help text "
+            + "names, so the program it produces must pass analysis:\n"
+            + string.Join("\n", everything.Select(d => $"{d.Code}: {d.Message}")));
     }
 
     /// <summary>
