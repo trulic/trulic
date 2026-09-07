@@ -100,10 +100,16 @@ public static class ForeignVariantPatternAnalyzer
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules)
+        => Analyze(module, symbols, allModules, ModuleAnalysis.Build(module, allModules));
+
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
+        ModuleAnalysis analysis)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (symbols is null) throw new ArgumentNullException(nameof(symbols));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
+        if (analysis is null) throw new ArgumentNullException(nameof(analysis));
 
         var diagnostics = new List<Diagnostic>();
         // EVERY expression the module carries, not just the executable ones.
@@ -124,7 +130,6 @@ public static class ForeignVariantPatternAnalyzer
         if (roots.Count == 0)
             return diagnostics;
 
-        var analysis = ModuleAnalysis.Build(module, allModules);
         var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
         var bindings = ImportBindings.For(module, moduleLookup);
         foreach (var root in roots)

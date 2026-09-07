@@ -54,12 +54,16 @@ public sealed class ContractValidator
     /// </summary>
     public IReadOnlyList<Diagnostic> Validate(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        => Validate(module, ModuleAnalysis.Build(module, allModules ?? [module]));
+
+    internal IReadOnlyList<Diagnostic> Validate(ModuleDecl module, ModuleAnalysis analysis)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
+        if (analysis is null) throw new ArgumentNullException(nameof(analysis));
 
         _moduleFunctions = RejectionSites.IndexModuleFunctions(module);
         _conversions = TemporalRejectionSites.Collect(
-            module, ModuleAnalysis.Build(module, allModules ?? [module])).ByNode;
+            module, analysis).ByNode;
 
         foreach (var decl in module.Declarations)
         {

@@ -1,0 +1,19 @@
+module Probe
+
+// `ParseComparisonPattern` reads its operand with `ParsePrimaryAtom`, so the
+// postfix loop attaches `.Heavy` to the whole comparison: `(_ > limits).Heavy`.
+// Analysis is silent; the emitted C# does not parse.
+
+shape Limits {
+  Heavy: Integer
+}
+
+pure Fee(w: Integer, limits: Limits): Integer
+  verify "heavy" { (10, Limits { Heavy: 5 }) == 100 }
+  verify "light" { (1, Limits { Heavy: 5 }) == 10 }
+{
+  return table (w) {
+    (> limits.Heavy) => 100
+    (_) => 10
+  };
+}

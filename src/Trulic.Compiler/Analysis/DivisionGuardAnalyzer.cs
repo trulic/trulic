@@ -12,9 +12,11 @@ namespace Trulic.Compiler.Analysis;
 /// Requires every divisor reachable in a function body to be provably non-zero
 /// (#355). Trulic does not make <c>/</c> implicitly fallible; instead the author
 /// guards the divisor — a function-level <c>check d != 0 rejects E</c>
-/// precondition, an enclosing <c>if</c> branch, or an early-return guard
-/// (<c>if d == 0 { reject E }</c> before dividing) — and the rejection carries
-/// whatever error type the author chose. An unguarded divisor is a
+/// precondition, an enclosing <c>if</c> branch, an early-return guard
+/// (<c>if d == 0 { reject E }</c> before dividing), an <c>if</c> EXPRESSION
+/// around the division (<c>if (d != 0) { a / d } else { 0 }</c>), or a
+/// short-circuit operand (<c>d != 0 &amp;&amp; a / d &gt; 1</c>) — and the
+/// rejection carries whatever error type the author chose. An unguarded divisor is a
 /// <see cref="DiagnosticSeverity.Error"/>: the generated code would throw
 /// <c>DivideByZeroException</c> at runtime, outside the Result contract.
 ///
@@ -24,9 +26,12 @@ namespace Trulic.Compiler.Analysis;
 /// sign (<c>d != 0</c>, <c>d &gt; 0</c>, <c>d &gt;= 1</c>, <c>d &lt; 0</c>,
 /// <c>d &lt;= -1</c>, <c>d == 5</c>, and their mirrors). Facts flow through the
 /// body: check clauses hold everywhere, an <c>if</c> condition holds in its
-/// then-branch (its negation in the else-branch), and a diverging guard
+/// then-branch (its negation in the else-branch), a diverging guard
 /// (<c>if C { return/reject }</c>) makes <c>!C</c> hold for the statements that
-/// follow it. Anything the analyzer cannot prove is reported, so the diagnostic
+/// follow it, and a short-circuit operator's left operand holds entering its
+/// right one (<c>C</c> for <c>&amp;&amp;</c>, <c>!C</c> for <c>||</c>) because
+/// the host runs the right operand only in that case. Anything the analyzer
+/// cannot prove is reported, so the diagnostic
 /// is conservative — it may ask for a guard the author can see is redundant.
 /// </para>
 ///
@@ -46,9 +51,12 @@ public static class DivisionGuardAnalyzer
 
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        => Analyze(module, ModuleAnalysis.Build(module, allModules));
+
+    internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
-        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
+        if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
 
         var diagnostics = new List<Diagnostic>();
         // The FULL tier. The decline reads each site's TYPED scope, and typing
@@ -56,7 +64,6 @@ public static class DivisionGuardAnalyzer
         // binding drops out, reads as unknown, and the rule demands a guard
         // that is itself TRULIC2116. The reduced tier cannot answer that, and
         // the difference is silent.
-        var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             if (func.Body is not { } body)
@@ -245,6 +252,16 @@ public static class DivisionGuardAnalyzer
         Report(divisor, diagnostics);
     }
 
+    /// <summary>
+    /// The help names a remedy the author can WRITE at the position that drew
+    /// the diagnostic (#885), so each spelling is offered where it is legal.
+    /// A block-bodied match arm takes the early return. A lambda body, a
+    /// decision-table row and an expression-bodied arm hold no statement, and
+    /// there the <c>if</c> expression is the universal answer: the
+    /// short-circuit spelling turns the position's value into a
+    /// <c>Boolean</c>, which <c>TRULIC2115</c> refuses wherever the position
+    /// is not Boolean itself.
+    /// </summary>
     private static void Report(AstNode divisor, List<Diagnostic> diagnostics)
     {
         var rendered = Formatter.FormatExpression(divisor);
@@ -255,7 +272,12 @@ public static class DivisionGuardAnalyzer
             divisor.Location)
         {
             Help = $"guard it with a precondition such as `check {rendered} != 0 rejects MathError.DivideByZero`, " +
-                   $"or an early return `if {rendered} == 0 {{ reject MathError.DivideByZero }}` before dividing; " +
+                   $"or an early return `if {rendered} == 0 {{ reject MathError.DivideByZero }}` before dividing — " +
+                   "a block-bodied match arm takes that early return as well; " +
+                   "where no statement reaches the division — a lambda body, a decision-table row, an " +
+                   $"expression-bodied match arm — write the guard into the expression, as " +
+                   $"`if ({rendered} != 0) {{ <the division> }} else {{ ... }}`, or, where the position holds a " +
+                   $"`Boolean`, as `{rendered} != 0 && <a comparison over the division>`; " +
                    "the rejection carries a variant of your own domain error, and a non-zero literal divisor needs no guard",
         });
     }
@@ -484,13 +506,33 @@ public static class DivisionGuardAnalyzer
     // Fact extraction
     // -------------------------------------------------------------------------
 
+    /// <summary>
+    /// The boolean spine's operator vocabulary, read from one place. Three
+    /// sites in this file branch on it — <see cref="FactsOf"/>,
+    /// <see cref="FactsOfNegated"/> and <see cref="FactsEntering"/> — and a
+    /// site that learns a spelling the others do not stops honouring a guard
+    /// in silence, which is the defect this rule keeps re-acquiring.
+    /// <para>
+    /// The keyword spellings are the ones the rest of the toolchain already
+    /// reads for the same operators: <c>CommonEmitter.MapOperator</c> lowers
+    /// <c>and</c> to <c>&amp;&amp;</c>, and <c>MutationVariantGenerator</c>
+    /// and <c>UfcsRewriter</c> take both spellings. No parser rule builds them
+    /// today, so <c>DivisionGuardAnalyzerTests</c> pins them at the AST.
+    /// </para>
+    /// </summary>
+    private static bool IsConjunction(string op) => op is "&&" or "and";
+
+    /// <inheritdoc cref="IsConjunction"/>
+    private static bool IsDisjunction(string op) => op is "||" or "or";
+
     /// <summary>The atomic conditions known true when <paramref name="cond"/> holds.</summary>
     private static IReadOnlyList<AstNode> FactsOf(AstNode cond) => cond switch
     {
-        BinaryExpr { Operator: "&&" } and => FactsOf(and.Left).Concat(FactsOf(and.Right)).ToList(),
+        BinaryExpr bin when IsConjunction(bin.Operator) =>
+            FactsOf(bin.Left).Concat(FactsOf(bin.Right)).ToList(),
         UnaryExpr { Operator: "!" } not => FactsOfNegated(not.Operand),
         // A disjunction asserts neither side on its own.
-        BinaryExpr { Operator: "||" } => System.Array.Empty<AstNode>(),
+        BinaryExpr bin when IsDisjunction(bin.Operator) => System.Array.Empty<AstNode>(),
         _ => new[] { cond },
     };
 
@@ -501,8 +543,8 @@ public static class DivisionGuardAnalyzer
             new AstNode[] { cmp with { Operator = flipped } },
         UnaryExpr { Operator: "!" } not => FactsOf(not.Operand),
         // !(a || b) ≡ !a && !b — both negations hold.
-        BinaryExpr { Operator: "||" } or =>
-            FactsOfNegated(or.Left).Concat(FactsOfNegated(or.Right)).ToList(),
+        BinaryExpr bin when IsDisjunction(bin.Operator) =>
+            FactsOfNegated(bin.Left).Concat(FactsOfNegated(bin.Right)).ToList(),
         // !(a && b) ≡ !a || !b — a disjunction, nothing asserted.
         _ => System.Array.Empty<AstNode>(),
     };
@@ -622,6 +664,25 @@ public static class DivisionGuardAnalyzer
             }
             case LambdaExpr lambda when ReferenceEquals(child, lambda.Body):
                 return DropShadowed(facts, new[] { lambda.Parameter });
+
+            // The cases above are SCOPE: a binder rebinds a name, so facts
+            // about the old binding are dropped. The cases below are CONTROL
+            // FLOW: the host reaches this child only under a condition, so
+            // facts are added. The two read alike and mean opposite things, so
+            // a new case belongs in whichever group its question falls in.
+
+            // The host short-circuits both operators, so the LEFT operand is a
+            // guard for the right one: a conjunction runs the right operand
+            // only when the left one is true, a disjunction only when it is
+            // false. The fact holds entering the RIGHT child and nowhere else —
+            // a guard written after the division proves nothing, because the
+            // division already ran.
+            case BinaryExpr conjunction when IsConjunction(conjunction.Operator)
+                && ReferenceEquals(child, conjunction.Right):
+                return Concat(facts, FactsOf(conjunction.Left));
+            case BinaryExpr disjunction when IsDisjunction(disjunction.Operator)
+                && ReferenceEquals(child, disjunction.Right):
+                return Concat(facts, FactsOfNegated(disjunction.Left));
             default:
                 return facts;
         }

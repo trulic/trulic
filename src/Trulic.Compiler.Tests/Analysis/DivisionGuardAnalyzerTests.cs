@@ -1,5 +1,6 @@
 using System;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -524,6 +525,10 @@ public class DivisionGuardAnalyzerTests
             // keep the honoured rows from passing by reporting nothing at all.
             ("arm-expression-no-guard", "R(b) => return a / b", "none"),
             ("arm-when-clause", "R(b) when b != 0.0 => return a / b", null),
+            ("arm-short-circuit-conjunction",
+                "R(b) => { let ok = b != 0.0 && a / b > 1.0; return 0.0; }", null),
+            ("arm-short-circuit-disjunction",
+                "R(b) => { let ok = b == 0.0 || a / b > 1.0; return 0.0; }", null),
         };
 
     public static TheoryData<string, bool, string> GuardPositions()
@@ -553,8 +558,8 @@ public class DivisionGuardAnalyzerTests
 
         // The population is asserted, so a position added or dropped is a
         // failure rather than a silent move.
-        Assert.Equal(6, GuardSpellings.Length);
-        Assert.Equal(5, GuardSpellings.Count(x => x.Issue is null));
+        Assert.Equal(8, GuardSpellings.Length);
+        Assert.Equal(7, GuardSpellings.Count(x => x.Issue is null));
     }
 
     /// <summary>
@@ -609,21 +614,42 @@ public class DivisionGuardAnalyzerTests
     }
 
     /// <summary>
-    /// A lambda parameter and a decision-table row bind in EXPRESSION
-    /// positions, where no statement can be written — so the guard is an `if`
-    /// EXPRESSION, and it is honoured. `TRULIC2053`'s help text names two
-    /// remedies and neither can be written here (#885) — the position admits a
-    /// guard, the advertised spellings do not.
+    /// Every position × spelling cell `TRULIC2053`'s help text promises. A
+    /// lambda body, a decision-table row and an expression-bodied match arm
+    /// hold no statement, so the help owes each of them a spelling it can
+    /// write — that is #885's ask, and a promise with no cell here is a
+    /// promise nothing backs.
+    /// <para>
+    /// The `if` EXPRESSION is offered at all three. The short-circuit operand
+    /// is offered only where the position holds a `Boolean`, because the
+    /// rewrite makes the position's value a `Boolean` and `TRULIC2115` refuses
+    /// it anywhere else — `TheShortCircuitRemedy_IsRefusedWhereThePositionIsNotBoolean`
+    /// is the control for that restriction.
+    /// </para>
+    /// <para>
+    /// The claim is "a spelling the author CAN WRITE", so each row runs the
+    /// whole analyzer rather than this rule alone: a rewrite that satisfies
+    /// `TRULIC2053` and then draws a second code is not a remedy, and a
+    /// rule-only assertion cannot tell the two apart. That is what the
+    /// short-circuit rows most need — the `TRULIC2115` refusal above is
+    /// exactly this failure, met at three of the six cells before the help
+    /// text carried its condition.
+    /// </para>
     /// </summary>
     [Theory]
-    [InlineData("lambda", """
+    [InlineData("lambda", "if-expression", """
         pure Ratios(a: Decimal, xs: List<Decimal>): List<Decimal>
+          verify "the guarded element" { (4.0, [2.0]) == [2.0] }
         {
           return xs.map(b => if (b != 0.0) { a / b } else { 0.0 });
         }
         """)]
-    [InlineData("table-row", """
+    [InlineData("table-row", "if-expression", """
         pure Ratio(a: Decimal, p: P): Decimal
+          verify "both rows" {
+            (4.0, P.R(2.0)) == 2.0
+            (4.0, P.M) == 0.0
+          }
         {
           return table (p) {
             (R(b)) => if (b != 0.0) { a / b } else { 0.0 }
@@ -631,19 +657,129 @@ public class DivisionGuardAnalyzerTests
           };
         }
         """)]
-    public void AGuardWrittenAsAnIfExpression_IsHonouredWhereNoStatementCanBe(
-        string position, string function)
+    [InlineData("expression-arm", "if-expression", """
+        pure Ratio(a: Decimal, p: P): Decimal
+          verify "the guarded arm" { (4.0, P.R(2.0)) == 2.0 }
+        {
+          return match p {
+            R(b) => if (b != 0.0) { a / b } else { 0.0 }
+            M => 0.0
+          };
+        }
+        """)]
+    [InlineData("lambda", "short-circuit", """
+        pure Ratios(a: Decimal, xs: List<Decimal>): List<Boolean>
+          verify "the guarded element" { (4.0, [2.0]) == [true] }
+        {
+          return xs.map(b => b != 0.0 && a / b > 1.0);
+        }
+        """)]
+    [InlineData("table-row", "short-circuit", """
+        pure Ratio(a: Decimal, p: P): Boolean
+          verify "both rows" {
+            (4.0, P.R(2.0)) == true
+            (4.0, P.M) == false
+          }
+        {
+          return table (p) {
+            (R(b)) => b != 0.0 && a / b > 1.0
+            (_) => false
+          };
+        }
+        """)]
+    [InlineData("expression-arm", "short-circuit", """
+        pure Ratio(a: Decimal, p: P): Boolean
+          verify "the guarded arm" { (4.0, P.R(2.0)) == true }
+        {
+          return match p {
+            R(b) => b != 0.0 && a / b > 1.0
+            M => false
+          };
+        }
+        """)]
+    [InlineData("lambda", "short-circuit-disjunction", """
+        pure Ratios(a: Decimal, xs: List<Decimal>): List<Boolean>
+          verify "the guarded element" { (4.0, [2.0]) == [true] }
+        {
+          return xs.map(b => b == 0.0 || a / b > 1.0);
+        }
+        """)]
+    public void EveryRemedyTheHelpNames_IsHonouredAtThePositionItNames(
+        string position, string spelling, string function)
     {
-        Assert.True(Analyze($$"""
+        var source = $$"""
             module Test.Div
             union P {
               R(A: Decimal)
               M
             }
             {{function}}
-            """).Count == 0,
-            $"The `{position}` binder's divisor is proven non-zero by the `if` expression "
-            + "around the division, so no diagnostic is owed.");
+            """;
+
+        var guarded = Analyze(source);
+        Assert.True(guarded.Count == 0,
+            $"The `{spelling}` guard proves the `{position}` binder's divisor non-zero, so no "
+            + "diagnostic is owed. The fact walk is not reading it:\n"
+            + string.Join("\n", guarded.Select(d => $"{d.Code}: {d.Message}")));
+
+        // The whole analyzer, because the claim is that the author can WRITE
+        // this. A rewrite that silences TRULIC2053 and draws a second code is
+        // not a remedy, and the rule alone cannot see the difference.
+        var everything = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(everything.Count == 0,
+            $"The `{spelling}` spelling at the `{position}` position is a remedy the help text "
+            + "names, so the program it produces must pass analysis:\n"
+            + string.Join("\n", everything.Select(d => $"{d.Code}: {d.Message}")));
+    }
+
+    /// <summary>
+    /// The fire case for the grid above. Each position still reports when the
+    /// guard is absent, so the seven silences are not a rule that stopped
+    /// reading these positions at all.
+    /// </summary>
+    [Theory]
+    [InlineData("lambda", """
+        pure Ratios(a: Decimal, xs: List<Decimal>): List<Decimal>
+        {
+          return xs.map(b => a / b);
+        }
+        """)]
+    [InlineData("table-row", """
+        pure Ratio(a: Decimal, p: P): Decimal
+        {
+          return table (p) {
+            (R(b)) => a / b
+            (_) => 0.0
+          };
+        }
+        """)]
+    [InlineData("expression-arm", """
+        pure Ratio(a: Decimal, p: P): Decimal
+        {
+          return match p {
+            R(b) => a / b
+            M => 0.0
+          };
+        }
+        """)]
+    public void AnUnguardedDivisorInAnExpressionPosition_StillReports(
+        string position, string function)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Div
+            union P {
+              R(A: Decimal)
+              M
+            }
+            {{function}}
+            """);
+
+        Assert.True(diagnostics.Count == 1,
+            $"The `{position}` binder's divisor carries no guard, so the division owes a "
+            + $"diagnostic. Reported {diagnostics.Count}.");
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostics[0].Code);
     }
 
     /// <summary>
@@ -974,5 +1110,278 @@ public class DivisionGuardAnalyzerTests
             """);
 
         Assert.Single(diags);
+    }
+
+    // --- Short-circuit guards (#979) -----------------------------------------
+
+    /// <summary>
+    /// The host evaluates <c>&amp;&amp;</c> from left to right and stops on a
+    /// false left operand, so a comparison on the left is a guard for the
+    /// right. The walk reads the fact where the host reads it: entering the
+    /// RIGHT operand only. A left operand keeps the outer facts, because
+    /// nothing runs before it.
+    /// </summary>
+    [Fact]
+    public void AConjunctionGuard_ProvesItsRightOperandsDivisor()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Safe(a: Decimal, d: Decimal): Boolean
+            { return d != 0.0 && a / d > 1.0; }
+            """));
+    }
+
+    /// <summary>
+    /// The dual: <c>||</c> stops on a true left operand, so the right operand
+    /// runs only when the left one is false, and <c>d == 0.0</c> false is
+    /// <c>d != 0.0</c> true.
+    /// </summary>
+    [Fact]
+    public void ADisjunctionGuard_ProvesItsRightOperandsDivisor()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Safe(a: Decimal, d: Decimal): Boolean
+            { return d == 0.0 || a / d > 1.0; }
+            """));
+    }
+
+    /// <summary>
+    /// A chain threads from left to right, so every operand before the
+    /// division guards it.
+    /// </summary>
+    [Fact]
+    public void AConjunctionChain_ThreadsEveryEarlierOperand()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Safe(a: Decimal, d: Decimal): Boolean
+            { return a > 0.0 && d != 0.0 && a / d > 1.0; }
+            """));
+    }
+
+    /// <summary>
+    /// The fire cases for the three above. The silence is real only while the
+    /// same walk reports a guard on the WRONG value, a guard the host runs
+    /// AFTER the division, and a disjunction whose left operand asserts
+    /// nothing about the right one.
+    /// </summary>
+    [Theory]
+    [InlineData("a different value", "e != 0.0 && a / d > 1.0")]
+    [InlineData("after the division in a conjunction", "a / d > 1.0 && d != 0.0")]
+    [InlineData("after the division in a disjunction", "a / d > 1.0 || d == 0.0")]
+    [InlineData("the unnegated left operand of a disjunction", "d != 0.0 || a / d > 1.0")]
+    public void AGuardTheHostDoesNotRunFirst_StillReports(string position, string body)
+    {
+        var source = $$"""
+            module Test.Div
+            pure Safe(a: Decimal, d: Decimal, e: Decimal): Boolean
+            { return {{body}}; }
+            """;
+        var diagnostics = Analyze(source);
+
+        Assert.True(diagnostics.Count == 1,
+            $"A guard written as `{position}` proves nothing about `d`, so the "
+            + $"division owes a diagnostic. Reported {diagnostics.Count}.");
+
+        // The NAME and the POSITION, not just the code: a rule that reported
+        // `e`, or reported `d` at the guard rather than at the division, would
+        // satisfy a code-and-count assertion while pointing the author at the
+        // wrong text. The expected position is derived from the source so the
+        // four rows do not carry four hand-counted columns.
+        var expected = PositionOfDivisorD(source);
+        var diagnostic = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
+        Assert.Contains("`d`", diagnostic.Message);
+        Assert.Equal(expected, (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    /// <summary>
+    /// Where the divisor `d` of `a / d` sits in <paramref name="source"/>, as
+    /// a 1-based line and column.
+    /// </summary>
+    private static (int Line, int Column) PositionOfDivisorD(string source)
+    {
+        const string division = "a / d";
+        var index = source.IndexOf(division, System.StringComparison.Ordinal);
+        Assert.True(index >= 0, $"the source holds no `{division}`");
+
+        var divisor = index + division.Length - 1;
+        var before = source[..divisor];
+        var lastNewline = before.LastIndexOf('\n');
+        return (before.Count(c => c == '\n') + 1, divisor - lastNewline);
+    }
+
+    /// <summary>
+    /// A conjunction guard reaches a divisor a binder rebinds, because the
+    /// operand walk runs inside the arm's fact set rather than beside it.
+    /// </summary>
+    [Fact]
+    public void AConjunctionGuard_ProvesAReboundDivisor()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            union P {
+              R(A: Decimal)
+              M
+            }
+            pure Ratio(a: Decimal, b: DateTime, p: P): Boolean
+            {
+              return match p {
+                R(b) => b != 0.0 && a / b > 1.0
+                M => false
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A fact about the OUTER `b` does not survive into a conjunction an arm
+    /// that rebinds `b` holds. The shadow rule owns that, and the operand edge
+    /// must not go around it.
+    /// </summary>
+    [Fact]
+    public void AConjunctionGuardOnAnOuterName_DoesNotProveAReboundDivisor()
+    {
+        var diagnostics = Analyze("""
+            module Test.Div
+            union P {
+              R(A: Decimal)
+              M
+            }
+            pure Ratio(a: Decimal, b: Decimal, p: P): Boolean
+              check b != 0.0 rejects MathError.DivideByZero
+            {
+              return match p {
+                R(b) => a > 0.0 && a / b > 1.0
+                M => false
+              };
+            }
+            """);
+
+        Assert.Equal(
+            DiagnosticCodes.DivisionByZeroNotGuarded,
+            Assert.Single(diagnostics).Code);
+    }
+
+    /// <summary>
+    /// `TRULIC2053`'s help text names a remedy an author can write at every
+    /// position the rule reaches (#885): the early return for a block-bodied
+    /// arm, the `if` expression for a position that holds no statement, and
+    /// the short-circuit operand where that position holds a `Boolean`.
+    /// `EveryRemedyTheHelpNames_IsHonouredAtThePositionItNames` is the other
+    /// half — each promise here has a cell there.
+    /// </summary>
+    [Fact]
+    public void TheHelpText_NamesARemedyForEveryPositionTheRuleReaches()
+    {
+        var help = Assert.Single(Analyze("""
+            module Test.Div
+            pure Ratio(a: Decimal, b: Decimal): Decimal
+            { return a / b; }
+            """)).Help;
+
+        Assert.NotNull(help);
+        Assert.Contains("check b != 0", help);
+        Assert.Contains("if b == 0 {", help);
+        Assert.Contains("block-bodied match arm", help);
+        Assert.Contains("if (b != 0)", help);
+        Assert.Contains("b != 0 && ", help);
+        // The short-circuit spelling is offered under its condition, not
+        // absolutely — it is unwritable where the position is not Boolean.
+        Assert.Contains("where the position holds a `Boolean`", help);
+    }
+
+    /// <summary>
+    /// The control for the condition the help text attaches to the
+    /// short-circuit remedy. The rewrite makes the position's value a
+    /// `Boolean`, so a `Decimal` arm refuses it with `TRULIC2115` — which is
+    /// why the help offers the `if` expression as the universal spelling and
+    /// this one only where the position is Boolean. Without this row the help
+    /// could drop the condition and every division test would stay green.
+    /// </summary>
+    [Fact]
+    public void TheShortCircuitRemedy_IsRefusedWhereThePositionIsNotBoolean()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.Div
+            union P {
+              R(A: Decimal)
+              M
+            }
+            pure Ratio(a: Decimal, p: P): Decimal
+            {
+              return match p {
+                R(b) => b != 0.0 && a / b > 1.0
+                M => 0.0
+              };
+            }
+            """)]).Diagnostics;
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DivisionByZeroNotGuarded);
+    }
+
+    /// <summary>
+    /// The boolean spine's KEYWORD spellings. `CommonEmitter.MapOperator`
+    /// lowers `and` to `&amp;&amp;`, and `MutationVariantGenerator` and
+    /// `UfcsRewriter` read both spellings, so an `and` node is a shape the
+    /// toolchain already claims to understand. No parser rule builds one
+    /// today, so the pin is at the AST: the fact walk must read the same
+    /// vocabulary its neighbours do, or a guard silently stops being honoured
+    /// the day a parser rule lands.
+    /// </summary>
+    [Theory]
+    [InlineData("and", "d != 0.0")]
+    [InlineData("or", "d == 0.0")]
+    public void TheKeywordSpellingOfTheBooleanSpine_ThreadsItsGuard(
+        string keyword, string guard)
+    {
+        var symbolic = keyword == "and" ? "&&" : "||";
+        var module = TrulicParser.Parse($$"""
+            module Test.Div
+            pure Safe(a: Decimal, d: Decimal): Boolean
+            { return {{guard}} {{symbolic}} a / d > 1.0; }
+            """);
+
+        Assert.Empty(DivisionGuardAnalyzer.Analyze(module));
+        Assert.Empty(DivisionGuardAnalyzer.Analyze(RespellTheSpine(module, keyword)));
+    }
+
+    /// <summary>
+    /// The fire case for the keyword pin. The same respelling of a guard the
+    /// host runs AFTER the division still reports, so the two rows above are
+    /// about the spelling and not about a walk that stopped reading.
+    /// </summary>
+    [Theory]
+    [InlineData("and")]
+    [InlineData("or")]
+    public void TheKeywordSpelling_DoesNotThreadAGuardWrittenAfterTheDivision(string keyword)
+    {
+        var symbolic = keyword == "and" ? "&&" : "||";
+        var module = TrulicParser.Parse($$"""
+            module Test.Div
+            pure Safe(a: Decimal, d: Decimal): Boolean
+            { return a / d > 1.0 {{symbolic}} d != 0.0; }
+            """);
+
+        Assert.Single(DivisionGuardAnalyzer.Analyze(RespellTheSpine(module, keyword)));
+    }
+
+    /// <summary>
+    /// Rewrite the single function's returned <see cref="BinaryExpr"/> to
+    /// <paramref name="keyword"/>. The parser builds only the symbolic
+    /// spelling, so the keyword node is built here rather than parsed.
+    /// </summary>
+    private static ModuleDecl RespellTheSpine(ModuleDecl module, string keyword)
+    {
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var body = func.Body!;
+        var ret = (ReturnStatement)body.Statements.Single();
+        var spine = (BinaryExpr)ret.Value;
+
+        var respelled = ret with { Value = spine with { Operator = keyword } };
+        var rebuilt = func with { Body = body with { Statements = new AstNode[] { respelled } } };
+        return module with { Declarations = new AstNode[] { rebuilt } };
     }
 }

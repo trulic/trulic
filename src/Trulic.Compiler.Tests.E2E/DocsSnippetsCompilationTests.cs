@@ -152,6 +152,10 @@ public class DocsSnippetsCompilationTests
     private static readonly string[] ExpectedFailureDemonstrations =
     [
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
+        // The audit's three band-2 refusals were demonstrations until #988
+        // accepted all three programs. Their blocks are now checked as CLEAN
+        // in the same file, which is the stronger claim: the section states a
+        // fix that this gate re-measures, rather than a refusal nothing reads.
     ];
 
     [Fact]
@@ -508,8 +512,8 @@ public class DocsSnippetsCompilationTests
         Assert.Equal(28, ignored);
         Assert.Equal(1, demonstratesFailure);
         Assert.Equal(0, optedOut);
-        Assert.Equal(9, checkedOnly);
-        Assert.Equal(38, unexecuted.Count);
+        Assert.Equal(18, checkedOnly);
+        Assert.Equal(47, unexecuted.Count);
     }
 
     /// <summary>

@@ -13,6 +13,15 @@ namespace Trulic.Compiler.Analysis;
 /// from the analyzer's perspective — the host is free to recurse internally,
 /// but the spec does not see through the boundary.
 /// </para>
+/// <para>
+/// Termination is a property of what EXECUTES, so the rule reads the edges a
+/// call can follow at run time: bodies, check clauses, and the construction
+/// edges a constrained type's checks close. A <c>verify</c> row is a fixture —
+/// it evaluates its call once against the bodies, so any non-termination it
+/// could reach is already a cycle among those edges, and a row naming its own
+/// function closes nothing (#979). <see cref="CallGraph"/> therefore does not
+/// carry verify-row edges.
+/// </para>
 /// Recursive *type* definitions remain allowed; the ban applies only to
 /// call graphs.
 /// </summary>

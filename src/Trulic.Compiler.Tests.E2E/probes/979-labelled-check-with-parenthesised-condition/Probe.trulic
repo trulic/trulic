@@ -1,0 +1,18 @@
+module Probe
+
+// `ParseCheckClause` takes the string as a label only when the next token
+// cannot continue a condition. `(` can, so the label becomes the call head
+// and the condition its argument: `"at-least-18"(value >= 18)`.
+
+error AgeError {
+  InvalidAge
+}
+
+type Age: Integer
+  check "at-least-18" (value >= 18) rejects AgeError.InvalidAge
+
+pure Ok(a: Age): Age
+  verify "ok" { (20) == 20 }
+{
+  return a;
+}
