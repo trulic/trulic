@@ -2153,4 +2153,87 @@ public class CodeGenCompilationTests
             }
             """);
     }
+
+    /// <summary>
+    /// #979: a short-circuit conjunction guards the division in its right
+    /// operand. Analysis has to accept it AND the emitted C# has to keep the
+    /// same order, because the guarantee is the C# `&amp;&amp;` operator's
+    /// short circuit and nothing else. An analyzer-only test cannot see the
+    /// second half.
+    /// </summary>
+    [Fact]
+    public void AShortCircuitGuardedDivision_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.ShortCircuit
+
+            pure Safe(a: Decimal, d: Decimal): Boolean
+              verify "guarded" { (4.0, 2.0) == true }
+              verify "zero" { (4.0, 0.0) == false }
+            {
+              return d != 0.0 && a / d > 1.0;
+            }
+
+            pure SafeOr(a: Decimal, d: Decimal): Boolean
+              verify "guarded" { (4.0, 2.0) == true }
+              verify "zero" { (4.0, 0.0) == true }
+            {
+              return d == 0.0 || a / d > 1.0;
+            }
+            """);
+    }
+
+    /// <summary>
+    /// #979: a function and a union variant may share a spelling (ADR-0030),
+    /// so a `pure Ready` can match on `Ready(a)`. The emitter resolves the
+    /// pattern head from the subject, so the emitted switch has to compile
+    /// even though the same name also names a method.
+    /// </summary>
+    [Fact]
+    public void APatternHeadSpelledLikeItsFunction_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.PatternHead
+
+            union Signal {
+              Idle
+              Ready(Amount: Decimal)
+            }
+
+            pure Ready(s: Signal): Decimal
+              verify "ready" { (Signal.Ready(2.0)) == 2.0 }
+              verify "idle" { (Signal.Idle) == 0.0 }
+            {
+              return match s {
+                Ready(a) => a
+                Idle => 0.0
+              };
+            }
+            """);
+    }
+
+    /// <summary>
+    /// #979: a verify row calls the other function, whose body calls back. The
+    /// full call graph holds a cycle; no execution does. The emitted manifest
+    /// lowers the row, so the emit half is what proves the row is a fixture.
+    /// </summary>
+    [Fact]
+    public void AVerifyRowThatClosesAGraphCycle_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.VerifyRowCycle
+
+            pure Double(n: Integer): Integer
+              verify "via Half" { (Half(4)) == 4 }
+            {
+              return n * 2;
+            }
+
+            pure Half(n: Integer): Integer
+              verify "half" { (4) == 2 }
+            {
+              return Double(n) / 4 rounded Floor to 0;
+            }
+            """);
+    }
 }

@@ -524,6 +524,10 @@ public class DivisionGuardAnalyzerTests
             // keep the honoured rows from passing by reporting nothing at all.
             ("arm-expression-no-guard", "R(b) => return a / b", "none"),
             ("arm-when-clause", "R(b) when b != 0.0 => return a / b", null),
+            ("arm-short-circuit-conjunction",
+                "R(b) => { let ok = b != 0.0 && a / b > 1.0; return 0.0; }", null),
+            ("arm-short-circuit-disjunction",
+                "R(b) => { let ok = b == 0.0 || a / b > 1.0; return 0.0; }", null),
         };
 
     public static TheoryData<string, bool, string> GuardPositions()
@@ -553,8 +557,8 @@ public class DivisionGuardAnalyzerTests
 
         // The population is asserted, so a position added or dropped is a
         // failure rather than a silent move.
-        Assert.Equal(6, GuardSpellings.Length);
-        Assert.Equal(5, GuardSpellings.Count(x => x.Issue is null));
+        Assert.Equal(8, GuardSpellings.Length);
+        Assert.Equal(7, GuardSpellings.Count(x => x.Issue is null));
     }
 
     /// <summary>
@@ -974,5 +978,149 @@ public class DivisionGuardAnalyzerTests
             """);
 
         Assert.Single(diags);
+    }
+
+    // --- Short-circuit guards (#979) -----------------------------------------
+
+    /// <summary>
+    /// The host evaluates <c>&amp;&amp;</c> from left to right and stops on a
+    /// false left operand, so a comparison on the left is a guard for the
+    /// right. The walk reads the fact where the host reads it: entering the
+    /// RIGHT operand only. A left operand keeps the outer facts, because
+    /// nothing runs before it.
+    /// </summary>
+    [Fact]
+    public void AConjunctionGuard_ProvesItsRightOperandsDivisor()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Safe(a: Decimal, d: Decimal): Boolean
+            { return d != 0.0 && a / d > 1.0; }
+            """));
+    }
+
+    /// <summary>
+    /// The dual: <c>||</c> stops on a true left operand, so the right operand
+    /// runs only when the left one is false, and <c>d == 0.0</c> false is
+    /// <c>d != 0.0</c> true.
+    /// </summary>
+    [Fact]
+    public void ADisjunctionGuard_ProvesItsRightOperandsDivisor()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Safe(a: Decimal, d: Decimal): Boolean
+            { return d == 0.0 || a / d > 1.0; }
+            """));
+    }
+
+    /// <summary>
+    /// A chain threads from left to right, so every operand before the
+    /// division guards it.
+    /// </summary>
+    [Fact]
+    public void AConjunctionChain_ThreadsEveryEarlierOperand()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Safe(a: Decimal, d: Decimal): Boolean
+            { return a > 0.0 && d != 0.0 && a / d > 1.0; }
+            """));
+    }
+
+    /// <summary>
+    /// The fire cases for the three above. The silence is real only while the
+    /// same walk reports a guard on the WRONG value, a guard the host runs
+    /// AFTER the division, and a disjunction whose left operand asserts
+    /// nothing about the right one.
+    /// </summary>
+    [Theory]
+    [InlineData("a different value", "e != 0.0 && a / d > 1.0")]
+    [InlineData("after the division in a conjunction", "a / d > 1.0 && d != 0.0")]
+    [InlineData("after the division in a disjunction", "a / d > 1.0 || d == 0.0")]
+    [InlineData("the unnegated left operand of a disjunction", "d != 0.0 || a / d > 1.0")]
+    public void AGuardTheHostDoesNotRunFirst_StillReports(string position, string body)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Div
+            pure Safe(a: Decimal, d: Decimal, e: Decimal): Boolean
+            { return {{body}}; }
+            """);
+
+        Assert.True(diagnostics.Count == 1,
+            $"A guard written as `{position}` proves nothing about `d`, so the "
+            + $"division owes a diagnostic. Reported {diagnostics.Count}.");
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostics[0].Code);
+    }
+
+    /// <summary>
+    /// A conjunction guard reaches a divisor a binder rebinds, because the
+    /// operand walk runs inside the arm's fact set rather than beside it.
+    /// </summary>
+    [Fact]
+    public void AConjunctionGuard_ProvesAReboundDivisor()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            union P {
+              R(A: Decimal)
+              M
+            }
+            pure Ratio(a: Decimal, b: DateTime, p: P): Boolean
+            {
+              return match p {
+                R(b) => b != 0.0 && a / b > 1.0
+                M => false
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A fact about the OUTER `b` does not survive into a conjunction an arm
+    /// that rebinds `b` holds. The shadow rule owns that, and the operand edge
+    /// must not go around it.
+    /// </summary>
+    [Fact]
+    public void AConjunctionGuardOnAnOuterName_DoesNotProveAReboundDivisor()
+    {
+        var diagnostics = Analyze("""
+            module Test.Div
+            union P {
+              R(A: Decimal)
+              M
+            }
+            pure Ratio(a: Decimal, b: Decimal, p: P): Boolean
+              check b != 0.0 rejects MathError.DivideByZero
+            {
+              return match p {
+                R(b) => a > 0.0 && a / b > 1.0
+                M => false
+              };
+            }
+            """);
+
+        Assert.Equal(
+            DiagnosticCodes.DivisionByZeroNotGuarded,
+            Assert.Single(diagnostics).Code);
+    }
+
+    /// <summary>
+    /// `TRULIC2053`'s help text names a remedy an author can write where the
+    /// division sits in an expression (#885). Both spellings the rule honours
+    /// are named: the `if` expression, and the short-circuit conjunction.
+    /// </summary>
+    [Fact]
+    public void TheHelpText_NamesARemedyThatWorksInAnExpressionPosition()
+    {
+        var help = Assert.Single(Analyze("""
+            module Test.Div
+            pure Ratio(a: Decimal, b: Decimal): Decimal
+            { return a / b; }
+            """)).Help;
+
+        Assert.NotNull(help);
+        Assert.Contains("b != 0 && ", help);
+        Assert.Contains("if (b != 0)", help);
     }
 }

@@ -2826,6 +2826,8 @@ Trulic functions are pure or contextual, transparent, and translated by tooling.
 
 **Termination guarantee:** every Trulic function provably terminates. No function — `pure`, `contextual`, or `extern` — may call itself directly or transitively. The compiler rejects recursive call graphs with `TRULIC2038`. Iteration is reserved for built-in bounded operations: collection ops (`.map`, `.filter`, `.fold`, `.reduce` — see §3.12) terminate by collection length; `projections` and `transitions` are compiler-controlled bounded folds. Recursive *type* definitions are allowed (you may declare a self-referential `union`), but walking them is a host concern.
 
+The call graph the rule reads is the one a call can follow at run time: a function body, a `check` clause, and the checks a constrained type re-runs when the function constructs it. A `verify` row is a fixture that evaluates its call once against those bodies, so a row may name the function it verifies — the idempotence claim `(F(4)) == 4` — and two rows may call across each other. A pattern head is a binder, so `pure Ready` may match on `Ready(a)`: the head names the subject's variant, not the function that shares its spelling ([ADR-0030](adr/0030-a-call-head-is-a-spelling-not-a-call.md)).
+
 ## 4.1 Function Kinds
 
 ### Pure Functions
@@ -3504,7 +3506,11 @@ A divisor must be **provably non-zero at compile time**. Division by zero is a *
 
 - a function-level precondition — `check d != 0 rejects <Error>`;
 - an enclosing `if` branch whose condition implies `d != 0`;
-- an early-return guard before the division — `if d == 0 { reject <Error> }`.
+- an early-return guard before the division — `if d == 0 { reject <Error> }`;
+- a short-circuit operand — `d != 0 && a / d > 1` and its dual `d == 0 || a / d > 1`, because the host runs the right operand only when the left one guards it;
+- an `if` expression around the division — `if (d != 0) { a / d } else { 0 }`.
+
+The last two forms are the ones an expression position admits. A lambda body, a decision-table row and a match arm hold no statement, so a `check` clause and an early return cannot be written there; the short-circuit operand and the `if` expression can.
 
 The author chooses the rejection error, so a divisor guard composes with any domain error the function already rejects. An unguarded divisor is a compile-time error (`TRULIC2053`).
 

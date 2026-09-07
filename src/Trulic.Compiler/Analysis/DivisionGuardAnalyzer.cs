@@ -12,8 +12,9 @@ namespace Trulic.Compiler.Analysis;
 /// Requires every divisor reachable in a function body to be provably non-zero
 /// (#355). Trulic does not make <c>/</c> implicitly fallible; instead the author
 /// guards the divisor — a function-level <c>check d != 0 rejects E</c>
-/// precondition, an enclosing <c>if</c> branch, or an early-return guard
-/// (<c>if d == 0 { reject E }</c> before dividing) — and the rejection carries
+/// precondition, an enclosing <c>if</c> branch, an early-return guard
+/// (<c>if d == 0 { reject E }</c> before dividing), or a short-circuit
+/// operand (<c>d != 0 &amp;&amp; a / d</c>) — and the rejection carries
 /// whatever error type the author chose. An unguarded divisor is a
 /// <see cref="DiagnosticSeverity.Error"/>: the generated code would throw
 /// <c>DivideByZeroException</c> at runtime, outside the Result contract.
@@ -24,9 +25,12 @@ namespace Trulic.Compiler.Analysis;
 /// sign (<c>d != 0</c>, <c>d &gt; 0</c>, <c>d &gt;= 1</c>, <c>d &lt; 0</c>,
 /// <c>d &lt;= -1</c>, <c>d == 5</c>, and their mirrors). Facts flow through the
 /// body: check clauses hold everywhere, an <c>if</c> condition holds in its
-/// then-branch (its negation in the else-branch), and a diverging guard
+/// then-branch (its negation in the else-branch), a diverging guard
 /// (<c>if C { return/reject }</c>) makes <c>!C</c> hold for the statements that
-/// follow it. Anything the analyzer cannot prove is reported, so the diagnostic
+/// follow it, and a short-circuit operator's left operand holds entering its
+/// right one (<c>C</c> for <c>&amp;&amp;</c>, <c>!C</c> for <c>||</c>) because
+/// the host runs the right operand only in that case. Anything the analyzer
+/// cannot prove is reported, so the diagnostic
 /// is conservative — it may ask for a guard the author can see is redundant.
 /// </para>
 ///
@@ -245,6 +249,12 @@ public static class DivisionGuardAnalyzer
         Report(divisor, diagnostics);
     }
 
+    /// <summary>
+    /// The help names a remedy for EVERY position this rule reaches (#885). A
+    /// lambda body, a decision-table row and a match arm hold no statement, so
+    /// the two statement spellings are unwritable there and the two expression
+    /// spellings are the whole answer at those positions.
+    /// </summary>
     private static void Report(AstNode divisor, List<Diagnostic> diagnostics)
     {
         var rendered = Formatter.FormatExpression(divisor);
@@ -256,6 +266,9 @@ public static class DivisionGuardAnalyzer
         {
             Help = $"guard it with a precondition such as `check {rendered} != 0 rejects MathError.DivideByZero`, " +
                    $"or an early return `if {rendered} == 0 {{ reject MathError.DivideByZero }}` before dividing; " +
+                   "where the division sits in an expression and no statement can be written — a lambda body, " +
+                   "a decision-table row, a match arm — guard it in the expression itself, as " +
+                   $"`{rendered} != 0 && <the division>` or `if ({rendered} != 0) {{ <the division> }} else {{ ... }}`; " +
                    "the rejection carries a variant of your own domain error, and a non-zero literal divisor needs no guard",
         });
     }
@@ -622,6 +635,17 @@ public static class DivisionGuardAnalyzer
             }
             case LambdaExpr lambda when ReferenceEquals(child, lambda.Body):
                 return DropShadowed(facts, new[] { lambda.Parameter });
+            // The host short-circuits both operators, so the LEFT operand is a
+            // guard for the right one: `&&` runs the right operand only when
+            // the left one is true, `||` only when it is false. The fact holds
+            // entering the RIGHT child and nowhere else — a guard written after
+            // the division proves nothing, because the division already ran.
+            case BinaryExpr { Operator: "&&" } conjunction
+                when ReferenceEquals(child, conjunction.Right):
+                return Concat(facts, FactsOf(conjunction.Left));
+            case BinaryExpr { Operator: "||" } disjunction
+                when ReferenceEquals(child, disjunction.Right):
+                return Concat(facts, FactsOfNegated(disjunction.Left));
             default:
                 return facts;
         }

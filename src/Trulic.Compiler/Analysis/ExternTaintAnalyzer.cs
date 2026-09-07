@@ -79,10 +79,10 @@ public sealed class ExternTaintAnalyzer
         if (graph is null) throw new ArgumentNullException(nameof(graph));
 
         // Reverse the forward edges so we can flood out from the extern sinks.
-        // Taint flows over BodyEdges only: proof discharge encodes bodies and
-        // check clauses, never verify blocks, so a test fixture that calls an
-        // extern must not taint the function under test (or surface as
-        // `reachesExtern` in docs).
+        // Taint flows over BodyEdges only: proof discharge encodes a
+        // function's own body and check clauses, so an edge the recursion
+        // graph adds around them — the construction edge into a constrained
+        // type's check node — must not surface as `reachesExtern` in docs.
         var reverse = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var edge in graph.BodyEdges)
             foreach (var callee in edge.Value)
