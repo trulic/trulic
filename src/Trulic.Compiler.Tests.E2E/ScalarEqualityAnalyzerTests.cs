@@ -292,6 +292,81 @@ public class ScalarEqualityAnalyzerTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
     }
 
+    [Theory]
+    [InlineData("proof")]
+    [InlineData("conjecture")]
+    public void AClaimWhereOverSiblingAliases_MatchesTheRowDiagnostic(string claim)
+    {
+        var row = AliasComparisonDiagnostics(claim, "(id, order) == order", where: null);
+        var where = AliasComparisonDiagnostics(claim, "(id, order) == id", "id == order");
+
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, row.Code);
+        Assert.Equal(row.Code, where.Code);
+        Assert.Equal(row.Message, where.Message);
+        Assert.Equal(row.Severity, where.Severity);
+        Assert.Equal((8, 5), (row.Location.Line, row.Location.Column));
+        Assert.Equal((7, claim == "proof" ? 84 : 89),
+            (where.Location.Line, where.Location.Column));
+    }
+
+    [Fact]
+    public void AComparisonNestedInAClaimRow_ReportsDistinctAliasMixingOnce()
+    {
+        var diagnostic = AliasComparisonDiagnostics(
+            "proof", "(id == order, order) == id", where: null);
+
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal((8, 6), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    [Fact]
+    public void AnAliasRowAgainstItsBaseLiteral_RemainsLegal()
+    {
+        var diagnostics = Diagnostics("""
+            module Test.AliasLiteralRow
+
+            type CustomerId: String
+
+            pure Keep(id: CustomerId): CustomerId
+              verify "a literal targets the result slot" {
+                ("customer-1") == "customer-1"
+              }
+            {
+              return id;
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code is
+            DiagnosticCodes.DistinctAliasMixing
+            or DiagnosticCodes.AliasBaseComparison
+            or DiagnosticCodes.MismatchedScalarEquality);
+    }
+
+    private static Diagnostic AliasComparisonDiagnostics(
+        string claim, string row, string? where)
+    {
+        var whereClause = where is null ? "" : $" where {where}";
+        var diagnostics = Diagnostics($$"""
+            module Test.ClaimAliasEquality
+
+            type CustomerId: String
+            type OrderNumber: Integer
+
+            pure Keep(id: CustomerId, order: OrderNumber): CustomerId
+              {{claim}} "aliases remain nominal" forall (id: CustomerId, order: OrderNumber){{whereClause}} {
+                {{row}}
+              }
+            {
+              return id;
+            }
+            """);
+
+        return Assert.Single(diagnostics, d =>
+            d.Code == DiagnosticCodes.DistinctAliasMixing
+            || d.Code == DiagnosticCodes.MismatchedScalarEquality);
+    }
+
     [Fact]
     public void SiblingAliases_KeepOnlyDistinctAliasMixing()
     {

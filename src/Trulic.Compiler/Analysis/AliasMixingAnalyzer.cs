@@ -19,8 +19,9 @@ namespace Trulic.Compiler.Analysis;
 /// concern; chain-related aliases (<c>type A: B</c> vs <c>B</c>) widen and are
 /// never siblings.
 ///
-/// <para>The pass CONSUMES the binder, never re-derives it: executable roots
-/// come from <see cref="CodeRootEnumerator"/>. <see cref="ScalarEqualityAnalyzer"/>
+/// <para>The pass CONSUMES the binder, never re-derives it: comparisons come
+/// from <see cref="ExpressionRootEnumerator"/>, while call arguments use
+/// <see cref="CodeRootEnumerator"/>. <see cref="ScalarEqualityAnalyzer"/>
 /// also hands sibling-alias rows to <see cref="CheckComparison"/> after
 /// <c>ClaimRowComparison</c> lowers them. Scope/shadowing comes from
 /// <see cref="BoundSites"/>, operand types from
@@ -42,22 +43,19 @@ public static class AliasMixingAnalyzer
         var analysis = ModuleAnalysis.Build(module, allModules);
         var diagnostics = new List<Diagnostic>();
 
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             var sites = BoundSites.Collect(root, analysis,
-                n => n is BinaryExpr { Operator: "==" or "!=" } or CallExpr);
+                n => n is BinaryExpr { Operator: "==" or "!=" });
             foreach (var site in sites)
-            {
-                switch (site.Node)
-                {
-                    case BinaryExpr comparison:
-                        CheckComparison(comparison, site.Scope, analysis, diagnostics);
-                        break;
-                    case CallExpr call:
-                        CheckArguments(call, site.Scope, analysis, symbols, diagnostics);
-                        break;
-                }
-            }
+                CheckComparison((BinaryExpr)site.Node, site.Scope, analysis, diagnostics);
+        }
+
+        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        {
+            var sites = BoundSites.Collect(root, analysis, n => n is CallExpr);
+            foreach (var site in sites)
+                CheckArguments((CallExpr)site.Node, site.Scope, analysis, symbols, diagnostics);
         }
 
         return diagnostics;
