@@ -137,6 +137,10 @@ by the same derivation the table above states — references to a `TrulicParser`
 method answering with a `ModuleDecl`, attributed to the enclosing type — but
 nothing re-takes it here; see § "What holds this file, and what does not".
 
+`ModuleAnalysisSetTests`, `TemporalMemberAnalysisTierTests` and
+`BinderTierIndependenceTests` test analysis ownership inside the excluded
+compiler component tier. Their fixtures do not enter the verification engine.
+
 ## Remediation guidance
 
 1. **New verification tests assert their fixture is analysis-clean** before

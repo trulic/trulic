@@ -1367,6 +1367,13 @@ public static class TransitionAnalyzer
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
+        => CheckMatchExhaustiveness(
+            module, symbols, allModules,
+            ModuleAnalysis.Build(module, allModules ?? [module]));
+
+    internal static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules,
+        ModuleAnalysis analysis)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
 
@@ -1388,8 +1395,6 @@ public static class TransitionAnalyzer
         // root scope this walk carries. Built once per module. Without the
         // analysis set the binder still runs, over the module alone — correct
         // but blind across the import boundary, exactly like the alias walk.
-        var analysis = ModuleAnalysis.Build(module, allModules ?? [module]);
-
         // Roots are disjoint by construction (a body, a check condition, a
         // rejects payload, a transition target are distinct subtrees), so no
         // match is visited twice.

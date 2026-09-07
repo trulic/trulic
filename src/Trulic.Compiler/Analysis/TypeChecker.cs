@@ -14,6 +14,8 @@ public sealed partial class TypeChecker
 
     private readonly SymbolTable _symbols;
     private readonly IReadOnlyList<ModuleDecl>? _allModules;
+    private readonly ModuleAnalysis? _analysis;
+    private ModuleAnalysis? _activeAnalysis;
 
     /// <summary>
     /// The civil conversions this module carries (#797). A <c>.at(zone)</c> is
@@ -66,8 +68,21 @@ public sealed partial class TypeChecker
         _symbolTables = symbolTables;
     }
 
+    internal TypeChecker(
+        SymbolTable symbols,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, SymbolTable>? symbolTables,
+        ModuleAnalysis analysis)
+    {
+        _symbols = symbols;
+        _allModules = allModules;
+        _symbolTables = symbolTables;
+        _analysis = analysis ?? throw new ArgumentNullException(nameof(analysis));
+    }
+
     public IReadOnlyList<Diagnostic> Check(ModuleDecl module)
     {
+        _activeAnalysis = _analysis ?? ModuleAnalysis.Build(module, _allModules ?? [module]);
         foreach (var decl in module.Declarations)
         {
             switch (decl)
@@ -103,7 +118,7 @@ public sealed partial class TypeChecker
 
         // Rejection call-graph analysis: check rejection type compatibility across calls
         _conversions = TemporalRejectionSites.Collect(
-            module, ModuleAnalysis.Build(module, _allModules ?? [module])).ByNode;
+            module, _activeAnalysis).ByNode;
         CheckRejectionCallGraph(module);
         CheckProjectionRejections(module);
 

@@ -11,6 +11,55 @@ public class SemanticAnalyzerTests
         TrulicParser.Parse(source);
 
     [Fact]
+    public void SharedAnalysisPipeline_ReportsTheCompleteOrderedDiagnostics()
+    {
+        var library = ParseModule("""
+            module Test.SharedLibrary
+            pure Source(value: Date): Date { return value; }
+            """);
+        var module = ParseModule("""
+            module Test.SharedAnalysis
+            import Test.SharedLibrary as Shared
+            pure Broken(day: Date, zone: Zone, value: Integer, flag: Boolean, divisor: Integer): Integer
+            {
+              let projected = Shared.Source(day).in(zone);
+              let quotient = value / divisor;
+              return value + flag;
+            }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([library, module]).Diagnostics
+            .Select(d => $"{d.Code}|{d.Severity}|{d.Location.Line}:{d.Location.Column}|{d.Length}|{d.Message}")
+            .ToArray();
+
+        Assert.Equal(new[]
+        {
+            "TRULIC2111|Error|5:19|1|`.in` is defined on an `Instant`, and `column` is a `Date`. A `Date`, a `Time` and a `DateTime` carry no zone already, so they need no projection.",
+            "TRULIC3001|Error|2:1|1|Function 'Source' has no happy-path verification",
+            "TRULIC3001|Error|3:1|1|Function 'Broken' has no happy-path verification",
+            "TRULIC2053|Error|6:26|1|divisor `divisor` is not guaranteed to be non-zero, so this division can throw at runtime",
+            "TRULIC2117|Error|7:10|1|`Integer + Boolean` is not an operation this language defines. A `Boolean` is not a quantity, so it does not combine with an `Integer`. A `Boolean` compares with `==` and `!=` and nothing else.",
+        }, diagnostics);
+    }
+
+    [Fact]
+    public void SharedAnalysisPipeline_AcceptsTheCleanControl()
+    {
+        var module = ParseModule("""
+            module Test.SharedAnalysis
+            pure Clean(at: Instant, zone: Zone, value: Integer): Integer
+              verify "clean" { (Instant("2026-01-01T00:00:00Z"), Zone.Utc, 2) == 3 }
+            {
+              let projected = at.in(zone);
+              let quotient = value / 2;
+              return value + quotient;
+            }
+            """);
+
+        Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics);
+    }
+
+    [Fact]
     public void Analyze_Empty_Module_List_Returns_Empty_Result_Without_Throwing()
     {
         // SemanticAnalyzer.Analyze must accept an empty modules list

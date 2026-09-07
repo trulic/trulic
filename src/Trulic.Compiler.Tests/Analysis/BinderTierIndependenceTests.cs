@@ -309,4 +309,40 @@ public class BinderTierIndependenceTests
             + string.Join("\n  ", divergent.Take(20)));
     }
 
+    [Fact]
+    public void EveryGatedDirectory_AgreesOnPrecisePerSiteBindersAcrossBothTiers()
+    {
+        var modules = GatedCorpus();
+        var sitesChecked = 0;
+        foreach (var module in modules)
+        {
+            var full = PreciseBindersOf(modules, module, withCallReturnTypes: true);
+            var lower = PreciseBindersOf(modules, module, withCallReturnTypes: false);
+            sitesChecked += full.Count;
+            Assert.Equal(full, lower);
+        }
+
+        Assert.True(sitesChecked >= 500,
+            $"only {sitesChecked} expression sites checked; the precise binder sweep is too thin");
+    }
+
+    private static List<string> PreciseBindersOf(
+        IReadOnlyList<ModuleDecl> modules, ModuleDecl module, bool withCallReturnTypes)
+    {
+        var analysis = withCallReturnTypes
+            ? ModuleAnalysis.Build(module, modules)
+            : ModuleAnalysis.BuildWithoutCallReturnTypes(module, modules);
+        var result = new List<string>();
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            foreach (var site in BoundSites.Collect(root, analysis, static _ => true))
+            {
+                result.Add(
+                    $"{site.Node.GetType().Name}@{site.Node.Location.Line}:{site.Node.Location.Column}" +
+                    $"=[{string.Join(",", site.Binders.OrderBy(n => n, StringComparer.Ordinal))}]");
+            }
+        }
+        return result;
+    }
+
 }
