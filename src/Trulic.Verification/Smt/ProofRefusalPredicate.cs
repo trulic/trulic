@@ -251,6 +251,13 @@ public static class ProofRefusalPredicate
             _divisionOperands;
         private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// How many PATTERN edges the walk is currently inside. A pattern head
+        /// is a binder, so call resolution is suppressed below this depth
+        /// while the operation-shape refusals keep reading the text (#979).
+        /// </summary>
+        private int _patternDepth;
+
         public Walker(
             IReadOnlyDictionary<string, FunctionDecl> byName,
             ExternTaintAnalyzer? externTaint,
@@ -345,35 +352,39 @@ public static class ProofRefusalPredicate
                     }
                     return WalkExpression(ifa.Value);
 
-                case MatchExpr m:
-                    var rs = WalkExpression(m.Subject);
-                    if (rs is not null) return rs;
-                    foreach (var arm in m.Arms)
+                // This walk asks TWO questions, and a pattern answers only one
+                // of them (#979). "Does this reach an extern" is an EDGE
+                // question, and a pattern is a binder: `Hash(a) =>` parses as
+                // a call over `Hash` and destructures the subject, so reading
+                // it as a call refused a proof for a boundary the emitted
+                // switch never crosses — and contradicted the `reachesExtern`
+                // the docs publish. "Does this text hold an operation the
+                // encoder cannot model" is a question about the TEXT, and a
+                // pattern is text the encoder still reads, so a `rounded`
+                // division written there must still refuse.
+                //
+                // So both edges are walked, and the pattern edges are walked
+                // with call resolution suppressed (see WalkCallTarget). The
+                // node kinds themselves come from the shared walk, which
+                // partitions Children into the two sets.
+                case MatchExpr or TableExpr:
+                    foreach (var child in AstWalk.EvaluatedChildren(node))
                     {
-                        var pr = WalkExpression(arm.Pattern);
-                        if (pr is not null) return pr;
-                        var gr = WalkExpression(arm.Guard);
-                        if (gr is not null) return gr;
-                        var br = WalkExpression(arm.Body);
-                        if (br is not null) return br;
-                    }
-                    return null;
-
-                case TableExpr t:
-                    foreach (var v in t.InputVars)
-                    {
-                        var r = WalkExpression(v);
+                        var r = WalkExpression(child);
                         if (r is not null) return r;
                     }
-                    foreach (var row in t.Rows)
+                    _patternDepth++;
+                    try
                     {
-                        foreach (var p in row.Patterns)
+                        foreach (var pattern in AstWalk.PatternChildren(node))
                         {
-                            var r = WalkExpression(p);
+                            var r = WalkExpression(pattern);
                             if (r is not null) return r;
                         }
-                        var rr = WalkExpression(row.Result);
-                        if (rr is not null) return rr;
+                    }
+                    finally
+                    {
+                        _patternDepth--;
                     }
                     return null;
 
@@ -453,6 +464,24 @@ public static class ProofRefusalPredicate
 
         private Refusal? WalkCallTarget(CallExpr call)
         {
+            // Inside a pattern the head is a BINDER, so it resolves against
+            // the subject's variants and never against a function of the same
+            // name (ADR-0030). Resolving it here refused a proof for an extern
+            // the emitted switch never calls (#979). The arguments are already
+            // walked by the caller, so the operation-shape refusals still see
+            // every subterm a pattern holds.
+            //
+            // The suppression covers the whole pattern SUBTREE, not the head
+            // alone, so a call in a relational pattern operand — `(> Limit(x))`
+            // — resolves to no callee either, and neither its extern reach nor
+            // its callee's body reaches this gate. The host bounds that
+            // silence: C# requires a constant pattern, so a pattern operand
+            // holding a call does not emit, and no such program reaches a
+            // discharge. `probes/874-a-pattern-division-needs-a-constant`
+            // records that line and owns any move of it — the same bound
+            // `CallGraph.CollectCalleeRefs` cites for the same skip.
+            if (_patternDepth > 0) return null;
+
             // A built-in scalar's constructor is a VALUE SPELLING, not a call
             // to a function this module could show a body for. Reading it as
             // one refused the proof naming `Months` — a name that says neither

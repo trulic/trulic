@@ -194,24 +194,28 @@ The rule these consumers uphold is: if `compile check` passes, the emitted C# co
 
 ## Legal programs the compiler turns away, on codes that cannot be overridden
 
-TRULIC2053 and TRULIC2038 sit in band 2; `trulic.json` cannot demote them. Each of these declines a legal program.
+TRULIC2053 and TRULIC2038 sit in band 2; `trulic.json` cannot demote them. Each of these declined a legal program.
 
-### A short-circuit guard does not reach the right operand [run]
+**All three are FIXED (#988).** The snippets below are the audit's originals, and each one now passes `compile check` — the gate on this file re-measures that on every run, so this section states a checked claim rather than a remembered one. Each finding keeps its diagnosis, because the diagnosis is what the fix was aimed at. The three probes moved from `rejected` to `clean` in the same change.
 
-```trulic fails TRULIC2053
+### A short-circuit guard did not reach the right operand [run]
+
+```trulic
 module Audit.ShortCircuitGuard
 
 pure Safe(a: Decimal, d: Decimal): Boolean
+  verify "the guarded divisor" { (4.0, 2.0) == true }
+  verify "the zero divisor" { (4.0, 0.0) == false }
 {
   return d != 0.0 && a / d > 1.0;
 }
 ```
 
-TRULIC2053 fires. `DivisionGuardAnalyzer` threads facts into `match`, `table` and lambda children only (`DivisionGuardAnalyzer.cs:592-628`); an `&&` in expression position gets the outer facts. Pinned by `probes/979-short-circuit-guard-not-threaded`. Issue #885 covers the help text; the rule itself is not filed.
+TRULIC2053 fired. `DivisionGuardAnalyzer` threaded facts into `match`, `table` and lambda children only; an `&&` in expression position got the outer facts. Pinned by `probes/979-short-circuit-guard-not-threaded`. **Fixed (#988):** a short-circuit operator's left operand now holds entering its right one, and the dual holds for `||`. Issue #885 asked separately for help text naming a remedy an expression position admits; the same change answers it.
 
-### A pattern whose head spells the enclosing function's name is a recursion edge [run]
+### A pattern whose head spells the enclosing function's name was a recursion edge [run]
 
-```trulic fails TRULIC2038
+```trulic
 module Audit.PatternHeadSpelling
 
 union Signal {
@@ -220,6 +224,8 @@ union Signal {
 }
 
 pure Ready(s: Signal): Decimal
+  verify "the payload variant" { (Signal.Ready(2.0)) == 2.0 }
+  verify "the bare variant" { (Signal.Idle) == 0.0 }
 {
   return match s {
     Ready(a) => a
@@ -228,11 +234,11 @@ pure Ready(s: Signal): Decimal
 }
 ```
 
-TRULIC2038 `cycle: Ready → Ready`. `CallGraph.CollectCalleeRefs` descends `arm.Pattern` (`CallGraph.cs:756-768`). `AGENTS.md` states the rule "a pattern is a binder, not a call site"; it was applied to the emits inference and not here. ADR-0030 and `probes/763-a-function-and-a-variant-share-a-spelling` establish the spelling is legal. Pinned by `probes/979-pattern-head-spelled-like-the-function`.
+TRULIC2038 `cycle: Ready → Ready`. `CallGraph.CollectCalleeRefs` descended `arm.Pattern`. `AGENTS.md` states the rule "a pattern is a binder, not a call site"; it was applied to the emits inference and not here. ADR-0030 and `probes/763-a-function-and-a-variant-share-a-spelling` establish the spelling is legal. Pinned by `probes/979-pattern-head-spelled-like-the-function`. **Fixed (#988):** that walk, its construction sibling and the proof-refusal walk's call question all ride `AstWalk.EvaluatedChildren`.
 
-### A verify-row input edge closes a cycle that no execution has [run]
+### A verify-row input edge closed a cycle that no execution has [run]
 
-```trulic fails TRULIC2038
+```trulic
 module Audit.VerifyRowEdge
 
 pure Double(n: Integer): Integer
@@ -248,7 +254,7 @@ pure Half(n: Integer): Integer
 }
 ```
 
-TRULIC2038 on both. `CallGraph.CollectFromFunction` puts verify-input edges into `Edges` and `RecursionAnalyzer` runs on them (`CallGraph.cs:340-356`); `ExternTaintAnalyzer` restricts to `BodyEdges` for the same reason. The idempotence spelling `it(it(x))` is accepted because there is no `ItExpr` case, so the same claim spelled `F(F(x))` is turned away. Pinned by `probes/979-verify-row-edge-closes-a-cycle`.
+TRULIC2038 on both. `CallGraph.CollectFromFunction` put verify-input edges into `Edges` and `RecursionAnalyzer` ran on them; `ExternTaintAnalyzer` restricts to `BodyEdges` for the same reason. The idempotence spelling `it(it(x))` is accepted because there is no `ItExpr` case, so the same claim spelled `F(F(x))` was turned away. Pinned by `probes/979-verify-row-edge-closes-a-cycle`. **Fixed (#988):** the call graph carries no verify-row edges, because a row evaluates its call once against the bodies and every chain it reaches is already in the graph.
 
 ## Gates that go green without proving anything
 
