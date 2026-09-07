@@ -40,7 +40,13 @@ public static class JUnitExporter
                 new XAttribute("skipped", skipped.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("errors", "0"),
                 new XAttribute("timestamp", now),
-                results.Select(BuildCase)));
+                results.Select(BuildCase),
+                // `tests="0"` with no failure is a green a publisher renders
+                // as a passing suite, so the run says in words what its
+                // counts leave to inference.
+                results.Count == 0
+                    ? new XElement("system-out", VerificationRunNotes.NoRowsEvaluated + ".")
+                    : null));
 
         return doc.ToString(SaveOptions.None);
     }

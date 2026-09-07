@@ -28,23 +28,32 @@ internal static class DiagnosticOutput
     }
 
     /// <summary>
-    /// The rendered ` file(line,column)` segment, leading space included, or
-    /// an empty string when there is nothing to say. A line at or below zero
-    /// is the "unknown location" spelling
+    /// Where something points, rendered once for every CLI surface that says
+    /// so: `file(line,column)`, the file alone, a bare `(line,column)`, or
+    /// nothing. A line at or below zero is the "unknown location" spelling
     /// <see cref="Trulic.Compiler.Diagnostics.DiagnosticRenderer"/> reads
-    /// before it omits its own location line: a config diagnostic carries no
-    /// position, and `(0,0)` names a place no file has.
+    /// before it omits its own location line: a `trulic.json` that fails
+    /// before any token carries no position, and `(0,0)` names a place no
+    /// file has.
+    /// </summary>
+    public static string Position(string? sourceFile, int line, int column) =>
+        (sourceFile, line > 0) switch
+        {
+            (not null, true) => $"{sourceFile}({line},{column})",
+            (not null, false) => sourceFile,
+            (null, true) => $"({line},{column})",
+            (null, false) => "",
+        };
+
+    /// <summary>
+    /// A diagnostic's <see cref="Position"/> with a leading space, ready to
+    /// interpolate after the code, or an empty string when there is nothing
+    /// to say.
     /// </summary>
     public static string Location(Diagnostic diagnostic, string? sourceFile)
     {
-        var known = diagnostic.Location.Line > 0;
-        return (sourceFile, known) switch
-        {
-            (not null, true) => $" {sourceFile}({diagnostic.Location.Line},{diagnostic.Location.Column})",
-            (not null, false) => $" {sourceFile}",
-            (null, true) => $" ({diagnostic.Location.Line},{diagnostic.Location.Column})",
-            (null, false) => "",
-        };
+        var position = Position(sourceFile, diagnostic.Location.Line, diagnostic.Location.Column);
+        return position.Length == 0 ? "" : " " + position;
     }
 
     /// <summary>Same line shape as <see cref="WriteDiagnosticLine"/>, written

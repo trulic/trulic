@@ -109,6 +109,18 @@ public sealed class CompileVerifyCommandTests
         }
         """;
 
+    // Declarations with nothing to verify: an entity carries no verify row
+    // and TRULIC3001 has no function to demand one of, so the tree compiles,
+    // passes the zero-input gate and evaluates zero rows.
+    private const string DataOnlyModule = """
+        module Test.Verify.DataOnly
+
+        entity Customer(Email) {
+          Email: String
+          Name: String
+        }
+        """;
+
     private static string WorkspaceWith(string? moduleSource)
     {
         var dir = Path.Combine(Path.GetTempPath(), "trulic-verify-" + Guid.NewGuid().ToString("N"));
@@ -597,13 +609,129 @@ public sealed class CompileVerifyCommandTests
             var (exit, output) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
 
             Assert.Equal(1, exit);
-            AssertSingleFailedTrxEntry(trx, "invalid trulic.json", positioned: false);
-            // A config diagnostic carries no source position. Neither the
-            // console line nor the artifact may name one: `(0,0)` is a place
-            // no file has. Both renderers answer that the same way.
+            // This config diagnostic DOES carry a position — TRULIC4001 names
+            // where the JSON parse failed — so the entry points at it. The
+            // console line already did; the artifact dropping it was the
+            // console and the artifact answering one question two ways.
+            AssertSingleFailedTrxEntry(trx, "invalid trulic.json", positioned: true);
+            Assert.Contains("(1,3)", output, StringComparison.Ordinal);
+            Assert.Contains("trulic.json(1,3)", File.ReadAllText(trx), StringComparison.Ordinal);
+            // What neither surface may do is invent one: `(0,0)` is a place no
+            // file has, and a config read that fails before any token lands
+            // there.
             Assert.DoesNotContain("(0,0)", output, StringComparison.Ordinal);
             Assert.DoesNotContain("(0,0)", File.ReadAllText(trx), StringComparison.Ordinal);
         });
+    }
+
+    [Fact]
+    public void ZeroRowRun_NamesItselfInTheVerdict()
+    {
+        InTempWorkspace(DataOnlyModule, dir =>
+        {
+            // A tree of data declarations passes the zero-input gate and then
+            // measures nothing. The exit code stays 0 — such a tree is legal —
+            // but a bare `All verifications passed.` is the green over an
+            // unmeasured tree this command exists to remove.
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.Contains(
+                "All verifications passed (0 rows evaluated — no declaration in this tree "
+                + "carries a verification, so a passing suite is not evidence).",
+                output,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ZeroRowRun_Trx_CarriesTheNoteBesideItsPassingCounters()
+    {
+        InTempWorkspace(DataOnlyModule, dir =>
+        {
+            // `total="0"` with `outcome="Passed"` renders in a publisher as a
+            // passing suite, so the artifact carries the same sentence the
+            // console does rather than leaving the reading to inference.
+            var trx = Path.Combine(dir, "results.trx");
+            var (exit, _) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
+
+            Assert.Equal(0, exit);
+            var doc = XDocument.Parse(File.ReadAllText(trx));
+            var ns = doc.Root!.Name.Namespace;
+            Assert.Empty(doc.Descendants(ns + "UnitTestResult"));
+            Assert.Equal("0", (string?)doc.Descendants(ns + "Counters").Single().Attribute("total"));
+            Assert.Contains(
+                VerificationRunNotes.NoRowsEvaluated,
+                doc.Descendants(ns + "ResultSummary").Single()
+                    .Descendants(ns + "StdOut").Single().Value,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ZeroRowRun_JUnit_CarriesTheNoteBesideItsPassingCounters()
+    {
+        InTempWorkspace(DataOnlyModule, dir =>
+        {
+            var junit = Path.Combine(dir, "results.xml");
+            var (exit, _) = RunVerify(dir, "--logger", "junit", "--logger-file", junit);
+
+            Assert.Equal(0, exit);
+            var doc = XDocument.Parse(File.ReadAllText(junit));
+            var suite = doc.Descendants("testsuite").Single();
+            Assert.Equal("0", (string?)suite.Attribute("tests"));
+            Assert.Contains(
+                VerificationRunNotes.NoRowsEvaluated,
+                suite.Elements("system-out").Single().Value,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ZeroRowRun_WithRows_SaysNothingAboutRowCount()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            // The negative twin: a run that evaluated something carries no
+            // note, in the verdict or in the artifact.
+            var trx = Path.Combine(dir, "results.trx");
+            var (exit, output) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
+
+            Assert.Equal(0, exit);
+            Assert.Contains("All verifications passed.", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("0 rows evaluated", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("0 rows evaluated", File.ReadAllText(trx), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void OptionError_OutranksAMissingDirectory_AndWritesNoArtifact()
+    {
+        // An invalid command line is the one abort that writes no artifact, so
+        // option validation must precede every workspace decision — including
+        // the missing-directory abort, which does write one.
+        var missing = Path.Combine(Path.GetTempPath(), "trulic-absent-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-artifacts-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var trx = Path.Combine(dir, "results.trx");
+
+            var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
+                "verify", "--input", missing, "--no-cache",
+                "--fail-on", "bogus", "--logger", "trx", "--logger-file", trx);
+
+            Assert.Equal(1, exit);
+            Assert.Contains(
+                "Error: Unknown --fail-on state 'bogus'.", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("input directory not found", output, StringComparison.Ordinal);
+            Assert.False(File.Exists(trx), $"an invalid command line wrote an artifact: {trx}");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     [Fact]

@@ -267,9 +267,11 @@ reads it. MutateExitCode is where a gate turns a loss into an exit code.
 ### `pure MutateExitCode(baselineRefused: Boolean, loss: MutationLoss, gateSelected: Boolean, gateFindings: Integer): Integer`
 
 The `compile mutate` process exit code, and the one place a selected
-gate turns a run's loss into a verdict. A refused (non-green) baseline
-is its own failure mode with its own code — the run never measured
-anything, which must not read like a gate failure. A real finding takes
+gate turns a run's loss into a verdict. A refusal is its own failure
+mode with its own code — the run never measured anything, which must not
+read like a gate failure. Two invocations refuse: one against a non-green
+baseline, and one that asks for a whole-tree baseline from a run scoped
+to a single declaration. A real finding takes
 the third code and outranks a loss, because a run that produced a
 finding did measure something and the finding is the actionable half. A
 dropped variant or an unassessed denominator takes a fourth code under a

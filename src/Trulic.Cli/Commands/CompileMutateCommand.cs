@@ -17,9 +17,11 @@ namespace Trulic.Cli.Commands;
 /// variants of every executable declaration, judge each against its
 /// entangle-filtered verify-row oracle, and report the native outcomes —
 /// distinguished (by channel), indistinguishable, no independent oracle,
-/// unassessed, equivalent. Refuses on a non-green baseline (exit 2, the run
-/// never measured anything); gate findings under <c>--fail-on</c> /
-/// <c>--fail-on-new</c> exit 3. What the run lost is one MutationLoss value
+/// unassessed, equivalent. Two invocations refuse with exit 2, the code for
+/// a run that never measured anything: one against a non-green baseline, and
+/// <c>--write-baseline</c> scoped by <c>--target</c>, which would file
+/// whole-tree Logic Hashes off one declaration's measurement. Gate findings
+/// under <c>--fail-on</c> / <c>--fail-on-new</c> exit 3. What the run lost is one MutationLoss value
 /// every output reads; under a selected gate, a variant lost to the harness
 /// and a run that assessed nothing exit 4 when no finding outranks them,
 /// while a run that derived no variant says so and exits 0. The CLI renders;
@@ -203,8 +205,12 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
                 // code all come from this one value.
                 var emptyLoss = MutationPolicyAdapter.MutateMeasurementLoss(
                     unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0);
-                if (settings.WriteBaseline is not null)
-                    Status(BaselineRefusal(emptyLoss, unassessed: 0, variants: 0)!);
+                if (settings.WriteBaseline is not null
+                    && BaselineRefusal(emptyLoss, settings.WriteBaseline, unassessed: 0, variants: 0)
+                        is { } emptyRefusal)
+                {
+                    Status(emptyRefusal);
+                }
                 if (jsonFormat)
                 {
                     // --format json owns standard output, and exit 0 with no
@@ -212,7 +218,9 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
                     Console.Out.WriteLine(MutationRunExporter.ToJson(
                         MutationRunExporter.EmptyArtifact(settings.WithProofs, emptyLoss)));
                 }
-                Status(LossLine(emptyLoss, unassessed: 0, noOracle: 0, variants: 0)!);
+                var emptyLossLine = LossLine(emptyLoss, unassessed: 0, noOracle: 0, variants: 0);
+                if (emptyLossLine is not null)
+                    Status(emptyLossLine);
                 return MutationPolicyAdapter.MutateExitCode(
                     baselineRefused: false, emptyLoss, gateSelected, gateFindings: 0);
             default:
@@ -287,7 +295,8 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         // including none, which is what --write-baseline carries.
         if (settings.WriteBaseline is not null)
         {
-            var refusal = BaselineRefusal(loss, unassessed, report.Variants.Count);
+            var refusal = BaselineRefusal(
+                loss, settings.WriteBaseline, unassessed, report.Variants.Count);
             if (refusal is not null)
             {
                 Status(refusal);
@@ -333,8 +342,11 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
                 + "not the verify surface.[/]");
 
     /// <summary>Why `--write-baseline` declines, or null when it writes. The
-    /// ratchet's stored side records what a measurement accounted for.</summary>
-    private static string? BaselineRefusal(MutationLoss loss, int unassessed, int variants)
+    /// ratchet's stored side records what a measurement accounted for, and the
+    /// notice names the path so a caller who scripted the write against
+    /// `git add` sees which file is missing.</summary>
+    private static string? BaselineRefusal(
+        MutationLoss loss, string path, int unassessed, int variants)
     {
         var reason = MutationPolicyAdapter.FoldLoss<string?>(
             loss,
@@ -344,7 +356,7 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
             nothingDerived: "this run derived no variant");
         return reason is null
             ? null
-            : $"[yellow]Mutation baseline not written: {reason}, "
+            : $"[yellow]Mutation baseline not written to {Markup.Escape(path)}: {reason}, "
                 + "so its Logic Hashes would ratchet on no measurement.[/]";
     }
 

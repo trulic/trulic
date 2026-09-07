@@ -77,6 +77,17 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             return 1;
         }
 
+        // Option validation completes before every workspace decision, so a
+        // malformed command line reports itself rather than a property of the
+        // tree it was pointed at — and writes no artifact, which is the
+        // exception WriteAbortLoggerOutput's own contract names.
+        var failOnError = ResolveFailOn(settings, out var failOn);
+        if (failOnError is not null)
+        {
+            AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(failOnError)}");
+            return 1;
+        }
+
         if (CommandInput.IsInvalid(settings.InputDir, out var badInput, out var directoryMissing))
         {
             // A renamed or deleted directory is the other half of the accident
@@ -85,16 +96,6 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             if (directoryMissing)
                 WriteAbortLoggerOutput(settings, "input directory not found", settings.InputDir, []);
             return badInput;
-        }
-
-        // Option validation completes before any workspace decision, so a
-        // malformed command line reports itself rather than a property of the
-        // tree it was pointed at.
-        var failOnError = ResolveFailOn(settings, out var failOn);
-        if (failOnError is not null)
-        {
-            AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(failOnError)}");
-            return 1;
         }
 
         // Discover or load trulic.json — same flow as `compile check` /
@@ -122,13 +123,21 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             var configFile = settings.ConfigPath
                 ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir)
                 ?? settings.InputDir;
+            // A config diagnostic that reached a token carries its position
+            // (TRULIC4001 names where the parse failed); one that failed
+            // before any token carries line 0. The entry takes the first
+            // error's location either way and lets the renderers decide
+            // whether that is a position worth naming.
+            var firstConfigError = configDiagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
             WriteAbortLoggerOutput(
                 settings,
                 "invalid trulic.json",
                 configFile,
                 // Each config diagnostic's message already names the file it
                 // was read from, so a second copy on the line says nothing.
-                AbortLines(configDiagnostics.Select(d => (Diagnostic: d, SourceFile: (string?)null))));
+                AbortLines(configDiagnostics.Select(d => (Diagnostic: d, SourceFile: (string?)null))),
+                firstConfigError.Location.Line,
+                firstConfigError.Location.Column);
             AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting verification.");
             return 1;
         }
@@ -244,11 +253,24 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         if (failed > 0 && !failOn.Contains(VerificationState.Failed)) excluded.Add($"{failed} failed");
         if (unverified > 0 && !failOn.Contains(VerificationState.Unverified)) excluded.Add($"{unverified} unverified");
         if (refused > 0 && !failOn.Contains(VerificationState.Refused)) excluded.Add($"{refused} refused");
-        var note = excluded.Count == 0
-            ? ""
-            : $" [yellow]({string.Join(", ", excluded)} excluded by "
+
+        // A tree whose declarations carry no verification passes the
+        // zero-input gate and then evaluates nothing, so a bare `All
+        // verifications passed.` is a green over an unmeasured tree — the
+        // same shape as the empty directory, one layer in. The clause rides
+        // on both verdicts and, through VerificationRunNotes, into the logger
+        // artifact. The exit code is unchanged: a tree may legitimately hold
+        // only data declarations, and naming the run is what was missing.
+        var clauses = new List<string>();
+        if (run.Results.Count == 0)
+            clauses.Add(VerificationRunNotes.NoRowsEvaluated);
+        if (excluded.Count > 0)
+        {
+            clauses.Add($"{string.Join(", ", excluded)} excluded by "
                 + $"{(settings.FailOnOnly is not null ? "--fail-on-only" : "the default failing set")}"
-                + " — see the rows above)[/]";
+                + " — see the rows above");
+        }
+        var note = clauses.Count == 0 ? "" : $" [yellow]({string.Join("; ", clauses)})[/]";
 
         if (exitCode != 0)
         {
@@ -486,8 +508,12 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             _ => ("blue", "?   "),
         };
 
-        var loc = $"{result.SourceFile}({result.Line},{result.Column})";
-        AnsiConsole.MarkupLine($"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(result.EntryName)}");
+        // Where a result points is DiagnosticOutput.Position's decision, the
+        // same one the artifact renderers read: a row whose line is unknown
+        // names its file alone rather than `(0,0)`.
+        var loc = DiagnosticOutput.Position(result.SourceFile, result.Line, result.Column);
+        AnsiConsole.MarkupLine(
+            $"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(result.EntryName)}");
         if (result.State == VerificationState.Failed && (result.Actual is not null || result.Expected is not null))
         {
             AnsiConsole.MarkupLine($"       expected [green]{Markup.Escape(result.Expected ?? "?")}[/]");

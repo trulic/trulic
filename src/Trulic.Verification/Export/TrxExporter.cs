@@ -83,7 +83,14 @@ public static class TrxExporter
                 new XAttribute("total", results.Count.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("passed", outcomes.Count(o => o == "Passed").ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("failed", failedCount.ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("notExecuted", outcomes.Count(o => o == "NotExecuted").ToString(CultureInfo.InvariantCulture))));
+                new XAttribute("notExecuted", outcomes.Count(o => o == "NotExecuted").ToString(CultureInfo.InvariantCulture))),
+            // `total="0"` with `outcome="Passed"` is a green a publisher
+            // renders as a passing suite, so the run says in words what its
+            // counters leave to inference.
+            results.Count == 0
+                ? new XElement(Ns + "Output",
+                    new XElement(Ns + "StdOut", VerificationRunNotes.NoRowsEvaluated + "."))
+                : null);
 
         var doc = new XDocument(
             new XDeclaration("1.0", "utf-8", null),

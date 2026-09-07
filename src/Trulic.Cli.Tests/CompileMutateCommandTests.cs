@@ -700,7 +700,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.Equal(4, exit);
         Assert.False(File.Exists(baselinePath), $"baseline written from a run that assessed nothing: {baselinePath}");
         Assert.Contains(
-            "Mutation baseline not written: this run assessed no variant, "
+            $"Mutation baseline not written to {baselinePath}: this run assessed no variant, "
             + "so its Logic Hashes would ratchet on no measurement.",
             output,
             StringComparison.Ordinal);
@@ -719,8 +719,10 @@ public sealed class CompileMutateCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.False(File.Exists(baselinePath), $"empty run wrote a baseline: {baselinePath}");
+        // The message names the path, not only the reason: the scripted case
+        // above needs to know WHICH file is missing.
         Assert.Contains(
-            "Mutation baseline not written: this run derived no variant, "
+            $"Mutation baseline not written to {baselinePath}: this run derived no variant, "
             + "so its Logic Hashes would ratchet on no measurement.",
             output,
             StringComparison.Ordinal);
@@ -741,7 +743,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.Equal(0, exit);
         Assert.False(File.Exists(baselinePath), $"baseline written from an unmeasured run: {baselinePath}");
         Assert.Contains(
-            "Mutation baseline not written: this run assessed no variant, "
+            $"Mutation baseline not written to {baselinePath}: this run assessed no variant, "
             + "so its Logic Hashes would ratchet on no measurement.",
             output,
             StringComparison.Ordinal);

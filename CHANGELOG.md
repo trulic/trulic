@@ -72,13 +72,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and carries the aborting diagnostics. Both exporters still count that entry as
   a failure, so the suite fails. A `--input` directory that does not exist takes
   the same path as the emptied one, because a rename is the other half of the
-  same accident. A diagnostic that carries no source position no longer renders
-  as `(0,0)` in either console renderer or in the artifact: one decision answers
-  where a diagnostic points. The abort entry itself points at the first
-  offending diagnostic where there is one, and at the file alone where there is
-  not — a TRX `Description` and a JUnit `line` attribute name a position only
-  when one is known, rather than defaulting to `(1,1)`, a line the abort has
-  nothing to do with.
+  same accident. An invalid command line stays the exception, and now on every
+  path: option validation runs before the missing-directory abort, which used
+  to write an artifact for a run whose flags were never checked. A diagnostic
+  that carries no source position no longer renders as `(0,0)` in either
+  console renderer or in the artifact: `DiagnosticOutput.Position` answers where
+  anything points, for diagnostics and for rendered rows alike. The abort entry
+  points at its first offending diagnostic — the analysis abort at the offending
+  source, the config abort at the position `TRULIC4001` names — and at the file
+  alone when the cause has no position: a TRX `Description` and a JUnit `line`
+  attribute name a position only when one is known, rather than defaulting to
+  `(1,1)`, a line the abort has nothing to do with.
+- **`compile verify` names a run that evaluated no row.** A tree whose
+  declarations carry no verification passes the empty-tree gate, evaluates
+  nothing, and printed `All verifications passed.` over a `--logger` suite of
+  zero tests and a coverage report at a 100% line rate — the same unmeasured
+  green as an empty directory, one layer in. The verdict now reads
+  `All verifications passed (0 rows evaluated — no declaration in this tree
+  carries a verification, so a passing suite is not evidence).`, and the TRX
+  and JUnit artifacts carry the same sentence beside their zero counters. The
+  exit code is unchanged: such a tree is legal, and what was missing was the
+  name for it. `docs/coverage.md` states how to read a report with
+  `lines-valid="0"`.
 
 - **`Bytes` is an immutable value type ([ADR-0033](docs/adr/0033-bytes-is-an-immutable-value-type.md)).**
   `Bytes` lowered to a bare `byte[]`, so a host array reached the domain by
