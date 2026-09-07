@@ -173,6 +173,77 @@ public class ScalarEqualityAnalyzerTests
     }
 
     [Fact]
+    public void TheIssueExample_IsAValidUuidEquality()
+    {
+        var diagnostics = EqualityDiagnostics("""
+                module Test.RowParameterEquality
+
+                pure Pick(x: Uuid, y: Uuid): Uuid
+                  verify "picks the first" {
+                    (x, y) == y
+                  }
+                {
+                  return x;
+                }
+                """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    public static TheoryData<string, string, string, string?> RowAndWhereCells() => new()
+    {
+        { "String", "\"a\"", "5", DiagnosticCodes.MismatchedScalarEquality },
+        { "Duration", "\"PT1H\"", "5", DiagnosticCodes.MismatchedScalarEquality },
+        { "Integer", "1", "\"a\"", DiagnosticCodes.MismatchedScalarEquality },
+        { "Decimal", "1.5", "5", null },
+        { "String", "\"a\"", "n", DiagnosticCodes.MismatchedScalarEquality },
+        { "Integer", "1", "n", null },
+        { "Duration", "\"PT1H\"", "n", DiagnosticCodes.MismatchedScalarEquality },
+        { "Bytes", "Bytes.FromHex(\"00ff\")", "Uuid.Empty", DiagnosticCodes.MismatchedScalarEquality },
+        { "Uuid", "Uuid.Empty", "Bytes.Empty", DiagnosticCodes.MismatchedScalarEquality },
+    };
+
+    [Theory]
+    [MemberData(nameof(RowAndWhereCells))]
+    public void AProofRowAndItsWhereTwin_ReportOneEqualityAnswer(
+        string type, string literal, string expected, string? code)
+    {
+        var row = EqualityDiagnostics(EqualityModule(type, literal,
+            $"proof \"equality\" forall (v: {type}, n: Integer) {{\n    (v, n) == {expected}\n  }}"));
+        var where = EqualityDiagnostics(EqualityModule(type, literal,
+            $"proof \"equality\" forall (v: {type}, n: Integer) where (Keep(v, n) == {expected}) {{\n    (v, n) == v\n  }}"));
+
+        Assert.Equal(
+            where.Select(d => (d.Code, d.Message, d.Severity)).ToList(),
+            row.Select(d => (d.Code, d.Message, d.Severity)).ToList());
+        Assert.Equal(code is null ? 0 : 1, row.Count);
+        if (code is not null)
+        {
+            Assert.Equal(code, row[0].Code);
+            Assert.Equal(DiagnosticSeverity.Error, row[0].Severity);
+            Assert.Equal((8, 5), (row[0].Location.Line, row[0].Location.Column));
+        }
+    }
+
+    [Fact]
+    public void AConjectureDoesNotBindAnUnquantifiedParameter()
+    {
+        var diagnostics = EqualityDiagnostics("""
+            module Test.ConjectureEqualityScope
+
+            pure Keep(v: String, n: Integer): String
+              conjecture "scope" forall (v: String) {
+                (v, n) == n
+              }
+            {
+              return v;
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
     public void SiblingAliases_KeepOnlyDistinctAliasMixing()
     {
         var diags = Diagnostics("""
@@ -361,4 +432,22 @@ public class ScalarEqualityAnalyzerTests
 
     private static IReadOnlyList<Diagnostic> Diagnostics(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+
+    private static List<Diagnostic> EqualityDiagnostics(string source) =>
+        Diagnostics(source)
+            .Where(d => d.Code == DiagnosticCodes.MismatchedScalarEquality)
+            .ToList();
+
+    private static string EqualityModule(string type, string literal, string block) => $$"""
+        module Test.RowWhereEquality
+
+        pure Keep(v: {{type}}, n: Integer): {{type}}
+          verify "keeps its input" {
+            ({{literal}}, 1) == {{literal}}
+          }
+          {{block}}
+        {
+          return v;
+        }
+        """;
 }
