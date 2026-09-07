@@ -266,7 +266,7 @@ public class ScalarEqualityAnalyzerTests
     }
 
     [Fact]
-    public void ARowOverSiblingAliases_ReportsOnlyDistinctAliasMixing()
+    public void ARowOverSiblingAliases_ReportsDistinctAliasMixingInsteadOfScalarEquality()
     {
         var diagnostics = Diagnostics("""
             module Test.RowAliasEquality
@@ -302,7 +302,7 @@ public class ScalarEqualityAnalyzerTests
             pure Op(a: Meters, b: Seconds): Boolean { return a == b; }
             """);
 
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.DistinctAliasMixing);
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.DistinctAliasMixing);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
     }
 

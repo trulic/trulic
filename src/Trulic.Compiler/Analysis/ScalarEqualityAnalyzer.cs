@@ -96,7 +96,9 @@ public static class ScalarEqualityAnalyzer
                 continue;
             if (expected.EqualityValue is null)
                 continue;
-            CheckBinary(ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics);
+            CheckBinary(
+                ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics,
+                checkAliasOwner: true);
         }
     }
 
@@ -104,12 +106,15 @@ public static class ScalarEqualityAnalyzer
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        bool checkAliasOwner = false)
     {
         var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
         var leftDeclared = ExpressionTypes.ResolveDeclaredType(node.Left, scope, analysis);
         var rightDeclared = ExpressionTypes.ResolveDeclaredType(node.Right, scope, analysis);
-        if (SiblingAliasesOwnTheSite(leftDeclared, rightDeclared, analysis))
+        if (checkAliasOwner
+            && AliasMixingAnalyzer.OwnsDistinctAliasComparison(
+                leftDeclared, rightDeclared, analysis))
             AliasMixingAnalyzer.CheckComparison(node, scope, analysis, diagnostics);
         CheckPair(
             left, right, node.Operator, node.Location,
@@ -126,7 +131,8 @@ public static class ScalarEqualityAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        if (SiblingAliasesOwnTheSite(leftDeclared, rightDeclared, analysis))
+        if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(
+            leftDeclared, rightDeclared, analysis))
             return;
         if (!ScalarSlotFit.Governs(left, right))
             return;
@@ -141,20 +147,4 @@ public static class ScalarEqualityAnalyzer
             location));
     }
 
-    /// <summary>
-    /// Two DISTINCT constrained aliases that are not chain-related —
-    /// <see cref="DiagnosticCodes.DistinctAliasMixing"/> owns that site, so
-    /// this rule declines rather than stacking a second cause.
-    /// </summary>
-    private static bool SiblingAliasesOwnTheSite(
-        string? leftDeclared, string? rightDeclared, ModuleAnalysis analysis)
-    {
-        if (leftDeclared is null || rightDeclared is null) return false;
-        if (string.Equals(leftDeclared, rightDeclared, System.StringComparison.Ordinal))
-            return false;
-        if (!analysis.IsAliasName(leftDeclared) || !analysis.IsAliasName(rightDeclared))
-            return false;
-        return !analysis.AliasChainContains(leftDeclared, rightDeclared)
-            && !analysis.AliasChainContains(rightDeclared, leftDeclared);
-    }
 }

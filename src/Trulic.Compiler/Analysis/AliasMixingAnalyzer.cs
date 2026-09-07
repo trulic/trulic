@@ -87,11 +87,8 @@ public static class AliasMixingAnalyzer
         var rightAlias = analysis.IsAliasName(right);
         if (!leftAlias && !rightAlias) return;
 
-        if (leftAlias && rightAlias)
+        if (OwnsDistinctAliasComparison(left, right, analysis))
         {
-            if (analysis.AliasChainContains(left, right) || analysis.AliasChainContains(right, left))
-                return; // chain-related: the deeper alias widens to the other
-
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DistinctAliasMixing,
                 $"operator `{comparison.Operator}` mixes distinct constrained aliases `{left}` and " +
@@ -105,6 +102,7 @@ public static class AliasMixingAnalyzer
             });
             return;
         }
+        if (leftAlias && rightAlias) return;
 
         var (alias, other) = leftAlias ? (left, right) : (right, left);
         if (!analysis.AliasChainContains(alias, other))
@@ -121,6 +119,16 @@ public static class AliasMixingAnalyzer
             Help = $"unwrap the alias explicitly (`.Value`) to compare raw `{other}` values, or " +
                    $"widen it first through a `{other}`-annotated `let`",
         });
+    }
+
+    internal static bool OwnsDistinctAliasComparison(
+        string? left, string? right, ModuleAnalysis analysis)
+    {
+        if (left is null || right is null) return false;
+        if (string.Equals(left, right, System.StringComparison.Ordinal)) return false;
+        if (!analysis.IsAliasName(left) || !analysis.IsAliasName(right)) return false;
+        return !analysis.AliasChainContains(left, right)
+            && !analysis.AliasChainContains(right, left);
     }
 
     /// <summary>
