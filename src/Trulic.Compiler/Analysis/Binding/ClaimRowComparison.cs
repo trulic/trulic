@@ -18,6 +18,10 @@ internal static class ClaimRowComparison
             assertion.Expected.EqualityValue!,
             assertion.Location);
 
+    public static bool HasTargetTypedLiteralComparand(VerifyAssertion assertion) =>
+        assertion.Expected.EqualityValue is LiteralExpr
+        or UnaryExpr { Operator: "-", Operand: LiteralExpr };
+
     public static Dictionary<string, string> Scope(
         string success,
         IReadOnlyList<ForallBinding> bindings,

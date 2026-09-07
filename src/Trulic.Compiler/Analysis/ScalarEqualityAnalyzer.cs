@@ -98,7 +98,7 @@ public static class ScalarEqualityAnalyzer
                 continue;
             CheckBinary(
                 ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics,
-                checkAliasOwner: true);
+                checkAliasOwner: !ClaimRowComparison.HasTargetTypedLiteralComparand(assertion));
         }
     }
 
@@ -112,9 +112,7 @@ public static class ScalarEqualityAnalyzer
         var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
         var leftDeclared = ExpressionTypes.ResolveDeclaredType(node.Left, scope, analysis);
         var rightDeclared = ExpressionTypes.ResolveDeclaredType(node.Right, scope, analysis);
-        if (checkAliasOwner
-            && AliasMixingAnalyzer.OwnsDistinctAliasComparison(
-                leftDeclared, rightDeclared, analysis))
+        if (checkAliasOwner)
             AliasMixingAnalyzer.CheckComparison(node, scope, analysis, diagnostics);
         CheckPair(
             left, right, node.Operator, node.Location,

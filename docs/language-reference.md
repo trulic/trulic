@@ -1557,11 +1557,12 @@ ordinary guard, as `q >= 1`, `q < 10`, `q <= 10` are. Literal patterns over
 an alias subject in `match` arms and decision-table cells likewise keep
 implicit base-domain equality. Only `==`/`!=` demands the explicit unwrap.
 
-**Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands and
-direct function-call arguments with a resolvable callee; an operand the
-compiler cannot type stays silent. Constructor fields and other landing
-positions validate at their own seam, and `verify` rows are not walked — a
-mixed argument in a row fails when the generated test compiles.
+**Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands in every
+expression root. They also cover a synthesized proof or conjecture row
+comparison when its expected value is not a target-typed literal (§6.9.1,
+§6.10). Direct function-call arguments are checked only in executable roots
+with a resolvable callee. An operand the compiler cannot type stays silent.
+Constructor fields and other landing positions validate at their own seam.
 
 ## 3.4 Standard Library and Boundary Types
 
