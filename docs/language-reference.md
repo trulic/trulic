@@ -4097,9 +4097,9 @@ Verify rows accept `!=` and the four ordering operators `<`, `<=`, `>`, `>=` in 
 
 Each comparison row states one outer comparison. The row operator separates the
 subject call from one full expression on its right. Thus `(n) >= 0 || (n) <= 0` means
-`it(n) >= (0 || n <= 0)`: only the row-leading `(n)` applies the subject, while
+`it(n) >= (0 || (n <= 0))`: only the row-leading `(n)` applies the subject, while
 the inner `(n)` groups the variable (§6.1.2). Its expected-expression AST is
-`0 || (n <= 0)`. `CompoundComparisonRowTests` pins this parse boundary.
+`0 || (n <= 0)`. `AstDumpGoldenTests` pins this complete parse tree and its spans.
 
 That ordering compares an `Integer` with a `Boolean`, so analysis reports
 `TRULIC2117`. The equality form `(1.0) == 1.0 || (1.0) == 2.0` similarly reports
