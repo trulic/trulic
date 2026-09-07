@@ -22,8 +22,8 @@ namespace Trulic.Compiler.Analysis;
 /// <para>The pass CONSUMES the binder, never re-derives it: comparisons come
 /// from <see cref="ExpressionRootEnumerator"/>, while call arguments use
 /// <see cref="CodeRootEnumerator"/>. <see cref="ScalarEqualityAnalyzer"/>
-/// also hands sibling-alias rows to <see cref="CheckComparison"/> after
-/// <c>ClaimRowComparison</c> lowers them. Scope/shadowing comes from
+/// also hands synthesized rows to <see cref="CheckComparison"/> according to
+/// <see cref="ClaimRowComparison.DispatchesAliasOwner"/>. Scope/shadowing comes from
 /// <see cref="BoundSites"/>, operand types from
 /// <see cref="ExpressionTypes.ResolveDeclaredType"/>, and alias chains from
 /// <see cref="ModuleAnalysis"/>. An operand the binder cannot type — a call
