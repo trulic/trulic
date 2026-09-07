@@ -214,11 +214,14 @@ error RangeError { TooSmall }
 pure Guarded(n: Integer): Integer
   rejects RangeError
   check n >= 10 rejects RangeError.TooSmall
+  verify ""ok"" { (10) == 5 }
+  verify ""rej"" { (0) rejects RangeError.TooSmall }
 {
   return n - 5;
 }
 
 pure F(n: Integer): Integer
+  verify ""ok"" { (1) == -4 }
   proof ""false below ten"" forall (n) where n > -1000 && n < 1000 {
     (n) == if (n >= 10) { Guarded(n) } else { 42 }
   }
@@ -234,8 +237,12 @@ pure F(n: Integer): Integer
     {
         // Row 1 is straight-line and needs `Guarded`'s `n >= 10`: without it
         // n = -999 gives -1004 < 5. Row 2 branches and is true either way. The
-        // branch costs row 2 its assumption and must cost row 1 nothing, so a
-        // drop that escapes its row reports Failed here.
+        // branch costs row 2 its own assumption and must cost row 1 nothing, so
+        // a drop that escapes its row reports Failed here.
+        //
+        // `F` propagates `Guarded`'s rejection, so it declares the channel and
+        // owes the two rows: the fixture is a program `compile check` accepts,
+        // which a parse-only helper does not check for you.
         var r = Discharge(@"
 module T
 
@@ -244,11 +251,16 @@ error RangeError { TooSmall }
 pure Guarded(n: Integer): Integer
   rejects RangeError
   check n >= 10 rejects RangeError.TooSmall
+  verify ""ok"" { (10) == 5 }
+  verify ""rej"" { (0) rejects RangeError.TooSmall }
 {
   return n - 5;
 }
 
 pure F(n: Integer): Integer
+  rejects RangeError
+  verify ""ok"" { (10) == 5 }
+  verify ""rej"" { (0) rejects RangeError.TooSmall }
   proof ""rows keep their own assumptions"" forall (n) where n > -1000 && n < 1000 {
     (n) >= 5
     (n) == if (n >= 0) { n - 5 } else { n - 5 }

@@ -22,8 +22,14 @@ namespace Trulic.Verification.Tests;
 /// as a pass.</para>
 ///
 /// <para>Both directions are held. A row whose call is unconditional keeps the
-/// assumption and stays <c>Verified</c>, so the fix cannot be satisfied by
-/// dropping every callee check.</para>
+/// assumption and stays <c>Verified</c>, and so does the enclosing body under a
+/// branching row — a row's branch gates what the ROW wrote and nothing else. So
+/// the fix cannot be satisfied by dropping every callee check, which would be
+/// #499 in reverse: a counter-example the function rejects.</para>
+///
+/// <para>A branch is not only an <c>if</c>. <c>&amp;&amp;</c> and <c>||</c>
+/// short-circuit, and the <c>where</c> clause restricts every row in the block,
+/// so each of those carries its own row here.</para>
 /// </summary>
 public class ProofRowCalleeCheckPipelineTests : IDisposable
 {
@@ -94,6 +100,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Null(conjecture.Reason);
         // The differential itself: one claim, two tiers, one answer.
         Assert.Equal(proof.State, conjecture.State);
+        // The author is told why the counter-example is not excluded.
+        Assert.EndsWith(RowDropClause, proof.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -146,7 +154,168 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Verified, conjecture.State);
         Assert.Null(conjecture.Reason);
         Assert.Equal(proof.State, conjecture.State);
+        // Nothing was dropped, so nothing is reported dropped.
+        Assert.Null(proof.Message);
     }
+
+    /// <summary>
+    /// The row branches and the BODY calls the guarded callee. The row's `if`
+    /// says nothing about whether the body reaches `Guarded`, so the body keeps
+    /// its assumption and the claim stays proved. Dropping it here would be the
+    /// #499 defect in reverse: a counter-example at n = -999, an input `F`
+    /// rejects.
+    /// </summary>
+    [Fact]
+    public void BranchingRow_KeepsTheBodysCalleeCheck_AndBothTiersVerify()
+    {
+        WriteSource("body.trulic", """
+            module Test.BodyDerivedRow
+
+            error RangeError {
+              TooSmall
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects RangeError
+              check n >= 10 rejects RangeError.TooSmall
+              verify "ok" { (10) == 5 }
+              verify "rej" { (0) rejects RangeError.TooSmall }
+            {
+              return n - 5;
+            }
+
+            pure F(n: Integer): Integer
+              rejects RangeError
+              verify "ok" { (10) == 5 }
+              verify "rej" { (0) rejects RangeError.TooSmall }
+              proof "the body still reaches its callee" forall (n) where n > -1000 && n < 1000 {
+                (n) >= if (n >= 0) { 5 } else { 5 }
+              }
+              conjecture "the body still reaches its callee sampled" forall (n) where n > -1000 && n < 1000 {
+                (n) >= if (n >= 0) { 5 } else { 5 }
+              }
+            {
+              return Guarded(n);
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Single(run, "proof_F_");
+        var conjecture = Single(run, "conjecture_F_");
+
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+        Assert.Equal(VerificationState.Verified, conjecture.State);
+        Assert.Null(conjecture.Reason);
+    }
+
+    /// <summary>
+    /// `||` short-circuits, so `Guarded(n)` runs only when `n &lt; 10` is false.
+    /// The row states `F(n) == (n &lt; 10 || Guarded(n) &gt;= 5)`, and `F(0)` is
+    /// false while the right side reads true, so the claim is false at n = 0.
+    /// A rule that reads `if` and not `||` answers one claim two ways.
+    /// </summary>
+    [Fact]
+    public void ShortCircuitRowCall_LosesTheCalleeCheck_AndBothTiersFail()
+    {
+        WriteSource("shortcircuit.trulic", """
+            module Test.ShortCircuitRow
+
+            error RangeError {
+              TooSmall
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects RangeError
+              check n >= 10 rejects RangeError.TooSmall
+              verify "ok" { (10) == 5 }
+              verify "rej" { (0) rejects RangeError.TooSmall }
+            {
+              return n - 5;
+            }
+
+            pure F(n: Integer): Boolean
+              verify "ok" { (10) == true }
+              proof "the right operand is a branch" forall (n) where n > -1000 && n < 1000 {
+                (n) == (n < 10 || Guarded(n) >= 5)
+              }
+              conjecture "the right operand is a branch sampled" forall (n) where n > -1000 && n < 1000 {
+                (n) == (n < 10 || Guarded(n) >= 5)
+              }
+            {
+              return n >= 10;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Single(run, "proof_F_");
+        var conjecture = Single(run, "conjecture_F_");
+
+        Assert.Equal(VerificationState.Failed, proof.State);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
+        Assert.Equal(VerificationState.Failed, conjecture.State);
+        Assert.Equal(proof.State, conjecture.State);
+    }
+
+    /// <summary>
+    /// The `where` clause is part of the claim, and its callee checks restrict
+    /// every row in the block. A branch there reproduces the defect one
+    /// indirection away: `Inc(0)` is 1 and the row states more than 1, while
+    /// `Guarded`'s `x > 0` excluded n = 0 from the whole domain.
+    /// </summary>
+    [Fact]
+    public void BranchedWhereCall_LosesTheCalleeCheck_AndBothTiersFail()
+    {
+        WriteSource("where.trulic", """
+            module Test.BranchedWhere
+
+            error RangeError {
+              TooSmall
+            }
+
+            pure Guarded(x: Integer): Integer
+              rejects RangeError
+              check x > 0 rejects RangeError.TooSmall
+              verify "v" { (1) == 2 }
+              verify "r" { (0) rejects RangeError.TooSmall }
+            {
+              return x + 1;
+            }
+
+            pure Inc(n: Integer): Integer
+              verify "v" { (1) == 2 }
+              proof "false at zero" forall (n) where n > -1000 && n < 1000 && (if (n > 0) { Guarded(n) } else { 42 }) > 0 {
+                (n) > 1
+              }
+              conjecture "false at zero sampled" forall (n) where n > -1000 && n < 1000 && (if (n > 0) { Guarded(n) } else { 42 }) > 0 {
+                (n) > 1
+              }
+            {
+              return n + 1;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Single(run, "proof_Inc_");
+        var conjecture = Single(run, "conjecture_Inc_");
+
+        Assert.Equal(VerificationState.Failed, proof.State);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
+        Assert.Equal(VerificationState.Failed, conjecture.State);
+        Assert.Equal(proof.State, conjecture.State);
+
+        // The drop is the `where` clause's, not the row's, so the row-scoped
+        // clause stays off the message.
+        Assert.DoesNotContain(RowDropClause, proof.Message);
+    }
+
+    private const string RowDropClause = " (the row's branch drops the callee precondition)";
 
     private static VerificationResult Single(VerifyRun run, string entryPrefix) =>
         Assert.Single(run.Results, r => r.EntryName.StartsWith(entryPrefix, StringComparison.Ordinal));

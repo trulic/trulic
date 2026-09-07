@@ -86,17 +86,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A proof row no longer assumes a callee's `check` it reaches only under a
-  branch (#979).** The encoder read the enclosing function's BODY to decide
-  whether an inlined callee's precondition could be assumed, and a `proof` or
-  `conjecture` row writes its own expression. A call under the ROW's `if` then
-  put the callee's `check` into the row's antecedent, which excluded every
-  input that takes the other branch, and a claim false on that branch reported
-  `Verified` while its conjecture twin reported `Failed`. The straight-line
-  test now runs over each row as well: a row whose inputs or expected value
-  hold a branch loses the assumption for that row alone, and its siblings keep
-  theirs. A row that calls a guarded callee unconditionally is unchanged.
-  Reference §6.9.2 states the rule.
+- **A proof no longer assumes a callee's `check` it reaches only under a branch
+  (#979).** The encoder read the enclosing function's BODY to decide whether an
+  inlined callee's precondition could be assumed, and a `proof` or `conjecture`
+  writes expressions of its own. A call under a row's `if` then put the callee's
+  `check` into the row's antecedent, which excluded every input that takes the
+  other branch, and a claim false on that branch reported `Verified` while its
+  conjecture twin reported `Failed`. The straight-line test now runs over every
+  expression the tier reads for the claim: each row answers for its own inputs
+  and expected value, and the `where` clause answers for the block. A drop is
+  scoped to the expression that branches — a sibling row keeps its assumption,
+  and so does the enclosing body, whose calls a row's branch cannot gate. `&&`
+  and `||` short-circuit, so a call on their right operand now counts as a
+  branch on both sides of the rule, for a body as well as for a claim. A failed
+  row that lost the assumption says so in its message. Reference §6.9.2 states
+  the rule.
 
 - **The coverage gate gives the same answer for the same commit (#925).**
   `dotnet-coverage merge` unioned conflicting per-line `<conditions>` sets in

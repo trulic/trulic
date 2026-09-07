@@ -58,8 +58,18 @@ internal sealed class SmtEncoder : IDisposable
     // inlining closure is reached unconditionally — a call gated by a branch
     // has its precondition guaranteed only on that path, so assuming it
     // everywhere could mask a real counter-example in the sibling branch
-    // (#499). Computed once per discharge.
+    // (#499). Computed once per discharge, over the function's BODY. Each
+    // expression the CLAIM writes — a row's inputs, a row's expected value,
+    // the `where` clause — answers the same question for itself and encodes
+    // under its own answer (#979), so this field carries the body's answer
+    // and `EncodeClaimExpression` carries the claim's.
     private bool _assumeCalleeChecks;
+
+    // How many times a callee carrying `check` clauses was inlined with its
+    // preconditions NOT assumed. Read as a delta across one claim expression,
+    // it says whether the straight-line answer for that expression actually
+    // cost the claim a fact — which is what a failure message may state.
+    private int _droppedCalleeChecks;
 
     // Runtime-width bounds (MIN_w ≤ x ≤ MAX_w) for every integer parameter /
     // forall binding. A parameter is already a valid `long`/`int` at runtime,
@@ -219,6 +229,7 @@ internal sealed class SmtEncoder : IDisposable
         // and de-duplicated, so they carry over safely.)
         _calleeCheckAssumptions.Clear();
         _calleeCheckFloors.Clear();
+        _droppedCalleeChecks = 0;
         _inputWidthBounds.Clear();
         _temporalDomainBounds.Clear();
 
@@ -275,7 +286,11 @@ internal sealed class SmtEncoder : IDisposable
 
         if (proof.Where is not null)
         {
-            var encoded = Encode(proof.Where, env);
+            // #979 — the `where` clause is part of the claim, and it may write a
+            // branch of its own. Its callee checks reach the GLOBAL antecedent
+            // below, so a branch here would restrict every row in the block.
+            var encoded = EncodeClaimExpression(
+                proof.Where, env, IsStraightLineClaim(proof.Where));
             if (encoded is not BoolExpr w)
             {
                 throw new EncoderUnknownException("`where` clause did not encode as Boolean");
@@ -317,7 +332,7 @@ internal sealed class SmtEncoder : IDisposable
 
         // #499 — inlined callees' preconditions from the `where` clause's own
         // calls. Assertion-row callee preconditions were consumed per row in
-        // EncodeAssertion (a row's precondition must not restrict another
+        // EncodeAssertionRow (a row's precondition must not restrict another
         // row's domain); anything left here was generated encoding `where`,
         // whose evaluation is a global antecedent already.
         assumptions.AddRange(_calleeCheckAssumptions);
@@ -352,7 +367,7 @@ internal sealed class SmtEncoder : IDisposable
             Status.UNSATISFIABLE =>
                 DischargeDefectFreedom(assumptions, rows, globalObEnd)
                     ?? new DischargeResult(DischargeStatus.Verified, null),
-            Status.SATISFIABLE => BuildFailure(solver.Model, goals, proof),
+            Status.SATISFIABLE => BuildFailure(solver.Model, goals, rows, proof),
             // #482 — distinguish a transient resource/time abort (retriable)
             // from the solver genuinely being unable to decide the goal, and
             // carry Z3's own reason string so the two are visible downstream.
@@ -365,9 +380,11 @@ internal sealed class SmtEncoder : IDisposable
 
     /// <summary>Per-row encoding: the goal, the row's assumed preconditions, and
     /// the half-open slice of <see cref="SmtExprEncoder.OverflowObligations"/>
-    /// this row's encoding produced.</summary>
+    /// this row's encoding produced. <c>DroppedCalleeCheck</c> records that the
+    /// row's own branch cost it a callee precondition it would otherwise carry,
+    /// which a failure message states (#979).</summary>
     private readonly record struct RowEncoding(
-        BoolExpr Goal, IReadOnlyList<DefectRegion> Regions);
+        BoolExpr Goal, IReadOnlyList<DefectRegion> Regions, bool DroppedCalleeCheck);
 
     /// <summary>A half-open slice of the overflow obligations plus the antecedent
     /// under which that slice's expressions are actually <em>evaluated</em> at
@@ -521,13 +538,24 @@ internal sealed class SmtEncoder : IDisposable
     // Build the Failed result from a SAT model: name the disproven assertion
     // row and attach the structured counter-example so WitnessPrettyPrinter
     // renders it on the LSP / CLI surfaces.
-    private static DischargeResult BuildFailure(Model model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
+    private static DischargeResult BuildFailure(
+        Model model,
+        IReadOnlyList<BoolExpr> goals,
+        IReadOnlyList<RowEncoding> rows,
+        ProofBlock proof)
     {
         var bindings = ExtractBindings(model);
         var (rowIndex, rowLine) = FindFailingRow(model, goals, proof);
         var rowLabel = rowIndex >= 0
             ? $"assertion row {rowIndex + 1} (line {rowLine})"
             : "assertion";
+
+        // The counter-example is real for the row as written, and the row's own
+        // branch is why the callee's precondition is not excluding it. Say so:
+        // the reference states the rule, and this is where the author meets it.
+        var dropped = rowIndex >= 0 && rows[rowIndex].DroppedCalleeCheck
+            ? " (the row's branch drops the callee precondition)"
+            : string.Empty;
 
         // Cap once and render both the detail string and the structured witness
         // from the same bounded slice, so a wide model (many projections) can't
@@ -541,7 +569,7 @@ internal sealed class SmtEncoder : IDisposable
         {
             // The claim is false for every input (the model assigns nothing);
             // naming the row is the only locator we can offer.
-            detail = $"{rowLabel} is falsifiable — counter-example (no named witnesses)";
+            detail = $"{rowLabel} is falsifiable — counter-example (no named witnesses){dropped}";
         }
         else
         {
@@ -549,7 +577,7 @@ internal sealed class SmtEncoder : IDisposable
             var tail = omitted == 0
                 ? string.Empty
                 : $" … and {omitted} more binding{(omitted == 1 ? "" : "s")}";
-            detail = $"{rowLabel} is falsifiable — counter-example: {joined}{tail}";
+            detail = $"{rowLabel} is falsifiable — counter-example: {joined}{tail}{dropped}";
         }
 
         return new DischargeResult(
@@ -629,22 +657,14 @@ internal sealed class SmtEncoder : IDisposable
     // #979 — the body's shape is not the row's. A row writes its own
     // expression, and a call under a branch there is reached on one side only,
     // so the callee's `check` is a fact about that side and not about the row.
-    // Answer the straight-line question for the row as well, and where the row
-    // branches, drop the assumption for THAT row: the enclosing decision, taken
-    // over the body in `DischargeInternal`, stands for every other row.
-    private RowEncoding EncodeAssertion(VerifyAssertion assertion, Environment env)
-    {
-        var enclosingAssume = _assumeCalleeChecks;
-        _assumeCalleeChecks = enclosingAssume && IsStraightLineRow(assertion);
-        try
-        {
-            return EncodeAssertionRow(assertion, env);
-        }
-        finally
-        {
-            _assumeCalleeChecks = enclosingAssume;
-        }
-    }
+    // The row answers the straight-line question for itself, and the answer
+    // governs the spans the ROW wrote — its inputs and its expected value.
+    // The enclosing function's `check` conditions and its body are code the row
+    // did not write: they are reached whichever way the row branches, so they
+    // keep the body's answer. A drop is scoped to one row; a sibling row in the
+    // same block is untouched.
+    private RowEncoding EncodeAssertion(VerifyAssertion assertion, Environment env) =>
+        EncodeAssertionRow(assertion, env, _assumeCalleeChecks && IsStraightLineRow(assertion));
 
     // A row is straight-line when neither its inputs nor its expected value
     // reaches a branch — the same test the body takes, over the expressions the
@@ -660,7 +680,29 @@ internal sealed class SmtEncoder : IDisposable
         return NoBranch(assertion.Expected.EqualityValue, visiting);
     }
 
-    private RowEncoding EncodeAssertionRow(VerifyAssertion assertion, Environment env)
+    private bool IsStraightLineClaim(AstNode? expression) =>
+        NoBranch(expression, new HashSet<string>(StringComparer.Ordinal));
+
+    // Encode one expression the CLAIM wrote, under that expression's own
+    // straight-line answer rather than the enclosing function's. The field is
+    // restored on the way out, so the next span asks its own question.
+    private Expr EncodeClaimExpression(
+        AstNode node, Environment env, bool assumeCalleeChecks, string? expectedBaseType = null)
+    {
+        var enclosingAssume = _assumeCalleeChecks;
+        _assumeCalleeChecks = assumeCalleeChecks;
+        try
+        {
+            return Encode(node, env, expectedBaseType);
+        }
+        finally
+        {
+            _assumeCalleeChecks = enclosingAssume;
+        }
+    }
+
+    private RowEncoding EncodeAssertionRow(
+        VerifyAssertion assertion, Environment env, bool rowAssume)
     {
         // The implicit LHS is `EnclosingFunction(tuple)`. We inline the
         // function's body with each parameter substituted by the
@@ -677,6 +719,7 @@ internal sealed class SmtEncoder : IDisposable
         var emptyGated = System.Array.Empty<GatedCheck>();
 
         var calleeMark = _calleeCheckAssumptions.Count;
+        var dropMark = _droppedCalleeChecks;
 
         // Tuple inputs are the arguments — evaluated before any check, so their
         // arithmetic is checked under the global antecedent only. Encoded in the
@@ -688,7 +731,7 @@ internal sealed class SmtEncoder : IDisposable
         for (int i = 0; i < paramCount; i++)
         {
             var inputSlot = _analysis.ResolveBaseTypeName(_function.Params[i].Type.Name);
-            var inputExpr = Encode(assertion.Inputs[i], env, inputSlot);
+            var inputExpr = EncodeClaimExpression(assertion.Inputs[i], env, rowAssume, inputSlot);
             // The body computes with the parameter as its DECLARED type, so seed
             // that width onto the bound argument (ADR-0009). Without this a literal
             // row input like `(2147483647)` for an `Int32` param stays Unset →
@@ -757,8 +800,8 @@ internal sealed class SmtEncoder : IDisposable
         }
 
         var rhsStart = _exprEncoder.OverflowObligations.Count;
-        var rhsValue = Encode(
-            expectation.EqualityValue, env,
+        var rhsValue = EncodeClaimExpression(
+            expectation.EqualityValue, env, rowAssume,
             _analysis.ResolveBaseTypeName(_function.ReturnType.Name));
         regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
@@ -780,7 +823,12 @@ internal sealed class SmtEncoder : IDisposable
             1 => _ctx.MkImplies(rowPreconditions[0], comparison),
             _ => _ctx.MkImplies(_ctx.MkAnd(rowPreconditions.ToArray()), comparison),
         };
-        return new RowEncoding(goal, regions);
+        // The body and the enclosing checks encoded under the body's answer, so
+        // a drop counted across this row is the ROW's branch and nothing else —
+        // and only when the row had a fact to lose.
+        var droppedCalleeCheck =
+            _assumeCalleeChecks && !rowAssume && _droppedCalleeChecks > dropMark;
+        return new RowEncoding(goal, regions, droppedCalleeCheck);
     }
 
     // A parameter SLOT owns its type, and the caller may write any expression
@@ -1156,6 +1204,10 @@ internal sealed class SmtEncoder : IDisposable
         {
             AssumeChecks(callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors);
         }
+        else if (callee.Checks.Count > 0)
+        {
+            _droppedCalleeChecks++;
+        }
 
         // #836 — the RETURN is a slot, and it was the one slot never guarded.
         // Every argument and every row input is checked against its declared
@@ -1183,7 +1235,8 @@ internal sealed class SmtEncoder : IDisposable
     // precondition holds wherever its value is used. Any branch makes a nested
     // call potentially path-gated, so callee-check assumptions are dropped
     // rather than risk masking a counter-example in a sibling branch (#499).
-    // `IsStraightLineRow` asks the same question of a row's own expression.
+    // `IsStraightLineRow` and `IsStraightLineClaim` ask the same question of the
+    // expressions a claim writes (#979).
     private bool IsStraightLineClosure(FunctionDecl fn, HashSet<string> visiting)
     {
         if (fn.Body is null) return true;
@@ -1222,6 +1275,12 @@ internal sealed class SmtEncoder : IDisposable
             case RejectStatement rj:
                 return NoBranch(rj.Error, visiting);
             case BinaryExpr bin:
+                // `&&` and `||` short-circuit, so the RIGHT operand is evaluated
+                // only when the left lets it through. A call there is reached on
+                // one side of a decision, exactly as a call under an `if` is
+                // (#979). A right operand that calls nothing decides nothing, so
+                // the common `a > 0 && b < 10` keeps its assumption.
+                if (ShortCircuits(bin.Operator) && ContainsCall(bin.Right)) return false;
                 return NoBranch(bin.Left, visiting) && NoBranch(bin.Right, visiting);
             case UnaryExpr u:
                 return NoBranch(u.Operand, visiting);
@@ -1268,8 +1327,22 @@ internal sealed class SmtEncoder : IDisposable
         }
     }
 
+    private static bool ShortCircuits(string op) =>
+        op is "&&" or "and" or "||" or "or";
+
+    private static bool ContainsCall(AstNode? node)
+    {
+        if (node is null) return false;
+        if (node is CallExpr) return true;
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+        {
+            if (ContainsCall(child)) return true;
+        }
+        return false;
+    }
+
     // The PARAMETER owns the type, and a written binding type never overrides
-    // it. `EncodeAssertion` binds this constant into the enclosing function's
+    // it. `EncodeAssertionRow` binds this constant into the enclosing function's
     // parameter slot, so the parameter's declared type is the one the runtime
     // computes with. Reading the binding's spelling instead retyped the input
     // for the whole proof, and both directions were unsound. `forall (n:
