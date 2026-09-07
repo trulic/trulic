@@ -587,6 +587,87 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
     }
 
+    // The mirroring tautology ADR-0019 names: the shape's check is judged only
+    // by a row that constructs the shape, so entanglement disqualifies the one
+    // candidate row and the variant reports no independent oracle.
+    private const string NoOracleSource = """
+        module Probe.Entangled
+
+        shape Wallet {
+          Balance: Decimal
+
+          check Balance >= 0.00 rejects InvalidWallet("Balance cannot be negative")
+        }
+
+        pure BalanceOf(w: Wallet): Decimal
+          verify "reads the balance back" {
+            (Wallet { Balance: 100.00 }) == 100.00
+          }
+        {
+          return w.Balance;
+        }
+        """;
+
+    [Fact]
+    public void Mutate_FailOn_EveryVariantHasNoIndependentOracle_ExitsFour()
+    {
+        WriteFixture("Entangled.trulic", NoOracleSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        // The gate assessed nothing: entanglement emptied every candidate row,
+        // so a green run would be the tautology passing itself.
+        Assert.Equal(4, exit);
+        Assert.Contains(
+            "Mutation gate assessed nothing: all 1 variant(s) report no independent oracle.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_FailOnNew_EveryVariantHasNoIndependentOracle_ExitsFour()
+    {
+        WriteFixture("Entangled.trulic", NoOracleSource);
+        var baselinePath = Path.Combine(_dir, "mutation-baseline.json");
+        CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--write-baseline", baselinePath);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on-new", baselinePath);
+
+        Assert.Equal(4, exit);
+        Assert.Contains("assessed nothing", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_FailOn_OneVariantWithoutAnOracleBesideAnAssessedOne_Passes()
+    {
+        // A mix is not a loss: the run holds evidence from the assessed
+        // variant, so the no-oracle variant alone does not empty it.
+        WriteFixture("Entangled.trulic", NoOracleSource);
+        WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("assessed nothing", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_NoGate_EveryVariantHasNoIndependentOracle_StaysInformational()
+    {
+        WriteFixture("Entangled.trulic", NoOracleSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir);
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("assessed nothing", output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Mutate_EmptyTree_ExitsOne_AndNamesTheDirectory()
     {

@@ -18,9 +18,9 @@ namespace Trulic.Cli.Commands;
 /// distinguished (by channel), indistinguishable, no independent oracle,
 /// unassessed, equivalent. Refuses on a non-green baseline (exit 2, the run
 /// never measured anything); gate findings under <c>--fail-on</c> /
-/// <c>--fail-on-new</c> exit 3, and a selected gate that lost a variant to
-/// the harness with no finding exits 4. The CLI renders; every decision
-/// lives in the dogfooded <c>MutationPolicy.trulic</c>.
+/// <c>--fail-on-new</c> exit 3, and a selected gate that assessed nothing
+/// with no finding exits 4. The CLI renders; every decision lives in the
+/// dogfooded <c>MutationPolicy.trulic</c>.
 /// </summary>
 public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings>
 {
@@ -245,8 +245,10 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         // A gate that cannot go red must not report success; MutationPolicy's
         // MutateMeasurementLost states which outcome reports a loss (#979).
         var unassessed = report.Variants.Count(v => v.Outcome == MutationVariantOutcome.Unassessed);
+        var noOracle = report.Variants.Count(v => v.Outcome == MutationVariantOutcome.NoIndependentOracle);
         var gateSelected = failOnIndistinguishable || storedBaseline is not null;
-        var measurementLost = MutationPolicyAdapter.MutateMeasurementLost(unassessed, gateSelected);
+        var measurementLost = MutationPolicyAdapter.MutateMeasurementLost(
+            unassessed, noOracle, report.Variants.Count, gateSelected);
 
         var findings = MutationPolicyAdapter.MutateGateFindings(
             indistinguishable.Count, newIndistinguishable,
@@ -256,9 +258,11 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
 
         if (measurementLost)
         {
-            Status(
-                $"[red]Mutation gate lost {unassessed} of {report.Variants.Count} variant(s) "
-                + "to the harness; a lost variant is not a measurement.[/]");
+            Status(unassessed > 0
+                ? $"[red]Mutation gate lost {unassessed} of {report.Variants.Count} variant(s) "
+                    + "to the harness; a lost variant is not a measurement.[/]"
+                : $"[red]Mutation gate assessed nothing: all {report.Variants.Count} variant(s) "
+                    + "report no independent oracle.[/]");
         }
         if (findings > 0)
             Status($"[red]Mutation gate failed: {findings} gated finding(s).[/]");

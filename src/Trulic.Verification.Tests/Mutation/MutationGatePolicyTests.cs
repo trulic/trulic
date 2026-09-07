@@ -49,19 +49,34 @@ public sealed class MutationGatePolicyTests
     }
 
     [Theory]
-    // Nothing lost: every variant the run derived reached a verdict.
-    [InlineData(0, true, false)]
-    // One variant lost to the harness. The CLI cannot reach this state on
-    // demand — it needs a codegen or host regression — so the policy seam is
-    // where the rule is pinned.
-    [InlineData(1, true, true)]
+    // One outcome mix per row: (unassessed, no-oracle, variants).
+    // A run that assessed its variants and lost none.
+    [InlineData(0, 0, 1, true, false)]
+    // One variant lost to the harness. The CLI cannot reach either loss on
+    // demand — the first needs a codegen or host regression, the second needs
+    // a self-referential verify row the recursion analyzer refuses today
+    // (probe 979-verify-row-edge-closes-a-cycle) — so the policy seam is
+    // where both are pinned.
+    [InlineData(1, 0, 2, true, true)]
+    // Every variant reports no independent oracle: entanglement emptied the
+    // whole run, so the gate assessed nothing.
+    [InlineData(0, 2, 2, true, true)]
+    // A mix: one variant has no oracle, the other was assessed. The run holds
+    // evidence, so it is not a loss.
+    [InlineData(0, 1, 2, true, false)]
+    // Analysis-rejected and proved-equivalent variants empty the denominator
+    // with evidence, so a run made only of them reports no loss.
+    [InlineData(0, 0, 3, true, false)]
+    // No variant derived: the catalog's reach, not a loss.
+    [InlineData(0, 0, 0, true, false)]
     // Without a selected gate the run is informational and reports no loss.
-    [InlineData(1, false, false)]
-    [InlineData(0, false, false)]
-    public void MutateMeasurementLost_ReportsOnlyALostVariant(
-        int unassessed, bool gateSelected, bool expected)
+    [InlineData(1, 0, 1, false, false)]
+    [InlineData(0, 1, 1, false, false)]
+    public void MutateMeasurementLost_ReportsALostVariantAndAnAssessedNothingRun(
+        int unassessed, int noIndependentOracle, int variants, bool gateSelected, bool expected)
     {
-        Assert.Equal(expected, MutationOutcomePolicy.MutateMeasurementLost(unassessed, gateSelected));
+        Assert.Equal(expected, MutationOutcomePolicy.MutateMeasurementLost(
+            unassessed, noIndependentOracle, variants, gateSelected));
     }
 
     [Fact]

@@ -335,6 +335,31 @@ public sealed class CompileVerifyCommandTests
     }
 
     [Fact]
+    public void FailingVerdict_AlsoNamesTheExcludedStates()
+    {
+        InTempWorkspace(FailingModule, dir =>
+        {
+            // A run can hold a selected failure and an excluded state at once.
+            // The failing verdict must name the excluded one too, or the rule
+            // holds on the green path only.
+            File.WriteAllText(Path.Combine(dir, "Unverified.trulic"), UnverifiedModule);
+            File.WriteAllText(
+                Path.Combine(dir, "trulic.json"),
+                """{ "diagnostics": { "TRULIC3007": "warning" } }""");
+
+            var (exit, output) = RunVerify(dir, "--fail-on-only", "failed");
+
+            Assert.Equal(1, exit);
+            Assert.Equal(1, Occurrences(output, "FAIL"));
+            Assert.Equal(1, Occurrences(output, "UNV "));
+            Assert.Contains(
+                "Verification failed (1 unverified excluded by --fail-on-only — see the rows above).",
+                output,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public void RefusedOutsideTheDefaultSet_IsNamedByTheVerdict()
     {
         InTempWorkspace(RefusedModule, dir =>
@@ -405,7 +430,7 @@ public sealed class CompileVerifyCommandTests
             var (exit, output) = RunVerify(dir, "--fail-on", "");
             Assert.Equal(1, exit);
             Assert.Contains(
-                "Error: --fail-on needs at least one state. Use 'none' for the empty set.",
+                "Error: --fail-on needs at least one state. Use --fail-on-only none for the empty set.",
                 output,
                 StringComparison.Ordinal);
         });
@@ -421,7 +446,7 @@ public sealed class CompileVerifyCommandTests
             var (exit, output) = RunVerify(dir, "--fail-on-only", " ");
             Assert.Equal(1, exit);
             Assert.Contains(
-                "Error: --fail-on-only needs at least one state. Use 'none' for the empty set.",
+                "Error: --fail-on-only needs at least one state. Use --fail-on-only none for the empty set.",
                 output,
                 StringComparison.Ordinal);
         });
@@ -617,7 +642,7 @@ public sealed class CompileVerifyCommandTests
             var (exit, output) = RunVerify(dir, "--fail-on", "bogus");
             Assert.Equal(1, exit);
             Assert.Contains(
-                "Error: Unknown --fail-on state 'bogus'. Valid: failed, unverified, refused, none.",
+                "Error: Unknown --fail-on state 'bogus'. Valid: failed, unverified, refused.",
                 output,
                 StringComparison.Ordinal);
         });

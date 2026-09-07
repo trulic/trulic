@@ -107,6 +107,48 @@ public class CliPolicyAdapterTests
     }
 
     [Fact]
+    public void StateFailsBuild_Answers_Every_Cell_Of_Its_Own_Grid()
+    {
+        // The population is derived from the union, not from this test: a
+        // fifth FailOnSet becomes a cell nothing answers for, and the count
+        // below fails until it gets a rule. The verify block in
+        // CliPolicy.trulic holds the same 16 cells; this asserts the size the
+        // block cannot state about itself.
+        var sets = typeof(Trulic.Cli.CliPolicy.FailOnSet.Variants).GetNestedTypes();
+        Assert.Equal(4, sets.Length);
+
+        var cells = 0;
+        foreach (var (set, name) in new[]
+        {
+            (Trulic.Cli.CliPolicy.FailOnSet.Default, "Default"),
+            (Trulic.Cli.CliPolicy.FailOnSet.AddToDefault, "AddToDefault"),
+            (Trulic.Cli.CliPolicy.FailOnSet.ReplaceDefault, "ReplaceDefault"),
+            (Trulic.Cli.CliPolicy.FailOnSet.Empty, "Empty"),
+        })
+        {
+            foreach (var mentioned in new[] { false, true })
+            {
+                foreach (var inDefaultSet in new[] { false, true })
+                {
+                    var expected = name switch
+                    {
+                        "Default" => inDefaultSet,
+                        "AddToDefault" => mentioned || inDefaultSet,
+                        "ReplaceDefault" => mentioned,
+                        _ => false,
+                    };
+                    Assert.Equal(
+                        expected,
+                        Trulic.Cli.CliPolicy.CliPolicyFunctions.StateFailsBuild(set, mentioned, inDefaultSet));
+                    cells++;
+                }
+            }
+        }
+
+        Assert.Equal(16, cells);
+    }
+
+    [Fact]
     public void StatusLabelOf_Maps_Every_Row_Shape()
     {
         static ProofStatus.StatusRow Row(

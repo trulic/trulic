@@ -123,13 +123,21 @@ pure FailOnSelection(
 /// set reaches this fold, so a rejected command line has no row here.
 pure StateFailsBuild(set: FailOnSet, mentioned: Boolean, inDefaultSet: Boolean): Boolean
   verify "State selection per set" {
+    (FailOnSet.Default, false, false) == false
     (FailOnSet.Default, false, true) == true
     (FailOnSet.Default, true, false) == false
+    (FailOnSet.Default, true, true) == true
+    (FailOnSet.AddToDefault, false, false) == false
     (FailOnSet.AddToDefault, false, true) == true
     (FailOnSet.AddToDefault, true, false) == true
-    (FailOnSet.AddToDefault, false, false) == false
-    (FailOnSet.ReplaceDefault, true, false) == true
+    (FailOnSet.AddToDefault, true, true) == true
+    (FailOnSet.ReplaceDefault, false, false) == false
     (FailOnSet.ReplaceDefault, false, true) == false
+    (FailOnSet.ReplaceDefault, true, false) == true
+    (FailOnSet.ReplaceDefault, true, true) == true
+    (FailOnSet.Empty, false, false) == false
+    (FailOnSet.Empty, false, true) == false
+    (FailOnSet.Empty, true, false) == false
     (FailOnSet.Empty, true, true) == false
   }
 {

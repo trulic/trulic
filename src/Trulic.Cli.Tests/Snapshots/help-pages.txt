@@ -238,8 +238,8 @@ OPTIONS:
         --logger <FORMAT>          Emit results in 'trx' or 'junit' format to the file given by --logger-file
         --logger-file <PATH>       Output file for --logger (defaults to trulic-results.trx / trulic-results.xml)
         --no-cache                 Discharge every proof/conjecture fresh, ignoring the .trulic/proof-cache
-        --fail-on <STATES>         Comma-separated states that join the default failing set failed,unverified: failed,unverified,refused,none ('none' is the empty set)
-        --fail-on-only <STATES>    Comma-separated states that replace the default failing set: failed,unverified,refused,none. Cannot be combined with --fail-on
+        --fail-on <STATES>         Comma-separated states that join the default failing set failed,unverified: failed,unverified,refused
+        --fail-on-only <STATES>    Comma-separated states that replace the default failing set: failed,unverified,refused, or none for the empty set. Cannot be combined with --fail-on
         --allow-empty              Exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the run)
         --coverage <PATH>          Write a Cobertura XML report of .trulic source coverage (lines and decision outcomes exercised by the executed verifications) to PATH
 

@@ -225,7 +225,7 @@ A CLI command a pipeline gates on, so its exit code must report what the run mea
 _Avoid_: check command, CI command.
 
 **Lost variant**:
-A mutation variant the harness dropped before it reached a verdict — the `Unassessed` outcome. A selected `compile mutate` gate reports the loss and exits 4, because zero findings over a variant nothing judged is silence rather than evidence. Distinct from a variant the type system rejected or the SMT tier proved equivalent: both leave the denominator carrying evidence. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+A mutation variant the harness dropped before it reached a verdict — the `Unassessed` outcome. A selected `compile mutate` gate reports the loss and exits 4, because zero findings over a variant nothing judged is silence rather than evidence. A run whose every variant reports no independent oracle exits 4 for the same reason: it assessed nothing. Distinct from a variant the type system rejected or the SMT tier proved equivalent — both leave the denominator carrying evidence, so a denominator they empty still passes. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
 _Avoid_: lost tier, missed variant, skipped variant.
 
 **`trulic compile docs`**:

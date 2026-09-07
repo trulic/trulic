@@ -46,11 +46,11 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         public bool NoCache { get; init; }
 
         [CommandOption("--fail-on <STATES>")]
-        [Description("Comma-separated states that join the default failing set failed,unverified: failed,unverified,refused,none ('none' is the empty set)")]
+        [Description("Comma-separated states that join the default failing set failed,unverified: failed,unverified,refused")]
         public string? FailOn { get; init; }
 
         [CommandOption("--fail-on-only <STATES>")]
-        [Description("Comma-separated states that replace the default failing set: failed,unverified,refused,none. Cannot be combined with --fail-on")]
+        [Description("Comma-separated states that replace the default failing set: failed,unverified,refused, or none for the empty set. Cannot be combined with --fail-on")]
         public string? FailOnOnly { get; init; }
 
         [CommandOption("--allow-empty")]
@@ -226,31 +226,27 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             failOn.Contains(VerificationState.Unverified),
             failOn.Contains(VerificationState.Refused));
 
-        if (exitCode != 0)
-        {
-            AnsiConsole.MarkupLine("[red]Verification failed.[/]");
-            return exitCode;
-        }
-
         // A state present but outside the failing set does not flip the exit
-        // code. The verdict names every one of them, so "All verifications
-        // passed." never stands alone over a Failed, Unverified or Refused
-        // row — the line that reads green must say what it left out.
+        // code. Both verdicts name every one of them, so neither "All
+        // verifications passed." nor "Verification failed." hides a state the
+        // selection dropped — a run can hold both at once.
         var excluded = new List<string>();
         if (failed > 0 && !failOn.Contains(VerificationState.Failed)) excluded.Add($"{failed} failed");
         if (unverified > 0 && !failOn.Contains(VerificationState.Unverified)) excluded.Add($"{unverified} unverified");
         if (refused > 0 && !failOn.Contains(VerificationState.Refused)) excluded.Add($"{refused} refused");
-        if (excluded.Count > 0)
+        var note = excluded.Count == 0
+            ? ""
+            : $" [yellow]({string.Join(", ", excluded)} excluded by "
+                + $"{(settings.FailOnOnly is not null ? "--fail-on-only" : "the default failing set")}"
+                + " — see the rows above)[/]";
+
+        if (exitCode != 0)
         {
-            var selector = settings.FailOnOnly is not null ? "--fail-on-only" : "the default failing set";
-            AnsiConsole.MarkupLine(
-                $"[green]All verifications passed[/] [yellow]({string.Join(", ", excluded)} "
-                + $"excluded by {selector} — see the rows above)[/].");
+            AnsiConsole.MarkupLine($"[red]Verification failed[/]{note}.");
+            return exitCode;
         }
-        else
-        {
-            AnsiConsole.MarkupLine("[green]All verifications passed.[/]");
-        }
+
+        AnsiConsole.MarkupLine($"[green]All verifications passed[/]{note}.");
         return exitCode;
     }
 
@@ -322,7 +318,7 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         // --fail-on and to no gate at all under --fail-on-only, which is a
         // silent answer to an explicit request.
         if (spec is not null && tokens.Count == 0)
-            return $"{flag} needs at least one state. Use 'none' for the empty set.";
+            return $"{flag} needs at least one state. Use --fail-on-only none for the empty set.";
 
         var mentioned = new HashSet<VerificationState>();
         foreach (var token in tokens)
@@ -337,7 +333,12 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
                         return $"{flag} none is the empty set; it takes no other state.";
                     break;
                 default:
-                    return $"Unknown {flag} state '{token}'. Valid: failed, unverified, refused, none.";
+                    // `none` empties the set, so only the replacing flag takes
+                    // it; the list a reader is offered must match the flag.
+                    var valid = flag == "--fail-on-only"
+                        ? "failed, unverified, refused, none"
+                        : "failed, unverified, refused";
+                    return $"Unknown {flag} state '{token}'. Valid: {valid}.";
             }
         }
 
@@ -408,12 +409,18 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
     /// The <c>--logger</c> artifact for a run that aborted before any
     /// verification executed. A publisher that receives no file sees no
     /// suite, which reads like a run that never started; it must see a
-    /// failed suite instead. The one entry names the file and the location
+    /// failing suite instead. The one entry names the file and the location
     /// the abort points at, and carries every diagnostic that stopped the
     /// run. Every abort that is a property of the WORKSPACE writes it — an
     /// invalid config, a compilation error, an empty tree. An invalid
     /// command line does not: it reports itself and the run never chose a
     /// tree to report on.
+    /// <para>The entry is <see cref="VerificationState.Unverified"/>, not
+    /// <see cref="VerificationState.Failed"/>: no claim was attempted, so
+    /// nothing was false (ADR-0002). Both exporters still fail the suite,
+    /// because
+    /// <see cref="Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions.CountsAsFailure"/>
+    /// counts an unverified row as a failure.</para>
     /// </summary>
     private static void WriteAbortLoggerOutput(
         Settings settings,
@@ -435,7 +442,7 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             SourceFile: sourceFile,
             Line: line,
             Column: column,
-            State: VerificationState.Failed,
+            State: VerificationState.Unverified,
             Message: message)]);
     }
 
@@ -444,9 +451,13 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
     [
         .. diagnostics
             .Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
-            .Select(d =>
-                $"{d.Diagnostic.Code}: {d.Diagnostic.Message} "
-                + $"({d.SourceFile ?? "?"}({d.Diagnostic.Location.Line},{d.Diagnostic.Location.Column}))"),
+            // A host-compile diagnostic carries no module key, so no `.trulic`
+            // file can be named positively. Its own message names the
+            // generated source, which is more than a guessed name would be.
+            .Select(d => d.SourceFile is null
+                ? $"{d.Diagnostic.Code}: {d.Diagnostic.Message}"
+                : $"{d.Diagnostic.Code}: {d.Diagnostic.Message} "
+                    + $"({d.SourceFile}({d.Diagnostic.Location.Line},{d.Diagnostic.Location.Column}))"),
     ];
 
     private static void RenderResult(VerificationResult result)

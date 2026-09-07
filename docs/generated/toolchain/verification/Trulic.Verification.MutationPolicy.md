@@ -224,25 +224,31 @@ neither selected the run is informational and nothing gates.
   - `(3, 1, true, true)` == 3
   - `(3, 1, false, false)` == 0
 
-### `pure MutateMeasurementLost(unassessed: Integer, gateSelected: Boolean): Boolean`
+### `pure MutateMeasurementLost(unassessed: Integer, noIndependentOracle: Integer, variants: Integer, gateSelected: Boolean): Boolean`
 
-Whether a selected gate lost evidence it was entitled to. Unassessed is
-the one outcome that reports a loss: the harness dropped the run, so the
-gate cannot see what that variant would have shown. Every other outcome
-outside the denominator is evidence rather than loss — an
-analysis-rejected variant is the type system doing the gate's work, a
-proved-equivalent variant carries a certificate, and a no-oracle variant
-is a finding the report names. An empty denominator is therefore not a
-loss on its own. With no gate selected the run is informational, so it
-reports no loss.
+Whether a selected gate lost the evidence it was entitled to. Two
+shapes report a loss. An Unassessed variant is the first: the harness
+dropped the run, so the gate cannot see what that variant would have
+shown. A run whose every variant reports no independent oracle is the
+second: entanglement emptied every candidate row, so the whole run
+assessed nothing and a green gate over it is a retreat. The other two
+outcomes outside the denominator are evidence rather than loss — an
+analysis-rejected variant is the type system doing the gate's work, and
+a proved-equivalent variant carries a certificate — so a denominator
+they empty still passes. A run that derived no variant measures the
+catalog's reach, not a loss. With no gate selected the run is
+informational, so it reports no loss.
 
 **Verified behaviors:**
 
 - **Measurement loss** _[verified]_
-  - `(0, true)` == false
-  - `(1, true)` == true
-  - `(1, false)` == false
-  - `(0, false)` == false
+  - `(0, 0, 1, true)` == false
+  - `(1, 0, 2, true)` == true
+  - `(0, 2, 2, true)` == true
+  - `(0, 1, 2, true)` == false
+  - `(0, 0, 0, true)` == false
+  - `(1, 0, 1, false)` == false
+  - `(0, 1, 1, false)` == false
 
 ### `pure MutateExitCode(baselineRefused: Boolean, measurementLost: Boolean, gateFindings: Integer): Integer`
 

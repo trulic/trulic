@@ -137,8 +137,10 @@ internal static class MutationOutcomePolicy
     /// <see cref="Policy.MutationPolicyFunctions.MutateMeasurementLost"/> for
     /// which outcome reports a loss and why.
     /// </summary>
-    public static bool MutateMeasurementLost(int unassessed, bool gateSelected) =>
-        Policy.MutationPolicyFunctions.MutateMeasurementLost(unassessed, gateSelected);
+    public static bool MutateMeasurementLost(
+        int unassessed, int noIndependentOracle, int variants, bool gateSelected) =>
+        Policy.MutationPolicyFunctions.MutateMeasurementLost(
+            unassessed, noIndependentOracle, variants, gateSelected);
 
     /// <summary>The `compile mutate` process exit code: 2 for a refused
     /// baseline, 3 for gate findings, 4 for a lost tier with no finding,

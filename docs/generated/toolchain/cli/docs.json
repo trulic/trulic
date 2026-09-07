@@ -370,6 +370,17 @@
                   "inputs": [
                     "FailOnSet.Default",
                     "false",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnSet.Default",
+                    "false",
                     "true"
                   ],
                   "expected": {
@@ -390,6 +401,28 @@
                 },
                 {
                   "inputs": [
+                    "FailOnSet.Default",
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnSet.AddToDefault",
+                    "false",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
                     "FailOnSet.AddToDefault",
                     "false",
                     "true"
@@ -413,8 +446,30 @@
                 {
                   "inputs": [
                     "FailOnSet.AddToDefault",
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnSet.ReplaceDefault",
                     "false",
                     "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnSet.ReplaceDefault",
+                    "false",
+                    "true"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -435,8 +490,41 @@
                 {
                   "inputs": [
                     "FailOnSet.ReplaceDefault",
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnSet.Empty",
+                    "false",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnSet.Empty",
                     "false",
                     "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnSet.Empty",
+                    "true",
+                    "false"
                   ],
                   "expected": {
                     "kind": "equality",
