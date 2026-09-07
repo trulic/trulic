@@ -57,7 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   proved-equivalent variants is no loss, because those carry evidence.
   `--write-baseline` declines on any loss whichever gate the run selected —
   including none, which is the invocation that creates a baseline — because a
-  ratchet's stored side records what a measurement accounted for. The
+  ratchet's stored side records what a measurement accounted for, and it is
+  refused outright alongside `--target` (exit 2), since a scoped run would file
+  whole-tree hashes off one declaration's measurement. The
   denominator ratio line prints unless the run derived nothing, `0/0` included.
   **Breaking:** the `--format json` artifact is schema `0.2`, adding the
   required `UnassessedCount`, `NoIndependentOracleCount` and `Loss` fields.
@@ -72,7 +74,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the same path as the emptied one, because a rename is the other half of the
   same accident. A diagnostic that carries no source position no longer renders
   as `(0,0)` in either console renderer or in the artifact: one decision answers
-  where a diagnostic points.
+  where a diagnostic points. The abort entry itself points at the first
+  offending diagnostic where there is one, and at the file alone where there is
+  not — a TRX `Description` and a JUnit `line` attribute name a position only
+  when one is known, rather than defaulting to `(1,1)`, a line the abort has
+  nothing to do with.
 
 - **`Bytes` is an immutable value type ([ADR-0033](docs/adr/0033-bytes-is-an-immutable-value-type.md)).**
   `Bytes` lowered to a bare `byte[]`, so a host array reached the domain by

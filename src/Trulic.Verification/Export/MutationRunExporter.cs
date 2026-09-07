@@ -110,10 +110,10 @@ internal static class MutationRunExporter
     /// rather than zero bytes, so the run and its exit code agree about
     /// whether a run happened.
     /// </summary>
-    public static MutationRunArtifact EmptyArtifact(bool withProofs) =>
+    public static MutationRunArtifact EmptyArtifact(bool withProofs, Policy.MutationLoss loss) =>
         new(
             SchemaVersion, 0, 0, ExcludedTiers(withProofs), 0, 0, 0, 0, 0,
-            LossName(Policy.MutationLoss.NothingDerived),
+            LossName(loss),
             Array.Empty<MutationDeclarationArtifact>());
 
     /// <summary>The artifact's spelling of a loss shape — the one fold, so

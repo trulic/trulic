@@ -471,7 +471,8 @@ public sealed class CompileVerifyCommandTests
     // is the anti-pattern the mapping rule names, so each abort test reads the
     // entry count and the counters together — the shape
     // Trx_Summary_Counters_Match_Per_Test_Outcomes pins for this format.
-    private static void AssertSingleFailedTrxEntry(string path, string expectedInMessage)
+    private static void AssertSingleFailedTrxEntry(
+        string path, string expectedInMessage, bool positioned)
     {
         Assert.True(File.Exists(path), $"no TRX written to {path}");
         var doc = XDocument.Parse(File.ReadAllText(path));
@@ -496,9 +497,28 @@ public sealed class CompileVerifyCommandTests
         var stdOut = doc.Descendants(ns + "StdOut").Single().Value;
         Assert.Contains("State: Unverified", stdOut, StringComparison.Ordinal);
         Assert.Contains(expectedInMessage, stdOut, StringComparison.Ordinal);
+
+        // An abort with an offending diagnostic points at it; an abort
+        // whose cause has no position — a malformed config, an absent tree —
+        // points at the file alone. `(1,1)` would send a publisher to a line
+        // that abort has nothing to do with, so the two cases are asserted
+        // apart, in the shared helper every abort path runs through.
+        var where = (string)doc.Descendants(ns + "Description").Single();
+        var source = stdOut.Split('\n').Single(l => l.StartsWith("Source: ", StringComparison.Ordinal));
+        if (positioned)
+        {
+            Assert.Matches(@"\([1-9][0-9]*,[1-9][0-9]*\)$", where);
+            Assert.Matches(@"\([1-9][0-9]*,[1-9][0-9]*\)$", source);
+        }
+        else
+        {
+            Assert.DoesNotContain("(", where, StringComparison.Ordinal);
+            Assert.DoesNotContain("(", source, StringComparison.Ordinal);
+        }
     }
 
-    private static void AssertSingleFailedJUnitEntry(string path, string expectedInMessage)
+    private static void AssertSingleFailedJUnitEntry(
+        string path, string expectedInMessage, bool positioned)
     {
         Assert.True(File.Exists(path), $"no JUnit XML written to {path}");
         var doc = XDocument.Parse(File.ReadAllText(path));
@@ -516,6 +536,22 @@ public sealed class CompileVerifyCommandTests
         Assert.Equal("0", (string?)suite.Attribute("skipped"));
 
         Assert.Contains(expectedInMessage, doc.Descendants("failure").Single().Value, StringComparison.Ordinal);
+
+        // JUnit's positional claim is an attribute rather than a rendered
+        // string, so an unknown position means an absent attribute — not
+        // `line="0"`, which a publisher reads as a line.
+        var source = doc.Descendants("failure").Single().Value
+            .Split('\n').Single(l => l.StartsWith("Source:   ", StringComparison.Ordinal));
+        if (positioned)
+        {
+            Assert.Matches(@"^[1-9][0-9]*$", (string?)testCase.Attribute("line"));
+            Assert.Matches(@"\([1-9][0-9]*,[1-9][0-9]*\)$", source);
+        }
+        else
+        {
+            Assert.Null(testCase.Attribute("line"));
+            Assert.DoesNotContain("(", source, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -528,7 +564,7 @@ public sealed class CompileVerifyCommandTests
             var (exit, _) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
 
             Assert.Equal(1, exit);
-            AssertSingleFailedTrxEntry(trx, "TRULIC2002");
+            AssertSingleFailedTrxEntry(trx, "TRULIC2002", positioned: true);
             // The entry names the file the diagnostic belongs to, so the
             // publisher can open it.
             Assert.Contains("Module.trulic", File.ReadAllText(trx), StringComparison.Ordinal);
@@ -544,7 +580,7 @@ public sealed class CompileVerifyCommandTests
             var (exit, _) = RunVerify(dir, "--logger", "junit", "--logger-file", junit);
 
             Assert.Equal(1, exit);
-            AssertSingleFailedJUnitEntry(junit, "TRULIC2002");
+            AssertSingleFailedJUnitEntry(junit, "TRULIC2002", positioned: true);
             Assert.Contains("Module.trulic", File.ReadAllText(junit), StringComparison.Ordinal);
         });
     }
@@ -561,7 +597,7 @@ public sealed class CompileVerifyCommandTests
             var (exit, output) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
 
             Assert.Equal(1, exit);
-            AssertSingleFailedTrxEntry(trx, "invalid trulic.json");
+            AssertSingleFailedTrxEntry(trx, "invalid trulic.json", positioned: false);
             // A config diagnostic carries no source position. Neither the
             // console line nor the artifact may name one: `(0,0)` is a place
             // no file has. Both renderers answer that the same way.
@@ -581,7 +617,7 @@ public sealed class CompileVerifyCommandTests
             var (exit, _) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
 
             Assert.Equal(1, exit);
-            AssertSingleFailedTrxEntry(trx, "no .trulic files found");
+            AssertSingleFailedTrxEntry(trx, "no .trulic files found", positioned: false);
         });
     }
 
@@ -606,8 +642,8 @@ public sealed class CompileVerifyCommandTests
 
             Assert.Equal(1, trxExit);
             Assert.Equal(1, junitExit);
-            AssertSingleFailedTrxEntry(trx, "input directory not found");
-            AssertSingleFailedJUnitEntry(junit, "input directory not found");
+            AssertSingleFailedTrxEntry(trx, "input directory not found", positioned: false);
+            AssertSingleFailedJUnitEntry(junit, "input directory not found", positioned: false);
         }
         finally
         {

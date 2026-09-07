@@ -35,6 +35,17 @@ public static class TrxExporter
         state.ToPolicy().TrxOutcome();
 
     /// <summary>
+    /// Where a result points. A line at or below zero is the "unknown
+    /// location" spelling the compiler's own renderer reads, and an entry
+    /// that never ran — an aborted run's — has none: naming `(1,1)` would
+    /// send a CI consumer to a position no failure occupies.
+    /// </summary>
+    private static string Where(VerificationResult r) =>
+        r.Line > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{r.SourceFile}({r.Line},{r.Column})")
+            : r.SourceFile;
+
+    /// <summary>
     /// Emits a TRX-shaped XML document. Returns the serialized string;
     /// callers writing to disk should use UTF-8 without BOM.
     /// </summary>
@@ -49,7 +60,7 @@ public static class TrxExporter
             results.Select((r, i) => new XElement(Ns + "UnitTest",
                 new XAttribute("name", r.EntryName),
                 new XAttribute("id", DeterministicGuid(r.EntryName, i)),
-                new XElement(Ns + "Description", $"{r.SourceFile}({r.Line},{r.Column})"))));
+                new XElement(Ns + "Description", Where(r)))));
 
         var resultsSection = new XElement(Ns + "Results",
             results.Select((r, i) => new XElement(Ns + "UnitTestResult",
@@ -93,7 +104,7 @@ public static class TrxExporter
         if (r.Message is not null) sb.Append("Message: ").Append(r.Message).Append('\n');
         if (r.Actual is not null) sb.Append("Actual: ").Append(r.Actual).Append('\n');
         if (r.Expected is not null) sb.Append("Expected: ").Append(r.Expected).Append('\n');
-        sb.Append("Source: ").Append(r.SourceFile).Append('(').Append(r.Line).Append(',').Append(r.Column).Append(')');
+        sb.Append("Source: ").Append(Where(r));
         return sb.ToString();
     }
 

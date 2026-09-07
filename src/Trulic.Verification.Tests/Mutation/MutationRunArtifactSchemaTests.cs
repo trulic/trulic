@@ -94,6 +94,28 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
     }
 
     [Fact]
+    public void LossSchemaEnum_IsABijectionWithTheUnion()
+    {
+        // MutationLoss is a union rather than an enum, so its members come
+        // from the generated `Variants` types and their spelling from the one
+        // place the artifact spells them. A fifth shape breaks FoldLoss at
+        // compile time; without this it would still ship a name the schema
+        // never learned.
+        using var doc = JsonDocument.Parse(SchemaText.Value);
+        var schemaMembers = doc.RootElement.GetProperty("$defs").GetProperty("loss")
+            .GetProperty("enum").EnumerateArray().Select(e => e.GetString()!)
+            .OrderBy(n => n, StringComparer.Ordinal).ToList();
+
+        var unionMembers = typeof(MutationPolicy.MutationLoss.Variants).GetNestedTypes()
+            .Select(t => MutationRunExporter.LossName(
+                (MutationPolicy.MutationLoss)Activator.CreateInstance(t)!))
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(unionMembers, schemaMembers);
+    }
+
+    [Fact]
     public void ExcludedTierNames_AreWithinTheSchemaEnum()
     {
         using var doc = JsonDocument.Parse(SchemaText.Value);
@@ -149,7 +171,12 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
         // The second output shape of this surface: the run `--allow-empty`
         // produces over a tree with no module. The inventory records this
         // surface as schema-validated, so both shapes are validated.
-        var artifact = MutationRunExporter.EmptyArtifact(withProofs: false);
+        // The loss comes from the policy over an empty run's own counts, not
+        // from a constant this test could restate: both sides would otherwise
+        // come from one choice.
+        var artifact = MutationRunExporter.EmptyArtifact(
+            withProofs: false,
+            MutationPolicy.MutationPolicyFunctions.MutateMeasurementLoss(0, 0, 0, 0));
         var json = MutationRunExporter.ToJson(artifact);
 
         var evaluation = ParsedSchema.Value.Evaluate(

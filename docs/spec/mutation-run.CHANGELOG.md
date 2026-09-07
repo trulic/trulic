@@ -6,7 +6,9 @@ Adds the run's measurement facts, so a `--format json` consumer reads what
 the console line and the exit code read rather than re-deriving it from the
 per-variant outcomes: `UnassessedCount`, `NoIndependentOracleCount`, and
 `Loss` (`NoLoss` | `VariantsLost` | `NothingAssessed` | `NothingDerived`).
-All three are required.
+All three are required. `Loss` names its members through `$defs/loss`, beside
+the other two enum definitions, so a generator reads one definition per
+vocabulary.
 
 ## 0.1
 

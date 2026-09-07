@@ -126,7 +126,9 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
                 settings,
                 "invalid trulic.json",
                 configFile,
-                AbortLines(configDiagnostics.Select(d => (Diagnostic: d, SourceFile: (string?)configFile))));
+                // Each config diagnostic's message already names the file it
+                // was read from, so a second copy on the line says nothing.
+                AbortLines(configDiagnostics.Select(d => (Diagnostic: d, SourceFile: (string?)null))));
             AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting verification.");
             return 1;
         }
@@ -423,6 +425,10 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
     /// invalid config, a compilation error, an empty tree. An invalid
     /// command line does not: it reports itself and the run never chose a
     /// tree to report on.
+    /// <para>An abort that names no position leaves the entry's line and
+    /// column at zero, which both exporters read as "unknown" and omit —
+    /// the rule <see cref="DiagnosticOutput.Location"/> keeps for the console.
+    /// A compile abort does have a position and passes it.</para>
     /// <para>The entry is <see cref="VerificationState.Unverified"/>, not
     /// <see cref="VerificationState.Failed"/>: no claim was attempted, so
     /// nothing was false (ADR-0002). Both exporters still fail the suite,
@@ -435,8 +441,8 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         string cause,
         string sourceFile,
         List<string> lines,
-        int line = 1,
-        int column = 1)
+        int line = 0,
+        int column = 0)
     {
         if (settings.Logger is null)
             return;

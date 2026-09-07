@@ -630,9 +630,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     public void Mutate_FailOnNew_EveryVariantHasNoIndependentOracle_ExitsFour()
     {
         WriteFixture("Entangled.trulic", NoOracleSource);
-        // Seeded by hand rather than by `--write-baseline`, which now declines
-        // over this tree: a run that assessed nothing must not seed a ratchet,
-        // and a fixture that took one anyway was the defect in miniature.
+        // Seeded by hand rather than by `--write-baseline`, which declines
+        // over this tree: a run that assessed nothing must not seed a ratchet.
         var baselinePath = WriteFixture(
             "mutation-baseline.json", """{ "SchemaVersion": "0.1", "Declarations": { } }""");
 
@@ -708,12 +707,31 @@ public sealed class CompileMutateCommandTests : IDisposable
     }
 
     [Fact]
+    public void Mutate_EmptyTree_AllowEmpty_NamesTheBaselineItDidNotWrite()
+    {
+        // A caller who scripted `mutate --allow-empty --write-baseline bl.json
+        // && git add bl.json` would otherwise stage a stale file with nothing
+        // in the output pointing at it.
+        var baselinePath = Path.Combine(_dir, "bl.json");
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--allow-empty", "--write-baseline", baselinePath);
+
+        Assert.Equal(0, exit);
+        Assert.False(File.Exists(baselinePath), $"empty run wrote a baseline: {baselinePath}");
+        Assert.Contains(
+            "Mutation baseline not written: this run derived no variant, "
+            + "so its Logic Hashes would ratchet on no measurement.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Mutate_WriteBaseline_IsSkippedWithNoGateSelected()
     {
         // `--write-baseline` is the invocation that carries no gate at all —
-        // the one the reference documents for creating a baseline — so a
-        // gate-shaped answer here left the protection off the path that
-        // actually writes the file.
+        // the one the reference documents for creating a baseline — so the
+        // decision must not ask which gate the run selected.
         WriteFixture("Entangled.trulic", NoOracleSource);
         var baselinePath = Path.Combine(_dir, "new-baseline.json");
 
@@ -764,6 +782,41 @@ public sealed class CompileMutateCommandTests : IDisposable
     }
 
     [Fact]
+    public void Mutate_WriteBaseline_WithTarget_IsRefused_AndLeavesTheGateRed()
+    {
+        // A baseline records every declaration the hasher covers, so a scoped
+        // run would file hashes for declarations it never mutated — and the
+        // ratchet would then read that under-constrained declaration as
+        // accounted-for debt. The full gate must stay red across the attempt.
+        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
+        WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
+        var baselinePath = Path.Combine(_dir, "bl.json");
+
+        var (beforeExit, _) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        var (refusedExit, refusedOutput) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir,
+            "--target", "Examples.MutationStrengthened.ParcelFee",
+            "--write-baseline", baselinePath);
+
+        var (afterExit, _) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        Assert.Equal(3, beforeExit);
+        // The refusal shares the non-green baseline's code: nothing was
+        // measured, which is not the same claim as a gate failure.
+        Assert.Equal(2, refusedExit);
+        Assert.Contains(
+            "Mutation analysis refused — --write-baseline records every declaration, "
+            + "so it needs a full run.",
+            refusedOutput,
+            StringComparison.Ordinal);
+        Assert.False(File.Exists(baselinePath), $"scoped run wrote a whole-tree baseline: {baselinePath}");
+        Assert.Equal(3, afterExit);
+    }
+
+    [Fact]
     public void Mutate_EmptyTree_ExitsOne_AndNamesTheDirectory()
     {
         // The sibling gate commands refuse an empty tree; a mutation gate over
@@ -792,6 +845,13 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.Contains(
             $"No .trulic files found in {_dir} (--allow-empty).", stderr, StringComparison.Ordinal);
         Assert.DoesNotContain("refused", stderr, StringComparison.OrdinalIgnoreCase);
+        // The empty run reads the same loss fact every other run reads, so it
+        // names the branch it took rather than ending in silence.
+        Assert.Contains(
+            "Mutation run derived no variant: this measures the catalog's reach, "
+            + "not the verify surface.",
+            stderr,
+            StringComparison.Ordinal);
 
         // --format json owns standard output, so the notice stays off it — and
         // zero bytes is not an artifact: exit 0 beside an unparseable stdout

@@ -68,7 +68,7 @@
       "description": "Variants whose every candidate oracle row was disqualified by entanglement."
     },
     "Loss": {
-      "enum": ["NoLoss", "VariantsLost", "NothingAssessed", "NothingDerived"],
+      "$ref": "#/$defs/loss",
       "description": "What the run lost, as `MutationPolicy.trulic`'s MutationLoss names it. The same value the console line and the exit code read: `VariantsLost` and `NothingAssessed` exit 4 under a selected gate, `NothingDerived` measures the catalog's reach and exits 0, and any value but `NoLoss` declines a `--write-baseline` write."
     },
     "Declarations": {
@@ -78,6 +78,10 @@
     }
   },
   "$defs": {
+    "loss": {
+      "enum": ["NoLoss", "VariantsLost", "NothingAssessed", "NothingDerived"],
+      "description": "What the run lost, as `MutationPolicy.trulic`'s MutationLoss names it."
+    },
     "declaration": {
       "type": "object",
       "required": ["Target", "LogicHash", "Variants"],

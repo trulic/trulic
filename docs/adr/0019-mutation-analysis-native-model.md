@@ -125,7 +125,11 @@ whatever it lost: a gate is what turns a loss into a verdict, and
 `MutateExitCode` is the only place it enters. `--write-baseline` is not a gate
 and takes no gate condition — it declines on ANY loss, because the ratchet's
 stored side records what a measurement accounted for, and the invocation that
-creates a baseline is exactly the one that selects no gate.
+creates a baseline is exactly the one that selects no gate. It also records
+EVERY declaration the hasher covers, so `--target` is refused alongside it
+(exit 2): a scoped run would file whole-tree hashes off one declaration's
+measurement, absolving the rest until their logic next changes — the ratchet's
+own silent green.
 
 **Layout.** Variant generation is a pure, deterministic AST-to-AST transform
 and lives in `Trulic.Compiler` (netstandard2.0) beside the binder walks it
