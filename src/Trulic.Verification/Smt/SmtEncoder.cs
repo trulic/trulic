@@ -626,7 +626,41 @@ internal sealed class SmtEncoder : IDisposable
         }
     }
 
+    // #979 — the body's shape is not the row's. A row writes its own
+    // expression, and a call under a branch there is reached on one side only,
+    // so the callee's `check` is a fact about that side and not about the row.
+    // Answer the straight-line question for the row as well, and where the row
+    // branches, drop the assumption for THAT row: the enclosing decision, taken
+    // over the body in `DischargeInternal`, stands for every other row.
     private RowEncoding EncodeAssertion(VerifyAssertion assertion, Environment env)
+    {
+        var enclosingAssume = _assumeCalleeChecks;
+        _assumeCalleeChecks = enclosingAssume && IsStraightLineRow(assertion);
+        try
+        {
+            return EncodeAssertionRow(assertion, env);
+        }
+        finally
+        {
+            _assumeCalleeChecks = enclosingAssume;
+        }
+    }
+
+    // A row is straight-line when neither its inputs nor its expected value
+    // reaches a branch — the same test the body takes, over the expressions the
+    // row itself writes. `NoBranch` walks a call into the callee it names, so a
+    // row that calls a branching function loses the assumption too.
+    private bool IsStraightLineRow(VerifyAssertion assertion)
+    {
+        var visiting = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var input in assertion.Inputs)
+        {
+            if (!NoBranch(input, visiting)) return false;
+        }
+        return NoBranch(assertion.Expected.EqualityValue, visiting);
+    }
+
+    private RowEncoding EncodeAssertionRow(VerifyAssertion assertion, Environment env)
     {
         // The implicit LHS is `EnclosingFunction(tuple)`. We inline the
         // function's body with each parameter substituted by the
@@ -1149,6 +1183,7 @@ internal sealed class SmtEncoder : IDisposable
     // precondition holds wherever its value is used. Any branch makes a nested
     // call potentially path-gated, so callee-check assumptions are dropped
     // rather than risk masking a counter-example in a sibling branch (#499).
+    // `IsStraightLineRow` asks the same question of a row's own expression.
     private bool IsStraightLineClosure(FunctionDecl fn, HashSet<string> visiting)
     {
         if (fn.Body is null) return true;

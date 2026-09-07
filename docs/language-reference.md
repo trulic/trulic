@@ -4591,6 +4591,17 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 
 The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. Function calls inside the body or the enclosing function are inlined for visible in-module functions; calls into externs or imports are refused because their bodies are opaque under the encoding.
 
+An inlined callee's `check` preconditions are assumed only where the call is **reached**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used, and it says nothing about a path the call does not lie on. The tier reads that from the shape of the code, in two independent places:
+
+- The **enclosing function's body** must reach the call unconditionally. A body with an `if`, a `match` or a decision table — directly, or in a function it calls — assumes no callee `check` at all.
+- The **row** must reach it unconditionally too. A row writes its own expression, and a call under a branch there runs on one side of it. A row whose inputs or expected value hold a branch loses the assumption **for that row alone**; every other row in the same block keeps its own.
+
+Both tests read the written form, and a form the tier cannot classify counts as a branch: the assumption is dropped rather than risked.
+
+A straight-line row therefore carries the callee's precondition as its antecedent, and a branching row is answered without it. Where the claim is true only for the inputs the callee accepts, the branching row reports `failed` with a counter-example from the branch that does not call the callee. Bound the row with a `where` clause, or state the claim per branch, to answer it under the precondition again. The enclosing function's OWN `check` preconditions are not conditional on anything, so every row assumes them.
+
+A `conjecture` (§6.10) reaches the same answer by a different route: the sampler evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. The two tiers therefore agree on a row of this shape.
+
 `Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges.
 
 The time types encode as whole numbers, so timeline arithmetic discharges (ADR-0029). A time LITERAL encodes to the whole number its unit gives, read by the runtime's own boundary parser, so a `where` clause can state a concrete bound. The literal carries no type of its own, so the count comes from the position — a parameter slot, a sibling operand, a call argument, or a declared return. A text the literal rule refuses (§3.3) reaches no count and the claim is refused; a literal of a name off the `Int` rows below reaches none either.
