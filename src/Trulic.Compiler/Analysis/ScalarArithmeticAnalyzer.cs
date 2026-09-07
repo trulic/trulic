@@ -41,10 +41,9 @@ public static class ScalarArithmeticAnalyzer
         new(System.StringComparer.Ordinal) { "+", "-", "*", "/", "%", "<", "<=", ">", ">=" };
 
     /// <summary>
-    /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates
-    /// — the executable roots PLUS the <c>verify</c> / <c>proof</c> /
-    /// <c>conjecture</c> rows, <c>example</c> values and <c>@Tag(…)</c>
-    /// arguments. The question is "what text will be lowered".
+    /// Walks each expression <see cref="ExpressionRootEnumerator"/> enumerates.
+    /// <see cref="ComparisonOperatorAnalyzer"/> also hands each claim-row
+    /// comparison to <see cref="CheckBinary"/>.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
@@ -89,7 +88,7 @@ public static class ScalarArithmeticAnalyzer
     /// One binary comparison, from this rule's table. Reachable so a row can be
     /// LOWERED to the <see cref="BinaryExpr"/> its `where` twin is and checked
     /// here, rather than a second copy of the question living beside a row
-    /// (#908). <c>ComparisonOperatorAnalyzer</c> is the caller.
+    /// (#908). <see cref="ComparisonOperatorAnalyzer"/> is the caller.
     /// </summary>
     internal static void CheckBinary(
         BinaryExpr node,
