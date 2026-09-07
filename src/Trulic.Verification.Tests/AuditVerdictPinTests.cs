@@ -169,11 +169,17 @@ public class AuditVerdictPinTests : IDisposable
     }
 
     /// <summary>
-    /// The sampler draws <c>a = 1024</c> and <c>1024^11</c> exceeds
-    /// <c>decimal</c>. Its catch list names the sample-rejection, defect and
+    /// The sampler's <c>Decimal</c> draw always includes the type's MAX, so
+    /// the overflow here does not depend on which seed the run picks: the
+    /// escape reproduces on every seed, and this pin is not sampling-flaky.
+    /// The catch list names the sample-rejection, defect and
     /// interpreter-unknown exceptions only, so the host's overflow escapes
-    /// the whole run instead of failing one row. Retire by asserting the
-    /// conjecture reports Failed with the defect named.
+    /// the whole run instead of failing one row. The seed itself is the claim
+    /// key, which carries the Logic Hash, so Phase 7.6 of
+    /// <c>audit-2026-09-remediation-plan.md</c> — the Logic Hash ignoring
+    /// formatting-only properties — reshuffles the sample stream under this
+    /// pin without touching the sampler. Retire by asserting the conjecture
+    /// reports Failed with the defect named.
     /// </summary>
     [Fact]
     public void ConjectureOverDecimal_ThatOverflows_EscapesTheRun()
@@ -192,6 +198,137 @@ public class AuditVerdictPinTests : IDisposable
             """);
 
         Assert.Throws<OverflowException>(() => VerifyRunner.Run(_tempDir));
+    }
+
+    /// <summary>
+    /// The false blessing beside the escape above: the same body, the same
+    /// bound, discharged by the proof tier reports Verified while the runtime
+    /// throws on it. The encoder records an overflow obligation for integer
+    /// arithmetic only, and this body is <c>Decimal</c> throughout, so no
+    /// obligation is raised and nothing constrains the product.
+    ///
+    /// <para>The proof twin needs its OWN module rather than a second block
+    /// beside the conjecture, and that is part of the finding: with both
+    /// blocks on one function the sampler's overflow escapes before any
+    /// result is recorded, so the run prints no table and the proof's verdict
+    /// cannot be observed at all. Retire by asserting the proof declines the
+    /// claim, or records the overflow obligation and reports Failed.</para>
+    /// </summary>
+    [Fact]
+    public void ProofOverDecimal_ThatOverflowsAtRunTime_ReportsVerified()
+    {
+        WriteSource("overflow-proof.trulic", """
+            module Audit.DecimalOverflowProof
+
+            pure Pow(a: Decimal): Decimal
+              verify "v" { (1.0) == 1.0 }
+              proof "nonneg" forall (a) where a >= 0.0 {
+                (a) >= 0.0
+              }
+            {
+              return a * a * a * a * a * a * a * a * a * a * a;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Assert.Single(run.Results, r => r.EntryName.StartsWith("proof_Pow_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, proof.State);
+    }
+
+    /// <summary>
+    /// Entity <c>==</c> compares identity, which ADR-0021 settles for the
+    /// language. In a verify row it means an author who wrote the fields out
+    /// is told the row holds when only the identity matched: the two sides
+    /// differ in <c>Total</c> and the row reports Verified with no
+    /// diagnostic. Retire by asserting the row carries a diagnostic pointing
+    /// the author at the identity comparison, not by changing the verdict.
+    /// </summary>
+    [Fact]
+    public void EntityEqualityInAVerifyRow_ComparesIdentityOnly_AndReportsVerified()
+    {
+        WriteSource("entity-equality.trulic", """
+            module Audit.EntityEquality
+
+            entity Order(Id) {
+              Id: String
+              Total: Integer
+            }
+
+            pure Same(o: Order): Order
+              verify "differs in Total" {
+                (Order { Id: "X", Total: 1 }) == Order { Id: "X", Total: 999 }
+              }
+            {
+              return o;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var row = Assert.Single(run.Results, r => r.EntryName == "Same_differs_in_Total");
+        Assert.Equal(VerificationState.Verified, row.State);
+    }
+
+    /// <summary>
+    /// The reference §3.11 says the defect category is closed: arithmetic
+    /// overflow, division by zero, out-of-bounds indexing. <c>.reduce</c>
+    /// over an empty list is none of the three and reaches run time, where
+    /// the host answers with the same exception type the language uses for an
+    /// absent option and a non-exhaustive match — so the row's message names
+    /// no defect a rule author could act on. Retire by asserting either a
+    /// diagnostic on the unguarded receiver or a named defect in the message.
+    /// </summary>
+    [Fact]
+    public void ReduceOverAnEmptyList_ReachesRunTime_OutsideTheClosedDefectSet()
+    {
+        WriteSource("empty-reduce.trulic", """
+            module Audit.EmptyReduce
+
+            pure SumOf(xs: List<Integer>): Integer
+              verify "empty" { ([]) == 0 }
+            {
+              return xs.reduce(a => b => a + b);
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var row = Assert.Single(run.Results, r => r.EntryName == "SumOf_empty");
+        Assert.Equal(VerificationState.Unverified, row.State);
+        Assert.Contains("Sequence contains no elements", row.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <c>.length</c> is typed <c>Integer</c> by the spec and <c>int</c> by
+    /// every host overload, and the emitter wraps arithmetic in
+    /// <c>checked</c>, so a product the language types as 64-bit overflows at
+    /// 32 with five elements. #973 names the compile-time symptom; this is
+    /// the run-time one. Retire by asserting the row is Verified once
+    /// <c>.length</c> arithmetic is widened.
+    /// </summary>
+    [Fact]
+    public void LengthArithmetic_OverflowsAtThirtyTwoBits_AndReportsUnverified()
+    {
+        WriteSource("length-overflow.trulic", """
+            module Audit.LengthOverflow
+
+            pure Scaled(xs: List<Integer>): Integer
+              verify "five" { ([1, 2, 3, 4, 5]) == 5000000000000 }
+            {
+              return xs.length * 1000000 * 1000000;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var row = Assert.Single(run.Results, r => r.EntryName == "Scaled_five");
+        Assert.Equal(VerificationState.Unverified, row.State);
+        Assert.Contains("overflow", row.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     private void WriteSource(string name, string source) =>

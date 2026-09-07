@@ -1,6 +1,6 @@
 # Remediation plan for the 2026-09 audit
 
-Companion to `unknown-unknowns-audit-2026-09.md` and umbrella #979. The audit lists about ninety findings. This plan does not work through them one by one. It groups them by the decision that produced each wrong answer, orders the groups by how far the wrong answer travels, and names what "done" is for each. A group is done when its pins under #979 are retired and its own issue is closed.
+Companion to `unknown-unknowns-audit-2026-09.md` and umbrella #979. The audit lists about ninety findings. This plan does not work through them one by one. It groups them by the decision that produced each wrong answer, orders the groups by how far the wrong answer travels, and names what "done" is for each. A group is done when its pins under #979 are retired and its own issue is closed. "Retired" is not one motion. A test pin is retired by asserting the corrected answer; a probe is not, because `probes/README.md` removes a probe only when the construct it exercises is removed. The eight `979-*` probes are therefore RE-CITED rather than deleted: the fix flips the manifest's status and rewrites its `issue:` line to the issue that fixed it. A probe left citing #979 after #979 closes is the hazard `probes/README.md` names — a probe pointing at an issue the corpus expects it to flip against, which it never will.
 
 Sizes: **S** is one focused pull request, **M** is a few days with a new test surface, **L** is an owner-level change with its own design note.
 
@@ -22,7 +22,7 @@ A wrong `Verified` is the worst thing this toolchain can produce. Each item reti
 1. **Callee checks assumed inside a row.** `SmtEncoder` decides `_assumeCalleeChecks` from the enclosing body; a call inside the row's own expression inherits the assumption. Decide the assumption per call site from the path that reaches it, or decline to assume for calls that appear inside a row expression. Add the proof-versus-conjecture differential as a permanent test: the two tiers must agree on every corpus claim.
 2. **Rejection rows that compare nothing.** `EmitRejectsCheck` type-tests only a qualified spelling. Resolve every spelling (bare, qualified, positional, braced) through the same owner the analyzer uses for `rejects`, compare the payload where one is written, and fold #967 into this.
 3. **Partial patterns credited as coverage.** `CheckMatchRules` asks `ExtractPatternVariantName`; make it ask `MatchArmSubsumption.IsTotalVariantPattern`, the owner that already knows. Fold #696 and #688's opposite direction into the same change so both directions are measured by one grid.
-4. **Decimal overflow.** The sampler maps `OverflowException` to a `Failed` row with the defect named; the encoder either records an overflow obligation for `Real` arithmetic or declines the claim. Decide under #910, which asks for the Decimal contract.
+4. **Decimal overflow.** Make the sampler seam TOTAL rather than adding one more catch: a defect exception becomes a `Failed` row with the defect named, any other host exception becomes an `Unverified` row carrying that exception's message, and no exception raised by a sample leaves the run. The current catch list is a denylist of three types that has already missed one; the next host exception escapes the same way and no pin would exist for it. Beside that, the encoder either records an overflow obligation for `Real` arithmetic or declines the claim — a `proof` reporting `Verified` over a body the runtime cannot evaluate is the wrong verdict, and it survives the sampler fix untouched. Decide under #910, which asks for the Decimal contract.
 
 Done means: `AuditVerdictPinTests` is deleted because every pin flipped and was replaced by the corrected assertion.
 
@@ -33,12 +33,14 @@ Most "passes check, fails Roslyn" findings, filed and unfiled, share one cause: 
 Instance fixes (S each):
 
 - A `pure` function calling a `contextual` one is a `compile check` diagnostic, and the reference states the rule. This is #655's untitled half.
-- `UndefinedReferenceAnalyzer` walks transition target payload arguments (the `979-transition-target-payload-unresolved` probe).
+- `UndefinedReferenceAnalyzer` walks transition target payload arguments (`probes/979-transition-target-payload-unresolved`).
 - Intrinsic member names are checked against the receiver type, so `map.contains` is a diagnostic; #810 is the same defect on `String`.
 - The parser reads a comparison pattern's operand as a full postfix expression, and a labelled check whose condition starts with `(` keeps its label.
-- Taint checks `with` updates the way it checks constructions, or tags on variant payload fields become declarable. If neither is scheduled, mark taint experimental in the reference so no compliance reader relies on it.
+- Taint checks `with` updates the way it checks constructions, and follows the call graph so `tag … blocks` states the containment rule the reference §9 shows. If neither is scheduled, mark taint experimental in the reference so no compliance reader relies on it.
 
-Mechanism (L): widen `BindingWalkConvergenceTests` from the traversal helpers to every analyzer. Derive, from IL, which AST node kinds each analyzer type-tests, cross that with the node kinds the emitters lower, and fail on a kind an analyzer's contract says it covers but its code never reaches. When the gate needs a hand-written list to see a new case, the gate is the next bug.
+Mechanism (one pull request, not L): an emitter-derived PAIR gate. From emitter IL, derive the AST node kinds that reach one lowering helper — the pairs the emitters already treat as one case, such as a comparison pattern and its operand, or a construction and its `with` update. Cross those pairs with the node kinds each analyzer type-tests, and fail when an analyzer reaches one member of a pair and not its partner. Pairs are derived, so a new node kind joins the gate the day an emitter lowers it, and no hand-written list stands between a new case and a red build.
+
+Per-analyzer contracts — a declared statement of what each analyzer covers, checked against what its code reaches — are DEFERRED. They need a contract per analyzer written by hand, which is the shape that ages into a list nobody updates, and the pair gate catches the audit's largest bucket without one.
 
 Done means: the "emits CSnnnn" family stops growing, measured by filings against closures over two months.
 
@@ -54,7 +56,7 @@ Three rules refuse ordinary code on codes `trulic.json` cannot demote. Each is a
 
 The reference and CONTEXT.md document eight things the compiler does not have: `private`, `verify … fulfills(…)`, `example Name("desc")`, `tag X blocks [Y]` as written, Replay Tokens, randomness as a capability, `Map.contains`, `init --pattern`. The §6.6.3 code table names the wrong codes for five rules, and §7.4 shows recursion and a two-parameter lambda. ADR-0017's policy already forbids this; the sweep applies it.
 
-- Remove or move each unimplemented feature to a clearly marked "not yet" appendix, or implement the two that are cheap (`fulfills` on a verify block, `example` descriptions) because the AST and the doc artifact already carry the fields.
+- Remove or move each unimplemented feature to a clearly marked "not yet" appendix. Two of them, `fulfills` on a verify block and `example` descriptions, could instead be implemented cheaply — the AST and the doc artifact already carry the fields, and #746 asks for `fulfills` in `examples/`. That choice is OPEN and belongs to the owner, because it contradicts the freeze this document states below: they are two new parser productions landing ahead of the gate built to stop the "check passes, Roslyn fails" family. Nothing in this phase decides it; see "What not to do during these phases".
 - Correct the §6.6.3 table from `DiagnosticCodes.cs` and cite the generated `docs/diagnostic-codes.md` instead of restating.
 - Add a ratchet: count `trulic ignore` fences in `docs/` and fail when the count rises. An ignored fence is debt, and the count is the only thing that notices it growing.
 - Resolve the CONTEXT.md versus ADR-0002 definition of `Unverified`, then decide whether a defect inside a row is `Unverified` or `Failed` across all three tiers. One answer, stated once.
@@ -69,7 +71,9 @@ The reference and CONTEXT.md document eight things the compiler does not have: `
 
 `trulic init` writes a project that cannot restore or build. Until packages are published, scaffold a `nuget.config` pointing at a local packed source, or stop pinning versions and print the getting-started pack command as step one. Fix the `compile check` line, the `in ..` summary, and the docs default output.
 
-## Phase 7. Mutation that produces signal (M, after phases 1 and 2)
+## Phase 7. Mutation that produces signal (M, after phases 1, 2 and 4)
+
+Phase 4's fourth bullet is a dependency, not a nicety. `MutationPolicy.trulic:89` reads `Unverified` as distinguishing evidence, and the audit records that `Unverified` carries three meanings across the tiers. Every ratchet decision below is otherwise taken in a vocabulary this plan admits is ambiguous, and re-baselining after Phase 4 lands would redo the work.
 
 In this order, because each step without the one before it adds noise:
 
@@ -83,6 +87,8 @@ In this order, because each step without the one before it adds noise:
 ## What not to do during these phases
 
 Do not add language surface. Issues #917 to #921 (pipe, tuples, `foreach`, `List.range`, `Map.entries`), the docs site (#165), the sample app (#273) and Visual Studio support (#727) each multiply against every consumer in Phase 2. Every new construct before the convergence gate lands is another batch of the same findings.
+
+One case is OPEN against this rule and the owner decides it: Phase 4's `fulfills` and `example` descriptions. Documented, highlighted, already in the AST and the doc artifact, and cheap — and still two new parser productions ahead of the gate. This document does not settle it in either direction.
 
 ## The lingering idea
 

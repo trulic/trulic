@@ -9,7 +9,9 @@ Each finding carries an evidence tag:
 - **[run]** — reproduced by executing the CLI or the language server from this tree; the module shown is the one that ran.
 - **[read]** — traced in the source, not executed; the file and line are given.
 
-The **[run]** findings that the gates can express are pinned against #979, in the turnstile shape `probes/README.md` prescribes: eight probes named `979-*` under `src/Trulic.Compiler.Tests.E2E/probes/`, four verdict pins in `AuditVerdictPinTests`, one analyzer pin in `TaintAnalyzerTests`, and one wire pin in `LiveDecorationsWireTests`. Each records the current wrong answer and fails when it changes. The remaining **[run]** findings are CLI and scaffold behaviour the existing CLI tests already pin as intended, or documentation.
+The **[run]** findings the gates can express are pinned against #979, in the turnstile shape `probes/README.md` prescribes. Every pinned finding below names its own pin where the finding is stated — a probe as `probes/<id>`, a verdict pin in `AuditVerdictPinTests`, an analyzer pin in `TaintAnalyzerTests`, an editor pin in `LiveDecorationsWireTests`, `TrulicReferencesWireTests` or `ConfigSeverityOverrideWireTests`, a parse-level decline as a file under `samples/bad/` gated by `BadSamplesDiagnosticTests` — so a pin that is renamed or retired stops resolving instead of going quiet. Each pin records the current wrong answer and fails when it changes. Zero-width diagnostic ranges were already pinned before this audit, by `DiagnosticsPublisherTests`, and that pin is cited rather than duplicated.
+
+What is NOT pinned, so that no later reader takes an unmeasured finding for a settled one. Every **[read]** finding: traced in the source and not executed, so there is no observed answer to record. The `--fail-on` and empty-input gates, where `Refused_FailOnRefused_ExitsOne`, `Unverified_ExcludedFromFailOn_ExitsZero` and `EmptyWorkspace_ExitsZero` already pin today's behaviour as intended, which is the disagreement the remediation plan's Phase 0 settles. Everything under "Onboarding and scaffold", which is scaffolded file content no gate reads. Every row of "Specification and documentation contradictions", which is prose about prose. The trailing-comma Logic Hash, the analysis-abort TRX behaviour, the scaffold's own `compile mutate` run, and the rounding-mode scale disagreement, each measured once on the date above and not re-measured since. Among the editor findings, the duplicate diagnostic a body defect publishes on a verify row. Read those as a measurement with a date on it, not as a gate.
 
 ## Guarantees that do not hold
 
@@ -17,7 +19,7 @@ These are places where a `Verified`, a clean `compile check`, or a stated langua
 
 ### A proof row assumes a callee's `check` as its own antecedent [run]
 
-```trulic ignore
+```trulic
 module S1
 
 error RangeError {
@@ -43,11 +45,11 @@ pure Inc(n: Integer): Integer
 }
 ```
 
-`compile verify` reports the proof `Verified`. For `n = 0` the row states `1 == 42`. The encoder decides `_assumeCalleeChecks` from the enclosing function's body alone (`src/Trulic.Verification/Smt/SmtEncoder.cs:227`), so a call reached while encoding the row's expected side appends the callee's `x > 0` to the assumptions (`SmtEncoder.cs:1121`) and the row's goal antecedent absorbs it (`SmtEncoder.cs:734-748`). The conjecture tier evaluates only the taken branch and would report `Failed`, so a differential test goes red. Related: none.
+`compile verify` reports the proof `Verified`. For `n = 0` the row states `1 == 42`. The encoder decides `_assumeCalleeChecks` from the enclosing function's body alone (`src/Trulic.Verification/Smt/SmtEncoder.cs:227`), so a call reached while encoding the row's expected side appends the callee's `x > 0` to the assumptions (`SmtEncoder.cs:1121`) and the row's goal antecedent absorbs it (`SmtEncoder.cs:734-748`). The conjecture tier evaluates only the taken branch and reports `Failed`, so the two tiers disagree on one claim; `AuditVerdictPinTests` keeps that differential. Related: none.
 
 ### A rejection row that names a bare variant passes on any rejection [run]
 
-```trulic ignore
+```trulic
 module S2
 
 error E {
@@ -69,11 +71,11 @@ pure F(n: Integer): Integer
 }
 ```
 
-`F(1)` produces `NotFound`; the row `(1) rejects Forbidden` reports `Verified`, and the run exits 0. `ManifestEmitter.EmitRejectsCheck` type-tests only when `ExtractVariantTypeName` answers, and that helper returns null for an `IdentifierExpr` and for a `ConstructExpr` (`src/Trulic.Compiler/CodeGen/ManifestEmitter.cs:1125-1145`, `:1510-1528`). The dead-member diagnostic (code TRULIC3003) still fires on `Forbidden`, so the contract side notices; the row does not. Issue #967 says the braced form compares the variant and not the payload. It compares nothing. The positional form `E.V(x)` also ignores its payload. #967 is underspecified.
+`F(1)` produces `NotFound`; the row `(1) rejects Forbidden` reports `Verified`, and the run exits 0. `ManifestEmitter.EmitRejectsCheck` type-tests only when `ExtractVariantTypeName` answers, and that helper returns null for an `IdentifierExpr` and for a `ConstructExpr` (`src/Trulic.Compiler/CodeGen/ManifestEmitter.cs:1125-1145`, `:1510-1528`). The dead-member diagnostic (code TRULIC3003) still fires on `Forbidden`, so the contract side notices; the row does not. Pinned by `AuditVerdictPinTests`. Issue #967 says the braced form compares the variant and not the payload. It compares nothing. The positional form `E.V(x)` also ignores its payload. #967 is underspecified.
 
 ### A partial destructuring pattern is credited as covering its variant [run]
 
-```trulic ignore
+```trulic
 module Q3
 
 union Shape {
@@ -93,11 +95,11 @@ pure Area(s: Shape): Integer
 }
 ```
 
-`compile check` passes. `compile verify` reports the third row `Unverified` with `Non-exhaustive match` thrown at run time. `TransitionAnalyzer.CheckMatchRules` builds the covered set with `ExtractPatternVariantName`, which answers `Rect` for a literal-payload pattern regardless of totality (`src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs:1668-1687`, `:2914-2925`); `MatchArmSubsumption.IsTotalVariantPattern` knows the arm is partial and is not consulted here. Issues #696 and #688 describe the opposite direction (a complete cover not recognised). Related: none for this direction.
+`compile check` passes. `compile verify` reports the third row `Unverified` with `Non-exhaustive match` thrown at run time. `TransitionAnalyzer.CheckMatchRules` builds the covered set with `ExtractPatternVariantName`, which answers `Rect` for a literal-payload pattern regardless of totality (`src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs:1668-1687`, `:2914-2925`); `MatchArmSubsumption.IsTotalVariantPattern` knows the arm is partial and is not consulted here. Pinned by `AuditVerdictPinTests`. Issues #696 and #688 describe the opposite direction (a complete cover not recognised). Related: none for this direction.
 
 ### A `pure` function may call a `contextual` one; nothing reports it [run]
 
-```trulic ignore
+```trulic
 module Probe.PureCallsContextual
 
 contextual Stamp(s: String): String using [Moment]
@@ -113,7 +115,7 @@ pure Caller(s: String): String
 }
 ```
 
-`compile check` passes. Emission fails in Roslyn with CS7036 (`no argument for 'moment'`). `CONTEXT.md` says a contextual function "Cannot be called from a pure function"; `docs/language-reference.md` never states the rule, and no diagnostic code names it. Issue #655's title covers contextual-to-contextual threading; its last paragraph says the pure-caller case should be a `compile check` failure. The #655 probe is now `clean`, so the titled half is fixed and the untitled half is not. #655 is underspecified: the remaining defect needs its own title, and the reference needs the rule.
+`compile check` passes. Emission fails in Roslyn with CS7036 (`no argument for 'moment'`); pinned by `probes/979-pure-calls-contextual`. `CONTEXT.md` says a contextual function "Cannot be called from a pure function"; `docs/language-reference.md` never states the rule, and no diagnostic code names it. Issue #655's title covers contextual-to-contextual threading; its last paragraph says the pure-caller case should be a `compile check` failure. The #655 probe is now `clean`, so the titled half is fixed and the untitled half is not. #655 is underspecified: the remaining defect needs its own title, and the reference needs the rule.
 
 ### `tag … blocks` cannot express what the reference §9 says it does [run]
 
@@ -121,13 +123,13 @@ The reference (`docs/language-reference.md:5084-5104`) shows `tag Secret blocks 
 
 - `tag Secret blocks [Logging]` does not parse. The parser accepts `blocks` only after `propagates` (`src/Trulic.Compiler/Syntax/Parsing/Parser.Declarations.cs:1070-1077`).
 - `Logging` is not a capability; the closed set is `Moment` and `CauseId` (`src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic:16-24`).
-- With `tag Secret propagates blocks [Moment]` and a `pure Leak(pwd: @Secret String)` that calls a `contextual` function `using [Moment]`, `compile check` reports nothing. `TaintAnalyzer.CheckBlockingViolations` reads only the function's own capability list (`src/Trulic.Compiler/Analysis/TaintAnalyzer.cs:363-387`); there is no call-graph walk and no tag-blocks-tag check.
+- With `tag Secret propagates blocks [Moment]` and a `pure Leak(pwd: @Secret String)` that calls a `contextual` function `using [Moment]`, `compile check` reports nothing. `TaintAnalyzer.CheckBlockingViolations` reads only the function's own capability list (`src/Trulic.Compiler/Analysis/TaintAnalyzer.cs:363-387`); there is no call-graph walk and no tag-blocks-tag check. Pinned by `TaintAnalyzerTests`.
 
 A compliance reader trusts a containment rule the compiler cannot state. Related: none.
 
-### Taint does not follow a `with` update, and cannot be satisfied on a variant payload [run]
+### Taint does not follow a `with` update [run]
 
-```trulic ignore
+```trulic
 module Q4
 
 tag PII propagates
@@ -147,17 +149,17 @@ pure Leak(u: User): User
 
 No diagnostic. The same flow written as `User { Email: u.Email, Note: u.Email }` draws TRULIC2023. `CheckConstructAssignments` runs for `ConstructExpr` only (`TaintAnalyzer.cs:613-617`); the `WithExpr` case walks values and checks nothing (`:670-683`).
 
-The reverse defect: `Ev.Seen { Email: email, Times: n }` with `email: @PII String` draws TRULIC2023 because field `Email` of `Ev.Seen` carries no tag. A variant payload field cannot carry a tag (the parser does not accept `Seen(Email: @PII String, …)`), so the diagnostic has no remedy. Taint also never walks transition arrows or projection bodies (`TaintAnalyzer.Analyze` iterates `FunctionDecl` only, `:57-60`) [read]. Related: none.
+Pinned by `TaintAnalyzerTests`, which pairs the silent `with` against the construction that draws the diagnostic. Taint never walks transition arrows or projection bodies either (`TaintAnalyzer.Analyze` iterates `FunctionDecl` only, `:57-60`) [read]. Related: none.
 
 ### Defects outside the closed defect set
 
 The reference §3.11 says the defect category "is closed: exactly arithmetic overflow, division by zero, and out-of-bounds indexing".
 
-- `[].reduce(a => b => a + b)` throws `InvalidOperationException: Sequence contains no elements` [run]. `.reduce` lowers to `Aggregate` with no seed (`src/Trulic.Compiler/CodeGen/ExpressionEmitter.cs:1978`, `:2327-2333`) and no analyzer guards the receiver. The same exception type is used for `Option.Value`, a non-exhaustive match, and `TrulicText.Of(null)`, so a host cannot tell a defect from a bug.
-- `xs.length * 1000000 * 1000000` overflows at Int32 with five elements [run]. Every `TrulicString.Length` overload and `TrulicList.Length` return `int` and the emitter wraps arithmetic in `checked` (`ExpressionEmitter.cs:1867`); the spec types `length` as `Integer`. Issue #973 names the CS0029 symptom; it does not say a run-time defect exists today.
+- `[].reduce(a => b => a + b)` throws `InvalidOperationException: Sequence contains no elements` [run], and the row that reaches it reports `Unverified` with that message; pinned by `AuditVerdictPinTests`. `.reduce` lowers to `Aggregate` with no seed (`src/Trulic.Compiler/CodeGen/ExpressionEmitter.cs:1978`, `:2327-2333`) and no analyzer guards the receiver. The same exception type is used for `Option.Value`, a non-exhaustive match, and `TrulicText.Of(null)`, so a host cannot tell a defect from a bug.
+- `xs.length * 1000000 * 1000000` overflows at Int32 with five elements [run], and the row reports `Unverified`; pinned by `AuditVerdictPinTests`. Every `TrulicString.Length` overload and `TrulicList.Length` return `int` and the emitter wraps arithmetic in `checked` (`ExpressionEmitter.cs:1867`); the spec types `length` as `Integer`. Issue #973 names the CS0029 symptom; it does not say a run-time defect exists today.
 - A conjecture over `Decimal` that overflows aborts the whole run [run]:
 
-```trulic ignore
+```trulic
 module S3
 
 pure Pow(a: Decimal): Decimal
@@ -170,7 +172,7 @@ pure Pow(a: Decimal): Decimal
 }
 ```
 
-`compile verify` exits 255 with `Error: Value was either too large or too small for a Decimal.` and prints no table. The sampler catches `SampleRejectedException`, `DefectException` and `InterpreterUnknownException` only (`src/Trulic.Verification/Smt/ConjectureSampler.cs:226-250`). The proof tier records overflow obligations for `IntExpr` only (`SmtExprEncoder.cs:248-256`), so a `proof` over the same body reports `Verified` while the runtime throws [read]. Issue #910 asks for a Decimal contract; it does not name the encoder obligation.
+`compile verify` exits 255 with `Error: Value was either too large or too small for a Decimal.` and prints no table. The sampler catches `SampleRejectedException`, `DefectException` and `InterpreterUnknownException` only (`src/Trulic.Verification/Smt/ConjectureSampler.cs:226-250`). The proof tier records overflow obligations for `IntExpr` only (`SmtExprEncoder.cs:248-256`), so a `proof` over the same body reports `Verified` while the runtime throws [run]. Both halves are pinned by `AuditVerdictPinTests`, in two modules rather than one: with the `proof` and the `conjecture` on the same function the escape happens first and no verdict is recorded at all. Issue #910 asks for a Decimal contract; it does not name the encoder obligation.
 
 ### A host bypasses every `check` on a shape or entity [read]
 
@@ -182,12 +184,12 @@ The rule these consumers uphold is: if `compile check` passes, the emitted C# co
 
 | Finding | Evidence |
 |---|---|
-| `map.contains(k)` on a `Map<String, Integer>` passes check; Roslyn: `TrulicMap<string, long>` has no `Contains`. The reference §3.9 documents `Map.contains`; the pinned intrinsic table gives `contains` to `List`/`String` only. | [run] |
-| A table row `(> limits.Heavy) => 100` passes check and emits C# syntax faults. `ParseComparisonPattern` reads the operand with `ParsePrimaryAtom`, then the postfix loop attaches `.Heavy` to the whole comparison (`Parser.Expressions.cs:369-378`, `:196-228`). `> f(x)` and `> 5 + 1` mis-parse the same way. The formatter parenthesises on output because its authors know. | [run] |
-| A transition target's payload argument is never scope-checked: `Draft => Cancelled(reasn)` passes check and fails with CS0103. `UndefinedReferenceAnalyzer.AnalyzeStructure` skips `arrow.TargetVariant` (`UndefinedReferenceAnalyzer.cs:376-384`). #712 and #713 are adjacent positions. | [run] |
-| A labelled check whose condition is parenthesised, `check "at-least-18" (value >= 18) …`, passes check with the label parsed as a call head over the condition (`Parser.Declarations.cs:651-653`, `:701-708`). Any label followed by `(` or `-` is lost silently. | [run] |
+| `map.contains(k)` on a `Map<String, Integer>` passes check; Roslyn: `TrulicMap<string, long>` has no `Contains`. The reference §3.9 documents `Map.contains`; the pinned intrinsic table gives `contains` to `List`/`String` only. Pinned by `probes/979-map-contains-passes-check`. | [run] |
+| A table row `(> limits.Heavy) => 100` passes check and emits C# syntax faults. `ParseComparisonPattern` reads the operand with `ParsePrimaryAtom`, then the postfix loop attaches `.Heavy` to the whole comparison (`Parser.Expressions.cs:369-378`, `:196-228`). `> f(x)` and `> 5 + 1` mis-parse the same way. The formatter parenthesises on output because its authors know. Pinned by `probes/979-comparison-pattern-swallows-member-access`. | [run] |
+| A transition target's payload argument is never scope-checked: `Draft => Cancelled(reasn)` passes check and fails with CS0103. `UndefinedReferenceAnalyzer.AnalyzeStructure` skips `arrow.TargetVariant` (`UndefinedReferenceAnalyzer.cs:376-384`). #712 and #713 are adjacent positions. Pinned by `probes/979-transition-target-payload-unresolved`. | [run] |
+| A labelled check whose condition is parenthesised, `check "at-least-18" (value >= 18) …`, passes check with the label parsed as a call head over the condition (`Parser.Declarations.cs:651-653`, `:701-708`). Any label followed by `(` or `-` is lost silently. Pinned by `probes/979-labelled-check-with-parenthesised-condition`. | [run] |
 | An integer literal wider than Int64 in a body passes check; `EmitIntegerLiteral` emits the raw text on `long.TryParse` failure (`ExpressionEmitter.cs:1749-1752`). In a `check` clause the analyzer reports it and still emits `long < ulong`. #676 covers the exact-minimum case only. | [read] |
-| `verify "x" fulfills("SPEC-1") { … }` is documented (the reference §6.7), highlighted, in the AST, in the JSON schema, and the parser does not accept it (`Parser.Declarations.cs:1439-1443`). `VerifyBlock.Fulfills` is always empty. | [read] |
+| `verify "x" fulfills("SPEC-1") { … }` is documented (the reference §6.7), highlighted, in the AST, in the JSON schema, and the parser answers TRULIC1001 on it (`Parser.Declarations.cs:1439-1443`). `VerifyBlock.Fulfills` is always empty. Reproduced by `samples/bad/verify-fulfills-clause.trulic`, whose rendered output `BadSamplesDiagnosticTests` locks; #746 asks for `fulfills` in `examples/` and cannot be met until the parser accepts it. | [run] |
 | `example Premium("desc") { … }` is documented (the reference §6.8); the grammar highlights `example Name "desc" {`; the parser accepts neither and always passes `null` for the description (`Parser.Declarations.cs:962-967`). | [read] |
 
 ## Legal programs the compiler turns away, on codes that cannot be overridden
@@ -196,18 +198,22 @@ TRULIC2053 and TRULIC2038 sit in band 2; `trulic.json` cannot demote them. Each 
 
 ### A short-circuit guard does not reach the right operand [run]
 
-```trulic ignore
+```trulic fails TRULIC2053
+module Audit.ShortCircuitGuard
+
 pure Safe(a: Decimal, d: Decimal): Boolean
 {
   return d != 0.0 && a / d > 1.0;
 }
 ```
 
-TRULIC2053 fires. `DivisionGuardAnalyzer` threads facts into `match`, `table` and lambda children only (`DivisionGuardAnalyzer.cs:592-628`); an `&&` in expression position gets the outer facts. Issue #885 covers the help text; the rule itself is not filed.
+TRULIC2053 fires. `DivisionGuardAnalyzer` threads facts into `match`, `table` and lambda children only (`DivisionGuardAnalyzer.cs:592-628`); an `&&` in expression position gets the outer facts. Pinned by `probes/979-short-circuit-guard-not-threaded`. Issue #885 covers the help text; the rule itself is not filed.
 
 ### A pattern whose head spells the enclosing function's name is a recursion edge [run]
 
-```trulic ignore
+```trulic fails TRULIC2038
+module Audit.PatternHeadSpelling
+
 union Signal {
   Idle
   Ready(Amount: Decimal)
@@ -222,11 +228,13 @@ pure Ready(s: Signal): Decimal
 }
 ```
 
-TRULIC2038 `cycle: Ready → Ready`. `CallGraph.CollectCalleeRefs` descends `arm.Pattern` (`CallGraph.cs:756-768`). `AGENTS.md` states the rule "a pattern is a binder, not a call site"; it was applied to the emits inference and not here. ADR-0030 and the probe `763-a-function-and-a-variant-share-a-spelling` establish the spelling is legal.
+TRULIC2038 `cycle: Ready → Ready`. `CallGraph.CollectCalleeRefs` descends `arm.Pattern` (`CallGraph.cs:756-768`). `AGENTS.md` states the rule "a pattern is a binder, not a call site"; it was applied to the emits inference and not here. ADR-0030 and `probes/763-a-function-and-a-variant-share-a-spelling` establish the spelling is legal. Pinned by `probes/979-pattern-head-spelled-like-the-function`.
 
 ### A verify-row input edge closes a cycle that no execution has [run]
 
-```trulic ignore
+```trulic fails TRULIC2038
+module Audit.VerifyRowEdge
+
 pure Double(n: Integer): Integer
   verify "via Half" { (Half(4)) == 4 }
 {
@@ -240,7 +248,7 @@ pure Half(n: Integer): Integer
 }
 ```
 
-TRULIC2038 on both. `CallGraph.CollectFromFunction` puts verify-input edges into `Edges` and `RecursionAnalyzer` runs on them (`CallGraph.cs:340-356`); `ExternTaintAnalyzer` restricts to `BodyEdges` for the same reason. The idempotence spelling `it(it(x))` is accepted because there is no `ItExpr` case, so the same claim spelled `F(F(x))` is turned away.
+TRULIC2038 on both. `CallGraph.CollectFromFunction` puts verify-input edges into `Edges` and `RecursionAnalyzer` runs on them (`CallGraph.cs:340-356`); `ExternTaintAnalyzer` restricts to `BodyEdges` for the same reason. The idempotence spelling `it(it(x))` is accepted because there is no `ItExpr` case, so the same claim spelled `F(F(x))` is turned away. Pinned by `probes/979-verify-row-edge-closes-a-cycle`.
 
 ## Gates that go green without proving anything
 
@@ -288,9 +296,9 @@ Other adopter-facing facts:
 
 ## Editor tooling
 
-- **Live decorations never render** [run]. The server sends `trulic/liveDecorations` with camelCase fields (`uri`, `decorations`, `line`, `state`); `vscode-extension/src/extension.ts:105-137` reads `params.Uri`, `row.Line`, `row.State`. The same holds for `trulic/references` (`references.ts:273-277`). No test crosses the serializer.
-- **`trulic.json` severity overrides are ignored in the editor** [run]. With `"TRULIC3001": "none"`, `compile check` is quiet and the server publishes TRULIC3001 at severity 1. `ApplyOverrides` is never called from `src/Trulic.Lsp`.
-- **Every diagnostic has a zero-width range** [run] (`DiagnosticsPublisher.cs:28-30` builds `Position(line, col)` twice), and the diagnostic's `Help`, `Label`, `Expected`, `Found` are dropped. Document symbols carry zero-width ranges too.
+- **Live decorations never render** [run]. The server sends `trulic/liveDecorations` with camelCase field names and the state as the enum's number; `vscode-extension/src/extension.ts:105-137` reads `params.Uri`, `row.Line`, `row.State`, and keys its decoration groups by the state's name. The same holds for `trulic/references` (`references.ts:76-119`). Both ends are now pinned — the server's by `LiveDecorationsWireTests` and `TrulicReferencesWireTests`, the client's by `vscode-extension/test/wireShape.test.ts` — because either end can be changed alone and leave the other's pin green.
+- **`trulic.json` severity overrides are ignored in the editor** [run]. With `"TRULIC3001": "none"`, `compile check` is quiet and the editor still underlines the code at LSP severity 1. `ApplyOverrides` is never called from `src/Trulic.Lsp`. Pinned by `ConfigSeverityOverrideWireTests`, which asserts beside it that the same config run through the loader does drop the diagnostic.
+- **Every diagnostic has a zero-width range** [run] (`DiagnosticsPublisher.cs:28-30` builds `Position(line, col)` twice), and the diagnostic's `Help`, `Label`, `Expected`, `Found` are dropped. Document symbols carry zero-width ranges too. The range half was already pinned by `DiagnosticsPublisherTests` before this audit; the dropped fields are not.
 - **A body defect publishes a second diagnostic on the verify row** [run]: TRULIC3010 `verification could not run` at the row for a TRULIC2002 in the body.
 - **Folder-mode identity (ADR-0014) is never applied** [read]. `TrulicWorkspace.cs:403` and `IncrementalDriver.cs:254` call `SemanticAnalyzer.Analyze` without paths or config, so every folder-derived import is unresolved in the editor and live verification runs against a module set that cannot resolve.
 - **Lexer and parser diagnostics are dropped once a module parses** [read]. `TrulicWorkspace.IsParseDiagnostic` recognises four of eleven syntax codes (`TrulicWorkspace.cs:460-464`).
@@ -335,7 +343,7 @@ Smaller drift, listed for the sweep: ADR-0003 `:98-101` lists `isEmpty`, `first`
 ## Runtime semantics a rule author would not expect
 
 - **Rounding modes disagree on result scale, and `.text` shows it** [run]. `2.004 / 1 rounded HalfUp to 2` renders `2.00`; `2.009 / 1 rounded Truncate to 2` renders `2`. `1.0 == 1.00` is true and `(1.0).text + " " + (1.00).text` is `"1.0 1.00"`. The reference §3.1.3 says no domain operation observes scale; `.text` is a domain operation, so a pure `String`-returning function is not a function of value equality. `TrulicMath.cs:104-105` versus `:281-305`. #910 asks for a Decimal contract and does not name this.
-- **Entity `==` in a verify row compares identity only** [run]. `(Order { Id: X, Total: 1 }) == Order { Id: X, Total: 999 }` reports `Verified`. ADR-0021 makes this by design; a row author who meant the fields gets no diagnostic (the trait rule TRULIC2079 does not reach entities).
+- **Entity `==` in a verify row compares identity only** [run]. `(Order { Id: X, Total: 1 }) == Order { Id: X, Total: 999 }` reports `Verified`; pinned by `AuditVerdictPinTests`. ADR-0021 makes the comparison by design; a row author who meant the fields gets no diagnostic (the trait rule TRULIC2079 does not reach entities).
 - **A failing `is { … }` row prints no values** [run]: `expected <pattern> / actual mismatch at Total`, where the `==` form prints both sides. `values:` prints strings unquoted.
 - **Shape `Validate()` accumulates and drops the declared variant** [read]. `ShapeEmitter.cs:126-133` adds every failed check's `Because` string; the reference §3.6 says checks "stop at the first failure. Only one error is reported", and the declared variant never reaches the host.
 - **Boundary parser accepts thousands separators** [read]. `ParserEmitter.cs:1031` uses `NumberStyles.Number`, so `"12,50"` parses as `1250`; `TryInt`/`TryLong` use `NumberStyles.Integer`.

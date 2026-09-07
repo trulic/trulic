@@ -152,6 +152,9 @@ public class DocsSnippetsCompilationTests
     private static readonly string[] ExpectedFailureDemonstrations =
     [
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
+        "docs/planning/unknown-unknowns-audit-2026-09.md#Audit.PatternHeadSpelling",
+        "docs/planning/unknown-unknowns-audit-2026-09.md#Audit.ShortCircuitGuard",
+        "docs/planning/unknown-unknowns-audit-2026-09.md#Audit.VerifyRowEdge",
     ];
 
     [Fact]
@@ -505,10 +508,10 @@ public class DocsSnippetsCompilationTests
         var checkedOnly = unexecuted.Count(s =>
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
-        Assert.Equal(35, ignored);
-        Assert.Equal(1, demonstratesFailure);
+        Assert.Equal(28, ignored);
+        Assert.Equal(2, demonstratesFailure);
         Assert.Equal(0, optedOut);
-        Assert.Equal(9, checkedOnly);
+        Assert.Equal(15, checkedOnly);
         Assert.Equal(45, unexecuted.Count);
     }
 

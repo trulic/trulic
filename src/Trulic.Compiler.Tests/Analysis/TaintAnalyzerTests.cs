@@ -2731,4 +2731,37 @@ public class TaintAnalyzerTests
         Assert.Contains("Note", single.Message, StringComparison.Ordinal);
         Assert.Equal(18, single.Location.Line);
     }
+
+    /// <summary>
+    /// Turnstile pin for #979: the reference §9 presents <c>tag … blocks
+    /// […]</c> as a containment rule, and the check reads the analysed
+    /// function's own capability list and nothing else. <c>Leak</c> is
+    /// <c>pure</c>, carries a <c>@Secret</c> parameter, and reaches the
+    /// blocked capability through a <c>contextual</c> callee — no call-graph
+    /// walk runs, so the analysis is silent. A compliance reader trusting the
+    /// rule gets no answer here. Retire by asserting the containment
+    /// diagnostic on <c>Leak</c>.
+    /// </summary>
+    [Fact]
+    public void TagBlockingACapability_IsSilent_WhenAPureCallerReachesItThroughACallee()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag Secret propagates blocks [Moment]
+
+            contextual Stamp(s: String): String
+              using [Moment]
+            {
+              return s;
+            }
+
+            pure Leak(pwd: @Secret String): String
+            {
+              return Stamp(pwd);
+            }
+            """);
+
+        Assert.Empty(diags);
+    }
 }
