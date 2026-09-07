@@ -63,16 +63,18 @@ public static class TemporalArithmeticAnalyzer
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        => Analyze(module, ModuleAnalysis.Build(module, allModules));
+
+    internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
-        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
+        if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
 
         var diagnostics = new List<Diagnostic>();
         var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
         if (roots.Count == 0)
             return diagnostics;
 
-        var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var root in roots)
         {
             foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))

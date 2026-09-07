@@ -241,11 +241,18 @@ public sealed class SemanticAnalyzer
                 m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
                 calleeEmits: calleeEmits))
             .ToList();
+        // One full analysis owner for this run. Every post-rewrite phase reads
+        // the same instance for a module. The original-root temporal pass uses
+        // the corresponding rewritten instance; the constructor and undefined-
+        // reference passes use the lower tier. ModuleAnalysisSetTests and
+        // BinderTierIndependenceTests hold those contracts.
+        var analyses = ModuleAnalysisSet.Build(rewrittenModules);
 
         // Phase 3: type checking
         foreach (var module in rewrittenModules)
         {
-            var checker = new TypeChecker(tables[module.Name], rewrittenModules, tables);
+            var checker = new TypeChecker(
+                tables[module.Name], rewrittenModules, tables, analyses.For(module));
             AddModuleDiagnostics(module.Name, checker.Check(module));
         }
 
@@ -253,22 +260,24 @@ public sealed class SemanticAnalyzer
         // Runs on the original AST — the user's surface syntax — because UFCS
         // lowering rewrites member calls into static calls and would shift
         // diagnostics off the names the author actually wrote.
-        foreach (var module in modules)
+        for (var moduleIndex = 0; moduleIndex < modules.Count; moduleIndex++)
         {
+            var module = modules[moduleIndex];
             AddModuleDiagnostics(
                 module.Name, UndefinedReferenceAnalyzer.Analyze(module, tables[module.Name], modules));
             // `in` is a reserved member-call name, so every receiver reaches
             // the emitter and only an `Instant` has a projection to lower
             // (TRULIC2111, ADR-0029). Runs on the original AST for the reason
             // above.
-            AddModuleDiagnostics(module.Name, TemporalMemberAnalyzer.Analyze(module, modules));
+            AddModuleDiagnostics(module.Name, TemporalMemberAnalyzer.Analyze(
+                module, analyses.For(rewrittenModules[moduleIndex])));
         }
 
         // Phase 4: contract validation
         foreach (var module in rewrittenModules)
         {
             var validator = new ContractValidator(tables[module.Name]);
-            AddModuleDiagnostics(module.Name, validator.Validate(module, rewrittenModules));
+            AddModuleDiagnostics(module.Name, validator.Validate(module, analyses.For(module)));
         }
 
         // Phase 5: transition exhaustiveness
@@ -355,14 +364,16 @@ public sealed class SemanticAnalyzer
             // lookup are the same tree.
             AddModuleDiagnostics(
                 module.Name,
-                TransitionAnalyzer.CheckMatchExhaustiveness(module, table, rewrittenModules));
+                TransitionAnalyzer.CheckMatchExhaustiveness(
+                    module, table, rewrittenModules, analyses.For(module)));
             // #597: a match arm / table row pattern naming a variant of some
             // OTHER union than the subject's. Same roots, same positively-typed
             // subject discipline — but a hard error, because the branch is dead
             // and the verification tier would otherwise discharge it vacuously.
             AddModuleDiagnostics(
                 module.Name,
-                ForeignVariantPatternAnalyzer.Analyze(module, table, rewrittenModules));
+                ForeignVariantPatternAnalyzer.Analyze(
+                    module, table, rewrittenModules, analyses.For(module)));
         }
 
         // Phase 10b: `with` writes to transitions-governed fields (#365,
@@ -451,7 +462,7 @@ public sealed class SemanticAnalyzer
         // AST that codegen sees, so guard conditions match the emitted divisions.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                DivisionGuardAnalyzer.Analyze(module, rewrittenModules));
+                DivisionGuardAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 16: integer-literal range in check clauses (#372). The
         // verification tiers reason over unbounded ℤ, but codegen lowers to
@@ -470,12 +481,9 @@ public sealed class SemanticAnalyzer
         // each row to the comparison it states and hands that to them, so a row
         // and its `where` twin report one diagnostic. It raises none of its own.
         //
-        // It builds a second `ModuleAnalysis` for the module, which phase 20
-        // builds again. That is the cost of the lowering having to resolve
-        // names, and it is one build per module, not per row.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                ComparisonOperatorAnalyzer.Analyze(module, rewrittenModules));
+                ComparisonOperatorAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 17b: an intrinsic member a `Bytes` receiver does not carry
         // (TRULIC2118). `BytesMembers` owns the table both this rule and the
@@ -484,7 +492,7 @@ public sealed class SemanticAnalyzer
         // lowers.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                BytesReceiverAnalyzer.Analyze(module, rewrittenModules));
+                BytesReceiverAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 18: refuse a Decimal division result flowing into an integer
         // position (#531). `/` always yields Decimal and never truncates, so
@@ -494,7 +502,8 @@ public sealed class SemanticAnalyzer
         // module's symbol table so alias chains (`type Quantity: Integer`) and
         // construction field types resolve as the emitter resolves them.
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, NumericNarrowingAnalyzer.Analyze(module, tables[module.Name], rewrittenModules));
+            AddModuleDiagnostics(module.Name, NumericNarrowingAnalyzer.Analyze(
+                module, tables[module.Name], rewrittenModules, analyses.For(module)));
 
         // Phase 19: forbid `==` / `!=` on a trait-typed operand (#397 case 4).
         // Traits lower to bare interfaces with no declared equality, so the
@@ -540,7 +549,7 @@ public sealed class SemanticAnalyzer
         // closed at generated-code compile rather than silently coercing.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                AliasMixingAnalyzer.Analyze(module, rewrittenModules, tables[module.Name]));
+                AliasMixingAnalyzer.Analyze(module, tables[module.Name], analyses.For(module)));
 
         // Phase 23: no implicit rendering (#724, TRULIC2106). `String + T`
         // emits `checked(a + b)`, which C# resolves to the host's `ToString()`
@@ -551,7 +560,7 @@ public sealed class SemanticAnalyzer
         // ExpressionEmitter as a function body).
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                ImplicitRenderingAnalyzer.Analyze(module, rewrittenModules));
+                ImplicitRenderingAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 24: literal spellings (ADR-0029). `Instant("…")` and its
         // siblings carry a text. That text answers to the same accepted set as
@@ -560,7 +569,7 @@ public sealed class SemanticAnalyzer
         // lowers.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                ScalarLiteralSpellingAnalyzer.Analyze(module, rewrittenModules));
+                ScalarLiteralSpellingAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 25: temporal arithmetic (#675, #793, TRULIC2107).
         // `ExpressionTypes.ClassifyTemporalArithmetic` owns which combinations
@@ -570,13 +579,13 @@ public sealed class SemanticAnalyzer
         // `String + Duration` keeps ONE cause.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                TemporalArithmeticAnalyzer.Analyze(module, rewrittenModules));
+                TemporalArithmeticAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 26: mismatched scalar equality (#789, TRULIC2116).
         // See ScalarEqualityAnalyzer / ScalarSlotFit.EqualityAccepts.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                ScalarEqualityAnalyzer.Analyze(module, rewrittenModules));
+                ScalarEqualityAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 27: the rest of the scalar arithmetic table (#882,
         // TRULIC2117). `ExpressionTypes.ClassifyScalarArithmetic` owns which
@@ -587,7 +596,7 @@ public sealed class SemanticAnalyzer
         // one fault keeps one cause.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                ScalarArithmeticAnalyzer.Analyze(module, rewrittenModules));
+                ScalarArithmeticAnalyzer.Analyze(module, analyses.For(module)));
 
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
