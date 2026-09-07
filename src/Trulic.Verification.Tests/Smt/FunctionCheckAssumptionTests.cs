@@ -12,6 +12,12 @@ namespace Trulic.Verification.Tests.Smt;
 /// a precondition enlarges the quantified domain to inputs the function
 /// rejects, producing a spurious <c>Failed</c> with an impossible
 /// counter-example — which is then cached as a stable verdict.
+///
+/// <para>#979 is the other direction of the same rule: a callee's `check` is a
+/// fact about the arguments the callee accepts, so a call the ROW reaches only
+/// under a branch must not put it into that row's antecedent. The row takes the
+/// straight-line test the body takes, and loses the assumption for itself
+/// alone.</para>
 /// </summary>
 public class FunctionCheckAssumptionTests
 {
@@ -190,6 +196,68 @@ pure F(n: Integer): Integer
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+    }
+
+    [Fact]
+    public void Proof_RowWithABranchedCall_DropsTheCalleeCheck()
+    {
+        // The ROW, not the body, holds the branch here: `Guarded` is called on
+        // one side of the row's `if`, so its `n >= 10` is a fact about that
+        // side alone. Assuming it as the row's antecedent excluded every input
+        // that takes the other side, and the row states 42 there while `F(0)`
+        // is -5. The claim is false, and the encoder must say so.
+        var r = Discharge(@"
+module T
+
+error RangeError { TooSmall }
+
+pure Guarded(n: Integer): Integer
+  rejects RangeError
+  check n >= 10 rejects RangeError.TooSmall
+{
+  return n - 5;
+}
+
+pure F(n: Integer): Integer
+  proof ""false below ten"" forall (n) where n > -1000 && n < 1000 {
+    (n) == if (n >= 10) { Guarded(n) } else { 42 }
+  }
+{
+  return n - 5;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+    }
+
+    [Fact]
+    public void Proof_BranchedRow_KeepsTheCalleeCheckOnItsStraightLineSibling()
+    {
+        // Row 1 is straight-line and needs `Guarded`'s `n >= 10`: without it
+        // n = -999 gives -1004 < 5. Row 2 branches and is true either way. The
+        // branch costs row 2 its assumption and must cost row 1 nothing, so a
+        // drop that escapes its row reports Failed here.
+        var r = Discharge(@"
+module T
+
+error RangeError { TooSmall }
+
+pure Guarded(n: Integer): Integer
+  rejects RangeError
+  check n >= 10 rejects RangeError.TooSmall
+{
+  return n - 5;
+}
+
+pure F(n: Integer): Integer
+  proof ""rows keep their own assumptions"" forall (n) where n > -1000 && n < 1000 {
+    (n) >= 5
+    (n) == if (n >= 0) { n - 5 } else { n - 5 }
+  }
+{
+  return Guarded(n);
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
     // ----------------------------------------------------------------------
