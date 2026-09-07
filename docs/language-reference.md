@@ -1558,11 +1558,13 @@ an alias subject in `match` arms and decision-table cells likewise keep
 implicit base-domain equality. Only `==`/`!=` demands the explicit unwrap.
 
 **Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands in every
-expression root. They also cover a synthesized proof or conjecture row
-comparison when its expected value is not a target-typed literal (§6.9.1,
-§6.10). Direct function-call arguments are checked only in executable roots
-with a resolvable callee. An operand the compiler cannot type stays silent.
-Constructor fields and other landing positions validate at their own seam.
+expression root. A synthesized row reports TRULIC2093 for sibling aliases in
+all claim tiers. A proof or conjecture row also reports TRULIC2094 for a
+nonliteral alias/base pair (§6.9.1, §6.10). A concrete `verify` expectation is
+a landing value and converts to the result type before comparison. Direct
+function-call arguments are checked only in executable roots with a resolvable
+callee. An operand the compiler cannot type stays silent. Constructor fields
+and other landing positions validate at their own seam.
 
 ## 3.4 Standard Library and Boundary Types
 

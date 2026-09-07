@@ -25,6 +25,20 @@ internal static class ClaimRowComparison
         || assertion.Expected.EqualityValue is CallExpr call
         && ScalarLiteralConstructors.Classify(call, analysis) is not null;
 
+    public static bool DispatchesAliasOwner(
+        VerifyAssertion assertion,
+        ClaimKind? kind,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis)
+    {
+        if (HasTargetTypedLiteralComparand(assertion, analysis)) return false;
+        if (kind is not null) return true;
+        var comparison = Lower(assertion);
+        var left = ExpressionTypes.ResolveDeclaredType(comparison.Left, scope, analysis);
+        var right = ExpressionTypes.ResolveDeclaredType(comparison.Right, scope, analysis);
+        return AliasMixingAnalyzer.OwnsDistinctAliasComparison(left, right, analysis);
+    }
+
     public static Dictionary<string, string> Scope(
         string success,
         IReadOnlyList<ForallBinding> bindings,

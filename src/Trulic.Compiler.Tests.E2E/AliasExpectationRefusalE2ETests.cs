@@ -73,12 +73,21 @@ public class AliasExpectationRefusalE2ETests
           Submitted(Total: Positive)
         }
 
+        pure Raw(): Integer
+          verify "raw value" { () == 1 }
+        {
+          return 1;
+        }
+
         pure One(): Positive
           verify "a true claim" {
             () == 1
           }
           verify "a false claim the alias accepts" {
             () == 2
+          }
+          verify "a computed expectation lands in the alias" {
+            () == Raw()
           }
           verify "an inequality the alias refuses" {
             () != -1
@@ -138,6 +147,14 @@ public class AliasExpectationRefusalE2ETests
     public void ATrueClaimOverAConstrainedAlias_Passes()
     {
         var row = Run(RowOf("a true claim"));
+
+        Assert.Equal(VerifyOutcome.Pass, row.Outcome);
+    }
+
+    [Fact]
+    public void AComputedConcreteExpectation_LandsInTheResultAlias()
+    {
+        var row = Run(RowOf("a computed expectation lands in the alias"));
 
         Assert.Equal(VerifyOutcome.Pass, row.Outcome);
     }

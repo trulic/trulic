@@ -24,14 +24,10 @@ type A1: A0
 
 type A2: A1
 
-shape Sample {
-  Value: A2
-}
-
-pure Same(d: A2): Sample
+pure Same(d: A2): A2
   verify "identity three hops down" {
-    (Bytes.FromHex("01")) is { Value: Bytes.FromHex("01") }
+    (Bytes.FromHex("01")) == Bytes.FromHex("01")
   }
 {
-  return Sample { Value: d };
+  return d;
 }

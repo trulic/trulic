@@ -498,6 +498,21 @@ public class ScalarEqualityAnalyzerTests
         Assert.Equal(claim == "proof" ? 71 : 76, whereHit.Location.Column);
     }
 
+    [Fact]
+    public void AComputedConcreteExpectation_UsesTheAliasLandingSlot()
+    {
+        var diagnostics = RelevantAliasDiagnostics("""
+            module Test.ConcreteAliasLanding
+            type A: String
+            pure Raw(): String { return "x"; }
+            pure Keep(): A
+              verify "computed expectation" { () == Raw() }
+            { return "x"; }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
     private static string AliasBaseClaimSource(
         string claim, string resultType, string result, string? where, string row)
     {
