@@ -39,17 +39,25 @@ public class AuditVerdictPinTests : IDisposable
     }
 
     /// <summary>
-    /// <c>Inc(0)</c> is 1 and the row states 42, so the claim is false for
-    /// every non-positive input. The encoder decides whether to assume callee
-    /// checks from the ENCLOSING function's body alone, then assumes
-    /// <c>Guarded</c>'s <c>x &gt; 0</c> while encoding the row's expected
-    /// side, and the row's goal antecedent absorbs it. The conjecture twin
-    /// evaluates only the branch taken and answers Failed at <c>n = 0</c>,
-    /// which is the differential this pin keeps: the two tiers disagree on
-    /// one claim. Retire by asserting both report Failed.
+    /// RETIRED, and kept as the fixed claim. <c>Inc(0)</c> is 1 and the row
+    /// states 42, so the claim is false for every non-positive input. The
+    /// encoder decided whether to assume callee checks from the ENCLOSING
+    /// function's body alone, so <c>Guarded</c>'s <c>x &gt; 0</c> became the
+    /// whole row's antecedent and the proof answered <c>Verified</c> while its
+    /// conjecture twin answered <c>Failed</c> — the disagreement this pin was
+    /// filed to record (#979).
+    ///
+    /// <para>The tier now assumes a callee's <c>check</c> under the condition
+    /// that reaches the call, so the guard here is <c>n &gt; 0</c> and the
+    /// assumed fact is the tautology <c>n &gt; 0 ⇒ x &gt; 0</c>, which excludes
+    /// nothing; the else branch calls nobody and the claim is false there. Both
+    /// tiers now report <c>Failed</c>, which is what this asserts. Reference
+    /// §6.9.2 states the rule and
+    /// <c>ProofRowCalleeCheckPipelineTests</c> measures it across the guard
+    /// table.</para>
     /// </summary>
     [Fact]
-    public void ProofRow_AbsorbsCalleeCheckAsAntecedent_AndDisagreesWithItsConjectureTwin()
+    public void ProofRow_AssumesTheCalleeCheckUnderItsGuard_AndAgreesWithItsConjectureTwin()
     {
         WriteSource("antecedent.trulic", """
             module Audit.Antecedent
@@ -86,8 +94,10 @@ public class AuditVerdictPinTests : IDisposable
         var proof = Assert.Single(run.Results, r => r.EntryName.StartsWith("proof_Inc_", StringComparison.Ordinal));
         var conjecture = Assert.Single(run.Results, r => r.EntryName.StartsWith("conjecture_Inc_", StringComparison.Ordinal));
 
-        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Equal(VerificationState.Failed, proof.State);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         Assert.Equal(VerificationState.Failed, conjecture.State);
+        Assert.Null(conjecture.Reason);
     }
 
     /// <summary>

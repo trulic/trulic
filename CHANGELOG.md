@@ -125,6 +125,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     against the bodies, so every chain it reaches is already in the graph. The
     call graph carries no verify-row edges, which also accepts the idempotence
     claim `(F(4)) == 4` — the `it(it(x))` spelling was already accepted.
+- **A proof assumes a callee's `check` under the condition that reaches the
+  call (#979).** The encoder read the enclosing function's BODY to decide
+  whether an inlined callee's precondition could be assumed, and then applied
+  that one answer everywhere. A call under a `proof` row's own `if` inherited
+  it, so the callee's `check` became the whole row's antecedent, excluded every
+  input that takes the other branch, and a claim false there reported
+  `Verified` while its conjecture twin reported `Failed`. The tier now builds
+  the guard as it descends — an `if` condition, its negation on the else side, a
+  `&&` left operand, a negated `||` left operand, and the conjunction where they
+  nest — and assumes `guard ⇒ check`. Nothing is dropped, so a true claim is
+  never answered with a counter-example the callee rejects, and a claim the
+  branch really does falsify still reports `Failed`. The `where` clause takes
+  the same rule, so a branch there no longer restricts every row in the block.
+  A `match`, a decision table and a lambda need no rule of their own: this tier
+  reads none of the three in any position a claim reaches, so such a claim stays
+  `Unverified` with **TRULIC3007** and no callee `check` is assumed inside one.
+  Reference §6.9.2 states the rule, and §4.3 now records what the compiler does
+  with a rejecting call today: as an operand it fails to compile, through a
+  member access it compiles and reads the wrapper.
+- **A `&&` or `||` bounds the arithmetic on its right (ADR-0009).** The same
+  guard reaches the defect-freedom side: the right operand's overflow
+  obligation is discharged under the left operand rather than over the whole
+  domain, because the emitted C# short-circuits. `x < 1000 && x * x < 1000000`
+  was `Refused` with **TRULIC3016** and is now answered, in a row, in a `where`
+  clause and in a function body alike.
 - **The coverage gate gives the same answer for the same commit (#925).**
   `dotnet-coverage merge` unioned conflicting per-line `<conditions>` sets in
   an order it did not fix, so eight merges of one set of reports gave seven
