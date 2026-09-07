@@ -399,15 +399,15 @@ public class ProofRowTypeTests : IDisposable
               example Sample { Count: 1 }
             }
 
-            pure Identity(n: Integer): Integer
+            pure Identity(n: Integer): Boolean
               verify "smoke" {
-                (5) == 5
+                (5) == true
               }
               proof "an int32 field fills an integer slot" forall (r: Row) {
-                (r.Count) == r.Count
+                (r.Count) == true
               }
             {
-              return n;
+              return n == n;
             }
             """);
 
@@ -499,7 +499,7 @@ public class ProofRowTypeTests : IDisposable
     [Fact]
     public void ARowInequalityAcrossTwoHostRanges_IsRefused()
     {
-        var run = Run("""
+        var source = """
             module Test.RowNotEquals
 
             pure Echo(n: Integer, q: Instant): Integer
@@ -512,11 +512,13 @@ public class ProofRowTypeTests : IDisposable
             {
               return n;
             }
-            """);
+            """;
 
         Assert.Equal(
-            VerificationState.Refused,
-            Single(run, "a_big_integer_is_never_an_instant").State);
+            ProofDischargeEngine.Outcome.Refused,
+            RefusedBelowAnalysis(
+                source, "a big integer is never an instant",
+                DiagnosticCodes.MismatchedScalarEquality).Outcome);
     }
 
     /// <summary>
