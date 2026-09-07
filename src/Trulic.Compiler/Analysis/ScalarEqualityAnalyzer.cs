@@ -63,16 +63,18 @@ public static class ScalarEqualityAnalyzer
             var success = ExternContracts.GetSuccessType(fn).Name;
             foreach (var block in fn.VerifyBlocks)
                 CheckAssertions(
-                    block.Assertions, ClaimRowComparison.Scope(success, [], fn, null),
+                    block.Assertions, success, ClaimRowComparison.Scope(success, [], fn, null),
                     analysis, diagnostics);
             foreach (var block in fn.ConjectureBlocks)
                 CheckAssertions(
                     block.Assertions,
+                    success,
                     ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Conjecture),
                     analysis, diagnostics);
             foreach (var block in fn.ProofBlocks)
                 CheckAssertions(
                     block.Assertions,
+                    success,
                     ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Proof),
                     analysis, diagnostics);
         }
@@ -85,6 +87,7 @@ public static class ScalarEqualityAnalyzer
 
     private static void CheckAssertions(
         IReadOnlyList<VerifyAssertion> assertions,
+        string success,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
@@ -98,7 +101,8 @@ public static class ScalarEqualityAnalyzer
                 continue;
             CheckBinary(
                 ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics,
-                checkAliasOwner: !ClaimRowComparison.HasTargetTypedLiteralComparand(assertion));
+                checkAliasOwner: !ClaimRowComparison.HasTargetTypedLiteralComparand(
+                    assertion, analysis));
         }
     }
 

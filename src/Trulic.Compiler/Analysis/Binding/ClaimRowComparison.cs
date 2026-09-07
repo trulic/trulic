@@ -18,9 +18,12 @@ internal static class ClaimRowComparison
             assertion.Expected.EqualityValue!,
             assertion.Location);
 
-    public static bool HasTargetTypedLiteralComparand(VerifyAssertion assertion) =>
+    public static bool HasTargetTypedLiteralComparand(
+        VerifyAssertion assertion, ModuleAnalysis analysis) =>
         assertion.Expected.EqualityValue is LiteralExpr
-        or UnaryExpr { Operator: "-", Operand: LiteralExpr };
+        or UnaryExpr { Operator: "-", Operand: LiteralExpr }
+        || assertion.Expected.EqualityValue is CallExpr call
+        && ScalarLiteralConstructors.Classify(call, analysis) is not null;
 
     public static Dictionary<string, string> Scope(
         string success,
