@@ -1,0 +1,33 @@
+using System.Collections.Generic;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis.Binding;
+
+/// <summary>The comparison a verify-shaped row states, and the scope in which
+/// its claim tier reads that comparison. The subject takes the declaration's
+/// success type. <see cref="ExpressionRootEnumerator.ClaimScope"/> supplies
+/// the proof or conjecture bindings.</summary>
+internal static class ClaimRowComparison
+{
+    private const string SubjectBinding = "it!";
+
+    public static BinaryExpr Lower(VerifyAssertion assertion) =>
+        new(
+            new IdentifierExpr(SubjectBinding, assertion.Location),
+            assertion.Expected.ComparisonOp,
+            assertion.Expected.EqualityValue!,
+            assertion.Location);
+
+    public static Dictionary<string, string> Scope(
+        string success,
+        IReadOnlyList<ForallBinding> bindings,
+        FunctionDecl owner,
+        ClaimKind? kind)
+    {
+        var scope = kind is { } claim
+            ? ExpressionRootEnumerator.ClaimScope(bindings, owner, claim).Scope
+            : new Dictionary<string, string>(System.StringComparer.Ordinal);
+        scope[SubjectBinding] = success;
+        return scope;
+    }
+}

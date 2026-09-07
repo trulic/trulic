@@ -34,9 +34,6 @@ public static class ScalarEqualityAnalyzer
     private static readonly HashSet<string> Operators =
         new(System.StringComparer.Ordinal) { "==", "!=" };
 
-    private static readonly IReadOnlyDictionary<string, string> EmptyScope =
-        new Dictionary<string, string>();
-
     /// <summary>
     /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates,
     /// plus each verify-shaped row's own equality expectation against the
@@ -63,14 +60,21 @@ public static class ScalarEqualityAnalyzer
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
         {
-            var successBase = analysis.ResolveBaseTypeName(
-                ExternContracts.GetSuccessType(fn).Name);
+            var success = ExternContracts.GetSuccessType(fn).Name;
             foreach (var block in fn.VerifyBlocks)
-                CheckAssertions(block.Assertions, successBase, analysis, diagnostics);
+                CheckAssertions(
+                    block.Assertions, ClaimRowComparison.Scope(success, [], fn, null),
+                    analysis, diagnostics);
             foreach (var block in fn.ConjectureBlocks)
-                CheckAssertions(block.Assertions, successBase, analysis, diagnostics);
+                CheckAssertions(
+                    block.Assertions,
+                    ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Conjecture),
+                    analysis, diagnostics);
             foreach (var block in fn.ProofBlocks)
-                CheckAssertions(block.Assertions, successBase, analysis, diagnostics);
+                CheckAssertions(
+                    block.Assertions,
+                    ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Proof),
+                    analysis, diagnostics);
         }
 
         return diagnostics;
@@ -81,7 +85,7 @@ public static class ScalarEqualityAnalyzer
 
     private static void CheckAssertions(
         IReadOnlyList<VerifyAssertion> assertions,
-        string? successBase,
+        IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
@@ -92,33 +96,8 @@ public static class ScalarEqualityAnalyzer
                 continue;
             if (expected.EqualityValue is null)
                 continue;
-            CheckPair(
-                successBase,
-                ExpectedBase(expected.EqualityValue, successBase, analysis),
-                expected.ComparisonOp,
-                assertion.Location,
-                leftDeclared: null,
-                rightDeclared: null,
-                analysis,
-                diagnostics);
+            CheckBinary(ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics);
         }
-    }
-
-    private static string? ExpectedBase(
-        AstNode expected, string? successBase, ModuleAnalysis analysis)
-    {
-        if (successBase is not null
-            && ExpressionTypes.NumericLiteralSpellsBase(expected, successBase))
-        {
-            return successBase;
-        }
-        if (expected is LiteralExpr lit
-            && successBase is not null
-            && ExpressionTypes.LiteralSpellsBase(lit, successBase))
-        {
-            return successBase;
-        }
-        return ExpressionTypes.BaseTypeOf(expected, EmptyScope, analysis);
     }
 
     private static void CheckBinary(
