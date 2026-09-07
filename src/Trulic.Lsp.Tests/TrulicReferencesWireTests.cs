@@ -12,8 +12,9 @@ namespace Trulic.Lsp.Tests;
 /// so the grouped-references tree gets nothing back either.
 ///
 /// <para>Turnstile pin for #979, pinning the whole payload for the reason
-/// given on the live-decorations pin. Retire it with that one: both ends of
-/// both notifications agree, or neither does.</para>
+/// given on the live-decorations pin — which also carries why the client half
+/// of this seam is deliberately unpinned. Retire it with that one, in the
+/// change that extracts the extension's decoder.</para>
 /// </summary>
 public class TrulicReferencesWireTests
 {

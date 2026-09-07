@@ -63,7 +63,7 @@ The reference and CONTEXT.md document eight things the compiler does not have: `
 
 ## Phase 5. The editor tells the truth (M, two pull requests)
 
-- Wire: add explicit JSON property names to `LiveDecorationsParams` and `LiveDecoration`, or change the extension to read camelCase, and keep `LiveDecorationsWireTests` as the contract.
+- Wire: add explicit JSON property names to `LiveDecorationsParams` and `LiveDecoration`, or change the extension to read camelCase, and keep `LiveDecorationsWireTests` and `TrulicReferencesWireTests` as the contract. Open by extracting the extension's decoder — the step that turns a received payload into the model its readers take — and pin it in the same change: today there is no such seam, nothing on the client side executes `extension.ts`, and every test a fix could be measured by is one this phase creates.
 - Parity with the CLI: the language server applies `trulic.json` overrides, keeps every parser diagnostic, republishes dependents after an edit, and passes paths and config into `SemanticAnalyzer.Analyze` so folder-mode identity works.
 - Ranges carry the diagnostic's length, and `Help` reaches the editor.
 

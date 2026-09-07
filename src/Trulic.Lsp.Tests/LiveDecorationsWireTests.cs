@@ -17,13 +17,19 @@ namespace Trulic.Lsp.Tests;
 /// could do while this stayed green. Pinning all of it also records a second
 /// mismatch the name checks did not reach — the state travels as the enum's
 /// number while the extension keys its decoration groups by the state's
-/// name. The client half of the same seam is
-/// pinned on the extension side, in
-/// <c>vscode-extension/test/wireShape.test.ts</c>, because either end can be
-/// changed alone: fixing the extension to read camelCase leaves this
-/// assertion untouched. Retire both together — this one by asserting the
-/// names the extension reads, or by keeping these names as the contract once
-/// the extension reads them.</para>
+/// name.</para>
+///
+/// <para>This is the SOLE turnstile for its half of the seam, and the client
+/// half is deliberately unpinned. Nothing executes
+/// <c>vscode-extension/src/extension.ts</c>: it imports <c>vscode</c> at
+/// module scope and the extension's test setup declares no alias for that
+/// module, so there is no seam a client-side pin could sit downstream of. A
+/// fix that normalises the payload on the way in would leave any such pin
+/// green while production started working, which is worse than none. Phase 5
+/// of <c>audit-2026-09-remediation-plan.md</c> extracts that decoder and pins
+/// it in the same change; retire this one there, by asserting the names the
+/// extension reads or by keeping these as the contract once it reads
+/// them.</para>
 /// </summary>
 public class LiveDecorationsWireTests
 {
