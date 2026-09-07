@@ -30,7 +30,9 @@ public static class TemporalMemberAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
-        => Analyze(module, ModuleAnalysis.Build(module, allModules ?? [module]));
+        => module is null
+            ? []
+            : Analyze(module, ModuleAnalysis.Build(module, allModules ?? [module]));
 
     internal static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, ModuleAnalysis analysis)

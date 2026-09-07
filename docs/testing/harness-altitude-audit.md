@@ -111,6 +111,10 @@ stage under test, so parse-only is usually the right altitude there) and
 `Trulic.Lsp.Tests` (runs against the in-memory workspace, which analyzes).
 Extend this table if a defect ever lands in their gap.
 
+`ModuleAnalysisSetTests`, `TemporalMemberAnalysisTierTests` and
+`BinderTierIndependenceTests` test analysis ownership inside the excluded
+compiler component tier. Their fixtures do not enter the verification engine.
+
 ## Remediation guidance
 
 1. **New verification tests assert their fixture is analysis-clean** before
