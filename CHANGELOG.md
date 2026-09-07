@@ -95,27 +95,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `table` and lambda children only, so the right operand of `&&` was read
     with the outer facts. The left operand's facts now hold entering the right
     one, and the dual holds for `||` — the host runs the right operand only in
-    that case. **TRULIC2053**'s help text names both expression-position
-    remedies, the short-circuit operand and the `if` expression, because
-    neither of the two spellings it named before can be written in a lambda
-    body, a decision-table row or a match arm (#885).
+    that case, and the keyword spellings `and` and `or` take the same rule
+    from one vocabulary the three fact-walk sites share.
+    **TRULIC2053**'s help text now names a remedy for every position the rule
+    reaches (#885): a block-bodied match arm takes the early return, an `if`
+    expression guards a division that sits in any expression, and the
+    short-circuit operand guards one where the position holds a `Boolean` —
+    the rewrite makes the position's value a `Boolean`, which **TRULIC2115**
+    refuses anywhere else.
   - **A pattern head spelled like the enclosing function is no longer a call
     edge.** `pure Ready(s: Signal)` matching on `Ready(a)` drew **TRULIC2038**
     `cycle: Ready → Ready`. A pattern is a binder, not a call site
     ([ADR-0030](docs/adr/0030-a-call-head-is-a-spelling-not-a-call.md)), so the
     call-graph walk rides the evaluated walk and skips the pattern positions.
     The same walk feeds extern taint, so an extern spelled in a pattern head no
-    longer marks the function as reaching the boundary. The construction walk
+    longer marks the function as reaching the boundary — a published
+    `reachesExtern` field, so a spec that matches on a variant sharing an
+    extern's spelling sees its generated docs change. The construction walk
     beside it takes the same rule: a shape literal in a pattern destructures
     the subject, so `Positive { Value: 1 }` written inside a function that
-    `Positive`'s own check calls is no longer a cycle.
+    `Positive`'s own check calls is no longer a cycle. The proof-refusal walk
+    takes the rule for its CALL question only: an extern spelled in a pattern
+    head no longer refuses a proof, while a `rounded` division written there
+    still does, because that question is about the text the encoder reads.
   - **A `verify` row no longer closes a termination cycle.** Two functions
     whose rows call across each other drew **TRULIC2038** on both, and a row
-    naming the function it verifies drew it alone. A row is a fixture: it
-    evaluates its call once against the bodies, so every chain it reaches is
-    already in the graph. The call graph carries no verify-row edges, which
-    also accepts the idempotence claim `(F(4)) == 4` — the `it(it(x))`
-    spelling was already accepted.
+    naming the function it verifies drew it alone. A row asserts a claim about
+    the function rather than calling it: the row evaluates its call once
+    against the bodies, so every chain it reaches is already in the graph. The
+    call graph carries no verify-row edges, which also accepts the idempotence
+    claim `(F(4)) == 4` — the `it(it(x))` spelling was already accepted.
 - **The coverage gate gives the same answer for the same commit (#925).**
   `dotnet-coverage merge` unioned conflicting per-line `<conditions>` sets in
   an order it did not fix, so eight merges of one set of reports gave seven

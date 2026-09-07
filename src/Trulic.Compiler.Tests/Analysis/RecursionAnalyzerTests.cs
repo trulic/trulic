@@ -325,9 +325,9 @@ public class RecursionAnalyzerTests
     /// <summary>
     /// A verify row is a FIXTURE, not executable semantics. The row runs its
     /// call once against the body, and the body is what must terminate — so a
-    /// row that names its own function closes no cycle. The termination rule
-    /// therefore reads <c>BodyEdges</c>, the graph
-    /// <see cref="ExternTaintAnalyzer"/> already restricts itself to (#979).
+    /// row that names its own function closes no cycle. The rule reads
+    /// <see cref="CallGraph.Edges"/>, and the graph no longer carries a row's
+    /// call (#979).
     /// </summary>
     [Fact]
     public void ASelfCallSpelledOnlyInAVerifyRow_IsAccepted()
@@ -411,9 +411,9 @@ public class RecursionAnalyzerTests
 
     /// <summary>
     /// A cycle a check clause closes is executable — the emitted code runs the
-    /// check on every call — so `BodyEdges` keeps check-clause edges and the
-    /// rule still reports it. Without this row the move to `BodyEdges` could
-    /// drop the check edges as well and stay green.
+    /// check on every call — so the graph keeps check-clause edges and the
+    /// rule still reports it. Without this row a removal wider than the verify
+    /// rows could take the check edges with it and stay green.
     /// </summary>
     [Fact]
     public void ACycleThroughACheckClause_IsStillRejected()

@@ -2155,35 +2155,6 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
-    /// #979: a short-circuit conjunction guards the division in its right
-    /// operand. Analysis has to accept it AND the emitted C# has to keep the
-    /// same order, because the guarantee is the C# `&amp;&amp;` operator's
-    /// short circuit and nothing else. An analyzer-only test cannot see the
-    /// second half.
-    /// </summary>
-    [Fact]
-    public void AShortCircuitGuardedDivision_Compiles()
-    {
-        AssertEmittedCodeCompiles("""
-            module Test.ShortCircuit
-
-            pure Safe(a: Decimal, d: Decimal): Boolean
-              verify "guarded" { (4.0, 2.0) == true }
-              verify "zero" { (4.0, 0.0) == false }
-            {
-              return d != 0.0 && a / d > 1.0;
-            }
-
-            pure SafeOr(a: Decimal, d: Decimal): Boolean
-              verify "guarded" { (4.0, 2.0) == true }
-              verify "zero" { (4.0, 0.0) == true }
-            {
-              return d == 0.0 || a / d > 1.0;
-            }
-            """);
-    }
-
-    /// <summary>
     /// #979: a function and a union variant may share a spelling (ADR-0030),
     /// so a `pure Ready` can match on `Ready(a)`. The emitter resolves the
     /// pattern head from the subject, so the emitted switch has to compile

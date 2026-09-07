@@ -30,17 +30,30 @@ public sealed class CallGraph
     /// A <c>verify</c> row's calls are not edges. Termination is a property of
     /// what executes: the row runs its call once against the bodies, so every
     /// chain it reaches is already here, and the row's own edge can only close
-    /// a cycle no execution has (#979).
+    /// a cycle no execution has (#979). That argument rests on one fact — a
+    /// row calls BODIES and never another row, so no row can trigger a second
+    /// row's evaluation. A row form that could would break the argument here,
+    /// silently.
     /// </para>
     /// </summary>
     public IReadOnlyDictionary<string, HashSet<string>> Edges { get; }
 
     /// <summary>
-    /// Adjacency restricted to a function's own body and check clauses,
-    /// <em>excluding</em> the construction edges and the constrained types'
-    /// check nodes. Proof discharge encodes a function's own text, so
-    /// reachability questions about what the SMT encoder can see (extern
-    /// taint, <c>reachesExtern</c>) must use this graph.
+    /// Adjacency restricted to the text a function DECLARES: its own body and
+    /// its own check clauses. It carries neither the construction edges nor
+    /// the constrained types' check nodes that <see cref="Edges"/> adds, so
+    /// the two graphs differ on exactly that axis. Proof discharge encodes a
+    /// function's own text, so reachability questions about what the SMT
+    /// encoder can see (extern taint, <c>reachesExtern</c>) read this one.
+    /// <para>
+    /// The name is older than the axis: "body" here means body AND checks, and
+    /// the exclusion the name does not state is the construction edge. Pick by
+    /// the question, not by the name — <see cref="Edges"/> answers "what can
+    /// run", this answers "what does this declaration say". Reading the wrong
+    /// one compiles and gives a plausible answer: extern taint over
+    /// <see cref="Edges"/> over-taints, and the termination rule over this one
+    /// blesses a construction cycle. <c>CallGraphTests</c> pins both.
+    /// </para>
     /// </summary>
     public IReadOnlyDictionary<string, HashSet<string>> BodyEdges { get; }
 
@@ -153,9 +166,11 @@ public sealed class CallGraph
 
     /// <summary>
     /// Build the call graph across <paramref name="modules"/>. Every user
-    /// function (extern and bodied) becomes a node; edges are collected from
-    /// each bodied function's body, check clauses, and verify-block
-    /// assertions.
+    /// function (extern and bodied) becomes a node, and every constrained type
+    /// becomes a synthetic check node. Edges are collected from each bodied
+    /// function's body and check clauses, and from the checks a constrained
+    /// type re-runs on construction. A <c>verify</c> row's calls are not
+    /// edges — see <see cref="Edges"/>.
     /// </summary>
     public static CallGraph Build(IReadOnlyList<ModuleDecl> modules)
     {
@@ -443,8 +458,12 @@ public sealed class CallGraph
     /// path (everything before the type segment); a bare <c>T.Create(...)</c>
     /// yields a null qualifier.
     /// <para>
-    /// The descent rides <see cref="AstWalk.EvaluatedChildren"/> for the reason
-    /// <c>CollectCalleeRefs</c> does: a shape literal in a PATTERN
+    /// Each case reads what only it can read — a literal's type name, a
+    /// <c>Create</c>/<c>Parse</c> receiver — and then falls through to the
+    /// shared descent, so this walk and <c>CollectCalleeRefs</c> answer "which
+    /// children" from one place. That descent is
+    /// <see cref="AstWalk.EvaluatedChildren"/> for the reason
+    /// <c>CollectCalleeRefs</c> gives: a shape literal in a PATTERN
     /// destructures the subject, so it constructs nothing and re-runs no
     /// check. Descending it made <c>Positive { Value: 1 }</c>, written inside a
     /// function the shape's own check calls, a cycle (#979).
@@ -466,10 +485,7 @@ public sealed class CallGraph
                         ? (null, name)
                         : (name.Substring(0, dot), name.Substring(dot + 1));
                 }
-                foreach (var a in ctor.Assignments)
-                    foreach (var r in CollectConstructedTypeRefs(a.Value))
-                        yield return r;
-                break;
+                goto default;
             case CallExpr call:
                 if (call.Target is QualifiedIdentifierExpr qid && qid.Parts.Count >= 2
                     && qid.Parts[^1] is "Create" or "Parse")
@@ -483,12 +499,7 @@ public sealed class CallGraph
                         : null;
                     yield return (qualifier, typeName);
                 }
-                foreach (var r in CollectConstructedTypeRefs(call.Target))
-                    yield return r;
-                foreach (var arg in call.Arguments)
-                    foreach (var r in CollectConstructedTypeRefs(arg))
-                        yield return r;
-                break;
+                goto default;
             default:
                 foreach (var child in AstWalk.EvaluatedChildren(node))
                     foreach (var r in CollectConstructedTypeRefs(child))
@@ -605,6 +616,17 @@ public sealed class CallGraph
     /// makes <c>pure Ready</c> matching on <c>Ready(a)</c> a cycle (#979).
     /// Skipping a pattern is the conservative direction for an edge consumer:
     /// the edge is wrong and dropping it costs nothing.
+    /// </para>
+    /// <para>
+    /// The skip covers the whole pattern SUBTREE, not the head alone, so a
+    /// call written in a relational pattern operand — <c>(&gt; Limit(x))</c> —
+    /// yields no edge either. That silence is bounded by the host: C# requires
+    /// a constant pattern, so a pattern operand holding a call does not emit,
+    /// and `compile check` passing does not put such a program at run time.
+    /// <c>probes/874-a-pattern-division-needs-a-constant</c> records that line
+    /// and owns any move of it; descending operands here would mean re-deriving
+    /// which pattern positions evaluate, which is the hand-written walk this
+    /// consumer just stopped keeping.
     /// </para>
     /// </summary>
     private static IEnumerable<(string? Qualifier, string Name)> CollectCalleeRefs(AstNode node)
