@@ -35,12 +35,15 @@ public static class AliasMixingAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, SymbolTable symbols)
+        => Analyze(module, symbols, ModuleAnalysis.Build(module, allModules));
+
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable symbols, ModuleAnalysis analysis)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
-        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
         if (symbols is null) throw new System.ArgumentNullException(nameof(symbols));
+        if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
 
-        var analysis = ModuleAnalysis.Build(module, allModules);
         var diagnostics = new List<Diagnostic>();
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))

@@ -46,9 +46,12 @@ public static class DivisionGuardAnalyzer
 
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        => Analyze(module, ModuleAnalysis.Build(module, allModules));
+
+    internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
-        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
+        if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
 
         var diagnostics = new List<Diagnostic>();
         // The FULL tier. The decline reads each site's TYPED scope, and typing
@@ -56,7 +59,6 @@ public static class DivisionGuardAnalyzer
         // binding drops out, reads as unknown, and the rule demands a guard
         // that is itself TRULIC2116. The reduced tier cannot answer that, and
         // the difference is silent.
-        var analysis = ModuleAnalysis.Build(module, allModules);
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             if (func.Body is not { } body)

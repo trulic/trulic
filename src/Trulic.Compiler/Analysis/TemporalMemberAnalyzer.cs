@@ -30,9 +30,13 @@ public static class TemporalMemberAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        => Analyze(module, ModuleAnalysis.Build(module, allModules ?? [module]));
+
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, ModuleAnalysis analysis)
     {
         if (module is null) return [];
-        var analysis = ModuleAnalysis.Build(module, allModules ?? [module]);
+        if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
         var diagnostics = new List<Diagnostic>();
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
