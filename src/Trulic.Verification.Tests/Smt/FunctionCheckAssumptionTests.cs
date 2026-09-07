@@ -1,5 +1,7 @@
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -12,12 +14,32 @@ namespace Trulic.Verification.Tests.Smt;
 /// a precondition enlarges the quantified domain to inputs the function
 /// rejects, producing a spurious <c>Failed</c> with an impossible
 /// counter-example — which is then cached as a stable verdict.
+///
+/// <para>#979 scopes the same assumption to the condition that reaches the
+/// call. Reference §6.9.2 owns the rule; these are the component-tier
+/// measurements of it, beside the pipeline suite that measures both tiers.</para>
 /// </summary>
 public class FunctionCheckAssumptionTests
 {
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+    }
+
+    /// <summary>
+    /// <see cref="Discharge"/> with the semantic analyser run first, asserting
+    /// the fixture is a program `compile check` accepts. A parse-only helper
+    /// will happily discharge a proof the pipeline never reaches, and an
+    /// assertion over such a fixture pins nothing production can produce
+    /// (AGENTS.md). Every fixture this suite adds goes through here.
+    /// </summary>
+    private static ProofDischargeEngine.Result DischargeAnalysed(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze(new[] { module });
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
         return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
     }
@@ -190,6 +212,79 @@ pure F(n: Integer): Integer
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+    }
+
+    [Fact]
+    public void Proof_BranchedRowCall_IsAssumedUnderItsGuard_AndStillFails()
+    {
+        // The ROW, not the body, holds the branch here. `Guarded` is called on
+        // one side of the row's `if`, and its `check` is that side's condition,
+        // so the fact assumed is `n >= 10 ⇒ n >= 10` — a tautology, which
+        // excludes nothing. The row states 42 on the other side and `F(0)` is
+        // -5, so the claim is false and the encoder says so.
+        var r = DischargeAnalysed(@"
+module T
+
+error RangeError { TooSmall }
+
+pure Guarded(n: Integer): Integer
+  rejects RangeError
+  check n >= 10 rejects RangeError.TooSmall
+  verify ""ok"" { (10) == 5 }
+  verify ""rej"" { (0) rejects RangeError.TooSmall }
+{
+  return n - 5;
+}
+
+pure F(n: Integer): Integer
+  verify ""ok"" { (1) == -4 }
+  proof ""false below ten"" forall (n) where n > -1000 && n < 1000 {
+    (n) == if (n >= 10) { Guarded(n) } else { 42 }
+  }
+{
+  return n - 5;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+    }
+
+    [Fact]
+    public void Proof_BranchingRow_DoesNotDisturbItsSiblingRow()
+    {
+        // Row 1 needs `Guarded`'s `n >= 10`, which the BODY's call carries:
+        // without it n = -999 gives -1004 < 5. Row 2 branches and is true
+        // either way. A row's antecedent is its own (#499), so whatever row 2's
+        // branch does to row 2, row 1 still discharges.
+        //
+        // `F` propagates `Guarded`'s rejection, so it declares the channel and
+        // owes the two rows: `DischargeAnalysed` holds that line.
+        var r = DischargeAnalysed(@"
+module T
+
+error RangeError { TooSmall }
+
+pure Guarded(n: Integer): Integer
+  rejects RangeError
+  check n >= 10 rejects RangeError.TooSmall
+  verify ""ok"" { (10) == 5 }
+  verify ""rej"" { (0) rejects RangeError.TooSmall }
+{
+  return n - 5;
+}
+
+pure F(n: Integer): Integer
+  rejects RangeError
+  verify ""ok"" { (10) == 5 }
+  verify ""rej"" { (0) rejects RangeError.TooSmall }
+  proof ""rows keep their own assumptions"" forall (n) where n > -1000 && n < 1000 {
+    (n) >= 5
+    (n) == if (n >= 0) { n - 5 } else { n - 5 }
+  }
+{
+  return Guarded(n);
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
     // ----------------------------------------------------------------------
