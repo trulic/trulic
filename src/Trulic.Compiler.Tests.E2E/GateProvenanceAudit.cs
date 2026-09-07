@@ -1003,6 +1003,11 @@ internal static class GateProvenanceAudit
             ["VariantValueLetTypingE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins for one typing route, with its silence cases"),
+            ["VerificationFailureReasonDocumentationTests"] = new(
+                Derived, "Adr0003ReasonList_MatchesVerificationFailureReason",
+                "the code population comes from every member of VerificationFailureReason and "
+                + "the documentation population comes from ADR-0003's Reason row",
+                Owner.Filling("VerificationFailureReason and ADR-0003's Reason row")),
             ["VerifyPredicateEmitGridTests"] = new(
                 StatedUnowned, "ASubjectKind_LowersEveryPredicateForm",
                 "the subject-kind and predicate-form axes are enums this assembly declares, each "
