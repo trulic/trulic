@@ -7,8 +7,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as textmate from "vscode-textmate";
-import { lexerKeywords } from "./compilerFacts";
-import { Token, loadTrulicGrammar, paintedScope, tokenizeWith } from "./tokenizer";
+import { lexerKeywords, topLevelDeclarationKeywords } from "./compilerFacts";
+import {
+  Token,
+  endsOnItsOwnLine,
+  loadTrulicGrammar,
+  paintedScope,
+  tokenizeWith,
+} from "./tokenizer";
 
 /** The committed grammar, read as data rather than tokenized. */
 function grammarJson(): { repository: Record<string, Record<string, unknown>> } {
@@ -51,6 +57,37 @@ function scopesOf(all: Token[], text: string): string[] {
 /** Every scope on every token with this text. */
 function allScopesOn(all: Token[], text: string): string[] {
   return find(all, text).flatMap((t) => t.scopes);
+}
+
+/**
+ * Every begin/end rule in the grammar as `[path, end]`, nested rules included.
+ * A rule reached through a `patterns` list or a capture is as able to run past
+ * the file as a repository entry, so both gates below read this one population.
+ */
+function everyBeginEndRule(): Array<readonly [string, string]> {
+  const rules: Array<readonly [string, string]> = [];
+  const walk = (node: unknown, path: string): void => {
+    if (Array.isArray(node)) return node.forEach((child, i) => walk(child, `${path}[${i}]`));
+    if (!node || typeof node !== "object") return;
+    const rule = node as Record<string, unknown>;
+    if (typeof rule.begin === "string" && typeof rule.end === "string") {
+      rules.push([path, rule.end]);
+    }
+    for (const key of ["patterns", "beginCaptures", "endCaptures", "captures"]) {
+      const child = rule[key];
+      if (Array.isArray(child)) walk(child, path);
+      else if (child && typeof child === "object") {
+        for (const [name, value] of Object.entries(child)) walk(value, `${path}.${name}`);
+      }
+    }
+  };
+  for (const [name, rule] of Object.entries(grammarJson().repository)) walk(rule, name);
+  return rules;
+}
+
+/** Whether an end carries one of the grammar's two recovery boundaries. */
+function recoveryBoundary(end: string): boolean {
+  return end.includes("(?=^(?:@|///|") || end.includes("(?=^[ \\t]*@)");
 }
 
 describe("P1 — field types in shape and entity bodies", () => {
@@ -783,15 +820,13 @@ describe("P13 — the proof and conjecture header contract", () => {
       expect(all.flatMap((t) => t.scopes).filter((s) => s.startsWith("meta.proof"))).toEqual([]);
     });
 
-    it("leaves an unfinished brace outside a proof body to the shared `#block`", () => {
-      // The recovery exits stop at a line that opens a declaration, and a
-      // `transitions` body writes `using`, `check` and `rejects` there legally.
-      // So `#block` and every body that holds it keep no exit, and an unfinished
-      // brace under one takes the declaration below. A proof row opens with no
-      // such word, so the same rows under `proof` recover.
+    it("recovers an unfinished brace under a verify body and under a proof body alike", () => {
+      // The shared `#block` takes the column-0 exit, so a brace left open under
+      // a `verify` row hands the declaration below back exactly as one left
+      // open under a quantified row does.
       const rows = ["    (a) is { Total: 1", "", "pure After(): Integer", "{ return 1; }"];
       const shared = tokens(['  verify "v" {', ...rows].join("\n"));
-      expect(scopeOf(shared, "After")).toBe("entity.name.type.custom.trulic");
+      expect(scopeOf(shared, "After")).toBe("entity.name.function.trulic");
       const quantified = tokens(['  proof "p" forall (a) {', ...rows].join("\n"));
       expect(scopeOf(quantified, "After")).toBe("entity.name.function.trulic");
     });
@@ -940,5 +975,329 @@ describe("P13 — the proof and conjecture header contract", () => {
     expect(scopeOf(all, "==")).toBe("keyword.operator.comparison.trulic");
     expect(scopeOf(all, "}")).toBe("punctuation.section.block.end.trulic");
     expect(scopeOf(all, "{")).toBe("punctuation.section.block.begin.trulic");
+  });
+});
+
+describe("P14 — the verify header contract", () => {
+  // `DocBuilder.BuildVerifyBlock` writes `verify "<label>" {` on one line, and
+  // the label is not optional: `Parser.ExpectVerifyName` calls
+  // `Expect(TokenKind.StringLiteral)`. Both verify rules scope that shape.
+  const STANDALONE = ['verify "counts the rows" {', "  (1) == 1", "}"].join("\n");
+  const ATTACHED = [
+    "pure Add(a: Integer): Integer",
+    '  verify "counts the rows" {',
+    "    (1) == 1",
+    "  }",
+    "{ return a + 1; }",
+  ].join("\n");
+
+  it.each([
+    ["a standalone header", STANDALONE, "meta.verify.trulic"],
+    ["a header attached to a signature", ATTACHED, "meta.verify.attached.trulic"],
+  ])("scopes %s", (_name, source, context) => {
+    const all = tokens(source);
+    expect(scopeOf(all, "verify")).toBe("keyword.declaration.verify.trulic");
+    expect(scopeOf(all, '"counts the rows"')).toBe("string.quoted.double.title.trulic");
+    expect(scopesOf(all, "{")[0]).toBe("punctuation.section.block.begin.trulic");
+    expect(scopesOf(all, "}")[0]).toBe("punctuation.section.block.end.trulic");
+    expect(allScopesOn(all, "==")).toContain(context);
+  });
+
+  it("puts both rules under one `meta.verify` context", () => {
+    // A theme selects on the dotted prefix, so the attached rule's longer name
+    // answers `meta.verify` as well. The two names keep the contexts apart.
+    for (const source of [STANDALONE, ATTACHED]) {
+      const carried = allScopesOn(tokens(source), "==").filter((s) => s.startsWith("meta.verify"));
+      expect(carried.length).toBe(1);
+    }
+  });
+
+  it("scopes an escaped quote in the label", () => {
+    const all = tokens(['verify "a \\"quoted\\" case" {', "  (1) == 1", "}"].join("\n"));
+    expect(scopeOf(all, "verify")).toBe("keyword.declaration.verify.trulic");
+    expect(scopesOf(all, '\\"')).toEqual([
+      "constant.character.escape.trulic",
+      "constant.character.escape.trulic",
+    ]);
+    // The escape does not end the label, so the row below still scopes.
+    expect(scopeOf(all, "==")).toBe("keyword.operator.comparison.trulic");
+    expect(scopesOf(all, "}")[0]).toBe("punctuation.section.block.end.trulic");
+  });
+
+  it("scopes a `fulfills` list of two references", () => {
+    // `docs/language-reference.md` attaches the clause to a verify header:
+    // `verify "Heavy Surcharge" fulfills("SPEC-104-B", "GH-123") {`.
+    const all = tokens(
+      ['verify "counts" fulfills("SPEC-104-B", "GH-123") {', "  (1) == 1", "}"].join("\n"),
+    );
+    expect(scopeOf(all, "verify")).toBe("keyword.declaration.verify.trulic");
+    expect(scopeOf(all, '"counts"')).toBe("string.quoted.double.title.trulic");
+    expect(scopeOf(all, "fulfills")).toBe("keyword.other.trulic");
+    expect(scopesOf(all, "SPEC-104-B")).toEqual(["string.quoted.double.requirement.trulic"]);
+    expect(scopesOf(all, "GH-123")).toEqual(["string.quoted.double.requirement.trulic"]);
+    expect(scopeOf(all, ",")).toBe("punctuation.separator.comma.trulic");
+    expect(scopesOf(all, "{")[0]).toBe("punctuation.section.block.begin.trulic");
+    expect(allScopesOn(all, "==")).toContain("meta.verify.trulic");
+  });
+
+  it("scopes an escaped quote inside one requirement", () => {
+    const all = tokens(
+      ['verify "counts" fulfills("REQ-\\"1\\"") {', "  (1) == 1", "}"].join("\n"),
+    );
+    expect(scopeOf(all, "fulfills")).toBe("keyword.other.trulic");
+    expect(scopeOf(all, "REQ-")).toBe("string.quoted.double.requirement.trulic");
+    expect(scopesOf(all, '\\"')).toEqual([
+      "constant.character.escape.trulic",
+      "constant.character.escape.trulic",
+    ]);
+    expect(scopesOf(all, "}")[0]).toBe("punctuation.section.block.end.trulic");
+  });
+
+  it("scopes a `fulfills` list on a header attached to a signature", () => {
+    const all = tokens(
+      [
+        "pure Add(a: Integer): Integer",
+        '  verify "counts" fulfills("REQ-1") {',
+        "    (1) == 2",
+        "  }",
+        "{ return a + 1; }",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, "fulfills")).toBe("keyword.other.trulic");
+    expect(scopeOf(all, "REQ-1")).toBe("string.quoted.double.requirement.trulic");
+    expect(allScopesOn(all, "==")).toContain("meta.verify.attached.trulic");
+  });
+
+  it("scopes the one-line block the formatter writes for a block with no row", () => {
+    const all = tokens('verify "nothing to say" { }');
+    expect(scopeOf(all, "{")).toBe("punctuation.section.block.begin.trulic");
+    expect(scopeOf(all, "}")).toBe("punctuation.section.block.end.trulic");
+  });
+
+  // The contract's last clause. Every layout below sits outside it, so the
+  // keyword reaches `#keywords` and no verify context appears.
+  describe("contract: every other layout falls to #keywords", () => {
+    function declines(source: string): void {
+      const all = tokens(source);
+      expect(scopeOf(all, "verify")).toBe("keyword.declaration.trulic");
+      expect(all.flatMap((t) => t.scopes).filter((s) => s.startsWith("meta.verify"))).toEqual([]);
+    }
+
+    it("declines a header with no label", () => {
+      // `samples/bad/verify-transition-missing-name.trulic` is this program,
+      // and the parser refuses it.
+      declines(["verify {", "  (1) == 1", "}"].join("\n"));
+    });
+
+    it("declines a `fulfills` argument that is not a string", () => {
+      declines(['verify "labelled" fulfills(REQ) {', "  (1) == 1", "}"].join("\n"));
+    });
+
+    it("declines a header broken between the keyword and the label", () => {
+      declines(["verify", '  "labelled" {', "  (1) == 1", "}"].join("\n"));
+    });
+
+    it("declines a header broken between the label and the brace", () => {
+      declines(['verify "labelled"', "{", "  (1) == 1", "}"].join("\n"));
+    });
+  });
+});
+
+describe("P15 — the recovery exit every declaration body takes", () => {
+  // The exit is one lookahead: a line that opens a top-level construct in
+  // column 0. The formatter indents every member of every body, so a body can
+  // never hold one, and a stack of unclosed bodies unwinds on that one line.
+  const TAIL = ["pure After(x: Integer): Integer", "{ return x; }"];
+
+  /** The declaration below an unfinished body scopes as it does at the top. */
+  function recovers(body: string[], separator: string[]): void {
+    const all = tokens([...body, ...separator, ...TAIL].join("\n"));
+    expect(scopeOf(all, "After")).toBe("entity.name.function.trulic");
+    expect(scopesOf(all, "x")[0]).toBe("variable.parameter.trulic");
+    const leaked = find(all, "After")[0].scopes.filter(
+      (s) => s.startsWith("meta.") && s !== "meta.function.trulic",
+    );
+    expect(leaked).toEqual([]);
+  }
+
+  const UNFINISHED: ReadonlyArray<readonly [string, string[]]> = [
+    ["a shape", ["shape Order {", "  Total: Money"]],
+    ["an entity", ["entity Account(Id) {", "  Id: Uuid"]],
+    ["a union", ["union OrderStatus {", "  Draft"]],
+    ["an error", ["error OrderError {", "  InvalidMoney"]],
+    ["a trait", ["trait Billable {", "  Total: Money"]],
+    ["an example", ["shape Order {", "  example Draft {", "    Total: 20.00"]],
+    ["an implement block", ["entity Order {", "  implement Billable {", "    Total = Total"]],
+    [
+      "a projection",
+      ["projection Dash handles OrderEvent {", "  when Sent(evt) {", "    return state;"],
+    ],
+    [
+      "a transitions body",
+      ["entity Order {", "  transitions on Status {", "    Pay(a: Money) {", "      Draft => Paid"],
+    ],
+    ["a verify body", ['  verify "v" {', "    (a) is { Total: 1"]],
+    ["a nested block", ["shape Order {", "  check Total > 0 rejects Bad { Field: 1"]],
+    ["a parameter list", ["pure Add(a: Integer"]],
+    // `#using` is reachable from a transitions body alone, so the case opens one.
+    ["a using list", ["entity Order {", "  transitions on Status {", "    using [Moment"]],
+  ];
+
+  it.each(UNFINISHED)("hands the next declaration back from %s", (_name, body) => {
+    recovers(body, [""]);
+    recovers(body, []);
+  });
+
+  // The other half of the contract. Each word below opens a line INSIDE a body,
+  // so the boundary must not hold it.
+  it("keeps a transitions body open over its own clause words", () => {
+    const all = tokens(
+      [
+        "entity Order {",
+        "  Status: OrderStatus",
+        "  transitions on Status {",
+        "    Pay(amount: Money) {",
+        "      Draft => Paid",
+        "        check amount == Total",
+        "          rejects OrderError.Bad",
+        "    }",
+        '    verify "lifecycle" {',
+        "      Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }",
+        "    }",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    for (const word of ["check", "rejects", "verify"]) {
+      expect(allScopesOn(all, word), word).toContain("meta.transitions.trulic");
+    }
+  });
+
+  it("keeps a shape body open over its member blocks", () => {
+    const all = tokens(
+      [
+        "shape Order {",
+        "  Total: Money",
+        "  example Draft {",
+        "    Total: 20.00",
+        "  }",
+        "  implement Billable {",
+        "    Total = Total",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    for (const word of ["example", "implement"]) {
+      expect(allScopesOn(all, word), word).toContain("meta.shape.trulic");
+    }
+  });
+
+  it("keeps a projection body open over its member blocks", () => {
+    const all = tokens(
+      [
+        "projection Dash handles OrderEvent {",
+        "  init {",
+        "    Count: 0,",
+        "  }",
+        "  when Sent(evt) {",
+        "    return state;",
+        "  }",
+        '  verify "counts" {',
+        "    [Sent] is { Count: 1 }",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    for (const word of ["init", "when", "verify"]) {
+      expect(allScopesOn(all, word), word).toContain("meta.projection.trulic");
+    }
+  });
+
+  it("carries one boundary, spelled the same on every rule that recovers", () => {
+    // The population is every begin/end rule in the grammar, nested ones
+    // included, so a rule that recovers from under a `patterns` list cannot
+    // carry a different boundary unseen. The word list is the parser's own
+    // dispatch rather than a second hand-written copy of it.
+    const ends = everyBeginEndRule().filter(([, end]) => end.includes("(?=^(?:@|///|"));
+    expect(ends.map(([name]) => name).sort()).toEqual([
+      "block",
+      "contextualFns",
+      "entityDefs",
+      "errors",
+      "examples",
+      "externFns",
+      "implementBlock",
+      "projectionDefs",
+      "pureFns",
+      "shapeDefs",
+      "traitDefs",
+      "transitionFunctions",
+      "transitions",
+      "unionDefs",
+      "using",
+      "verify",
+      "verifyAttached",
+    ]);
+    const lists = ends.map(([, end]) => /\(\?:@\|\/\/\/\|\(\?:([a-z|]+)\)/.exec(end)?.[1] ?? "");
+    expect(new Set(lists).size).toBe(1);
+    expect(lists[0].split("|").sort()).toEqual([...topLevelDeclarationKeywords()].sort());
+  });
+
+  it.each([
+    ["an end that reaches the line end", "\"|$", true],
+    ["an end that matches an empty string", "\\)?", true],
+    ["an end that takes the newline itself", "(?:\\}|(?<=\\])|\\n)", true],
+    ["an end that holds `\\n` inside a negated class", "[^\\n]*\\}", false],
+    ["an end that needs its own text", "\\*/", false],
+  ])("answers the line-end question for %s", async (_name, pattern, answer) => {
+    // The fourth pattern is why the question is put to the pattern rather than
+    // to its source text: it HOLDS `\n`, so a textual test reads it as
+    // line-bounded, and it still leaves a rule open across every line.
+    expect(await endsOnItsOwnLine(pattern)).toBe(answer);
+  });
+
+  it("leaves no rule able to run past the end of the file", async () => {
+    // The axis is derived, not listed: every begin/end rule in the grammar
+    // either recovers, or ends on its own line, or is named below with its
+    // reason. A new body rule that forgets the exit fails here.
+    const rules = everyBeginEndRule();
+    expect(rules.length).toBeGreaterThan(25);
+
+    const unbounded: string[] = [];
+    for (const [path, end] of rules) {
+      if (recoveryBoundary(end)) continue;
+      // The question is put to the pattern, not to its source text: a pattern
+      // that holds `$` or `\n` without reaching the line end fails this.
+      if (await endsOnItsOwnLine(end)) continue;
+      unbounded.push(path);
+    }
+    // Both hold free text, where a line may legitimately open with any word.
+    expect(unbounded.sort()).toEqual(["comments[1]", "rationale"]);
+  });
+
+  it("ends a body at a doc comment or a tag that opens the next declaration", () => {
+    for (const opener of ["/// The next one.", "@Audited"]) {
+      const all = tokens(["shape Order {", "  Total: Money", "", opener, ...TAIL].join("\n"));
+      expect(scopeOf(all, "After"), opener).toBe("entity.name.function.trulic");
+    }
+  });
+
+  // Layouts outside the contract. Each case asserts what the rule does there,
+  // not a rosier version, so a later widening turns the case red and gets read.
+  describe("contract: a layout outside it, pinned", () => {
+    it("recovers in column 0 alone, so an indented file keeps no exit", () => {
+      const all = tokens(
+        ["  shape Order {", "    Total: Money", "", "  pure After(x: Integer): Integer"].join("\n"),
+      );
+      expect(allScopesOn(all, "After")).toContain("meta.shape.trulic");
+    });
+
+    it("leaves a rationale body no exit, because prose may open any line", () => {
+      const lines = tokenizeWith(
+        grammar,
+        ["rationale {", "  The prose runs on.", "", "shape After {", "  Total: Money"].join("\n"),
+      );
+      expect(lines.at(-1)!.flatMap((t) => t.scopes)).toContain("meta.rationale.trulic");
+    });
   });
 });

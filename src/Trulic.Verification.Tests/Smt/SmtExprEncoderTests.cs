@@ -102,8 +102,9 @@ public class SmtExprEncoderTests
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
         var expr = new BinaryExpr(Int(10), "/", Int(2), Loc);
-        Assert.Throws<EncoderUnknownException>(
+        var error = Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(expr, new Dictionary<string, Expr>()));
+        Assert.Equal("`/` is not encoded by the SMT expression encoder", error.Message);
     }
 
     [Fact]
@@ -160,8 +161,9 @@ public class SmtExprEncoderTests
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
         var expr = new UnaryExpr("?", Int(1), Loc);
-        Assert.Throws<EncoderUnknownException>(
+        var error = Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(expr, new Dictionary<string, Expr>()));
+        Assert.Equal("unary operator `?` is not encoded", error.Message);
     }
 
     [Fact]
@@ -170,8 +172,9 @@ public class SmtExprEncoderTests
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
         var expr = new BinaryExpr(Int(1), "&", Int(2), Loc);
-        Assert.Throws<EncoderUnknownException>(
+        var error = Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(expr, new Dictionary<string, Expr>()));
+        Assert.Equal("binary operator `&` is not encoded", error.Message);
     }
 
     [Fact]
@@ -179,8 +182,23 @@ public class SmtExprEncoderTests
     {
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
-        Assert.Throws<EncoderUnknownException>(
+        var error = Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(Id("ghost"), new Dictionary<string, Expr>()));
+        Assert.Equal("identifier `ghost` is not bound", error.Message);
+    }
+
+    [Fact]
+    public void UnsupportedExpressionForm_ThrowsTheAuditedMessage()
+    {
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
+
+        var error = Assert.Throws<EncoderUnknownException>(
+            () => enc.Encode(new NoneExpr(Loc), new Dictionary<string, Expr>()));
+
+        Assert.Equal(
+            "expression form `NoneExpr` is not encoded by the SMT expression encoder",
+            error.Message);
     }
 
     [Fact]
@@ -203,8 +221,9 @@ public class SmtExprEncoderTests
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
         var ife = new IfExpr(Int(0), Int(1), Int(2), Loc);
-        Assert.Throws<EncoderUnknownException>(
+        var error = Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(ife, new Dictionary<string, Expr>()));
+        Assert.Equal("if expression condition is not Boolean", error.Message);
     }
 
     [Fact]
@@ -275,6 +294,27 @@ public class SmtExprEncoderTests
     }
 
     [Fact]
+    public void MemberCheck_NonBooleanCondition_ThrowsTheAuditedMessage()
+    {
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(
+            ctx,
+            fallback: null,
+            memberType: (_, member) => member == "Amount" ? "Integer" : null,
+            equality: null,
+            memberChecks: (_, member) => member == "Amount"
+                ? new[] { new CheckClause(null, Int(1), Bool(false), null, Loc) }
+                : System.Array.Empty<CheckClause>());
+        var order = ctx.MkConst("order", ctx.MkUninterpretedSort("Order"));
+        var env = new Dictionary<string, Expr> { ["order"] = order };
+
+        var error = Assert.Throws<EncoderUnknownException>(
+            () => enc.Encode(new MemberAccessExpr(Id("order"), "Amount", Loc), env));
+
+        Assert.Equal("`check` on the type of `Amount` did not encode as Boolean", error.Message);
+    }
+
+    [Fact]
     public void MemberAccess_OtherMember_CachedAcrossCalls()
     {
         // Hit the cache path: same (sort, member) reuses the FuncDecl.
@@ -298,8 +338,9 @@ public class SmtExprEncoderTests
         // reference (enum variant / module-qualified constant), not a value
         // projection — the SMT tier refuses it rather than inventing a value.
         var node = new QualifiedIdentifierExpr(new[] { "X", "Y" }, Loc);
-        Assert.Throws<EncoderUnknownException>(
+        var error = Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(node, new Dictionary<string, Expr>()));
+        Assert.Equal("qualified name `X.Y` is not a bound value projection", error.Message);
     }
 
     [Fact]
@@ -362,8 +403,9 @@ public class SmtExprEncoderTests
     {
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
-        Assert.Throws<EncoderUnknownException>(
+        var error = Assert.Throws<EncoderUnknownException>(
             () => enc.EncodeBool(Int(1), new Dictionary<string, Expr>()));
+        Assert.Equal("expression `LiteralExpr` did not encode as Boolean", error.Message);
     }
 
     [Fact]
@@ -422,8 +464,9 @@ public class SmtExprEncoderTests
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
         var lit = new LiteralExpr(kind, "0x41", Loc);
-        Assert.Throws<EncoderUnknownException>(
+        var error = Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(lit, new Dictionary<string, Expr>()));
+        Assert.Equal($"literal kind `{kind}` is not encoded", error.Message);
     }
 
     [Fact]

@@ -209,7 +209,7 @@
 129 |     }
     | "}"→punctuation.section.block.end.trulic
 131 |     verify "lifecycle transitions" {
-    | "verify"→keyword.declaration.verify.trulic  "\"lifecycle transitions\""→string.quoted.double.title.trulic  " {"→meta.verify.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"lifecycle transitions\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 132 |       Pay(Order.Confirmed, 20.00) is { Status: OrderStatus.Paid }
     | "Pay"→entity.name.type.custom.trulic  "("→meta.verify.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Confirmed"→variable.other.member.trulic  ", "→meta.verify.trulic  "20.00"→constant.numeric.decimal.trulic  ") "→meta.verify.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic  "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Paid"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic
 133 |       Pay(Order.Confirmed, 19.99) rejects OrderError.InvalidPayment
@@ -297,7 +297,7 @@
 179 |     rejects ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }
     | "rejects"→keyword.control.trulic  "ItemLimitError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "TooManyItems"→variable.other.member.trulic  " { "→-  "Current"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " order"→-  "."→punctuation.accessor.trulic  "Items"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  "+"→keyword.operator.arithmetic.trulic  "1"→constant.numeric.decimal.trulic  ", "→-  "Max"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10"→constant.numeric.decimal.trulic  " }"→-
 180 |   verify "Add Item" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Add Item\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Add Item\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 181 |     (Order.Draft, LineItem.Standard) is {
     | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
 182 |       Items.length: 2,
@@ -311,7 +311,7 @@
 186 |   }
     | "}"→punctuation.section.block.end.trulic
 187 |   verify "Item limit rejects" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Item limit rejects\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Item limit rejects\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 188 |     (Order.Draft with {
     | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
 189 |       Items: List.Repeat(LineItem.Standard, 10),
@@ -337,7 +337,7 @@
 200 | pure MarkPriority(order: Order): Order
     | "pure"→storage.type.function.trulic  "MarkPriority"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "order"→variable.parameter.trulic  ": "→meta.function.trulic  "Order"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Order"→entity.name.type.custom.trulic
 201 |   verify "Mark Priority via Deep Path" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Mark Priority via Deep Path\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Mark Priority via Deep Path\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 202 |     (Order.Draft) is {
     | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
 203 |       Flags.Priority: true,
@@ -363,7 +363,7 @@
 214 | pure ApplyDiscount(item: Billable, rate: Rate): Money
     | "pure"→storage.type.function.trulic  "ApplyDiscount"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "item"→variable.parameter.trulic  ": "→meta.function.trulic  "Billable"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "rate"→variable.parameter.trulic  ": "→meta.function.trulic  "Rate"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Money"→support.type.primitive.trulic
 215 |   verify "10% off an Order" {
-    | "verify"→keyword.declaration.verify.trulic  "\"10% off an Order\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"10% off an Order\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 216 |     (Order.Draft, 0.10) == 18.00
     | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "18.00"→constant.numeric.decimal.trulic
 217 |   }
@@ -387,13 +387,13 @@
 228 |   check parts != 0 rejects MathError.DivideByZero
     | "check"→keyword.control.trulic  " parts "→-  "!="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
 229 |   verify "Exact division" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Exact division\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Exact division\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 230 |     (20.00, 2) == 10.00
     | "    ("→meta.verify.attached.trulic  "20.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10.00"→constant.numeric.decimal.trulic
 231 |   }
     | "}"→punctuation.section.block.end.trulic
 232 |   verify "Rejects division by zero" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Rejects division by zero\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Rejects division by zero\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 233 |     (20.00, 0) rejects MathError.DivideByZero
     | "    ("→meta.verify.attached.trulic  "20.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
 234 |   }
@@ -419,7 +419,7 @@
 245 |   check planned != 0 rejects MathError.DivideByZero
     | "check"→keyword.control.trulic  " planned "→-  "!="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
 246 |   verify "Integer division returns Decimal" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Integer division returns Decimal\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Integer division returns Decimal\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 247 |     (1, 4) == 0.25
     | "    ("→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "4"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.25"→constant.numeric.decimal.trulic
 248 |     (1, 0) rejects MathError.DivideByZero
@@ -439,7 +439,7 @@
 256 |   check itemsPerPage != 0 rejects MathError.DivideByZero
     | "check"→keyword.control.trulic  " itemsPerPage "→-  "!="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
 257 |   verify "Decorated division with Ceiling" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Decorated division with Ceiling\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Decorated division with Ceiling\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 258 |     (105, 10) == 11
     | "    ("→meta.verify.attached.trulic  "105"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "11"→constant.numeric.decimal.trulic
 259 |     (100, 10) == 10
@@ -461,7 +461,7 @@
 268 |   check guestCount != 0 rejects MathError.DivideByZero
     | "check"→keyword.control.trulic  " guestCount "→-  "!="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
 269 |   verify "Decorated division with HalfUp" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Decorated division with HalfUp\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Decorated division with HalfUp\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 270 |     (10.00, 3) == 3.33
     | "    ("→meta.verify.attached.trulic  "10.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "3"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "3.33"→constant.numeric.decimal.trulic
 271 |     (10.00, 0) rejects MathError.DivideByZero
@@ -483,7 +483,7 @@
 281 | pure ShippingFee(zip: ZipCode, subtotal: Money): Money
     | "pure"→storage.type.function.trulic  "ShippingFee"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "zip"→variable.parameter.trulic  ": "→meta.function.trulic  "ZipCode"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "subtotal"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Money"→support.type.primitive.trulic
 282 |   verify "Shipping Fee Grid" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Shipping Fee Grid\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Shipping Fee Grid\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 283 |     ("90210", 20.00) == 15.00
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "90210"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "20.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "15.00"→constant.numeric.decimal.trulic
 284 |     ("10001", 120.00) == 0.00

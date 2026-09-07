@@ -35,19 +35,19 @@
 26 | pure Clamp(value: Integer, min: Integer, max: Integer): Integer
    | "pure"→storage.type.function.trulic  "Clamp"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "value"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "min"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "max"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
 27 |   verify "below minimum is clamped up" {
-   | "verify"→keyword.declaration.verify.trulic  "\"below minimum is clamped up\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+   | "verify"→keyword.declaration.verify.trulic  "\"below minimum is clamped up\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 28 |     (0, 10, 100) == 10
    | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic
 29 |   }
    | "}"→punctuation.section.block.end.trulic
 30 |   verify "above maximum is clamped down" {
-   | "verify"→keyword.declaration.verify.trulic  "\"above maximum is clamped down\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+   | "verify"→keyword.declaration.verify.trulic  "\"above maximum is clamped down\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 31 |     (200, 0, 100) == 100
    | "    ("→meta.verify.attached.trulic  "200"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "100"→constant.numeric.decimal.trulic
 32 |   }
    | "}"→punctuation.section.block.end.trulic
 33 |   verify "value in range is unchanged" {
-   | "verify"→keyword.declaration.verify.trulic  "\"value in range is unchanged\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+   | "verify"→keyword.declaration.verify.trulic  "\"value in range is unchanged\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 34 |     (50, 0, 100) == 50
    | "    ("→meta.verify.attached.trulic  "50"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "50"→constant.numeric.decimal.trulic
 35 |   }

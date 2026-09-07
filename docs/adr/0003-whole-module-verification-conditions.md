@@ -153,8 +153,12 @@ identically by every claim family (and by `verify` / `proof` /
 | Field | Type | Population rule |
 |---|---|---|
 | `Witness` | `WitnessModel?` (discriminated-union value tree over primitives, shapes, variants, bounded lists) | Set on SAT-failure (invariant violated, match input uncovered). Null on UNSAT-failure (dead variant, uninhabited type). |
-| `Reason` | `VerificationFailureReason?` enum | Set on every non-`Verified` outcome. Values: `RejectionVariantDead`, `InvariantViolated`, `TypeUninhabited`, `MatchInputUncovered`, `ProofDisproven`, `TimeoutInDischarge`, `RefusedOperator`, `CallDepthExceeded`, `EncoderError`, `DischargeDeferred`. |
+| `Reason` | `VerificationFailureReason?` enum | Set on every non-`Verified` outcome. Values: `RejectionVariantDead`, `RejectionProducibilityUnknown`, `InvariantViolated`, `TypeUninhabited`, `MatchInputUncovered`, `ProofDisproven`, `TimeoutInDischarge`, `SolverIncomplete`, `RefusedOperator`, `CallDepthExceeded`, `EncoderError`, `DefectFreedomUnproven`, `DischargeDeferred`, `ExternTaint`, `RecursiveEnvelope`, `EqualityInexpressible`, `TableCoverageGap`, `TableRowUnreachable`, `TableDomainOpen`. |
 | `ConsumedSymbols`, `ConsumedProofs` | `IReadOnlyList<ConsumedRef>` | Populated on every discharged VC, regardless of outcome. Inputs to #207's cache key. |
+
+`RefusedOperator` includes an ordering the proof tier cannot state. The
+[member documentation](../../src/Trulic.Verification.Execution/ModuleVerification.cs)
+owns the exact boundary between comparison refusal and operand refusal.
 
 For v0.2, these fields stay runtime-only. The
 `doc-artifact.schema.json` mirror is deferred to #293's pre-1.0 schema

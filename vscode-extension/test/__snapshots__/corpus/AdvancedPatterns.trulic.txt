@@ -107,7 +107,7 @@
  68 | pure AttachmentSize(a: Attachment): Integer
     | "pure"→storage.type.function.trulic  "AttachmentSize"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "a"→variable.parameter.trulic  ": "→meta.function.trulic  "Attachment"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
  69 |   verify "Attachment size" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Attachment size\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Attachment size\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
  70 |     (Attachment.Tiny) == 2
     | "    ("→meta.verify.attached.trulic  "Attachment"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Tiny"→variable.other.member.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "2"→constant.numeric.decimal.trulic
  71 |   }
@@ -139,7 +139,7 @@
  86 | pure DiscountTier(amount: Money): String
     | "pure"→storage.type.function.trulic  "DiscountTier"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "amount"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
  87 |   verify "Discount tiers" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Discount tiers\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Discount tiers\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
  88 |     (1000.00) == "platinum"
     | "    ("→meta.verify.attached.trulic  "1000.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "platinum"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  89 |     (100.00) == "gold"
@@ -177,7 +177,7 @@
 108 |   using [Moment, CauseId]
     | "using"→keyword.other.trulic  " ["→-  "Moment"→variable.language.capability.trulic  ", "→-  "CauseId"→variable.language.capability.trulic  "]"→-
 109 |   verify "Audit stamp" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Audit stamp\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"Audit stamp\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 110 |     ("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001") == "user-1"
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "user-1"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-02-01T10:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", causeId"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "10000000-0000-0000-0000-000000000001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "user-1"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
 111 |   }
@@ -191,7 +191,7 @@
 116 | pure FirstPage(products: List<Product>): Page<Product>
     | "pure"→storage.type.function.trulic  "FirstPage"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "products"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Product"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Page"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Product"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic
 117 |   verify "First page envelope" {
-    | "verify"→keyword.declaration.verify.trulic  "\"First page envelope\""→string.quoted.double.title.trulic  " {"→meta.verify.attached.trulic
+    | "verify"→keyword.declaration.verify.trulic  "\"First page envelope\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 118 |     ([Product.Widget]) is {
     | "    (["→meta.verify.attached.trulic  "Product"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Widget"→variable.other.member.trulic  "]) "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
 119 |       PageNumber: 1,

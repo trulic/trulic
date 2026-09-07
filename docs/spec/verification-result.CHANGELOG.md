@@ -26,6 +26,12 @@ When the shape changes:
 
 ## 0.3 — 2026-07 (current)
 
+### 2026-09 — Encoder errors use Trulic type names (#954)
+
+Arithmetic and Boolean operand errors name the Trulic base type. They do not
+expose an SMT sort such as `Int`, `Bool`, or `(Seq ListElement)`. The result
+shape, state, and `EncoderError` reason do not change.
+
 ### 2026-09 — An unstatable ordering carries `RefusedOperator` (#908)
 
 The proof tier refuses an ordering over a sort it cannot order. No property and

@@ -92,6 +92,7 @@
   ],
   "repository": {
     "block": {
+      "comment": "The shared braced group, and the owner of the recovery exit every body below takes: it ends at its `}`, or at a line that opens a top-level declaration in column 0. The formatter indents every member of every body, so a column-0 declaration means the brace above it never closed, and the lookahead unwinds a whole stack of unclosed bodies on one line.",
       "name": "meta.block.trulic",
       "begin": "\\{",
       "beginCaptures": {
@@ -99,7 +100,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -282,6 +283,7 @@
       "contentName": "string.unquoted.rationale.trulic"
     },
     "transitions": {
+      "comment": "A transitions body opens its own lines with `using`, `check`, `rejects` and `verify`, so those words cannot end it. It takes `#block`'s column-0 exit instead, which the formatter's indentation keeps clear.",
       "name": "meta.transitions.trulic",
       "begin": "\\b(transitions)\\b\\s+(on)\\b\\s+([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*\\{",
       "beginCaptures": {
@@ -295,7 +297,7 @@
           "name": "variable.other.member.state-field.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -341,6 +343,7 @@
       ]
     },
     "transitionFunctions": {
+      "comment": "A parameter list. See `#pureFns`.",
       "name": "meta.transition.function.trulic",
       "begin": "\\b([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\()",
       "beginCaptures": {
@@ -351,7 +354,7 @@
           "name": "punctuation.section.parameters.begin.trulic"
         }
       },
-      "end": "\\)",
+      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.parameters.end.trulic"
@@ -385,6 +388,7 @@
       ]
     },
     "using": {
+      "comment": "A `using [...]` context list, which the formatter writes on one line. It takes `#block`'s column-0 exit.",
       "name": "meta.using.trulic",
       "begin": "\\b(using)\\b\\s*(\\[)",
       "beginCaptures": {
@@ -395,7 +399,7 @@
           "name": "punctuation.section.brackets.begin.trulic"
         }
       },
-      "end": "\\]",
+      "end": "\\]|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.brackets.end.trulic"
@@ -412,33 +416,46 @@
       ]
     },
     "verifyAttached": {
+      "comment": "The same header, indented under a signature. See `#verify`.",
       "name": "meta.verify.attached.trulic",
-      "begin": "(?m)^\\s+(verify)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills)\\s*\\(((?:\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*)\\s*)\\))?\\s*\\{",
+      "begin": "(?m)^\\s+(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.verify.trulic"
         },
         "2": {
-          "name": "string.quoted.double.title.trulic"
-        },
-        "3": {
-          "name": "keyword.other.trulic"
-        },
-        "4": {
+          "name": "string.quoted.double.title.trulic",
           "patterns": [
             {
-              "name": "string.quoted.double.requirement.trulic",
-              "match": "\"[^\"]*\""
+              "include": "#stringEscapes"
             }
           ]
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#fulfillsCall"
+            }
+          ]
+        },
+        "4": {
+          "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
         }
       },
+      "patterns": [
+        {
+          "include": "#verifyRows"
+        }
+      ]
+    },
+    "verifyRows": {
+      "comment": "The rows of a verify block. Both verify rules scope the same body.",
       "patterns": [
         {
           "include": "#docComments"
@@ -473,28 +490,33 @@
       ]
     },
     "verify": {
+      "comment": "The rule scopes a verify header on one line: the keyword, a required escape-aware label, an optional `fulfills(...)` list, and the opening brace — `DocBuilder.BuildVerifyBlock` writes the label and the brace, and `docs/language-reference.md` attaches the list. Every other layout — a header over two lines, a block with no label — falls to `#keywords` and the LSP's semantic tokens.",
       "name": "meta.verify.trulic",
-      "begin": "(?m)^\\s*(verify)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills)\\s*\\(((?:\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*)\\s*)\\))?\\s*\\{",
+      "begin": "(?m)^\\s*(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.verify.trulic"
         },
         "2": {
-          "name": "string.quoted.double.title.trulic"
-        },
-        "3": {
-          "name": "keyword.other.trulic"
-        },
-        "4": {
+          "name": "string.quoted.double.title.trulic",
           "patterns": [
             {
-              "name": "string.quoted.double.requirement.trulic",
-              "match": "\"[^\"]*\""
+              "include": "#stringEscapes"
             }
           ]
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#fulfillsCall"
+            }
+          ]
+        },
+        "4": {
+          "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -502,34 +524,7 @@
       },
       "patterns": [
         {
-          "include": "#docComments"
-        },
-        {
-          "include": "#comments"
-        },
-        {
-          "include": "#block"
-        },
-        {
-          "include": "#strings"
-        },
-        {
-          "include": "#numbers"
-        },
-        {
-          "include": "#keywords"
-        },
-        {
-          "include": "#constants"
-        },
-        {
-          "include": "#annotations"
-        },
-        {
-          "include": "#operators"
-        },
-        {
-          "include": "#identTypes"
+          "include": "#verifyRows"
         }
       ]
     },
@@ -794,6 +789,7 @@
       ]
     },
     "examples": {
+      "comment": "An example body scopes one `Field: value` assignment per line. It takes `#block`'s column-0 exit.",
       "name": "meta.example.trulic",
       "begin": "\\b(example)\\b(?:\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*))?(?:\\s+(\"[^\"]*\"))?\\s*\\{",
       "beginCaptures": {
@@ -807,7 +803,7 @@
           "name": "string.quoted.double.description.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -952,6 +948,7 @@
       ]
     },
     "traitDefs": {
+      "comment": "A trait body scopes one `Name: Type` member per line. It takes `#block`'s column-0 exit.",
       "name": "meta.trait.trulic",
       "begin": "\\b(trait)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\{)",
       "beginCaptures": {
@@ -965,7 +962,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -988,6 +985,7 @@
       ]
     },
     "implementBlock": {
+      "comment": "An implement body scopes one `Member = expression` binding per line. It takes `#block`'s column-0 exit.",
       "name": "meta.implement.trulic",
       "begin": "\\b(implement)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\{)",
       "beginCaptures": {
@@ -1001,7 +999,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1042,6 +1040,7 @@
       "patterns": []
     },
     "shapeDefs": {
+      "comment": "A shape body scopes the members the formatter writes: fields, `check` clauses, `example`, `implement`, `transitions` and `verify`, each indented under the declaration. It takes `#block`'s column-0 exit, which those members can never match.",
       "name": "meta.shape.trulic",
       "begin": "\\b(shape)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:<([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*)>)?(?:\\s*(:)\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*))?\\s*(\\{)",
       "beginCaptures": {
@@ -1064,7 +1063,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1118,6 +1117,7 @@
       ]
     },
     "entityDefs": {
+      "comment": "A shape body's members and identity fields. See `#shapeDefs`.",
       "name": "meta.entity.trulic",
       "begin": "\\b(entity)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:<([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*)>)?(?:\\s*(\\()([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*)(\\)))?(?:\\s*(:)\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*))?\\s*(\\{)",
       "beginCaptures": {
@@ -1149,7 +1149,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1203,6 +1203,7 @@
       ]
     },
     "unionDefs": {
+      "comment": "A union body scopes one variant per line, with an optional payload list. It takes `#block`'s column-0 exit.",
       "name": "meta.union.trulic",
       "begin": "\\b(union)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:<([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*)>)?\\s*(\\{)",
       "beginCaptures": {
@@ -1219,7 +1220,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1270,6 +1271,7 @@
       ]
     },
     "errors": {
+      "comment": "A union body's shape, over error variants. See `#unionDefs`.",
       "name": "meta.error.trulic",
       "begin": "\\b(error)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\{)",
       "beginCaptures": {
@@ -1283,7 +1285,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1334,6 +1336,7 @@
       ]
     },
     "projectionDefs": {
+      "comment": "A projection body scopes the `init`, `when` and `verify` blocks the formatter indents under the header. It takes `#block`'s column-0 exit, which those blocks can never match.",
       "name": "meta.projection.trulic",
       "begin": "\\b(projection)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s+\\b(handles)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(?:\\b(rejects)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*)?(\\{)",
       "beginCaptures": {
@@ -1359,7 +1362,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1400,6 +1403,7 @@
       ]
     },
     "pureFns": {
+      "comment": "The formatter writes a parameter list on the declaration's own line, and indents a list it breaks over lines, so a parameter can never sit in column 0. The rule takes `#block`'s column-0 exit, and an unclosed `(` costs its own lines alone.",
       "name": "meta.function.trulic",
       "begin": "\\b(pure)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\()",
       "beginCaptures": {
@@ -1413,7 +1417,7 @@
           "name": "punctuation.section.parameters.begin.trulic"
         }
       },
-      "end": "\\)",
+      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.parameters.end.trulic"
@@ -1450,6 +1454,7 @@
       ]
     },
     "contextualFns": {
+      "comment": "A parameter list. See `#pureFns`.",
       "name": "meta.function.contextual.trulic",
       "begin": "\\b(contextual)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\()",
       "beginCaptures": {
@@ -1463,7 +1468,7 @@
           "name": "punctuation.section.parameters.begin.trulic"
         }
       },
-      "end": "\\)",
+      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.parameters.end.trulic"
@@ -1500,6 +1505,7 @@
       ]
     },
     "externFns": {
+      "comment": "A parameter list. See `#pureFns`.",
       "name": "meta.function.extern.trulic",
       "begin": "(?:\\b(public)\\s+)?\\b(extern)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\()",
       "beginCaptures": {
@@ -1516,7 +1522,7 @@
           "name": "punctuation.section.parameters.begin.trulic"
         }
       },
-      "end": "\\)",
+      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.parameters.end.trulic"

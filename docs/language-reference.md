@@ -1557,11 +1557,14 @@ ordinary guard, as `q >= 1`, `q < 10`, `q <= 10` are. Literal patterns over
 an alias subject in `match` arms and decision-table cells likewise keep
 implicit base-domain equality. Only `==`/`!=` demands the explicit unwrap.
 
-**Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands and
-direct function-call arguments with a resolvable callee; an operand the
-compiler cannot type stays silent. Constructor fields and other landing
-positions validate at their own seam, and `verify` rows are not walked — a
-mixed argument in a row fails when the generated test compiles.
+**Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands in every
+expression root. A synthesized row reports TRULIC2093 for sibling aliases in
+all claim tiers. A proof or conjecture row also reports TRULIC2094 for a
+nonliteral alias/base pair (§6.9.1, §6.10). A concrete `verify` expectation is
+a landing value and converts to the result type before comparison. Direct
+function-call arguments are checked only in executable roots with a resolvable
+callee. An operand the compiler cannot type stays silent. Constructor fields
+and other landing positions validate at their own seam.
 
 ## 3.4 Standard Library and Boundary Types
 
@@ -4092,6 +4095,23 @@ pure Transfer(
 
 Verify rows accept `!=` and the four ordering operators `<`, `<=`, `>`, `>=` in addition to `==`. A row orders its two values through one implementation — for two `String` values, the one §3.1.2 names — so a row like `(2) <= 5` passes when the actual value is `≤ 5`, a row over text gives the same verdict on every machine, and the failure message includes the operator so a mismatch is unambiguous.
 
+Each comparison row states one outer comparison. The row operator separates the
+subject call from one full expression on its right. Thus `(n) >= 0 || (n) <= 0` means
+`it(n) >= (0 || (n <= 0))`: only the row-leading `(n)` applies the subject, while
+the inner `(n)` groups the variable (§6.1.2). Its expected-expression AST is
+`0 || (n <= 0)`. `AstDumpGoldenTests` pins this complete parse tree and its spans.
+
+That ordering compares an `Integer` with a `Boolean`, so analysis reports
+`TRULIC2117`. The equality form `(1.0) == 1.0 || (1.0) == 2.0` similarly reports
+`TRULIC2116`. These diagnostics follow from the operand type mismatch. A
+Boolean comparand may legally contain `&&` or `||` when the outer comparison's
+operand types agree. `CompoundComparisonRowTests` also pins both diagnostics and
+the legal Boolean case.
+
+Separate rows assert separate obligations, and all rows must hold. A `where`
+clause restricts the input domain of a `proof` or `conjecture` (§6.9.1). Neither
+form expresses an arbitrary disjunction between output claims.
+
 ```trulic
 pure Double(n: Integer): Integer
   verify "bounded result" {
@@ -4109,7 +4129,8 @@ pure Double(n: Integer): Integer
 projection — and may appear anywhere in a row, any number of times. A
 row-leading parenthesized argument list is sugar: `(args)` desugars to
 `it(args)`, so the terse form stays valid and a one-argument row is unambiguously
-an application, never grouping.
+an application, never grouping. Parentheses inside the comparand group an
+expression and do not apply the subject (§6.1.1).
 
 Explicit `it` is needed only where the sugar cannot express the claim — most
 often an **algebraic property** that applies the subject more than once:
@@ -4562,6 +4583,7 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 - A binding by name (`item`) inherits the type of the matching parameter of the enclosing function. A fresh binding (`x: Bytes`) is annotated explicitly.
 - On a `proof`, a parameter the `forall` list omits is still universally quantified — the encoder introduces every parameter the bindings did not claim, so a row may reference it, and a binding that names a parameter shadows it. A `conjecture` does not: its domain is the binding list (§6.10).
 - The optional `where` clause restricts the domain to inputs satisfying the predicate.
+- Comparison rows use the syntax and semantics in §6.1.1.
 - The optional `fulfills(...)` clause links the proof to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "proof"`. The same syntax is available on `conjecture` (kind `"conjecture"`).
 - `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. The ordering forms are also accepted in `verify` rows (§6.1.1); `proof` additionally accepts `forall`-bound calls in `<args>` so the same row can be discharged over a domain rather than a single tuple.
 
@@ -4599,7 +4621,7 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 
 `<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. An operand of any other sort — a `String`, a `DateTime`, a shape, an entity, a list or a map — carries no ordering here. The claim is then **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types.
 
-The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify`, `proof` or `conjecture` ROW states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is: **TRULIC2117** over a governed scalar pair, **TRULIC2107** over a temporal one. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
+The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify`, `proof` or `conjecture` ROW states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is. A mismatched equality reports **TRULIC2116**. An ordering reports **TRULIC2117** over a governed scalar pair or **TRULIC2107** over a temporal one. Proof and conjecture comparands use the scope rules in §6.9.1 and §6.10. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
 
 The rules divide by who owns the answer, in three cases and not two. Where the language REFUSES the ordering — a `Boolean`, a `Uuid` and a `Bytes` among them, every other governed scalar the scalar table leaves unordered, and a `CalendarDuration`, which the temporal table leaves unordered because a month is no count of ticks — it answers, and the answer is an error. Where the language GRANTS the ordering and the tier cannot state it — a `String`, an alias over one, a `DateTime` — the program is legal and the refusal is the tier's alone. Where the language settles nothing — a shape, an entity, a list, a map — no rule fires, and the tier's refusal is again the only report the author gets. Only the first case fails the build.
 

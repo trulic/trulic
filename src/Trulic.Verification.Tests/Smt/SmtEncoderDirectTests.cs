@@ -123,7 +123,9 @@ public class SmtEncoderDirectTests
 
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
-        Assert.Contains("NoneExpr", r.Detail!);
+        Assert.Equal(
+            "encoder could not translate construct: expression form `NoneExpr` is not encoded",
+            r.Detail);
     }
 
     // ----------------------------------------------------------------------
