@@ -22,20 +22,38 @@ namespace Trulic.Compiler.Analysis;
 public sealed class CallGraph
 {
     /// <summary>
-    /// Adjacency: caller FQN → set of callee FQNs, over <em>every</em>
-    /// expression context (body, check clauses, and verify-block assertions).
-    /// This is the graph recursion detection runs on — a self-call hidden in
-    /// a verify input still breaks the termination guarantee.
+    /// Adjacency: caller FQN → set of callee FQNs, over every context a call
+    /// can EXECUTE from — a body, a check clause, and the construction edges
+    /// that reach a constrained type's synthetic check node (#432). This is
+    /// the graph recursion detection runs on.
+    /// <para>
+    /// A <c>verify</c> row's calls are not edges. Termination is a property of
+    /// what executes: the row runs its call once against the bodies, so every
+    /// chain it reaches is already here, and the row's own edge can only close
+    /// a cycle no execution has (#979). That argument rests on one fact — a
+    /// row calls BODIES and never another row, so no row can trigger a second
+    /// row's evaluation. A row form that could would break the argument here,
+    /// silently.
+    /// </para>
     /// </summary>
     public IReadOnlyDictionary<string, HashSet<string>> Edges { get; }
 
     /// <summary>
-    /// Adjacency restricted to a function's executable semantics: body and
-    /// check-clause edges only, <em>excluding</em> verify-block edges. Proof
-    /// discharge encodes only bodies and checks, so reachability questions
-    /// about what the SMT encoder can see (extern taint, <c>reachesExtern</c>)
-    /// must use this graph — a test fixture that calls an extern does not make
-    /// the function under test depend on it.
+    /// Adjacency restricted to the text a function DECLARES: its own body and
+    /// its own check clauses. It carries neither the construction edges nor
+    /// the constrained types' check nodes that <see cref="Edges"/> adds, so
+    /// the two graphs differ on exactly that axis. Proof discharge encodes a
+    /// function's own text, so reachability questions about what the SMT
+    /// encoder can see (extern taint, <c>reachesExtern</c>) read this one.
+    /// <para>
+    /// The name is older than the axis: "body" here means body AND checks, and
+    /// the exclusion the name does not state is the construction edge. Pick by
+    /// the question, not by the name — <see cref="Edges"/> answers "what can
+    /// run", this answers "what does this declaration say". Reading the wrong
+    /// one compiles and gives a plausible answer: extern taint over
+    /// <see cref="Edges"/> over-taints, and the termination rule over this one
+    /// blesses a construction cycle. <c>CallGraphTests</c> pins both.
+    /// </para>
     /// </summary>
     public IReadOnlyDictionary<string, HashSet<string>> BodyEdges { get; }
 
@@ -148,9 +166,11 @@ public sealed class CallGraph
 
     /// <summary>
     /// Build the call graph across <paramref name="modules"/>. Every user
-    /// function (extern and bodied) becomes a node; edges are collected from
-    /// each bodied function's body, check clauses, and verify-block
-    /// assertions.
+    /// function (extern and bodied) becomes a node, and every constrained type
+    /// becomes a synthetic check node. Edges are collected from each bodied
+    /// function's body and check clauses, and from the checks a constrained
+    /// type re-runs on construction. A <c>verify</c> row's calls are not
+    /// edges — see <see cref="Edges"/>.
     /// </summary>
     public static CallGraph Build(IReadOnlyList<ModuleDecl> modules)
     {
@@ -305,12 +325,17 @@ public sealed class CallGraph
     }
 
     /// <summary>
-    /// Collect call edges from every expression context inside a function
-    /// declaration — body, check-clause conditions and reject expressions,
-    /// and verify-block assertions (both inputs and expectation values).
-    /// Body and check edges land in both <paramref name="graph"/> and
-    /// <paramref name="bodyGraph"/>; verify-block edges are test fixtures,
-    /// not executable semantics, so they land only in <paramref name="graph"/>.
+    /// Collect call edges from the EXECUTABLE expression contexts inside a
+    /// function declaration — the body, and the check-clause conditions and
+    /// reject expressions — into both <paramref name="graph"/> and
+    /// <paramref name="bodyGraph"/>.
+    /// <para>
+    /// A <c>verify</c> row is a fixture, and its calls are not edges here. The
+    /// row evaluates its call once against the bodies, so every chain it can
+    /// reach is already in this graph; adding the row itself only closes
+    /// cycles that no execution has — a row naming the function it verifies,
+    /// or two rows that cross (#979).
+    /// </para>
     /// </summary>
     private static void CollectFromFunction(
         FunctionDecl func,
@@ -325,9 +350,6 @@ public sealed class CallGraph
         void WalkSemantic(AstNode node) =>
             CollectCallEdges(node, callerQualified, callerModule, importedModules, importAliases, byShortName, graph, bodyGraph);
 
-        void WalkVerify(AstNode node) =>
-            CollectCallEdges(node, callerQualified, callerModule, importedModules, importAliases, byShortName, graph, alsoInto: null);
-
         if (func.Body is not null)
             WalkSemantic(func.Body);
 
@@ -335,25 +357,6 @@ public sealed class CallGraph
         {
             WalkSemantic(check.Condition);
             WalkSemantic(check.RejectsExpr);
-        }
-
-        foreach (var verify in func.VerifyBlocks)
-        {
-            foreach (var assertion in verify.Assertions)
-            {
-                foreach (var input in assertion.Inputs)
-                    WalkVerify(input);
-
-                var expected = assertion.Expected;
-                if (expected.EqualityValue is not null) WalkVerify(expected.EqualityValue);
-                if (expected.RejectsValue is not null) WalkVerify(expected.RejectsValue);
-                if (expected.PatternItems is not null)
-                    foreach (var item in expected.PatternItems)
-                        WalkVerify(item.Field ?? item.Predicate!);
-                if (expected.EmitsValues is not null)
-                    foreach (var emit in expected.EmitsValues)
-                        WalkVerify(emit);
-            }
         }
     }
 
@@ -454,6 +457,17 @@ public sealed class CallGraph
     /// constructed). For <c>Mod.T.Create(...)</c> the qualifier is the module
     /// path (everything before the type segment); a bare <c>T.Create(...)</c>
     /// yields a null qualifier.
+    /// <para>
+    /// Each case reads what only it can read — a literal's type name, a
+    /// <c>Create</c>/<c>Parse</c> receiver — and then falls through to the
+    /// shared descent, so this walk and <c>CollectCalleeRefs</c> answer "which
+    /// children" from one place. That descent is
+    /// <see cref="AstWalk.EvaluatedChildren"/> for the reason
+    /// <c>CollectCalleeRefs</c> gives: a shape literal in a PATTERN
+    /// destructures the subject, so it constructs nothing and re-runs no
+    /// check. Descending it made <c>Positive { Value: 1 }</c>, written inside a
+    /// function the shape's own check calls, a cycle (#979).
+    /// </para>
     /// </summary>
     private static IEnumerable<(string? Qualifier, string TypeName)> CollectConstructedTypeRefs(AstNode node)
     {
@@ -471,10 +485,7 @@ public sealed class CallGraph
                         ? (null, name)
                         : (name.Substring(0, dot), name.Substring(dot + 1));
                 }
-                foreach (var a in ctor.Assignments)
-                    foreach (var r in CollectConstructedTypeRefs(a.Value))
-                        yield return r;
-                break;
+                goto default;
             case CallExpr call:
                 if (call.Target is QualifiedIdentifierExpr qid && qid.Parts.Count >= 2
                     && qid.Parts[^1] is "Create" or "Parse")
@@ -488,14 +499,9 @@ public sealed class CallGraph
                         : null;
                     yield return (qualifier, typeName);
                 }
-                foreach (var r in CollectConstructedTypeRefs(call.Target))
-                    yield return r;
-                foreach (var arg in call.Arguments)
-                    foreach (var r in CollectConstructedTypeRefs(arg))
-                        yield return r;
-                break;
+                goto default;
             default:
-                foreach (var child in AstWalk.Children(node))
+                foreach (var child in AstWalk.EvaluatedChildren(node))
                     foreach (var r in CollectConstructedTypeRefs(child))
                         yield return r;
                 break;
@@ -599,178 +605,59 @@ public sealed class CallGraph
     /// (<c>obj.fn(args)</c>, represented pre-rewrite as
     /// <c>CallExpr(MemberAccessExpr(obj, "fn"), args)</c>) yield the bare
     /// member name.
+    /// <para>
+    /// A call HEAD is the one thing this reads that the shared walk cannot
+    /// answer; the descent is <see cref="AstWalk.EvaluatedChildren"/>, so a
+    /// new node kind is covered the moment the walk carries it. The evaluated
+    /// walk rather than <see cref="AstWalk.Children"/>, because this consumer
+    /// asks what the code REACHES: a pattern is a binder, and
+    /// <c>Ready(a) =&gt;</c> parses as a call over the same name a function may
+    /// carry (ADR-0030). Descending it reports an edge to that function, which
+    /// makes <c>pure Ready</c> matching on <c>Ready(a)</c> a cycle (#979).
+    /// Skipping a pattern is the conservative direction for an edge consumer:
+    /// the edge is wrong and dropping it costs nothing.
+    /// </para>
+    /// <para>
+    /// The skip covers the whole pattern SUBTREE, not the head alone, so a
+    /// call written in a relational pattern operand — <c>(&gt; Limit(x))</c> —
+    /// yields no edge either. That silence is bounded by the host: C# requires
+    /// a constant pattern, so a pattern operand holding a call does not emit,
+    /// and `compile check` passing does not put such a program at run time.
+    /// <c>probes/874-a-pattern-division-needs-a-constant</c> records that line
+    /// and owns any move of it; descending operands here would mean re-deriving
+    /// which pattern positions evaluate, which is the hand-written walk this
+    /// consumer just stopped keeping.
+    /// </para>
     /// </summary>
     private static IEnumerable<(string? Qualifier, string Name)> CollectCalleeRefs(AstNode node)
     {
-        switch (node)
+        if (node is CallExpr call)
         {
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    foreach (var r in CollectCalleeRefs(stmt))
-                        yield return r;
-                if (block.TrailingExpr is not null)
-                    foreach (var r in CollectCalleeRefs(block.TrailingExpr))
-                        yield return r;
-                break;
-            case ExprStatement expr:
-                foreach (var r in CollectCalleeRefs(expr.Expression))
-                    yield return r;
-                break;
-            case ReturnStatement ret:
-                foreach (var r in CollectCalleeRefs(ret.Value))
-                    yield return r;
-                break;
-            case LetStatement let:
-                foreach (var r in CollectCalleeRefs(let.Value))
-                    yield return r;
-                break;
-            case IfStatement ifs:
-                foreach (var r in CollectCalleeRefs(ifs.Condition))
-                    yield return r;
-                foreach (var r in CollectCalleeRefs(ifs.ThenBlock))
-                    yield return r;
-                if (ifs.ElseBlock is not null)
-                    foreach (var r in CollectCalleeRefs(ifs.ElseBlock))
-                        yield return r;
-                break;
-            case CallExpr call:
-                switch (call.Target)
-                {
-                    case IdentifierExpr id:
-                        yield return (null, id.Name);
-                        break;
-                    case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                        // Treat all but the last segment as the qualifier
-                        // path. For `A.B.F()` the qualifier is "A.B".
-                        var qual = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
-                        yield return (qual, qid.Parts[^1]);
-                        break;
-                    case QualifiedIdentifierExpr qid:
-                        // Defensive: a single-segment qualified path
-                        // degrades to an unqualified call.
-                        yield return (null, qid.Parts[0]);
-                        break;
-                    case MemberAccessExpr ma:
-                        // UFCS: `obj.fn(args)` ≡ `fn(obj, args)`.
-                        yield return (null, ma.MemberName);
-                        foreach (var r in CollectCalleeRefs(ma.Object))
-                            yield return r;
-                        break;
-                    default:
-                        foreach (var r in CollectCalleeRefs(call.Target))
-                            yield return r;
-                        break;
-                }
-                foreach (var arg in call.Arguments)
-                    foreach (var r in CollectCalleeRefs(arg))
-                        yield return r;
-                break;
-            case MemberAccessExpr member:
-                foreach (var r in CollectCalleeRefs(member.Object))
-                    yield return r;
-                break;
-            case BinaryExpr bin:
-                foreach (var r in CollectCalleeRefs(bin.Left))
-                    yield return r;
-                foreach (var r in CollectCalleeRefs(bin.Right))
-                    yield return r;
-                break;
-            case UnaryExpr una:
-                foreach (var r in CollectCalleeRefs(una.Operand))
-                    yield return r;
-                break;
-            case IfExpr ife:
-                foreach (var r in CollectCalleeRefs(ife.Condition))
-                    yield return r;
-                foreach (var r in CollectCalleeRefs(ife.ThenBranch))
-                    yield return r;
-                foreach (var r in CollectCalleeRefs(ife.ElseBranch))
-                    yield return r;
-                break;
-            case IndexExpr idx:
-                foreach (var r in CollectCalleeRefs(idx.Collection))
-                    yield return r;
-                foreach (var r in CollectCalleeRefs(idx.Index))
-                    yield return r;
-                break;
-            case ListExpr list:
-                foreach (var element in list.Elements)
-                    foreach (var r in CollectCalleeRefs(element))
-                        yield return r;
-                break;
-            case TableExpr table:
-                foreach (var inp in table.InputVars)
-                    foreach (var r in CollectCalleeRefs(inp))
-                        yield return r;
-                foreach (var row in table.Rows)
-                {
-                    foreach (var pat in row.Patterns)
-                        foreach (var r in CollectCalleeRefs(pat))
-                            yield return r;
-                    foreach (var r in CollectCalleeRefs(row.Result))
-                        yield return r;
-                }
-                break;
-            case SomeExpr some:
-                foreach (var r in CollectCalleeRefs(some.Value))
-                    yield return r;
-                break;
-            case RoundedDivisionExpr rd:
-                foreach (var r in CollectCalleeRefs(rd.Left))
-                    yield return r;
-                foreach (var r in CollectCalleeRefs(rd.Right))
-                    yield return r;
-                break;
-            case WithExpr with:
-                foreach (var r in CollectCalleeRefs(with.Base))
-                    yield return r;
-                foreach (var assignment in with.Assignments)
-                    foreach (var r in CollectCalleeRefs(assignment))
-                        yield return r;
-                break;
-            case FieldAssignment field:
-                foreach (var r in CollectCalleeRefs(field.Value))
-                    yield return r;
-                break;
-            case IndexedFieldAssignment indexed:
-                foreach (var seg in indexed.Segments)
-                    if (seg.Index is not null)
-                        foreach (var r in CollectCalleeRefs(seg.Index))
-                            yield return r;
-                foreach (var r in CollectCalleeRefs(indexed.Value))
-                    yield return r;
-                break;
-            case ConstructExpr ctor:
-                foreach (var assignment in ctor.Assignments)
-                    foreach (var r in CollectCalleeRefs(assignment.Value))
-                        yield return r;
-                break;
-            case EmitStatement emit:
-                foreach (var r in CollectCalleeRefs(emit.Event))
-                    yield return r;
-                break;
-            case RejectStatement rej:
-                foreach (var r in CollectCalleeRefs(rej.Error))
-                    yield return r;
-                break;
-            case MatchExpr match:
-                foreach (var r in CollectCalleeRefs(match.Subject))
-                    yield return r;
-                foreach (var arm in match.Arms)
-                {
-                    foreach (var r in CollectCalleeRefs(arm.Pattern))
-                        yield return r;
-                    foreach (var r in CollectCalleeRefs(arm.Body))
-                        yield return r;
-                    if (arm.Guard is not null)
-                        foreach (var r in CollectCalleeRefs(arm.Guard))
-                            yield return r;
-                }
-                break;
-            case LambdaExpr lambda:
-                foreach (var r in CollectCalleeRefs(lambda.Body))
-                    yield return r;
-                break;
+            switch (call.Target)
+            {
+                case IdentifierExpr id:
+                    yield return (null, id.Name);
+                    break;
+                case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
+                    // Treat all but the last segment as the qualifier
+                    // path. For `A.B.F()` the qualifier is "A.B".
+                    var qual = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
+                    yield return (qual, qid.Parts[^1]);
+                    break;
+                case QualifiedIdentifierExpr qid:
+                    // Defensive: a single-segment qualified path
+                    // degrades to an unqualified call.
+                    yield return (null, qid.Parts[0]);
+                    break;
+                case MemberAccessExpr ma:
+                    // UFCS: `obj.fn(args)` ≡ `fn(obj, args)`.
+                    yield return (null, ma.MemberName);
+                    break;
+            }
         }
+
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            foreach (var r in CollectCalleeRefs(child))
+                yield return r;
     }
 }

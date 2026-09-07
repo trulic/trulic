@@ -322,25 +322,188 @@ public class RecursionAnalyzerTests
         Assert.Equal(2, diags.Count);
     }
 
+    /// <summary>
+    /// A verify row is a FIXTURE, not executable semantics. The row runs its
+    /// call once against the body, and the body is what must terminate — so a
+    /// row that names its own function closes no cycle. The rule reads
+    /// <see cref="CallGraph.Edges"/>, and the graph no longer carries a row's
+    /// call (#979).
+    /// </summary>
     [Fact]
-    public void RecursionInVerifyBlock_IsRejected()
+    public void ASelfCallSpelledOnlyInAVerifyRow_IsAccepted()
     {
-        // Recursive calls hidden inside a verify assertion still break the
-        // termination guarantee — the analyzer must walk func.VerifyBlocks
-        // alongside func.Body and func.Checks.
+        Assert.Empty(AnalyzeSources("""
+            module Test.Rec
+            pure Loop(n: Integer): Integer
+              verify "the row calls the function it verifies" {
+                (Loop(0)) == 0
+              }
+            {
+              return n;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// The fire case for the row above. A body that reaches itself through the
+    /// SAME function the row names is still a cycle, so the silence is about
+    /// the row's edge and about nothing else.
+    /// </summary>
+    [Fact]
+    public void ABodyCycleUnderAVerifyRow_IsStillRejected()
+    {
         var diags = AnalyzeSources("""
             module Test.Rec
             pure Loop(n: Integer): Integer
-              verify "self-call hidden in a verify input" {
+              verify "the row calls the function it verifies" {
                 (Loop(0)) == 0
               }
+            {
+              return Loop(n);
+            }
+            """);
+
+        Assert.NotEmpty(diags);
+        Assert.Contains(diags, d => d.Message.Contains("`Loop`"));
+    }
+
+    /// <summary>
+    /// Two functions whose verify rows cross. `Double`'s row calls `Half` and
+    /// `Half`'s body calls `Double`, which is a cycle in the full graph and no
+    /// cycle in any execution: the row evaluates `Half(4)`, which evaluates
+    /// `Double(4)`, which returns.
+    /// </summary>
+    [Fact]
+    public void AVerifyRowEdge_DoesNotCloseACycleWithABodyEdge()
+    {
+        Assert.Empty(AnalyzeSources("""
+            module Test.Rec
+            pure Double(n: Integer): Integer
+              verify "via Half" { (Half(4)) == 4 }
+            {
+              return n * 2;
+            }
+            pure Half(n: Integer): Integer
+              verify "half" { (4) == 2 }
+            {
+              return Double(n) / 4 rounded Floor to 0;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A verify row may name the function it verifies inside a nested call —
+    /// the idempotence claim `F(F(x))`. The `it(it(x))` spelling of the same
+    /// claim is accepted today, and the two must agree.
+    /// </summary>
+    [Fact]
+    public void AnIdempotenceRow_SpelledWithTheFunctionsOwnName_IsAccepted()
+    {
+        Assert.Empty(AnalyzeSources("""
+            module Test.Rec
+            pure Clamp(n: Integer): Integer
+              verify "idempotent" { (Clamp(5)) == 5 }
+            {
+              return n;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A cycle a check clause closes is executable — the emitted code runs the
+    /// check on every call — so the graph keeps check-clause edges and the
+    /// rule still reports it. Without this row a removal wider than the verify
+    /// rows could take the check edges with it and stay green.
+    /// </summary>
+    [Fact]
+    public void ACycleThroughACheckClause_IsStillRejected()
+    {
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure Guarded(n: Integer): Integer
+              check Guarded(n) > 0 rejects MathError.DivideByZero
             {
               return n;
             }
             """);
 
         Assert.NotEmpty(diags);
-        Assert.Contains(diags, d => d.Message.Contains("`Loop`"));
+        Assert.Contains(diags, d => d.Message.Contains("`Guarded`"));
+    }
+
+    /// <summary>
+    /// A match-arm pattern head is a BINDER, not a call site: `Ready(a) =>`
+    /// destructures the subject's variant, and it parses as a
+    /// <c>CallExpr</c> over the same name a function may carry (ADR-0030,
+    /// `probes/763-a-function-and-a-variant-share-a-spelling`). A call-graph
+    /// walk that descends the pattern reads it as a self-call.
+    /// </summary>
+    [Fact]
+    public void AnArmPatternHead_SpelledLikeTheFunction_IsNotACallEdge()
+    {
+        Assert.Empty(AnalyzeSources("""
+            module Test.Rec
+            union Signal {
+              Idle
+              Ready(Amount: Decimal)
+            }
+            pure Ready(s: Signal): Decimal
+            {
+              return match s {
+                Ready(a) => a
+                Idle => 0.0
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// The table-row spelling of the same program. Both pattern positions ride
+    /// one walk, so both are pinned.
+    /// </summary>
+    [Fact]
+    public void ATableRowPatternHead_SpelledLikeTheFunction_IsNotACallEdge()
+    {
+        Assert.Empty(AnalyzeSources("""
+            module Test.Rec
+            union Signal {
+              Idle
+              Ready(Amount: Decimal)
+            }
+            pure Ready(s: Signal): Decimal
+            {
+              return table (s) {
+                (Ready(a)) => a
+                (_) => 0.0
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// The fire case for the two above. The arm BODY is evaluated code, so a
+    /// call written there to the enclosing function is still a cycle.
+    /// </summary>
+    [Fact]
+    public void ACallInAnArmBody_ToTheEnclosingFunction_IsStillRejected()
+    {
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            union Signal {
+              Idle
+              Ready(Amount: Decimal)
+            }
+            pure Ready(s: Signal): Decimal
+            {
+              return match s {
+                Ready(a) => a
+                Idle => Ready(s)
+              };
+            }
+            """);
+
+        Assert.NotEmpty(diags);
+        Assert.Contains(diags, d => d.Message.Contains("`Ready`"));
     }
 
     [Fact]
@@ -525,5 +688,32 @@ public class RecursionAnalyzerTests
             """);
 
         Assert.Empty(diags);
+    }
+
+    /// <summary>
+    /// A shape literal in a PATTERN destructures; it constructs nothing, so it
+    /// runs no check and closes no cycle. The construction walk reads the same
+    /// spelling as the call walk and needs the same rule: a pattern is a
+    /// binder (#979). `CheckMediatedCycle_ViaShapeLiteral_IsRejected` is the
+    /// fire case — the same literal written in a body still reports.
+    /// </summary>
+    [Fact]
+    public void AShapeLiteralInAPattern_IsNotAConstruction()
+    {
+        Assert.Empty(AnalyzeSources("""
+            module Test.Rec
+            error E { TooSmall }
+            shape Positive {
+              Value: Integer
+              check Guard(Value) rejects E.TooSmall
+            }
+            pure Guard(n: Integer): Boolean
+            {
+              return match n {
+                Positive { Value: 1 } => true
+                _ => false
+              };
+            }
+            """));
     }
 }

@@ -85,7 +85,7 @@ remediation guidance below is where it is named.
 | `SmtDefectFreedomTests` | 1 | none | low | Same |
 | `ProofDischargeEngineTests` | 1 | none | low | Same |
 | `DocClaimStatusMapTests` | 2 | named | low | Gates every fixture with `SemanticAnalyzer.Analyze` before folding rows; the gate refused three proof-only fixtures for having no happy-path verification when it was added |
-| `ProofRefusalPredicateTests` | 3 | none | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; its fixtures are ungated like the rows above |
+| `ProofRefusalPredicateTests` | 5 | none | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; its fixtures are ungated like the rows above |
 | `SmtEncoderTests` | 3 | none | low | Unit-tests the component itself — the encoder takes built VCs |
 | `ConjectureSamplerTests` | 3 | none | low | Same |
 | `Z3ContextGateConcurrencyTests` | 1 | none | low | Same |

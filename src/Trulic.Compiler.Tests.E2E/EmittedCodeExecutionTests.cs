@@ -892,6 +892,55 @@ public class EmittedCodeExecutionTests
             CodeGenPipeline.EmitProject([module], ["Module.trulic"], config: null).ToList());
     }
 
+    /// <summary>
+    /// #979: the divisor rule accepts `d != 0.0 &amp;&amp; a / d &gt; 1.0`
+    /// because the HOST does not evaluate the right operand when the left one
+    /// is false. That is a run-time property, so a test that compiles the
+    /// emitted C# does not see it: a lowering that hoisted the right operand
+    /// into a local before the operator would compile, and `Safe(4.0, 0.0)`
+    /// would throw `DivideByZeroException` outside the Result contract. This
+    /// is the one place a band-2 error was demoted to silence on the strength
+    /// of a run-time property, so it runs both rows.
+    /// </summary>
+    [Fact]
+    public void AShortCircuitGuardedDivision_DoesNotRunItsDivisionOnTheZeroRow()
+    {
+        var assembly = LoadAssembly("""
+            module Test.Short
+
+            pure Safe(a: Decimal, d: Decimal): Boolean
+              verify "guarded" { (4.0, 2.0) == true }
+              verify "zero" { (4.0, 0.0) == false }
+            {
+              return d != 0.0 && a / d > 1.0;
+            }
+
+            pure SafeOr(a: Decimal, d: Decimal): Boolean
+              verify "guarded" { (4.0, 2.0) == true }
+              verify "zero" { (4.0, 0.0) == true }
+            {
+              return d == 0.0 || a / d > 1.0;
+            }
+            """);
+
+        var functions = assembly.GetType("Test.Short.ShortFunctions");
+        Assert.NotNull(functions);
+
+        var safe = functions!.GetMethod("Safe", BindingFlags.Public | BindingFlags.Static);
+        var safeOr = functions.GetMethod("SafeOr", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(safe);
+        Assert.NotNull(safeOr);
+
+        // The guarded row runs the division and answers.
+        Assert.Equal(true, safe!.Invoke(null, new object[] { 4.0m, 2.0m }));
+        Assert.Equal(true, safeOr!.Invoke(null, new object[] { 4.0m, 2.0m }));
+
+        // The zero row must ANSWER, not throw. A throw here is the guarantee
+        // breaking, and it is invisible to a compile-only test.
+        Assert.Equal(false, safe.Invoke(null, new object[] { 4.0m, 0.0m }));
+        Assert.Equal(true, safeOr.Invoke(null, new object[] { 4.0m, 0.0m }));
+    }
+
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
     {
         var assembly = LoadAssembly(source);

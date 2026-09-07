@@ -137,11 +137,17 @@ public class ExternTaintAnalyzerTests
         Assert.Empty(taint.TaintedFunctions);
     }
 
+    /// <summary>
+    /// A match-arm pattern is a BINDER, not a call site. `Hash(d) =&gt;` parses
+    /// as a call over `Hash` and destructures the subject, so the emitted
+    /// switch calls nothing — the pattern head resolves from the subject's
+    /// type, never from a same-named function (AGENTS.md, ADR-0030). An edge
+    /// consumer that descends it claims a boundary crossing the code does not
+    /// make, which is the same defect the emits inference carried (#979).
+    /// </summary>
     [Fact]
-    public void ExternCallInMatchArmPattern_TaintsTheFunction()
+    public void AnExternSpelledInAMatchArmPattern_DoesNotTaintTheFunction()
     {
-        // Match arm patterns are full expressions the call-graph walker must
-        // descend into — an extern reached only through a pattern still taints.
         var taint = Analyze(CryptoLib, """
             module App.Core
             import Lib.Crypto
@@ -150,6 +156,28 @@ public class ExternTaintAnalyzerTests
               return match d {
                 Hash(d) => 1
                 _ => 0
+              };
+            }
+            """);
+
+        Assert.False(taint.ReachesExtern("App.Core.Classify"));
+    }
+
+    /// <summary>
+    /// The fire case: an arm BODY is evaluated code, so the same spelling
+    /// there is a call and still taints. Without this the row above could pass
+    /// by reading nothing at all.
+    /// </summary>
+    [Fact]
+    public void AnExternCalledFromAMatchArmBody_TaintsTheFunction()
+    {
+        var taint = Analyze(CryptoLib, """
+            module App.Core
+            import Lib.Crypto
+            pure Classify(d: Bytes): Bytes
+            {
+              return match d {
+                _ => Hash(d)
               };
             }
             """);

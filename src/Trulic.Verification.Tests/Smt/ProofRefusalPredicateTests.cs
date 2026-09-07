@@ -1331,4 +1331,105 @@ pure F(x: Decimal, n: Decimal): Decimal
         Assert.Contains("Hash", refusal.Reason);
         Assert.Contains("extern", refusal.Reason);
     }
+
+    // ----------------------------------------------------------------------
+    // Pattern positions: a binder, not a call (#979).
+    // ----------------------------------------------------------------------
+
+    /// <summary>
+    /// One fixture for the pattern rows below: an imported extern named
+    /// `Hash`, and a proofed function whose body is <paramref name="body"/>.
+    /// The variant `Hash` shares the extern's spelling, so a walk that reads a
+    /// pattern head as a call finds the extern through it.
+    /// </summary>
+    private static ProofRefusalPredicate.Refusal? CheckAgainstAnExternNamedHash(
+        string variant, string body)
+    {
+        var crypto = TrulicParser.Parse("""
+            extern module Lib.Crypto impl "Crypto.impl.cs"
+            public extern Hash(n: Integer): Integer
+            """);
+        var app = TrulicParser.Parse($$"""
+            module App.Core
+            import Lib.Crypto
+
+            union Signal {
+              Idle
+              {{variant}}(Amount: Integer)
+            }
+
+            pure Read(s: Signal, n: Integer): Integer
+              proof "identity" forall (n) {
+                (Signal.Idle, n) == n
+              }
+            {
+              {{body}}
+            }
+            """);
+
+        var fn = app.Declarations.OfType<FunctionDecl>().Single();
+        var proof = fn.ProofBlocks.Single();
+        var taint = ExternTaintAnalyzer.Analyze(new[] { crypto, app });
+
+        // The taint analyzer and this predicate answer the same question, so
+        // the row also pins that they agree — a refusal the analyzer's own
+        // `reachesExtern` contradicts is the defect, not just a strict verdict.
+        Assert.Equal(
+            body.Contains("=> Hash(", StringComparison.Ordinal),
+            taint.ReachesExtern("App.Core.Read"));
+
+        return ProofRefusalPredicate.Check(
+            proof.Where, proof.Assertions, fn, app, ModuleAnalysis.Build(app), taint);
+    }
+
+    /// <summary>
+    /// A pattern head that shares an imported extern's spelling is a BINDER.
+    /// It destructures the subject's variant, and the emitted switch crosses
+    /// no boundary, so the proof has nothing it cannot see through. This walk
+    /// must read a pattern the way the call graph and the taint analyzer do,
+    /// or the refusal contradicts the `reachesExtern` the docs publish (#979).
+    /// Both pattern positions ride one walk, so both are pinned.
+    /// </summary>
+    [Theory]
+    [InlineData("match arm", """
+        return match s {
+          Hash(a) => a
+          Idle => n
+        };
+        """)]
+    [InlineData("table row", """
+        return table (s) {
+          (Hash(a)) => a
+          (_) => n
+        };
+        """)]
+    public void AnExternSpelledInAPatternHead_DoesNotRefuseTheProof(
+        string position, string body)
+    {
+        var refusal = CheckAgainstAnExternNamedHash("Hash", body);
+
+        Assert.True(refusal?.RefusalKind != ProofRefusalPredicate.Kind.ExternTaint,
+            $"A `{position}` pattern head is a binder, so the proof owes no extern-taint "
+            + "refusal. Reported: " + refusal?.Reason);
+    }
+
+    /// <summary>
+    /// The fire case. An arm BODY is evaluated code, so the same spelling
+    /// there is a call and the proof still refuses. Without this the two rows
+    /// above could pass by reading nothing at all.
+    /// </summary>
+    [Fact]
+    public void AnExternCalledFromAMatchArmBody_StillRefusesTheProof()
+    {
+        var refusal = CheckAgainstAnExternNamedHash("Ready", """
+            return match s {
+              Ready(a) => a
+              Idle => Hash(n)
+            };
+            """);
+
+        Assert.NotNull(refusal);
+        Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, refusal!.RefusalKind);
+        Assert.Equal("Lib.Crypto.Hash", refusal.ExternFqn);
+    }
 }
