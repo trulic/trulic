@@ -11,11 +11,16 @@ namespace Trulic.Lsp.Tests;
 /// <c>reference.Usage</c>, <c>reference.Uri</c> and <c>reference.Line</c>,
 /// so the grouped-references tree gets nothing back either.
 ///
+/// <para>Serialized through a locally constructed serializer, for the reason
+/// the live-decorations pin gives, and licensed by
+/// <see cref="LspWireProvenanceTests"/> the same way.</para>
+///
 /// <para>Turnstile pin for #979, pinning the whole payload for the reason
 /// given on the live-decorations pin — which also carries why the client half
 /// of this seam is deliberately unpinned. Retire it with that one, in the
 /// change that extracts the extension's decoder.</para>
 /// </summary>
+[Collection(LspWireGroup.Name)]
 public class TrulicReferencesWireTests
 {
     [Fact]
@@ -29,7 +34,7 @@ public class TrulicReferencesWireTests
             new TrulicReferenceDto("file:///ws/Lib.trulic", 2, 5, 5, "Definition"),
             [new TrulicReferenceDto("file:///ws/App.trulic", 9, 12, 5, "TypePosition")]);
 
-        var json = LspSerializer.Instance.SerializeObject(payload);
+        var json = new LspSerializer().SerializeObject(payload);
 
         Assert.Equal(
             """

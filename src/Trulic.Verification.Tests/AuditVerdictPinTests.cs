@@ -290,70 +290,115 @@ public class AuditVerdictPinTests : IDisposable
     /// is told the row holds when only the identity matched: the two sides
     /// differ in <c>Total</c> and the row reports Verified.
     ///
-    /// <para>The retirement is a DIAGNOSTIC, not a different verdict, so the
-    /// silence is the half that has to be pinned. The named observable is
-    /// TRULIC2079, the trait-operand equality rule the audit records as not
-    /// reaching entities; it is the rule an author who meant the fields would
-    /// be answered by, and extending it here is the cheapest fix. A fix that
-    /// instead introduces a NEW code retires this pin by adding that code
-    /// beside TRULIC2079 in the assertion, which is a deliberate edit rather
-    /// than a silent pass.
-    /// <see cref="TraitOperandEquality_IsRaised_WhenTheOperandIsATrait"/> is
-    /// the positive control.</para>
+    /// <para>The retirement is a DIAGNOSTIC and the verdict stays Verified —
+    /// ADR-0021 settles the comparison — so the silence is the half that has
+    /// to be pinned, and it cannot be pinned by naming a code. TRULIC2079 is
+    /// Error-severity and forbids its comparison outright; an entity <c>==</c>
+    /// that is legal by design cannot be answered by a forbid rule, so the fix
+    /// is an advisory under a code that does not exist yet, and a pin naming
+    /// TRULIC2079 would stay green through it.</para>
+    ///
+    /// <para>The observable is therefore the SITE, not a code: no diagnostic of
+    /// any code or severity is located on the verify row. That is the narrowest
+    /// thing that still reddens for a code nobody has written, and it stays
+    /// narrow — a rule Phase 2 or 3 adds elsewhere in the module does not touch
+    /// it. The row's line is derived from the fixture rather than counted by
+    /// hand.</para>
+    ///
+    /// <para><see cref="TraitOperandEquality_IsRaised_OnAVerifyRow"/> is the
+    /// positive control, and it reaches the same site: a trait-returning
+    /// function's <c>== value</c> row is the one shape that lands TRULIC2079 on
+    /// a row rather than in a body walk.</para>
     /// </summary>
     [Fact]
     public void EntityEqualityInAVerifyRow_ComparesIdentityOnly_AndReportsVerified()
     {
-        WriteSource("entity-equality.trulic", """
-            module Audit.EntityEquality
-
-            entity Order(Id) {
-              Id: String
-              Total: Integer
-            }
-
-            pure Same(o: Order): Order
-              verify "differs in Total" {
-                (Order { Id: "X", Total: 1 }) == Order { Id: "X", Total: 999 }
-              }
-            {
-              return o;
-            }
-            """);
+        WriteSource("entity-equality.trulic", EntityEqualityRow);
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(
-            run.Diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        var rowLine = LineOf(EntityEqualityRow, RowMarker);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Location.Line == rowLine);
         var row = Assert.Single(run.Results, r => r.EntryName == "Same_differs_in_Total");
         Assert.Equal(VerificationState.Verified, row.State);
     }
 
     /// <summary>
-    /// The positive control for the pin above: TRULIC2079 through the same
-    /// runner, on the operand kind it does reach. A green pin then means the
-    /// rule does not reach entities, not that the rule stopped running.
+    /// The positive control for the pin above, and it controls the SITE rather
+    /// than the code: a trait-returning function with a <c>== value</c> row
+    /// puts TRULIC2079 on the verify row itself. So a diagnostic can reach that
+    /// site through this runner, and the pin's silence is the entity rule's
+    /// silence rather than a site nothing ever lands on.
+    ///
+    /// <para>The operand shape matters. A <c>Boolean</c>-returning function
+    /// with <c>a == b</c> in its BODY also raises TRULIC2079, but from the
+    /// expression walk — the row check returns at its success-type guard — so
+    /// it would control a different owner than the pin measures.</para>
     /// </summary>
     [Fact]
-    public void TraitOperandEquality_IsRaised_WhenTheOperandIsATrait()
+    public void TraitOperandEquality_IsRaised_OnAVerifyRow()
     {
-        WriteSource("trait-equality.trulic", """
-            module Audit.TraitEquality
-
-            trait Priced {
-              Amount: Integer
-            }
-
-            pure Same(a: Priced, b: Priced): Boolean
-            {
-              return a == b;
-            }
-            """);
+        WriteSource("trait-equality.trulic", TraitEqualityRow);
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.Contains(
+        var diagnostic = Assert.Single(
             run.Diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(LineOf(TraitEqualityRow, RowMarker), diagnostic.Location.Line);
+    }
+
+    /// <summary>
+    /// The two fixtures above, held as text so the pin and its control can
+    /// DERIVE the verify row's line rather than carry a hand-counted one that
+    /// a later edit to the fixture would silently move.
+    /// </summary>
+    private const string RowMarker = "==";
+
+    private const string EntityEqualityRow = """
+        module Audit.EntityEquality
+
+        entity Order(Id) {
+          Id: String
+          Total: Integer
+        }
+
+        pure Same(o: Order): Order
+          verify "differs in Total" {
+            (Order { Id: "X", Total: 1 }) == Order { Id: "X", Total: 999 }
+          }
+        {
+          return o;
+        }
+        """;
+
+    private const string TraitEqualityRow = """
+        module Audit.TraitEquality
+
+        trait Auditable {
+          Recorded: Integer
+        }
+
+        shape Log : Auditable {
+          Recorded: Integer
+        }
+
+        pure MakeAudit(n: Integer): Auditable
+          verify "eq" {
+            (5) == Log { Recorded: 5 }
+          }
+        {
+          return Log { Recorded: n };
+        }
+        """;
+
+    private static int LineOf(string source, string marker)
+    {
+        var lines = source.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+            if (lines[i].Contains(marker, StringComparison.Ordinal))
+                return i + 1;
+
+        throw new InvalidOperationException($"'{marker}' is not in the fixture.");
     }
 
     /// <summary>
@@ -453,18 +498,27 @@ public class AuditVerdictPinTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, name), source);
 
     /// <summary>
-    /// Runs <paramref name="pin"/> with the UI culture fixed to invariant.
+    /// Runs <paramref name="pin"/> with both cultures fixed to invariant.
     /// The two pins that assert a host exception's text read a resource the
     /// BCL localizes, so without this a contributor's locale reddens them
-    /// while the runtime and the defect are both unchanged. Fixing the
-    /// culture keeps the pin sensitive to a RUNTIME message change, which is
-    /// the coupling its docstring names, and deaf to the machine it runs on.
+    /// while the runtime and the defect are both unchanged. BOTH are set:
+    /// <c>CurrentUICulture</c> selects the resource, and
+    /// <c>CurrentCulture</c> reaches the formatting a message can interpolate
+    /// — the same pair <c>RuntimeCultureFormattingTests</c> fixes, for the
+    /// same reason. What is left sensitive is a RUNTIME message change, which
+    /// is the coupling each docstring names.
     /// </summary>
     private static void WithInvariantMessages(Action pin)
     {
-        var previous = CultureInfo.CurrentUICulture;
+        var previousUi = CultureInfo.CurrentUICulture;
+        var previous = CultureInfo.CurrentCulture;
         CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         try { pin(); }
-        finally { CultureInfo.CurrentUICulture = previous; }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUi;
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 }

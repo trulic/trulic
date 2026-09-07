@@ -109,8 +109,9 @@ remediation guidance below is where it is named.
 Not audited class-by-class: `Trulic.Compiler.Tests` (its analyzers are the
 stage under test, so parse-only is usually the right altitude there) and
 `Trulic.Lsp.Tests` (runs against the in-memory workspace, which analyzes).
-Extend this table if a defect ever lands in their gap — see the section below,
-where three now have.
+When a defect lands in their gap, record it in the section below rather than
+in this table: this table's rows are derived from one project, so a foreign row
+fails the gate instead of extending it. Three are recorded there.
 
 ## Defects that landed in the unaudited gap
 
@@ -122,13 +123,16 @@ gate rather than extend it. Same five columns, so the two read as one shape.
 
 | Class | Parse sites | Analysis | Risk | Note |
 |---|---|---|---|---|
-| `ConfigSeverityOverrideWireTests` | 0 | named | low | The `Trulic.Lsp.Tests` premise held: the pin reaches the publish payload through `TrulicLanguageServer.BuildMergedDiagnostics`, so the workspace analyzed the fixture. What the gap hid is a different altitude question — the pin first asserted a hand-run conversion beside the workspace read, which the seam a fix would use never passes through |
-| `TaintAnalyzerTests` | 1 | none | medium | The `Trulic.Compiler.Tests` premise held for the subject and not for the ASSERTION width: parse-only is the right altitude for an analyzer, and an empty-diagnostics assertion over a fixture that also reaches an unrelated rule reddens for that rule instead. The pin now names the one code its retirement names, with the direct blocking case as its positive control |
-| `vscode-extension/src` | 0 | none | medium | Not in either unaudited project, and on no row anywhere: no test executes `extension.ts`. It imports `vscode` at module scope and the test setup declares no alias for that module, so the receive path is reachable only through the vscode-free modules it delegates to. Unpinned by decision — a pin upstream of a decoder that does not exist stays green under the fix — and Phase 5 of `docs/planning/audit-2026-09-remediation-plan.md` owns the seam |
+| `ConfigSeverityOverrideWireTests` | 0 | named | low | The `Trulic.Lsp.Tests` premise holds: the pin reaches the publish payload through `TrulicLanguageServer.BuildMergedDiagnostics`, so the workspace analyses the fixture. The gap is a different altitude question — whether an assertion sits on the seam a fix would change, which no column here measures |
+| `TaintAnalyzerTests` | 3 | none | medium | The `Trulic.Compiler.Tests` premise holds for the subject and not for the ASSERTION width: parse-only is the right altitude for an analyzer, and an empty-diagnostics assertion over a fixture that also reaches an unrelated rule reddens for that rule instead of for the one it is about |
+| `vscode-extension/src` | 0 | none | medium | Not in either unaudited project, and on no row anywhere: no test executes `extension.ts`. It imports `vscode` at module scope and the test setup declares no alias for that module, so the receive path is reachable only through the vscode-free modules it delegates to. Unpinned by decision, and Phase 5 of `docs/planning/audit-2026-09-remediation-plan.md` owns the seam |
 
 The first two are assertion-width defects rather than fixture-altitude ones,
-which is the axis this file does not measure. The third is a coverage fact
-about a surface the file's population never reaches.
+which is the axis this file does not measure. The third is a coverage fact about
+a surface the file's population never reaches. The `Parse sites` column is taken
+by the same derivation the table above states — references to a `TrulicParser`
+method answering with a `ModuleDecl`, attributed to the enclosing type — but
+nothing re-takes it here; see § "What holds this file, and what does not".
 
 ## Remediation guidance
 
@@ -189,7 +193,19 @@ load-bearing value is a floor: `none` proves the class does not name an entry
 point, and nothing more. Closing it is the same alias resolution the parse side
 already carries.
 
-The audit
-stops at this one project; the two excluded above are excluded by judgement.
+**Neither, and knowingly so — the second table.** § "Defects that landed in the
+unaudited gap" is hand-kept from end to end. `TestingDocuments.RowsUnder` stops
+at the next heading, so no gate reads it: its rows are not a population anything
+derives, its `Parse sites` counts are not re-taken, and a fourth defect landing
+in the gap fails nothing. That is the same class of exposure the first table was
+built to escape, taken deliberately, because the alternative is a derived
+population spanning three projects and a surface with no C# classes at all —
+which is a gate this file's own § "Remediation guidance" does not ask for. What
+holds it is that each row states a fact a reader can check in one step.
+
+The DERIVED audit stops at one project, `Trulic.Verification.Tests`; the two
+projects excluded above are excluded by judgement. The file as a whole no longer
+stops there — the second table names `Trulic.Lsp.Tests`, `Trulic.Compiler.Tests`
+and `vscode-extension/src` — and nothing gates that half.
 
 Refs #864, #615, #608, #593, #729.

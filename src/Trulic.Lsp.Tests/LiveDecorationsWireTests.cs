@@ -19,6 +19,15 @@ namespace Trulic.Lsp.Tests;
 /// number while the extension keys its decoration groups by the state's
 /// name.</para>
 ///
+/// <para>The serializer is constructed here rather than taken from
+/// <see cref="LspSerializer.Instance"/>. The singleton is process-global, two
+/// wire classes racing its lazy configuration occasionally got PascalCase out
+/// of it — the shape the extension reads, so the red read as "the mismatch is
+/// fixed" — and the server never uses it anyway.
+/// <see cref="LspWireProvenanceTests"/> is what makes a locally constructed
+/// serializer honest: it takes the real notification off a real server's
+/// output and asserts this configuration answers byte-for-byte the same.</para>
+///
 /// <para>This is the SOLE turnstile for its half of the seam, and the client
 /// half is deliberately unpinned. Nothing executes
 /// <c>vscode-extension/src/extension.ts</c>: it imports <c>vscode</c> at
@@ -31,6 +40,7 @@ namespace Trulic.Lsp.Tests;
 /// extension reads or by keeping these as the contract once it reads
 /// them.</para>
 /// </summary>
+[Collection(LspWireGroup.Name)]
 public class LiveDecorationsWireTests
 {
     [Fact]
@@ -40,7 +50,7 @@ public class LiveDecorationsWireTests
             "file:///ws/A.trulic",
             [new LiveDecoration("One_one", "file:///ws/A.trulic", "Probe.One", 4, 18, LiveDecorationState.Verified)]);
 
-        var json = LspSerializer.Instance.SerializeObject(payload);
+        var json = new LspSerializer().SerializeObject(payload);
 
         Assert.Equal(
             """
