@@ -7,31 +7,23 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// A callee's <c>check</c> is a fact about the arguments the callee accepts, so
-/// it holds where the call is reached and says nothing about a path the call
-/// does not lie on. The encoder read the ENCLOSING function's body to answer
-/// that and then applied one answer everywhere, so a call under a proof row's
-/// own <c>if</c> put the callee's precondition into the whole row's antecedent
-/// and a claim false on the other branch reported <c>Verified</c> (#979).
+/// The tier assumes an inlined callee's <c>check</c> under the condition that
+/// reaches the call (#979). Reference §6.9.2 owns the rule and its guard table;
+/// this suite is the measurement, one fixture per row of that table and one per
+/// direction the rule can be got wrong.
 ///
-/// <para>The rule this suite pins is <em>guarded assumption</em>: the tier
-/// assumes <c>guard ⇒ check</c>, where the guard is the condition that reaches
-/// the call — an <c>if</c> condition, its negation on the else side, a
-/// <c>&amp;&amp;</c> left operand, a negated <c>||</c> left operand, and their
-/// conjunction where they nest. Nothing is dropped, so a true claim is never
-/// answered with a counter-example the callee rejects; where the tier cannot
-/// state the guard it refuses instead.</para>
-///
-/// <para>The two tiers answer the same claim, so every fixture here asserts
-/// both. The sampler evaluates the branch each sample takes and skips a sample
-/// its callee rejects, which is the executable reading of the same rule. Every
+/// <para>The two tiers answer the same claim, so every fixture asserts both.
+/// The sampler evaluates the branch each sample takes and skips a sample its
+/// callee rejects, which is the executable reading of the same rule. Every
 /// assertion names the exact state and the exact reason — a row that never ran,
 /// or one refused for an unrelated reason, must not read as a pass.</para>
 ///
-/// <para>Both directions are held. Where the guard is a tautology the claim is
-/// answered as written (the audit fixture stays <c>Failed</c>); where the guard
-/// carries a fact the claim discharges; and a call the row does not gate at all
-/// keeps its plain assumption.</para>
+/// <para>Both directions are held. Where the guard and the <c>check</c> say the
+/// same thing the assumed fact is a tautology and the claim is answered as
+/// written; where they differ the guard carries the <c>check</c> into the
+/// claim; and a call under no branch keeps its plain assumption. The last
+/// fixture is the exception to the paragraph above: a claim holding a
+/// <c>match</c> is read by neither tier, and they say so differently.</para>
 /// </summary>
 public class ProofRowCalleeCheckPipelineTests : IDisposable
 {
@@ -522,14 +514,17 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     }
 
     /// <summary>
-    /// A `match` arm's condition is a pattern, and this tier writes conditions
-    /// as terms. So the guard on a checked call inside an arm cannot be stated,
-    /// and the claim is <c>Refused</c> with the construct and the callee named
-    /// — never assumed on a path it may not reach, and never answered with a
-    /// counter-example the callee rejects.
+    /// Neither tier reads a claim that holds a <c>match</c>, and the callee's
+    /// <c>check</c> has nothing to do with it: the encoder has no case for the
+    /// form and the sampler's interpreter has none either. Both report
+    /// <c>Unverified</c>, which is an error and fails the build — so no callee
+    /// `check` is ever assumed inside one, and nothing here is assumed on a
+    /// path this tier cannot state. The same holds for a decision table and a
+    /// lambda body. §6.9.2 states it; this fixture is what would go red if the
+    /// sentence stopped being true.
     /// </summary>
     [Fact]
-    public void CheckedCallUnderAMatchArm_IsRefused()
+    public void ClaimHoldingAMatch_IsReadByNeitherTier()
     {
         WriteSource("matcharm.trulic", """
             module Test.MatchArm
@@ -555,6 +550,12 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
                   _ => n + 1
                 }
               }
+              conjecture "the arm hides the guard sampled" forall (n) where n > -1000 && n < 1000 {
+                (n) == match n {
+                  5 => Guarded(n)
+                  _ => n + 1
+                }
+              }
             {
               return n + 1;
             }
@@ -562,12 +563,263 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var proof = Single(run, "proof_Inc_");
+        var conjecture = Single(run, "conjecture_Inc_");
 
-        Assert.Equal(VerificationState.Refused, proof.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, proof.Reason);
-        Assert.StartsWith("`Guarded` carries a `check`", proof.Message, StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Unverified, proof.State);
+        Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
+        Assert.Contains("`MatchExpr` is not encoded", proof.Message, StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Unverified, conjecture.State);
+        Assert.Contains("`MatchExpr`", conjecture.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The `else` row of the guard table. The call sits in the else branch, so
+    /// the guard is the negated condition: <c>n &gt;= 1 ⇒ n &gt;= 10</c>
+    /// excludes 1 through 9, and the claim holds on what is left.
+    /// </summary>
+    [Fact]
+    public void ElseBranchCall_IsAssumedUnderTheNegatedGuard_AndBothTiersVerify()
+    {
+        WriteSource("elsebranch.trulic", """
+            module Test.ElseBranch
+
+            error RangeError {
+              TooSmall
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects RangeError
+              check n >= 10 rejects RangeError.TooSmall
+              verify "ok" { (10) == 5 }
+              verify "rej" { (0) rejects RangeError.TooSmall }
+            {
+              return n - 5;
+            }
+
+            pure F(n: Integer): Boolean
+              verify "ok" { (10) == true }
+              proof "the else branch carries the negated guard" forall (n) where n > -1000 && n < 1000 {
+                (n) == if (n < 1) { true } else { Guarded(n) >= 5 }
+              }
+              conjecture "the else branch carries the negated guard sampled" forall (n) where n > -1000 && n < 1000 {
+                (n) == if (n < 1) { true } else { Guarded(n) >= 5 }
+              }
+            {
+              return true;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Single(run, "proof_F_");
+        var conjecture = Single(run, "conjecture_F_");
+
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+        Assert.Equal(VerificationState.Verified, conjecture.State);
+        Assert.Null(conjecture.Reason);
+    }
+
+    /// <summary>
+    /// The `else` row again, where the callee's <c>check</c> contradicts the
+    /// branch that reaches it. The guard is <c>n &lt;= 0</c> and the check is
+    /// <c>n &gt; 0</c>, so <c>n &lt;= 0 ⇒ n &gt; 0</c> collapses to
+    /// <c>n &gt; 0</c>: the else side is where the callee rejects and the
+    /// function has no value, so the domain is the then side and the claim
+    /// holds there. This is the fixture that bites if the guard is pushed
+    /// un-negated — the domain is then unrestricted and n = -10 falsifies the
+    /// row through the else branch.
+    /// </summary>
+    [Fact]
+    public void ElseBranchCall_WhoseCheckContradictsTheGuard_RestrictsTheDomain()
+    {
+        WriteSource("elsecontra.trulic", """
+            module Test.ElseContradiction
+
+            error RangeError {
+              TooSmall
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects RangeError
+              check n > 0 rejects RangeError.TooSmall
+              verify "ok" { (1) == 2 }
+              verify "rej" { (0) rejects RangeError.TooSmall }
+            {
+              return n + 1;
+            }
+
+            pure F(n: Integer): Integer
+              verify "ok" { (1) == 7 }
+              proof "the then side is all there is" forall (n) where n > -1000 && n < 1000 {
+                (n) == if (n > 0) { 7 } else { Guarded(n) }
+              }
+              conjecture "the then side is all there is sampled" forall (n) where n > -1000 && n < 1000 {
+                (n) == if (n > 0) { 7 } else { Guarded(n) }
+              }
+            {
+              return 7;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Single(run, "proof_F_");
+        var conjecture = Single(run, "conjecture_F_");
+
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+        Assert.Equal(VerificationState.Verified, conjecture.State);
+        Assert.Null(conjecture.Reason);
+    }
+
+    /// <summary>
+    /// The collapse above restricts a domain; it does not bless what is inside
+    /// it. Same shape, with the then side false: the domain is still
+    /// <c>n &gt; 0</c>, and the row is false on every input in it.
+    /// </summary>
+    [Fact]
+    public void ElseBranchCall_DoesNotBlessAFalseThenSide_AndBothTiersFail()
+    {
+        WriteSource("elsefalse.trulic", """
+            module Test.ElseFalseThen
+
+            error RangeError {
+              TooSmall
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects RangeError
+              check n > 0 rejects RangeError.TooSmall
+              verify "ok" { (1) == 2 }
+              verify "rej" { (0) rejects RangeError.TooSmall }
+            {
+              return n + 1;
+            }
+
+            pure F(n: Integer): Integer
+              verify "ok" { (1) == 7 }
+              proof "the then side is false" forall (n) where n > -1000 && n < 1000 {
+                (n) == if (n > 0) { 42 } else { Guarded(n) }
+              }
+              conjecture "the then side is false sampled" forall (n) where n > -1000 && n < 1000 {
+                (n) == if (n > 0) { 42 } else { Guarded(n) }
+              }
+            {
+              return 7;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Single(run, "proof_F_");
+        var conjecture = Single(run, "conjecture_F_");
+
+        Assert.Equal(VerificationState.Failed, proof.State);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
+        Assert.Equal(VerificationState.Failed, conjecture.State);
+        Assert.Equal(proof.State, conjecture.State);
+    }
+
+    /// <summary>
+    /// The guard rule in a function BODY. A rejecting call cannot be an
+    /// operand, so a body reaches a checked callee only as a whole `return`
+    /// value — which an `if` statement can still branch. The call in the then
+    /// branch carries that branch's condition, and the claim holds because
+    /// <c>n &gt;= 10</c> follows from it.
+    /// </summary>
+    [Fact]
+    public void BodyIfBranchCall_IsAssumedUnderItsGuard_AndBothTiersVerify()
+    {
+        WriteSource("bodyif.trulic", """
+            module Test.BodyIf
+
+            error RangeError {
+              TooSmall
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects RangeError
+              check n >= 10 rejects RangeError.TooSmall
+              verify "ok" { (10) == 5 }
+              verify "rej" { (0) rejects RangeError.TooSmall }
+            {
+              return n - 5;
+            }
+
+            pure F(n: Integer): Integer
+              rejects RangeError
+              verify "high" { (10) == 5 }
+              verify "low" { (0) == 0 }
+              verify "rej" { (5) rejects RangeError.TooSmall }
+              proof "the branch condition reaches the call" forall (n) where n > -1000 && n < 1000 {
+                (n) >= 0
+              }
+              conjecture "the branch condition reaches the call sampled" forall (n) where n > -1000 && n < 1000 {
+                (n) >= 0
+              }
+            {
+              if (n >= 5) {
+                return Guarded(n);
+              } else {
+                return 0;
+              }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Single(run, "proof_F_");
+        var conjecture = Single(run, "conjecture_F_");
+
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+        Assert.Equal(VerificationState.Verified, conjecture.State);
+        Assert.Null(conjecture.Reason);
+    }
+
+    /// <summary>
+    /// The short-circuit guard reaches a second consumer: ADR-0009's overflow
+    /// obligations. <c>x * x</c> runs only when <c>x &lt; 1000</c> holds, so the
+    /// product is discharged under that bound instead of over the whole domain,
+    /// and the claim is answered rather than refused. No callee `check` is
+    /// involved — this is the guard on its own.
+    /// </summary>
+    [Fact]
+    public void ShortCircuitGuard_BoundsTheRightOperandsArithmetic()
+    {
+        WriteSource("overflow.trulic", """
+            module Test.ShortCircuitOverflow
+
+            pure Safe(x: Integer): Boolean
+              verify "small" { (2) == true }
+              verify "big" { (5000) == false }
+              proof "guarded product" forall (x) where x > 0 {
+                (x) == (x < 1000 && x * x < 1000000)
+              }
+              conjecture "guarded product sampled" forall (x) where x > 0 {
+                (x) == (x < 1000 && x * x < 1000000)
+              }
+            {
+              return x < 1000 && x * x < 1000000;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Single(run, "proof_Safe_");
+        var conjecture = Single(run, "conjecture_Safe_");
+
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+        Assert.Equal(VerificationState.Verified, conjecture.State);
+        Assert.Null(conjecture.Reason);
     }
 
     private static VerificationResult Single(VerifyRun run, string entryPrefix) =>

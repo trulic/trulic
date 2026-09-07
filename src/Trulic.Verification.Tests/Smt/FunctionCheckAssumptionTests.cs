@@ -15,10 +15,9 @@ namespace Trulic.Verification.Tests.Smt;
 /// rejects, producing a spurious <c>Failed</c> with an impossible
 /// counter-example — which is then cached as a stable verdict.
 ///
-/// <para>#979 is the other direction of the same rule: a callee's `check` is a
-/// fact about the arguments the callee accepts, so a call reached only under a
-/// branch carries it only there. The tier assumes <c>guard ⇒ check</c>, where
-/// the guard is the condition that reaches the call.</para>
+/// <para>#979 scopes the same assumption to the condition that reaches the
+/// call. Reference §6.9.2 owns the rule; these are the component-tier
+/// measurements of it, beside the pipeline suite that measures both tiers.</para>
 /// </summary>
 public class FunctionCheckAssumptionTests
 {
@@ -218,12 +217,11 @@ pure F(n: Integer): Integer
     [Fact]
     public void Proof_BranchedRowCall_IsAssumedUnderItsGuard_AndStillFails()
     {
-        // The ROW, not the body, holds the branch here: `Guarded` is called on
-        // one side of the row's `if`, so what holds is `n >= 10 ⇒ n >= 10` — a
-        // tautology, which excludes nothing. Assuming the bare `n >= 10` as the
-        // row's antecedent excluded every input that takes the other side, and
-        // the row states 42 there while `F(0)` is -5. The claim is false, and
-        // the encoder must say so.
+        // The ROW, not the body, holds the branch here. `Guarded` is called on
+        // one side of the row's `if`, and its `check` is that side's condition,
+        // so the fact assumed is `n >= 10 ⇒ n >= 10` — a tautology, which
+        // excludes nothing. The row states 42 on the other side and `F(0)` is
+        // -5, so the claim is false and the encoder says so.
         var r = DischargeAnalysed(@"
 module T
 
@@ -259,7 +257,7 @@ pure F(n: Integer): Integer
         // branch does to row 2, row 1 still discharges.
         //
         // `F` propagates `Guarded`'s rejection, so it declares the channel and
-        // owes the two rows.
+        // owes the two rows: `DischargeAnalysed` holds that line.
         var r = DischargeAnalysed(@"
 module T
 

@@ -543,11 +543,10 @@ internal sealed class SmtExprEncoder
             return encoded;
         }
 
-        // `&&` and `||` short-circuit: the right operand runs only when the left
-        // lets it through. Encode it under that condition, so a callee `check`
-        // reached there is assumed under the guard that reaches it and its
-        // arithmetic carries the same reachability (#979, ADR-0009). The
-        // spellings are the set the operator switch below reads.
+        // `&&` and `||` short-circuit, so this is the only place they encode.
+        // The parser mints `&&` and `||` alone; the keyword spellings are here
+        // because `SmtExprEncoderTests` builds them directly and this method is
+        // the whole of the operator vocabulary.
         if (b.Operator is "&&" or "and" or "||" or "or")
         {
             return EncodeShortCircuit(b, env);
@@ -579,12 +578,20 @@ internal sealed class SmtExprEncoder
             "<=" => Compare("<=", left, right, _ctx.MkLe),
             ">" => Compare(">", left, right, _ctx.MkGt),
             ">=" => Compare(">=", left, right, _ctx.MkGe),
-            "&&" or "and" => _ctx.MkAnd(ToBool(left), ToBool(right)),
-            "||" or "or" => _ctx.MkOr(ToBool(left), ToBool(right)),
             _ => throw new EncoderUnknownException($"binary operator `{b.Operator}` is not encoded"),
         };
     }
 
+    // The guard the right operand carries reaches two consumers: an inlined
+    // callee's `check`, which `SmtEncoder` assumes as `guard ⇒ check` (§6.9.2),
+    // and the right operand's own overflow obligations, which ADR-0009
+    // discharges under it — `x < 1000 && x * x < 1000000` states the bound the
+    // product needs, and the emitted C# short-circuits the same way.
+    //
+    // A `match` arm, a decision-table row and a lambda body carry no guard
+    // here, and this tier encodes none of the three in any position, so no
+    // callee `check` is ever assumed inside one. Teaching the encoder one of
+    // those forms means pushing its guard here too, or declining the claim.
     private BoolExpr EncodeShortCircuit(BinaryExpr b, IReadOnlyDictionary<string, Expr> env)
     {
         var isAnd = b.Operator is "&&" or "and";

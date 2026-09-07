@@ -97,11 +97,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `&&` left operand, a negated `||` left operand, and the conjunction where they
   nest — and assumes `guard ⇒ check`. Nothing is dropped, so a true claim is
   never answered with a counter-example the callee rejects, and a claim the
-  branch really does falsify still reports `Failed`. Where the guard cannot be
-  written — a `match` arm, a decision-table row, a lambda body — the claim is
-  `Refused` and the reason names the construct and the callee. The `where`
-  clause takes the same rule, so a branch there no longer restricts every row in
-  the block. Reference §6.9.2 states the rule.
+  branch really does falsify still reports `Failed`. The `where` clause takes
+  the same rule, so a branch there no longer restricts every row in the block.
+  A `match`, a decision table and a lambda need no rule of their own: this tier
+  reads none of the three in any position a claim reaches, so such a claim stays
+  `Unverified` with **TRULIC3007** and no callee `check` is assumed inside one.
+  Reference §6.9.2 states the rule.
+- **A `&&` or `||` bounds the arithmetic on its right (ADR-0009).** The same
+  guard reaches the defect-freedom side: the right operand's overflow
+  obligation is discharged under the left operand rather than over the whole
+  domain, because the emitted C# short-circuits. `x < 1000 && x * x < 1000000`
+  was `Refused` with **TRULIC3016** and is now answered.
 
 - **The coverage gate gives the same answer for the same commit (#925).**
   `dotnet-coverage merge` unioned conflicting per-line `<conditions>` sets in

@@ -180,14 +180,6 @@ internal sealed class SmtEncoder : IDisposable
             return new DischargeResult(DischargeStatus.Refused, ex.Message,
                 VerificationFailureReason.RefusedOperator);
         }
-        catch (UnguardableCalleeCheckException ex)
-        {
-            // A callee `check` the tier cannot place on a path (#979). Also a
-            // widenable can't-yet — a wider guard vocabulary would state it —
-            // so it carries the same reason the ordering decline does.
-            return new DischargeResult(DischargeStatus.Refused, ex.Message,
-                VerificationFailureReason.RefusedOperator);
-        }
         catch (EncoderRefusalException ex)
         {
             // A deliberate decline, not a gap in the translator: the proof
@@ -222,11 +214,6 @@ internal sealed class SmtEncoder : IDisposable
         _inputWidthBounds.Clear();
         _temporalDomainBounds.Clear();
 
-        // A callee `check` is assumed under the condition that reaches the call,
-        // which the encoder builds as it descends. Where it cannot build one —
-        // a call inside a `match` arm, a decision-table row or a lambda — it
-        // refuses rather than assume a guard it cannot state (#979).
-        RefuseUnguardableCheckedCalls(proof);
 
         var env = new Environment();
 
@@ -1124,9 +1111,8 @@ internal sealed class SmtEncoder : IDisposable
         // `check` preconditions, so any use of its inlined value carries those
         // as facts (bound to the argument expressions via callEnv). #979 — the
         // fact is about the path that REACHES the call, so it is assumed under
-        // the current guard: an `if` branch's condition, a `&&` left operand, a
-        // `||` negated left operand, and the conjunction of them where they
-        // nest. An unguarded call assumes the check itself, as before.
+        // the current guard (§6.9.2 states the rule and the guard table). A
+        // call under no branch has a null guard and assumes the check itself.
         AssumeChecks(
             callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors,
             _exprEncoder.CurrentPathGuard());
@@ -1150,90 +1136,6 @@ internal sealed class SmtEncoder : IDisposable
             returned, callee.ReturnType, $"the return of `{callee.Name}`",
             $"the value `{callee.Name}` returns");
         return returned;
-    }
-
-    // The encoder states a callee `check` under the condition that reaches the
-    // call. Three forms carry a call the encoder cannot write a condition for:
-    // a `match` arm (the condition is a pattern), a decision-table row (the
-    // same, over a tuple), and a lambda body (the call happens where the lambda
-    // is applied, which is not this expression). Assuming the check there would
-    // bless a claim on a path the call never runs, and dropping it would report
-    // a counter-example the callee rejects. So the claim is refused, and the
-    // reason names the construct and the callee (#979).
-    private void RefuseUnguardableCheckedCalls(ProofBlock proof)
-    {
-        var visiting = new HashSet<string>(StringComparer.Ordinal);
-        WalkForUnguardable(_function.Body, guarded: false, visiting);
-        foreach (var check in _function.Checks)
-            WalkForUnguardable(check.Condition, guarded: false, visiting);
-        WalkForUnguardable(proof.Where, guarded: false, visiting);
-        foreach (var assertion in proof.Assertions)
-        {
-            foreach (var input in assertion.Inputs)
-                WalkForUnguardable(input, guarded: false, visiting);
-            WalkForUnguardable(assertion.Expected.EqualityValue, guarded: false, visiting);
-        }
-    }
-
-    // <paramref name="guarded"/> is true once the walk is inside one of those
-    // three forms. Everything else is walked for the calls it holds, into the
-    // callee's own body as well, because a call inlines its callee's code here.
-    private void WalkForUnguardable(AstNode? node, bool guarded, HashSet<string> visiting)
-    {
-        switch (node)
-        {
-            case null:
-                return;
-
-            case MatchExpr match:
-                WalkForUnguardable(match.Subject, guarded, visiting);
-                foreach (var arm in match.Arms)
-                {
-                    WalkForUnguardable(arm.Guard, guarded: true, visiting);
-                    WalkForUnguardable(arm.Body, guarded: true, visiting);
-                }
-                return;
-
-            case TableExpr table:
-                foreach (var input in table.InputVars)
-                    WalkForUnguardable(input, guarded, visiting);
-                foreach (var row in table.Rows)
-                    WalkForUnguardable(row.Result, guarded: true, visiting);
-                return;
-
-            case LambdaExpr lambda:
-                WalkForUnguardable(lambda.Body, guarded: true, visiting);
-                return;
-
-            case CallExpr call:
-                foreach (var argument in call.Arguments)
-                    WalkForUnguardable(argument, guarded, visiting);
-                var name = call.Target switch
-                {
-                    IdentifierExpr i => i.Name,
-                    QualifiedIdentifierExpr q => q.Parts[^1],
-                    _ => null,
-                };
-                if (name is null || !_functionsByName.TryGetValue(name, out var callee)) return;
-                if (guarded && callee.Checks.Count > 0)
-                {
-                    throw new UnguardableCalleeCheckException(
-                        $"`{callee.Name}` carries a `check` and is called where this tier "
-                        + "cannot state the condition that reaches it (a `match` arm, a "
-                        + "decision-table row or a lambda body)");
-                }
-                // Recursion is banned (#278); the guard is defence against
-                // malformed source.
-                if (!visiting.Add(callee.Name)) return;
-                try { WalkForUnguardable(callee.Body, guarded, visiting); }
-                finally { visiting.Remove(callee.Name); }
-                return;
-
-            default:
-                foreach (var child in AstWalk.EvaluatedChildren(node))
-                    WalkForUnguardable(child, guarded, visiting);
-                return;
-        }
     }
 
     // The PARAMETER owns the type, and a written binding type never overrides
@@ -1462,18 +1364,6 @@ internal class EncoderRefusalException : EncoderUnknownException
 internal sealed class EncoderOrderingRefusalException : EncoderRefusalException
 {
     public EncoderOrderingRefusalException(string message) : base(message) { }
-}
-
-/// <summary>
-/// A callee carrying `check` clauses is called where this tier cannot state the
-/// condition that reaches it — a `match` arm, a decision-table row, a lambda
-/// body (#979). Separate from its base for the same reason as the ordering
-/// refusal: the decline is a widenable can't-yet, so it carries
-/// <c>RefusedOperator</c> rather than the equality reason.
-/// </summary>
-internal sealed class UnguardableCalleeCheckException : EncoderRefusalException
-{
-    public UnguardableCalleeCheckException(string message) : base(message) { }
 }
 
 /// <summary>

@@ -4589,7 +4589,7 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 
 ### 6.9.2 Discharge
 
-The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. Function calls inside the body or the enclosing function are inlined for visible in-module functions; calls into externs or imports are refused because their bodies are opaque under the encoding.
+The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. Function calls inside the body or the enclosing function are inlined for visible in-module functions; calls into externs or imports are refused because their bodies are opaque under the encoding. It does **not** read a `match`, a decision table or a lambda anywhere a claim reaches: a `proof` or `conjecture` whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of.
 
 An inlined callee's `check` preconditions are assumed **under the condition that reaches the call**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used and says nothing about a path the call does not lie on. The tier writes that condition — the *guard* — as it descends, and assumes `guard ⇒ check`:
 
@@ -4599,16 +4599,18 @@ An inlined callee's `check` preconditions are assumed **under the condition that
 | the `then` branch of an `if` | the `if` condition |
 | the `else` branch of an `if` | the negated `if` condition |
 | the right operand of `&&` | the left operand |
-| the right operand of `\|\|` | the negated left operand |
+| the right operand of <code>&#124;&#124;</code> | the negated left operand |
 | a nest of those | the conjunction of them |
 
 `&&` and `||` are on the table because they short-circuit: the right operand runs only when the left lets it through. The left operand runs whenever the expression does, so a call there is unguarded.
+
+That guard reaches the defect-freedom side too (ADR-0009): the right operand's arithmetic runs only under the left operand, so its overflow obligation is discharged under that condition rather than over the whole domain. `x < 1000 && x * x < 1000000` states the bound the product needs, and the emitted C# short-circuits the same way, so the claim is answered instead of refused.
 
 Nothing is dropped, and this is what a reader should take from the table: an `if` written around a call costs the claim only the part of the `check` the branch does not reach. Where the guard and the `check` say the same thing, the assumed fact is a tautology and the claim is answered as written. Where they differ, the guard carries the `check` into the claim: a row calling `Guarded` under `if (n > 0)`, with `check n >= 10` on `Guarded`, is answered on a domain that excludes 1 through 9 — the inputs on which the callee rejects and no value is produced.
 
 The rule reads the same in all three places, and each is asked for itself. A row's branch is that row's: a sibling row keeps its own antecedent, and so does the enclosing body, whose calls the row's branch does not gate. A `where` clause is one expression for the block, and a clause assumed true was evaluated to true, so every conjunct of its top-level `&&` spine was reached.
 
-Three forms carry a call whose guard the tier cannot write: a `match` arm, whose condition is a pattern; a decision-table row, the same over a tuple; and a lambda body, which runs where the lambda is applied. A `check`-carrying callee called in one of those makes the claim **`Refused`**, and the reason names the construct and the callee. The tier declines out loud rather than assume a guard it cannot state or report a counter-example the callee rejects.
+The guard matters in a `proof` row, in a `where` clause, and in an `if` inside a function body — and nowhere else, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and today a rejecting call is generatable only as a whole `return` value, not as an operand. So a body reaches such a callee through a `return` an `if` statement can branch, and never inside a `&&`, a `match` arm or a decision-table row. No rule a modeller can ship loses anything to the guard.
 
 The enclosing function's OWN `check` preconditions are not conditional on anything, so every row assumes them whatever shape the body has.
 
@@ -4655,7 +4657,7 @@ The rules divide by who owns the answer, in three cases and not two. Where the l
 | `verified` | Solver discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain | — |
 | `failed` | Solver produced a counter-example | error |
 | `unverified` | Solver returned `unknown` or timed out | error |
-| `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), a callee `check` whose reaching condition the tier cannot state (§6.9.2), or an undischarged defect-freedom side-condition | warning |
+| `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition | warning |
 
 Severities are overridable via `trulic.json` per the #194 policy.
 
