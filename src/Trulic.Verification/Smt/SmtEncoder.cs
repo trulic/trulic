@@ -214,7 +214,6 @@ internal sealed class SmtEncoder : IDisposable
         _inputWidthBounds.Clear();
         _temporalDomainBounds.Clear();
 
-
         var env = new Environment();
 
         foreach (var binding in proof.Bindings)

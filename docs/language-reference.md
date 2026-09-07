@@ -2950,8 +2950,18 @@ channels may then differ freely.
 Arithmetic and comparison operators always operate on **plain values**, never on
 `Result<T>`. There is no ambient operator lifting: `a + b`'s type and rejection
 behavior never depend on invisible context, in keeping with the language's
-explicitness stance. A fallible sub-expression rejects at its own call boundary
-(`rejects` propagation), and the operator that follows sees the unwrapped value.
+explicitness stance.
+
+The intended reading is that a fallible sub-expression rejects at its own call
+boundary (`rejects` propagation) and the operator that follows sees the unwrapped
+value. **That propagation is not generated today.** A call to a `rejects`-bearing
+function is generatable only as the whole `return` value; written as an operand
+it reaches the host compiler as its `Result` and the build fails there —
+`return Guarded(n) + 1;` reports `Operator '+' cannot be applied to operands of
+type 'Result<long, RangeError>' and 'int'`, and a comparison operand, a `&&`
+operand, a `match` arm and a decision-table row all fail the same way. So a
+fallible call reaches an operator only through a `let` or a separate function
+that unwraps it first.
 
 Equality on `String` is ordinal (§3.1.2); on `Decimal` it is value-based and
 scale-insignificant (§3.1.3).
@@ -4589,7 +4599,7 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 
 ### 6.9.2 Discharge
 
-The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. Function calls inside the body or the enclosing function are inlined for visible in-module functions; calls into externs or imports are refused because their bodies are opaque under the encoding. It does **not** read a `match`, a decision table or a lambda anywhere a claim reaches: a `proof` or `conjecture` whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of.
+The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. Function calls inside the body or the enclosing function are inlined for visible in-module functions; calls into externs or imports are refused because their bodies are opaque under the encoding. It does **not** read a `match`, a decision table or a lambda anywhere a claim reaches: a `proof` whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler declines the same claim, usually with the same code — though a binding it cannot generate, such as a `List`, stops it one step earlier and reports **TRULIC3008** instead.
 
 An inlined callee's `check` preconditions are assumed **under the condition that reaches the call**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used and says nothing about a path the call does not lie on. The tier writes that condition — the *guard* — as it descends, and assumes `guard ⇒ check`:
 
@@ -4610,11 +4620,15 @@ Nothing is dropped, and this is what a reader should take from the table: an `if
 
 The rule reads the same in all three places, and each is asked for itself. A row's branch is that row's: a sibling row keeps its own antecedent, and so does the enclosing body, whose calls the row's branch does not gate. A `where` clause is one expression for the block, and a clause assumed true was evaluated to true, so every conjunct of its top-level `&&` spine was reached.
 
-The guard matters in a `proof` row, in a `where` clause, and in an `if` inside a function body — and nowhere else, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and today a rejecting call is generatable only as a whole `return` value, not as an operand. So a body reaches such a callee through a `return` an `if` statement can branch, and never inside a `&&`, a `match` arm or a decision-table row. No rule a modeller can ship loses anything to the guard.
+The **callee-`check`** half of the guard reaches a `proof` row, a `where` clause, and an `if` inside a function body — and nowhere else, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and today a rejecting call is generatable only as a whole `return` value, not as an operand (§4.3). So a body reaches such a callee through a `return` an `if` statement can branch, and never inside a `&&`, a `match` arm or a decision-table row. No rule a modeller can ship loses anything to the guard.
+
+The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row, in a `where` clause and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000;` has its product discharged under the bound beside it, whatever the claim's own rows are made of.
 
 The enclosing function's OWN `check` preconditions are not conditional on anything, so every row assumes them whatever shape the body has.
 
 A `conjecture` (§6.10) reaches its answer by a different route: the sampler evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. Both tiers therefore answer under the same precondition, which is what makes one claim written twice worth comparing.
+
+One shape parts them, and it is worth knowing before the two verdicts are read side by side. Where the guards leave **no** input — a row whose branches call two callees with contradictory `check` clauses — the proof's goal is vacuously true and reports `Verified`, while the sampler finds no admissible sample, evaluates no row, and reports `Refused` with **TRULIC3008**. Both answers are honest about an empty domain, and neither tier claims the law was exercised.
 
 `Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges.
 
@@ -4668,8 +4682,10 @@ The proof tier discharges these defect-freedom side-conditions over ℤ, assumin
 the function's `check` preconditions and refined-alias constraints. Where a
 side-condition cannot be discharged — e.g. an unbounded arithmetic claim that
 could overflow — the proof is **Refused with `TRULIC3016`** and a hint to bound
-the input (a `where` clause or a precondition), never silently passed. Bounding
-the claim is the trap made visible, not new friction. The hint names the range
+the input (a `where` clause or a precondition), never silently passed. A third
+bound needs no hint because the code already carries it: a term on the right of
+`&&` or `||` is discharged under the left operand, which short-circuits (§6.9.2).
+Bounding the claim is the trap made visible, not new friction. The hint names the range
 the term left, so a timeline term reads `Instant`, not `Int64`.
 
 ### 6.9.4 Relationship to obligations

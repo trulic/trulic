@@ -107,16 +107,20 @@ internal sealed class SmtExprEncoder
     // declared equality of, where the sort is shared (#367).
     private readonly Dictionary<uint, string> _baseTypeName = new();
 
-    // Active `if`-branch conditions while encoding (ADR-0009). An arithmetic
-    // term encoded under these is only evaluated at runtime when they all hold,
-    // so its overflow obligation carries their conjunction as a reachability
-    // guard. A branch CONDITION is encoded before its guard is pushed, so its
-    // own arithmetic is never guarded by itself.
+    // The conditions that reach the point being encoded (ADR-0009): an `if`
+    // branch's condition, its negation on the else side, and a short-circuit
+    // operator's left operand. An arithmetic term encoded under these is only
+    // evaluated at runtime when they all hold, so its overflow obligation
+    // carries their conjunction as a reachability guard, and an inlined callee's
+    // `check` is assumed under the same conjunction (§6.9.2). A branch CONDITION
+    // and a left operand are encoded before their guard is pushed, so neither is
+    // ever guarded by itself.
     private readonly List<BoolExpr> _pathStack = new();
 
-    /// <summary>Push an <c>if</c>-branch condition so arithmetic encoded until the
-    /// matching <see cref="PopPathGuard"/> is guarded by it. SmtEncoder uses this
-    /// when it lowers an if-statement to a value.</summary>
+    /// <summary>Push the condition that reaches the code encoded until the
+    /// matching <see cref="PopPathGuard"/>. Pushed here for a short-circuit
+    /// operand, and by SmtEncoder when it lowers an if-statement to a
+    /// value.</summary>
     public void PushPathGuard(BoolExpr guard)
     {
         ArgumentNullException.ThrowIfNull(guard);

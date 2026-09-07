@@ -21,9 +21,13 @@ namespace Trulic.Verification.Tests;
 /// <para>Both directions are held. Where the guard and the <c>check</c> say the
 /// same thing the assumed fact is a tautology and the claim is answered as
 /// written; where they differ the guard carries the <c>check</c> into the
-/// claim; and a call under no branch keeps its plain assumption. The last
-/// fixture is the exception to the paragraph above: a claim holding a
-/// <c>match</c> is read by neither tier, and they say so differently.</para>
+/// claim; and a call under no branch keeps its plain assumption.</para>
+///
+/// <para>Two fixtures are the exception to "both tiers give one answer", and
+/// both are pinned rather than glossed: a claim holding a lambda is declined by
+/// each tier for its own reason, and a guard collapse that empties the domain
+/// leaves the proof vacuously <c>Verified</c> where the sampler has nothing to
+/// sample.</para>
 /// </summary>
 public class ProofRowCalleeCheckPipelineTests : IDisposable
 {
@@ -90,10 +94,9 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
+        // The differential itself: one claim, two tiers, one answer.
         Assert.Equal(VerificationState.Failed, conjecture.State);
         Assert.Null(conjecture.Reason);
-        // The differential itself: one claim, two tiers, one answer.
-        Assert.Equal(proof.State, conjecture.State);
     }
 
     /// <summary>
@@ -296,7 +299,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Equal(proof.State, conjecture.State);
+        Assert.Null(conjecture.Reason);
     }
 
     /// <summary>
@@ -403,7 +406,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Equal(proof.State, conjecture.State);
+        Assert.Null(conjecture.Reason);
     }
 
     /// <summary>
@@ -519,9 +522,12 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     /// form and the sampler's interpreter has none either. Both report
     /// <c>Unverified</c>, which is an error and fails the build — so no callee
     /// `check` is ever assumed inside one, and nothing here is assumed on a
-    /// path this tier cannot state. The same holds for a decision table and a
-    /// lambda body. §6.9.2 states it; this fixture is what would go red if the
-    /// sentence stopped being true.
+    /// path this tier cannot state.
+    ///
+    /// <para>§6.9.2 states this of three forms, so each has its own fixture:
+    /// this one, <see cref="ClaimHoldingADecisionTable_IsReadByNeitherTier"/>
+    /// and <see cref="ClaimHoldingALambda_IsReadByNeitherTier"/>. Teaching the
+    /// encoder any one of them turns its own fixture red.</para>
     /// </summary>
     [Fact]
     public void ClaimHoldingAMatch_IsReadByNeitherTier()
@@ -570,7 +576,104 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
         Assert.Contains("`MatchExpr` is not encoded", proof.Message, StringComparison.Ordinal);
         Assert.Equal(VerificationState.Unverified, conjecture.State);
+        Assert.Null(conjecture.Reason);
         Assert.Contains("`MatchExpr`", conjecture.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The decision-table cell of the same sentence. The encoder has no
+    /// <c>TableExpr</c> case and the sampler's interpreter has none, so a claim
+    /// holding one is read by neither tier.
+    /// </summary>
+    [Fact]
+    public void ClaimHoldingADecisionTable_IsReadByNeitherTier()
+    {
+        WriteSource("tablerow.trulic", """
+            module Test.TableRow
+
+            error RangeError {
+              TooSmall
+            }
+
+            pure Guarded(x: Integer): Integer
+              rejects RangeError
+              check x > 0 rejects RangeError.TooSmall
+              verify "v" { (1) == 2 }
+              verify "r" { (0) rejects RangeError.TooSmall }
+            {
+              return x + 1;
+            }
+
+            pure Inc(n: Integer): Integer
+              verify "v" { (1) == 2 }
+              proof "the row hides the guard" forall (n) where n > -1000 && n < 1000 {
+                (n) == table (n) {
+                  (> 100) => 101
+                  (_)     => Guarded(n)
+                }
+              }
+              conjecture "the row hides the guard sampled" forall (n) where n > -1000 && n < 1000 {
+                (n) == table (n) {
+                  (> 100) => 101
+                  (_)     => Guarded(n)
+                }
+              }
+            {
+              return n + 1;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var proof = Single(run, "proof_Inc_");
+        var conjecture = Single(run, "conjecture_Inc_");
+
+        Assert.Equal(VerificationState.Unverified, proof.State);
+        Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
+        Assert.Contains("`TableExpr` is not encoded", proof.Message, StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Unverified, conjecture.State);
+        Assert.Null(conjecture.Reason);
+        Assert.Contains("`TableExpr`", conjecture.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The lambda cell, and the one place the two tiers decline for different
+    /// reasons: the encoder has no case for the member call that takes the
+    /// lambda, while the sampler stops one step earlier, on a <c>List</c>
+    /// binding it cannot generate. Both decline, and the proof's decline is
+    /// still the error that fails the build. §6.9.2 says so rather than
+    /// promising TRULIC3007 from both tiers.
+    /// </summary>
+    [Fact]
+    public void ClaimHoldingALambda_IsReadByNeitherTier()
+    {
+        WriteSource("lambda.trulic", """
+            module Test.LambdaClaim
+
+            pure AllAbove(xs: List<Integer>, n: Integer): Boolean
+              verify "v" { ([1, 2], 0) == true }
+              proof "the lambda is not read" forall (xs, n) {
+                (xs, n) == xs.all(x => x > n)
+              }
+              conjecture "the lambda is not read sampled" forall (xs, n) {
+                (xs, n) == xs.all(x => x > n)
+              }
+            {
+              return xs.all(x => x > n);
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var proof = Single(run, "proof_AllAbove_");
+        var conjecture = Single(run, "conjecture_AllAbove_");
+
+        Assert.Equal(VerificationState.Unverified, proof.State);
+        Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
+        Assert.Contains("member call `all` is not encoded", proof.Message, StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Refused, conjecture.State);
+        Assert.Null(conjecture.Reason);
+        Assert.Contains("no generator exists yet", conjecture.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -722,7 +825,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Equal(proof.State, conjecture.State);
+        Assert.Null(conjecture.Reason);
     }
 
     /// <summary>
@@ -820,6 +923,109 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Null(proof.Reason);
         Assert.Equal(VerificationState.Verified, conjecture.State);
         Assert.Null(conjecture.Reason);
+    }
+
+    /// <summary>
+    /// The same narrowing, in a function BODY and nowhere else: this claim's
+    /// row holds no product at all, so the only <c>&amp;&amp;</c> in the
+    /// program is the body's, and it is not an <c>if</c>. The guard reaches the
+    /// obligation there too. Without it the product is discharged over the
+    /// whole domain and the claim is <c>Refused</c> with TRULIC3016.
+    /// </summary>
+    [Fact]
+    public void ShortCircuitGuardInABody_BoundsItsArithmetic()
+    {
+        WriteSource("bodyoverflow.trulic", """
+            module Test.BodyShortCircuitOverflow
+
+            pure Safe(x: Integer): Boolean
+              verify "small" { (2) == true }
+              verify "big" { (5000) == false }
+              proof "the row holds no product" forall (x) where x > 0 {
+                (x) == (x < 1000)
+              }
+              conjecture "the row holds no product sampled" forall (x) where x > 0 {
+                (x) == (x < 1000)
+              }
+            {
+              return x < 1000 && x * x < 1000000;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Single(run, "proof_Safe_");
+        var conjecture = Single(run, "conjecture_Safe_");
+
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+        Assert.Equal(VerificationState.Verified, conjecture.State);
+        Assert.Null(conjecture.Reason);
+    }
+
+    /// <summary>
+    /// Where the guard collapse empties the domain the two tiers part company,
+    /// and both answers are honest: every input reaches a callee that rejects
+    /// it, so the proof's goal is vacuously true while the sampler evaluates no
+    /// row at all and declines. The base commit answers identically — the
+    /// divergence belongs to the sampler's "no case ran" rule, not to the
+    /// guard. Retire this fixture when an empty quantified domain gets a
+    /// verdict of its own on the proof side; until then it is what stops the
+    /// suite's "one claim, one answer" sentence from being read as universal.
+    /// </summary>
+    [Fact]
+    public void GuardCollapseThatEmptiesTheDomain_PartsTheTwoTiers()
+    {
+        WriteSource("emptydomain.trulic", """
+            module Test.EmptyDomain
+
+            error RangeError {
+              Bad
+            }
+
+            pure Pos(n: Integer): Integer
+              rejects RangeError
+              check n > 0 rejects RangeError.Bad
+              verify "ok" { (1) == 2 }
+              verify "rej" { (0) rejects RangeError.Bad }
+            {
+              return n + 1;
+            }
+
+            pure Neg(n: Integer): Integer
+              rejects RangeError
+              check n <= 0 rejects RangeError.Bad
+              verify "ok" { (0) == 1 }
+              verify "rej" { (1) rejects RangeError.Bad }
+            {
+              return n + 1;
+            }
+
+            pure F(n: Integer): Integer
+              verify "ok" { (1) == 9 }
+              proof "both sides reject" forall (n) where n > -1000 && n < 1000 {
+                (n) == if (n > 0) { Neg(n) } else { Pos(n) }
+              }
+              conjecture "both sides reject sampled" forall (n) where n > -1000 && n < 1000 {
+                (n) == if (n > 0) { Neg(n) } else { Pos(n) }
+              }
+            {
+              return 9;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Single(run, "proof_F_");
+        var conjecture = Single(run, "conjecture_F_");
+
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+        Assert.Equal(VerificationState.Refused, conjecture.State);
+        Assert.Null(conjecture.Reason);
+        Assert.Contains("no assertions were evaluated", conjecture.Message, StringComparison.Ordinal);
     }
 
     private static VerificationResult Single(VerifyRun run, string entryPrefix) =>
