@@ -27,6 +27,26 @@ internal static class DiagnosticOutput
         Console.Out.WriteLine();
     }
 
+    /// <summary>
+    /// The rendered ` file(line,column)` segment, leading space included, or
+    /// an empty string when there is nothing to say. A line at or below zero
+    /// is the "unknown location" spelling
+    /// <see cref="Trulic.Compiler.Diagnostics.DiagnosticRenderer"/> reads
+    /// before it omits its own location line: a config diagnostic carries no
+    /// position, and `(0,0)` names a place no file has.
+    /// </summary>
+    public static string Location(Diagnostic diagnostic, string? sourceFile)
+    {
+        var known = diagnostic.Location.Line > 0;
+        return (sourceFile, known) switch
+        {
+            (not null, true) => $" {sourceFile}({diagnostic.Location.Line},{diagnostic.Location.Column})",
+            (not null, false) => $" {sourceFile}",
+            (null, true) => $" ({diagnostic.Location.Line},{diagnostic.Location.Column})",
+            (null, false) => "",
+        };
+    }
+
     /// <summary>Same line shape as <see cref="WriteDiagnosticLine"/>, written
     /// plain (no markup, no color) to <paramref name="writer"/>. For command
     /// modes whose stdout an artifact contract owns (`--format json`):
@@ -42,10 +62,8 @@ internal static class DiagnosticOutput
             DiagnosticSeverity.Warning => "WRN",
             _ => "INF",
         };
-        var location = sourceFile is not null
-            ? $"{sourceFile}({diagnostic.Location.Line},{diagnostic.Location.Column})"
-            : $"({diagnostic.Location.Line},{diagnostic.Location.Column})";
-        writer.WriteLine($"  {prefix} {diagnostic.Code} {location}: {diagnostic.Message}");
+        var location = Location(diagnostic, sourceFile);
+        writer.WriteLine($"  {prefix} {diagnostic.Code}{location}: {diagnostic.Message}");
     }
 
     /// <summary>
@@ -72,12 +90,10 @@ internal static class DiagnosticOutput
 
         // File names and diagnostic messages can legally contain characters
         // Spectre treats as markup (`[`, `]`); escape both before interpolating.
-        var location = sourceFile is not null
-            ? $"{Markup.Escape(sourceFile)}({diagnostic.Location.Line},{diagnostic.Location.Column})"
-            : $"({diagnostic.Location.Line},{diagnostic.Location.Column})";
+        var location = Markup.Escape(Location(diagnostic, sourceFile));
 
         AnsiConsole.MarkupLine(
-            $"  [{color}]{prefix} {diagnostic.Code}[/] {location}: {Markup.Escape(diagnostic.Message)}");
+            $"  [{color}]{prefix} {diagnostic.Code}[/]{location}: {Markup.Escape(diagnostic.Message)}");
     }
 
     // NO_COLOR (https://no-color.org/) disables color by its mere presence,

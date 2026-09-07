@@ -558,10 +558,15 @@ public sealed class CompileVerifyCommandTests
             // host-compile abort shares the branch the analysis abort takes.
             File.WriteAllText(Path.Combine(dir, "trulic.json"), "{ not json");
             var trx = Path.Combine(dir, "results.trx");
-            var (exit, _) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
+            var (exit, output) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
 
             Assert.Equal(1, exit);
             AssertSingleFailedTrxEntry(trx, "invalid trulic.json");
+            // A config diagnostic carries no source position. Neither the
+            // console line nor the artifact may name one: `(0,0)` is a place
+            // no file has. Both renderers answer that the same way.
+            Assert.DoesNotContain("(0,0)", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("(0,0)", File.ReadAllText(trx), StringComparison.Ordinal);
         });
     }
 

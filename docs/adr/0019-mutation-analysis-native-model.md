@@ -102,23 +102,30 @@ point (green = zero failed/unverified verify rows; `Refused` rows are
 permitted, excluded from every oracle, and the effective-oracle size is
 reported — honesty applies to the denominator too).
 
-**Exit codes, and the two shapes that report a loss.** The refused baseline
-exits 2, gate findings exit 3, and a selected gate that assessed nothing with no
-finding exits 4. Two shapes report that loss. `Unassessed` is the first: the
-harness dropped the run, so the gate cannot see what the variant would have
-shown, and zero findings over it is silence rather than evidence. An empty
-denominator holding at least one `NoIndependentOracle` variant is the second:
-entanglement emptied the rows entitled to judge, so the run assessed nothing and
-a green gate over it would be the mirroring tautology passing itself. The
-predicate reads the ASSESSED denominator rather than the derived variant count,
-so one variant leaving by another door cannot hide the emptiness. The remaining
-two outcomes the "in denominator" table above excludes leave the denominator
-*with* evidence — the type system rejected the variant, or the SMT tier
-certified it equivalent — so a denominator only they empty is not a loss, and
-the denominator column stays a ratio and never a gate. A run that derives no
-variant measures the catalog's reach, which is #755's question, not a loss. A
-run that assessed nothing writes no `--write-baseline` file: the ratchet's
-stored side records what a measurement accounted for.
+**What the run lost is one fact, computed once.** `MutateMeasurementLoss`
+folds the run's counts into a `MutationLoss` — `NoLoss`, `VariantsLost`,
+`NothingAssessed`, `NothingDerived` — and every output reads that value: the
+console line, the run artifact's `Loss` field, the `--write-baseline` decision
+and the exit code. No consumer re-derives it, so none of them can answer
+differently. `VariantsLost` is the harness dropping a variant, so nothing judged
+it. `NothingAssessed` is an empty ASSESSED denominator holding at least one
+`NoIndependentOracle` variant: entanglement emptied the rows entitled to judge,
+and reading the assessed denominator rather than the derived count is what stops
+one variant leaving by another door from hiding it. The remaining two outcomes
+the "in denominator" table above excludes leave the denominator *with* evidence
+— the type system rejected the variant, or the SMT tier certified it equivalent
+— so a denominator only they empty is `NoLoss`, and the denominator column stays
+a ratio and never a gate. `NothingDerived` is the catalog's reach, which is
+#755's question.
+
+**Exit codes.** The refused baseline exits 2, gate findings exit 3, and a
+selected gate over a run that reports `VariantsLost` or `NothingAssessed` with
+no finding exits 4. `NothingDerived` exits 0, and an informational run exits 0
+whatever it lost: a gate is what turns a loss into a verdict, and
+`MutateExitCode` is the only place it enters. `--write-baseline` is not a gate
+and takes no gate condition — it declines on ANY loss, because the ratchet's
+stored side records what a measurement accounted for, and the invocation that
+creates a baseline is exactly the one that selects no gate.
 
 **Layout.** Variant generation is a pure, deterministic AST-to-AST transform
 and lives in `Trulic.Compiler` (netstandard2.0) beside the binder walks it

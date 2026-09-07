@@ -152,11 +152,11 @@
         },
         {
           "name": "MutationLoss",
-          "docs": "What a selected gate lost, if anything.",
+          "docs": "What a run lost, if anything. A property of the RUN, not of the gate:\nevery output reads this one fact — the console line, the JSON artifact,\nthe baseline write, the exit code — so no consumer re-derives it and\nnone of them can disagree.",
           "variants": [
             {
               "name": "NoLoss",
-              "docs": "Every variant the run derived reached a verdict, or the run is\ninformational because no gate is selected."
+              "docs": "Every variant the run derived reached a verdict."
             },
             {
               "name": "VariantsLost",
@@ -165,6 +165,10 @@
             {
               "name": "NothingAssessed",
               "docs": "No variant entered the distinguishing-power denominator, and\nentanglement is part of why: the run assessed nothing."
+            },
+            {
+              "name": "NothingDerived",
+              "docs": "The catalog derived no variant at all, so the run measured its own\nreach rather than the verify surface (#755)."
             }
           ]
         }
@@ -878,7 +882,7 @@
         },
         {
           "name": "MutateMeasurementLoss",
-          "docs": "What a selected gate lost. A dropped variant reports VariantsLost: the\ngate cannot see what that variant would have shown, so a finding count\ntaken over the rest is silence about it. An empty denominator with at\nleast one no-oracle variant reports NothingAssessed: entanglement\nemptied the rows entitled to judge, so a green gate over the run is the\nmirroring tautology passing itself. The denominator is the ASSESSED\npopulation, not the derived one, so one variant leaving by another door\ncannot hide the emptiness. The other two doors out of the denominator\ncarry evidence rather than silence — an analysis-rejected variant is the\ntype system doing the gate's work, and a proved-equivalent variant\ncarries a certificate — so a denominator only they empty is no loss, and\nneither is a run that derived no variant at all. With no gate selected\nthe run is informational, so it reports no loss.",
+          "docs": "What the run lost. A run that derived nothing reports NothingDerived:\nthe catalog, not the verify surface, is what it measured. A dropped\nvariant reports VariantsLost: nothing judged it, so a count taken over\nthe rest is silence about it. An empty denominator with at least one\nno-oracle variant reports NothingAssessed: entanglement emptied the rows\nentitled to judge, so reading that run as clean is the mirroring\ntautology passing itself. The denominator is the ASSESSED population,\nnot the derived one, so one variant leaving by another door cannot hide\nthe emptiness. The other two doors out of the denominator carry evidence\nrather than silence — an analysis-rejected variant is the type system\ndoing the work, and a proved-equivalent variant carries a certificate —\nso a denominator only they empty is no loss. Which gate the caller\nselected plays no part: this is what the run measured, and every output\nreads it. MutateExitCode is where a gate turns a loss into an exit code.",
           "kind": "pure",
           "returns": "MutationLoss",
           "params": [
@@ -895,8 +899,8 @@
               "type": "Integer"
             },
             {
-              "name": "gateSelected",
-              "type": "Boolean"
+              "name": "derived",
+              "type": "Integer"
             }
           ],
           "verifications": [
@@ -908,8 +912,20 @@
                   "inputs": [
                     "0",
                     "0",
+                    "0",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationLoss.NothingDerived"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "0",
                     "1",
-                    "true"
+                    "1"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -920,20 +936,8 @@
                   "inputs": [
                     "1",
                     "0",
-                    "1",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "MutationLoss.VariantsLost"
-                  }
-                },
-                {
-                  "inputs": [
-                    "1",
-                    "1",
                     "0",
-                    "true"
+                    "1"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -945,7 +949,7 @@
                     "0",
                     "1",
                     "0",
-                    "true"
+                    "1"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -957,19 +961,7 @@
                     "0",
                     "1",
                     "1",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "MutationLoss.NoLoss"
-                  }
-                },
-                {
-                  "inputs": [
-                    "0",
-                    "0",
-                    "0",
-                    "true"
+                    "2"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -979,21 +971,21 @@
                 {
                   "inputs": [
                     "1",
-                    "0",
                     "1",
-                    "false"
+                    "0",
+                    "2"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "MutationLoss.NoLoss"
+                    "value": "MutationLoss.VariantsLost"
                   }
                 },
                 {
                   "inputs": [
                     "0",
-                    "1",
                     "0",
-                    "false"
+                    "0",
+                    "1"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -1006,7 +998,7 @@
         },
         {
           "name": "MutateExitCode",
-          "docs": "The `compile mutate` process exit code. A refused (non-green) baseline\nis its own failure mode with its own code — the run never measured\nanything, which must not read like a gate failure. A real finding takes\nthe third code and outranks a loss, because a run that produced a\nfinding did measure something and the finding is the actionable half.\nEither loss shape with no finding takes a fourth code: zero findings\nover evidence the gate never saw is not the same claim as a clean gate.\nOption and input errors exit 1 before this decision is ever consulted.",
+          "docs": "The `compile mutate` process exit code, and the one place a selected\ngate turns a run's loss into a verdict. A refused (non-green) baseline\nis its own failure mode with its own code — the run never measured\nanything, which must not read like a gate failure. A real finding takes\nthe third code and outranks a loss, because a run that produced a\nfinding did measure something and the finding is the actionable half. A\ndropped variant or an unassessed denominator takes a fourth code under a\nselected gate: zero findings over evidence nothing judged is not the\nsame claim as a clean gate. A run that derived nothing exits 0 — it\nmeasured the catalog's reach, which #755 owns — and an informational run\nexits 0 whatever it lost, because it gates nothing. Option and input\nerrors exit 1 before this decision is ever consulted.",
           "kind": "pure",
           "returns": "Integer",
           "params": [
@@ -1017,6 +1009,10 @@
             {
               "name": "loss",
               "type": "MutationLoss"
+            },
+            {
+              "name": "gateSelected",
+              "type": "Boolean"
             },
             {
               "name": "gateFindings",
@@ -1032,6 +1028,19 @@
                   "inputs": [
                     "true",
                     "MutationLoss.NoLoss",
+                    "true",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "MutationLoss.VariantsLost",
+                    "true",
                     "0"
                   ],
                   "expected": {
@@ -1043,6 +1052,7 @@
                   "inputs": [
                     "true",
                     "MutationLoss.NoLoss",
+                    "true",
                     "3"
                   ],
                   "expected": {
@@ -1052,19 +1062,33 @@
                 },
                 {
                   "inputs": [
+                    "false",
+                    "MutationLoss.NoLoss",
                     "true",
-                    "MutationLoss.VariantsLost",
-                    "0"
+                    "2"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "2"
+                    "value": "3"
                   }
                 },
                 {
                   "inputs": [
                     "false",
                     "MutationLoss.VariantsLost",
+                    "true",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "3"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "MutationLoss.VariantsLost",
+                    "true",
                     "0"
                   ],
                   "expected": {
@@ -1076,6 +1100,7 @@
                   "inputs": [
                     "false",
                     "MutationLoss.NothingAssessed",
+                    "true",
                     "0"
                   ],
                   "expected": {
@@ -1086,18 +1111,8 @@
                 {
                   "inputs": [
                     "false",
-                    "MutationLoss.VariantsLost",
-                    "2"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "3"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "MutationLoss.NoLoss",
+                    "MutationLoss.NothingDerived",
+                    "true",
                     "0"
                   ],
                   "expected": {
@@ -1109,11 +1124,36 @@
                   "inputs": [
                     "false",
                     "MutationLoss.NoLoss",
-                    "2"
+                    "true",
+                    "0"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "3"
+                    "value": "0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "MutationLoss.VariantsLost",
+                    "false",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "MutationLoss.NothingAssessed",
+                    "false",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
                   }
                 }
               ]

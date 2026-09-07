@@ -459,16 +459,14 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
     [
         .. diagnostics
             .Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
-            // A host-compile diagnostic carries no module key, so no `.trulic`
-            // file can be named positively. Its own message names the
-            // generated source, which is more than a guessed name would be.
-            // A line at or below zero is the "unknown location" spelling
-            // DiagnosticRenderer reads, so the suffix is dropped rather than
-            // rendered as (0,0).
-            .Select(d => d.SourceFile is null || d.Diagnostic.Location.Line <= 0
-                ? $"{d.Diagnostic.Code}: {d.Diagnostic.Message}"
-                : $"{d.Diagnostic.Code}: {d.Diagnostic.Message} "
-                    + $"({d.SourceFile}({d.Diagnostic.Location.Line},{d.Diagnostic.Location.Column}))"),
+            // Where the diagnostic points is DiagnosticOutput.Location's
+            // decision, so the artifact and the console line answer it once:
+            // a host-compile diagnostic carries no module key and names its
+            // generated source in the message instead, and an unknown line
+            // yields no position rather than (0,0).
+            .Select(d =>
+                $"{d.Diagnostic.Code}: {d.Diagnostic.Message}"
+                + DiagnosticOutput.Location(d.Diagnostic, d.SourceFile)),
     ];
 
     private static void RenderResult(VerificationResult result)

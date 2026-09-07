@@ -137,9 +137,30 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
 
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
-        var artifact = MutationRunExporter.ToArtifact(baseline, report, withProofs: false);
+        var artifact = MutationRunExporter.ToArtifact(
+            baseline, report, withProofs: false, MutationPolicy.MutationLoss.NoLoss);
         json = MutationRunExporter.ToJson(artifact);
         return artifact;
+    }
+
+    [Fact]
+    public void EmptyArtifact_ValidatesAgainstTheSchema()
+    {
+        // The second output shape of this surface: the run `--allow-empty`
+        // produces over a tree with no module. The inventory records this
+        // surface as schema-validated, so both shapes are validated.
+        var artifact = MutationRunExporter.EmptyArtifact(withProofs: false);
+        var json = MutationRunExporter.ToJson(artifact);
+
+        var evaluation = ParsedSchema.Value.Evaluate(
+            JsonDocument.Parse(json).RootElement,
+            new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(evaluation.IsValid, string.Join("; ",
+            evaluation.Details.Where(d => d.HasErrors).SelectMany(d => d.Errors!.Values)));
+
+        Assert.Equal(MutationRunExporter.SchemaVersion, artifact.SchemaVersion);
+        Assert.Equal("NothingDerived", artifact.Loss);
+        Assert.Empty(artifact.Declarations);
     }
 
     [Fact]
@@ -165,6 +186,11 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
         Assert.Equal(1, artifact.DenominatorSize);
         Assert.Equal(0, artifact.DistinguishedCount);
         Assert.Equal(1, artifact.IndistinguishableCount);
+        // The run's measurement facts, carried so a consumer reads what the
+        // console line and the exit code read.
+        Assert.Equal(0, artifact.UnassessedCount);
+        Assert.Equal(0, artifact.NoIndependentOracleCount);
+        Assert.Equal("NoLoss", artifact.Loss);
 
         var declaration = Assert.Single(artifact.Declarations);
         Assert.Equal("Examples.MutationUnderConstrained.ParcelFee", declaration.Target);

@@ -193,7 +193,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // carries only the artifact.
         Assert.Equal(out1, out2);
         using var doc = JsonDocument.Parse(out1);
-        Assert.Equal("0.1", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.2", doc.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(1, doc.RootElement.GetProperty("IndistinguishableCount").GetInt32());
         Assert.Equal(0, doc.RootElement.GetProperty("DistinguishedCount").GetInt32());
         var variant = doc.RootElement.GetProperty("Declarations").EnumerateArray().Single()
@@ -620,7 +620,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // so a green run would be the tautology passing itself.
         Assert.Equal(4, exit);
         Assert.Contains(
-            "Mutation gate assessed nothing: 1 of 1 variant(s) report no independent oracle "
+            "Mutation run assessed nothing: 1 of 1 variant(s) report no independent oracle "
             + "and none entered the denominator.",
             output,
             StringComparison.Ordinal);
@@ -630,9 +630,11 @@ public sealed class CompileMutateCommandTests : IDisposable
     public void Mutate_FailOnNew_EveryVariantHasNoIndependentOracle_ExitsFour()
     {
         WriteFixture("Entangled.trulic", NoOracleSource);
-        var baselinePath = Path.Combine(_dir, "mutation-baseline.json");
-        CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--write-baseline", baselinePath);
+        // Seeded by hand rather than by `--write-baseline`, which now declines
+        // over this tree: a run that assessed nothing must not seed a ratchet,
+        // and a fixture that took one anyway was the defect in miniature.
+        var baselinePath = WriteFixture(
+            "mutation-baseline.json", """{ "SchemaVersion": "0.1", "Declarations": { } }""");
 
         var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
             "mutate", "--input", _dir, "--fail-on-new", baselinePath);
@@ -673,7 +675,7 @@ public sealed class CompileMutateCommandTests : IDisposable
 
         Assert.Equal(4, exit);
         Assert.Contains(
-            "Mutation gate assessed nothing: 1 of 2 variant(s) report no independent oracle "
+            "Mutation run assessed nothing: 1 of 2 variant(s) report no independent oracle "
             + "and none entered the denominator.",
             output,
             StringComparison.Ordinal);
@@ -699,7 +701,29 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.Equal(4, exit);
         Assert.False(File.Exists(baselinePath), $"baseline written from a run that assessed nothing: {baselinePath}");
         Assert.Contains(
-            "Mutation baseline not written: this run assessed nothing, "
+            "Mutation baseline not written: this run assessed no variant, "
+            + "so its Logic Hashes would ratchet on no measurement.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_WriteBaseline_IsSkippedWithNoGateSelected()
+    {
+        // `--write-baseline` is the invocation that carries no gate at all —
+        // the one the reference documents for creating a baseline — so a
+        // gate-shaped answer here left the protection off the path that
+        // actually writes the file.
+        WriteFixture("Entangled.trulic", NoOracleSource);
+        var baselinePath = Path.Combine(_dir, "new-baseline.json");
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--write-baseline", baselinePath);
+
+        Assert.Equal(0, exit);
+        Assert.False(File.Exists(baselinePath), $"baseline written from an unmeasured run: {baselinePath}");
+        Assert.Contains(
+            "Mutation baseline not written: this run assessed no variant, "
             + "so its Logic Hashes would ratchet on no measurement.",
             output,
             StringComparison.Ordinal);
@@ -708,7 +732,7 @@ public sealed class CompileMutateCommandTests : IDisposable
     [Fact]
     public void Mutate_WriteBaseline_StillRunsOnAnAssessedRun()
     {
-        // The negative twin: an assessed run writes its baseline as before.
+        // The negative twin: an assessed run writes its baseline.
         WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
         var baselinePath = Path.Combine(_dir, "new-baseline.json");
 
@@ -721,15 +745,22 @@ public sealed class CompileMutateCommandTests : IDisposable
     }
 
     [Fact]
-    public void Mutate_NoGate_EveryVariantHasNoIndependentOracle_StaysInformational()
+    public void Mutate_NoGate_EveryVariantHasNoIndependentOracle_SaysSoAndExitsZero()
     {
         WriteFixture("Entangled.trulic", NoOracleSource);
 
         var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
             "mutate", "--input", _dir);
 
+        // What the run lost is a property of the run, so an informational run
+        // reports it in the same words. Only the exit code asks which gate the
+        // caller selected.
         Assert.Equal(0, exit);
-        Assert.DoesNotContain("assessed nothing", output, StringComparison.Ordinal);
+        Assert.Contains(
+            "Mutation run assessed nothing: 1 of 1 variant(s) report no independent oracle "
+            + "and none entered the denominator.",
+            output,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -766,7 +797,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // zero bytes is not an artifact: exit 0 beside an unparseable stdout
         // would leave the two disagreeing about whether a run happened.
         using var doc = JsonDocument.Parse(stdout);
-        Assert.Equal("0.1", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.2", doc.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(0, doc.RootElement.GetProperty("DenominatorSize").GetInt32());
         Assert.Empty(doc.RootElement.GetProperty("Declarations").EnumerateArray());
     }

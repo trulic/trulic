@@ -171,10 +171,10 @@ jobs:
         # otherwise-indistinguishable variants, so it costs ~nothing here
         # (measured: 18s with vs 18s without on Trulic.Verification; the full
         # sweep is ~35s). A non-green verify baseline refuses with exit 2 —
-        # a real failure, never a skip. A gate that assessed nothing — a
-        # variant lost to the harness, or an empty denominator holding a
-        # no-independent-oracle variant — exits 4 when it found nothing else,
-        # so silence reads apart from real findings (exit 3).
+        # a real failure, never a skip. A run reports what it lost as one
+        # MutationLoss value every output reads; a selected gate turns
+        # VariantsLost or NothingAssessed into exit 4 when it found nothing
+        # else, so silence reads apart from real findings (exit 3).
         run: |
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Verification --with-proofs --fail-on-new src/Trulic.Verification/mutation-baseline.json
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Verification.Execution --with-proofs --fail-on-new src/Trulic.Verification.Execution/mutation-baseline.json

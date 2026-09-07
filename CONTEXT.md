@@ -224,9 +224,9 @@ _Note_: `compile mutate --fail-on <outcomes>` SELECTS outcomes and defaults to n
 A CLI command a pipeline gates on, so its exit code must report what the run measured: `compile verify`, `compile check`, `compile format --check` and `compile mutate`. A gate command refuses an input directory that holds no `.trulic` file, because a renamed or emptied directory would otherwise read as a pass; `--allow-empty` is the opt-in. `compile docs`, `compile emit`, `compile fix` and `compile format` in place are not gate commands — they produce output rather than a verdict, and an empty tree leaves them with nothing to do.
 _Avoid_: check command, CI command.
 
-**Lost variant**:
-A mutation variant the harness dropped before it reached a verdict — the `Unassessed` outcome. A selected `compile mutate` gate reports the loss and exits 4, because zero findings over a variant nothing judged is silence rather than evidence. An empty denominator holding a no-independent-oracle variant exits 4 for the same reason: the run assessed nothing. Distinct from a variant the type system rejected or the SMT tier proved equivalent — both leave the denominator carrying evidence, so a denominator only they empty still passes. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
-_Avoid_: lost tier, missed variant, skipped variant.
+**Measurement loss**:
+What a `compile mutate` run lost, as one value every output reads — the console line, the JSON artifact's `Loss` field, the `--write-baseline` decision and the exit code. Four shapes: `VariantsLost` (the harness dropped a variant before anything judged it), `NothingAssessed` (the assessed denominator is empty and a no-independent-oracle variant is part of why), `NothingDerived` (the catalog derived no variant, so the run measured its own reach) and `NoLoss`. A variant the type system rejected or the SMT tier proved equivalent leaves the denominator carrying evidence, so a denominator only they empty is `NoLoss`. A selected gate turns the first two into exit 4; `--write-baseline` declines on any of them, whichever gate the run selected. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+_Avoid_: lost tier, missed variant, skipped variant, lost measurement.
 
 **`trulic compile docs`**:
 The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.

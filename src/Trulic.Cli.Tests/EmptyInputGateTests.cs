@@ -88,9 +88,10 @@ public sealed class EmptyInputGateTests : IDisposable
     [InlineData("fix")]
     public void NonGateCommands_EmptyTree_ExitZeroWithANotice(string verb)
     {
-        // CONTEXT.md's "Gate command" entry names these three as non-gates:
+        // Three of the four non-gates CONTEXT.md's "Gate command" entry names:
         // they produce output rather than a verdict, so an empty tree leaves
-        // them with nothing to do. The claim is prose until something runs it.
+        // them with nothing to do. The fourth, `compile format` in place, has
+        // its own test below. The claim is prose until something runs it.
         var (exit, output) = verb switch
         {
             "docs" => CliCommandHarness.Run<CompileDocsCommand>(

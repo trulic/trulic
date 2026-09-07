@@ -42,20 +42,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--logger` writes a suite of zero tests, which a publisher reads as passing,
   and `--coverage` writes a zero-line report at a 100% rate. The help text,
   `docs/getting-started.md` and `docs/coverage.md` state that reading.
-- **`compile mutate` fails a selected gate that assessed nothing.** The gate
-  counted indistinguishable variants only, so a variant lost to the harness
-  (`Unassessed`) — a codegen regression that breaks every variant's manifest —
-  produced zero findings and exit 0. With `--fail-on` or `--fail-on-new`
-  selected, the run now exits 4 when it found nothing else and either a variant
-  is `Unassessed`, or the assessed denominator is empty with at least one
-  no-independent-oracle variant in it; the message names the counts. A real
-  finding outranks a loss and keeps exit 3, and exit 4 is distinct from the
-  refused baseline (2). A denominator emptied only by analysis-rejected or
-  proved-equivalent variants still passes, because those carry evidence. Two
-  companion changes follow the same rule: the denominator ratio line now prints
-  whenever the run derived a variant, `0/0` included, and a run that assessed
-  nothing declines to write its `--write-baseline` file rather than ratchet on
-  hashes no measurement stands behind.
+- **`compile mutate` reports what the run lost, and every output reads it.**
+  The gate counted indistinguishable variants only, so a variant lost to the
+  harness (`Unassessed`) — a codegen regression that breaks every variant's
+  manifest — produced zero findings and exit 0. The run's loss is now one
+  `MutationLoss` value (`NoLoss`, `VariantsLost`, `NothingAssessed`,
+  `NothingDerived`) that the console line, the `--format json` artifact, the
+  `--write-baseline` decision and the exit code all read, so no two outputs can
+  answer differently. With `--fail-on` or `--fail-on-new` selected,
+  `VariantsLost` and `NothingAssessed` exit 4 when the run found nothing else; a
+  real finding outranks a loss and keeps exit 3, exit 4 is distinct from the
+  refused baseline (2), and a run that derived no variant exits 0 while still
+  saying so. A denominator emptied only by analysis-rejected or
+  proved-equivalent variants is no loss, because those carry evidence.
+  `--write-baseline` declines on any loss whichever gate the run selected —
+  including none, which is the invocation that creates a baseline — because a
+  ratchet's stored side records what a measurement accounted for. The
+  denominator ratio line prints unless the run derived nothing, `0/0` included.
+  **Breaking:** the `--format json` artifact is schema `0.2`, adding the
+  required `UnassessedCount`, `NoIndependentOracleCount` and `Loss` fields.
 - **`compile verify --logger` writes its file when the run aborts.** An abort on
   config, analysis or host-compile errors, and the new empty-tree refusal,
   returned before the TRX or JUnit file was written, so a CI publisher saw no
@@ -65,7 +70,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and carries the aborting diagnostics. Both exporters still count that entry as
   a failure, so the suite fails. A `--input` directory that does not exist takes
   the same path as the emptied one, because a rename is the other half of the
-  same accident.
+  same accident. A diagnostic that carries no source position no longer renders
+  as `(0,0)` in either console renderer or in the artifact: one decision answers
+  where a diagnostic points.
 
 - **`Bytes` is an immutable value type ([ADR-0033](docs/adr/0033-bytes-is-an-immutable-value-type.md)).**
   `Bytes` lowered to a bare `byte[]`, so a host array reached the domain by

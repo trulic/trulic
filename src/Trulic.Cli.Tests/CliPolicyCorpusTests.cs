@@ -107,17 +107,15 @@ public class CliPolicyAdapterTests
     }
 
     [Fact]
-    public void StateFailsBuild_GridPopulation_IsBoundedByTheUnion()
+    public void FailOnSet_Population_IsBoundedByTheUnion()
     {
-        // The values of all 16 cells are asserted once, by the verify block in
+        // The values of every cell are asserted once, by the verify block in
         // CliPolicy.trulic, which PolicyModule_Verifies_Every_Assertion runs.
-        // This test asserts only what that block cannot state about itself:
-        // the SIZE of its own grid, derived from the union rather than from a
-        // list written here. A fifth FailOnSet fails here before it can become
-        // a cell the block never covers.
-        var sets = typeof(Trulic.Cli.CliPolicy.FailOnSet.Variants).GetNestedTypes();
-        Assert.Equal(4, sets.Length);
-        Assert.Equal(16, sets.Length * 2 * 2);
+        // This test asserts only the population that block folds over,
+        // derived from the union rather than from a list written here: a
+        // fifth FailOnSet fails here before it can become a case the block
+        // never covers.
+        Assert.Equal(4, typeof(Trulic.Cli.CliPolicy.FailOnSet.Variants).GetNestedTypes().Length);
     }
 
     [Fact]
