@@ -513,6 +513,30 @@ public class ScalarEqualityAnalyzerTests
         Assert.Empty(diagnostics);
     }
 
+    [Fact]
+    public void AConcreteSiblingAliasRow_ReportsOneExactOwnerDiagnostic()
+    {
+        var diagnostics = RelevantAliasDiagnostics("""
+            module Test.ConcreteSiblingRow
+            type A: String
+            type B: String
+            pure Left(): A { return "x"; }
+            pure Right(): B { return "x"; }
+            pure Keep(): A
+              verify "siblings remain nominal" { () == Right() }
+            { return Left(); }
+            """);
+        var hit = Assert.Single(diagnostics);
+
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, hit.Code);
+        Assert.Equal(
+            "operator `==` mixes distinct constrained aliases `A` and `B` — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create",
+            hit.Message);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Equal((7, 38), (hit.Location.Line, hit.Location.Column));
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
+    }
+
     private static string AliasBaseClaimSource(
         string claim, string resultType, string result, string? where, string row)
     {

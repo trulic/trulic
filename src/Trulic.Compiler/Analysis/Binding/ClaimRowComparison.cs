@@ -21,7 +21,11 @@ internal static class ClaimRowComparison
     public static bool HasTargetTypedLiteralComparand(
         VerifyAssertion assertion, ModuleAnalysis analysis) =>
         assertion.Expected.EqualityValue is LiteralExpr
-        or UnaryExpr { Operator: "-", Operand: LiteralExpr }
+        or UnaryExpr
+        {
+            Operator: "-",
+            Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal },
+        }
         || assertion.Expected.EqualityValue is CallExpr call
         && ScalarLiteralConstructors.Classify(call, analysis) is not null;
 
