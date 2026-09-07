@@ -4583,9 +4583,7 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 - A binding by name (`item`) inherits the type of the matching parameter of the enclosing function. A fresh binding (`x: Bytes`) is annotated explicitly.
 - On a `proof`, a parameter the `forall` list omits is still universally quantified — the encoder introduces every parameter the bindings did not claim, so a row may reference it, and a binding that names a parameter shadows it. A `conjecture` does not: its domain is the binding list (§6.10).
 - The optional `where` clause restricts the domain to inputs satisfying the predicate.
-- Each comparison row states one outer comparison, and all rows must hold. See
-  §6.1.1 for the full-expression comparand rule and its interaction with `&&`
-  and `||`.
+- Comparison rows use the syntax and semantics in §6.1.1.
 - The optional `fulfills(...)` clause links the proof to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "proof"`. The same syntax is available on `conjecture` (kind `"conjecture"`).
 - `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. The ordering forms are also accepted in `verify` rows (§6.1.1); `proof` additionally accepts `forall`-bound calls in `<args>` so the same row can be discharged over a domain rather than a single tuple.
 
