@@ -61,6 +61,7 @@ OPTIONS:
     -i, --input <DIR>      Directory containing .trulic source files
         --config <PATH>    Path to trulic.json project config (default: auto-discovered from --input)
     -v, --verbose          Show detailed output including parsed module info
+        --allow-empty      Exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the run)
 
 === trulic compile docs --help (exit 0) ===
 DESCRIPTION:
@@ -134,6 +135,7 @@ OPTIONS:
         --config <PATH>    Path to trulic.json project config (default: auto-discovered from --input)
         --check            Exit 1 if any file would change; print the list and write nothing
         --stdout           Write formatted output to stdout instead of rewriting files
+        --allow-empty      With --check, exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the check)
 
 === trulic compile mutate --help (exit 0) ===
 DESCRIPTION:
@@ -228,15 +230,17 @@ EXAMPLES:
     trulic compile verify --input ./domain
 
 OPTIONS:
-    -h, --help                  Prints help information
-    -i, --input <DIR>           Directory containing .trulic source files
-        --config <PATH>         Path to trulic.json project config (default: auto-discovered from --input)
-    -v, --verbose               Show every verify entry's status, not just failures
-        --logger <FORMAT>       Emit results in 'trx' or 'junit' format to the file given by --logger-file
-        --logger-file <PATH>    Output file for --logger (defaults to trulic-results.trx / trulic-results.xml)
-        --no-cache              Discharge every proof/conjecture fresh, ignoring the .trulic/proof-cache
-        --fail-on <STATES>      Comma-separated states that fail the build: failed,unverified,refused (default: failed,unverified)
-        --coverage <PATH>       Write a Cobertura XML report of .trulic source coverage (lines and decision outcomes exercised by the executed verifications) to PATH
+    -h, --help                     Prints help information
+    -i, --input <DIR>              Directory containing .trulic source files
+        --config <PATH>            Path to trulic.json project config (default: auto-discovered from --input)
+    -v, --verbose                  Show every verify entry's status, not just failures
+        --logger <FORMAT>          Emit results in 'trx' or 'junit' format to the file given by --logger-file
+        --logger-file <PATH>       Output file for --logger (defaults to trulic-results.trx / trulic-results.xml)
+        --no-cache                 Discharge every proof/conjecture fresh, ignoring the .trulic/proof-cache
+        --fail-on <STATES>         Comma-separated states that join the default failing set failed,unverified: failed,unverified,refused,none ('none' is the empty set)
+        --fail-on-only <STATES>    Comma-separated states that replace the default failing set: failed,unverified,refused,none. Cannot be combined with --fail-on
+        --allow-empty              Exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the run)
+        --coverage <PATH>          Write a Cobertura XML report of .trulic source coverage (lines and decision outcomes exercised by the executed verifications) to PATH
 
 === trulic init --help (exit 0) ===
 DESCRIPTION:

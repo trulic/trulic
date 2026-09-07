@@ -173,7 +173,8 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
             foreach (var offender in rejection.Offenders)
                 Status($"  [yellow]{Markup.Escape(offender)}[/]");
             Status("[yellow]Make `compile verify` green, then re-run mutation analysis.[/]");
-            return MutationPolicyAdapter.MutateExitCode(baselineRefused: true, gateFindings: 0);
+            return MutationPolicyAdapter.MutateExitCode(
+                baselineRefused: true, measurementLost: false, gateFindings: 0);
         }
 
         var baseline = baselineResult.Value;
@@ -224,11 +225,28 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
             Render(settings, baseline, report, indistinguishable, config);
         }
 
+        // A gate that cannot go red must not report success. A variant lost to
+        // the harness is Unassessed, and a run whose derived variants all left
+        // the denominator measured no distinguishing power at all — in both
+        // cases a finding count of zero is silence, not evidence (#979).
+        var unassessed = report.Variants.Count(v => v.Outcome == MutationVariantOutcome.Unassessed);
+        var gateSelected = failOnIndistinguishable || storedBaseline is not null;
+        var measurementLost = MutationPolicyAdapter.MutateMeasurementLost(
+            unassessed, report.DenominatorSize, report.Variants.Count, gateSelected);
+
         var findings = MutationPolicyAdapter.MutateGateFindings(
             indistinguishable.Count, newIndistinguishable,
             failOnIndistinguishable, storedBaseline is not null);
-        var exitCode = MutationPolicyAdapter.MutateExitCode(baselineRefused: false, findings);
-        if (exitCode != 0)
+        var exitCode = MutationPolicyAdapter.MutateExitCode(
+            baselineRefused: false, measurementLost, findings);
+
+        if (measurementLost)
+        {
+            Status(
+                $"[red]Mutation gate measured nothing: {unassessed} unassessed variant(s), "
+                + $"{report.DenominatorSize} of {report.Variants.Count} variant(s) in the denominator.[/]");
+        }
+        if (findings > 0)
             Status($"[red]Mutation gate failed: {findings} gated finding(s).[/]");
         return exitCode;
     }

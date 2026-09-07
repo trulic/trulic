@@ -9,6 +9,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`compile verify --fail-on` adds to the default failing set; `--fail-on-only`
+  replaces it.** The option built the set from its tokens alone, so
+  `--fail-on refused` — a request for a stricter gate — dropped `failed` and
+  `unverified` and exited 0 on a tree with a failing row. `--fail-on <states>`
+  now adds the named states to the default set `failed,unverified`, and the new
+  `--fail-on-only <states>` replaces it, which keeps "failed but not unverified"
+  expressible. `none` on either flag is the explicit empty set, and the two
+  flags together are an error. **Breaking:** a job that used `--fail-on` to
+  narrow the set moves to `--fail-on-only`.
+- **`compile verify`, `compile check` and `compile format --check` refuse an
+  empty input tree.** All three exited 0 when the directory held no `.trulic`
+  file, so a renamed or emptied domain directory read as a green gate — the
+  state the scaffolded `trulic-verify.yml` gates on. Each now exits 1 and the
+  message names the directory. Pass the new `--allow-empty` where a tree
+  legitimately holds no module. `compile format` in place and `--stdout` are
+  not gates and keep their notice. **Breaking:** a pipeline that points a gate
+  at a tree that may be empty adds `--allow-empty`.
+- **`compile mutate` fails a selected gate that measured nothing.** The gate
+  counted indistinguishable variants only, so a variant lost to the harness
+  (`Unassessed`) — a codegen regression that breaks every variant's manifest —
+  produced zero findings and exit 0. With `--fail-on` or `--fail-on-new`
+  selected, the run now exits 4 when any variant is `Unassessed`, or when it
+  derived variants and put none of them in the distinguishing-power
+  denominator; the message names both counts. Exit 4 is distinct from the
+  refused baseline (2) and from gate findings (3).
+- **`compile verify --logger` writes its file when the run aborts.** An abort
+  on config, analysis or host-compile errors returned before the TRX or JUnit
+  file was written, so a CI publisher saw no suite rather than a failed one.
+  The abort now writes the requested artifact with one failed entry that
+  carries the aborting diagnostics.
+
 - **`Bytes` is an immutable value type ([ADR-0033](docs/adr/0033-bytes-is-an-immutable-value-type.md)).**
   `Bytes` lowered to a bare `byte[]`, so a host array reached the domain by
   reference: a write to it after construction changed a shape's `Equals` and

@@ -45,7 +45,7 @@ A new project hosts the runtime: Roslyn host, the four-state `VerificationResult
 
 ### CLI surface
 
-- `compile verify` — the canonical command: codegen-if-stale + execute through the in-process runtime; exits non-zero on `failed` or `unverified`; `refused` is warning-level by default; overridable via `trulic.json` or `--fail-on`.
+- `compile verify` — the canonical command: codegen-if-stale + execute through the in-process runtime; exits non-zero on `failed` or `unverified`; `refused` is warning-level by default; `trulic.json` overrides the diagnostics, `--fail-on` adds states to the failing set and `--fail-on-only` replaces it (`CONTEXT.md`, `compile verify`).
 - `compile run` — **removed in the same release.** No alias.
 - `compile check` — unchanged; analyze-only, no execution. Stays fast and Z3-free for editor-on-save and pre-commit use.
 - `compile docs` — unchanged.

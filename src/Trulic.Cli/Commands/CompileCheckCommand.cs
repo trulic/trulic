@@ -26,6 +26,10 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         [CommandOption("-v|--verbose")]
         [Description("Show detailed output including parsed module info")]
         public bool Verbose { get; init; }
+
+        [CommandOption("--allow-empty")]
+        [Description("Exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the run)")]
+        public bool AllowEmpty { get; init; }
     }
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -34,11 +38,8 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             return badInput;
 
         var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
-        if (files.Length == 0)
-        {
-            AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
-            return 0;
-        }
+        if (CommandInput.HasNoSources(files.Length, settings.InputDir, settings.AllowEmpty, out var emptyExit))
+            return emptyExit;
 
         // Load config
         var (config, configDiagnostics) = settings.ConfigPath is not null

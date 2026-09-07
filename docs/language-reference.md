@@ -4732,6 +4732,8 @@ trulic compile mutate --input ./domain --write-baseline mutation-baseline.json
 trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json   # the intended CI gate
 ```
 
+**A gate that measured nothing does not pass.** With `--fail-on` or `--fail-on-new` selected, the run exits 4 when any variant is `Unassessed`, or when it derived variants and put none of them in the denominator. A lost tier is not a clean measurement: a codegen regression that breaks every variant's manifest yields zero findings, and zero findings from a lost tier is silence, not evidence. The message names the unassessed count and the denominator. Exit 4 is distinct from the refused baseline (2) and from real gate findings (3), so CI reports the three cases apart. A run that derived no variant at all is the catalog's reach and not a loss, so it still exits 0. Without a gate the run is informational and reports no loss.
+
 `--fail-on-new` is the **Logic-Hash ratchet** and the intended CI mode: it fails only on indistinguishable variants whose target declaration's Logic Hash changed against the committed baseline file — edited logic must arrive with a verify surface that pins it, while pre-existing debt stays visible without failing every build. Regenerate the baseline with `--write-baseline` when accepting current findings.
 
 **Worked example.** `examples/MutationUnderConstrained.trulic` passes `compile verify` yet under-constrains: its rows never pin the boundary at 20, so the variant `>` → `>=` in `ParcelFee` is indistinguishable. `examples/MutationStrengthened.trulic` adds the boundary row `(20) == 5` and the same variant is distinguished by row failure.

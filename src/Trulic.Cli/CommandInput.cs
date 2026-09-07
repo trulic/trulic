@@ -1,4 +1,6 @@
 using Spectre.Console;
+using CliPolicyFunctions = Trulic.Cli.CliPolicy.CliPolicyFunctions;
+using EmptyInputDecision = Trulic.Cli.CliPolicy.EmptyInputDecision;
 
 namespace Trulic.Cli;
 
@@ -37,5 +39,38 @@ internal static class CommandInput
 
         exitCode = 0;
         return false;
+    }
+
+    /// <summary>
+    /// The zero-input gate the three gate commands share: <c>compile
+    /// verify</c>, <c>compile check</c> and <c>compile format --check</c>.
+    /// A gate that passes on a tree with no <c>.trulic</c> file reports a
+    /// green build for a renamed or emptied directory, so the run refuses
+    /// and the message names the directory; <c>--allow-empty</c> is the
+    /// explicit opt-in for a tree that may hold no module. Returns
+    /// <see langword="true"/> when the caller must stop, with
+    /// <paramref name="exitCode"/> set. The accept / refuse decision lives
+    /// in the dogfooded CliPolicy.trulic (EmptyInputVerdict); this method
+    /// only translates vocabulary and renders.
+    /// </summary>
+    public static bool HasNoSources(int sourceCount, string inputDir, bool allowEmpty, out int exitCode)
+    {
+        switch (CliPolicyFunctions.EmptyInputVerdict(hasSources: sourceCount > 0, allowEmpty: allowEmpty))
+        {
+            case EmptyInputDecision.Variants.AllowEmpty:
+                AnsiConsole.MarkupLine(
+                    $"[yellow]No .trulic files found in {Markup.Escape(inputDir)} (--allow-empty).[/]");
+                exitCode = 0;
+                return true;
+            case EmptyInputDecision.Variants.RejectEmpty:
+                AnsiConsole.MarkupLine(
+                    $"[red]Error:[/] no .trulic files found in [yellow]{Markup.Escape(inputDir)}[/]. " +
+                    "Pass [yellow]--allow-empty[/] if an empty tree is expected.");
+                exitCode = 1;
+                return true;
+            default:
+                exitCode = 0;
+                return false;
+        }
     }
 }

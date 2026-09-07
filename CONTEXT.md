@@ -217,7 +217,7 @@ A place a verification result reaches a person. There are three: the LSP at edit
 _Avoid_: channel (ADR-0016's original word — it counted two, and there are three), integration, reporter.
 
 **`compile verify`**:
-The canonical CLI command that emits domain code (if stale) and executes every verification through the verification runtime. Exits non-zero on `failed` or `unverified`; `refused` is warning-level by default (overridable via `trulic.json` or `--fail-on`). Replaces v0.1's `compile run`.
+The canonical CLI command that emits domain code (if stale) and executes every verification through the verification runtime. Exits non-zero on `failed` or `unverified`; `refused` is warning-level by default. `--fail-on <states>` ADDS states to that default set, so `--fail-on refused` stays stricter than the default; `--fail-on-only <states>` REPLACES it, and `none` on either flag is the empty set. `trulic.json` overrides the diagnostics. An input directory holding no `.trulic` file fails the run unless `--allow-empty` is passed. Replaces v0.1's `compile run`.
 
 **`trulic compile docs`**:
 The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.

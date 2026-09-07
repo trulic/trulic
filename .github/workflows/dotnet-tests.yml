@@ -171,7 +171,9 @@ jobs:
         # otherwise-indistinguishable variants, so it costs ~nothing here
         # (measured: 18s with vs 18s without on Trulic.Verification; the full
         # sweep is ~35s). A non-green verify baseline refuses with exit 2 —
-        # a real failure, never a skip.
+        # a real failure, never a skip. A gate that measured nothing — any
+        # unassessed variant, or derived variants with an empty denominator —
+        # exits 4, so a lost tier reads apart from real findings (exit 3).
         run: |
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Verification --with-proofs --fail-on-new src/Trulic.Verification/mutation-baseline.json
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Verification.Execution --with-proofs --fail-on-new src/Trulic.Verification.Execution/mutation-baseline.json

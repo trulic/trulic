@@ -160,6 +160,15 @@ trulic compile verify --input ./domain
 trulic compile verify --input ./domain --logger trx
 trulic compile verify --input ./domain --logger junit
 
+# Choose the states that fail the build. --fail-on ADDS to the default set
+# failed,unverified; --fail-on-only REPLACES it. Use `none` for the empty set.
+trulic compile verify --input ./domain --fail-on refused
+trulic compile verify --input ./domain --fail-on-only failed
+trulic compile verify --input ./domain --fail-on none
+
+# Accept a directory that holds no .trulic file (without the flag it fails)
+trulic compile verify --input ./domain --allow-empty
+
 # Emit a Cobertura coverage report over the .trulic sources (see docs/coverage.md)
 trulic compile verify --input ./domain --coverage ./coverage/trulic.xml
 
@@ -178,6 +187,12 @@ trulic compile emit --input ./domain --output ./Generated
 # Render living documentation (JSON + Markdown + Mermaid state diagrams)
 trulic compile docs --input ./domain --output ./docs-out
 ```
+
+**The gate commands refuse an empty tree.** `compile verify`, `compile check` and `compile format --check` exit non-zero when the input directory holds no `.trulic` file, and the message names the directory. A renamed or emptied domain directory is a defect in the pipeline, not a pass. Pass `--allow-empty` where a tree legitimately holds no module.
+
+**The `--fail-on` family selects the failing states.** The default set holds `failed` and `unverified`; `refused` is warning-level. `--fail-on <states>` adds the named states to that set, so `--fail-on refused` is strictly stricter and still fails on a failed row. `--fail-on-only <states>` replaces the set, which is the only way to drop a default state. The two flags together are an error, and `none` on either flag is the explicit empty set.
+
+**An aborted run still writes its `--logger` file.** When analysis or the host compile stops the run, the TRX or JUnit file holds one failed entry that carries the aborting diagnostics. A CI publisher then reports a failed suite instead of no suite.
 
 When a verification fails, `compile verify` re-runs that row and prints the parameter and `let` binding values that produced the failure inline beneath it — a value-level trace, no debugger or breakpoints (see language-reference §6.11). Runtime faults also resolve back to the `.trulic` line via emitted `#line` mapping.
 

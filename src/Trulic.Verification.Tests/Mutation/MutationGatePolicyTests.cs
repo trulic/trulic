@@ -11,8 +11,8 @@ namespace Trulic.Verification.Tests.Mutation;
 /// The `compile mutate` gate and diagnostic decisions, exercised through the
 /// C# adapter onto the dogfooded <c>MutationPolicy.trulic</c> functions —
 /// full mappings, per the N-state → M-state rule: every (gate-selection)
-/// combination, every exit-code branch, and every outcome × visibility cell
-/// of the contract-diagnostic surface.
+/// combination, every measurement-loss branch, every exit-code branch, and
+/// every outcome × visibility cell of the contract-diagnostic surface.
 /// </summary>
 public sealed class MutationGatePolicyTests
 {
@@ -32,14 +32,38 @@ public sealed class MutationGatePolicyTests
     }
 
     [Theory]
-    [InlineData(true, 0, 2)]
-    [InlineData(true, 5, 2)]
-    [InlineData(false, 0, 0)]
-    [InlineData(false, 1, 3)]
-    public void MutateExitCode_SeparatesRefusalFromGateFailure(
-        bool baselineRefused, int findings, int expected)
+    [InlineData(true, false, 0, 2)]
+    [InlineData(true, false, 5, 2)]
+    [InlineData(true, true, 0, 2)]
+    [InlineData(false, true, 0, 4)]
+    [InlineData(false, true, 2, 4)]
+    [InlineData(false, false, 0, 0)]
+    [InlineData(false, false, 1, 3)]
+    public void MutateExitCode_SeparatesRefusalFromLossAndFromGateFailure(
+        bool baselineRefused, bool measurementLost, int findings, int expected)
     {
-        Assert.Equal(expected, MutationOutcomePolicy.MutateExitCode(baselineRefused, findings));
+        Assert.Equal(expected, MutationOutcomePolicy.MutateExitCode(
+            baselineRefused, measurementLost, findings));
+    }
+
+    [Theory]
+    // A clean measurement: one variant, one denominator entry, nothing lost.
+    [InlineData(0, 1, 1, true, false)]
+    // One variant lost to the harness — a lost tier is not a measurement, and
+    // the CLI cannot reach this state on demand (it needs a codegen or host
+    // regression), so the policy seam is where it is pinned.
+    [InlineData(1, 1, 2, true, true)]
+    // Variants derived, none of them in the distinguishing-power denominator.
+    [InlineData(0, 0, 1, true, true)]
+    // No variant derived at all: the catalog's reach, not a loss.
+    [InlineData(0, 0, 0, true, false)]
+    // Without a selected gate the run is informational and reports no loss.
+    [InlineData(1, 0, 1, false, false)]
+    public void MutateMeasurementLost_ReportsALostTierAndAnEmptyDenominator(
+        int unassessed, int denominator, int variants, bool gateSelected, bool expected)
+    {
+        Assert.Equal(expected, MutationOutcomePolicy.MutateMeasurementLost(
+            unassessed, denominator, variants, gateSelected));
     }
 
     [Fact]

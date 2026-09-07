@@ -4,7 +4,7 @@
     {
       "name": "Trulic.Cli.CliPolicy",
       "isExtern": false,
-      "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich --logger selections are usable and how a cached proof claim is\nlabelled by `compile proof status`. The commands call the functions\ngenerated from this module instead of re-implementing the rules — the\ntoolchain is its own first adopter.",
+      "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich --logger selections are usable, how the --fail-on family selects\nthe verification states that fail the build, what a gate command does\nwith a source tree that holds no module, and how a cached proof claim is\nlabelled by `compile proof status`. The commands call the functions\ngenerated from this module instead of re-implementing the rules — the\ntoolchain is its own first adopter.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -61,6 +61,50 @@
             },
             {
               "name": "Uncached"
+            }
+          ]
+        },
+        {
+          "name": "FailOnMode",
+          "docs": "How the `--fail-on` family of `compile verify` selects the verification\nstates that fail the build.",
+          "variants": [
+            {
+              "name": "Default",
+              "docs": "Neither flag: the default set of ADR-0002, which holds failed and\nunverified."
+            },
+            {
+              "name": "AddToDefault",
+              "docs": "`--fail-on <states>`: the named states join the default set, so a\nstricter request stays stricter."
+            },
+            {
+              "name": "ReplaceDefault",
+              "docs": "`--fail-on-only <states>`: the named states replace the default set,\nwhich is the only way to drop a default state."
+            },
+            {
+              "name": "SelectNone",
+              "docs": "`none`: the explicit empty set. No state fails the build."
+            },
+            {
+              "name": "RejectBothFlags",
+              "docs": "Both flags at once. One adds and the other replaces, so the pair has\nno single meaning and the command reports the conflict."
+            }
+          ]
+        },
+        {
+          "name": "EmptyInputDecision",
+          "docs": "What a gate command does with a source tree that holds no `.trulic`\nfile.",
+          "variants": [
+            {
+              "name": "Proceed",
+              "docs": "The tree holds at least one module, so the command runs."
+            },
+            {
+              "name": "AllowEmpty",
+              "docs": "The tree holds no module and the caller declared that acceptable."
+            },
+            {
+              "name": "RejectEmpty",
+              "docs": "The tree holds no module and the caller declared nothing. A gate that\npasses here reports a green build for a renamed or emptied directory."
             }
           ]
         }
@@ -167,6 +211,302 @@
                   "expected": {
                     "kind": "equality",
                     "value": "LoggerDecision.RejectUnknownFormat"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "FailOnSelection",
+          "docs": "Select the mode from the two flags. The conflict dominates, because a\ncommand line that asks for two different sets selects neither; `none`\ndominates the flag that carries it, because the empty set is the same\nset from both spellings.",
+          "kind": "pure",
+          "returns": "FailOnMode",
+          "params": [
+            {
+              "name": "hasAdditive",
+              "type": "Boolean"
+            },
+            {
+              "name": "hasReplacing",
+              "type": "Boolean"
+            },
+            {
+              "name": "noneRequested",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Fail-on flag selection",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "true",
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "FailOnMode.RejectBothFlags"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "FailOnMode.RejectBothFlags"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "FailOnMode.SelectNone"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "FailOnMode.SelectNone"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "FailOnMode.AddToDefault"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "FailOnMode.ReplaceDefault"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "FailOnMode.Default"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "StateFailsBuild",
+          "docs": "Whether one verification state fails the build under the selected mode.\n`mentioned` says the caller named the state on the flag; `inDefaultSet`\nsays the state belongs to the default set of ADR-0002. The rejected\nmode selects nothing, because the command stops before it runs.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "mode",
+              "type": "FailOnMode"
+            },
+            {
+              "name": "mentioned",
+              "type": "Boolean"
+            },
+            {
+              "name": "inDefaultSet",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "State selection per mode",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "FailOnMode.Default",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnMode.Default",
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnMode.AddToDefault",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnMode.AddToDefault",
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnMode.AddToDefault",
+                    "false",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnMode.ReplaceDefault",
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnMode.ReplaceDefault",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnMode.SelectNone",
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "FailOnMode.RejectBothFlags",
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "EmptyInputVerdict",
+          "docs": "Decide the zero-input case for `compile verify`, `compile check` and\n`compile format --check`. Only an explicit `--allow-empty` turns an\nempty tree into a pass.",
+          "kind": "pure",
+          "returns": "EmptyInputDecision",
+          "params": [
+            {
+              "name": "hasSources",
+              "type": "Boolean"
+            },
+            {
+              "name": "allowEmpty",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Empty-input verdict",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EmptyInputDecision.Proceed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EmptyInputDecision.Proceed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EmptyInputDecision.AllowEmpty"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EmptyInputDecision.RejectEmpty"
                   }
                 }
               ]

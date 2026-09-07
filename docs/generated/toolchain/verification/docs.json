@@ -859,13 +859,109 @@
           ]
         },
         {
+          "name": "MutateMeasurementLost",
+          "docs": "Whether a selected gate measured nothing. A variant lost to the harness\nis Unassessed: the gate cannot see what that variant would have shown,\nso a lost tier is not a clean measurement. A run that derived variants\nand put none of them in the distinguishing-power denominator says the\nsame thing about the whole run — the gate had nothing to report on. A\nrun that derived no variant measured nothing either, but that is the\ncatalog's reach and not a loss. With no gate selected the run is\ninformational, so it reports no loss.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "unassessed",
+              "type": "Integer"
+            },
+            {
+              "name": "denominator",
+              "type": "Integer"
+            },
+            {
+              "name": "variants",
+              "type": "Integer"
+            },
+            {
+              "name": "gateSelected",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Measurement loss",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0",
+                    "1",
+                    "1",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1",
+                    "1",
+                    "2",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "0",
+                    "1",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "0",
+                    "0",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1",
+                    "0",
+                    "1",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "MutateExitCode",
-          "docs": "The `compile mutate` process exit code. A refused (non-green) baseline\nis its own failure mode with its own code — the run never measured\nanything, which must not read like a gate failure; gate findings exit\nwith a third code so CI can tell the two apart. Option and input errors\nexit 1 before this decision is ever consulted.",
+          "docs": "The `compile mutate` process exit code. A refused (non-green) baseline\nis its own failure mode with its own code — the run never measured\nanything, which must not read like a gate failure. A gate that measured\nnothing takes a fourth code, above the findings code: a finding count of\nzero from a lost tier is not the same claim as a clean gate. Gate\nfindings exit with the third code so CI can tell the cases apart. Option\nand input errors exit 1 before this decision is ever consulted.",
           "kind": "pure",
           "returns": "Integer",
           "params": [
             {
               "name": "baselineRefused",
+              "type": "Boolean"
+            },
+            {
+              "name": "measurementLost",
               "type": "Boolean"
             },
             {
@@ -881,6 +977,7 @@
                 {
                   "inputs": [
                     "true",
+                    "false",
                     "0"
                   ],
                   "expected": {
@@ -891,6 +988,7 @@
                 {
                   "inputs": [
                     "true",
+                    "false",
                     "3"
                   ],
                   "expected": {
@@ -900,6 +998,40 @@
                 },
                 {
                   "inputs": [
+                    "true",
+                    "true",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "4"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "4"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
                     "false",
                     "0"
                   ],
@@ -910,6 +1042,7 @@
                 },
                 {
                   "inputs": [
+                    "false",
                     "false",
                     "2"
                   ],

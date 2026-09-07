@@ -522,4 +522,85 @@ public sealed class CompileMutateCommandTests : IDisposable
             weakVariant.GetProperty("Replacement").GetString(),
             strongVariant.GetProperty("Replacement").GetString());
     }
+
+    // ---- The lost-tier gate ---------------------------------------------------
+
+    // Every derived variant of this declaration is rejected by semantic
+    // analysis (`a / b` needs a division guard), so the run derives a variant
+    // but nothing enters the distinguishing-power denominator: the gate has
+    // nothing to report on.
+    private const string EmptyDenominatorSource = """
+        module Probe.AllAnalysis
+
+        pure Product(a: Decimal, b: Decimal): Decimal
+          verify "multiplies" {
+            (2.00, 3.00) == 6.00
+          }
+        {
+          return a * b;
+        }
+        """;
+
+    [Fact]
+    public void Mutate_FailOn_EmptyDenominator_ExitsFourAndNamesTheCounts()
+    {
+        WriteFixture("AllAnalysis.trulic", EmptyDenominatorSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        // A selected gate that cannot go red must not report success: the run
+        // measured nothing, which is its own exit code (4), not the gate's 3.
+        Assert.Equal(4, exit);
+        Assert.Contains(
+            "Mutation gate measured nothing: 0 unassessed variant(s), 0 of 1 variant(s) in the denominator.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_FailOnNew_EmptyDenominator_ExitsFour()
+    {
+        WriteFixture("AllAnalysis.trulic", EmptyDenominatorSource);
+        var baselinePath = Path.Combine(_dir, "mutation-baseline.json");
+        CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--write-baseline", baselinePath);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on-new", baselinePath);
+
+        Assert.Equal(4, exit);
+        Assert.Contains(
+            "Mutation gate measured nothing: 0 unassessed variant(s), 0 of 1 variant(s) in the denominator.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_NoGate_EmptyDenominator_StaysInformational()
+    {
+        // Without a gate the run reports and exits 0; the loss is a property
+        // of the gate, not of the run.
+        WriteFixture("AllAnalysis.trulic", EmptyDenominatorSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir);
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("measured nothing", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_FailOn_MeasuredRun_DoesNotReportLoss()
+    {
+        // The healthy twin: one variant, one denominator entry, distinguished
+        // by a row. The lost-tier rule must stay silent here.
+        WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("measured nothing", output, StringComparison.Ordinal);
+    }
 }
