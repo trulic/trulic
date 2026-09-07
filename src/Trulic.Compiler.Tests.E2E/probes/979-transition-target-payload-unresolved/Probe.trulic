@@ -1,0 +1,21 @@
+module Probe
+
+// `UndefinedReferenceAnalyzer.AnalyzeStructure` skips `arrow.TargetVariant`,
+// and the transition analyzer validates only the variant NAME, so a payload
+// argument that names nothing reaches the host compiler.
+
+union St {
+  Draft
+  Cancelled(Reason: String)
+}
+
+entity Order {
+  Id: Uuid
+  Status: St
+
+  transitions on Status {
+    Cancel(reason: String) {
+      Draft => Cancelled(reasn)
+    }
+  }
+}

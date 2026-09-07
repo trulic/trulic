@@ -77,7 +77,9 @@ public static class BuiltInConstructorAnalyzer
         var owners = BuiltInConstructors.All.Where(o => !declared.Contains(o.Name)).ToList();
         if (owners.Count == 0) return [];
 
-        var analysis = ModuleAnalysis.Build(module, modules);
+        // BinderTierIndependenceTests holds the per-site binder answer across
+        // the lower and full tiers. This original-tree pass needs that answer.
+        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, modules);
         var diagnostics = new List<Diagnostic>();
         foreach (var owner in owners)
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))

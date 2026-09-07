@@ -62,7 +62,9 @@ internal static class BoundNames
         // names it reports do not depend on anything the analysis resolves —
         // the module's own declarations are enough, and no import closure has
         // to be plumbed through the emitter to reach a correct answer.
-        var analysis = ModuleAnalysis.Build(module);
+        // BinderTierIndependenceTests holds the module-wide binder answer
+        // across the lower and full tiers.
+        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, [module]);
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {

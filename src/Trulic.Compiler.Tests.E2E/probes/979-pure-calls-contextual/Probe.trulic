@@ -1,0 +1,18 @@
+module Probe
+
+// CONTEXT.md says a contextual function cannot be called from a pure one; the
+// reference never states the rule and no analyzer holds it. The pure caller
+// has no capability to thread, so the emitted call lacks the argument.
+// #655's last paragraph names this half; its title names the other.
+
+contextual Stamp(s: String): String using [Moment]
+  verify "stamp" { ("x", moment: "2026-01-01T00:00:00Z") == "x" }
+{
+  return s;
+}
+
+pure Caller(s: String): String
+  verify "caller" { ("p") == "p" }
+{
+  return Stamp(s);
+}

@@ -80,11 +80,19 @@ public static class NumericNarrowingAnalyzer
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
     {
+        var modules = allModules ?? [module];
+        return Analyze(module, symbols, modules, ModuleAnalysis.Build(module, modules));
+    }
+
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> modules,
+        ModuleAnalysis analysis)
+    {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (symbols is null) throw new System.ArgumentNullException(nameof(symbols));
 
         var diagnostics = new List<Diagnostic>();
-        var modules = allModules ?? [module];
+        if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
 
         // First wins on a duplicate module name, matching how `ModuleAnalysis`
         // indexes the same set. A duplicated name is TRULIC2060's business and
@@ -94,7 +102,6 @@ public static class NumericNarrowingAnalyzer
             if (!lookup.ContainsKey(m.Name))
                 lookup[m.Name] = m;
 
-        var analysis = ModuleAnalysis.Build(module, modules);
         var (scopes, letValues) = BinderMaps(module, analysis);
         var ctx = new Context(
             symbols,

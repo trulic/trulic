@@ -201,6 +201,11 @@ The doctrine — and the artifacts — that generated docs (XML doc comments, `d
 
 ## Compiler and runtime
 
+**Module analysis set**:
+The per-run owner of full semantic analysis after UFCS rewriting. It builds one analysis for each rewritten module against the complete rewritten closure. It keys modules by object identity, so an original tree or a foreign instance cannot borrow an analysis. `ModuleAnalysisSetTests` holds the identity and closure contract.
+
+`SemanticAnalyzer` gives each post-rewrite consumer the owned analysis for its module. `TemporalMemberAnalyzer` walks original source roots with the corresponding rewritten analysis, as `TemporalMemberAnalysisTierTests` checks. `BuiltInConstructorAnalyzer` and `BoundNames`, which the undefined-reference pass reaches, are the original-tree binder exceptions. They use `BuildWithoutCallReturnTypes`; `BinderTierIndependenceTests` checks that this tier preserves their precise and module-wide binder answers.
+
 **`TRULICnnnn`**:
 A stable, append-only diagnostic code. Ranges: `1xxx` syntax, `2xxx` semantic, `3xxx` contract (verification obligations), `4xxx` config. Codes are never reused or renumbered — they are part of the user-facing contract via `trulic.json` and `.editorconfig`. See [docs/diagnostics.md](docs/diagnostics.md).
 
