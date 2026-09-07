@@ -353,13 +353,6 @@ public class BindingWalkConvergenceTests
             ["BinaryExpr"] = "arithmetic or relational pattern (`4 / 2`, `> 100`) — computes, never binds",
             ["UnaryExpr"] = "negative literal pattern (`-1`) — constrains, never binds",
             ["FieldAssignment"] = "named-destructuring carrier; ConstructExpr's case reads its Value",
-            // The corpus reaches this kind through one file only:
-            // probes/979-comparison-pattern-swallows-member-access, where
-            // `(> limits.Heavy)` mis-parses as `(_ > limits).Heavy` and the
-            // member access becomes the whole pattern. A member read computes
-            // a value either way, so the entry is true of the form and not
-            // only of the mis-parse — but when that probe flips, this line is
-            // the corpus's last instance and goes with it.
             ["MemberAccessExpr"] = "member read in pattern position (`limits.Heavy`) — computes, never binds",
         };
 

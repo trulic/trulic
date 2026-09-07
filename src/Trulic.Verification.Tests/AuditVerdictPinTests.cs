@@ -288,6 +288,14 @@ public class AuditVerdictPinTests : IDisposable
     /// the defect reddens this even if the host detail is kept alongside it,
     /// and the module is asserted to draw no diagnostic at any severity, so a
     /// warning on the unguarded receiver reddens it too.</para>
+    ///
+    /// <para>The asserted text is the host's, not Trulic's: it is the BCL's
+    /// message for an empty aggregate, so a runtime bump or a non-invariant
+    /// culture reddens this pin without the emitter or the defect set having
+    /// moved. That is the cost of asserting it whole, and it is worth paying
+    /// while the message is the only thing distinguishing this defect from a
+    /// bug — but a red here is checked against the runtime before it is read
+    /// as the fix.</para>
     /// </summary>
     [Fact]
     public void ReduceOverAnEmptyList_ReachesRunTime_OutsideTheClosedDefectSet()
@@ -317,6 +325,11 @@ public class AuditVerdictPinTests : IDisposable
     /// 32 with five elements. #973 names the compile-time symptom; this is
     /// the run-time one. Retire by asserting the row is Verified once
     /// <c>.length</c> arithmetic is widened.
+    ///
+    /// <para>Same coupling as the pin above: the asserted message is
+    /// <c>OverflowException</c>'s default text, owned and localized by the
+    /// host, so a runtime bump can redden this without <c>.length</c> having
+    /// been widened.</para>
     /// </summary>
     [Fact]
     public void LengthArithmetic_OverflowsAtThirtyTwoBits_AndReportsUnverified()
