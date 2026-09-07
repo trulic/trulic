@@ -77,7 +77,7 @@ public sealed partial class TypeChecker
             return;
 
         _currentModule = module;
-        var analysis = ModuleAnalysis.Build(module, _allModules ?? [module]);
+        var analysis = _activeAnalysis!;
         var moduleFunctions = RejectionSites.IndexModuleFunctions(module);
         var bodiedFunctions = module.Declarations
             .OfType<FunctionDecl>()

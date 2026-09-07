@@ -1,0 +1,11 @@
+module Probe
+
+// The reference §3.9 documents `Map.contains`; the pinned intrinsic table gives
+// `contains` to `List` and `String` only, and `TrulicMap` has `ContainsKey`.
+// Analysis accepts the spelling; the host compiler is the first to object.
+
+pure Has(m: Map<String, Integer>, k: String): Boolean
+  verify "has" { (Map<String, Integer> { "a": 1 }, "a") == true }
+{
+  return m.contains(k);
+}

@@ -1,0 +1,2 @@
+status: invariant-violation CS1003 CS1525 CS8129 CS8504
+issue: #979

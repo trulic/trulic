@@ -1,0 +1,5 @@
+error[TRULIC1001]: expected `{` to open the verify block, found `fulfills`
+  --> verify-fulfills-clause.trulic:4:14
+  |
+4 |   verify "x" fulfills("SPEC-1") { (1) == 2 }
+  |              ^^^^^^^^ expected `{` here
