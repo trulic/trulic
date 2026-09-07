@@ -22,6 +22,7 @@ public class AstDumpGoldenTests
     [Theory]
     [InlineData("language-tour")]
     [InlineData("expressions")]
+    [InlineData("compound-comparison-row")]
     // NFD identifiers: every AST name must be the canonical NFC value (#579).
     [InlineData("unicode-identifiers")]
     public void Ast_MatchesGolden(string fixture)

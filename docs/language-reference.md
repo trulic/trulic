@@ -4095,6 +4095,23 @@ pure Transfer(
 
 Verify rows accept `!=` and the four ordering operators `<`, `<=`, `>`, `>=` in addition to `==`. A row orders its two values through one implementation — for two `String` values, the one §3.1.2 names — so a row like `(2) <= 5` passes when the actual value is `≤ 5`, a row over text gives the same verdict on every machine, and the failure message includes the operator so a mismatch is unambiguous.
 
+Each comparison row states one outer comparison. The row operator separates the
+subject call from one full expression on its right. Thus `(n) >= 0 || (n) <= 0` means
+`it(n) >= (0 || (n <= 0))`: only the row-leading `(n)` applies the subject, while
+the inner `(n)` groups the variable (§6.1.2). Its expected-expression AST is
+`0 || (n <= 0)`. `AstDumpGoldenTests` pins this complete parse tree and its spans.
+
+That ordering compares an `Integer` with a `Boolean`, so analysis reports
+`TRULIC2117`. The equality form `(1.0) == 1.0 || (1.0) == 2.0` similarly reports
+`TRULIC2116`. These diagnostics follow from the operand type mismatch. A
+Boolean comparand may legally contain `&&` or `||` when the outer comparison's
+operand types agree. `CompoundComparisonRowTests` also pins both diagnostics and
+the legal Boolean case.
+
+Separate rows assert separate obligations, and all rows must hold. A `where`
+clause restricts the input domain of a `proof` or `conjecture` (§6.9.1). Neither
+form expresses an arbitrary disjunction between output claims.
+
 ```trulic
 pure Double(n: Integer): Integer
   verify "bounded result" {
@@ -4112,7 +4129,8 @@ pure Double(n: Integer): Integer
 projection — and may appear anywhere in a row, any number of times. A
 row-leading parenthesized argument list is sugar: `(args)` desugars to
 `it(args)`, so the terse form stays valid and a one-argument row is unambiguously
-an application, never grouping.
+an application, never grouping. Parentheses inside the comparand group an
+expression and do not apply the subject (§6.1.1).
 
 Explicit `it` is needed only where the sugar cannot express the claim — most
 often an **algebraic property** that applies the subject more than once:
@@ -4565,6 +4583,7 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 - A binding by name (`item`) inherits the type of the matching parameter of the enclosing function. A fresh binding (`x: Bytes`) is annotated explicitly.
 - On a `proof`, a parameter the `forall` list omits is still universally quantified — the encoder introduces every parameter the bindings did not claim, so a row may reference it, and a binding that names a parameter shadows it. A `conjecture` does not: its domain is the binding list (§6.10).
 - The optional `where` clause restricts the domain to inputs satisfying the predicate.
+- Comparison rows use the syntax and semantics in §6.1.1.
 - The optional `fulfills(...)` clause links the proof to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "proof"`. The same syntax is available on `conjecture` (kind `"conjecture"`).
 - `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. The ordering forms are also accepted in `verify` rows (§6.1.1); `proof` additionally accepts `forall`-bound calls in `<args>` so the same row can be discharged over a domain rather than a single tuple.
 
