@@ -78,6 +78,14 @@ candidate.
 - **`Disproved`** — The prover found a separating input — the variant is distinguishable in principle, just not by the current rows.
 - **`RefusedCheck`** — The encoder declined (unencodable types, defect-freedom unprovable, out-of-fragment construct). The variant stays indistinguishable and is marked equivalence-unassessed — never silently equivalent.
 
+### `MutationLoss`
+
+What a selected gate lost, if anything.
+
+- **`NoLoss`** — Every variant the run derived reached a verdict, or the run is informational because no gate is selected.
+- **`VariantsLost`** — The harness dropped at least one variant before it reached a verdict.
+- **`NothingAssessed`** — No variant entered the distinguishing-power denominator, and entanglement is part of why: the run assessed nothing.
+
 ## Functions
 
 ### `pure SignalOf(state: RowState, reason: RowReason): RowSignal`
@@ -224,53 +232,56 @@ neither selected the run is informational and nothing gates.
   - `(3, 1, true, true)` == 3
   - `(3, 1, false, false)` == 0
 
-### `pure MutateMeasurementLost(unassessed: Integer, noIndependentOracle: Integer, variants: Integer, gateSelected: Boolean): Boolean`
+### `pure MutateMeasurementLoss(unassessed: Integer, noIndependentOracle: Integer, denominator: Integer, gateSelected: Boolean): MutationLoss`
 
-Whether a selected gate lost the evidence it was entitled to. Two
-shapes report a loss. An Unassessed variant is the first: the harness
-dropped the run, so the gate cannot see what that variant would have
-shown. A run whose every variant reports no independent oracle is the
-second: entanglement emptied every candidate row, so the whole run
-assessed nothing and a green gate over it is a retreat. The other two
-outcomes outside the denominator are evidence rather than loss — an
-analysis-rejected variant is the type system doing the gate's work, and
-a proved-equivalent variant carries a certificate — so a denominator
-they empty still passes. A run that derived no variant measures the
-catalog's reach, not a loss. With no gate selected the run is
-informational, so it reports no loss.
+What a selected gate lost. A dropped variant reports VariantsLost: the
+gate cannot see what that variant would have shown, so a finding count
+taken over the rest is silence about it. An empty denominator with at
+least one no-oracle variant reports NothingAssessed: entanglement
+emptied the rows entitled to judge, so a green gate over the run is the
+mirroring tautology passing itself. The denominator is the ASSESSED
+population, not the derived one, so one variant leaving by another door
+cannot hide the emptiness. The other two doors out of the denominator
+carry evidence rather than silence — an analysis-rejected variant is the
+type system doing the gate's work, and a proved-equivalent variant
+carries a certificate — so a denominator only they empty is no loss, and
+neither is a run that derived no variant at all. With no gate selected
+the run is informational, so it reports no loss.
 
 **Verified behaviors:**
 
 - **Measurement loss** _[verified]_
-  - `(0, 0, 1, true)` == false
-  - `(1, 0, 2, true)` == true
-  - `(0, 2, 2, true)` == true
-  - `(0, 1, 2, true)` == false
-  - `(0, 0, 0, true)` == false
-  - `(1, 0, 1, false)` == false
-  - `(0, 1, 1, false)` == false
+  - `(0, 0, 1, true)` == MutationLoss.NoLoss
+  - `(1, 0, 1, true)` == MutationLoss.VariantsLost
+  - `(1, 1, 0, true)` == MutationLoss.VariantsLost
+  - `(0, 1, 0, true)` == MutationLoss.NothingAssessed
+  - `(0, 1, 1, true)` == MutationLoss.NoLoss
+  - `(0, 0, 0, true)` == MutationLoss.NoLoss
+  - `(1, 0, 1, false)` == MutationLoss.NoLoss
+  - `(0, 1, 0, false)` == MutationLoss.NoLoss
 
-### `pure MutateExitCode(baselineRefused: Boolean, measurementLost: Boolean, gateFindings: Integer): Integer`
+### `pure MutateExitCode(baselineRefused: Boolean, loss: MutationLoss, gateFindings: Integer): Integer`
 
 The `compile mutate` process exit code. A refused (non-green) baseline
 is its own failure mode with its own code — the run never measured
 anything, which must not read like a gate failure. A real finding takes
 the third code and outranks a loss, because a run that produced a
-finding did measure something and the finding is the actionable half. A
-lost tier with no finding takes a fourth code: zero findings from a lost
-run is not the same claim as a clean gate. Option and input errors exit
-1 before this decision is ever consulted.
+finding did measure something and the finding is the actionable half.
+Either loss shape with no finding takes a fourth code: zero findings
+over evidence the gate never saw is not the same claim as a clean gate.
+Option and input errors exit 1 before this decision is ever consulted.
 
 **Verified behaviors:**
 
 - **Mutate exit decision** _[verified]_
-  - `(true, false, 0)` == 2
-  - `(true, false, 3)` == 2
-  - `(true, true, 0)` == 2
-  - `(false, true, 0)` == 4
-  - `(false, true, 2)` == 3
-  - `(false, false, 0)` == 0
-  - `(false, false, 2)` == 3
+  - `(true, MutationLoss.NoLoss, 0)` == 2
+  - `(true, MutationLoss.NoLoss, 3)` == 2
+  - `(true, MutationLoss.VariantsLost, 0)` == 2
+  - `(false, MutationLoss.VariantsLost, 0)` == 4
+  - `(false, MutationLoss.NothingAssessed, 0)` == 4
+  - `(false, MutationLoss.VariantsLost, 2)` == 3
+  - `(false, MutationLoss.NoLoss, 0)` == 0
+  - `(false, MutationLoss.NoLoss, 2)` == 3
 
 ### `pure SurfacesContractDiagnostic(outcome: MutationOutcome, isPublicDeclaration: Boolean): Boolean`
 

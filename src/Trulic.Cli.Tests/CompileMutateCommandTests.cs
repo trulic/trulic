@@ -620,7 +620,8 @@ public sealed class CompileMutateCommandTests : IDisposable
         // so a green run would be the tautology passing itself.
         Assert.Equal(4, exit);
         Assert.Contains(
-            "Mutation gate assessed nothing: all 1 variant(s) report no independent oracle.",
+            "Mutation gate assessed nothing: 1 of 1 variant(s) report no independent oracle "
+            + "and none entered the denominator.",
             output,
             StringComparison.Ordinal);
     }
@@ -654,6 +655,69 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.Equal(0, exit);
         Assert.DoesNotContain("assessed nothing", output, StringComparison.Ordinal);
         Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
+        Assert.Contains("Context: 1/1 denominator", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_FailOn_NoOracleBesideAnAnalysisRejectedVariant_ExitsFour()
+    {
+        // The denominator is empty and a no-oracle variant is part of why, so
+        // one variant leaving by another door does not turn silence into
+        // evidence. The gate reads the assessed denominator, not the derived
+        // variant count.
+        WriteFixture("Entangled.trulic", NoOracleSource);
+        WriteFixture("AllAnalysis.trulic", AnalysisRejectedSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        Assert.Equal(4, exit);
+        Assert.Contains(
+            "Mutation gate assessed nothing: 1 of 2 variant(s) report no independent oracle "
+            + "and none entered the denominator.",
+            output,
+            StringComparison.Ordinal);
+        // The ratio line is the run's most informative disclosure exactly when
+        // the denominator empties, so it must not be the thing that goes
+        // missing there.
+        Assert.Contains("Context: 0/0 denominator", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_WriteBaseline_IsSkippedWhenTheRunAssessedNothing()
+    {
+        // A ratchet baseline records "these hashes are accounted for". A run
+        // that assessed nothing accounts for nothing, so it must not move the
+        // stored side.
+        WriteFixture("Entangled.trulic", NoOracleSource);
+        var baselinePath = Path.Combine(_dir, "new-baseline.json");
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable",
+            "--write-baseline", baselinePath);
+
+        Assert.Equal(4, exit);
+        Assert.False(File.Exists(baselinePath), $"baseline written from a run that assessed nothing: {baselinePath}");
+        Assert.Contains(
+            "Mutation baseline not written: this run assessed nothing, "
+            + "so its Logic Hashes would ratchet on no measurement.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_WriteBaseline_StillRunsOnAnAssessedRun()
+    {
+        // The negative twin: an assessed run writes its baseline as before.
+        WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
+        var baselinePath = Path.Combine(_dir, "new-baseline.json");
+
+        var (exit, _) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable",
+            "--write-baseline", baselinePath);
+
+        Assert.Equal(0, exit);
+        Assert.True(File.Exists(baselinePath), $"no baseline written to {baselinePath}");
     }
 
     [Fact]
@@ -696,8 +760,14 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Contains(
             $"No .trulic files found in {_dir} (--allow-empty).", stderr, StringComparison.Ordinal);
-        // --format json owns standard output, so the notice stays off it.
-        Assert.Equal("", stdout);
         Assert.DoesNotContain("refused", stderr, StringComparison.OrdinalIgnoreCase);
+
+        // --format json owns standard output, so the notice stays off it — and
+        // zero bytes is not an artifact: exit 0 beside an unparseable stdout
+        // would leave the two disagreeing about whether a run happened.
+        using var doc = JsonDocument.Parse(stdout);
+        Assert.Equal("0.1", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal(0, doc.RootElement.GetProperty("DenominatorSize").GetInt32());
+        Assert.Empty(doc.RootElement.GetProperty("Declarations").EnumerateArray());
     }
 }

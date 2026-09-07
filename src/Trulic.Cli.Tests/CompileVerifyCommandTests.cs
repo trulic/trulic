@@ -489,7 +489,13 @@ public sealed class CompileVerifyCommandTests
         Assert.Equal("0", (string?)counters.Attribute("notExecuted"));
         Assert.Equal("Failed", (string?)doc.Descendants(ns + "ResultSummary").Single().Attribute("outcome"));
 
-        Assert.Contains(expectedInMessage, doc.Descendants(ns + "StdOut").Single().Value, StringComparison.Ordinal);
+        // The entry's four-state claim is Unverified, not Failed: no claim was
+        // attempted, so nothing was false. Both states render as TRX "Failed",
+        // so the outcome attribute alone cannot see the difference — the state
+        // reaches the artifact only through StdOut.
+        var stdOut = doc.Descendants(ns + "StdOut").Single().Value;
+        Assert.Contains("State: Unverified", stdOut, StringComparison.Ordinal);
+        Assert.Contains(expectedInMessage, stdOut, StringComparison.Ordinal);
     }
 
     private static void AssertSingleFailedJUnitEntry(string path, string expectedInMessage)
@@ -500,7 +506,9 @@ public sealed class CompileVerifyCommandTests
         var cases = doc.Descendants("testcase").ToList();
         var testCase = Assert.Single(cases);
         Assert.Equal("compile verify (aborted)", (string?)testCase.Attribute("name"));
-        Assert.Single(testCase.Elements("failure"));
+        // Same four-state claim as the TRX helper, in JUnit's vocabulary.
+        var failure = Assert.Single(testCase.Elements("failure"));
+        Assert.Equal("Unverified", (string?)failure.Attribute("type"));
 
         var suite = doc.Descendants("testsuite").Single();
         Assert.Equal("1", (string?)suite.Attribute("tests"));
@@ -570,6 +578,37 @@ public sealed class CompileVerifyCommandTests
             Assert.Equal(1, exit);
             AssertSingleFailedTrxEntry(trx, "no .trulic files found");
         });
+    }
+
+    [Fact]
+    public void MissingInputDirectory_WritesTheAbortArtifact()
+    {
+        // A renamed or deleted directory is the other half of the accident the
+        // zero-input gate catches, so it must not be the half that leaves a
+        // publisher with no suite at all.
+        var missing = Path.Combine(Path.GetTempPath(), "trulic-absent-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-artifacts-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var trx = Path.Combine(dir, "results.trx");
+            var junit = Path.Combine(dir, "results.xml");
+
+            var (trxExit, _) = CliCommandHarness.Run<CompileVerifyCommand>(
+                "verify", "--input", missing, "--no-cache", "--logger", "trx", "--logger-file", trx);
+            var (junitExit, _) = CliCommandHarness.Run<CompileVerifyCommand>(
+                "verify", "--input", missing, "--no-cache", "--logger", "junit", "--logger-file", junit);
+
+            Assert.Equal(1, trxExit);
+            Assert.Equal(1, junitExit);
+            AssertSingleFailedTrxEntry(trx, "input directory not found");
+            AssertSingleFailedJUnitEntry(junit, "input directory not found");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     [Fact]

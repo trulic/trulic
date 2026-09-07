@@ -240,7 +240,8 @@ OPTIONS:
         --no-cache                 Discharge every proof/conjecture fresh, ignoring the .trulic/proof-cache
         --fail-on <STATES>         Comma-separated states that join the default failing set failed,unverified: failed,unverified,refused
         --fail-on-only <STATES>    Comma-separated states that replace the default failing set: failed,unverified,refused, or none for the empty set. Cannot be combined with --fail-on
-        --allow-empty              Exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the run)
+        --allow-empty              Exit 0 when the input directory holds no .trulic file; --logger then writes an empty passing suite and --coverage a 0-line report (without it, an empty tree fails
+                                   the run)
         --coverage <PATH>          Write a Cobertura XML report of .trulic source coverage (lines and decision outcomes exercised by the executed verifications) to PATH
 
 === trulic init --help (exit 0) ===

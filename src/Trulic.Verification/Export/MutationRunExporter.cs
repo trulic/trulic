@@ -91,6 +91,16 @@ internal static class MutationRunExporter
     public static string FormatLogicHash(ulong hash) =>
         hash.ToString("x16", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The artifact for a run that never had a baseline to mutate — an
+    /// input tree with no module, allowed by <c>--allow-empty</c>. A
+    /// <c>--format json</c> consumer must receive a parseable artifact
+    /// rather than zero bytes, so the run and its exit code agree about
+    /// whether a run happened.
+    /// </summary>
+    public static MutationRunArtifact EmptyArtifact(bool withProofs) =>
+        new(SchemaVersion, 0, 0, ExcludedTiers(withProofs), 0, 0, 0, Array.Empty<MutationDeclarationArtifact>());
+
     public static MutationRunArtifact ToArtifact(
         MutationBaseline baseline, MutationRunReport report, bool withProofs)
     {

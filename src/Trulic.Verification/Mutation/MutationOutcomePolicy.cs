@@ -133,21 +133,22 @@ internal static class MutationOutcomePolicy
             indistinguishable, newIndistinguishable, failOnIndistinguishable, failOnNew);
 
     /// <summary>
-    /// Whether a selected gate lost evidence it was entitled to. See
-    /// <see cref="Policy.MutationPolicyFunctions.MutateMeasurementLost"/> for
-    /// which outcome reports a loss and why.
+    /// What a selected gate lost, if anything. See
+    /// <see cref="Policy.MutationPolicyFunctions.MutateMeasurementLoss"/> for
+    /// which shapes report a loss and why. The caller renders the shape; it
+    /// does not re-derive it.
     /// </summary>
-    public static bool MutateMeasurementLost(
-        int unassessed, int noIndependentOracle, int variants, bool gateSelected) =>
-        Policy.MutationPolicyFunctions.MutateMeasurementLost(
-            unassessed, noIndependentOracle, variants, gateSelected);
+    public static Policy.MutationLoss MutateMeasurementLoss(
+        int unassessed, int noIndependentOracle, int denominator, bool gateSelected) =>
+        Policy.MutationPolicyFunctions.MutateMeasurementLoss(
+            unassessed, noIndependentOracle, denominator, gateSelected);
 
     /// <summary>The `compile mutate` process exit code: 2 for a refused
-    /// baseline, 3 for gate findings, 4 for a lost tier with no finding,
-    /// 0 otherwise.</summary>
-    public static int MutateExitCode(bool baselineRefused, bool measurementLost, int gateFindings) =>
-        (int)Policy.MutationPolicyFunctions.MutateExitCode(
-            baselineRefused, measurementLost, gateFindings);
+    /// baseline, 3 for gate findings, 4 for either loss shape with no
+    /// finding, 0 otherwise.</summary>
+    public static int MutateExitCode(
+        bool baselineRefused, Policy.MutationLoss loss, int gateFindings) =>
+        (int)Policy.MutationPolicyFunctions.MutateExitCode(baselineRefused, loss, gateFindings);
 
     /// <summary>Whether a variant result surfaces the per-declaration
     /// contract diagnostic (an indistinguishable variant on a public

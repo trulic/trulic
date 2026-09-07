@@ -7,6 +7,7 @@ using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
+using MutationLoss = Trulic.Verification.MutationPolicy.MutationLoss;
 using MutationPolicyAdapter = Trulic.Verification.Mutation.MutationOutcomePolicy;
 
 namespace Trulic.Cli.Commands;
@@ -172,9 +173,17 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         // the run here: there is no baseline to report on.
         switch (CommandInput.SourcesVerdict(files.Length, settings.InputDir, settings.AllowEmpty, Status))
         {
-            case CliPolicy.EmptyInputDecision.Variants.RejectEmpty: return 1;
-            case CliPolicy.EmptyInputDecision.Variants.AllowEmpty: return 0;
-            default: break;
+            case CliPolicy.EmptyInputDecision.Variants.RejectEmpty:
+                return 1;
+            case CliPolicy.EmptyInputDecision.Variants.AllowEmpty:
+                // --format json owns standard output, and exit 0 with no bytes
+                // there is an artifact a consumer cannot parse: the run and the
+                // exit code would disagree about whether a run happened.
+                if (jsonFormat)
+                    Console.Out.WriteLine(MutationRunExporter.ToJson(MutationRunExporter.EmptyArtifact(settings.WithProofs)));
+                return 0;
+            default:
+                break;
         }
 
         // The green-baseline gate (ADR-0019): a run against a red baseline
@@ -191,7 +200,7 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
                 Status($"  [yellow]{Markup.Escape(offender)}[/]");
             Status("[yellow]Make `compile verify` green, then re-run mutation analysis.[/]");
             return MutationPolicyAdapter.MutateExitCode(
-                baselineRefused: true, measurementLost: false, gateFindings: 0);
+                baselineRefused: true, MutationLoss.NoLoss, gateFindings: 0);
         }
 
         var baseline = baselineResult.Value;
@@ -218,19 +227,45 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
                 cancellationToken);
         }
 
-        if (settings.WriteBaseline is not null)
-        {
-            File.WriteAllText(settings.WriteBaseline, MutationRatchet.WriteBaseline(baseline.Modules));
-            if (!jsonFormat)
-                AnsiConsole.MarkupLine($"Mutation baseline written to [blue]{Markup.Escape(settings.WriteBaseline)}[/].");
-        }
-
         var indistinguishable = report.Variants
             .Where(v => v.Outcome == MutationVariantOutcome.Indistinguishable)
             .ToList();
         var newIndistinguishable = storedBaseline is null
             ? 0
             : indistinguishable.Count(v => MutationRatchet.IsNew(v.Variant.TargetFqn, currentHashes, storedBaseline));
+
+        // A gate that cannot go red must not report success; MutationPolicy's
+        // MutateMeasurementLoss states which shapes report a loss (#979). The
+        // command renders the shape it is handed and derives none of it.
+        var unassessed = report.Variants.Count(v => v.Outcome == MutationVariantOutcome.Unassessed);
+        var noOracle = report.Variants.Count(v => v.Outcome == MutationVariantOutcome.NoIndependentOracle);
+        var gateSelected = failOnIndistinguishable || storedBaseline is not null;
+        var loss = MutationPolicyAdapter.MutateMeasurementLoss(
+            unassessed, noOracle, report.DenominatorSize, gateSelected);
+
+        var findings = MutationPolicyAdapter.MutateGateFindings(
+            indistinguishable.Count, newIndistinguishable,
+            failOnIndistinguishable, storedBaseline is not null);
+        var exitCode = MutationPolicyAdapter.MutateExitCode(baselineRefused: false, loss, findings);
+
+        // The ratchet's stored side must not record a run that assessed
+        // nothing: every later --fail-on-new would treat those declarations as
+        // unchanged on hashes no measurement stands behind.
+        if (settings.WriteBaseline is not null)
+        {
+            if (loss is not MutationLoss.Variants.NoLoss)
+            {
+                Status(
+                    "[yellow]Mutation baseline not written: this run assessed nothing, "
+                    + "so its Logic Hashes would ratchet on no measurement.[/]");
+            }
+            else
+            {
+                File.WriteAllText(settings.WriteBaseline, MutationRatchet.WriteBaseline(baseline.Modules));
+                if (!jsonFormat)
+                    AnsiConsole.MarkupLine($"Mutation baseline written to [blue]{Markup.Escape(settings.WriteBaseline)}[/].");
+            }
+        }
 
         if (jsonFormat)
         {
@@ -242,27 +277,20 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
             Render(settings, baseline, report, indistinguishable, config);
         }
 
-        // A gate that cannot go red must not report success; MutationPolicy's
-        // MutateMeasurementLost states which outcome reports a loss (#979).
-        var unassessed = report.Variants.Count(v => v.Outcome == MutationVariantOutcome.Unassessed);
-        var noOracle = report.Variants.Count(v => v.Outcome == MutationVariantOutcome.NoIndependentOracle);
-        var gateSelected = failOnIndistinguishable || storedBaseline is not null;
-        var measurementLost = MutationPolicyAdapter.MutateMeasurementLost(
-            unassessed, noOracle, report.Variants.Count, gateSelected);
-
-        var findings = MutationPolicyAdapter.MutateGateFindings(
-            indistinguishable.Count, newIndistinguishable,
-            failOnIndistinguishable, storedBaseline is not null);
-        var exitCode = MutationPolicyAdapter.MutateExitCode(
-            baselineRefused: false, measurementLost, findings);
-
-        if (measurementLost)
+        switch (loss)
         {
-            Status(unassessed > 0
-                ? $"[red]Mutation gate lost {unassessed} of {report.Variants.Count} variant(s) "
-                    + "to the harness; a lost variant is not a measurement.[/]"
-                : $"[red]Mutation gate assessed nothing: all {report.Variants.Count} variant(s) "
-                    + "report no independent oracle.[/]");
+            case MutationLoss.Variants.VariantsLost:
+                Status(
+                    $"[red]Mutation gate lost {unassessed} of {report.Variants.Count} variant(s) "
+                    + "to the harness; a lost variant is not a measurement.[/]");
+                break;
+            case MutationLoss.Variants.NothingAssessed:
+                Status(
+                    $"[red]Mutation gate assessed nothing: {noOracle} of {report.Variants.Count} "
+                    + "variant(s) report no independent oracle and none entered the denominator.[/]");
+                break;
+            default:
+                break;
         }
         if (findings > 0)
             Status($"[red]Mutation gate failed: {findings} gated finding(s).[/]");
@@ -342,7 +370,10 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         AnsiConsole.MarkupLine(
             $"[dim]Tiers not assessed: {string.Join(", ", MutationRunExporter.ExcludedTiers(settings.WithProofs))}" +
             (settings.WithProofs ? "." : " (opt in to proofs with --with-proofs).")+ "[/]");
-        if (report.DenominatorSize > 0)
+        // Printed whenever the run derived a variant, an empty denominator
+        // included: `0/n` is the run's most informative line exactly when the
+        // denominator empties, so suppressing it hides the case that needs it.
+        if (report.Variants.Count > 0)
         {
             AnsiConsole.MarkupLine(
                 $"[dim]Context: {report.DistinguishedCount}/{report.DenominatorSize} denominator variant(s) distinguished " +

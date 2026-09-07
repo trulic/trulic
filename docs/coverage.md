@@ -9,6 +9,12 @@ interchange format existing .NET coverage pipelines already consume.
 trulic compile verify --input ./domain --coverage ./coverage/trulic.xml
 ```
 
+**An empty tree reports 100%.** `compile verify` refuses an input directory
+that holds no `.trulic` file, so this report always covers a real module set.
+Under `--allow-empty` the run continues and writes a report with zero lines and
+a line rate of 1, which every coverage threshold reads as passing. Pass the flag
+only where an empty tree is expected.
+
 ## What is measured
 
 - **Lines**: every executable line of a function body (statements, `check`

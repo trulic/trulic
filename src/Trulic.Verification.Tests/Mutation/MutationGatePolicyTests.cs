@@ -32,51 +32,60 @@ public sealed class MutationGatePolicyTests
     }
 
     [Theory]
-    [InlineData(true, false, 0, 2)]
-    [InlineData(true, false, 5, 2)]
-    [InlineData(true, true, 0, 2)]
-    [InlineData(false, true, 0, 4)]
+    [InlineData(true, "NoLoss", 0, 2)]
+    [InlineData(true, "NoLoss", 5, 2)]
+    [InlineData(true, "VariantsLost", 0, 2)]
+    [InlineData(false, "VariantsLost", 0, 4)]
+    [InlineData(false, "NothingAssessed", 0, 4)]
     // A finding outranks a loss: the run did measure something, and the
     // finding is the actionable half.
-    [InlineData(false, true, 2, 3)]
-    [InlineData(false, false, 0, 0)]
-    [InlineData(false, false, 1, 3)]
+    [InlineData(false, "VariantsLost", 2, 3)]
+    [InlineData(false, "NoLoss", 0, 0)]
+    [InlineData(false, "NoLoss", 1, 3)]
     public void MutateExitCode_SeparatesRefusalFromLossAndFromGateFailure(
-        bool baselineRefused, bool measurementLost, int findings, int expected)
+        bool baselineRefused, string loss, int findings, int expected)
     {
         Assert.Equal(expected, MutationOutcomePolicy.MutateExitCode(
-            baselineRefused, measurementLost, findings));
+            baselineRefused, LossNamed(loss), findings));
     }
 
-    [Theory]
-    // One outcome mix per row: (unassessed, no-oracle, variants).
-    // A run that assessed its variants and lost none.
-    [InlineData(0, 0, 1, true, false)]
-    // One variant lost to the harness. The CLI cannot reach either loss on
-    // demand — the first needs a codegen or host regression, the second needs
-    // a self-referential verify row the recursion analyzer refuses today
-    // (probe 979-verify-row-edge-closes-a-cycle) — so the policy seam is
-    // where both are pinned.
-    [InlineData(1, 0, 2, true, true)]
-    // Every variant reports no independent oracle: entanglement emptied the
-    // whole run, so the gate assessed nothing.
-    [InlineData(0, 2, 2, true, true)]
-    // A mix: one variant has no oracle, the other was assessed. The run holds
-    // evidence, so it is not a loss.
-    [InlineData(0, 1, 2, true, false)]
-    // Analysis-rejected and proved-equivalent variants empty the denominator
-    // with evidence, so a run made only of them reports no loss.
-    [InlineData(0, 0, 3, true, false)]
-    // No variant derived: the catalog's reach, not a loss.
-    [InlineData(0, 0, 0, true, false)]
-    // Without a selected gate the run is informational and reports no loss.
-    [InlineData(1, 0, 1, false, false)]
-    [InlineData(0, 1, 1, false, false)]
-    public void MutateMeasurementLost_ReportsALostVariantAndAnAssessedNothingRun(
-        int unassessed, int noIndependentOracle, int variants, bool gateSelected, bool expected)
+    private static Policy.MutationLoss LossNamed(string name) => name switch
     {
-        Assert.Equal(expected, MutationOutcomePolicy.MutateMeasurementLost(
-            unassessed, noIndependentOracle, variants, gateSelected));
+        "NoLoss" => Policy.MutationLoss.NoLoss,
+        "VariantsLost" => Policy.MutationLoss.VariantsLost,
+        "NothingAssessed" => Policy.MutationLoss.NothingAssessed,
+        _ => throw new ArgumentOutOfRangeException(nameof(name), name, "unmapped loss shape"),
+    };
+
+    [Theory]
+    // One outcome mix per row: (unassessed, no-oracle, assessed denominator).
+    // A run that assessed a variant and lost none.
+    [InlineData(0, 0, 1, true, "NoLoss")]
+    // A variant the harness dropped. The CLI cannot reach this shape on
+    // demand — it needs a codegen or host regression — so the policy seam is
+    // where it is pinned; the other shape has four CLI tests (#979).
+    [InlineData(1, 0, 1, true, "VariantsLost")]
+    // Both shapes at once: the dropped variant is the one named, because it
+    // is the more specific claim.
+    [InlineData(1, 1, 0, true, "VariantsLost")]
+    // Nothing entered the denominator and entanglement is why.
+    [InlineData(0, 1, 0, true, "NothingAssessed")]
+    // A no-oracle variant beside an assessed one: the run holds evidence.
+    [InlineData(0, 1, 1, true, "NoLoss")]
+    // An empty denominator with no no-oracle variant — every variant left it
+    // by a door that carries evidence (analysis rejection, proved
+    // equivalence), or the run derived none at all.
+    [InlineData(0, 0, 0, true, "NoLoss")]
+    // Without a selected gate the run is informational and reports no loss.
+    [InlineData(1, 0, 1, false, "NoLoss")]
+    [InlineData(0, 1, 0, false, "NoLoss")]
+    public void MutateMeasurementLoss_NamesTheShapeTheRunLost(
+        int unassessed, int noIndependentOracle, int denominator, bool gateSelected, string expected)
+    {
+        Assert.Equal(
+            LossNamed(expected),
+            MutationOutcomePolicy.MutateMeasurementLoss(
+                unassessed, noIndependentOracle, denominator, gateSelected));
     }
 
     [Fact]

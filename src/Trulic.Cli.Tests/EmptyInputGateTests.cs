@@ -82,6 +82,29 @@ public sealed class EmptyInputGateTests : IDisposable
         Assert.Contains(ExpectedNotice, output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("docs")]
+    [InlineData("emit")]
+    [InlineData("fix")]
+    public void NonGateCommands_EmptyTree_ExitZeroWithANotice(string verb)
+    {
+        // CONTEXT.md's "Gate command" entry names these three as non-gates:
+        // they produce output rather than a verdict, so an empty tree leaves
+        // them with nothing to do. The claim is prose until something runs it.
+        var (exit, output) = verb switch
+        {
+            "docs" => CliCommandHarness.Run<CompileDocsCommand>(
+                "docs", "--input", _dir, "--output", Path.Combine(_dir, "out")),
+            "emit" => CliCommandHarness.Run<CompileEmitCommand>(
+                "emit", "--input", _dir, "--output", Path.Combine(_dir, "gen")),
+            _ => CliCommandHarness.Run<CompileFixCommand>("fix", "--input", _dir),
+        };
+
+        Assert.Equal(0, exit);
+        Assert.Contains("No .trulic files found", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("--allow-empty", output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void FormatInPlace_EmptyTree_ExitsZero()
     {

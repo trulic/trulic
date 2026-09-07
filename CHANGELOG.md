@@ -38,17 +38,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   empty `--logger` and `--coverage` report, and `compile mutate` ends the run.
   `compile format` in place and `--stdout` are not gates and keep their notice.
   **Breaking:** a pipeline that points a gate at a tree that may be empty adds
-  `--allow-empty`.
+  `--allow-empty`. `--allow-empty` reports an empty run rather than no run:
+  `--logger` writes a suite of zero tests, which a publisher reads as passing,
+  and `--coverage` writes a zero-line report at a 100% rate. The help text,
+  `docs/getting-started.md` and `docs/coverage.md` state that reading.
 - **`compile mutate` fails a selected gate that assessed nothing.** The gate
   counted indistinguishable variants only, so a variant lost to the harness
   (`Unassessed`) — a codegen regression that breaks every variant's manifest —
   produced zero findings and exit 0. With `--fail-on` or `--fail-on-new`
   selected, the run now exits 4 when it found nothing else and either a variant
-  is `Unassessed` or every variant reports no independent oracle; the message
-  names the counts. A real finding outranks a loss and keeps exit 3, and exit 4
-  is distinct from the refused baseline (2). A denominator emptied by
-  analysis-rejected or proved-equivalent variants still passes, because those
-  carry evidence.
+  is `Unassessed`, or the assessed denominator is empty with at least one
+  no-independent-oracle variant in it; the message names the counts. A real
+  finding outranks a loss and keeps exit 3, and exit 4 is distinct from the
+  refused baseline (2). A denominator emptied only by analysis-rejected or
+  proved-equivalent variants still passes, because those carry evidence. Two
+  companion changes follow the same rule: the denominator ratio line now prints
+  whenever the run derived a variant, `0/0` included, and a run that assessed
+  nothing declines to write its `--write-baseline` file rather than ratchet on
+  hashes no measurement stands behind.
 - **`compile verify --logger` writes its file when the run aborts.** An abort on
   config, analysis or host-compile errors, and the new empty-tree refusal,
   returned before the TRX or JUnit file was written, so a CI publisher saw no
@@ -56,7 +63,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workspace now writes the requested artifact with one `unverified` entry —
   nothing was attempted, so nothing was false — which names the offending file
   and carries the aborting diagnostics. Both exporters still count that entry as
-  a failure, so the suite fails.
+  a failure, so the suite fails. A `--input` directory that does not exist takes
+  the same path as the emptied one, because a rename is the other half of the
+  same accident.
 
 - **`Bytes` is an immutable value type ([ADR-0033](docs/adr/0033-bytes-is-an-immutable-value-type.md)).**
   `Bytes` lowered to a bare `byte[]`, so a host array reached the domain by

@@ -106,15 +106,19 @@ reported — honesty applies to the denominator too).
 exits 2, gate findings exit 3, and a selected gate that assessed nothing with no
 finding exits 4. Two shapes report that loss. `Unassessed` is the first: the
 harness dropped the run, so the gate cannot see what the variant would have
-shown, and zero findings over it is silence rather than evidence. A run whose
-*every* variant is `NoIndependentOracle` is the second: entanglement emptied
-every candidate row, so the run assessed nothing and a green gate over it would
-be the mirroring tautology passing itself. The remaining two outcomes the "in
-denominator" table above excludes leave the denominator *with* evidence — the
-type system rejected the variant, or the SMT tier certified it equivalent — so a
-denominator they empty is not a loss, and the denominator column stays a ratio
-and never a gate. A run that derives no variant measures the catalog's reach,
-which is #755's question, not a loss.
+shown, and zero findings over it is silence rather than evidence. An empty
+denominator holding at least one `NoIndependentOracle` variant is the second:
+entanglement emptied the rows entitled to judge, so the run assessed nothing and
+a green gate over it would be the mirroring tautology passing itself. The
+predicate reads the ASSESSED denominator rather than the derived variant count,
+so one variant leaving by another door cannot hide the emptiness. The remaining
+two outcomes the "in denominator" table above excludes leave the denominator
+*with* evidence — the type system rejected the variant, or the SMT tier
+certified it equivalent — so a denominator only they empty is not a loss, and
+the denominator column stays a ratio and never a gate. A run that derives no
+variant measures the catalog's reach, which is #755's question, not a loss. A
+run that assessed nothing writes no `--write-baseline` file: the ratchet's
+stored side records what a measurement accounted for.
 
 **Layout.** Variant generation is a pure, deterministic AST-to-AST transform
 and lives in `Trulic.Compiler` (netstandard2.0) beside the binder walks it

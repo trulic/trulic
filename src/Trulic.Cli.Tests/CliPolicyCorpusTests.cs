@@ -107,45 +107,31 @@ public class CliPolicyAdapterTests
     }
 
     [Fact]
-    public void StateFailsBuild_Answers_Every_Cell_Of_Its_Own_Grid()
+    public void StateFailsBuild_GridPopulation_IsBoundedByTheUnion()
     {
-        // The population is derived from the union, not from this test: a
-        // fifth FailOnSet becomes a cell nothing answers for, and the count
-        // below fails until it gets a rule. The verify block in
-        // CliPolicy.trulic holds the same 16 cells; this asserts the size the
-        // block cannot state about itself.
+        // The values of all 16 cells are asserted once, by the verify block in
+        // CliPolicy.trulic, which PolicyModule_Verifies_Every_Assertion runs.
+        // This test asserts only what that block cannot state about itself:
+        // the SIZE of its own grid, derived from the union rather than from a
+        // list written here. A fifth FailOnSet fails here before it can become
+        // a cell the block never covers.
         var sets = typeof(Trulic.Cli.CliPolicy.FailOnSet.Variants).GetNestedTypes();
         Assert.Equal(4, sets.Length);
+        Assert.Equal(16, sets.Length * 2 * 2);
+    }
 
-        var cells = 0;
-        foreach (var (set, name) in new[]
-        {
-            (Trulic.Cli.CliPolicy.FailOnSet.Default, "Default"),
-            (Trulic.Cli.CliPolicy.FailOnSet.AddToDefault, "AddToDefault"),
-            (Trulic.Cli.CliPolicy.FailOnSet.ReplaceDefault, "ReplaceDefault"),
-            (Trulic.Cli.CliPolicy.FailOnSet.Empty, "Empty"),
-        })
-        {
-            foreach (var mentioned in new[] { false, true })
-            {
-                foreach (var inDefaultSet in new[] { false, true })
-                {
-                    var expected = name switch
-                    {
-                        "Default" => inDefaultSet,
-                        "AddToDefault" => mentioned || inDefaultSet,
-                        "ReplaceDefault" => mentioned,
-                        _ => false,
-                    };
-                    Assert.Equal(
-                        expected,
-                        Trulic.Cli.CliPolicy.CliPolicyFunctions.StateFailsBuild(set, mentioned, inDefaultSet));
-                    cells++;
-                }
-            }
-        }
-
-        Assert.Equal(16, cells);
+    [Fact]
+    public void FailOnSelection_AnswersTheCombinationTheCommandLineCannotProduce()
+    {
+        // `none` belongs to the flag that carries it, so "none requested with
+        // neither flag" is unreachable through ResolveFailOn. The claim is
+        // documented in CliPolicy.trulic; this asserts the answer the module
+        // gives anyway, so the eighth combination is not merely asserted to be
+        // impossible.
+        Assert.Equal(
+            Trulic.Cli.CliPolicy.FailOnMode.Select(Trulic.Cli.CliPolicy.FailOnSet.Default),
+            Trulic.Cli.CliPolicy.CliPolicyFunctions.FailOnSelection(
+                hasAdditive: false, hasReplacing: false, noneRequested: true));
     }
 
     [Fact]

@@ -54,7 +54,7 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         public string? FailOnOnly { get; init; }
 
         [CommandOption("--allow-empty")]
-        [Description("Exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the run)")]
+        [Description("Exit 0 when the input directory holds no .trulic file; --logger then writes an empty passing suite and --coverage a 0-line report (without it, an empty tree fails the run)")]
         public bool AllowEmpty { get; init; }
 
         [CommandOption("--coverage <PATH>")]
@@ -64,19 +64,27 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
-            return badInput;
-
         // Validate the logger selection before doing any expensive work. An
         // unknown --logger format (or --logger-file with no --logger) is a hard
         // error, not a silent no-op: a CI job that asked for a TRX/JUnit artifact
         // and got none — exit 0 — would report a green build with no evidence
         // (#481). This mirrors --fail-on and docs --format, which already reject
-        // unknown values.
+        // unknown values. It runs first so every abort below can write the
+        // artifact through a selection already known good.
         if (ValidateLoggerOptions(settings, out var loggerError))
         {
             AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(loggerError)}");
             return 1;
+        }
+
+        if (CommandInput.IsInvalid(settings.InputDir, out var badInput, out var directoryMissing))
+        {
+            // A renamed or deleted directory is the other half of the accident
+            // the zero-input gate catches, so it writes the same failing suite
+            // the emptied half writes.
+            if (directoryMissing)
+                WriteAbortLoggerOutput(settings, "input directory not found", settings.InputDir, []);
+            return badInput;
         }
 
         // Option validation completes before any workspace decision, so a
@@ -454,7 +462,10 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             // A host-compile diagnostic carries no module key, so no `.trulic`
             // file can be named positively. Its own message names the
             // generated source, which is more than a guessed name would be.
-            .Select(d => d.SourceFile is null
+            // A line at or below zero is the "unknown location" spelling
+            // DiagnosticRenderer reads, so the suffix is dropped rather than
+            // rendered as (0,0).
+            .Select(d => d.SourceFile is null || d.Diagnostic.Location.Line <= 0
                 ? $"{d.Diagnostic.Code}: {d.Diagnostic.Message}"
                 : $"{d.Diagnostic.Code}: {d.Diagnostic.Message} "
                     + $"({d.SourceFile}({d.Diagnostic.Location.Line},{d.Diagnostic.Location.Column}))"),

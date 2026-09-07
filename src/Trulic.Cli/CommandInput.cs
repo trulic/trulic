@@ -21,8 +21,20 @@ internal static class CommandInput
     /// <see langword="true"/> so the caller can bail. Otherwise returns
     /// <see langword="false"/>.
     /// </summary>
-    public static bool IsInvalid(string? inputDir, out int exitCode)
+    public static bool IsInvalid(string? inputDir, out int exitCode) =>
+        IsInvalid(inputDir, out exitCode, out _);
+
+    /// <summary>
+    /// <see cref="IsInvalid(string?, out int)"/> plus which of the two
+    /// failures occurred. A missing <c>--input</c> is a defect in the
+    /// command line; a directory that does not exist is a property of the
+    /// workspace — the renamed half of the accident the zero-input gate
+    /// catches — so <c>compile verify</c> reports it the way it reports
+    /// every other workspace abort.
+    /// </summary>
+    public static bool IsInvalid(string? inputDir, out int exitCode, out bool directoryMissing)
     {
+        directoryMissing = false;
         if (string.IsNullOrWhiteSpace(inputDir))
         {
             AnsiConsole.MarkupLine("[red]Error:[/] the [yellow]--input[/] option is required.");
@@ -34,6 +46,7 @@ internal static class CommandInput
         {
             AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{Markup.Escape(inputDir)}[/]");
             exitCode = 1;
+            directoryMissing = true;
             return true;
         }
 
