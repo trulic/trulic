@@ -1337,27 +1337,25 @@ pure F(x: Decimal, n: Decimal): Decimal
     // ----------------------------------------------------------------------
 
     /// <summary>
-    /// A match-arm pattern head that shares an imported extern's spelling is a
-    /// BINDER. It destructures the subject's variant, and the emitted switch
-    /// crosses no boundary, so the proof has nothing it cannot see through.
-    /// The predicate's own walk must read the pattern the way the call graph
-    /// and the taint analyzer do — `ReachesExtern` already answers false here,
-    /// and a refusal would contradict the `reachesExtern` the docs publish.
+    /// One fixture for the pattern rows below: an imported extern named
+    /// `Hash`, and a proofed function whose body is <paramref name="body"/>.
+    /// The variant `Hash` shares the extern's spelling, so a walk that reads a
+    /// pattern head as a call finds the extern through it.
     /// </summary>
-    [Fact]
-    public void AnExternSpelledInAMatchArmPattern_DoesNotRefuseTheProof()
+    private static ProofRefusalPredicate.Refusal? CheckAgainstAnExternNamedHash(
+        string variant, string body)
     {
         var crypto = TrulicParser.Parse("""
             extern module Lib.Crypto impl "Crypto.impl.cs"
             public extern Hash(n: Integer): Integer
             """);
-        var app = TrulicParser.Parse("""
+        var app = TrulicParser.Parse($$"""
             module App.Core
             import Lib.Crypto
 
             union Signal {
               Idle
-              Hash(Amount: Integer)
+              {{variant}}(Amount: Integer)
             }
 
             pure Read(s: Signal, n: Integer): Integer
@@ -1365,10 +1363,7 @@ pure F(x: Decimal, n: Decimal): Decimal
                 (Signal.Idle, n) == n
               }
             {
-              return match s {
-                Hash(a) => a
-                Idle => n
-              };
+              {{body}}
             }
             """);
 
@@ -1376,58 +1371,46 @@ pure F(x: Decimal, n: Decimal): Decimal
         var proof = fn.ProofBlocks.Single();
         var taint = ExternTaintAnalyzer.Analyze(new[] { crypto, app });
 
-        Assert.False(taint.ReachesExtern("App.Core.Read"));
+        // The taint analyzer and this predicate answer the same question, so
+        // the row also pins that they agree — a refusal the analyzer's own
+        // `reachesExtern` contradicts is the defect, not just a strict verdict.
+        Assert.Equal(
+            body.Contains("=> Hash(", StringComparison.Ordinal),
+            taint.ReachesExtern("App.Core.Read"));
 
-        var refusal = ProofRefusalPredicate.Check(
+        return ProofRefusalPredicate.Check(
             proof.Where, proof.Assertions, fn, app, ModuleAnalysis.Build(app), taint);
-
-        Assert.True(refusal?.RefusalKind != ProofRefusalPredicate.Kind.ExternTaint,
-            "A pattern head is a binder, so the proof owes no extern-taint refusal. Reported: "
-            + refusal?.Reason);
     }
 
     /// <summary>
-    /// The table-row spelling of the same program. Both pattern positions ride
-    /// one walk, so both are pinned.
+    /// A pattern head that shares an imported extern's spelling is a BINDER.
+    /// It destructures the subject's variant, and the emitted switch crosses
+    /// no boundary, so the proof has nothing it cannot see through. This walk
+    /// must read a pattern the way the call graph and the taint analyzer do,
+    /// or the refusal contradicts the `reachesExtern` the docs publish (#979).
+    /// Both pattern positions ride one walk, so both are pinned.
     /// </summary>
-    [Fact]
-    public void AnExternSpelledInATableRowPattern_DoesNotRefuseTheProof()
+    [Theory]
+    [InlineData("match arm", """
+        return match s {
+          Hash(a) => a
+          Idle => n
+        };
+        """)]
+    [InlineData("table row", """
+        return table (s) {
+          (Hash(a)) => a
+          (_) => n
+        };
+        """)]
+    public void AnExternSpelledInAPatternHead_DoesNotRefuseTheProof(
+        string position, string body)
     {
-        var crypto = TrulicParser.Parse("""
-            extern module Lib.Crypto impl "Crypto.impl.cs"
-            public extern Hash(n: Integer): Integer
-            """);
-        var app = TrulicParser.Parse("""
-            module App.Core
-            import Lib.Crypto
-
-            union Signal {
-              Idle
-              Hash(Amount: Integer)
-            }
-
-            pure Read(s: Signal, n: Integer): Integer
-              proof "identity" forall (n) {
-                (Signal.Idle, n) == n
-              }
-            {
-              return table (s) {
-                (Hash(a)) => a
-                (_) => n
-              };
-            }
-            """);
-
-        var fn = app.Declarations.OfType<FunctionDecl>().Single();
-        var proof = fn.ProofBlocks.Single();
-        var taint = ExternTaintAnalyzer.Analyze(new[] { crypto, app });
-
-        var refusal = ProofRefusalPredicate.Check(
-            proof.Where, proof.Assertions, fn, app, ModuleAnalysis.Build(app), taint);
+        var refusal = CheckAgainstAnExternNamedHash("Hash", body);
 
         Assert.True(refusal?.RefusalKind != ProofRefusalPredicate.Kind.ExternTaint,
-            "A table-row pattern head is a binder, so the proof owes no extern-taint refusal. Reported: "
-            + refusal?.Reason);
+            $"A `{position}` pattern head is a binder, so the proof owes no extern-taint "
+            + "refusal. Reported: " + refusal?.Reason);
     }
 
     /// <summary>
@@ -1438,37 +1421,12 @@ pure F(x: Decimal, n: Decimal): Decimal
     [Fact]
     public void AnExternCalledFromAMatchArmBody_StillRefusesTheProof()
     {
-        var crypto = TrulicParser.Parse("""
-            extern module Lib.Crypto impl "Crypto.impl.cs"
-            public extern Hash(n: Integer): Integer
+        var refusal = CheckAgainstAnExternNamedHash("Ready", """
+            return match s {
+              Ready(a) => a
+              Idle => Hash(n)
+            };
             """);
-        var app = TrulicParser.Parse("""
-            module App.Core
-            import Lib.Crypto
-
-            union Signal {
-              Idle
-              Ready(Amount: Integer)
-            }
-
-            pure Read(s: Signal, n: Integer): Integer
-              proof "identity" forall (n) {
-                (Signal.Idle, n) == n
-              }
-            {
-              return match s {
-                Ready(a) => a
-                Idle => Hash(n)
-              };
-            }
-            """);
-
-        var fn = app.Declarations.OfType<FunctionDecl>().Single();
-        var proof = fn.ProofBlocks.Single();
-        var taint = ExternTaintAnalyzer.Analyze(new[] { crypto, app });
-
-        var refusal = ProofRefusalPredicate.Check(
-            proof.Where, proof.Assertions, fn, app, ModuleAnalysis.Build(app), taint);
 
         Assert.NotNull(refusal);
         Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, refusal!.RefusalKind);
