@@ -1,7 +1,5 @@
 module Probe.EqualityRowBindingScope
 
-// A proof row reads its comparand in the same claim scope as its `where` form.
-// The Integer binding makes this String == Integer pair TRULIC2116.
 pure Keep(v: String, n: Integer): String
     verify "keeps its input" {
         ("a", 1) == "a"

@@ -173,7 +173,7 @@ public class ScalarEqualityAnalyzerTests
     }
 
     [Fact]
-    public void TheIssueExample_IsAValidUuidEquality()
+    public void TheIssueExample_DoesNotReportMismatchedScalarEquality()
     {
         var diagnostics = EqualityDiagnostics("""
                 module Test.RowParameterEquality
@@ -188,6 +188,28 @@ public class ScalarEqualityAnalyzerTests
                 """);
 
         Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void AUuidEqualityProof_EmitCompiles()
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
+            module Test.UuidEquality
+
+            pure Pick(x: Uuid, y: Uuid): Uuid
+              verify "picks the first" {
+                ("00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002")
+                  == "00000000-0000-0000-0000-000000000001"
+              }
+              proof "uuid equality is legal" forall (x: Uuid, y: Uuid) {
+                (x, y) == y
+              }
+            {
+              return x;
+            }
+            """)]);
+
+        Assert.Equal("clean", outcome.Render());
     }
 
     public static TheoryData<string, string, string, string?> RowAndWhereCells() => new()
@@ -241,6 +263,33 @@ public class ScalarEqualityAnalyzerTests
             """);
 
         Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void ARowOverSiblingAliases_ReportsOnlyDistinctAliasMixing()
+    {
+        var diagnostics = Diagnostics("""
+            module Test.RowAliasEquality
+
+            type CustomerId: String
+            type OrderNumber: Integer
+
+            pure Keep(id: CustomerId, order: OrderNumber): CustomerId
+              proof "aliases remain nominal" forall (id: CustomerId, order: OrderNumber) {
+                (id, order) == order
+              }
+            {
+              return id;
+            }
+            """);
+
+        var hit = Assert.Single(diagnostics, d =>
+            d.Code == DiagnosticCodes.DistinctAliasMixing
+            || d.Code == DiagnosticCodes.MismatchedScalarEquality);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, hit.Code);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Equal((8, 5), (hit.Location.Line, hit.Location.Column));
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
     }
 
     [Fact]

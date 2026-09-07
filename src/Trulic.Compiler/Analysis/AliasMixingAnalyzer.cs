@@ -19,8 +19,10 @@ namespace Trulic.Compiler.Analysis;
 /// concern; chain-related aliases (<c>type A: B</c> vs <c>B</c>) widen and are
 /// never siblings.
 ///
-/// <para>The pass CONSUMES the binder, never re-derives it: code roots come
-/// from <see cref="CodeRootEnumerator"/>, scope/shadowing from
+/// <para>The pass CONSUMES the binder, never re-derives it: executable roots
+/// come from <see cref="CodeRootEnumerator"/>. <see cref="ScalarEqualityAnalyzer"/>
+/// also hands sibling-alias rows to <see cref="CheckComparison"/> after
+/// <c>ClaimRowComparison</c> lowers them. Scope/shadowing comes from
 /// <see cref="BoundSites"/>, operand types from
 /// <see cref="ExpressionTypes.ResolveDeclaredType"/>, and alias chains from
 /// <see cref="ModuleAnalysis"/>. An operand the binder cannot type — a call
@@ -70,7 +72,7 @@ public static class AliasMixingAnalyzer
     /// An alias against an UNRELATED non-alias type is left to the future full
     /// type checker: it is a plain type error, not an alias-coercion hazard.
     /// </summary>
-    private static void CheckComparison(
+    internal static void CheckComparison(
         BinaryExpr comparison,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,

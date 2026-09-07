@@ -109,6 +109,8 @@ public static class ScalarEqualityAnalyzer
         var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
         var leftDeclared = ExpressionTypes.ResolveDeclaredType(node.Left, scope, analysis);
         var rightDeclared = ExpressionTypes.ResolveDeclaredType(node.Right, scope, analysis);
+        if (SiblingAliasesOwnTheSite(leftDeclared, rightDeclared, analysis))
+            AliasMixingAnalyzer.CheckComparison(node, scope, analysis, diagnostics);
         CheckPair(
             left, right, node.Operator, node.Location,
             leftDeclared, rightDeclared, analysis, diagnostics);
