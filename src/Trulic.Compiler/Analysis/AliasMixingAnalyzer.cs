@@ -19,8 +19,11 @@ namespace Trulic.Compiler.Analysis;
 /// concern; chain-related aliases (<c>type A: B</c> vs <c>B</c>) widen and are
 /// never siblings.
 ///
-/// <para>The pass CONSUMES the binder, never re-derives it: code roots come
-/// from <see cref="CodeRootEnumerator"/>, scope/shadowing from
+/// <para>The pass CONSUMES the binder, never re-derives it: comparisons come
+/// from <see cref="ExpressionRootEnumerator"/>, while call arguments use
+/// <see cref="CodeRootEnumerator"/>. <see cref="ScalarEqualityAnalyzer"/>
+/// also hands synthesized rows to <see cref="CheckComparison"/> according to
+/// <see cref="ClaimRowComparison.DispatchesAliasOwner"/>. Scope/shadowing comes from
 /// <see cref="BoundSites"/>, operand types from
 /// <see cref="ExpressionTypes.ResolveDeclaredType"/>, and alias chains from
 /// <see cref="ModuleAnalysis"/>. An operand the binder cannot type — a call
@@ -40,22 +43,19 @@ public static class AliasMixingAnalyzer
         var analysis = ModuleAnalysis.Build(module, allModules);
         var diagnostics = new List<Diagnostic>();
 
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             var sites = BoundSites.Collect(root, analysis,
-                n => n is BinaryExpr { Operator: "==" or "!=" } or CallExpr);
+                n => n is BinaryExpr { Operator: "==" or "!=" });
             foreach (var site in sites)
-            {
-                switch (site.Node)
-                {
-                    case BinaryExpr comparison:
-                        CheckComparison(comparison, site.Scope, analysis, diagnostics);
-                        break;
-                    case CallExpr call:
-                        CheckArguments(call, site.Scope, analysis, symbols, diagnostics);
-                        break;
-                }
-            }
+                CheckComparison((BinaryExpr)site.Node, site.Scope, analysis, diagnostics);
+        }
+
+        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        {
+            var sites = BoundSites.Collect(root, analysis, n => n is CallExpr);
+            foreach (var site in sites)
+                CheckArguments((CallExpr)site.Node, site.Scope, analysis, symbols, diagnostics);
         }
 
         return diagnostics;
@@ -70,7 +70,7 @@ public static class AliasMixingAnalyzer
     /// An alias against an UNRELATED non-alias type is left to the future full
     /// type checker: it is a plain type error, not an alias-coercion hazard.
     /// </summary>
-    private static void CheckComparison(
+    internal static void CheckComparison(
         BinaryExpr comparison,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
@@ -85,11 +85,8 @@ public static class AliasMixingAnalyzer
         var rightAlias = analysis.IsAliasName(right);
         if (!leftAlias && !rightAlias) return;
 
-        if (leftAlias && rightAlias)
+        if (OwnsDistinctAliasComparison(left, right, analysis))
         {
-            if (analysis.AliasChainContains(left, right) || analysis.AliasChainContains(right, left))
-                return; // chain-related: the deeper alias widens to the other
-
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DistinctAliasMixing,
                 $"operator `{comparison.Operator}` mixes distinct constrained aliases `{left}` and " +
@@ -103,6 +100,7 @@ public static class AliasMixingAnalyzer
             });
             return;
         }
+        if (leftAlias && rightAlias) return;
 
         var (alias, other) = leftAlias ? (left, right) : (right, left);
         if (!analysis.AliasChainContains(alias, other))
@@ -119,6 +117,16 @@ public static class AliasMixingAnalyzer
             Help = $"unwrap the alias explicitly (`.Value`) to compare raw `{other}` values, or " +
                    $"widen it first through a `{other}`-annotated `let`",
         });
+    }
+
+    internal static bool OwnsDistinctAliasComparison(
+        string? left, string? right, ModuleAnalysis analysis)
+    {
+        if (left is null || right is null) return false;
+        if (string.Equals(left, right, System.StringComparison.Ordinal)) return false;
+        if (!analysis.IsAliasName(left) || !analysis.IsAliasName(right)) return false;
+        return !analysis.AliasChainContains(left, right)
+            && !analysis.AliasChainContains(right, left);
     }
 
     /// <summary>

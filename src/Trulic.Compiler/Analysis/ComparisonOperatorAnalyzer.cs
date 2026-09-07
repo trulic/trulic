@@ -55,14 +55,14 @@ public static class ComparisonOperatorAnalyzer
             var success = ExternContracts.GetSuccessType(fn).Name;
 
             foreach (var block in fn.VerifyBlocks)
-                CheckRows(block.Assertions, Scope(success, [], fn, null), analysis, diagnostics);
+                CheckRows(block.Assertions, ClaimRowComparison.Scope(success, [], fn, null), analysis, diagnostics);
             foreach (var block in fn.ProofBlocks)
                 CheckRows(
-                    block.Assertions, Scope(success, block.Bindings, fn, ClaimKind.Proof),
+                    block.Assertions, ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Proof),
                     analysis, diagnostics);
             foreach (var block in fn.ConjectureBlocks)
                 CheckRows(
-                    block.Assertions, Scope(success, block.Bindings, fn, ClaimKind.Conjecture),
+                    block.Assertions, ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Conjecture),
                     analysis, diagnostics);
         }
 
@@ -78,62 +78,13 @@ public static class ComparisonOperatorAnalyzer
         foreach (var assertion in assertions)
         {
             if (!ExpressionTypes.IsOrderingOperator(assertion.Expected.ComparisonOp)) continue;
-            if (assertion.Expected.EqualityValue is not { } expected) continue;
+            if (assertion.Expected.EqualityValue is null) continue;
 
-            var comparison = new BinaryExpr(
-                Subject(assertion),
-                assertion.Expected.ComparisonOp,
-                expected,
-                assertion.Location);
+            var comparison = ClaimRowComparison.Lower(assertion);
 
             TemporalArithmeticAnalyzer.CheckBinary(comparison, scope, analysis, diagnostics);
             ScalarArithmeticAnalyzer.CheckBinary(comparison, scope, analysis, diagnostics);
         }
     }
 
-    /// <summary>
-    /// The name the row's subject is bound under while its comparison is typed.
-    /// <c>!</c> is not an identifier character, so no source binding can collide
-    /// with it — the same guard <c>SmtExprEncoder.TimeLiteralPrefix</c> uses.
-    /// </summary>
-    private const string SubjectBinding = "it!";
-
-    /// <summary>
-    /// The row's left operand is the subject applied to the row's inputs, which
-    /// is what <c>(args)</c> and the explicit <c>it(args)</c> spell (ADR-0012).
-    /// Its type is the one the DECLARATION gives, so it is bound into the scope
-    /// rather than resolved from a synthesized call.
-    /// <para>
-    /// A call would re-ask a question the declaration already answers, and
-    /// answer it less often: <c>CallReturnTypeName</c> declines an <c>extern</c>
-    /// and a <c>rejects</c>-bearing callee, whose call is Result-shaped at a
-    /// handling <c>match</c>. A row is not that position — it compares the
-    /// SUCCESS value — so declining there would drop the case this rule was
-    /// built for (#404: an ordering over a <c>Bytes</c> from an extern).
-    /// </para>
-    /// </summary>
-    private static IdentifierExpr Subject(VerifyAssertion assertion) =>
-        new IdentifierExpr(SubjectBinding, assertion.Location);
-
-    /// <summary>
-    /// The scope a row's comparison is typed in: its subject, over the scope the
-    /// claim itself binds.
-    /// <para>
-    /// <see cref="ExpressionRootEnumerator.ClaimScope"/> owns the second half
-    /// and this rule must not restate it — a copy that seeded only the
-    /// <c>forall</c> bindings could not type a row whose comparand is an
-    /// unquantified parameter, which a `proof` sees and its `where` twin reads
-    /// (#908). A <c>verify</c> block quantifies nothing and binds nothing, so
-    /// its rows carry the subject alone.
-    /// </para>
-    /// </summary>
-    private static Dictionary<string, string> Scope(
-        string success, IReadOnlyList<ForallBinding> bindings, FunctionDecl fn, ClaimKind? kind)
-    {
-        var scope = kind is { } claim
-            ? ExpressionRootEnumerator.ClaimScope(bindings, fn, claim).Scope
-            : new Dictionary<string, string>(System.StringComparer.Ordinal);
-        scope[SubjectBinding] = success;
-        return scope;
-    }
 }

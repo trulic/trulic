@@ -1557,11 +1557,14 @@ ordinary guard, as `q >= 1`, `q < 10`, `q <= 10` are. Literal patterns over
 an alias subject in `match` arms and decision-table cells likewise keep
 implicit base-domain equality. Only `==`/`!=` demands the explicit unwrap.
 
-**Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands and
-direct function-call arguments with a resolvable callee; an operand the
-compiler cannot type stays silent. Constructor fields and other landing
-positions validate at their own seam, and `verify` rows are not walked — a
-mixed argument in a row fails when the generated test compiles.
+**Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands in every
+expression root. A synthesized row reports TRULIC2093 for sibling aliases in
+all claim tiers. A proof or conjecture row also reports TRULIC2094 for a
+nonliteral alias/base pair (§6.9.1, §6.10). A concrete `verify` expectation is
+a landing value and converts to the result type before comparison. Direct
+function-call arguments are checked only in executable roots with a resolvable
+callee. An operand the compiler cannot type stays silent. Constructor fields
+and other landing positions validate at their own seam.
 
 ## 3.4 Standard Library and Boundary Types
 
@@ -4599,7 +4602,7 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 
 `<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. An operand of any other sort — a `String`, a `DateTime`, a shape, an entity, a list or a map — carries no ordering here. The claim is then **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types.
 
-The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify`, `proof` or `conjecture` ROW states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is: **TRULIC2117** over a governed scalar pair, **TRULIC2107** over a temporal one. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
+The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify`, `proof` or `conjecture` ROW states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is. A mismatched equality reports **TRULIC2116**. An ordering reports **TRULIC2117** over a governed scalar pair or **TRULIC2107** over a temporal one. Proof and conjecture comparands use the scope rules in §6.9.1 and §6.10. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
 
 The rules divide by who owns the answer, in three cases and not two. Where the language REFUSES the ordering — a `Boolean`, a `Uuid` and a `Bytes` among them, every other governed scalar the scalar table leaves unordered, and a `CalendarDuration`, which the temporal table leaves unordered because a month is no count of ticks — it answers, and the answer is an error. Where the language GRANTS the ordering and the tier cannot state it — a `String`, an alias over one, a `DateTime` — the program is legal and the refusal is the tier's alone. Where the language settles nothing — a shape, an entity, a list, a map — no rule fires, and the tier's refusal is again the only report the author gets. Only the first case fails the build.
 

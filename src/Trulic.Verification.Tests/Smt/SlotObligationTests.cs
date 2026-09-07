@@ -307,10 +307,10 @@ module T
 pure F(p: Integer): Integer
   verify ""identity"" {{ (3) == 3 }}
   proof ""identity"" forall ({binding}) {{
-    ({term}) == ({term})
+    ({term}) == 3
   }}
 {{
-  return p;
+  return 3;
 }}
 ", CompileCheckRefuses(TermForSpelling(term), "Integer"));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -340,10 +340,10 @@ module T
 pure F(p: Integer): Integer
   verify ""identity"" {{ (3) == 3 }}
   proof ""identity"" forall ({binding}) {{
-    ({term}) == ({term})
+    ({term}) == 3
   }}
 {{
-  return p;
+  return 3;
 }}
 ", CompileCheckRefuses(TermForSpelling(term), "Integer"));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -484,10 +484,10 @@ module T
 pure F(p: {slot}): {slot}
   verify ""identity"" {{ ({Lit(slot)}) == {Lit(slot)} }}
   proof ""identity"" forall ({binding}) {{
-    ({term}) == ({term})
+    ({term}) == {Lit(slot)}
   }}
 {{
-  return p;
+  return {Lit(slot)};
 }}
 ", CompileCheckRefuses(TermForSpelling(term), slot));
         AssertCell(termName, slot, r);
