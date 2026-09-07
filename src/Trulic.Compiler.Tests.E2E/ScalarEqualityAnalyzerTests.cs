@@ -320,20 +320,24 @@ public class ScalarEqualityAnalyzerTests
         Assert.Equal((8, 6), (diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
-    [Fact]
-    public void AnAliasRowAgainstItsBaseLiteral_RemainsLegal()
+    [Theory]
+    [InlineData("String", "\"value\"")]
+    [InlineData("Integer", "1")]
+    [InlineData("Integer", "-1")]
+    [InlineData("Boolean", "true")]
+    public void AnAliasRowAgainstItsBaseLiteral_RemainsLegal(string type, string literal)
     {
-        var diagnostics = Diagnostics("""
+        var diagnostics = Diagnostics($$"""
             module Test.AliasLiteralRow
 
-            type CustomerId: String
+            type Wrapped: {{type}}
 
-            pure Keep(id: CustomerId): CustomerId
+            pure Keep(value: Wrapped): Wrapped
               verify "a literal targets the result slot" {
-                ("customer-1") == "customer-1"
+                ({{literal}}) == {{literal}}
               }
             {
-              return id;
+              return value;
             }
             """);
 
@@ -341,6 +345,24 @@ public class ScalarEqualityAnalyzerTests
             DiagnosticCodes.DistinctAliasMixing
             or DiagnosticCodes.AliasBaseComparison
             or DiagnosticCodes.MismatchedScalarEquality);
+    }
+
+    [Fact]
+    public void AnIncompatibleAliasRowLiteral_KeepsTheScalarDiagnostic()
+    {
+        var hit = Assert.Single(RelevantAliasDiagnostics("""
+            module Test.IncompatibleAliasLiteral
+            type Wrapped: Integer
+            pure Keep(value: Wrapped): Wrapped
+              verify "incompatible literal" {
+                (1) == "one"
+              }
+            { return value; }
+            """));
+
+        Assert.Equal(DiagnosticCodes.MismatchedScalarEquality, hit.Code);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Equal((5, 5), (hit.Location.Line, hit.Location.Column));
     }
 
     private static Diagnostic AliasComparisonDiagnostics(
@@ -366,6 +388,141 @@ public class ScalarEqualityAnalyzerTests
             d.Code == DiagnosticCodes.DistinctAliasMixing
             || d.Code == DiagnosticCodes.MismatchedScalarEquality);
     }
+
+    [Theory]
+    [InlineData("verify", true)]
+    [InlineData("example", true)]
+    [InlineData("tag", true)]
+    [InlineData("verify", false)]
+    [InlineData("example", false)]
+    [InlineData("tag", false)]
+    public void NonCodeExpressionRoots_ReportOneExactAliasDiagnostic(
+        string position, bool siblings)
+    {
+        var expression = siblings ? "Left() == Right()" : "Left() == Raw()";
+        var site = position switch
+        {
+            "verify" => $$"""
+                pure Observe(flag: Boolean): Boolean
+                  verify "comparison" {
+                    ({{expression}}) == true
+                  }
+                { return flag; }
+                """,
+            "example" => $$"""
+                shape Sample {
+                  Flag: Boolean
+                  example Bad { Flag: {{expression}} }
+                }
+                """,
+            _ => $$"""
+                tag Mark { Flag: Boolean }
+                shape Sample {
+                  @Mark(Flag: {{expression}})
+                  Flag: Boolean
+                }
+                """,
+        };
+        var diagnostics = Diagnostics($$"""
+            module Test.NonCodeAliasEquality
+            type A: String
+            type B: String
+            pure Left(): A { return "x"; }
+            pure Right(): B { return "x"; }
+            pure Raw(): String { return "x"; }
+            {{site}}
+            """);
+        var code = siblings
+            ? DiagnosticCodes.DistinctAliasMixing
+            : DiagnosticCodes.AliasBaseComparison;
+        var hit = Assert.Single(diagnostics, d => d.Code == code);
+
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
+        Assert.Equal(siblings
+            ? "operator `==` mixes distinct constrained aliases `A` and `B` — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create"
+            : "operator `==` compares `A` with its base type `String` — the base operand has not passed `A`'s validation, so the comparison crosses the alias's nominal boundary",
+            hit.Message);
+        var expectedLocation = position switch
+        {
+            "verify" => (9, 6),
+            "example" => (9, 23),
+            _ => (9, 15),
+        };
+        Assert.Equal(expectedLocation, (hit.Location.Line, hit.Location.Column));
+    }
+
+    [Fact]
+    public void NonCodeRoots_DoNotExpandAliasCallArgumentChecks()
+    {
+        var diagnostics = Diagnostics("""
+            module Test.NonCodeAliasCall
+            type A: String
+            type B: String
+            pure Left(): A { return "x"; }
+            pure Consume(value: B): Boolean { return true; }
+            tag Mark { Flag: Boolean }
+            shape Sample {
+              @Mark(Flag: Consume(Left()))
+              Flag: Boolean
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DistinctAliasMixing);
+    }
+
+    [Theory]
+    [InlineData("proof", "==", "A", "id", "raw")]
+    [InlineData("conjecture", "!=", "A", "id", "Raw()")]
+    [InlineData("proof", "!=", "A", "id", "box.Value")]
+    [InlineData("conjecture", "==", "String", "raw", "id")]
+    public void BoundAliasBaseClaimRows_MatchTheirWhereTwins(
+        string claim, string op, string resultType, string result, string comparand)
+    {
+        var rowSource = AliasBaseClaimSource(
+            claim, resultType, result, where: null, $"(id, raw, box) {op} {comparand}");
+        var whereSource = AliasBaseClaimSource(
+            claim, resultType, result, $"Keep(id, raw, box) {op} {comparand}",
+            $"(id, raw, box) == {result}");
+        var row = RelevantAliasDiagnostics(rowSource);
+        var where = RelevantAliasDiagnostics(whereSource);
+
+        Assert.Equal(row.Select(d => (d.Code, d.Message, d.Severity)),
+            where.Select(d => (d.Code, d.Message, d.Severity)));
+        var rowHit = Assert.Single(row);
+        var whereHit = Assert.Single(where);
+        Assert.Equal(DiagnosticCodes.AliasBaseComparison, rowHit.Code);
+        Assert.Equal(DiagnosticSeverity.Error, rowHit.Severity);
+        Assert.Equal((8, 5), (rowHit.Location.Line, rowHit.Location.Column));
+        Assert.Equal(7, whereHit.Location.Line);
+        Assert.Equal(claim == "proof" ? 71 : 76, whereHit.Location.Column);
+    }
+
+    private static string AliasBaseClaimSource(
+        string claim, string resultType, string result, string? where, string row)
+    {
+        var whereClause = where is null ? "" : $" where ({where})";
+        return $$"""
+            module Test.ClaimAliasBase
+            type A: String
+            shape Box { Value: String }
+            pure Raw(): String { return "x"; }
+
+            pure Keep(id: A, raw: String, box: Box): {{resultType}}
+              {{claim}} "alias boundary" forall (id: A, raw: String, box: Box){{whereClause}} {
+                {{row}}
+              }
+            {
+              return {{result}};
+            }
+            """;
+    }
+
+    private static List<Diagnostic> RelevantAliasDiagnostics(string source) =>
+        Diagnostics(source).Where(d => d.Code is
+            DiagnosticCodes.DistinctAliasMixing
+            or DiagnosticCodes.AliasBaseComparison
+            or DiagnosticCodes.MismatchedScalarEquality).ToList();
 
     [Fact]
     public void SiblingAliases_KeepOnlyDistinctAliasMixing()
