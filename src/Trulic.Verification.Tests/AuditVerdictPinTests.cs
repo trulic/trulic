@@ -162,7 +162,7 @@ public class AuditVerdictPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Empty(run.Diagnostics);
         var bigRect = Assert.Single(run.Results, r => r.EntryName == "Area_big_rect");
         Assert.Equal(VerificationState.Unverified, bigRect.State);
         Assert.Contains("Non-exhaustive match", bigRect.Message, StringComparison.Ordinal);
@@ -232,7 +232,7 @@ public class AuditVerdictPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Empty(run.Diagnostics);
         var proof = Assert.Single(run.Results, r => r.EntryName.StartsWith("proof_Pow_", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, proof.State);
     }
@@ -241,9 +241,12 @@ public class AuditVerdictPinTests : IDisposable
     /// Entity <c>==</c> compares identity, which ADR-0021 settles for the
     /// language. In a verify row it means an author who wrote the fields out
     /// is told the row holds when only the identity matched: the two sides
-    /// differ in <c>Total</c> and the row reports Verified with no
-    /// diagnostic. Retire by asserting the row carries a diagnostic pointing
-    /// the author at the identity comparison, not by changing the verdict.
+    /// differ in <c>Total</c> and the row reports Verified.
+    ///
+    /// <para>The retirement is a DIAGNOSTIC, not a different verdict, so the
+    /// silence is the half that has to be pinned: the module draws no
+    /// diagnostic at all, at any severity. An error-only assertion would stay
+    /// green when the fix lands as the advisory it most likely is.</para>
     /// </summary>
     [Fact]
     public void EntityEqualityInAVerifyRow_ComparesIdentityOnly_AndReportsVerified()
@@ -267,7 +270,7 @@ public class AuditVerdictPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Empty(run.Diagnostics);
         var row = Assert.Single(run.Results, r => r.EntryName == "Same_differs_in_Total");
         Assert.Equal(VerificationState.Verified, row.State);
     }
@@ -278,8 +281,13 @@ public class AuditVerdictPinTests : IDisposable
     /// over an empty list is none of the three and reaches run time, where
     /// the host answers with the same exception type the language uses for an
     /// absent option and a non-exhaustive match — so the row's message names
-    /// no defect a rule author could act on. Retire by asserting either a
-    /// diagnostic on the unguarded receiver or a named defect in the message.
+    /// no defect a rule author could act on.
+    ///
+    /// <para>Both retirement paths are pinned, because either one alone
+    /// leaves the other invisible: the message is asserted WHOLE, so naming
+    /// the defect reddens this even if the host detail is kept alongside it,
+    /// and the module is asserted to draw no diagnostic at any severity, so a
+    /// warning on the unguarded receiver reddens it too.</para>
     /// </summary>
     [Fact]
     public void ReduceOverAnEmptyList_ReachesRunTime_OutsideTheClosedDefectSet()
@@ -296,10 +304,10 @@ public class AuditVerdictPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Empty(run.Diagnostics);
         var row = Assert.Single(run.Results, r => r.EntryName == "SumOf_empty");
         Assert.Equal(VerificationState.Unverified, row.State);
-        Assert.Contains("Sequence contains no elements", row.Message, StringComparison.Ordinal);
+        Assert.Equal("Sequence contains no elements", row.Message);
     }
 
     /// <summary>
@@ -325,10 +333,10 @@ public class AuditVerdictPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Empty(run.Diagnostics);
         var row = Assert.Single(run.Results, r => r.EntryName == "Scaled_five");
         Assert.Equal(VerificationState.Unverified, row.State);
-        Assert.Contains("overflow", row.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Arithmetic operation resulted in an overflow.", row.Message);
     }
 
     private void WriteSource(string name, string source) =>

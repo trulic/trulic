@@ -1,6 +1,5 @@
 using System.IO;
 using Trulic.Compiler.Config;
-using Trulic.Lsp.Handlers;
 
 namespace Trulic.Lsp.Tests;
 
@@ -10,25 +9,24 @@ namespace Trulic.Lsp.Tests;
 /// over its diagnostics; nothing in <c>src/Trulic.Lsp</c> calls it, so a
 /// project that has silenced a code still sees it underlined.
 ///
-/// <para>The pin is taken at the WORKSPACE level rather than at the publish
-/// notification: the server's publish path is framework glue over
-/// <c>TrulicWorkspace.GetDiagnostics</c> and
-/// <c>DiagnosticsPublisher.ConvertDiagnostics</c>, and no in-memory harness
-/// in this project drives the notification itself. Both halves are asserted
-/// here — the workspace still carries the diagnostic, and the conversion the
-/// server would apply to it publishes an error — so the seam is measured
-/// end to end apart from the transport.</para>
+/// <para>The assertion is taken on
+/// <c>TrulicLanguageServer.BuildMergedDiagnostics</c>, which is the whole
+/// publish payload — the only thing between it and the client is the facade
+/// call that hands the list to <c>PublishDiagnostics</c>. That matters for
+/// retirement: it is also the seam a fix would apply the overrides at, so
+/// applying them there turns this pin red, which reading the workspace and
+/// converting one diagnostic by hand would not.</para>
 ///
 /// <para>The paired assertion is what makes a green run mean something: the
 /// same config, applied through the loader the CLI uses, DROPS the
-/// diagnostic. So a silent workspace here would mean the override arrived,
-/// not that the code stopped being raised. Retire by asserting the workspace
-/// drops it too.</para>
+/// diagnostic. So a silent publish here would mean the override arrived, not
+/// that the code stopped being raised. Retire by asserting the published set
+/// no longer carries the code.</para>
 /// </summary>
 public class ConfigSeverityOverrideWireTests
 {
     [Fact]
-    public void SilencedCode_StillReachesTheEditor_ThoughTheLoaderWouldDropIt()
+    public void SilencedCode_StillReachesThePublishedSet_ThoughTheLoaderWouldDropIt()
     {
         var root = Path.Combine(Path.GetTempPath(), "trulic-lsp-severity-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -59,24 +57,28 @@ public class ConfigSeverityOverrideWireTests
             var uri = TrulicWorkspace.PathToUri(path);
             workspace.OpenDocument(uri, source);
 
-            var editor = workspace.GetDiagnostics(uri);
-            var raised = Assert.Single(
-                editor, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+            // The payload the server publishes, built by the same method the
+            // publish path calls. No coordinator: this document has no live
+            // verification run, so the workspace's own diagnostics are the set.
+            var published = TrulicLanguageServer.BuildMergedDiagnostics(workspace, null, uri);
+            var silenced = Assert.Single(
+                published, d => d.Code!.Value.String == DiagnosticCodes.MissingHappyPathVerification);
+            Assert.Equal(
+                OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
+                silenced.Severity);
 
             // The override the editor ignored is real: the loader the CLI runs
             // over the same diagnostics with the same config removes it.
-            var afterOverride = TrulicProjectConfigLoader.ApplyOverrides(editor, config);
+            var afterOverride = TrulicProjectConfigLoader.ApplyOverrides(
+                workspace.GetDiagnostics(uri), config);
             Assert.DoesNotContain(
                 afterOverride, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
-
-            var published = DiagnosticsPublisher.ConvertDiagnostics([raised]);
-            Assert.Equal(
-                OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
-                Assert.Single(published).Severity);
         }
         finally
         {
-            Directory.Delete(root, recursive: true);
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
         }
     }
 }
