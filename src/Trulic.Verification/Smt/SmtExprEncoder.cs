@@ -108,8 +108,9 @@ internal sealed class SmtExprEncoder
     private readonly Dictionary<uint, string> _baseTypeName = new();
 
     // The conditions that reach the point being encoded (ADR-0009): an `if`
-    // branch's condition, its negation on the else side, and a short-circuit
-    // operator's left operand. An arithmetic term encoded under these is only
+    // branch's condition, its negation on the else side, a `&&`'s left operand,
+    // and a `||`'s left operand NEGATED — that operator's right side runs when
+    // the left is false. An arithmetic term encoded under these is only
     // evaluated at runtime when they all hold, so its overflow obligation
     // carries their conjunction as a reachability guard, and an inlined callee's
     // `check` is assumed under the same conjunction (§6.9.2). A branch CONDITION

@@ -528,6 +528,13 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     /// this one, <see cref="ClaimHoldingADecisionTable_IsReadByNeitherTier"/>
     /// and <see cref="ClaimHoldingALambda_IsReadByNeitherTier"/>. Teaching the
     /// encoder any one of them turns its own fixture red.</para>
+    ///
+    /// <para>The sentence names a second axis — row, <c>where</c> clause,
+    /// inlined body — and these fixtures cross only the form one, at the row
+    /// cell. That is a decision, not an omission: all three declines come from
+    /// the single default arm of <c>SmtExprEncoder.Encode</c>, which a row, a
+    /// <c>where</c> clause and an inlined body all reach by the same route, so
+    /// position is not a discriminator the code reads.</para>
     /// </summary>
     [Fact]
     public void ClaimHoldingAMatch_IsReadByNeitherTier()
@@ -910,6 +917,45 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
               }
             {
               return x < 1000 && x * x < 1000000;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = Single(run, "proof_Safe_");
+        var conjecture = Single(run, "conjecture_Safe_");
+
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+        Assert.Equal(VerificationState.Verified, conjecture.State);
+        Assert.Null(conjecture.Reason);
+    }
+
+    /// <summary>
+    /// The <c>||</c> cell of the same consumer, where the guard is the left
+    /// operand NEGATED: <c>x * x</c> runs only when <c>x &gt;= 1000</c> is
+    /// false, so the product is discharged under <c>x &lt; 1000</c>. A guard
+    /// pushed un-negated would bound the product by <c>x &gt;= 1000</c>, which
+    /// bounds nothing, and the claim would be refused.
+    /// </summary>
+    [Fact]
+    public void ShortCircuitOrGuard_BoundsTheRightOperandsArithmetic()
+    {
+        WriteSource("oroverflow.trulic", """
+            module Test.OrShortCircuitOverflow
+
+            pure Safe(x: Integer): Boolean
+              verify "small" { (2) == true }
+              verify "big" { (5000) == true }
+              proof "guarded product on the or" forall (x) where x > 0 {
+                (x) == (x >= 1000 || x * x < 1000000)
+              }
+              conjecture "guarded product on the or sampled" forall (x) where x > 0 {
+                (x) == (x >= 1000 || x * x < 1000000)
+              }
+            {
+              return x >= 1000 || x * x < 1000000;
             }
             """);
 

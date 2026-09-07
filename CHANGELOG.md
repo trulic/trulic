@@ -103,8 +103,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reads none of the three in any position a claim reaches, so such a claim stays
   `Unverified` with **TRULIC3007** and no callee `check` is assumed inside one.
   Reference §6.9.2 states the rule, and §4.3 now records what the compiler does
-  with a rejecting call in an operand position, which is the rule that keeps a
-  checked callee out of a `match` arm and a decision-table row.
+  with a rejecting call today: as an operand it fails to compile, through a
+  member access it compiles and reads the wrapper.
 - **A `&&` or `||` bounds the arithmetic on its right (ADR-0009).** The same
   guard reaches the defect-freedom side: the right operand's overflow
   obligation is discharged under the left operand rather than over the whole

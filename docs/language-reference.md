@@ -2954,14 +2954,25 @@ explicitness stance.
 
 The intended reading is that a fallible sub-expression rejects at its own call
 boundary (`rejects` propagation) and the operator that follows sees the unwrapped
-value. **That propagation is not generated today.** A call to a `rejects`-bearing
-function is generatable only as the whole `return` value; written as an operand
-it reaches the host compiler as its `Result` and the build fails there —
-`return Guarded(n) + 1;` reports `Operator '+' cannot be applied to operands of
-type 'Result<long, RangeError>' and 'int'`, and a comparison operand, a `&&`
-operand, a `match` arm and a decision-table row all fail the same way. So a
-fallible call reaches an operator only through a `let` or a separate function
-that unwraps it first.
+value. **That propagation is not generated today.** Propagation is a STATEMENT
+rule: a `let` binds the value and returns the error, a `return` passes the whole
+result through, and an expression statement checks it. Nothing consults it inside
+an expression. Two consequences, and they differ:
+
+- A rejecting call written as an **operand** of an arithmetic or comparison
+  operator reaches the host compiler as its `Result`, and the build fails there
+  (`CS0019`; a `match` arm and a decision-table row fail as an argument
+  conversion, `CS1503`). `probes/798-a-rejecting-shift-chained-and-passed`
+  records the class.
+- A rejecting call read through a **member access** compiles, because the member
+  is read off the `Result` wrapper. `Predecessor(n).text` renders the wrapper
+  instead of the value and drops the rejection —
+  `probes/860-a-rejecting-call-rendered-in-place` records it as `clean`, which is
+  the point: the invariant that gate checks holds, and the ANSWER is still wrong.
+
+So an operator reaches a fallible call's value only through a `let` or a separate
+function that unwraps it first, and a member access reaches something else
+entirely.
 
 Equality on `String` is ordinal (§3.1.2); on `Decimal` it is value-based and
 scale-insignificant (§3.1.3).
@@ -4620,7 +4631,7 @@ Nothing is dropped, and this is what a reader should take from the table: an `if
 
 The rule reads the same in all three places, and each is asked for itself. A row's branch is that row's: a sibling row keeps its own antecedent, and so does the enclosing body, whose calls the row's branch does not gate. A `where` clause is one expression for the block, and a clause assumed true was evaluated to true, so every conjunct of its top-level `&&` spine was reached.
 
-The **callee-`check`** half of the guard reaches a `proof` row, a `where` clause, and an `if` inside a function body — and nowhere else, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and today a rejecting call is generatable only as a whole `return` value, not as an operand (§4.3). So a body reaches such a callee through a `return` an `if` statement can branch, and never inside a `&&`, a `match` arm or a decision-table row. No rule a modeller can ship loses anything to the guard.
+The **callee-`check`** half of the guard is met most often in a `proof` row, in a `where` clause, and in an `if` inside a function body, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and a rejecting call cannot be an operand of an arithmetic or comparison operator (§4.3) — so a body usually reaches such a callee through a `return` an `if` statement can branch. It is not a boundary: read through a member access the same call compiles (`probes/860-a-rejecting-call-rendered-in-place`), so `n > 0 && Guarded(n).text == "2"` is a program, and its `check` is assumed under the `&&` row of the table like any other. The table is the rule; this paragraph is only where a reader meets it.
 
 The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row, in a `where` clause and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000;` has its product discharged under the bound beside it, whatever the claim's own rows are made of.
 
@@ -4684,7 +4695,8 @@ side-condition cannot be discharged — e.g. an unbounded arithmetic claim that
 could overflow — the proof is **Refused with `TRULIC3016`** and a hint to bound
 the input (a `where` clause or a precondition), never silently passed. A third
 bound needs no hint because the code already carries it: a term on the right of
-`&&` or `||` is discharged under the left operand, which short-circuits (§6.9.2).
+`&&` is discharged under the left operand, and one on the right of `||` under its
+negation, because both short-circuit (§6.9.2).
 Bounding the claim is the trap made visible, not new friction. The hint names the range
 the term left, so a timeline term reads `Instant`, not `Int64`.
 
