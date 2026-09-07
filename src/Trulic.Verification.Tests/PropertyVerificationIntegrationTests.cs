@@ -73,6 +73,45 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void RejectionCompleteness_WitnessedByABracedRow_EndToEnd()
+    {
+        // The witness index reads the row's spelling, and a braced payload is
+        // one of the four spellings a row admits. It read its own switch and
+        // saw three of them, so this witness fell through and the VC dropped to
+        // the symbolic tier for a variant a passing row had already produced.
+        WriteSource("test.trulic", """
+            module Test.RejectBraced
+
+            error E { Bad(Limit: Integer) }
+
+            pure SafeDiv(b: Integer): Integer
+              rejects E
+              verify "passes through" {
+                (5) == 5
+              }
+              verify "rejects zero" {
+                (0) rejects E.Bad { Limit: 0 }
+              }
+              check b != 0 rejects E.Bad { Limit: 0 }
+            {
+              return b;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var dump = string.Join("\n",
+            run.Diagnostics.Select(d => $"  DIAG {d.Code}: {d.Message}")
+                .Concat(run.Results.Select(r => $"  RES {r.EntryName} claim={r.Claim} = {r.State} ({r.Message})")));
+        var rejectVc = run.Results.FirstOrDefault(r =>
+            r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.EntryName.Contains("Bad", StringComparison.Ordinal));
+        Assert.True(rejectVc is not null, "no rejection VC found:\n" + dump);
+        Assert.Equal(VerificationState.Verified, rejectVc.State);
+        Assert.Contains("witness", rejectVc.Message);
+    }
+
+    [Fact]
     public void Proof_And_Verify_Coexist_And_Both_Verified()
     {
         WriteSource("test.trulic", """

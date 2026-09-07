@@ -86,6 +86,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A `rejects` verify row now compares the member it names, and the payload it
+  writes (#967, #979).** The manifest type-tested one spelling of four. A row
+  that named a member bare (`(1) rejects Forbidden`), positionally
+  (`rejects Forbidden(9)`) or with a braced payload
+  (`rejects Forbidden { Limit: 9 }`) emitted no test at all, so it reported
+  `Verified` for any rejection the call produced — a false `Verified` on a
+  claim that does not hold. A payload was never read, so
+  `(11) rejects LimitError.TooBig { Max: 9 }` passed against a rejection
+  carrying `Max: 10`.
+  - Every spelling now resolves through `RejectionForms`, the owner
+    `ContractValidator` already read, so the count of what a module verifies
+    and the check the row emits name one member. `RejectionWitnessIndex` reads
+    it too: a braced row credited no witness, and the rejection-completeness
+    claim fell to the solver for a member a passing row had produced.
+  - A payload field the row writes is compared under that field's declared
+    equality, the rule §3.7.5 states for `==`. A row that writes no payload
+    states the member alone, and a braced row states nothing about the fields
+    it omits — the partial rule an `emits` event already follows.
+  - A failing row reports the member the call produced against the member the
+    row named. A payload mismatch reports the two values with
+    `<Member>.<Field>` as the site. The expected slot previously carried the
+    generated C# type name (`OrderError.Variants.NotDraft`); it now carries the
+    member.
+  - `docs/language-reference.md` §6.1.3 states what each spelling asserts and
+    what is compared, with an executed example.
 - **Three legal programs the compiler turned away, on codes `trulic.json`
   cannot demote (#979).** Each drew a band-2 error no configuration can
   override.

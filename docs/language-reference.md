@@ -2489,7 +2489,7 @@ pure ProcessOrder(order: Order): Receipt
 // Implicit unwrapping in verifications
 verify "Process Order" {
   (Order.Valid) == Receipt.Standard  // Implicitly unwraps success
-  (Order.Empty) rejects OrderError.EmptyOrder  // Matches rejection
+  (Order.Empty) rejects OrderError.EmptyOrder  // Matches that rejection member (§6.1.3)
 }
 ```
 
@@ -2790,7 +2790,7 @@ projection PaymentLedger handles OrderEvent rejects LedgerError {
 
 **Total `init`**: the `init` block is the fold's identity element. It takes no event, so it stays total under either regime; a reject-capable operation there is `TRULIC2095` even when a contract is declared.
 
-**Verification obligations**: unchanged for the happy path — every non-trivial handler must be exercised by at least one verify event sequence, with no TCC scaling (a single-event reducer step is structurally bounded). A contract adds the function-shaped rejection obligations: each variant a handler can produce owes a verify row expecting it (`TRULIC3002`), and a declared variant no handler produces is a dead contract member (`TRULIC3003`). A rejection row is written with the `rejects` expectation, legal only when the contract is declared:
+**Verification obligations**: unchanged for the happy path — every non-trivial handler must be exercised by at least one verify event sequence, with no TCC scaling (a single-event reducer step is structurally bounded). A contract adds the function-shaped rejection obligations: each variant a handler can produce owes a verify row expecting it (`TRULIC3002`), and a declared variant no handler produces is a dead contract member (`TRULIC3003`). A rejection row is written with the `rejects` expectation, legal only when the contract is declared. It names a member and compares a payload by the rule §6.1.3 states:
 
 ```trulic ignore
 verify "a capture before submission aborts the replay" {
@@ -4077,7 +4077,7 @@ Trulic uses **Attached Verification Blocks** bound to functions either inline on
 The `verify` block is attached to functions and proves the function fulfills its contract (both success and failure cases).
 
 - **Default Behavior**: Implicitly asserts `Ok(Value)` and unwraps the value
-- **`rejects` Operator**: Implicitly asserts `Error(E)` and unwraps the error
+- **`rejects` Operator**: Asserts `Error(E)` with the member the row names, and the payload the row writes (§6.1.3)
 - **Optional Description**: Provide a descriptive name for the verification block
 
 ```trulic ignore
@@ -4156,6 +4156,59 @@ pure Sum(a: Integer, b: Integer): Integer
 Here the row-leading `(a, b)` is the first application and `it(b, a)` the second,
 so the row claims `Sum(a, b) == Sum(b, a)` rather than restating the body. `it`
 resolves to the subject for LSP hover, references, and signature help.
+
+### 6.1.3 Rejection Expectations
+
+A `rejects` row asserts two things: the call rejects, and it rejects with the
+member the row names. Four spellings name a member, and each one is compared.
+
+| Spelling | Example | What the row asserts |
+| --- | --- | --- |
+| Bare member | `(11) rejects TooBig` | the call rejects with `TooBig` |
+| Qualified member | `(11) rejects LimitError.TooBig` | the same claim, with the error type written out |
+| Positional payload | `(11) rejects TooBig(10)` | `TooBig`, and its payload field equals `10` |
+| Braced payload | `(11) rejects TooBig { Max: 10 }` | `TooBig`, and its `Max` field equals `10` |
+
+A bare member is a member of the error type the subject declares after
+`rejects`, so the first two spellings state the same claim. A positional payload
+names one field, because a variant of two or more fields takes the braced form
+only (ADR-0013).
+
+**What is compared.** The member always. A payload field only where the row
+writes one: each field the row names is compared with the field the rejection
+carries, under that field's declared equality (§3.7.5). A row that writes no
+payload says nothing about the payload, and a braced row that names some fields
+says nothing about the rest — the same partial rule an `emits` event follows
+(§7.5).
+
+**What a failing row reports.** A call that rejects with another member reports
+the member it produced against the member the row named. A payload mismatch
+reports the two values, with `<Member>.<Field>` as the site.
+
+```trulic emit
+module Docs.RejectsRows
+
+error LimitError {
+  TooBig(Max: Integer)
+}
+
+pure Clamp(n: Integer): Integer
+  rejects LimitError
+  verify "every spelling names the same member" {
+    (5) == 5
+    (9) == 9
+    (11) rejects TooBig
+    (11) rejects LimitError.TooBig
+    (11) rejects TooBig(10)
+    (11) rejects LimitError.TooBig { Max: 10 }
+  }
+{
+  if (n > 10) {
+    reject LimitError.TooBig { Max: 10 };
+  }
+  return n;
+}
+```
 
 ## 6.2 Implicit Unwrapping
 

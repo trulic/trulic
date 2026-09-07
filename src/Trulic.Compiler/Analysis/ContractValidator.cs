@@ -650,26 +650,10 @@ public sealed class ContractValidator
     /// <c>E2.Boom</c> and <c>E2.Boom { ... }</c> both yield <c>("Boom", "E2")</c>;
     /// a bare <c>Boom</c> yields a null union.
     /// </summary>
-    private static RejectionUse? DescribeRejectionUse(AstNode error, SourceLocation location) => error switch
-    {
-        QualifiedIdentifierExpr q => new RejectionUse(
-            q.Parts[^1],
-            q.Parts.Count > 1 ? string.Join(".", q.Parts.Take(q.Parts.Count - 1)) : null,
-            location),
-        IdentifierExpr id => new RejectionUse(id.Name, null, location),
-        CallExpr call => DescribeRejectionUse(call.Target, location),
-        ConstructExpr construct => new RejectionUse(
-            LastSegment(construct.Type.Name),
-            QualifierOf(construct.Type.Name),
-            location),
-        _ => null,
-    };
-
-    private static string? QualifierOf(string qualified)
-    {
-        var idx = qualified.LastIndexOf('.');
-        return idx <= 0 ? null : qualified.Substring(0, idx);
-    }
+    private static RejectionUse? DescribeRejectionUse(AstNode error, SourceLocation location) =>
+        RejectionForms.Resolve(error) is { } form
+            ? new RejectionUse(form.Variant, form.Owner, location)
+            : null;
 
     /// <summary>
     /// The closed rejection set: a <c>reject</c> may only produce a variant of
@@ -725,20 +709,9 @@ public sealed class ContractValidator
     private ErrorDecl? ResolveErrorDecl(string name) =>
         _symbols.ResolveType(name)?.Declaration as ErrorDecl;
 
-    /// <summary>Extract a variant name from a reject/verify expression.</summary>
-    private static string? ExtractVariantName(AstNode node)
-    {
-        return node switch
-        {
-            QualifiedIdentifierExpr q => q.Parts[^1],
-            IdentifierExpr id => id.Name,
-            CallExpr call => ExtractVariantName(call.Target),
-            // Construct form `Error.Variant { ... }` carries the qualified
-            // union+variant in Type.Name; the variant is the last segment. The
-            // dotted string verbatim would never match a bare declared variant,
-            // fabricating TRULIC3003/3004 and misnaming TRULIC3002 (#468(c)).
-            ConstructExpr construct => LastSegment(construct.Type.Name),
-            _ => null
-        };
-    }
+    /// <summary>Extract a variant name from a reject/verify expression, through
+    /// <see cref="RejectionForms"/> — the owner the manifest emitter and the
+    /// rejection witness index read, so the count of what a module verifies and
+    /// the check the row emits name the same member.</summary>
+    private static string? ExtractVariantName(AstNode node) => RejectionForms.VariantOf(node);
 }

@@ -600,7 +600,12 @@ public static class ManifestEmitter
             // The DomainOutcome wrapping lives inside the Result's success arm
             // (Result<DomainOutcome<T>, E>), so the error channel a rejects row
             // inspects is unchanged whether or not the function emits.
-            EmitRejectsCheck(sb, call, expected.RejectsValue);
+            EmitRejectsCheck(
+                sb, call, expected.RejectsValue,
+                ExternContracts.GetEffectiveRejects(func) is { } rejects
+                    ? CommonEmitter.ResolveType(rejects)
+                    : null,
+                module, importedModules);
         }
         else if (expected.EmitsValues is not null)
         {
@@ -763,58 +768,76 @@ public static class ManifestEmitter
                 for (var f = 0; f < constructExpr.Assignments.Count; f++)
                 {
                     var field = constructExpr.Assignments[f];
-                    var fieldAccess = AccessPath($"__evt{i}", field.Path);
-                    var fieldLabel = string.Join(".", field.Path);
                     var fieldType = parts.Length >= 2 && field.Path.Count == 1
                         ? ResolveVariantFieldType(module, parts[0], parts[^1], field.Path[0])
                         : null;
-                    var expectation = ExpectationOf(field.Value, fieldType);
-                    var expectedFieldCode = expectation.Raw;
-                    string? fieldRefused = null;
-                    if (expectation.Lifts)
-                    {
-                        expectedFieldCode = $"__evtExp{i}_{f}";
-                        fieldRefused = EmitExpectationLocal(sb, expectedFieldCode, expectation);
-                    }
-                    var castType = LiteralCastType(field.Value, fieldType);
-                    string actualCast, expectedCast;
-                    if (castType is not null)
-                    {
-                        actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(fieldAccess, fieldType)})";
-                        expectedCast = OrRaw(
-                            fieldRefused,
-                            $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedFieldCode, fieldType)})",
-                            $"({castType})({expectedFieldCode}Raw)");
-                    }
-                    else
-                    {
-                        actualCast = $"(object?){fieldAccess}";
-                        expectedCast = OrRaw(
-                            fieldRefused,
-                            $"(object?){expectedFieldCode}",
-                            $"(object?){expectedFieldCode}Raw");
-                    }
-                    var expectedFieldRender = OrRaw(
-                        fieldRefused,
-                        $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode})",
-                        $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode}Raw)");
-                    var cmpType = castType ?? "object?";
-                    // Render the expected value in the `expected` slot (mirroring
-                    // the top-level result equality check); the field path is the
-                    // location, carried in the message arg, so a failing row shows
-                    // the value the row asked for rather than `expected=events[0].Id`.
-                    // `expectedFieldCode` is a value expression, so it
-                    // renders through the same TrulicRender.Describe path as actual.
-                    sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
-                    sb.AppendLine("                    {");
-                    sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {expectedFieldRender} ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
-                    sb.AppendLine("                        return;");
-                    sb.AppendLine("                    }");
+                    EmitPayloadFieldCheck(
+                        sb,
+                        AccessPath($"__evt{i}", field.Path),
+                        field.Value,
+                        fieldType,
+                        $"__evtExp{i}_{f}",
+                        $"events[{i}].{string.Join(".", field.Path)}");
                 }
             }
         }
 
         sb.AppendLine("                    ctx.Pass();");
+    }
+
+    /// <summary>
+    /// One payload-field equality: compares <paramref name="fieldAccess"/>
+    /// against the value the row wrote, and fails the row with the two rendered
+    /// values plus <paramref name="label"/> as the site. Shared by the
+    /// <c>emits</c> event check and the <c>rejects</c> payload check, so an
+    /// event field and an error-variant field compare under one rule — the
+    /// declared-equality rule the language states for <c>==</c>.
+    /// <para>
+    /// The expected value is rendered in the <c>expected</c> slot and the field
+    /// path travels in the message, so a failing row shows the value the row
+    /// asked for rather than the path it asked at.
+    /// </para>
+    /// </summary>
+    private static void EmitPayloadFieldCheck(
+        StringBuilder sb, string fieldAccess, AstNode value, TypeRef? fieldType,
+        string expectationLocal, string label)
+    {
+        var expectation = ExpectationOf(value, fieldType);
+        var expectedFieldCode = expectation.Raw;
+        string? fieldRefused = null;
+        if (expectation.Lifts)
+        {
+            expectedFieldCode = expectationLocal;
+            fieldRefused = EmitExpectationLocal(sb, expectedFieldCode, expectation);
+        }
+        var castType = LiteralCastType(value, fieldType);
+        string actualCast, expectedCast;
+        if (castType is not null)
+        {
+            actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(fieldAccess, fieldType)})";
+            expectedCast = OrRaw(
+                fieldRefused,
+                $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedFieldCode, fieldType)})",
+                $"({castType})({expectedFieldCode}Raw)");
+        }
+        else
+        {
+            actualCast = $"(object?){fieldAccess}";
+            expectedCast = OrRaw(
+                fieldRefused,
+                $"(object?){expectedFieldCode}",
+                $"(object?){expectedFieldCode}Raw");
+        }
+        var expectedFieldRender = OrRaw(
+            fieldRefused,
+            $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode})",
+            $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode}Raw)");
+        var cmpType = castType ?? "object?";
+        sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {expectedFieldRender} ?? \"null\", \"{Escape(label)}\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
     }
 
     /// <summary>Variants emit as records under a nested <c>Variants</c> holder
@@ -882,7 +905,10 @@ public static class ManifestEmitter
         var expected = assertion.Expected;
         if (expected.RejectsValue is not null)
         {
-            EmitRejectsCheck(sb, callExpr, expected.RejectsValue);
+            EmitRejectsCheck(
+                sb, callExpr, expected.RejectsValue,
+                TransitionRejections.BlockErrorType(transitions),
+                module, importedModules);
         }
         else if (expected.PatternItems is not null)
         {
@@ -1122,7 +1148,25 @@ public static class ManifestEmitter
         };
     }
 
-    private static void EmitRejectsCheck(StringBuilder sb, string callExpr, AstNode rejectsValue)
+    /// <summary>
+    /// A <c>rejects</c> row: the call must reject, with the member the row
+    /// names, carrying the payload the row writes.
+    /// <para>
+    /// The member comes from <see cref="RejectionForms"/>, the owner
+    /// <c>ContractValidator</c> reads, so every spelling a row admits — bare,
+    /// qualified, positional, braced — decides the same member here and there.
+    /// A row that writes no payload states the member alone.
+    /// </para>
+    /// <para>
+    /// <paramref name="declaredErrorType"/> is the C# error type the call's
+    /// <c>Result</c> carries; a bare member is a member OF IT. A member the
+    /// error type does not declare fails the row outright rather than emitting
+    /// a type test over a C# type that does not exist.
+    /// </para>
+    /// </summary>
+    private static void EmitRejectsCheck(
+        StringBuilder sb, string callExpr, AstNode rejectsValue,
+        string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         sb.AppendLine($"                    var __result = {callExpr};");
         sb.AppendLine("                    if (!__result.IsError)");
@@ -1131,17 +1175,114 @@ public static class ManifestEmitter
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
 
-        var variantTypeName = ExtractVariantTypeName(rejectsValue);
-        if (variantTypeName is null)
+        if (RejectionForms.Resolve(rejectsValue) is not { } form
+            || (form.Owner is null && declaredErrorType is null))
         {
-            sb.AppendLine("                    ctx.Pass();");
+            // The row names no member this emitter can resolve, so it states
+            // nothing about which rejection arrived. Reporting a pass here
+            // would be a claim; the row is undischarged instead.
+            sb.AppendLine("                    ctx.Unverified(\"the `rejects` expectation names no error member\");");
             return;
         }
 
-        sb.AppendLine($"                    if (__result.Error is {variantTypeName})");
-        sb.AppendLine("                        ctx.Pass();");
-        sb.AppendLine("                    else");
-        sb.AppendLine($"                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", \"{Escape(variantTypeName)}\");");
+        var qualifiedVariant = form.Owner is not null
+            ? ExpressionEmitter.StripImportQualifier($"{form.Owner}.{form.Variant}")
+            : $"{declaredErrorType}.{form.Variant}";
+        var ownerName = qualifiedVariant.Substring(0, qualifiedVariant.LastIndexOf('.'));
+        var domain = VariantDomains
+            .BuildIndex(ScopeModules(module, importedModules))
+            .DomainOf(ownerName);
+
+        if (domain is not null && !domain.Declares(form.Variant))
+        {
+            sb.AppendLine(
+                "                    ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", "
+                + $"\"{Escape(form.Variant)}\");");
+            return;
+        }
+
+        var payload = domain is null ? null : PayloadItems(form, domain);
+        var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
+        sb.AppendLine($"                    if (__result.Error is not {VariantRecordType(qualifiedVariant)}{binding})");
+        sb.AppendLine("                    {");
+        sb.AppendLine(
+            "                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", "
+            + $"\"{Escape(form.Variant)}\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+
+        if (payload is not null)
+        {
+            for (var i = 0; i < payload.Count; i++)
+            {
+                var (field, value) = payload[i];
+                EmitPayloadFieldCheck(
+                    sb,
+                    $"__rejected.{field.Name}",
+                    value,
+                    field.Type,
+                    $"__rejExp{i}",
+                    $"{form.Variant}.{field.Name}");
+            }
+        }
+
+        sb.AppendLine("                    ctx.Pass();");
+    }
+
+    /// <summary>
+    /// The payload fields a <c>rejects</c> form writes, paired with the value
+    /// written for each. A positional form pairs by position, a braced form by
+    /// name, and a named argument in a positional form pairs by name — the
+    /// three spellings the parser admits for one payload.
+    /// <para>
+    /// Returns null when the form writes no payload (the row states the member
+    /// alone) and skips any item that names no declared field: the value is
+    /// then unpairable, and this emitter is not the owner that reports it.
+    /// </para>
+    /// </summary>
+    private static List<(FieldDecl Field, AstNode Value)>? PayloadItems(
+        RejectionForm form, VariantDomain domain)
+    {
+        if (!form.HasPayload)
+            return null;
+
+        var fields = domain.PayloadOf(form.Variant) ?? [];
+        var items = new List<(FieldDecl Field, AstNode Value)>();
+
+        FieldDecl? ByName(IReadOnlyList<string> path) =>
+            path.Count == 1
+                ? fields.FirstOrDefault(f => string.Equals(f.Name, path[0], StringComparison.Ordinal))
+                : null;
+
+        foreach (var assignment in form.NamedPayload ?? [])
+            if (ByName(assignment.Path) is { } named)
+                items.Add((named, assignment.Value));
+
+        var positional = form.PositionalPayload ?? [];
+        for (var i = 0; i < positional.Count; i++)
+        {
+            if (positional[i] is FieldAssignment assignment)
+            {
+                if (ByName(assignment.Path) is { } named)
+                    items.Add((named, assignment.Value));
+            }
+            else if (i < fields.Count)
+            {
+                items.Add((fields[i], positional[i]));
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>The module scope a name-keyed variant lookup runs over: the
+    /// declaring module first, then the modules it imports.</summary>
+    private static List<ModuleDecl> ScopeModules(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        var scope = new List<ModuleDecl>(importedModules.Count + 1) { module };
+        scope.AddRange(importedModules);
+        return scope;
     }
 
     private static void EmitPatternCheck(
@@ -1507,26 +1648,6 @@ public static class ManifestEmitter
         return new HashSet<string>(set.Where(n => !shadowed.Contains(n)), StringComparer.Ordinal);
     }
 
-    private static string? ExtractVariantTypeName(AstNode node)
-    {
-        // OrderError.NotFound → OrderError.Variants.NotFound  (nested backing record, #402)
-        // A leading import qualifier is stripped first (#593) — it names a
-        // Trulic module, so `L.OrderError.NotFound` would otherwise emit an
-        // `is L.OrderError.Variants.NotFound` type test over a name that does
-        // not exist in C#.
-        switch (node)
-        {
-            case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                return CommonEmitter.VariantBackingType(
-                    string.Join(".", ExpressionEmitter.StripImportQualifier(qid.Parts)));
-            case CallExpr { Target: QualifiedIdentifierExpr cqid } when cqid.Parts.Count >= 2:
-                return CommonEmitter.VariantBackingType(
-                    string.Join(".", ExpressionEmitter.StripImportQualifier(cqid.Parts)));
-            default:
-                return null;
-        }
-    }
-
     /// <summary>
     /// Value emission for verify-block inputs and expectations. Delegates
     /// to <see cref="ExpressionEmitter.EmitCoerced"/> — the same code path
@@ -1763,7 +1884,10 @@ public static class ManifestEmitter
             var replay = $"{reducer}.Replay(new {eventType}[] {{ {string.Join(", ", emittedEvents)} }})";
             if (assertion.Expected.RejectsValue is not null)
             {
-                EmitRejectsCheck(sb, replay, assertion.Expected.RejectsValue);
+                EmitRejectsCheck(
+                    sb, replay, assertion.Expected.RejectsValue,
+                    CommonEmitter.ResolveType(projection.Rejects),
+                    module, importedModules);
                 return;
             }
 

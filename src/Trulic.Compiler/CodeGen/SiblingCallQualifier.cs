@@ -108,10 +108,17 @@ internal static class SiblingCallQualifier
 
     /// <summary>
     /// Rewrites the expectation's VALUE positions: the equality value, the
-    /// <c>emits [ … ]</c> events, and <c>is { Field: value }</c> field values.
-    /// Predicates are owned by <see cref="ManifestEmitter.RootSubjectMembers"/>
-    /// (which already qualifies bare local calls), and a <c>rejects</c> value
-    /// only ever emits as a variant TYPE TEST — neither is touched here.
+    /// <c>emits [ … ]</c> events, <c>is { Field: value }</c> field values, and
+    /// the <c>rejects</c> value. Predicates are owned by
+    /// <see cref="ManifestEmitter.RootSubjectMembers"/> (which already qualifies
+    /// bare local calls) and are not touched here.
+    /// <para>
+    /// The <c>rejects</c> value joined this list when its payload started being
+    /// compared: a payload is a value position like any other, so a sibling call
+    /// written in one (<c>rejects Err.Bad(Bump(-2))</c>) needs the same
+    /// qualifier. Its HEAD is a variant name rather than a call, and
+    /// <c>Context.VariantNames</c> is what keeps the rewrite off it.
+    /// </para>
     /// </summary>
     private static VerifyExpectation RewriteExpectation(VerifyExpectation expected, in Context ctx)
     {
@@ -121,6 +128,9 @@ internal static class SiblingCallQualifier
         var emits = expected.EmitsValues is null
             ? null
             : RewriteAll(expected.EmitsValues, ctx, EmptyShadow);
+        var rejects = expected.RejectsValue is null
+            ? null
+            : Rewrite(expected.RejectsValue, ctx, EmptyShadow);
 
         IReadOnlyList<VerifyPatternItem>? items = expected.PatternItems;
         if (items is not null)
@@ -146,8 +156,15 @@ internal static class SiblingCallQualifier
         return ReferenceEquals(equality, expected.EqualityValue)
                && ReferenceEquals(emits, expected.EmitsValues)
                && ReferenceEquals(items, expected.PatternItems)
+               && ReferenceEquals(rejects, expected.RejectsValue)
             ? expected
-            : expected with { EqualityValue = equality, EmitsValues = emits, PatternItems = items };
+            : expected with
+            {
+                EqualityValue = equality,
+                EmitsValues = emits,
+                PatternItems = items,
+                RejectsValue = rejects,
+            };
     }
 
     private static readonly ISet<string> EmptyShadow = new HashSet<string>(StringComparer.Ordinal);

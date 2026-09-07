@@ -277,10 +277,12 @@ internal static class __TrulicVerificationManifest
                         ctx.Fail("<ok>", "<rejection>");
                         return;
                     }
-                    if (__result.Error is OrderError.Variants.NotDraft)
-                        ctx.Pass();
-                    else
-                        ctx.Fail(__result.Error?.GetType().Name ?? "<null>", "OrderError.Variants.NotDraft");
+                    if (__result.Error is not OrderError.Variants.NotDraft)
+                    {
+                        ctx.Fail(__result.Error?.GetType().Name ?? "<null>", "NotDraft");
+                        return;
+                    }
+                    ctx.Pass();
                 }
                 catch (Exception __ex)
                 {

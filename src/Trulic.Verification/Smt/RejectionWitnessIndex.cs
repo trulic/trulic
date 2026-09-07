@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 
@@ -72,27 +73,30 @@ internal static class RejectionWitnessIndex
         return witnessed;
     }
 
-    // A `rejects` expectation names a variant as `Union.Variant`,
-    // `Union.Variant(...)`, or a bare `Variant`. Normalise to the
-    // `{rejectsName}.{Variant}` key the generator uses; return null when it does
-    // not address a variant of this function's declared rejects union.
+    /// <summary>
+    /// The `{rejectsName}.{Variant}` key a row addresses, or null when it
+    /// addresses no variant of this function's declared rejects union. The
+    /// spelling resolves through <see cref="RejectionForms"/> — the owner
+    /// <c>ContractValidator</c> and <c>ManifestEmitter</c> read — so a row the
+    /// manifest checked against a member credits that same member here. Reading
+    /// its own switch, this index saw three of the four spellings and dropped
+    /// every braced witness on the floor.
+    /// </summary>
     private static string? VariantKeyOf(AstNode rejectsValue, string rejectsName)
     {
-        var (union, variant) = LastTwoSegments(rejectsValue);
-        if (variant is null) return null;
+        if (RejectionForms.Resolve(rejectsValue) is not { } form) return null;
         // A qualified reference must name this function's rejects union; a bare
-        // variant inherits it.
-        if (union is null || union == rejectsName)
-            return $"{rejectsName}.{variant}";
-        return null;
+        // variant inherits it. An import qualifier may sit in front of the union
+        // (`L.E.Bad`), so the union is the owner's last segment.
+        var union = form.Owner is null ? null : LastSegment(form.Owner);
+        return union is null || union == rejectsName
+            ? $"{rejectsName}.{form.Variant}"
+            : null;
     }
 
-    private static (string? Union, string? Variant) LastTwoSegments(AstNode node) => node switch
+    private static string LastSegment(string dotted)
     {
-        CallExpr call => LastTwoSegments(call.Target),
-        QualifiedIdentifierExpr q when q.Parts.Count >= 2 => (q.Parts[^2], q.Parts[^1]),
-        QualifiedIdentifierExpr q => (null, q.Parts[0]),
-        IdentifierExpr id => (null, id.Name),
-        _ => (null, null),
-    };
+        var index = dotted.LastIndexOf('.');
+        return index < 0 ? dotted : dotted.Substring(index + 1);
+    }
 }

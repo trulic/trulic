@@ -92,12 +92,15 @@ public class AuditVerdictPinTests : IDisposable
 
     /// <summary>
     /// <c>F(1)</c> produces <c>NotFound</c>; the row names <c>Forbidden</c>.
-    /// The manifest's rejection check type-tests only when the expectation
-    /// spells a qualified variant, and a bare name yields no type, so the
-    /// row passes on any rejection. Retire by asserting the row is Failed.
+    /// The retired pin of #979: the manifest type-tested a qualified spelling
+    /// alone, a bare name yielded no type, and the row passed on any
+    /// rejection. The row now Fails and names both members, and the row that
+    /// states the member the call produces stays Verified — the differential
+    /// that a member check, rather than a rejection check, is what runs
+    /// (#967).
     /// </summary>
     [Fact]
-    public void RejectsRow_NamingABareVariant_PassesOnAnyRejection()
+    public void RejectsRow_NamingABareVariant_FailsOnADifferentRejection()
     {
         WriteSource("bare.trulic", """
             module Audit.BareVariant
@@ -124,11 +127,17 @@ public class AuditVerdictPinTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        // Two rejection rows and the "ok" row: every one of them green,
-        // although F(1) never produces Forbidden.
         var rows = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToList();
         Assert.Equal(3, rows.Count);
-        Assert.All(rows, r => Assert.Equal(VerificationState.Verified, r.State));
+
+        var wrongMember = Assert.Single(rows, r => r.EntryName == "F_r_Case2");
+        Assert.Equal(VerificationState.Failed, wrongMember.State);
+        Assert.Equal("Forbidden", wrongMember.Expected);
+        Assert.Equal("NotFound", wrongMember.Actual);
+
+        Assert.All(
+            rows.Where(r => r.EntryName != "F_r_Case2"),
+            r => Assert.Equal(VerificationState.Verified, r.State));
     }
 
     /// <summary>
