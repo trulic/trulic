@@ -188,6 +188,20 @@ public class SmtExprEncoderTests
     }
 
     [Fact]
+    public void UnsupportedExpressionForm_ThrowsTheAuditedMessage()
+    {
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
+
+        var error = Assert.Throws<EncoderUnknownException>(
+            () => enc.Encode(new NoneExpr(Loc), new Dictionary<string, Expr>()));
+
+        Assert.Equal(
+            "expression form `NoneExpr` is not encoded by the SMT expression encoder",
+            error.Message);
+    }
+
+    [Fact]
     public void IfExpr_TrueBranch_Selected()
     {
         using var ctx = NewContext();
@@ -277,6 +291,27 @@ public class SmtExprEncoderTests
         var env = new Dictionary<string, Expr> { ["o"] = obj };
         var encoded = enc.Encode(new MemberAccessExpr(Id("o"), "Value", Loc), env);
         Assert.IsAssignableFrom<RealExpr>(encoded);
+    }
+
+    [Fact]
+    public void MemberCheck_NonBooleanCondition_ThrowsTheAuditedMessage()
+    {
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(
+            ctx,
+            fallback: null,
+            memberType: (_, member) => member == "Amount" ? "Integer" : null,
+            equality: null,
+            memberChecks: (_, member) => member == "Amount"
+                ? new[] { new CheckClause(null, Int(1), Bool(false), null, Loc) }
+                : System.Array.Empty<CheckClause>());
+        var order = ctx.MkConst("order", ctx.MkUninterpretedSort("Order"));
+        var env = new Dictionary<string, Expr> { ["order"] = order };
+
+        var error = Assert.Throws<EncoderUnknownException>(
+            () => enc.Encode(new MemberAccessExpr(Id("order"), "Amount", Loc), env));
+
+        Assert.Equal("`check` on the type of `Amount` did not encode as Boolean", error.Message);
     }
 
     [Fact]
