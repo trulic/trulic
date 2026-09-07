@@ -20,13 +20,14 @@ namespace Trulic.Lsp.Tests;
 /// name.</para>
 ///
 /// <para>The serializer is constructed here rather than taken from
-/// <see cref="LspSerializer.Instance"/>. The singleton is process-global, two
-/// wire classes racing its lazy configuration occasionally got PascalCase out
-/// of it — the shape the extension reads, so the red read as "the mismatch is
-/// fixed" — and the server never uses it anyway.
+/// <see cref="LspSerializer.Instance"/>. That singleton is process-global, and
+/// two classes reaching it at once get PascalCase out of it under contention —
+/// the shape the extension reads, so the failure reads as the defect being
+/// fixed. The server does not resolve it from its container either.
 /// <see cref="LspWireProvenanceTests"/> is what makes a locally constructed
-/// serializer honest: it takes the real notification off a real server's
-/// output and asserts this configuration answers byte-for-byte the same.</para>
+/// serializer honest: it takes this notification off a real server's output and
+/// asserts this configuration answers byte-for-byte what the server's does, and
+/// it states the two bounds on that.</para>
 ///
 /// <para>This is the SOLE turnstile for its half of the seam, and the client
 /// half is deliberately unpinned. Nothing executes

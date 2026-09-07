@@ -300,9 +300,14 @@ public class AuditVerdictPinTests : IDisposable
     ///
     /// <para>The observable is therefore the SITE, not a code: no diagnostic of
     /// any code or severity is located on the verify row. That is the narrowest
-    /// thing that still reddens for a code nobody has written, and it stays
-    /// narrow — a rule Phase 2 or 3 adds elsewhere in the module does not touch
-    /// it. The row's line is derived from the fixture rather than counted by
+    /// thing that still reddens for a code nobody has written. It is wider than
+    /// the sibling <see cref="ReduceOverAnEmptyList_ReachesRunTime_OutsideTheClosedDefectSet"/>
+    /// allows itself, and the asymmetry is intended: that pin's retirement is a
+    /// message, so it can afford to ignore diagnostics below Error, while this
+    /// one has nothing but the site to watch. The cost is named rather than
+    /// hidden — any future rule that reports AT this row, on any code, is a
+    /// false red here, and a rule that reports elsewhere in the module is not.
+    /// The row's line is derived from the fixture rather than counted by
     /// hand.</para>
     ///
     /// <para><see cref="TraitOperandEquality_IsRaised_OnAVerifyRow"/> is the
@@ -391,14 +396,23 @@ public class AuditVerdictPinTests : IDisposable
         }
         """;
 
+    /// <summary>
+    /// The 1-based line carrying <paramref name="marker"/>, which must occur on
+    /// exactly one line. Taking the FIRST match would let a later edit — a
+    /// <c>check</c> clause, a guard, a second row — move the derived line off
+    /// the verify row and leave the pin passing against the wrong one, which is
+    /// the silence the derivation exists to prevent.
+    /// </summary>
     private static int LineOf(string source, string marker)
     {
         var lines = source.Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-            if (lines[i].Contains(marker, StringComparison.Ordinal))
-                return i + 1;
+        var carrying = lines
+            .Select((text, index) => (Text: text, Line: index + 1))
+            .Where(candidate => candidate.Text.Contains(marker, StringComparison.Ordinal))
+            .ToList();
 
-        throw new InvalidOperationException($"'{marker}' is not in the fixture.");
+        var only = Assert.Single(carrying);
+        return only.Line;
     }
 
     /// <summary>
@@ -422,10 +436,10 @@ public class AuditVerdictPinTests : IDisposable
     /// <para>The asserted text is the host's, not Trulic's: it is the BCL's
     /// message for an empty aggregate, so a runtime bump or a non-invariant
     /// culture reddens this pin without the emitter or the defect set having
-    /// moved. The culture half is closed — the assertion runs under a fixed
-    /// invariant UI culture, so a contributor's locale cannot answer for the
-    /// pin — and the runtime half is not, so a red here is checked against
-    /// the runtime version before it is read as the fix.</para>
+    /// moved. The culture half is closed — the assertion runs with both
+    /// cultures fixed to invariant, so a contributor's locale cannot answer
+    /// for the pin — and the runtime half is not, so a red here is checked
+    /// against the runtime version before it is read as the fix.</para>
     /// </summary>
     [Fact]
     public void ReduceOverAnEmptyList_ReachesRunTime_OutsideTheClosedDefectSet()
@@ -461,8 +475,8 @@ public class AuditVerdictPinTests : IDisposable
     ///
     /// <para>Same coupling as the pin above, and closed the same way: the
     /// asserted message is <c>OverflowException</c>'s default text, owned by
-    /// the host, so the assertion runs under a fixed invariant UI culture and
-    /// what remains is a runtime bump reddening it without <c>.length</c>
+    /// the host, so the assertion runs with both cultures fixed to invariant
+    /// and what remains is a runtime bump reddening it without <c>.length</c>
     /// having been widened.</para>
     ///
     /// <para>The retirement is a VERDICT, so the diagnostic set is left at

@@ -12,8 +12,13 @@ namespace Trulic.Lsp.Tests;
 /// so the grouped-references tree gets nothing back either.
 ///
 /// <para>Serialized through a locally constructed serializer, for the reason
-/// the live-decorations pin gives, and licensed by
-/// <see cref="LspWireProvenanceTests"/> the same way.</para>
+/// the live-decorations pin gives. <see cref="LspWireProvenanceTests"/>
+/// licenses it on THIS payload type — the server's own serializer and a
+/// constructed one answer identically for it — but not off the wire: a
+/// <c>trulic/references</c> payload travels as the response to a client
+/// request, which needs a handler that test does not stand up. So this pin's
+/// provenance is at the serializer, and the live-decorations pin's is at the
+/// wire.</para>
 ///
 /// <para>Turnstile pin for #979, pinning the whole payload for the reason
 /// given on the live-decorations pin — which also carries why the client half

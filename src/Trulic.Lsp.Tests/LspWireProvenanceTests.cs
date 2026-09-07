@@ -2,46 +2,59 @@ using System.IO.Pipelines;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-
 using OmniSharp.Extensions.LanguageServer.Protocol.Serialization;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Server;
+using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
 
 namespace Trulic.Lsp.Tests;
 
 /// <summary>
-/// What the SERVER actually writes for <c>trulic/liveDecorations</c>, taken
-/// off the wire: a real <see cref="LanguageServer"/> over a pipe pair,
-/// handshaken, then handed the payload through the production publisher
+/// What the SERVER writes for <c>trulic/liveDecorations</c>, taken off the
+/// wire: a real <see cref="LanguageServer"/> over a pipe pair, handshaken,
+/// then handed the payload through the production publisher
 /// (<c>LanguageServerLiveDecorationPublisher</c>, the one adapter
 /// <c>TrulicLanguageServer</c> registers).
 ///
-/// <para>This class exists because the two wire pins beside it cannot serialize
-/// the way production does without starting a server, and a pin that guesses at
-/// a serializer is not a pin. It establishes two things they then rely on: the
-/// notification really is camelCased on the wire, and a
-/// <see cref="LspSerializer"/> the test constructs answers byte-for-byte the
-/// same as the one the server resolves from its own container. With both, the
-/// cheap per-test assertions in <see cref="LiveDecorationsWireTests"/> and
-/// <see cref="TrulicReferencesWireTests"/> are the production shape rather than
-/// a proxy for it.</para>
+/// <para>It exists because the two wire pins beside it cannot serialize the way
+/// production does without starting a server, and a pin that guesses at a
+/// serializer is not a pin. It establishes what they rest on: the notification
+/// is camelCased on the wire, and the server's own serializer answers
+/// byte-for-byte what a <see cref="LspSerializer"/> the test constructs
+/// answers — for BOTH payload types, since the two pins cover two.</para>
 ///
-/// <para>The server's serializer is NOT <see cref="LspSerializer.Instance"/> —
-/// the container builds its own — which is asserted below, because the pins
-/// used that process-global singleton until this class measured it. Two
-/// classes serializing through one shared instance raced its lazy
-/// configuration and occasionally emitted PascalCase, which is the shape the
-/// extension reads, so the flake's red read as "the wire mismatch is fixed".
-/// A turnstile that intermittently invents its own retirement is worse than
-/// no turnstile.</para>
+/// <para>Two bounds, stated because the assertions do not reach them.</para>
+///
+/// <para>The container here is the library's default. This starts
+/// <c>LanguageServer.From</c> with input, output and the two lifecycle hooks;
+/// it does not run the options block in <c>TrulicLanguageServer.StartAsync</c>,
+/// which registers three services and fourteen handlers. That block is reachable
+/// only through <c>StartAsync</c>, which owns the server for its lifetime and
+/// hands back no facade, so running it from a test would take a seam in
+/// <c>src/Trulic.Lsp</c> that does not exist. The two agree today because
+/// neither configures a serializer — but <c>LanguageServerOptions</c> exposes
+/// <c>WithSerializer</c> and a settable <c>Serializer</c>, so a serializer added
+/// to Trulic's options would reach production and redden nothing here.</para>
+///
+/// <para>The serializer comparison is over two payload TYPES, not over the
+/// serializer's configuration. A converter registered for some third type stays
+/// invisible to it.</para>
 /// </summary>
 [Collection(LspWireGroup.Name)]
 public class LspWireProvenanceTests
 {
-    private static LiveDecorationsParams Payload() => new(
+    private static LiveDecorationsParams Decorations() => new(
         "file:///ws/A.trulic",
         [new LiveDecoration("One_one", "file:///ws/A.trulic", "Probe.One", 4, 18, LiveDecorationState.Verified)]);
+
+    private static TrulicReferencesResponse References() => new(
+        "Money",
+        "Type",
+        "Refs.Lib",
+        "",
+        new TrulicReferenceDto("file:///ws/Lib.trulic", 2, 5, 5, "Definition"),
+        [new TrulicReferenceDto("file:///ws/App.trulic", 9, 12, 5, "TypePosition")]);
 
     [Fact]
     public async Task TheServerSendsLiveDecorations_InCamelCase_ThroughItsOwnSerializer()
@@ -74,39 +87,52 @@ public class LspWireProvenanceTests
             {
                 started.TrySetResult();
                 return Task.CompletedTask;
-            })).WaitAsync(Timeout);
+            })).WaitAsync(Budget);
 
-        await handshake.WaitAsync(Timeout);
-        await started.Task.WaitAsync(Timeout);
+        try
+        {
+            await handshake.WaitAsync(Budget);
+            await started.Task.WaitAsync(Budget);
 
-        // The server's serializer comes from its own container and is not the
-        // process-global singleton. Both facts matter: the first is what makes
-        // this the production seam, the second is what made the old pins racy.
-        var production = (OmniSharp.Extensions.JsonRpc.ISerializer)
-            server.Services.GetService(typeof(OmniSharp.Extensions.JsonRpc.ISerializer))!;
-        Assert.IsType<LspSerializer>(production);
-        Assert.NotSame(LspSerializer.Instance, production);
+            // The serializer comes from the server's own container. It is not
+            // the process-global singleton — which is what the two pins beside
+            // this one used to reach for, and what they raced.
+            var production = (OmniSharp.Extensions.JsonRpc.ISerializer)
+                server.Services.GetService(typeof(OmniSharp.Extensions.JsonRpc.ISerializer))!;
+            Assert.IsType<LspSerializer>(production);
+            Assert.NotSame(LspSerializer.Instance, production);
 
-        await DrainAsync(serverToClient.Reader);
-        new LanguageServerLiveDecorationPublisher(server).Publish(Payload());
-        var wire = await ReadUntilAsync(serverToClient.Reader, "trulic/liveDecorations");
+            await DrainAsync(serverToClient.Reader);
+            new LanguageServerLiveDecorationPublisher(server).Publish(Decorations());
+            var wire = await ReadUntilAsync(serverToClient.Reader, "trulic/liveDecorations");
 
-        Assert.Contains(
-            """
-            {"jsonrpc":"2.0","method":"trulic/liveDecorations","params":{"uri":"file:///ws/A.trulic","decorations":[{"entryName":"One_one","sourceFile":"file:///ws/A.trulic","targetFunction":"Probe.One","line":4,"column":18,"state":2,"shortMessage":null,"expected":null,"actual":null,"trace":null}]}}
-            """.Trim(),
-            wire,
-            StringComparison.Ordinal);
+            Assert.Contains(
+                """
+                {"jsonrpc":"2.0","method":"trulic/liveDecorations","params":{"uri":"file:///ws/A.trulic","decorations":[{"entryName":"One_one","sourceFile":"file:///ws/A.trulic","targetFunction":"Probe.One","line":4,"column":18,"state":2,"shortMessage":null,"expected":null,"actual":null,"trace":null}]}}
+                """.Trim(),
+                wire,
+                StringComparison.Ordinal);
 
-        // What licenses the two cheap pins: a serializer the test constructs
-        // answers exactly what the server's does, so their assertions are the
-        // production shape and not a guess at it.
-        Assert.Equal(production.SerializeObject(Payload()), new LspSerializer().SerializeObject(Payload()));
+            // What licenses the two cheap pins, taken on each payload type one
+            // of them asserts: a serializer the test constructs answers what
+            // the server's does. `trulic/references` travels as a RESPONSE to a
+            // client request, which no handler here can produce, so its half is
+            // taken at the serializer rather than off the wire.
+            var local = new LspSerializer();
+            Assert.Equal(production.SerializeObject(Decorations()), local.SerializeObject(Decorations()));
+            Assert.Equal(production.SerializeObject(References()), local.SerializeObject(References()));
+            Assert.Contains("\"references\":", production.SerializeObject(References()), StringComparison.Ordinal);
+        }
+        finally
+        {
+            server.Dispose();
+            await clientToServer.Writer.CompleteAsync();
+            await serverToClient.Writer.CompleteAsync();
+        }
     }
 
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
 
-#pragma warning disable VSTHRD200, CA2008
     private static async Task SendAsync(PipeWriter writer, string json)
     {
         var body = Encoding.UTF8.GetBytes(json);
@@ -119,16 +145,16 @@ public class LspWireProvenanceTests
     /// to fail here is a server that never gets there.</summary>
     private static async Task WaitForAsync(Func<bool> condition)
     {
-        var deadline = DateTime.UtcNow + Timeout;
+        var deadline = DateTime.UtcNow + Budget;
         while (!condition() && DateTime.UtcNow < deadline)
             await Task.Delay(20);
-        Assert.True(condition(), "The server did not reach the expected state within the timeout.");
+        Assert.True(condition(), "The server did not reach the expected state within the budget.");
     }
 
     private static async Task<string> ReadUntilAsync(PipeReader reader, string marker)
     {
         var sb = new StringBuilder();
-        var deadline = DateTime.UtcNow + Timeout;
+        var deadline = DateTime.UtcNow + Budget;
         while (!sb.ToString().Contains(marker, StringComparison.Ordinal) && DateTime.UtcNow < deadline)
             sb.Append(await DrainAsync(reader));
         var text = sb.ToString();
@@ -159,14 +185,15 @@ public class LspWireProvenanceTests
         }
         return sb.ToString();
     }
-#pragma warning restore VSTHRD200, CA2008
 }
 
 /// <summary>
-/// The three wire classes share no state now that none of them touches
-/// <see cref="LspSerializer.Instance"/>, and this collection keeps it that
-/// way: if one of them ever reaches for process-global serializer
-/// configuration again, they will not be running concurrently when it does.
+/// Serializer-touching classes run one at a time. A process-global serializer
+/// reached from two classes at once answers with the wrong naming strategy
+/// under contention, and the wrong strategy here is the one the extension
+/// reads — so the failure reads as the defect being fixed.
+/// <c>ConfigSeverityOverrideWireTests</c> touches no serializer and is not a
+/// member.
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class LspWireGroup
