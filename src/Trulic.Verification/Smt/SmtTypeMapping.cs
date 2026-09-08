@@ -80,11 +80,26 @@ internal static class SmtTypeMapping
         ctx.MkSeqSort(ctx.MkUninterpretedSort("ListElement"));
 
     /// <summary>
-    /// The closed range a value of a <c>Real</c>-encoded name occupies (#910).
-    /// A <c>Decimal</c> is <c>±c × 10⁻ˢ</c> with <c>c &lt; 2⁹⁶</c> and
-    /// <c>0 ≤ s ≤ 28</c>, so no value it holds passes the coefficient bound,
-    /// and an operation whose exact result does THROWS. Null for a name that
-    /// encodes as anything but a <see cref="RealSort"/>.
+    /// The coefficient bound a <c>Decimal</c> promises: <c>2⁹⁶ − 1</c>, written
+    /// out (#910). A <c>Decimal</c> is <c>±c × 10⁻ˢ</c> with <c>c &lt; 2⁹⁶</c>
+    /// and <c>0 ≤ s ≤ 28</c>, so no value it holds passes this magnitude, and
+    /// an operation whose exact result does throws (language reference §3.1.4).
+    /// <para>
+    /// The number is TRULIC's, derived from the model, and not a reading of a
+    /// host constant. That is the whole point of writing it out: #910 asks for
+    /// a guarantee "Trulic would keep on a host whose native type differed", and
+    /// a bound taken from <see cref="decimal.MaxValue"/> cannot be broken by a
+    /// host whose range moves — it would move with it, in silence.
+    /// <c>DecimalDomainTests</c> asserts the host AGREES with this constant,
+    /// which is the direction that can go red.
+    /// </para>
+    /// </summary>
+    public const decimal DecimalCoefficientBound = 79228162514264337593543950335m;
+
+    /// <summary>
+    /// The closed range a value of a <c>Real</c>-encoded name occupies (#910),
+    /// or null for a name that encodes as anything but a
+    /// <see cref="RealSort"/>.
     /// <para>
     /// The name test is the sort family the policy beside this mapping gives,
     /// not a list, so <c>Money</c> and every alias the caller has already
@@ -94,20 +109,18 @@ internal static class SmtTypeMapping
     /// This is a VALUE bound, and the distinction is the day-one limit #910
     /// records: the Real sort carries no scale, so the range says which
     /// magnitudes a run can reach and nothing about the 28-digit granularity
-    /// between them. <c>ProofRefusalPredicate</c> is what keeps a
-    /// rounding-bearing operation away from the solver (§4.8.8).
-    /// </para>
-    /// <para>
-    /// <c>DecimalDomainTests</c> recomputes the bound from the host type, so
-    /// the row cannot drift, exactly as <c>TemporalDomainTests</c> does for
-    /// <see cref="TemporalDomain"/>.
+    /// between them, where a <c>Decimal</c> ROUNDS rather than throwing.
+    /// <c>ProofRefusalPredicate</c> keeps <c>/</c> and <c>rounded</c> away from
+    /// the solver (§4.8.8), and it does not reach a <c>*</c> that adds scale,
+    /// so a discharged claim is exact only where the operands' scales leave
+    /// room. §3.1.4 states that limit.
     /// </para>
     /// </summary>
     public static (decimal Min, decimal Max)? DecimalDomain(string typeName) =>
         SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(typeName) switch
         {
             SmtEncodingPolicy.SmtSort.Variants.RealSort =>
-                ((decimal Min, decimal Max)?)(decimal.MinValue, decimal.MaxValue),
+                ((decimal Min, decimal Max)?)(-DecimalCoefficientBound, DecimalCoefficientBound),
             _ => null,
         };
 

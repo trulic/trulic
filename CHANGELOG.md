@@ -180,10 +180,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     total: an exception in the closed defect set (ADR-0009) is a counter-example
     and the row is `failed` with the defect named, and every other exception a
     sample raises is a limit of the sampler, so the row is `unverified` and
-    carries the raised message. No sample takes the process down. The sampler
-    also raises the defect at the arithmetic itself, so a `Decimal` product
-    outside the range reads `defect (arithmetic overflow) … result exceeds the
-    Decimal range` beside the counter-example.
+    carries the raised type, message and assignment. No sample takes the process
+    down. The sampler also raises the defect at the arithmetic itself, so a
+    `Decimal` product outside the range reads `defect (arithmetic overflow) …
+    result exceeds the Decimal range` beside the counter-example. A fault raised
+    before any sample is drawn is `unverified` whatever its type: nothing of the
+    program ran, so nothing can be a counter-example to it.
+  - **A conjecture could not witness a `Decimal` overflow at all.** The
+    generator's widest `Decimal` draw was a magnitude of 1024 against a range
+    near `7.9 × 10²⁸` — the same clamp ADR-0009 removed for `Integer`, which
+    made the defect unwitnessable. `a * a` and `a + b` were `refused` in the
+    proof tier and `verified` in this one. The `Decimal` draw now carries the
+    type's extremes, a magnitude whose square leaves the range, and the scale
+    extreme, so a two-operand body reaches the defect. The `Integer` and
+    `Int32` streams are unchanged.
+  - **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
+    host exception to an ADR-0009 kind and a kind to the name a verdict prints,
+    in the execution core rather than in the solver tier. A `verify` ROW still
+    does not read it: the emitted delegate catches first and reports
+    `unverified` carrying the host message, so a defect a row reaches is named
+    differently from one a conjecture reaches. That divergence is pinned and
+    belongs to #941.
   - **The proof twin of the same body reported `Verified`.** `TrackArithmetic`
     recorded an overflow obligation for an integer result only, so `Real`
     arithmetic was unbounded in the encoding while the host threw. Every `Real`
@@ -197,12 +214,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     declines the claim rather than checking it against the wrong one.
   - **The corpus moved by one claim.** `examples/PropertyVerification.trulic`'s
     `Sum` proof "addition commutes" carried no `where` bound and is over a body
-    that overflows, so it takes the bound its `Integer` sibling already carries.
-    `stdlib/` and `patterns/` do not move.
+    that overflows. Its parameters take a refined alias that states the domain
+    once, so the example teaches the remedy that belongs in a domain model
+    beside the `where` clause its `Integer` sibling carries. `stdlib/` and
+    `patterns/` declare no `proof` or `conjecture`, so neither could move.
   - Language reference §3.1.4 now states `Decimal`'s precision, scale, range and
-    overflow rule as Trulic's own contract, and §4.8.8, §6.9.2, §6.9.3 and
-    §6.10 cite it. The rounding rule at the 29th digit is still unstated and
-    stays open under #910.
+    overflow rule as Trulic's own contract, with the rounding rule marked
+    inherited and open under #910; §4.8.8, §6.9.2, §6.9.3 and §6.10 cite it.
+    The range is `2⁹⁶ − 1` because the model says so, and the toolchain asserts
+    the host agrees rather than reading the number off it.
 
 - **Three legal programs the compiler turned away, on codes `trulic.json`
   cannot demote (#979).** Each drew a band-2 error no configuration can

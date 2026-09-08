@@ -42,9 +42,6 @@ public sealed class ConjectureSampler
 {
     public const int DefaultCaseCount = 200;
 
-    // Number of deterministic boundary values each numeric generator emits
-    // (indices 0..BoundaryCount-1) before drifting into uniform random draws.
-    private const int BoundaryCount = 5;
 
     public enum Outcome
     {
@@ -86,44 +83,68 @@ public sealed class ConjectureSampler
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(analysis);
 
-        // The seam is TOTAL. Every exception raised under this call classifies
-        // through `EscapedSample`, so a conjecture always produces a row: the
+        // The seam is TOTAL: a conjecture always produces a row, because the
         // sampler's own escape took a whole run down at exit 255 with no table
         // (#979). The argument checks above stay outside it — a null argument
         // is the caller's defect, not a sample's.
+        return RunGuarded(
+            seed, () => SampleCore(conjecture, enclosingFunction, module, analysis, seed, caseCount));
+    }
+
+    /// <summary>
+    /// The whole-call backstop. Everything it wraps outside the case loop —
+    /// binding-type resolution, inherited alias checks, the width map — reads
+    /// the DECLARATIONS and evaluates nothing of the author's program, so an
+    /// exception here is a fault of the sampler and never a counter-example.
+    /// The row is therefore <c>Unverified</c> unconditionally, with no case
+    /// counted: a <c>Failed</c> naming a defect no sample reached is the wrong
+    /// answer this change exists to remove, arriving from the other side.
+    /// <para>The exception TYPE is carried because the message alone leaves an
+    /// internal fault unattributable.</para>
+    /// </summary>
+    internal static Result RunGuarded(ulong seed, Func<Result> core)
+    {
+        ArgumentNullException.ThrowIfNull(core);
         try
         {
-            return SampleCore(conjecture, enclosingFunction, module, analysis, seed, caseCount);
+            return core();
         }
         catch (Exception escaped)
         {
-            return EscapedSample(escaped, seed, casesRun: 0, counted: false, "before any sample was drawn");
+            return new Result(Outcome.Unverified,
+                "the sampler could not prepare the claim, and drew no sample: "
+                + $"{escaped.GetType().Name}: {escaped.Message}",
+                seed, 0);
         }
     }
 
     /// <summary>
-    /// The ADR-0009 defect an exception denotes, or <c>null</c> where it
-    /// denotes none. This is the sampler's whole exception vocabulary: a
-    /// sample that reaches a defect is a counter-example, and a sample that
-    /// raises anything else is a limit of this interpreter rather than a
-    /// verdict about the claim.
+    /// The ADR-0009 defect an exception raised by a SAMPLE denotes, or
+    /// <c>null</c> where it denotes none. A sample that reaches a defect is a
+    /// counter-example; a sample that raises anything else is a limit of this
+    /// interpreter rather than a verdict about the claim.
     /// <para>
-    /// The host exception named for each kind is the one the RUNTIME raises
-    /// for that defect, so the map states a fact about the emitted program and
-    /// not about this interpreter: <c>Trulic.Runtime.TrulicList</c> indexes out
-    /// of range with an <see cref="ArgumentOutOfRangeException"/>, and an
-    /// <c>Int64</c> array index with an <see cref="IndexOutOfRangeException"/>.
-    /// A site that already knows which defect it reached raises
-    /// <see cref="DefectException"/> and answers here by its own kind.
+    /// Two questions, answered in that order. The interpreter raises
+    /// <see cref="DefectException"/> at every defect site it owns —
+    /// <c>GuardOverflow</c>, <c>GuardDecimal</c>, <c>Div</c> — and that signal
+    /// carries the kind the SITE chose, which is the answer whenever there is
+    /// one. <see cref="RuntimeDefects.KindOf"/> answers for what no site
+    /// claimed, and it is a backstop rather than the classification:
+    /// <c>InterpreterDefectSiteTests</c> holds the line that every site raises
+    /// its own signal, so the day the backstop starts deciding a real verdict
+    /// that test goes red first.
+    /// </para>
+    /// <para>
+    /// Only the per-case catch may ask this. Before a sample is drawn, nothing
+    /// of the author's program has run, so no exception there can be a defect
+    /// OF THE PROGRAM — <see cref="RunGuarded"/> answers <c>Unverified</c>
+    /// without asking.
     /// </para>
     /// </summary>
     internal static DefectKind? DefectOf(Exception escaped) => escaped switch
     {
         DefectException defect => defect.Kind,
-        OverflowException => DefectKind.ArithmeticOverflow,
-        DivideByZeroException => DefectKind.DivisionByZero,
-        IndexOutOfRangeException or ArgumentOutOfRangeException => DefectKind.OutOfBoundsIndex,
-        _ => null,
+        _ => RuntimeDefects.KindOf(escaped),
     };
 
     /// <summary>
@@ -148,8 +169,14 @@ public sealed class ConjectureSampler
             ? new Result(Outcome.Failed,
                 $"defect ({kind.Label()}) {site}: {escaped.Message}{witness}",
                 seed, counted ? casesRun : casesRun + 1)
+            // The type and the witness ride along because an unexpected
+            // exception is diagnosed from them: the message alone is host text
+            // this language promises nothing about, and the assignment is the
+            // only input the reader can re-run.
             : new Result(Outcome.Unverified,
-                $"interpreter could not evaluate {site}: {escaped.Message}", seed, casesRun);
+                $"interpreter could not evaluate {site}: "
+                + $"{escaped.GetType().Name}: {escaped.Message}{witness}",
+                seed, casesRun);
     }
 
     private static Result SampleCore(
@@ -479,6 +506,74 @@ public sealed class ConjectureSampler
     private static string WidthName(SmtExprEncoder.IntWidth width) =>
         width == SmtExprEncoder.IntWidth.Bits32 ? "Int32" : "Int64";
 
+    /// <summary>
+    /// The deterministic boundary values a type's generator draws before it
+    /// drifts into uniform random territory. Empty for a type whose whole
+    /// domain is the random branch.
+    /// <para>
+    /// The extremes are the FULL runtime range of the type (ADR-0009). The
+    /// earlier half-max clamps were engineered so even doubling a sample could
+    /// not overflow, which made the overflow defect UNWITNESSABLE: the tier
+    /// that exists to find a counter-example could not draw one. Every numeric
+    /// row therefore carries its type's MIN and MAX, and a value whose SQUARE
+    /// leaves the range, so a two-operand body — the shape a rule author
+    /// actually writes — reaches the trap without needing eleven factors.
+    /// </para>
+    /// <para>
+    /// <c>Decimal</c> carries two rows the integer types have no analogue for:
+    /// the smallest magnitude the type can hold, <c>10⁻²⁸</c>, and its
+    /// negation. Scale is where a <c>Decimal</c> loses information rather than
+    /// throwing (language reference §3.1.4), so a claim that is false only near
+    /// the scale limit is drawn rather than missed.
+    /// </para>
+    /// <para>
+    /// The tables are per type and no longer share one length. An `Integer`
+    /// binding therefore keeps the 0, 1, -1, MAX, MIN stream it had, and
+    /// <c>SamplerBoundaryTests</c> pins both the streams and the property that
+    /// makes them worth drawing.
+    /// </para>
+    /// </summary>
+    private static IReadOnlyList<object> BoundariesFor(string typeName) => typeName switch
+    {
+        // `Integer` and its explicit 64-bit spelling `Int64` share the wide
+        // boundary set; `Int32` uses the narrower 32-bit boundaries so a
+        // sampled value stays faithful to the declared width.
+        "Integer" or "Int64" => Int64Boundaries,
+        "Int32" => Int32Boundaries,
+        "Decimal" => DecimalBoundaries,
+        _ => System.Array.Empty<object>(),
+    };
+
+    private static readonly IReadOnlyList<object> Int64Boundaries =
+    [
+        (BigInteger)0, (BigInteger)1, (BigInteger)(-1),
+        (BigInteger)long.MaxValue, (BigInteger)long.MinValue,
+    ];
+
+    private static readonly IReadOnlyList<object> Int32Boundaries =
+    [
+        (BigInteger)0, (BigInteger)1, (BigInteger)(-1),
+        (BigInteger)int.MaxValue, (BigInteger)int.MinValue,
+    ];
+
+    /// <summary>The magnitude whose square leaves the <c>Decimal</c> range:
+    /// <c>10³⁰</c> against a bound near <c>7.9 × 10²⁸</c>. Written as a power of
+    /// ten so a reader can check the arithmetic against
+    /// <see cref="SmtTypeMapping.DecimalCoefficientBound"/>.</summary>
+    private const decimal SquareOverflowsDecimal = 1000000000000000m;
+
+    /// <summary>The smallest magnitude a <c>Decimal</c> can hold: one unit at
+    /// scale 28.</summary>
+    private const decimal SmallestDecimal = 0.0000000000000000000000000001m;
+
+    private static readonly IReadOnlyList<object> DecimalBoundaries =
+    [
+        0m, 1m, -1m, 0.5m, -0.5m,
+        decimal.MaxValue, decimal.MinValue,
+        SquareOverflowsDecimal, -SquareOverflowsDecimal,
+        SmallestDecimal, -SmallestDecimal,
+    ];
+
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
     private static object Sample(string typeName, Random rng, int caseIdx, int bindingIdx)
@@ -491,49 +586,21 @@ public sealed class ConjectureSampler
         // deterministically sees all of them — no binding silently skips a
         // value, and none is pushed past the boundary set into the random
         // branch — while the pairs stay mixed instead of moving in lockstep.
-        // With `bindingIdx == 0` this reduces to the original 0,1,2,3,4 order,
-        // so the single-binding sample stream is unchanged.
-        var boundaryIdx =
-            caseIdx == 0 ? 0
-            : caseIdx < BoundaryCount ? ((caseIdx - 1 + bindingIdx) % (BoundaryCount - 1)) + 1
-            : caseIdx; // >= BoundaryCount → falls through to the random branch
+        // With `bindingIdx == 0` this reduces to the table's own order.
+        var boundaries = BoundariesFor(typeName);
+        if (boundaries.Count > 0)
+        {
+            var boundaryIdx =
+                caseIdx == 0 ? 0
+                : caseIdx < boundaries.Count ? ((caseIdx - 1 + bindingIdx) % (boundaries.Count - 1)) + 1
+                : -1; // >= the table's length → the random branch below
+            if (boundaryIdx >= 0) return boundaries[boundaryIdx];
+        }
+
         return typeName switch
         {
-            // `Integer` and its explicit 64-bit spelling `Int64` share the wide
-            // boundary set; `Int32` uses the narrower 32-bit boundaries so a
-            // sampled value stays faithful to the declared width.
-            // The width boundaries are the FULL runtime extremes (ADR-0009):
-            // the earlier half-max clamps were engineered so even doubling a
-            // sample couldn't overflow, which made the overflow defect
-            // unwitnessable. Sampling `long.MaxValue` lets `n + n` / `n * 2`
-            // surface the trap as a `Failed` counter-example.
-            "Integer" or "Int64" => boundaryIdx switch
-            {
-                0 => (BigInteger)0,
-                1 => (BigInteger)1,
-                2 => (BigInteger)(-1),
-                3 => (BigInteger)long.MaxValue,
-                4 => (BigInteger)long.MinValue,
-                _ => (BigInteger)(rng.Next(-1024, 1025)),
-            },
-            "Int32" => boundaryIdx switch
-            {
-                0 => (BigInteger)0,
-                1 => (BigInteger)1,
-                2 => (BigInteger)(-1),
-                3 => (BigInteger)int.MaxValue,
-                4 => (BigInteger)int.MinValue,
-                _ => (BigInteger)(rng.Next(-1024, 1025)),
-            },
-            "Decimal" => boundaryIdx switch
-            {
-                0 => 0m,
-                1 => 1m,
-                2 => -1m,
-                3 => 0.5m,
-                4 => -0.5m,
-                _ => RandomDecimal(rng),
-            },
+            "Integer" or "Int64" or "Int32" => (BigInteger)(rng.Next(-1024, 1025)),
+            "Decimal" => RandomDecimal(rng),
             "Boolean" => rng.Next(0, 2) == 0,
             _ => throw new InvalidOperationException($"no generator for {typeName}"),
         };
@@ -861,33 +928,19 @@ internal sealed class InterpreterUnknownException : Exception
     public InterpreterUnknownException(string message) : base(message) { }
 }
 
-/// <summary>The closed defect category (ADR-0009): a partial operation the
-/// runtime <em>throws</em> on. A sampled input that triggers one renders the
-/// conjecture <c>Failed</c> with the defect named as the counter-example.</summary>
-internal enum DefectKind
-{
-    ArithmeticOverflow,
-    DivisionByZero,
-    OutOfBoundsIndex,
-}
-
-internal static class DefectKindExtensions
-{
-    public static string Label(this DefectKind kind) => kind switch
-    {
-        DefectKind.ArithmeticOverflow => "arithmetic overflow",
-        DefectKind.DivisionByZero => "division by zero",
-        DefectKind.OutOfBoundsIndex => "out-of-bounds indexing",
-        _ => "defect",
-    };
-}
-
 /// <summary>
 /// Control-flow signal for the conjecture sampler: evaluating a sampled input
-/// reached a defect (ADR-0009) — an integer arithmetic intermediate exceeded
-/// its runtime width, or a divisor / index was invalid. The generated code
-/// throws on these, so the conjecture is a genuine counter-example, not an
-/// interpreter limitation.
+/// reached a defect (<see cref="DefectKind"/>) — an arithmetic result left the
+/// runtime range of its type, an integer width or the <c>Decimal</c> value
+/// bound alike, or a divisor / index was invalid. The generated code throws on
+/// these, so the conjecture is a genuine counter-example, not an interpreter
+/// limitation.
+/// <para>
+/// Every defect site the interpreter owns raises THIS rather than a host
+/// exception, so the kind comes from the site that knows it. See
+/// <see cref="RuntimeDefects.KindOf"/> for the backstop that answers when no
+/// site claimed one.
+/// </para>
 /// </summary>
 internal sealed class DefectException : Exception
 {

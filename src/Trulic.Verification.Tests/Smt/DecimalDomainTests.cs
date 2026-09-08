@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Numerics;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
@@ -11,23 +12,54 @@ namespace Trulic.Verification.Tests.Smt;
 /// The <c>Decimal</c> value bound the encoder assumes, and the discharge it
 /// buys (#910).
 /// <para>
-/// The EXPECTED side is recomputed from the host type on every run, as
-/// <c>TemporalDomainTests</c> does for the timeline. A hand-written
-/// twenty-nine-digit number would pin whatever was typed the day it was typed.
+/// The direction here is the opposite of <c>TemporalDomainTests</c>', and the
+/// reason is the word §3.1.4 uses. A timeline domain is INHERITED — it is
+/// whatever the host type can represent — so that class recomputes the expected
+/// side from the host and a drift in either reddens. The <c>Decimal</c> range is
+/// GUARANTEED: it is <c>2⁹⁶ − 1</c>, derived from the model, and #910 asks for
+/// "a guarantee Trulic would keep on a host whose native type differed". A test
+/// that read both sides off <c>System.Decimal</c> could not fail on a host whose
+/// range moved — it would move with it, in silence.
+/// </para>
+/// <para>
+/// So the contract carries the number, one side of each comparison below is
+/// computed rather than read off the constant, and the host is asserted to
+/// AGREE. A host whose range parted company with the promise reddens
+/// <see cref="TheHost_AgreesWithTheContract"/>, which is the check the guarantee
+/// is worth stating for.
 /// </para>
 /// </summary>
 public class DecimalDomainTests
 {
+    /// <summary>The bound as the MODEL gives it, computed rather than typed:
+    /// <c>2⁹⁶ − 1</c>, the largest coefficient a <c>Decimal</c> holds.</summary>
+    private static readonly decimal CoefficientBound =
+        (decimal)(BigInteger.Pow(2, 96) - BigInteger.One);
+
     [Theory]
     [InlineData("Decimal")]
     [InlineData("Money")]
-    public void EveryRealEncodedName_CarriesTheHostRange(string typeName)
+    public void EveryRealEncodedName_CarriesTheContractRange(string typeName)
     {
         var domain = SmtTypeMapping.DecimalDomain(typeName);
         Assert.NotNull(domain);
         Assert.Equal(
-            (decimal.MinValue, decimal.MaxValue),
+            (-CoefficientBound, CoefficientBound),
             (domain!.Value.Min, domain.Value.Max));
+    }
+
+    /// <summary>
+    /// The guarantee, stated as a check the tree can fail. .NET's
+    /// <c>decimal</c> is one implementation of §3.1.4's model, and this is where
+    /// the toolchain asserts it satisfies the range half rather than defines it.
+    /// A second host reaching the same statement is what #910 asks for.
+    /// </summary>
+    [Fact]
+    public void TheHost_AgreesWithTheContract()
+    {
+        Assert.Equal(decimal.MaxValue, CoefficientBound);
+        Assert.Equal(decimal.MinValue, -CoefficientBound);
+        Assert.Equal(SmtTypeMapping.DecimalCoefficientBound, CoefficientBound);
     }
 
     /// <summary>A name off the Real sort carries no row: the bound is a fact
@@ -43,14 +75,22 @@ public class DecimalDomainTests
         Assert.Null(SmtTypeMapping.DecimalDomain(typeName));
 
     /// <summary>The obligation range the encoder checks a Real result against
-    /// is that same host range, under the name the hint prints.</summary>
+    /// is that same contract range, under the name the hint prints.</summary>
     [Fact]
-    public void TheObligationRange_IsTheHostRange_UnderTheDecimalName()
+    public void TheObligationRange_IsTheContractRange_UnderTheDecimalName()
     {
-        Assert.Equal(decimal.MinValue, SmtExprEncoder.DecimalRange.Min);
-        Assert.Equal(decimal.MaxValue, SmtExprEncoder.DecimalRange.Max);
+        Assert.Equal(-CoefficientBound, SmtExprEncoder.DecimalRange.Min);
+        Assert.Equal(CoefficientBound, SmtExprEncoder.DecimalRange.Max);
         Assert.Equal("Decimal", SmtExprEncoder.DecimalRange.Name);
     }
+
+    /// <summary>The 29 digits every surface prints — §3.1.4's table, ADR-0009's
+    /// note and the CHANGELOG — are the ones the model gives.</summary>
+    [Fact]
+    public void TheNumberEverySurfacePrints_IsTheOneTheModelGives() =>
+        Assert.Equal(
+            "79228162514264337593543950335",
+            SmtExprEncoder.Numeral(CoefficientBound));
 
     /// <summary>
     /// The differential the bound buys. One claim, two domains: the product of

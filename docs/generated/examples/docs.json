@@ -2945,13 +2945,35 @@
     {
       "name": "Examples.PropertyVerification",
       "isExtern": false,
-      "rationale": "`proof` and `conjecture` are Trulic's two property-based\nverification surfaces. Both let you state a forall claim over a\nfunction's inputs; they differ in how the claim is discharged.\n\n- `proof` is dispatched to the SMT solver under the encoding\n  `Decimal` -> `Real`, `Integer` -> `Int`. A claim is either\n  verified, failed (with a counter-example model), or refused\n  when the body contains a non-exact operation (rounded\n  division, division over Decimal, opaque external call).\n- `conjecture` is dispatched to a randomised sampler with a\n  deterministic seed. A verified conjecture means \"no\n  counter-example in N seeded cases\", never \"proven\".\n\nTogether they extend `verify`'s by-row enumeration to whole\ninput domains without leaving the language.",
+      "rationale": "`proof` and `conjecture` are Trulic's two property-based\nverification surfaces. Both let you state a forall claim over a\nfunction's inputs; they differ in how the claim is discharged.\n\n- `proof` is dispatched to the SMT solver under the encoding\n  `Decimal` -> `Real`, `Integer` -> `Int`. A claim is either\n  verified, failed (with a counter-example model), or refused.\n  A refusal has two causes: the body holds a non-exact\n  operation (rounded division, division over Decimal, opaque\n  external call), or the engine cannot show the body reaches\n  no defect over the whole domain -- an arithmetic result that\n  leaves the runtime range of its type throws (ADR-0009), for\n  an `Integer` and a `Decimal` alike.\n- `conjecture` is dispatched to a randomised sampler with a\n  deterministic seed. A verified conjecture means \"no\n  counter-example in N seeded cases\", never \"proven\".\n\nTogether they extend `verify`'s by-row enumeration to whole\ninput domains without leaving the language.",
       "imports": [],
       "tags": [],
-      "types": [],
+      "types": [
+        {
+          "name": "Amount",
+          "docs": "A ledger amount. The bound the proofs below need lives HERE, on the\ntype, and not in each claim: the engine assumes a refined alias's\n`check` clauses for every binding of that type, so one statement of\nthe domain answers every claim over it. That is the second of the\ntwo remedies a refusal names, and the one that belongs in a domain\nmodel -- a `where` clause narrows one claim, a `check` constrains\nthe values themselves.",
+          "baseType": "Decimal",
+          "checks": [
+            {
+              "anchor": "#/types/Amount/check/0",
+              "condition": "value >= -1000000.0 && value <= 1000000.0",
+              "rejects": "AmountError.OutOfRange"
+            }
+          ]
+        }
+      ],
       "traits": [],
       "unions": [],
-      "errors": [],
+      "errors": [
+        {
+          "name": "AmountError",
+          "variants": [
+            {
+              "name": "OutOfRange"
+            }
+          ]
+        }
+      ],
       "shapes": [],
       "entities": [],
       "functions": [
@@ -3009,17 +3031,17 @@
         },
         {
           "name": "Sum",
-          "docs": "Decimal addition is commutative, and zero is the additive identity.\nThe `where` bound on the first proof is required for `Verified` for\nthe reason the Integer claim above needs one: `a + b` is a checked\ndecimal add that overflows (throws) near `Decimal`'s extremes, so an\nunbounded claim is `Refused` under ADR-0009 defect-freedom. Adding\nzero cannot leave a range `a` is already inside, so the second proof\nholds over the entire domain.",
+          "docs": "Decimal addition is commutative, and zero is the additive identity.\nNeither proof carries a `where` bound, and it is the `Amount` type\nthat pays for the first one: `a + b` throws when the result leaves\nthe `Decimal` range, so over a raw `Decimal` the claim is `Refused`\nfor reachable overflow (ADR-0009 defect-freedom), exactly as the\nunbounded `Integer` claim above would be. Adding zero cannot leave a\nrange `a` is already inside, so the second proof needs nothing.",
           "kind": "pure",
-          "returns": "Decimal",
+          "returns": "Amount",
           "params": [
             {
               "name": "a",
-              "type": "Decimal"
+              "type": "Amount"
             },
             {
               "name": "b",
-              "type": "Decimal"
+              "type": "Amount"
             }
           ],
           "verifications": [
@@ -3052,7 +3074,6 @@
                   "name": "b"
                 }
               ],
-              "where": "a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0",
               "assertions": [
                 {
                   "inputs": [

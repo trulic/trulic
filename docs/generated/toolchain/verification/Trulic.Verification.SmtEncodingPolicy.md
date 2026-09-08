@@ -193,11 +193,14 @@ was made for (#729, ADR-0028).
 ### `pure CanCarrySlotObligation(slotSort: SmtSort, termIsWholeNumber: Boolean): Boolean`
 
 Whether a term bound into a declared slot can carry that slot's runtime
-width obligation (ADR-0009). An integer slot's obligation can only be
+WIDTH obligation (ADR-0009). An integer slot's obligation can only be
 recorded against a whole-number term: a wider term records no width, so the
-arithmetic reading that slot raises no overflow obligation at all. Every
-other sort family carries no width obligation, so a widening bind loses
-nothing and stays silent.
+arithmetic reading that slot raises no width obligation at all.
+
+A Real slot answers false and loses nothing by it. A Decimal result carries
+an obligation of its own, against the type's value bound rather than a
+width, and the encoder records that one from the RESULT's sort without
+asking here (#910).
 
 **Verified behaviors:**
 

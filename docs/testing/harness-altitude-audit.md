@@ -82,8 +82,9 @@ remediation guidance below is where it is named.
 | `ProofConjectureDispatcherCancellationTests` | 1 | none | medium | Asserts that a non-cancelled run discharges every claim, on a fixture gated for parse errors only |
 | `ProjectionDomainAxiomTests` | 2 | none | low | Pure-component contracts over the parsed shape |
 | `RecursiveEnvelopeDetectorTests` | 1 | none | low | Same |
-| `SmtDefectFreedomTests` | 1 | none | low | Same |
-| `DecimalDomainTests` | 1 | none | low | Same — the `Decimal` bound is recomputed from the host type, and the differential beside it takes the engine a built proof block |
+| `SmtDefectFreedomTests` | 1 | none | high | Asserts discharge OUTCOMES — `Verified` against `Refused` per fixture, integer and `Decimal` alike — on fixtures no gate admits, which is the exposure `ListSequenceSortTests` carries the same label for |
+| `DecimalDomainTests` | 1 | none | high | Same shape: the differential runs `ProofDischargeEngine.Discharge` and asserts `Verified` against `Refused`. The bound rows beside it are pure-component and would be `low` on their own |
+| `SamplerBoundaryTests` | 2 | none | high | Runs both quantified tiers and asserts the verdict pair per fixture, on fixtures no gate admits |
 | `ProofDischargeEngineTests` | 1 | none | low | Same |
 | `DocClaimStatusMapTests` | 2 | named | low | Gates every fixture with `SemanticAnalyzer.Analyze` before folding rows; the gate refused three proof-only fixtures for having no happy-path verification when it was added |
 | `ProofRefusalPredicateTests` | 5 | none | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; its fixtures are ungated like the rows above |

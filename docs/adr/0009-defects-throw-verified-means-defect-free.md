@@ -73,16 +73,35 @@ decision above is unchanged.
   So every `Real` `+`, `-` and `*` result carries the same defect-freedom
   obligation an integer one carries, checked against that VALUE bound; a
   quantified `Decimal` input and a `Decimal` field projection are assumed inside
-  it, the way ADR-0029 assumes a timeline input inside its host domain. The
-  bound is on the value and not on the precision — the `Real` sort carries no
-  scale — and the refusal predicate (§4.8.8) is what keeps a rounding-bearing
-  operation away from the solver. Where the tier can state no range for a term,
-  it declines the claim rather than checking it against the wrong one.
+  it, the way ADR-0029 assumes a timeline input inside its host domain.
+- **The bound is on the value, and the precision half stays open.** The `Real`
+  sort carries no scale, and the sampler evaluates in the host decimal, so
+  neither tier models the 28-digit granularity where a `Decimal` rounds rather
+  than throwing. The refusal predicate (§4.8.8) keeps `/` and `rounded` away
+  from the solver and does not reach a `*` by a literal that adds scale. §3.1.4
+  states that limit and #910 owns closing it; `Verified` therefore promises
+  freedom from the defects this ADR names and not exactness at the scale limit.
+- **The sampler draws the full range of every numeric type, not only the
+  integers.** "The conjecture sampler samples the full runtime width" was
+  implemented for `Integer` and left clamped for `Decimal`, whose widest draw
+  was a magnitude of 1024 against a range near `7.9 × 10²⁸`. A clamped generator
+  makes the defect unwitnessable, which is the reason this ADR removed the
+  integer clamps, so the `Decimal` generator now draws its extremes, a magnitude
+  whose square leaves the range, and the scale extreme.
 - **The sampler seam is total.** "A sampled input that triggers a defect renders
   the conjecture Failed" was implemented as a list of three exception types, and
   a `Decimal` overflow was not one of them, so it ended the whole run instead of
   failing one row (#979). The rule reads as a classification of every exception
   a sample raises: one in the closed defect set is a counter-example, and every
   other one is a limit of the sampler, reported as `Unverified` carrying the
-  raised message. That second cause is one this ADR did not name and ADR-0002's
-  verdict table does not list; #941 owns reconciling that vocabulary.
+  raised type and message. A fault raised before any sample is drawn is
+  `Unverified` whatever its type, because nothing of the program ran.
+- **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
+  host exception to a kind and a kind to the name a verdict prints, in the
+  execution core rather than in the solver tier, because the set is a property
+  of the language. Two of the three surfaces read it. A `verify` ROW does not:
+  the emitted delegate catches first and reports `unverified` carrying the host
+  message, so a defect a row reaches is named differently from one a conjecture
+  reaches. That divergence, and the `Unverified` cause above — which this ADR
+  did not name and ADR-0002's verdict table does not list — belong to #941,
+  which owns one answer across the three surfaces.

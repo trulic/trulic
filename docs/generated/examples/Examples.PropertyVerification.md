@@ -8,15 +8,43 @@
 > 
 > - `proof` is dispatched to the SMT solver under the encoding
 >   `Decimal` -> `Real`, `Integer` -> `Int`. A claim is either
->   verified, failed (with a counter-example model), or refused
->   when the body contains a non-exact operation (rounded
->   division, division over Decimal, opaque external call).
+>   verified, failed (with a counter-example model), or refused.
+>   A refusal has two causes: the body holds a non-exact
+>   operation (rounded division, division over Decimal, opaque
+>   external call), or the engine cannot show the body reaches
+>   no defect over the whole domain -- an arithmetic result that
+>   leaves the runtime range of its type throws (ADR-0009), for
+>   an `Integer` and a `Decimal` alike.
 > - `conjecture` is dispatched to a randomised sampler with a
 >   deterministic seed. A verified conjecture means "no
 >   counter-example in N seeded cases", never "proven".
 > 
 > Together they extend `verify`'s by-row enumeration to whole
 > input domains without leaving the language.
+
+## Types
+
+### `Amount`
+
+A ledger amount. The bound the proofs below need lives HERE, on the
+type, and not in each claim: the engine assumes a refined alias's
+`check` clauses for every binding of that type, so one statement of
+the domain answers every claim over it. That is the second of the
+two remedies a refusal names, and the one that belongs in a domain
+model -- a `where` clause narrows one claim, a `check` constrains
+the values themselves.
+
+**Base type:** `Decimal`
+
+**Constraints:**
+
+- `value >= -1000000.0 && value <= 1000000.0` rejects `AmountError.OutOfRange`
+
+## Errors
+
+### `AmountError`
+
+- **`OutOfRange`**
 
 ## Functions
 
@@ -39,15 +67,15 @@ the domain proves both the identity and that no defect is reachable.
 - **doubling equals self addition** _[verified]_ — `forall (n) where n >= -1000000000 && n <= 1000000000`
   - `n` == n + n
 
-### `pure Sum(a: Decimal, b: Decimal): Decimal`
+### `pure Sum(a: Amount, b: Amount): Amount`
 
 Decimal addition is commutative, and zero is the additive identity.
-The `where` bound on the first proof is required for `Verified` for
-the reason the Integer claim above needs one: `a + b` is a checked
-decimal add that overflows (throws) near `Decimal`'s extremes, so an
-unbounded claim is `Refused` under ADR-0009 defect-freedom. Adding
-zero cannot leave a range `a` is already inside, so the second proof
-holds over the entire domain.
+Neither proof carries a `where` bound, and it is the `Amount` type
+that pays for the first one: `a + b` throws when the result leaves
+the `Decimal` range, so over a raw `Decimal` the claim is `Refused`
+for reachable overflow (ADR-0009 defect-freedom), exactly as the
+unbounded `Integer` claim above would be. Adding zero cannot leave a
+range `a` is already inside, so the second proof needs nothing.
 
 **Verified behaviors:**
 
@@ -56,7 +84,7 @@ holds over the entire domain.
 
 **Proofs:**
 
-- **addition commutes** _[verified]_ — `forall (a, b) where a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0`
+- **addition commutes** _[verified]_ — `forall (a, b)`
   - `(a, b)` == it(b, a)
 - **zero is the additive identity** _[verified]_ — `forall (a)`
   - `(a, 0.0)` == a

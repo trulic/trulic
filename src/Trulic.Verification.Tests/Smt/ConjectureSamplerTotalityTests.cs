@@ -159,4 +159,58 @@ public class ConjectureSamplerTotalityTests
         Enum.GetValues<DefectKind>()
             .Select(k => k.Label())
             .First(label => detail.Contains(label, StringComparison.Ordinal));
+
+    /// <summary>
+    /// The whole-call backstop is NOT the per-sample seam, and the difference is
+    /// a verdict. Everything it wraps outside the case loop reads declarations
+    /// and evaluates nothing of the author's program, so an exception there is a
+    /// fault of the sampler. A defect-typed exception must not become a
+    /// <c>Failed</c> naming a counter-example no sample reached — that is the
+    /// false blessing this change removes, arriving from the other side.
+    /// <para>
+    /// <see cref="ConjectureSampler.RunGuarded"/> is the production seam:
+    /// <c>Sample</c> is one call to it. Injecting the fault here is therefore a
+    /// measurement of the shipped path, at the altitude
+    /// <see cref="ConjectureSampler.EscapedSample"/> is measured at.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(HostDefects))]
+    public void ASetupFault_IsAnUnverifiedRow_EvenWhenItNamesADefectType(
+        Exception raised, string label)
+    {
+        var result = ConjectureSampler.RunGuarded(seed: 9, () => throw raised);
+
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, result.Outcome);
+        Assert.DoesNotContain(label, result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("defect", result.Detail, StringComparison.Ordinal);
+        // No sample was drawn, so no case ran.
+        Assert.Equal(0, result.CasesRun);
+        Assert.Equal(9UL, result.Seed);
+        // The type is carried: an internal fault is unattributable without it.
+        Assert.Contains(raised.GetType().Name, result.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(ForeignExceptions))]
+    public void ASetupFault_CarriesItsTypeAndMessage(Exception raised)
+    {
+        var result = ConjectureSampler.RunGuarded(seed: 9, () => throw raised);
+
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, result.Outcome);
+        Assert.Contains(raised.GetType().Name, result.Detail, StringComparison.Ordinal);
+        Assert.Contains(raised.Message, result.Detail, StringComparison.Ordinal);
+        Assert.Equal(0, result.CasesRun);
+    }
+
+    /// <summary>The backstop returns the core's own answer untouched when
+    /// nothing throws, so it is a guard and not a second verdict.</summary>
+    [Fact]
+    public void RunGuarded_ReturnsTheCoresAnswer_WhenNothingThrows()
+    {
+        var expected = new ConjectureSampler.Result(
+            ConjectureSampler.Outcome.Verified, "sampled 3 cases", 4, 3);
+
+        Assert.Equal(expected, ConjectureSampler.RunGuarded(seed: 4, () => expected));
+    }
 }

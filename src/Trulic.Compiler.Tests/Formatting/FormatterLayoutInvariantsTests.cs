@@ -129,9 +129,6 @@ public class FormatterLayoutInvariantsTests
             "examples/PropertyVerification.trulic: `conjecture \"non-negative rate never inflates a "
                 + "non-negative amount\" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && "
                 + "rate <= 1.0 {` is 145 long and the width is 100",
-            "examples/PropertyVerification.trulic: `proof \"addition commutes\" forall (a, b) where "
-                + "a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0 {` "
-                + "is 122 long and the width is 100",
         ];
 
         Assert.Equal(measured.Order(StringComparer.Ordinal), WidthFaults(100));

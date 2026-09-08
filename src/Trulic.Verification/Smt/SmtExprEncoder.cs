@@ -271,19 +271,18 @@ internal sealed class SmtExprEncoder
 
         if (result is ArithExpr realResult && realResult.IsReal)
         {
-            // A timeline result is checked against ITS host domain, and no
-            // arithmetic row in `ClassifyTemporalArithmetic` produces one on
-            // the Real sort. So a Real term carrying a timeline name is a term
-            // this encoder has no range for, and it declines rather than
-            // checking a `Duration` against the Decimal range.
-            if (temporalResult is not null)
-            {
-                throw new EncoderRefusalException(
+            // No arithmetic row in `ClassifyTemporalArithmetic` yields a
+            // timeline result over Real operands, so `temporalResult` is null
+            // here by construction and this range is the only one a Real term
+            // takes. The day a row does yield one, checking a `Duration`
+            // against the Decimal range would be a bound 34 times too loose, so
+            // this seam declines instead — it is unreachable, and no surface
+            // describes it as behaviour.
+            _overflowObligations.Add(temporalResult is null
+                ? new OverflowObligation(realResult, DecimalRange, CurrentPathGuard())
+                : throw new EncoderRefusalException(
                     $"a `{temporalResult}` result of Real arithmetic has no runtime range the "
-                    + "encoder can state, so defect-freedom cannot be established for it");
-            }
-            _overflowObligations.Add(
-                new OverflowObligation(realResult, DecimalRange, CurrentPathGuard()));
+                    + "encoder can state"));
         }
         return result;
     }
@@ -293,8 +292,14 @@ internal sealed class SmtExprEncoder
     /// <c>Money</c> and any alias over them share the host representation.</summary>
     public static RuntimeRange DecimalRange { get; } = BuildDecimalRange();
 
-    private RatNum RealNumeral(decimal bound) =>
-        _ctx.MkReal(bound.ToString("F0", CultureInfo.InvariantCulture));
+    private RatNum RealNumeral(decimal bound) => _ctx.MkReal(Numeral(bound));
+
+    /// <summary>The text Z3 reads a bound as, on either sort. Every bound this
+    /// tier states is a whole number, so the invariant-culture rendering is the
+    /// numeral; a bound that ever needs a fraction takes <c>MkReal</c>'s
+    /// <c>num/den</c> form and changes this.</summary>
+    public static string Numeral(decimal bound) =>
+        bound.ToString("F0", CultureInfo.InvariantCulture);
 
     private static RuntimeRange BuildDecimalRange()
     {

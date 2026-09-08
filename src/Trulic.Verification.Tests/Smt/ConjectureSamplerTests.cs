@@ -407,13 +407,16 @@ pure Square(n: Integer): Integer
     [Fact]
     public void Verifies_TrueClaim_OverDecimal()
     {
-        // Exercises the Decimal generator path including the random branch
-        // (caseIdx >= 5) — RandomDecimal/ToDecimal/ValueCompare on decimals.
+        // Exercises the Decimal generator path including the random branch —
+        // RandomDecimal/ToDecimal/ValueCompare on decimals. The `where` bound
+        // keeps the subject the GENERATOR path: the boundary set draws the type
+        // extremes (#910), so an unbounded `x * 2.0` is a real overflow
+        // counter-example and this test would measure that instead.
         var r = Sample(@"
 module T
 
 pure Double(x: Decimal): Decimal
-  conjecture ""decimal double"" forall (x) {
+  conjecture ""decimal double"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x + x
   }
 {
@@ -873,7 +876,7 @@ pure PickThird(a: Integer, b: Integer, c: Integer): Integer
 module T
 
 pure SubOne(x: Decimal): Decimal
-  conjecture ""sub one"" forall (x) {
+  conjecture ""sub one"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x - 1.0
   }
 {
@@ -890,7 +893,7 @@ pure SubOne(x: Decimal): Decimal
 module T
 
 pure MulTwo(x: Decimal): Decimal
-  conjecture ""mul two"" forall (x) {
+  conjecture ""mul two"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x + x
   }
 {
@@ -1192,7 +1195,7 @@ pure Sum(n: Integer, x: Decimal): Decimal
 module T
 
 pure Sub(n: Integer, x: Decimal): Decimal
-  conjecture ""mixed sub then add"" forall (n, x) {
+  conjecture ""mixed sub then add"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == n - x
   }
 {
@@ -1209,7 +1212,7 @@ pure Sub(n: Integer, x: Decimal): Decimal
 module T
 
 pure Mul(n: Integer, x: Decimal): Decimal
-  conjecture ""mixed mul commutes"" forall (n, x) {
+  conjecture ""mixed mul commutes"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == x * n
   }
 {
@@ -1483,5 +1486,69 @@ pure Or(a: Boolean, b: Boolean): Boolean
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    /// <summary>
+    /// Every defect site the interpreter owns raises the LANGUAGE's own signal,
+    /// not a host exception, and this is the observable that says so: the row
+    /// carries the sentence the site writes. Left unwrapped, the row would
+    /// carry the host's text instead — "Value was either too large or too small
+    /// for a Decimal." — and this reddens.
+    /// <para>
+    /// That matters because <c>RuntimeDefects.KindOf</c> classifies by exception
+    /// TYPE, and a type is a coarser question than the site's: the BCL raises
+    /// <c>ArgumentOutOfRangeException</c> for many things that are not a Trulic
+    /// index. The map is kept as a backstop for a site nobody has written yet,
+    /// and this test is what keeps it a backstop rather than the classification
+    /// (#979 review, panel conflict A).
+    /// </para>
+    /// </summary>
+    [Theory]
+    // Decimal `+`, `-`, `*` and `/` all reach GuardDecimal.
+    [InlineData("Decimal", "a + a", "a >= 0.0", "0.0", "result exceeds the Decimal range")]
+    [InlineData("Decimal", "0.0 - a - a", "a <= 0.0", "0.0", "result exceeds the Decimal range")]
+    [InlineData("Decimal", "a * a", "a >= 0.0", "0.0", "result exceeds the Decimal range")]
+    [InlineData("Decimal", "a / 0.0000000000000000000000000001", "a >= 1.0", "0.0", "result exceeds the Decimal range")]
+    // Integer `+` and `*` reach GuardOverflow, which names the width.
+    [InlineData("Integer", "a + a", "a >= 0", "0", "exceeds the Int64 range")]
+    [InlineData("Integer", "a * a", "a >= 0", "0", "exceeds the Int64 range")]
+    public void InterpreterDefectSites_RaiseTheLanguagesOwnDefect_NotTheHosts(
+        string typeName, string body, string filter, string zero, string expected)
+    {
+        var r = Sample($@"
+module T
+
+pure Compute(a: {typeName}): {typeName}
+  conjecture ""bounded"" forall (a) where {filter} {{
+    (a) >= {zero}
+  }}
+{{
+  return {body};
+}}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains(expected, r.Detail, System.StringComparison.Ordinal);
+        Assert.DoesNotContain("too large or too small", r.Detail, System.StringComparison.Ordinal);
+    }
+
+    /// <summary>A zero divisor is the site's own signal too, and it names the
+    /// divisor rather than a host type.</summary>
+    [Fact]
+    public void AZeroDivisor_RaisesTheLanguagesOwnDefect()
+    {
+        var r = Sample(@"
+module T
+
+pure Ratio(a: Decimal, b: Decimal): Decimal
+  conjecture ""ratio is defined"" forall (a, b) where a >= 0.0 {
+    (a, b) >= 0.0
+  }
+{
+  return a / b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("division by zero", r.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("divisor is zero", r.Detail, System.StringComparison.Ordinal);
     }
 }

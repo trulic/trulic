@@ -82,7 +82,7 @@ internal sealed class SmtEncoder : IDisposable
     // bindings), never on a derived term — a shifted instant is exactly what the
     // obligation side must still check. And no timeline literal is encoded, so
     // these constants are the only concrete anchors a timeline proof has.
-    private readonly List<BoolExpr> _temporalDomainBounds = new();
+    private readonly List<BoolExpr> _representableInputBounds = new();
 
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
         : this(function, module, ModuleAnalysis.Build(module)) { }
@@ -212,7 +212,7 @@ internal sealed class SmtEncoder : IDisposable
         _calleeCheckAssumptions.Clear();
         _calleeCheckFloors.Clear();
         _inputWidthBounds.Clear();
-        _temporalDomainBounds.Clear();
+        _representableInputBounds.Clear();
 
         var env = new Environment();
 
@@ -258,8 +258,10 @@ internal sealed class SmtEncoder : IDisposable
         // input satisfying all of them.
         var assumptions = new List<BoolExpr>();
         // Goal side AND, through `DischargeDefectFreedom(assumptions, …)`,
-        // defect-freedom side. One list, one place (ADR-0029).
-        assumptions.AddRange(_temporalDomainBounds);
+        // defect-freedom side. One list, one place — a timeline domain
+        // (ADR-0029) and a Decimal value bound (#910) are one question, and the
+        // list is named for the question rather than for either answer.
+        assumptions.AddRange(_representableInputBounds);
 
         if (proof.Where is not null)
         {
@@ -443,16 +445,16 @@ internal sealed class SmtEncoder : IDisposable
         var baseName = _analysis.ResolveBaseTypeName(typeRef.Name);
         if (z3Const is IntExpr intConst && SmtTypeMapping.TemporalDomain(baseName) is { } domain)
         {
-            _temporalDomainBounds.Add(_ctx.MkGe(intConst, (IntExpr)_ctx.MkInt(domain.Min)));
-            _temporalDomainBounds.Add(_ctx.MkLe(intConst, (IntExpr)_ctx.MkInt(domain.Max)));
+            _representableInputBounds.Add(_ctx.MkGe(intConst, (IntExpr)_ctx.MkInt(domain.Min)));
+            _representableInputBounds.Add(_ctx.MkLe(intConst, (IntExpr)_ctx.MkInt(domain.Max)));
             return;
         }
         if (z3Const is ArithExpr realConst && realConst.IsReal
             && SmtTypeMapping.DecimalDomain(baseName) is not null)
         {
             var (min, max, _) = BoundsFor(SmtExprEncoder.DecimalRange, real: true);
-            _temporalDomainBounds.Add(_ctx.MkGe(realConst, min));
-            _temporalDomainBounds.Add(_ctx.MkLe(realConst, max));
+            _representableInputBounds.Add(_ctx.MkGe(realConst, min));
+            _representableInputBounds.Add(_ctx.MkLe(realConst, max));
         }
     }
 
@@ -516,17 +518,16 @@ internal sealed class SmtEncoder : IDisposable
 
     // The numeral has to share the term's sort: Z3 coerces an Int against a
     // Real, but the Decimal bounds do not fit an Int64 and `MkInt` reads a
-    // string rather than a number for the same reason.
+    // string rather than a number for the same reason. The text comes from
+    // `SmtExprEncoder.Numeral`, which owns the rendering for both sorts.
     private (ArithExpr Min, ArithExpr Max, string Name) BoundsFor(
-        SmtExprEncoder.RuntimeRange range, bool real) =>
-        real
-            ? ((ArithExpr)_ctx.MkReal(Numeral(range.Min)), (ArithExpr)_ctx.MkReal(Numeral(range.Max)), range.Name)
-            : ((ArithExpr)_ctx.MkInt(Numeral(range.Min)), (ArithExpr)_ctx.MkInt(Numeral(range.Max)), range.Name);
-
-    // Every bound this tier states is a whole number, so the invariant-culture
-    // text of one is the numeral Z3 reads on either sort.
-    private static string Numeral(decimal bound) =>
-        bound.ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
+        SmtExprEncoder.RuntimeRange range, bool real)
+    {
+        var (min, max) = (SmtExprEncoder.Numeral(range.Min), SmtExprEncoder.Numeral(range.Max));
+        return real
+            ? ((ArithExpr)_ctx.MkReal(min), (ArithExpr)_ctx.MkReal(max), range.Name)
+            : ((ArithExpr)_ctx.MkInt(min), (ArithExpr)_ctx.MkInt(max), range.Name);
+    }
 
     private static DischargeResult DefectRefusal(string detail) =>
         new(DischargeStatus.Refused,
