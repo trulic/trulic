@@ -1,0 +1,8 @@
+variants: 7
+Probe.MutationIntrinsics.HasPrefix @6:10-6:34 IntrinsicCallReplacement `value.startsWith(prefix)` -> `value.endsWith(prefix)`
+Probe.MutationIntrinsics.HasSuffix @12:10-12:32 IntrinsicCallReplacement `value.endsWith(suffix)` -> `value.startsWith(suffix)`
+Probe.MutationIntrinsics.Window @18:10-18:35 IntrinsicCallReplacement `value.slice(start, count)` -> `value`
+Probe.MutationIntrinsics.Final @24:10-24:21 IntrinsicCallReplacement `values.last` -> `values.head`
+Probe.MutationIntrinsics.Unique @30:10-30:27 IntrinsicCallReplacement `values.distinct()` -> `values`
+Probe.MutationIntrinsics.Joined @36:10-36:24 IntrinsicCallReplacement `values.flatten` -> `values.flatten.reverse`
+Probe.MutationIntrinsics.Without @42:10-42:28 IntrinsicCallReplacement `values.remove(key)` -> `values`

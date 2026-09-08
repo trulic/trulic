@@ -120,7 +120,10 @@ own model of text over the host's storage of it, and it is stated as one.
 
 **Not alphabetical order.** Neither unit puts Swedish `å` after `z`.
 `sort(p => p.Name)` is not name order under either answer (#909), and this
-decision does not improve that.
+decision does not improve that. Linguistic order can affect a business
+decision, but it needs explicit, versioned collation data. #932 records the
+planned contextual `sort(key, Collation)` operation with a host-supplied
+comparer; the current language does not ship it.
 
 **Not `Bytes`.** A `Bytes` has no order and stays refused (TRULIC2117,
 ADR-0020). The seam answers `String` ordering only.

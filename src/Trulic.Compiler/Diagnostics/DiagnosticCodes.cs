@@ -1545,6 +1545,9 @@ public static class DiagnosticCodes
     /// </summary>
     public const string BytesMemberReceiver = "TRULIC2118";
 
+    /// <summary>An intrinsic call has the wrong receiver, arity, or argument type.</summary>
+    public const string IntrinsicCallTypeMismatch = "TRULIC2119";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

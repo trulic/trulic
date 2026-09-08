@@ -101,6 +101,30 @@ public class TrulicWorkspaceTests
     }
 
     [Fact]
+    public void GetDiagnostics_ReturnsTheExactIntrinsicTypeError()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///intrinsic.trulic", """
+            module Test.Intrinsic
+
+            pure Window(value: String): String
+              verify "window" { ("abc") == "abc" }
+            {
+              return value.slice("one", 1);
+            }
+            """);
+
+        var diagnostic = Assert.Single(workspace.GetDiagnostics("file:///intrinsic.trulic"));
+        Assert.Equal(DiagnosticCodes.IntrinsicCallTypeMismatch, diagnostic.Code);
+        Assert.Equal(
+            "`slice` requires an `Integer` argument at position 1, and `\"one\"` has type `String`.",
+            diagnostic.Message);
+        Assert.Equal(6, diagnostic.Location.Line);
+        Assert.Equal(10, diagnostic.Location.Column);
+        Assert.Equal(1, diagnostic.Length);
+    }
+
+    [Fact]
     public void GetDiagnostics_MultiModule_ResolvesImports()
     {
         var workspace = new TrulicWorkspace();

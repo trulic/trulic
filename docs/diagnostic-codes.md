@@ -140,6 +140,7 @@
 | TRULIC2116 | MismatchedScalarEquality |
 | TRULIC2117 | UndefinedScalarArithmetic |
 | TRULIC2118 | BytesMemberReceiver |
+| TRULIC2119 | IntrinsicCallTypeMismatch |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

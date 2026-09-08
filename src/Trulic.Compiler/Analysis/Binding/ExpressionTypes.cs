@@ -18,6 +18,58 @@ internal static class ExpressionTypes
     public static bool IsWildcard(AstNode pattern) =>
         pattern is IdentifierExpr { Name: "_" };
 
+    public static TypeRef? ResolveDeclaredTypeRef(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis)
+    {
+        if (node is IdentifierExpr id && types.TryGetValue(id.Name, out var typed))
+            return typed;
+
+        if (node is MemberAccessExpr member)
+        {
+            var objectType = ResolveDeclaredTypeRef(member.Object, scope, types, analysis);
+            if (objectType is not null
+                && analysis.MemberDeclaredTypeRef(objectType.Name, member.MemberName) is { } fieldType)
+            {
+                return fieldType;
+            }
+        }
+
+        if (node is CallExpr call && BytesMembers.AsMemberPath(call.Target, scope) is { } calledMember)
+        {
+            var signature = IntrinsicCallSignatures.Named(calledMember.MemberName)
+                .FirstOrDefault(candidate => candidate.Arity == call.Arguments.Count);
+            if (signature is not null)
+            {
+                var receiver = ResolveDeclaredTypeRef(calledMember.Object, scope, types, analysis);
+                return IntrinsicCallSignatures.ResultOf(
+                    signature,
+                    receiver is null ? null : analysis.ResolveBaseTypeRef(receiver),
+                    call.Location);
+            }
+        }
+
+        if (BytesMembers.AsMemberPath(node, scope) is { } propertyMember)
+        {
+            var signature = IntrinsicCallSignatures.Named(propertyMember.MemberName)
+                .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
+            if (signature is not null)
+            {
+                var receiver = ResolveDeclaredTypeRef(propertyMember.Object, scope, types, analysis);
+                return IntrinsicCallSignatures.ResultOf(
+                    signature,
+                    receiver is null ? null : analysis.ResolveBaseTypeRef(receiver),
+                    node.Location);
+            }
+        }
+
+        return ResolveDeclaredType(node, scope, analysis) is { } declared
+            ? TypeRef.Simple(declared, node.Location)
+            : null;
+    }
+
     /// <summary>
     /// The declared type name of <paramref name="node"/> under
     /// <paramref name="scope"/>, or null when it isn't resolvable — a bare

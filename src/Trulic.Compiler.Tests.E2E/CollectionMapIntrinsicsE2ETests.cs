@@ -199,6 +199,35 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     [Fact]
+    public void MapRemove_IsImmutableTotalAndKeepsRemainingKeyOrder()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Remove(m: Map<String, Int32>, k: String): Map<String, Int32>
+            {
+              return m.remove(k);
+            }
+
+            pure EmptySummary(m: Map<String, Int32>): Integer
+            {
+              let empty = m.remove("only");
+              return empty.keys.fold(0, acc => _ => acc + 1) + empty.values.length + empty.length;
+            }
+            """);
+
+        var remove = GetFunction(asm, "Test.Coll", "Remove");
+        var input = TrulicMap.Of(("c", 3), ("a", 1), ("b", 2));
+        var removed = (TrulicMap<string, int>)remove.Invoke(null, [input, "b"])!;
+        var absent = (TrulicMap<string, int>)remove.Invoke(null, [input, "missing"])!;
+
+        Assert.Equal(new[] { "a", "c" }, removed.Select(pair => pair.Key));
+        Assert.Equal(input, absent);
+        Assert.True(input.ContainsKey("b"));
+        Assert.Equal(0L, GetFunction(asm, "Test.Coll", "EmptySummary")
+            .Invoke(null, [TrulicMap.Of(("only", 1))]));
+    }
+
+    [Fact]
     public void ListSet_ReplacesAtIndex_AndThrowsOnOutOfRange()
     {
         // `.set` on a List replaces at an index that must exist (#577): the
@@ -442,6 +471,101 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.True(nonEmpty.IsSome);
         Assert.Equal(42, nonEmpty.Value);
         Assert.False(empty.IsSome);
+    }
+
+    [Fact]
+    public void Last_ReturnsFinalElementAndMirrorsHeadForSingleton()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure TakeLast(items: List<Int32>): Option<Int32>
+            {
+              return items.last;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "TakeLast");
+        var singleton = (Option<int>)method.Invoke(null, [TrulicList.Of(42)])!;
+        var many = (Option<int>)method.Invoke(null, [TrulicList.Of(42, 7, 1)])!;
+        var empty = (Option<int>)method.Invoke(null, [TrulicList.Empty<int>()])!;
+
+        Assert.Equal(Option.Some(42), singleton);
+        Assert.Equal(Option.Some(1), many);
+        Assert.Equal(Option.None<int>(), empty);
+    }
+
+    [Fact]
+    public void Distinct_UsesDeclaredEqualityAndKeepsFirstOccurrenceOrder()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+
+            shape Point {
+              X: Integer
+            }
+
+            entity Customer {
+              Id: String
+              Name: String
+            }
+
+            pure Stable(items: List<Integer>): List<Integer>
+            {
+              return items.distinct();
+            }
+
+            pure PointCount(items: List<Point>): Integer
+            {
+              return items.distinct().length;
+            }
+
+            pure CustomerCount(items: List<Customer>): Integer
+            {
+              return items.distinct().length;
+            }
+            """);
+
+        var stable = GetFunction(asm, "Test.Coll", "Stable");
+        Assert.Equal(
+            TrulicList.Of(3L, 1L, 2L),
+            (TrulicList<long>)stable.Invoke(null, [TrulicList.Of(3L, 1L, 3L, 2L, 1L)])!);
+
+        var pointType = asm.GetType("Test.Coll.Point")!;
+        var points = TrulicListOf(pointType,
+            Activator.CreateInstance(pointType, 1L)!,
+            Activator.CreateInstance(pointType, 1L)!);
+        Assert.Equal(1L, GetFunction(asm, "Test.Coll", "PointCount").Invoke(null, [points]));
+
+        var customerType = asm.GetType("Test.Coll.Customer")!;
+        var customers = TrulicListOf(customerType,
+            Activator.CreateInstance(customerType, "C-1", "Ada")!,
+            Activator.CreateInstance(customerType, "C-1", "Grace")!);
+        Assert.Equal(1L, GetFunction(asm, "Test.Coll", "CustomerCount").Invoke(null, [customers]));
+    }
+
+    [Fact]
+    public void Flatten_CollapsesOneListLevelInOuterThenInnerOrder()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Flatten(items: List<List<Int32>>): List<Int32>
+            {
+              return items.flatten;
+            }
+            """);
+        var method = GetFunction(asm, "Test.Coll", "Flatten");
+
+        Assert.Equal(
+            TrulicList.Of(1, 2, 3),
+            (TrulicList<int>)method.Invoke(null,
+                [TrulicList.Of(TrulicList.Of(1, 2), TrulicList.Empty<int>(), TrulicList.Of(3))])!);
+        Assert.Equal(
+            TrulicList.Empty<int>(),
+            (TrulicList<int>)method.Invoke(null, [TrulicList.Empty<TrulicList<int>>()])!);
+        Assert.Equal(
+            TrulicList.Empty<int>(),
+            (TrulicList<int>)method.Invoke(null,
+                [TrulicList.Of(TrulicList.Empty<int>(), TrulicList.Empty<int>())])!);
     }
 
     // -----------------------------------------------------------------
@@ -973,5 +1097,15 @@ public class CollectionMapIntrinsicsE2ETests
         var result = (TrulicList<string>)method.Invoke(null, [input])!;
 
         Assert.Equal(TrulicList.Of("aftonbladet.se", "expressen.se"), result);
+    }
+
+    private static object TrulicListOf(Type elementType, params object[] elements)
+    {
+        var array = Array.CreateInstance(elementType, elements.Length);
+        for (var i = 0; i < elements.Length; i++) array.SetValue(elements[i], i);
+        return typeof(TrulicList).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "Of")
+            .MakeGenericMethod(elementType)
+            .Invoke(null, [array])!;
     }
 }

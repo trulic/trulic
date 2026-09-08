@@ -1,0 +1,70 @@
+module Examples.CodedDispatch
+
+rationale {
+  Coded dispatch rules validate fixed fields and maintain immutable routing
+  data. The rules keep tag batches ordered while they remove duplicates and
+  expose the final tag as an optional value.
+}
+
+/// Whether a code belongs to the internal Swedish dispatch channel.
+pure IsInternalSwedish(code: String): Boolean
+  verify "accepts the complete marker" {
+    ("INT-482-SE") == true
+  }
+  verify "requires both markers" {
+    ("INT-482-NO") == false
+  }
+{
+  return code.startsWith("INT-") && code.endsWith("-SE");
+}
+
+/// The two-code-point country field at the start of a dispatch code.
+pure CountryField(code: String): String
+  verify "reads a fixed-width field" {
+    ("SE355000") == "SE"
+  }
+{
+  return code.slice(0, 2);
+}
+
+/// The final tag, when the route has any tags.
+pure FinalTag(tags: List<String>): Option<String>
+  verify "returns the final tag" {
+    (["bulk", "fragile"]) == Some("fragile")
+  }
+  verify "keeps absence explicit" {
+    ([]) == None
+  }
+{
+  return tags.last;
+}
+
+/// The first occurrence of each tag, in the author's order.
+pure UniqueTags(tags: List<String>): List<String>
+  verify "keeps the first occurrence" {
+    (["fragile", "bulk", "fragile"]) == ["fragile", "bulk"]
+  }
+{
+  return tags.distinct();
+}
+
+/// All tags from ordered batches, with one list level removed.
+pure AllTags(batches: List<List<String>>): List<String>
+  verify "keeps batch and tag order" {
+    ([["bulk"], [], ["fragile", "insured"]]) == ["bulk", "fragile", "insured"]
+  }
+{
+  return batches.flatten;
+}
+
+/// Routing overrides without one destination.
+pure WithoutDestination(routes: Map<String, Integer>, destination: String): Map<String, Integer>
+  verify "removes a destination immutably" {
+    (Map<String, Integer> { "SE": 1, "US": 2 }, "SE") == Map<String, Integer> { "US": 2 }
+  }
+  verify "an absent destination is total" {
+    (Map<String, Integer> { "SE": 1 }, "NO") == Map<String, Integer> { "SE": 1 }
+  }
+{
+  return routes.remove(destination);
+}

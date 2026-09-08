@@ -41,6 +41,54 @@ public static class TrulicString
         return count;
     }
 
+    /// <summary>Tests an ordinal prefix. An empty prefix matches.</summary>
+    public static bool StartsWith(string value, string prefix)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        if (prefix is null) throw new ArgumentNullException(nameof(prefix));
+        return value.StartsWith(prefix, StringComparison.Ordinal);
+    }
+
+    /// <summary>Tests an ordinal suffix. An empty suffix matches.</summary>
+    public static bool EndsWith(string value, string suffix)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        if (suffix is null) throw new ArgumentNullException(nameof(suffix));
+        return value.EndsWith(suffix, StringComparison.Ordinal);
+    }
+
+    /// <summary>Returns at most <paramref name="count"/> Unicode code points
+    /// from the clamped <paramref name="start"/> position.</summary>
+    public static string Slice(string value, long start, long count)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        if (count <= 0 || value.Length == 0) return string.Empty;
+
+        var remainingStart = Math.Max(0, start);
+        var first = 0;
+        while (first < value.Length && remainingStart > 0)
+        {
+            first += CodePointWidthAt(value, first);
+            remainingStart--;
+        }
+        if (remainingStart > 0 || first == value.Length) return string.Empty;
+
+        var last = first;
+        while (last < value.Length && count > 0)
+        {
+            last += CodePointWidthAt(value, last);
+            count--;
+        }
+        return value.Substring(first, last - first);
+    }
+
+    private static int CodePointWidthAt(string value, int index) =>
+        char.IsHighSurrogate(value[index])
+        && index + 1 < value.Length
+        && char.IsLowSurrogate(value[index + 1])
+            ? 2
+            : 1;
+
     /// <summary>The Trulic <c>.length</c> of a list: its element count. This
     /// overload lets one emitted call form dispatch by receiver type.</summary>
     public static int Length<T>(TrulicList<T> list) => list.Length;

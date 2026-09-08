@@ -67,15 +67,28 @@ internal static class MutationVariantGenerator
             // whole root rather than mutate a stale copy.
             if (!ReferenceEquals(sites[0].Root, root.Node)) continue;
 
+            var callTargets = sites
+                .Where(site => site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr })
+                .Select(site => (Start: ((CallExpr)site.Node).Target.Location, ((CallExpr)site.Node).Target.End))
+                .ToList();
             foreach (var site in sites)
+            {
+                if (site.Node is MemberAccessExpr or QualifiedIdentifierExpr
+                    && callTargets.Contains((site.Node.Location, site.Node.End)))
+                {
+                    continue;
+                }
                 AddSiteVariants(ctx, site, root.TargetFqn);
+            }
         }
 
         return ctx.Results;
     }
 
     private static bool IsCandidate(AstNode node) =>
-        node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or RejectStatement;
+        node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or RejectStatement
+            or MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: 2 }
+            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: 2 } };
 
     /// <summary>
     /// Dispatch one selected site to the edit operators that claim its node
@@ -112,8 +125,60 @@ internal static class MutationVariantGenerator
             case RejectStatement reject:
                 AddRejectionSwaps(ctx, reject.Error, site.Scope, targetFqn);
                 break;
+            case MemberAccessExpr or QualifiedIdentifierExpr or CallExpr:
+                AddIntrinsicReplacement(ctx, site, targetFqn);
+                break;
         }
     }
+
+    private static void AddIntrinsicReplacement(Context ctx, BoundSite site, string targetFqn)
+    {
+        var (target, arguments, called) = site.Node switch
+        {
+            CallExpr call => (call.Target, call.Arguments, true),
+            _ => (site.Node, (IReadOnlyList<AstNode>)Array.Empty<AstNode>(), false),
+        };
+        var member = BytesMembers.AsMemberPath(target, site.Scope);
+        if (member is null) return;
+        var signature = IntrinsicCallSignatures.Named(member.MemberName)
+            .FirstOrDefault(candidate => candidate.Arity == arguments.Count);
+        if (signature is null || !called && !signature.AllowsProperty) return;
+        var receiver = ExpressionTypes.ResolveDeclaredTypeRef(
+            member.Object, site.Scope, site.Types, ctx.Analysis);
+        if (receiver is null || !IntrinsicCallSignatures.ReceiverMatches(signature, receiver, ctx.Analysis))
+            return;
+
+        AstNode? replacement = signature.MutationKind switch
+        {
+            IntrinsicMutationKind.ReplaceMember => RenameMember(site.Node, signature.MutationMember!),
+            IntrinsicMutationKind.ReplaceWithReceiver => member.Object,
+            IntrinsicMutationKind.ReplaceWithHead => RenameMember(site.Node, "head"),
+            IntrinsicMutationKind.ReverseResult =>
+                new MemberAccessExpr(site.Node, "reverse", site.Node.Location),
+            _ => null,
+        };
+        if (replacement is null) return;
+        Emit(
+            ctx,
+            site.Node,
+            replacement,
+            MutationOp.IntrinsicCallReplacement,
+            targetFqn,
+            TrulicExpressionFormatter.Format(site.Node),
+            TrulicExpressionFormatter.Format(replacement));
+    }
+
+    private static AstNode? RenameMember(AstNode node, string replacement) => node switch
+    {
+        MemberAccessExpr member => member with { MemberName = replacement },
+        QualifiedIdentifierExpr path => path with
+        {
+            Parts = [.. path.Parts.Take(path.Parts.Count - 1), replacement],
+        },
+        CallExpr call when RenameMember(call.Target, replacement) is { } target =>
+            call with { Target = target },
+        _ => null,
+    };
 
     // ---- Operator swaps -------------------------------------------------------
 

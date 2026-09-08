@@ -1946,6 +1946,8 @@ public static class ExpressionEmitter
         { ".containsKey", ".ContainsKey" },
         { ".get", ".Get" },
         { ".set", ".Set" },
+        { ".remove", ".Remove" },
+        { ".distinct", ".Distinct" },
     };
 
     /// <summary>LINQ(-shaped) methods that return collections — must be
@@ -1984,9 +1986,11 @@ public static class ExpressionEmitter
         { ".every", ".All" },
     };
 
-    private static readonly HashSet<string> OptionWrappedMethods = new()
+    private static readonly Dictionary<string, string> OptionWrappedMethods = new()
     {
-        ".head", ".firstOrNone"
+        [".head"] = ".First",
+        [".firstOrNone"] = ".First",
+        [".last"] = ".Last",
     };
 
     /// <summary>How one compile-time constructor lowers: the argument count it
@@ -2116,7 +2120,7 @@ public static class ExpressionEmitter
     /// <summary>The names <see cref="EmitCall"/> lowers through a branch of its
     /// own rather than a dispatch table.</summary>
     private static readonly string[] BespokeLoweredMethods =
-        [.. new[] { "split", "length", "text", "toLower", "toUpper" }
+        [.. new[] { "split", "slice", "startsWith", "endsWith", "flatten", "length", "text", "toLower", "toUpper" }
             .Concat(Analysis.TemporalMembers.CallNames)];
 
     /// <summary>The case mappings and the runtime member each lowers to.</summary>
@@ -2146,7 +2150,7 @@ public static class ExpressionEmitter
         NativeMethodMap.Keys
             .Concat(CollectionLinqMap.Keys)
             .Concat(ScalarLinqMap.Keys)
-            .Concat(OptionWrappedMethods)
+            .Concat(OptionWrappedMethods.Keys)
             .Select(name => name.TrimStart('.'))
             .Concat(BespokeLoweredMethods),
         StringComparer.Ordinal);
@@ -2334,15 +2338,15 @@ public static class ExpressionEmitter
             }
         }
 
-        // Option-wrapped methods (.head, .firstOrNone). Each gets a unique
+        // Option-wrapped methods. Each gets a unique
         // pattern variable so two in one statement don't collide (#465).
         foreach (var method in OptionWrappedMethods)
         {
-            if (target.EndsWith(method))
+            if (target.EndsWith(method.Key))
             {
-                var obj = target.Substring(0, target.Length - method.Length);
+                var obj = target.Substring(0, target.Length - method.Key.Length);
                 var seq = NextSeqTemp();
-                return $"({obj} is var {seq} && {seq}.Any() ? Option.Some({seq}.First()) : default)";
+                return $"({obj} is var {seq} && {seq}.Any() ? Option.Some({seq}{method.Value}()) : default)";
             }
         }
 
@@ -2365,6 +2369,30 @@ public static class ExpressionEmitter
         {
             var obj = target.Substring(0, target.Length - ".split".Length);
             return $"((string)({obj})).Split({args})";
+        }
+
+        if (target.EndsWith(".slice"))
+        {
+            var obj = target.Substring(0, target.Length - ".slice".Length);
+            return $"TrulicString.Slice((string)({obj}), {args})";
+        }
+
+        if (target.EndsWith(".startsWith"))
+        {
+            var obj = target.Substring(0, target.Length - ".startsWith".Length);
+            return $"TrulicString.StartsWith((string)({obj}), {args})";
+        }
+
+        if (target.EndsWith(".endsWith"))
+        {
+            var obj = target.Substring(0, target.Length - ".endsWith".Length);
+            return $"TrulicString.EndsWith((string)({obj}), {args})";
+        }
+
+        if (target.EndsWith(".flatten"))
+        {
+            var obj = target.Substring(0, target.Length - ".flatten".Length);
+            return $"TrulicList.Flatten({obj})";
         }
 
         return null;

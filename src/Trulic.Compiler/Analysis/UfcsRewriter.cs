@@ -1690,6 +1690,13 @@ internal static class UfcsRewriter
                 return construct.Type;
             case WithExpr withExpr:
                 return TryResolveExprType(withExpr.Base, scope, functionsByName, typeFieldsByName);
+            case MemberAccessExpr intrinsicProperty
+                when IntrinsicPropertyResult(
+                    intrinsicProperty,
+                    scope,
+                    functionsByName,
+                    typeFieldsByName) is { } propertyResult:
+                return propertyResult;
             case MemberAccessExpr member:
                 return FieldTypeOf(
                     TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName),
@@ -1724,6 +1731,13 @@ internal static class UfcsRewriter
             // `functionsByName` entry — `TryRewriteUfcsCall` refuses to lower a
             // reserved intrinsic name — so the two CallExpr cases below cannot
             // see them, and `ns.contains(x)` reached codegen undetermined.
+            case CallExpr intrinsicCall
+                when IntrinsicCallResult(
+                    intrinsicCall,
+                    scope,
+                    functionsByName,
+                    typeFieldsByName) is { } intrinsicResult:
+                return intrinsicResult;
             case CallExpr intrinsicCall
                 when IntrinsicMemberCalls.BooleanResult(
                     IntrinsicMemberName(intrinsicCall, scope, functionsByName, typeFieldsByName)):
@@ -2335,6 +2349,47 @@ internal static class UfcsRewriter
                 return null;
         }
     }
+
+    private static TypeRef? IntrinsicCallResult(
+        CallExpr call,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        var name = IntrinsicMemberName(call, scope, functionsByName, typeFieldsByName);
+        var receiver = IntrinsicReceiver(call.Target, scope);
+        if (name is null || receiver is null) return null;
+        var signature = IntrinsicCallSignatures.Named(name)
+            .FirstOrDefault(candidate => candidate.Arity == call.Arguments.Count);
+        if (signature is null) return null;
+        var receiverType = TryResolveExprType(receiver, scope, functionsByName, typeFieldsByName);
+        return IntrinsicCallSignatures.ResultOf(signature, receiverType, call.Location);
+    }
+
+    private static TypeRef? IntrinsicPropertyResult(
+        MemberAccessExpr member,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        var signature = IntrinsicCallSignatures.Named(member.MemberName)
+            .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
+        if (signature is null) return null;
+        var receiverType = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
+        return IntrinsicCallSignatures.ResultOf(signature, receiverType, member.Location);
+    }
+
+    private static AstNode? IntrinsicReceiver(
+        AstNode target,
+        IReadOnlyDictionary<string, TypeRef> scope) => target switch
+    {
+        MemberAccessExpr member => member.Object,
+        QualifiedIdentifierExpr { Parts.Count: 2 } path when scope.ContainsKey(path.Parts[0]) =>
+            new IdentifierExpr(path.Parts[0], path.Location),
+        QualifiedIdentifierExpr { Parts.Count: > 2 } path =>
+            new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+        _ => null,
+    };
 
     /// <summary>
     /// The union/error type a two-segment variant VALUE

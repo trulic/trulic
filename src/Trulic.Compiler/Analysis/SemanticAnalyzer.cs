@@ -498,6 +498,10 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 BytesReceiverAnalyzer.Analyze(module, analyses.For(module)));
 
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                IntrinsicCallAnalyzer.Analyze(module, analyses.For(module), tables[module.Name]));
+
         // Phase 18: refuse a Decimal division result flowing into an integer
         // position (#531). `/` always yields Decimal and never truncates, so
         // `return a / b` in an Integer function (or an integer let/field) must

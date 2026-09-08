@@ -1205,6 +1205,11 @@ internal sealed class ModuleAnalysis
             && !_ambiguousFieldAliases.Contains(fieldType.Name) // :476 — refuse ambiguous cross-module alias
                 ? fieldType.Name : null;
 
+    public TypeRef? MemberDeclaredTypeRef(string typeName, string memberName) =>
+        _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
+            && !_ambiguousFieldAliases.Contains(fieldType.Name)
+                ? fieldType : null;
+
     /// <summary>
     /// The <c>check</c> clauses a member projection carries: every clause
     /// inherited along the alias chain of the member's <em>declared</em> type
@@ -1308,6 +1313,19 @@ internal sealed class ModuleAnalysis
             var alias = LookupAlias(current);
             if (alias is null) return current;
             current = alias.BaseType.Name;
+        }
+        return current;
+    }
+
+    public TypeRef? ResolveBaseTypeRef(TypeRef type, int maxDepth = 32)
+    {
+        var current = type;
+        for (var i = 0; i < maxDepth; i++)
+        {
+            if (_ambiguousFieldAliases.Contains(current.Name)) return null;
+            var alias = LookupAlias(current.Name);
+            if (alias is null) return current;
+            current = alias.BaseType;
         }
         return current;
     }

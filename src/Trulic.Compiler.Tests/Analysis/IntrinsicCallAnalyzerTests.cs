@@ -1,0 +1,168 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+public sealed class IntrinsicCallAnalyzerTests
+{
+    [Fact]
+    public void StringPredicates_RefuseWrongReceiverAndArgumentTypes()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            pure WrongReceiver(n: Integer): Boolean
+              verify "sample" { (1) == false }
+            {
+              return n.startsWith("1");
+            }
+
+            pure WrongArgument(s: String): Boolean
+              verify "sample" { ("x") == false }
+            {
+              return s.endsWith(1);
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("`startsWith` requires a `String` receiver, and `n` has type `Integer`.", diagnostic.Message);
+                Assert.Equal(6, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("`endsWith` requires a `String` argument, and `1` has type `Integer`.", diagnostic.Message);
+                Assert.Equal(12, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+            });
+    }
+
+    [Fact]
+    public void Slice_RefusesWrongArityAndBothWrongArgumentTypes()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            pure WrongArity(s: String): String
+              verify "sample" { ("abc") == "abc" }
+            {
+              return s.slice(1);
+            }
+
+            pure WrongTypes(s: String): String
+              verify "sample" { ("abc") == "abc" }
+            {
+              return s.slice("one", false);
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("`slice` takes 2 arguments, and this call passes 1.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("`slice` requires an `Integer` argument at position 1, and `\"one\"` has type `String`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("`slice` requires an `Integer` argument at position 2, and `false` has type `Boolean`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
+            });
+    }
+
+    [Fact]
+    public void CollectionIntrinsics_RefuseInvalidReceiverShapesAndKeyTypes()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            trait Auditable {
+              Key: String
+            }
+
+            pure LastArity(items: List<Integer>): Option<Integer>
+              verify "sample" { ([1]) == Some(1) }
+            {
+              return items.last(1);
+            }
+
+            pure DistinctTrait(items: List<Auditable>): Integer
+              verify "sample" { ([]) == 0 }
+            {
+              return items.distinct().length;
+            }
+
+            pure FlatIntegers(items: List<Integer>): List<Integer>
+              verify "sample" { ([]) == [] }
+            {
+              return items.flatten;
+            }
+
+            pure RemoveFromList(items: List<Integer>): List<Integer>
+              verify "sample" { ([1]) == [1] }
+            {
+              return items.remove(1);
+            }
+
+            pure WrongMapKey(items: Map<String, Integer>): Map<String, Integer>
+              verify "sample" { (Map<String, Integer> { }) == Map<String, Integer> { } }
+            {
+              return items.remove(1);
+            }
+            """);
+
+        Assert.Equal(5, diagnostics.Count);
+        Assert.All(diagnostics, diagnostic => Assert.Equal("TRULIC2119", diagnostic.Code));
+        Assert.Equal(
+            [
+                "`last` takes 0 arguments, and this call passes 1.",
+                "`distinct` requires an element type with declared equality, and `Auditable` has none.",
+                "`flatten` requires a `List<List<T>>` receiver, and `items` has type `List<Integer>`.",
+                "`remove` requires a `Map<K, V>` receiver, and `items` has type `List<Integer>`.",
+                "`remove` requires a `String` key, and `1` has type `Integer`.",
+            ],
+            diagnostics.Select(diagnostic => diagnostic.Message));
+        Assert.Equal([10, 16, 22, 28, 34], diagnostics.Select(diagnostic => diagnostic.Location.Line));
+        Assert.All(diagnostics, diagnostic => Assert.Equal(10, diagnostic.Location.Column));
+    }
+
+    [Fact]
+    public void Distinct_RequiresTheDeclaredCallForm()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            pure Unique(items: List<Integer>): List<Integer>
+              verify "sample" { ([1]) == [1] }
+            {
+              return items.distinct;
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", diagnostic.Code);
+        Assert.Equal("`distinct` must be called with parentheses.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+    }
+
+    private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        return SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+    }
+}

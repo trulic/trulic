@@ -153,6 +153,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **String, List, and Map values have seven new intrinsic operations.**
+  `String.startsWith` and `String.endsWith` compare ordinal code points.
+  `String.slice(start, count)` clamps both bounds and counts Unicode code
+  points. `List.last` returns an `Option`. `List.distinct()` keeps the first
+  value under declared equality. `List.flatten` removes one list level.
+  `Map.remove(key)` returns a new map and accepts an absent key. The binder
+  reports `TRULIC2119` when a receiver, argument, call form, or equality
+  contract is invalid. Mutation analysis now perturbs each operation.
 - **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
   byte string answers `length`, `get`, `contains`, `take`, `drop` and
   `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,

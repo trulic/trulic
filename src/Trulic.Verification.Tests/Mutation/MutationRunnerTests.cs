@@ -146,6 +146,51 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.Equal(0, strong.IndistinguishableCount);
     }
 
+    [Fact]
+    public void SliceDifferential_PartialRangeRow_DistinguishesReceiverReplacement()
+    {
+        const string weakSource = """
+            module Probe.MutationSlice
+
+            pure Window(value: String, start: Integer, count: Integer): String
+              verify "window" {
+                ("trulic", 0, 6) == "trulic"
+              }
+            {
+              return value.slice(start, count);
+            }
+            """;
+        const string strongSource = """
+            module Probe.MutationSlice
+
+            pure Window(value: String, start: Integer, count: Integer): String
+              verify "window" {
+                ("trulic", 0, 6) == "trulic"
+                ("trulic", 1, 3) == "rul"
+              }
+            {
+              return value.slice(start, count);
+            }
+            """;
+        using var runner = new MutationRunner();
+
+        var weak = runner.Run(Baseline(weakSource));
+        var weakVariant = Assert.Single(weak.Variants);
+        Assert.Equal(MutationOp.IntrinsicCallReplacement, weakVariant.Variant.Op);
+        Assert.Equal("value.slice(start, count)", weakVariant.Variant.Original);
+        Assert.Equal("value", weakVariant.Variant.Replacement);
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, weakVariant.Outcome);
+        Assert.Equal(1, weakVariant.ExecutedRowCount);
+
+        var strong = runner.Run(Baseline(strongSource));
+        var strongVariant = Assert.Single(strong.Variants);
+        Assert.Equal(weakVariant.Variant.Op, strongVariant.Variant.Op);
+        Assert.Equal(weakVariant.Variant.Original, strongVariant.Variant.Original);
+        Assert.Equal(weakVariant.Variant.Replacement, strongVariant.Variant.Replacement);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, strongVariant.Outcome);
+        Assert.Equal(2, strongVariant.ExecutedRowCount);
+    }
+
     // ---- (b) oracle closure ---------------------------------------------------
 
     [Fact]

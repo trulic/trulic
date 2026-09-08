@@ -374,4 +374,21 @@ public class MutationDeclineTests
         Assert.Equal("Outcome.Lost -> Outcome.Won",
             $"{flips[1].Original} -> {flips[1].Replacement}");
     }
+
+    [Fact]
+    public void UnresolvedIntrinsicReceiver_DeclinesExactlyOnce()
+    {
+        var variants = Generate("""
+            module Probe.UnresolvedIntrinsicReceiver
+
+            pure Keep(values: List<String>): List<String>
+              verify "kept" { (["a"]) == ["a"] }
+            {
+              return values.map(value => value.slice(0, 1));
+            }
+            """);
+
+        Assert.Empty(variants);
+        Assert.Equal(0, variants.Count(v => v.Op == MutationOp.IntrinsicCallReplacement));
+    }
 }

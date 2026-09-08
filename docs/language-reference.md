@@ -1337,8 +1337,12 @@ every machine. The order of two values is the lexicographic order of their
 code-point sequences, in the same unit `.length` counts. Constrained string
 aliases order the same way (their comparison operators and `IComparable` order
 by code point), and `.sort` with a `String` (or string-alias) key sorts in that
-order. Collation — locale-aware ordering for display — is a presentation
-concern for the host boundary, not part of the domain contract.
+order. This ordinal order is suitable for a canonical form or a deterministic
+tie-break. It is not alphabetical order in any language. Linguistic order can
+affect a business decision, but it requires explicit, versioned collation data.
+[#932](https://github.com/trulic/trulic/issues/932) records a planned contextual
+`sort(key, Collation)` operation with a host-supplied comparer. That operation
+is not part of the current language surface.
 
 A supplementary character therefore sorts **above** every character in the
 Basic Multilingual Plane. `"😀"` is U+1F600, which is 128,512, so `"😀" > "￿"`
@@ -2804,27 +2808,34 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 | `contains` | List / String | Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
+| `distinct` | List | Keep the first of each element under declared equality (§3.7.5), in first-occurrence order → `List<T>`; written `x.distinct()` |
 | `drop` | List | Every element after the first `n` → `List`; total — a count past the length keeps none, a non-positive one keeps all |
+| `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
 | `every` | List | Alias of `all` |
 | `exists` | List | Alias of `any` |
 | `filter` | List | Keep elements matching a predicate → `List` |
 | `firstOrNone` | List | Alias of `head` |
+| `flatten` | List<List<T>> | Collapse exactly one level in outer-then-inner order → `List<T>`; terminates by the finite outer and inner lengths |
 | `fold` | List | Left fold with a seed → scalar |
 | `forall` | List | Alias of `all` |
 | `get` | List / Map | Look up an index / key → `Option<T>` / `Option<V>` |
 | `head` | List | First element → `Option<T>` |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
+| `last` | List | Final element → `Option<T>`; an empty list returns `None` |
 | `length` | String / List / Map | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()` |
 | `map` | List | Transform each element → `List` |
 | `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List | Left fold without a seed → scalar |
+| `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
 | `reverse` | List | Elements in the opposite order → `List`; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
+| `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List | Alias of `any` |
-| `sort` | List | Stable ascending order by a key selector → `List`; string keys by code point (§3.1.2) |
+| `sort` | List | Stable ascending order by a key selector → `List`; string keys use ordinal code-point order, which is not alphabetical (§3.1.2) |
 | `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
+| `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
 | `take` | List | First `n` elements → `List`; total — a count past the length keeps the whole list, a non-positive one keeps none |
 | `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
 | `toLower` | String | Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
@@ -2835,6 +2846,9 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 Aliases share one implementation: `exists`/`some`/`any` are the same existential
 check, `forall`/`every`/`all` the same universal one, and `head`/`firstOrNone`
 both return the first element as an `Option`.
+
+`last` has no second alias. `flatten` removes one level and does not add a
+`flatMap` operation. `distinct` uses the explicit call form `x.distinct()`.
 
 **Count-driven construction**: `List.Repeat(item, count)` builds a list of `count` copies of `item` (empty for a non-positive count) — the bounded companion to the `[...]` literal when the length is a runtime value, e.g. equal allocation weights. `List.Repeat(item, 0)` also serves as the typed empty seed for a `.fold`, since a bare `[]` cannot infer its element type.
 
