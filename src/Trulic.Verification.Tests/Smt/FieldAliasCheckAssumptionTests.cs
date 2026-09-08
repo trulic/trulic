@@ -202,6 +202,11 @@ pure Unwrap(box: Box): Decimal
     /// <para>Both branch orders are asserted, because the defect is
     /// order-dependent by construction: whichever branch the encoder walks
     /// first is the one whose guard would be captured.</para>
+    ///
+    /// <para>The check here guards NOTHING of its own, which is what makes the
+    /// invariant hold on every path. A check that short-circuits past its own
+    /// arithmetic is the opposite case, and it is asserted below: dropping the
+    /// guard there would assume a fact the check does not establish.</para>
     /// </summary>
     [Theory]
     [InlineData("if (flag) { box.Value * box.Value } else { box.Value * box.Value }")]
@@ -232,5 +237,76 @@ pure Square(box: Box, flag: Boolean): Decimal
 }}
 ";
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, Discharge(source).Outcome);
+    }
+
+    /// <summary>
+    /// A check that SHORT-CIRCUITS past its own arithmetic establishes that
+    /// arithmetic only for the values it evaluates it on, and the assumption
+    /// carries the guard that says which — exactly as a <c>where</c> clause's
+    /// and a binding's do.
+    ///
+    /// <para>`check value &gt; 100.0 || value * value &gt;= 0.0` admits the
+    /// maximum through its LEFT operand, so a `Box` holding it is
+    /// constructible and the row that names it runs. Its square is not
+    /// representable, so a body that squares the field reaches a defect the
+    /// run really has: the proof must refuse and the row must report the
+    /// host's throw. Assuming `value * value` in range unconditionally would
+    /// answer <c>Verified</c> over a value the alias admits — the wrong
+    /// direction, over a program a user can write.</para>
+    ///
+    /// <para>The `&amp;&amp;` twin is the control. There the check evaluates
+    /// the square for every value it admits, so the guarded assumption covers
+    /// the whole domain and the same body is <c>Verified</c>. Without it this
+    /// fixture would pass on a change that simply stopped assuming the
+    /// invariant at all.</para>
+    ///
+    /// <para>The axis crossed here and by the theory above is the guard's
+    /// SOURCE, not the branch order: a guard the BODY's branch pushed says
+    /// nothing about which values the check evaluated its arithmetic for, so it
+    /// is suspended; a guard the CHECK's own short-circuit pushed says exactly
+    /// that, so it rides the assumption. One stack carries both, which is why
+    /// dropping it wholesale traded one defect for the other.</para>
+    /// </summary>
+    [Theory]
+    // The maximum reaches the body through the check's LEFT operand.
+    [InlineData("value > 100.0 || value * value >= 0.0", "value > 100.0 && value * value >= 0.0")]
+    // A large NEGATIVE value reaches it the same way, and squares past the
+    // range just as far — the guard is what excludes it, not the sign.
+    [InlineData("value < 0.0 || value * value < 100.0", "value < 0.0 && value * value < 100.0")]
+    public void ACheckThatShortCircuitsPastItsArithmetic_AssumesItOnlyWhereItEvaluatesIt(
+        string shortCircuiting, string guarded)
+    {
+        var shortCircuit = $@"
+module T
+
+error BigError {{
+  OutOfRange
+}}
+
+type Big: Decimal
+  check {shortCircuiting} rejects BigError.OutOfRange
+
+entity Box {{
+  Id: Uuid
+  Value: Big
+}}
+
+pure Square(box: Box): Decimal
+  proof ""a square is never negative"" forall (box) {{
+    (box) >= 0.0
+  }}
+{{
+  return box.Value * box.Value;
+}}
+";
+        var refused = Discharge(shortCircuit);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, refused.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, refused.Reason);
+
+        // The control: the same body under a check that evaluates the square
+        // for every value it admits.
+        var whole = Discharge(shortCircuit.Replace(
+            shortCircuiting, guarded, StringComparison.Ordinal));
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, whole.Outcome);
     }
 }

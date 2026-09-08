@@ -1513,8 +1513,8 @@ every line below without exception.
 | Precision | the coefficient `c` is a whole number below `2⁹⁶`, so a value carries 28 or 29 significant decimal digits | guaranteed |
 | Scale | `s` rides on the value, from `0` to `28`; it is not part of identity (§3.1.3) and no domain operation observes it | guaranteed |
 | Range | the largest magnitude is `2⁹⁶ − 1`, which is `79228162514264337593543950335` | guaranteed |
-| Overflow | an operation whose result leaves that range **after** the host has reduced the scale as far as it can is a **defect** and throws (§3.11, [ADR-0009](adr/0009-defects-throw-verified-means-defect-free.md)) | guaranteed |
-| Rounding | an operation whose exact result needs more digits than the type holds **rounds** rather than throwing — whether the digits it needs are fractional or would push the coefficient past `2⁹⁶ − 1` — and the rule at the last digit it keeps is the host's | inherited ([#910](https://github.com/trulic/trulic/issues/910)) |
+| Overflow | an operation whose result still leaves that range once its FRACTIONAL digits have been dropped is a **defect** and throws (§3.11, [ADR-0009](adr/0009-defects-throw-verified-means-defect-free.md)) | guaranteed |
+| Rounding | an operation whose exact result needs more FRACTIONAL digits than the type can hold **rounds** them away rather than throwing, and the rule at the last digit it keeps is the host's | inherited ([#910](https://github.com/trulic/trulic/issues/910)) |
 
 The range is `2⁹⁶ − 1` because the model above says so, not because a host type
 reports it. .NET's `decimal` happens to hold exactly that range, and the
@@ -1528,12 +1528,13 @@ than four paragraphs below it. Until #910 states the rule, an author who reaches
 the last digit the type holds gets whatever the host does.
 
 The two rows are ordered, and the order is the whole of their agreement:
-rounding happens FIRST, and overflow is what is left. `Decimal.MaxValue + 0.1`
-has one fractional digit and an exact result just past the range, and it does
-not throw — the host drops that digit and returns the maximum. An exact result
-no scale reduction can bring back inside is the one that throws. Reading the
-overflow row against the EXACT result instead would promise a throw that a host
-does not perform.
+rounding happens FIRST, and overflow is what is left of the result afterwards.
+`Decimal.MaxValue + 0.1` has one fractional digit and an exact result just past
+the range, and it does not throw — the host drops that digit and returns the
+maximum. `Decimal.MaxValue + 1.0` has no fractional digit to drop, so rounding
+reaches nothing and it throws. Reading the overflow row against the EXACT result
+would promise a throw the first case does not perform; reading the rounding row
+as covering the coefficient would promise a rounding the second case does not.
 
 Rounding is also where the PROOF tier parts from the other two, at BOTH ends of
 the range, because that tier reasons over exact rationals and does not model the

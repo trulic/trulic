@@ -326,25 +326,15 @@ internal sealed class SmtExprEncoder
     /// for the reason <see cref="Numeral"/> gives.</para></summary>
     public BoolExpr InRange(OverflowObligation obligation)
     {
-        var inRange = InRangeUnconditionally(obligation);
-        return obligation.PathGuard is null
-            ? inRange
-            : (BoolExpr)_ctx.MkImplies(obligation.PathGuard, inRange);
-    }
-
-    /// <summary>The same fact with no path guard, for an antecedent whose truth
-    /// is a property of the VALUE rather than of the branch that read it: a
-    /// stored field passed its type's <c>check</c> at the entity boundary, so
-    /// the fact holds on every path that reads the field, and the axiom is
-    /// recorded once for all of them.</summary>
-    public BoolExpr InRangeUnconditionally(OverflowObligation obligation)
-    {
         var (min, max) = obligation.Term.IsReal
             ? ((ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Min)),
                (ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Max)))
             : ((ArithExpr)_ctx.MkInt(Numeral(obligation.Range.Min)),
                (ArithExpr)_ctx.MkInt(Numeral(obligation.Range.Max)));
-        return _ctx.MkAnd(_ctx.MkGe(obligation.Term, min), _ctx.MkLe(obligation.Term, max));
+        var inRange = _ctx.MkAnd(_ctx.MkGe(obligation.Term, min), _ctx.MkLe(obligation.Term, max));
+        return obligation.PathGuard is null
+            ? inRange
+            : (BoolExpr)_ctx.MkImplies(obligation.PathGuard, inRange);
     }
 
     /// <summary>The text Z3 reads a bound as, on either sort. Every bound this
@@ -1402,27 +1392,40 @@ internal sealed class SmtExprEncoder
                 // therefore assumed in range rather than proved: no `Box` a run
                 // can build holds a value the check cannot be evaluated on, so
                 // proving it refuses a claim over values that do not exist.
+                //
+                // The OUTER path is suspended for the encoding, and the reason
+                // is that the axiom is recorded once for every path. A guard
+                // taken from the branch that happened to read the field first
+                // would leave the same term unproved on every other branch. A
+                // guard the CHECK's own `&&`/`||` pushes is different — it says
+                // which values the check evaluates that term for, and dropping
+                // it would assume a fact the check does not establish, over
+                // values the other operand admits.
+                var outerPath = _pathStack.ToList();
+                _pathStack.Clear();
                 var checkMark = _overflowObligations.Count;
-                foreach (var check in checks)
+                try
                 {
-                    if (Encode(check.Condition, valueEnv) is not BoolExpr axiom)
+                    foreach (var check in checks)
                     {
-                        throw new EncoderUnknownException(
-                            $"`check` on the type of `{memberName}` did not encode as Boolean");
+                        if (Encode(check.Condition, valueEnv) is not BoolExpr axiom)
+                        {
+                            throw new EncoderUnknownException(
+                                $"`check` on the type of `{memberName}` did not encode as Boolean");
+                        }
+                        _domainAxioms.Add(axiom);
                     }
-                    _domainAxioms.Add(axiom);
+                    for (int i = checkMark; i < _overflowObligations.Count; i++)
+                    {
+                        _domainAxioms.Add(InRange(_overflowObligations[i]));
+                    }
                 }
-                for (int i = checkMark; i < _overflowObligations.Count; i++)
+                finally
                 {
-                    // UNCONDITIONAL, unlike a `where` clause's. The fact is a
-                    // property of the stored VALUE — every `Box` a run can
-                    // build passed this check at its boundary — not of the path
-                    // that happened to read the field first. Carrying the guard
-                    // of that first read would leave the same term unproved on
-                    // every other branch, because the axiom is recorded once.
-                    _domainAxioms.Add(InRangeUnconditionally(_overflowObligations[i]));
+                    _pathStack.Clear();
+                    _pathStack.AddRange(outerPath);
+                    DropObligationsSince(checkMark);
                 }
-                DropObligationsSince(checkMark);
             }
         }
         return app;

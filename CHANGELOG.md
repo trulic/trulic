@@ -246,9 +246,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `where` clause reaches no generated code and an alias `check` does, and the
     domain is the same either way. The rule reaches every obligation the
     antecedent SHARES with the body or a row, because a shared term is one term;
-    a term the antecedent does not name keeps its obligation. The slot seam
-    still declines inside an antecedent: it reports what the encoder cannot
-    READ, which the position does not change.
+    a term the antecedent does not name keeps its obligation. Each assumption
+    carries the antecedent's OWN short-circuit guard, which says which values
+    the antecedent evaluates that term for: a `check` that reads
+    `value > 100.0 || value * value >= 0.0` admits the maximum through its left
+    operand, so the square is assumed in range only where the check computes it.
+    A guard from the BRANCH that happened to read a field first is not part of
+    that and does not ride along — the field's axiom is recorded once for every
+    path. The slot seam still declines inside an antecedent: it reports what the
+    encoder cannot READ, which the position does not change.
   - **The proof twin of the same body reported `Verified`.** `TrackArithmetic`
     recorded an overflow obligation for an integer result only, so `Real`
     arithmetic was unbounded in the encoding while the host threw. Every `Real`

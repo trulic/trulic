@@ -144,7 +144,9 @@ public sealed class ConjectureSampler
     {
         if (radix <= 0 || crossedBindings <= 0) return 0;
         var crossed = Math.Min(crossedBindings, MaxCrossedBindings);
-        return 1 + radix * Pow(radix, crossed - 1);
+        var sweeps = Pow(radix, crossed - 1);
+        if (sweeps >= int.MaxValue / radix) return int.MaxValue;
+        return 1 + radix * sweeps;
     }
 
     /// <summary>The phrase a row carries when the case budget stopped the
@@ -742,12 +744,25 @@ public sealed class ConjectureSampler
             foreach (var literal in AliasBoundLiterals(aliasChecks, domain))
             {
                 magnitudes.Add(literal);
-                // The neighbour is computed only where it EXISTS. At the type's
-                // own extreme the step leaves the range, and taking it would
-                // raise the defect this generator exists to hunt — before the
-                // filter below could discard the value.
-                if (literal <= domain.Max - domain.One) magnitudes.Add(literal + domain.One);
-                if (literal >= domain.Min + domain.One) magnitudes.Add(literal - domain.One);
+                // Two steps, because a bound can be named either way. The UNIT
+                // step is the neighbour of an inclusive whole-number bound; the
+                // SMALLEST step is the adjacent representable value, which is
+                // what a STRICT bound admits — `value < 1.0` admits
+                // `0.9999999999999999999999999999` and nothing between, and a
+                // whole-unit step lands on 0.0 instead, a value the claim is
+                // rarely false at. They coincide on a whole-number type.
+                //
+                // Each step is taken only where the neighbour EXISTS. At the
+                // type's own extreme it leaves the range, and computing it
+                // would raise the defect this generator exists to hunt, before
+                // the filter below could discard the value.
+                foreach (var step in domain.One == domain.Smallest
+                    ? new[] { domain.One }
+                    : new[] { domain.One, domain.Smallest })
+                {
+                    if (literal <= domain.Max - step) magnitudes.Add(literal + step);
+                    if (literal >= domain.Min + step) magnitudes.Add(literal - step);
+                }
             }
         }
 
@@ -918,10 +933,20 @@ public sealed class ConjectureSampler
     /// widest table past ten thousand.</summary>
     internal const int MaxCrossedBindings = 3;
 
+    /// <summary>SATURATING, not wrapping. A refined alias can name enough
+    /// literals to push a three-binding radix past 1290, where <c>radix³</c>
+    /// leaves <c>int</c>: a negative phase length would send every case after
+    /// the smoke case to the random arm AND read as shorter than the budget, so
+    /// the row would report a completed sweep it never drew. Saturating keeps
+    /// the phase active and the truncation note honest.</summary>
     private static int Pow(int radix, int exponent)
     {
         var value = 1;
-        for (var i = 0; i < exponent; i++) value *= radix;
+        for (var i = 0; i < exponent; i++)
+        {
+            if (radix != 0 && value > int.MaxValue / radix) return int.MaxValue;
+            value *= radix;
+        }
         return value;
     }
 

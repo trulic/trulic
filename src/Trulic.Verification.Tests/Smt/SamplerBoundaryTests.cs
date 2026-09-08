@@ -517,6 +517,49 @@ pure Pick(a: {typeName}, p: Boolean): {typeName}
     }
 
     /// <summary>
+    /// A STRICT alias bound admits the adjacent representable value and nothing
+    /// between, so that value is the edge the generator has to draw.
+    /// `value &lt; 1.0` admits `0.9999999999999999999999999999`; a whole-unit
+    /// step from the named literal lands on `0.0`, which is inside the domain
+    /// but is not its edge, and the random arm draws fractions with
+    /// denominators up to sixteen, so nothing else reaches it either.
+    /// <para>The claim below is false ONLY at that value, so a run that
+    /// evaluates any case and reports `Verified` proves the generator missed
+    /// it. Its `Integer` twin is the control: there the unit step and the
+    /// adjacent value are the same, so the row measures that the second step
+    /// costs nothing where a type has no finer one.</para>
+    /// </summary>
+    [Theory]
+    [InlineData("Decimal", "value >= 0.0 && value < 1.0", "0.5", "0.9999999999999999999999999999")]
+    [InlineData("Integer", "value >= 0 && value < 10", "5", "9")]
+    public void AStrictAliasBound_DrawsTheAdjacentValue(
+        string baseType, string check, string inside, string edge)
+    {
+        var source = $@"
+module T
+
+error EdgeError {{
+  OutOfRange
+}}
+
+type Narrow: {baseType}
+  check {check} rejects EdgeError.OutOfRange
+
+pure Id(n: Narrow): {baseType}
+  verify ""concrete"" {{ ({inside}) == {inside} }}
+  conjecture ""never the top edge"" forall (n) {{
+    (n) != {edge}
+  }}
+{{
+  return n;
+}}
+";
+        var sampled = Sample(source, caseCount: ConjectureSampler.DefaultCaseCount);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
+        Assert.Contains(edge, sampled.Detail, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A boundary phase longer than the run's case budget SAYS SO. A refined
     /// `Decimal` alias naming two bounds carries seventeen boundaries, whose
     /// pair phase is 257 cases against a default budget of 200, so the promise
