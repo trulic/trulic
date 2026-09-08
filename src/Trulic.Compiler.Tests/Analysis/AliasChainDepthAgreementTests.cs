@@ -194,8 +194,12 @@ public class AliasChainDepthAgreementTests
         var func = module.Declarations.OfType<FunctionDecl>().Single();
 
         // The pipeline follows the chain into P.Chain and finds `Archived` open
-        // under a guarded arm.
-        Assert.Equal(["TRULIC2097"], Codes(TransitionAnalyzer.CheckMatchExhaustiveness(module, table, all)));
+        // under a guarded arm. TRULIC2077 names the variant and TRULIC2097 the
+        // totality verdict; both read the same coverage rule, so the guarded
+        // arm covering nothing is reported once in each vocabulary.
+        Assert.Equal(
+            ["TRULIC2077", "TRULIC2097"],
+            Codes(TransitionAnalyzer.CheckMatchExhaustiveness(module, table, all)));
 
         // The fallback cannot get there, so it says nothing — rather than
         // reading P.Other's `Status` and calling the match closed on a union
@@ -250,8 +254,14 @@ public class AliasChainDepthAgreementTests
         // `Archived` is open under a guarded arm, and EVERY path must say so —
         // the fallback included, because here it can positively determine the
         // domain.
-        Assert.Equal(["TRULIC2097"], Codes(TransitionAnalyzer.CheckMatchExhaustiveness(appM, appT, [libM, appM])));
-        Assert.Equal(["TRULIC2097"], Codes(TransitionAnalyzer.CheckMatchExhaustiveness(func, appT)));
-        Assert.Equal(["TRULIC2097"], Codes(TransitionAnalyzer.CheckMatchExhaustiveness(appM, appT)));
+        Assert.Equal(
+            ["TRULIC2077", "TRULIC2097"],
+            Codes(TransitionAnalyzer.CheckMatchExhaustiveness(appM, appT, [libM, appM])));
+        Assert.Equal(
+            ["TRULIC2077", "TRULIC2097"],
+            Codes(TransitionAnalyzer.CheckMatchExhaustiveness(func, appT)));
+        Assert.Equal(
+            ["TRULIC2077", "TRULIC2097"],
+            Codes(TransitionAnalyzer.CheckMatchExhaustiveness(appM, appT)));
     }
 }

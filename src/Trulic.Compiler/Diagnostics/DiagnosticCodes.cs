@@ -655,6 +655,11 @@ public static class DiagnosticCodes
     /// non-overridable: unlike the predicate-domain case (TRULIC2030), it can
     /// never be legitimately silenced. Emitted at Warning severity today; the
     /// message names the union and the uncovered variant.
+    /// <para>
+    /// Coverage is <see cref="Analysis.MatchArmSubsumption.CoveredVariants"/>'s
+    /// question, over the arm SET rather than one arm. Reference §4.7.6 states
+    /// the rule per pattern shape and per closure form.
+    /// </para>
     /// </summary>
     public const string NonExhaustiveVariantMatch = "TRULIC2077";
 
