@@ -224,6 +224,50 @@ internal static class RejectionForms
     public static string? VariantOf(AstNode node) => Resolve(node)?.Variant;
 
     /// <summary>
+    /// The member name a spelling that CARRIES ITS OWNER names: a qualified
+    /// name, a call over one, or a braced construction. A BARE spelling —
+    /// <c>A</c>, <c>A(1)</c> — answers null.
+    /// <para>
+    /// The narrower question exists because a bare head is only decidable where
+    /// a SLOT decides it (ADR-0030), and a consumer that has no slot must not
+    /// guess. <c>ContractValidator</c>'s projection event tally is such a
+    /// consumer: a bare head there could equally name a module function, and
+    /// crediting the handler that shares its spelling silences the handler's
+    /// own coverage obligation over a row that never ran it.
+    /// </para>
+    /// <para>
+    /// The line is the OWNER's, not each consumer's: a spelling that names its
+    /// type is one no scope can re-root, which is the property both the tally
+    /// and the emitter need. Widening it means typing an event list in the
+    /// consuming scope, and lowering the bare spelling with it (#600, #689).
+    /// </para>
+    /// </summary>
+    public static string? QualifiedVariantOf(AstNode node) =>
+        node is ConstructExpr || Resolve(node)?.Owner is not null
+            ? VariantOf(node)
+            : null;
+
+    /// <summary>
+    /// The member a name-headed expression NAMES, however many argument lists
+    /// follow it. <see cref="Resolve"/> declines a chained application because
+    /// it states two payloads for one member and neither can be believed; this
+    /// answers the narrower question a PRODUCER asks — which union does this
+    /// name — for which the chaining is beside the point.
+    /// <para>
+    /// The closed-set rule is the consumer: <c>reject Other.Boom(1)(2)</c> in a
+    /// function declaring <c>rejects Mine</c> names a member of another union
+    /// whether or not the application is well formed, and that is the defect
+    /// worth reporting first.
+    /// </para>
+    /// <para>
+    /// It returns the INNERMOST form with its own payload, so no argument list
+    /// silently replaces another.
+    /// </para>
+    /// </summary>
+    public static RejectionForm? ResolveNamed(AstNode node) =>
+        Resolve(node) ?? (node is CallExpr call ? ResolveNamed(call.Target) : null);
+
+    /// <summary>
     /// Whether <paramref name="node"/> is a NAME-HEADED application that
     /// <see cref="Resolve"/> nonetheless declines — today exactly a CHAINED one
     /// (<c>Boom(1)(2)</c>). It LOOKS like a member with a payload and is

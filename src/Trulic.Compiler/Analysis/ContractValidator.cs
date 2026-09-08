@@ -390,14 +390,28 @@ public sealed class ContractValidator
         RejectionSites.ResolveCallee(qualifier, name, _symbols, _moduleFunctions);
 
     /// <summary>
-    /// The variant name an event literal spells. An event is spelled the four
-    /// ways a rejection is — bare, qualified, positional, braced — so the
-    /// answer comes from <see cref="RejectionForms"/>, which owns that list.
-    /// A projection's event union is fixed by its header, so a bare event
-    /// variant is legal in an event list.
+    /// The variant an event literal spells, for the HANDLER TALLY: which
+    /// handlers a verify row exercises, and therefore which of them still owe
+    /// a row (<see cref="DiagnosticCodes.MissingHappyPathVerification"/>).
+    /// <para>
+    /// It accepts only a spelling that carries its OWNER —
+    /// <c>Ev.Started</c>, <c>Ev.Started(1)</c>, <c>Ev.Started { N: 1 }</c>, and
+    /// a braced construction. A BARE head answers nothing here: <c>A(1)</c> can
+    /// equally be a call to a module function, and crediting the handler that
+    /// shares its spelling silences that handler's obligation over a row which
+    /// ran a DIFFERENT handler. The emitter does not lower a bare event
+    /// spelling either, so a credit would rest on code that never compiles.
+    /// </para>
+    /// <para>
+    /// A bare spelling is therefore left UNCREDITED, which over-fires where the
+    /// row is genuinely a variant — the answer the merge-base gives, and a
+    /// residue this change does not widen. Deciding a bare head needs the event
+    /// list typed in the consuming scope, and the lowering with it (#600,
+    /// #689).
+    /// </para>
     /// </summary>
     private static string? ExtractEventVariantName(AstNode node) =>
-        RejectionForms.VariantOf(node);
+        RejectionForms.QualifiedVariantOf(node);
 
     private void ValidateFulfills(FunctionDecl func)
     {
@@ -636,9 +650,16 @@ public sealed class ContractValidator
     /// Splits a written rejection value into its variant and the union it names.
     /// <c>E2.Boom</c> and <c>E2.Boom { ... }</c> both yield <c>("Boom", "E2")</c>;
     /// a bare <c>Boom</c> yields a null union.
+    /// <para>
+    /// It reads <c>ResolveNamed</c>, which answers for a chained application
+    /// too. Which union a <c>reject</c> names is decidable whether or not the
+    /// application is well formed, and it is the defect worth reporting first:
+    /// dropping the use lets a member of another union past the closed-set rule
+    /// entirely.
+    /// </para>
     /// </summary>
     private static RejectionUse? DescribeRejectionUse(AstNode error, SourceLocation location) =>
-        RejectionForms.Resolve(error) is { } form
+        RejectionForms.ResolveNamed(error) is { } form
             ? new RejectionUse(form.Variant, form.Owner, location)
             : null;
 

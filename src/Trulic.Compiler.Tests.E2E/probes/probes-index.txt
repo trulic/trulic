@@ -268,10 +268,12 @@
 979-short-circuit-guard-not-threaded
 979-transition-target-payload-unresolved
 979-verify-row-edge-closes-a-cycle
+989-bare-event-head-is-not-credited
 989-bare-head-at-a-foreign-slot
 989-bare-head-at-an-alias-typed-union-slot
 989-bare-head-below-a-payload-root
 989-bare-head-in-a-generic-payload
+989-chained-application-at-a-producer
 989-chained-rejection-application
 989-colliding-sibling-call-below-a-payload-root
 989-emits-payload-names-a-field-twice
@@ -284,6 +286,7 @@
 989-payload-at-a-generic-slot
 989-payload-at-an-alias-over-a-scalar
 989-payload-call-over-a-literal-receiver
+989-qualified-event-head-credits-and-lowers
 989-rejection-head-shares-an-imported-function-name
 989-rejects-payload-at-a-refusing-alias
 989-rejects-value-naming-no-member

@@ -145,6 +145,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A rejection HEAD is exempt from call rewriting by POSITION in `UfcsRewriter`
     too, so a member whose name a visible function shares stays the member
     rather than becoming that function's emitted class.
+  - The closed-rejection-set rule reads which union a `reject` NAMES even when
+    the application is chained: that question is decidable whether or not the
+    spelling is well formed, and dropping the use let a member of another union
+    past the rule entirely.
+  - A projection's handler tally credits an event spelling only where it
+    carries its OWNER. A bare head — `[A(1)]` — is equally a call to a module
+    function, so crediting the handler that shares its spelling silences that
+    handler's `TRULIC3001` over a row which ran a different one; the emitter
+    does not lower the bare spelling either. That is the answer the merge-base
+    gives, and it leaves a bare list over-firing, which no widening here
+    narrows: deciding a bare head means typing an event list in the consuming
+    scope, and lowering it (#600, #689).
   - A domain's EFFECTIVE members depend on project-wide facts — an error another
     module uses as a transitions channel carries `InvalidState` in the emitted
     type — so the rule runs over the project set. What a name may SPELL stays
