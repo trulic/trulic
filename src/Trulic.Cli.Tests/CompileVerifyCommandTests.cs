@@ -130,6 +130,10 @@ public sealed class CompileVerifyCommandTests
         return dir;
     }
 
+    // The prefix `CompileVerifyCommand.RenderResult` writes every continuation
+    // line with. A row is one line iff the line after it does not start here.
+    private const string DetailIndent = "       ";
+
     private static (int ExitCode, string Output) RunVerify(string dir, params string[] extra)
     {
         // --no-cache keeps each run hermetic (no .trulic/proof-cache written into
@@ -954,10 +958,14 @@ public sealed class CompileVerifyCommandTests
                 l => l.Contains("conjecture_Id_", StringComparison.Ordinal));
             Assert.True(header >= 0, $"no conjecture row in:\n{output}");
             Assert.Contains("PASS", lines[header], StringComparison.Ordinal);
-            Assert.DoesNotContain("no counter-example", lines[header + 1], StringComparison.Ordinal);
-            Assert.DoesNotContain("sample(s) left out", output, StringComparison.Ordinal);
-            Assert.DoesNotContain(
-                "boundary sweep did not finish", output, StringComparison.Ordinal);
+
+            // ONE line, stated as the shape rather than as three phrases it
+            // must not carry: `RenderResult` writes every continuation with the
+            // detail indent, so a clean row is followed by something that is
+            // not one — whatever a future formatter puts there.
+            Assert.False(
+                lines[header + 1].StartsWith(DetailIndent, StringComparison.Ordinal),
+                $"the clean conjecture row carries a second line:\n{output}");
         });
     }
 
@@ -980,7 +988,7 @@ public sealed class CompileVerifyCommandTests
     }
 
     // A conjecture whose two bindings carry a refined alias naming both bounds.
-    // Its boundary table is seventeen values, so the pair phase is 257 cases
+    // Its boundary table is twenty-one values, so the pair phase is 401 cases
     // against the default budget of 200 and the run stops inside it.
     private const string TruncatedSweepModule = """
         module Test.Verify.Truncated

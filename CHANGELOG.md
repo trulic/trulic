@@ -206,8 +206,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     would otherwise take every digit and leave the numbers on one coordinate. A
     `Boolean` carries a written-out table for the same reason, so both of its
     values are paired with each numeric boundary rather than left to the random
-    arm's coin. A run that stops inside the phase now says so on the row,
-    because a truncated sweep otherwise reads like a completed one.
+    arm's coin. A refined alias contributes the values its `check` clauses name,
+    in the sign the clause wrote them, with a unit-step neighbour and the
+    ADJACENT representable one — a strict `value < 100.0` admits
+    `99.99999999999999999999999999` and nothing between, and the step is widened
+    from the type's finest until it moves the value, because a `Decimal` absorbs
+    that step near a larger magnitude. A run that stops inside the phase now
+    says so on the row, because a truncated sweep otherwise reads like a
+    completed one, and the phase length saturates rather than wrapping, so an
+    oversized phase stays active instead of falling silently to the random arm.
   - **The defect label is a dogfooded decision.** `DefectLabel` in
     `VerificationPolicy.trulic` names the phrase per ADR-0009 kind, so the
     mapping runs its verify rows in CI and ships its rendered documentation, and

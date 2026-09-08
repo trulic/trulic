@@ -155,15 +155,15 @@ public sealed class ConjectureSampler
     internal const string TruncationMarker = "boundary sweep did not finish";
 
     /// <summary>The note a row carries when the run's case count is below the
-    /// phase length. A wide refined alias can carry seventeen boundaries, whose
-    /// pair phase is 257 cases against a default budget of 200, so the promise
+    /// phase length. A wide refined alias can carry twenty-one boundaries, whose
+    /// pair phase is 401 cases against a default budget of 200, so the promise
     /// "every ordered pair is drawn" holds only for a run long enough to keep
     /// it. Silence would let a truncated sweep read as a completed one.
     /// <para>It counts CASES OF THE PHASE the run reached, which is not the
     /// number of samples the claim was evaluated on — a filter can exclude or
     /// reject any of them, and the row's own `sampled N cases` is that number.
     /// The two are separate nouns in the same sentence for that reason: a
-    /// reader who took "200 of 257" for coverage would be reading the schedule
+    /// reader who took the phase number for coverage would be reading the schedule
     /// as the measurement.</para></summary>
     private static string Truncated(int phaseCases, int caseCount) =>
         phaseCases <= caseCount
@@ -746,8 +746,8 @@ public sealed class ConjectureSampler
                 magnitudes.Add(literal);
                 // Two steps, because a bound can be named either way. The UNIT
                 // step is the neighbour of an inclusive whole-number bound; the
-                // SMALLEST step is the adjacent representable value, which is
-                // what a STRICT bound admits — `value < 1.0` admits
+                // ADJACENT step is the next value the type can represent, which
+                // is what a STRICT bound admits — `value < 1.0` admits
                 // `0.9999999999999999999999999999` and nothing between, and a
                 // whole-unit step lands on 0.0 instead, a value the claim is
                 // rarely false at. They coincide on a whole-number type.
@@ -756,9 +756,10 @@ public sealed class ConjectureSampler
                 // type's own extreme it leaves the range, and computing it
                 // would raise the defect this generator exists to hunt, before
                 // the filter below could discard the value.
-                foreach (var step in domain.One == domain.Smallest
+                var adjacent = AdjacentStep(literal, domain);
+                foreach (var step in domain.One == adjacent
                     ? new[] { domain.One }
-                    : new[] { domain.One, domain.Smallest })
+                    : new[] { domain.One, adjacent })
                 {
                     if (literal <= domain.Max - step) magnitudes.Add(literal + step);
                     if (literal >= domain.Min + step) magnitudes.Add(literal - step);
@@ -775,6 +776,22 @@ public sealed class ConjectureSampler
             drawn.Add(domain.Fractional ? magnitude : (object)(BigInteger)magnitude);
         }
         return drawn;
+    }
+
+    /// <summary>The step to the next value the type can represent AT a given
+    /// magnitude. A <c>Decimal</c> keeps a fixed number of significant digits,
+    /// so its finest step is absorbed near a large value — <c>100.0 + 10⁻²⁸</c>
+    /// rounds back to <c>100.0</c>, and the legal predecessor of a strict
+    /// <c>value &lt; 100.0</c> is <c>99.99999999999999999999999999</c>. Widened
+    /// from the type's smallest magnitude until it MOVES the value, so the
+    /// scale is read off the value rather than assumed.
+    /// <para>Equal to the unit step on a whole-number type, where the two
+    /// notions of "adjacent" coincide.</para></summary>
+    private static decimal AdjacentStep(decimal value, NumericDomain domain)
+    {
+        var step = domain.Smallest;
+        while (step < domain.One && value + step == value) step *= 10m;
+        return step;
     }
 
     /// <summary>Every numeric value a refined alias's `check` clauses name, in

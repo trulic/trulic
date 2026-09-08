@@ -264,8 +264,8 @@ pure Square(box: Box, flag: Boolean): Decimal
     /// SOURCE, not the branch order: a guard the BODY's branch pushed says
     /// nothing about which values the check evaluated its arithmetic for, so it
     /// is suspended; a guard the CHECK's own short-circuit pushed says exactly
-    /// that, so it rides the assumption. One stack carries both, which is why
-    /// dropping it wholesale traded one defect for the other.</para>
+    /// that, so it rides the assumption. One stack carries both, so neither
+    /// half can be read off the guard alone.</para>
     /// </summary>
     [Theory]
     // The maximum reaches the body through the check's LEFT operand.

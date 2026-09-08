@@ -1513,8 +1513,8 @@ every line below without exception.
 | Precision | the coefficient `c` is a whole number below `2⁹⁶`, so a value carries 28 or 29 significant decimal digits | guaranteed |
 | Scale | `s` rides on the value, from `0` to `28`; it is not part of identity (§3.1.3) and no domain operation observes it | guaranteed |
 | Range | the largest magnitude is `2⁹⁶ − 1`, which is `79228162514264337593543950335` | guaranteed |
-| Overflow | an operation whose result still leaves that range once its FRACTIONAL digits have been dropped is a **defect** and throws (§3.11, [ADR-0009](adr/0009-defects-throw-verified-means-defect-free.md)) | guaranteed |
-| Rounding | an operation whose exact result needs more FRACTIONAL digits than the type can hold **rounds** them away rather than throwing, and the rule at the last digit it keeps is the host's | inherited ([#910](https://github.com/trulic/trulic/issues/910)) |
+| Overflow | an operation whose exact result, ROUNDED to the type's scale, still leaves that range is a **defect** and throws (§3.11, [ADR-0009](adr/0009-defects-throw-verified-means-defect-free.md)) | guaranteed |
+| Rounding | an exact result the type cannot hold is **rounded** to a value it can, rather than throwing, and the rule at the last digit it keeps is the host's; a result that rounds back INSIDE the range therefore does not throw | inherited ([#910](https://github.com/trulic/trulic/issues/910)) |
 
 The range is `2⁹⁶ − 1` because the model above says so, not because a host type
 reports it. .NET's `decimal` happens to hold exactly that range, and the
@@ -1528,13 +1528,21 @@ than four paragraphs below it. Until #910 states the rule, an author who reaches
 the last digit the type holds gets whatever the host does.
 
 The two rows are ordered, and the order is the whole of their agreement:
-rounding happens FIRST, and overflow is what is left of the result afterwards.
-`Decimal.MaxValue + 0.1` has one fractional digit and an exact result just past
-the range, and it does not throw — the host drops that digit and returns the
-maximum. `Decimal.MaxValue + 1.0` has no fractional digit to drop, so rounding
-reaches nothing and it throws. Reading the overflow row against the EXACT result
-would promise a throw the first case does not perform; reading the rounding row
-as covering the coefficient would promise a rounding the second case does not.
+rounding happens FIRST, and overflow is judged on the ROUNDED result. How far
+past the range the exact result went is what decides it, not how many digits it
+carried:
+
+| exact result | rounded to scale | verdict |
+| :--- | :--- | :--- |
+| `Max + 0.1` | `Max` | returns |
+| `Max + 0.49` | `Max` | returns |
+| `Max + 0.5` | `Max + 1` | **throws** |
+| `Max + 1.0` | `Max + 1` | **throws** |
+
+Reading the overflow row against the EXACT result would promise a throw the
+first two rows do not perform, and reading it against a digit count would
+promise a rounding the last two do not. `DecimalContractPinTests.AResultThatRoundsBackIntoRange_IsRefused_ForAnOverflowNoRunReaches`
+holds the first row against all three tiers.
 
 Rounding is also where the PROOF tier parts from the other two, at BOTH ends of
 the range, because that tier reasons over exact rationals and does not model the
@@ -4913,7 +4921,7 @@ Conjectures discharge by randomised sampling within each binding's domain — th
 
 **A sample never ends the run.** The sampler classifies every exception a sample raises while evaluating the CLAIM, and the closed defect set is the whole of its vocabulary. A defect is a counter-example, so the row is `failed` with the defect named. Anything else is a limit of the sampler rather than a verdict about the claim, so the row is `unverified` and carries the exception's type, its message and the drawn assignment.
 
-**A sample the claim's domain cannot be evaluated on is excluded, not failed.** The `where` clause and a binding's refined-alias `check` clauses state the domain the claim is about — the two positions a SAMPLE has, because a conjecture cannot bind a shape and so never projects a field; §6.9.3 states the rule over all three, the third being proof-tier only. A sample on which one of the two raises is a sample the claim says nothing about — it is left out exactly as a false filter leaves it out. The row reports HOW MANY samples were left out that way, so a filter that raises on every draw cannot read as a clean run over a narrow domain; a filter that leaves nothing is the vacuity refusal above. The proof tier answers the same way, and §6.9.3 owns the rule: a claim's antecedent states its DOMAIN, so that tier assumes the antecedent's arithmetic stayed in range rather than proving it did. Exclusion and assumption are the same rule read by an executing tier and by a solving one. Both are rows in the table: no sample takes the process down, and no claim goes unreported. The text an `unverified` row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn is `unverified` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. That second cause joins the `unverified` row of §6.9.3's table. It is this document's own table, and it is corrected here; the SHARED verdict vocabulary — CONTEXT.md and [ADR-0002](adr/0002-unified-verification-runtime.md), which do not agree with each other on what `unverified` means — stays open under [#941](https://github.com/trulic/trulic/issues/941), and so does the question of whether a defect inside a row is `failed` or `unverified` across the three surfaces. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness. The deterministic boundary phase can be longer than a run's case count — a refined `Decimal` alias naming two bounds carries seventeen boundaries, whose two-binding phase is 257 cases against a default budget of 200 — and a run that stopped inside it says so on the row, because a truncated sweep otherwise reads exactly like a completed one. The two notes a passing row can carry, the exclusion count and the truncated sweep, print on a default `compile verify` run rather than under `-v`: a bare `PASS` over a narrowed domain is the reading this rule exists to prevent.
+**A sample the claim's domain cannot be evaluated on is excluded, not failed.** The `where` clause and a binding's refined-alias `check` clauses state the domain the claim is about — the two positions a SAMPLE has, because a conjecture cannot bind a shape and so never projects a field; §6.9.3 states the rule over all three, the third being proof-tier only. A sample on which one of the two raises is a sample the claim says nothing about — it is left out exactly as a false filter leaves it out. The row reports HOW MANY samples were left out that way, so a filter that raises on every draw cannot read as a clean run over a narrow domain; a filter that leaves nothing is the vacuity refusal above. The proof tier answers the same way, and §6.9.3 owns the rule: a claim's antecedent states its DOMAIN, so that tier assumes the antecedent's arithmetic stayed in range rather than proving it did. Exclusion and assumption are the same rule read by an executing tier and by a solving one. Both are rows in the table: no sample takes the process down, and no claim goes unreported. The text an `unverified` row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn is `unverified` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. That second cause joins the `unverified` row of §6.9.3's table. It is this document's own table, and it is corrected here; the SHARED verdict vocabulary — CONTEXT.md and [ADR-0002](adr/0002-unified-verification-runtime.md), which do not agree with each other on what `unverified` means — stays open under [#941](https://github.com/trulic/trulic/issues/941), and so does the question of whether a defect inside a row is `failed` or `unverified` across the three surfaces. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness. The deterministic boundary phase can be longer than a run's case count — a refined `Decimal` alias naming two bounds carries twenty-one boundaries, whose two-binding phase is 401 cases against a default budget of 200 — and a run that stopped inside it says so on the row, because a truncated sweep otherwise reads exactly like a completed one. The two notes a passing row can carry, the exclusion count and the truncated sweep, print on a default `compile verify` run rather than under `-v`: a bare `PASS` over a narrowed domain is the reading this rule exists to prevent.
 
 A conjecture is **never** labelled "proven" — the outcome stays `verified` for unified reporting, but its message keeps the "sampled N cases" framing so the epistemic difference from a `proof` stays visible.
 

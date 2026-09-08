@@ -528,9 +528,18 @@ pure Pick(a: {typeName}, p: Boolean): {typeName}
     /// it. Its `Integer` twin is the control: there the unit step and the
     /// adjacent value are the same, so the row measures that the second step
     /// costs nothing where a type has no finer one.</para>
+    ///
+    /// <para>The MAGNITUDE is an axis of its own, because a `Decimal` keeps a
+    /// fixed number of significant digits: the type's finest step is absorbed
+    /// near a larger value, so `100.0 - 10⁻²⁸` is `100.0` again and the legal
+    /// predecessor is `99.99999999999999999999999999`. The step is widened
+    /// until it moves the value, and the rows below cross three magnitudes to
+    /// say so.</para>
     /// </summary>
     [Theory]
     [InlineData("Decimal", "value >= 0.0 && value < 1.0", "0.5", "0.9999999999999999999999999999")]
+    [InlineData("Decimal", "value >= 0.0 && value < 100.0", "50.0", "99.99999999999999999999999999")]
+    [InlineData("Decimal", "value >= 0.0 && value < 1000000.0", "50.0", "999999.9999999999999999999999")]
     [InlineData("Integer", "value >= 0 && value < 10", "5", "9")]
     public void AStrictAliasBound_DrawsTheAdjacentValue(
         string baseType, string check, string inside, string edge)
@@ -560,9 +569,28 @@ pure Id(n: Narrow): {baseType}
     }
 
     /// <summary>
+    /// A phase length past <c>int</c> SATURATES rather than wrapping. A refined
+    /// alias can name enough literals to push a three-binding radix past 1290,
+    /// where <c>radix³</c> leaves the type — and a negative length fails twice
+    /// in the same direction: every case after the smoke case falls to the
+    /// random arm, AND the truncation note is suppressed because the length
+    /// reads as shorter than the budget. The run would report a completed sweep
+    /// it never drew.
+    /// <para>One case is enough to see it: with a wrapping multiply the phase
+    /// is negative, so case 1 is already past its end and the index function
+    /// answers <c>null</c>.</para>
+    /// </summary>
+    [Fact]
+    public void APhaseLongerThanTheIntRange_Saturates_RatherThanWrapping()
+    {
+        Assert.NotNull(ConjectureSampler.BoundaryIndex(
+            caseIdx: 1, bindingIdx: 0, bindingCount: 3, count: 2, sweepRadix: 2000));
+    }
+
+    /// <summary>
     /// A boundary phase longer than the run's case budget SAYS SO. A refined
-    /// `Decimal` alias naming two bounds carries seventeen boundaries, whose
-    /// pair phase is 257 cases against a default budget of 200, so the promise
+    /// `Decimal` alias naming two bounds carries twenty-one boundaries, whose
+    /// pair phase is 401 cases against a default budget of 200, so the promise
     /// "every ordered pair is drawn" does not hold for that run — and a silent
     /// truncation reads exactly like a completed sweep.
     /// <para>The WHOLE note is asserted, both numbers and the nouns between
@@ -599,7 +627,7 @@ pure Add(a: Amount, b: Amount): Decimal
         var truncated = Sample(pair, caseCount: ConjectureSampler.DefaultCaseCount);
         Assert.Equal(ConjectureSampler.Outcome.Verified, truncated.Outcome);
         Assert.Contains(
-            "; boundary sweep did not finish — the phase is 257 case(s) and this run "
+            "; boundary sweep did not finish — the phase is 401 case(s) and this run "
             + "reached 200, so some boundary tuples were never drawn",
             truncated.Detail,
             StringComparison.Ordinal);
