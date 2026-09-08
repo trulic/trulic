@@ -897,6 +897,16 @@ internal static class ExpressionTypes
         return ResolveDeclaredType(PeelValueAccess(let.Value, scope, analysis), scope, analysis);
     }
 
+    public static TypeRef? InferLetTypeRef(
+        LetStatement let,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis)
+    {
+        if (let.TypeAnnotation is not null) return let.TypeAnnotation;
+        return ResolveDeclaredTypeRef(PeelValueAccess(let.Value, scope, analysis), scope, types, analysis);
+    }
+
     /// <summary>
     /// A match arm pattern binds payload variables (<c>Bumped(amount)</c>,
     /// <c>Bumped(Amount: amount)</c>) that its guard/body see. Type each

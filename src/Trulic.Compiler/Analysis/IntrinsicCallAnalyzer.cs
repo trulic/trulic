@@ -55,6 +55,13 @@ public static class IntrinsicCallAnalyzer
         var named = IntrinsicCallSignatures.Named(member.MemberName);
         if (named.Count == 0) return;
 
+        var receiver = ExpressionTypes.ResolveDeclaredTypeRef(member.Object, site.Scope, site.Types, analysis);
+        if (receiver is not null
+            && string.Equals(analysis.ResolveBaseTypeName(receiver.Name), "Bytes", StringComparison.Ordinal))
+        {
+            return;
+        }
+
         var signature = named.FirstOrDefault(candidate => candidate.Arity == arguments.Count);
         if (signature is null)
         {
@@ -68,7 +75,6 @@ public static class IntrinsicCallAnalyzer
             return;
         }
 
-        var receiver = ExpressionTypes.ResolveDeclaredTypeRef(member.Object, site.Scope, site.Types, analysis);
         if (receiver is not null && !IntrinsicCallSignatures.ReceiverMatches(signature, receiver, analysis))
         {
             Add($"`{signature.Name}` requires a `{signature.ReceiverType}` receiver, and "
@@ -97,11 +103,20 @@ public static class IntrinsicCallAnalyzer
                 + $"`{CodeGen.TrulicExpressionFormatter.Format(arguments[i])}` has type `{argument.Format()}`.");
         }
 
-        void Add(string message) => diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.IntrinsicCallTypeMismatch,
-            message,
-            DiagnosticSeverity.Error,
-            site.Node.Location));
+        void Add(string message)
+        {
+            var end = site.Node.End;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.IntrinsicCallTypeMismatch,
+                message,
+                DiagnosticSeverity.Error,
+                site.Node.Location)
+            {
+                Length = end is not null && site.Node.Location.Line == end.Line
+                    ? Math.Max(1, end.Column - site.Node.Location.Column)
+                    : 1,
+            });
+        }
     }
 
     private static TypeRef? ExpectedArgument(IntrinsicArgument argument, TypeRef? receiver) => argument.Kind switch

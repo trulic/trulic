@@ -76,7 +76,11 @@ public class CollectionIntrinsicReceiverGridTests
         // here is covered name by name. Both sides read the table that owns
         // those names, so a row added there needs no edit in either place.
         var notListMembers = new HashSet<string>(
-            new[] { "split", "toLower", "toUpper", "containsKey", "keys", "values" }
+            new[]
+            {
+                "split", "slice", "startsWith", "endsWith", "toLower", "toUpper",
+                "containsKey", "keys", "values", "remove",
+            }
                 .Concat(Trulic.Compiler.Analysis.TemporalMembers.CallNames),
             StringComparer.Ordinal);
         // Each alias lowers through the identical emitter branch as the member

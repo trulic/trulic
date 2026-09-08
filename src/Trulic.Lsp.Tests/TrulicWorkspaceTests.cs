@@ -121,7 +121,7 @@ public class TrulicWorkspaceTests
             diagnostic.Message);
         Assert.Equal(6, diagnostic.Location.Line);
         Assert.Equal(10, diagnostic.Location.Column);
-        Assert.Equal(1, diagnostic.Length);
+        Assert.Equal(21, diagnostic.Length);
     }
 
     [Fact]

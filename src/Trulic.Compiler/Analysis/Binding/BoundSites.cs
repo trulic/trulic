@@ -350,7 +350,8 @@ internal static class BoundSites
                         // still sees the outer guards.
                         Visit(let.Value, local, localTypes, localLets, sites, analysis, blockGuards, select, binders, localInScope);
                         localInScope.Add(let.Name);
-                        var inferred = ExpressionTypes.InferLetType(let, local, analysis);
+                        var inferredTypeRef = ExpressionTypes.InferLetTypeRef(let, local, localTypes, analysis);
+                        var inferred = inferredTypeRef?.Name;
                         if (inferred is not null)
                         {
                             local[let.Name] = inferred;
@@ -363,11 +364,8 @@ internal static class BoundSites
                             // so the binding is untyped and refuses honestly.
                             local.Remove(let.Name);
                         }
-                        // The declared TypeRef is the WRITTEN annotation or
-                        // nothing: an inferred name-type is not a TypeRef, and
-                        // the outer declaration's must not survive the rebind.
-                        if (let.TypeAnnotation is { } annotation)
-                            localTypes[let.Name] = annotation;
+                        if (inferredTypeRef is not null)
+                            localTypes[let.Name] = inferredTypeRef;
                         else
                             localTypes.Remove(let.Name);
                         // Rebinding `let.Name` invalidates every prior let it

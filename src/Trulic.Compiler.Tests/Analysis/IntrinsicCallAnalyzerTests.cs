@@ -32,6 +32,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal("`startsWith` requires a `String` receiver, and `n` has type `Integer`.", diagnostic.Message);
                 Assert.Equal(6, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(17, diagnostic.Length);
             },
             diagnostic =>
             {
@@ -39,6 +40,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal("`endsWith` requires a `String` argument, and `1` has type `Integer`.", diagnostic.Message);
                 Assert.Equal(12, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(13, diagnostic.Length);
             });
     }
 
@@ -68,18 +70,21 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal("TRULIC2119", diagnostic.Code);
                 Assert.Equal("`slice` takes 2 arguments, and this call passes 1.", diagnostic.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+                Assert.Equal(10, diagnostic.Length);
             },
             diagnostic =>
             {
                 Assert.Equal("TRULIC2119", diagnostic.Code);
                 Assert.Equal("`slice` requires an `Integer` argument at position 1, and `\"one\"` has type `String`.", diagnostic.Message);
                 Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
+                Assert.Equal(21, diagnostic.Length);
             },
             diagnostic =>
             {
                 Assert.Equal("TRULIC2119", diagnostic.Code);
                 Assert.Equal("`slice` requires an `Integer` argument at position 2, and `false` has type `Boolean`.", diagnostic.Message);
                 Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
+                Assert.Equal(21, diagnostic.Length);
             });
     }
 
@@ -137,6 +142,7 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics.Select(diagnostic => diagnostic.Message));
         Assert.Equal([10, 16, 22, 28, 34], diagnostics.Select(diagnostic => diagnostic.Location.Line));
         Assert.All(diagnostics, diagnostic => Assert.Equal(10, diagnostic.Location.Column));
+        Assert.Equal([13, 16, 13, 15, 15], diagnostics.Select(diagnostic => diagnostic.Length));
     }
 
     [Fact]
@@ -156,6 +162,7 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal("TRULIC2119", diagnostic.Code);
         Assert.Equal("`distinct` must be called with parentheses.", diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+        Assert.Equal(14, diagnostic.Length);
     }
 
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(string source)
