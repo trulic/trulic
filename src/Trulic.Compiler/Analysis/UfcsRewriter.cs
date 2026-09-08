@@ -873,7 +873,10 @@ internal static class UfcsRewriter
     /// author never wrote.
     /// <para>
     /// Everything UNDER the head is an ordinary value and takes the ordinary
-    /// rewrite, so a UFCS call written in a payload still lowers.
+    /// rewrite — exactly what that rewrite covers, and no more. A UFCS call
+    /// whose receiver is a NAME lowers and compares; one whose receiver is a
+    /// LITERAL (<c>3.Double()</c>, <c>"ABCD".toLower()</c>) does not, on this
+    /// surface or in a body construction, so the two positions agree there too.
     /// </para>
     /// </summary>
     private static AstNode RewriteRejection(

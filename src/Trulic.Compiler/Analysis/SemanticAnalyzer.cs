@@ -438,7 +438,13 @@ public sealed class SemanticAnalyzer
                 .Select(m => m!)
                 .ToList();
             AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, imported));
-            AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, imported));
+            // The PROJECT set, not this module's imports. A variant domain's
+            // EFFECTIVE members include what other modules inject into it — an
+            // error another module uses as a transitions channel carries
+            // `InvalidState` in the emitted type — and that injection is a
+            // project-wide fact. What a name may SPELL stays import-filtered:
+            // every reader inside walks `module.Imports`.
+            AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules));
             AddModuleDiagnostics(module.Name, VerifyExpectationAnalyzer.Analyze(module));
             AddModuleDiagnostics(module.Name, SubjectKeywordAnalyzer.Analyze(module));
         }

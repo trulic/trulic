@@ -279,9 +279,11 @@
 989-hidden-alias-does-not-hide-the-builtin
 989-hidden-alias-refused-at-both-surfaces
 989-imported-alias-typed-union-slot
+989-injected-member-named-in-its-declaring-module
 989-nested-sibling-call-in-a-rejects-payload
 989-payload-at-a-generic-slot
 989-payload-at-an-alias-over-a-scalar
+989-payload-call-over-a-literal-receiver
 989-rejection-head-shares-an-imported-function-name
 989-rejects-payload-at-a-refusing-alias
 989-rejects-value-naming-no-member

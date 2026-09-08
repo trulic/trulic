@@ -465,4 +465,73 @@ public class RejectionRowAnalyzerTests
         Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, diagnostic.Code);
         Assert.Contains("is neither", diagnostic.Message);
     }
+
+    /// <summary>
+    /// Whether a slot name IS the built-in it spells is ONE answer, and both
+    /// surfaces read it: an alias a selective import EXCLUDES shadows nothing,
+    /// so the row and the construction at the identical slot are refused
+    /// TOGETHER. Asserted as a count and two locations, because dropping either
+    /// surface leaves the other still reporting <c>TRULIC2115</c>.
+    /// </summary>
+    [Fact]
+    public void AnExcludedAlias_HidesTheBuiltInFromNeitherSurface()
+    {
+        var lib = TrulicParser.Parse("""
+            module Probe.HidingLib
+            type Integer: String
+            shape Other { N: String }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Probe.HidingConsumer
+            import Probe.HidingLib { Other }
+            shape S { Count: Integer }
+            error E { Bad(X: Integer) }
+            pure Build(n: Integer): S
+              verify "ctor" {
+                (0) is { Count: 0 }
+                (1) is { Count: 1 }
+              }
+            {
+              return S { Count: "nine" };
+            }
+            pure F(n: Integer): Integer
+              rejects E
+              verify "row" {
+                (0) == 0
+                (9) == 9
+                (1) rejects Bad { X: "nine" }
+              }
+            {
+              if (n == 1) { reject E.Bad { X: 1 }; }
+              return n;
+            }
+            """);
+
+        var mismatches = SemanticAnalyzer.Analyze([lib, consumer]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch)
+            .OrderBy(d => d.Location.Line)
+            .ToList();
+
+        Assert.Equal(2, mismatches.Count);
+        // The CONSTRUCTION, from the owner's own walk.
+        Assert.Equal(11, mismatches[0].Location.Line);
+        Assert.Contains("field 'Count' of 'S'", mismatches[0].Message);
+        // The ROW, from the rule that reads the same answer.
+        Assert.Equal(18, mismatches[1].Location.Line);
+        Assert.Contains("field 'X' of 'E.Bad'", mismatches[1].Message);
+    }
+
+    /// <summary>
+    /// An arithmetic constant declines at this rule in BOTH operand orders,
+    /// because the owner declines a composed value: its class is a widening
+    /// question the operands answer together, and reading one of them makes
+    /// acceptance depend on the order the author wrote.
+    /// </summary>
+    [Theory]
+    [InlineData("1 + 1.5")]
+    [InlineData("1.5 + 1")]
+    public void AnArithmeticConstant_DeclinesInEitherOrder(string value)
+    {
+        Assert.Empty(Analyze(Module($"(1) rejects Boom {{ X: {value} }}")));
+    }
 }

@@ -42,11 +42,19 @@ public static class RejectionRowAnalyzer
     /// the subject named in a message.</summary>
     private readonly record struct Row(AstNode Value, string? Channel, string Subject);
 
+    /// <summary>
+    /// <paramref name="scopeModules"/> is the module set the analysis runs
+    /// over — the whole project where the caller has it. Every reader inside
+    /// walks <c>module.Imports</c> to decide what this module may SPELL, so a
+    /// wider set never widens visibility; it only completes the facts a domain's
+    /// EFFECTIVE members depend on, which are project-wide (an error another
+    /// module uses as a transitions channel carries <c>InvalidState</c>).
+    /// </summary>
     public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules)
     {
-        var names = RejectionScope.For(module, importedModules);
-        var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, importedModules);
+        var names = RejectionScope.For(module, scopeModules);
+        var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, scopeModules);
 
         foreach (var row in Rows(module))
         {
@@ -320,7 +328,6 @@ public static class RejectionRowAnalyzer
         LiteralExpr { Kind: LiteralKind.Decimal } => "Decimal",
         _ => null,
     };
-
 
     /// <summary>
     /// Every rejection expectation a module writes, paired with the channel its

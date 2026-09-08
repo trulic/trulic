@@ -145,6 +145,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A rejection HEAD is exempt from call rewriting by POSITION in `UfcsRewriter`
     too, so a member whose name a visible function shares stays the member
     rather than becoming that function's emitted class.
+  - A domain's EFFECTIVE members depend on project-wide facts — an error another
+    module uses as a transitions channel carries `InvalidState` in the emitted
+    type — so the rule runs over the project set. What a name may SPELL stays
+    import-filtered, and a row naming the injected member in the error's own
+    declaring module resolves instead of drawing **TRULIC3004**.
   - A payload value's BARE HEAD is resolved from the SLOT (ADR-0030), not from
     a name set: a variant of the field's declared type takes that type as its
     qualifier, and a call to a module function takes the emitted functions

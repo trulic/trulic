@@ -569,7 +569,6 @@ public static class ExpressionEmitter
     private static IReadOnlyList<TypeRef> AliasChain(TypeRef target) =>
         _aliasBases is null ? [target] : AliasChain(target, _aliasBases);
 
-
     /// <summary>
     /// The names an emitted value may be LIFTED into: the one-hop aliases
     /// visible to the module being emitted. Registered separately from
