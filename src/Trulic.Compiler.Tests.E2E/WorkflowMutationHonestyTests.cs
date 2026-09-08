@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using YamlDotNet.RepresentationModel;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -38,6 +39,8 @@ public class WorkflowMutationHonestyTests
     private const string WorkflowPath = ".github/workflows/mutation.yml";
     private const string ShardJob = "mutation-baseline";
     private const string AggregateJob = "mutation-aggregate";
+    private const string RuntimeJob = "runtime-mutation-baseline";
+    private const string RuntimeConfig = "stryker-runtime-config.json";
 
     /// <summary>The env var the aggregate reads the shard matrix's verdict from.</summary>
     private const string ResultVariable = "BASELINE_RESULT";
@@ -183,6 +186,56 @@ public class WorkflowMutationHonestyTests
     [Fact]
     public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>
         DraftProofJob.AssertSelects(typeof(WorkflowMutationHonestyTests));
+
+    [Fact]
+    public void RuntimeMutationJob_UsesItsOwnHonestReportPath()
+    {
+        var jobs = Child(WorkflowRoot(), "jobs");
+        var runtime = Child(jobs, RuntimeJob);
+        Assert.NotNull(runtime);
+        Assert.Null(Child(runtime, "continue-on-error"));
+
+        var steps = (Child(runtime, "steps") as YamlSequenceNode)!.Children
+            .OfType<YamlMappingNode>()
+            .ToList();
+        var run = Assert.Single(
+            steps.Select(step => Scalar(step, "run")),
+            script => script?.Contains("dotnet stryker", StringComparison.Ordinal) == true);
+        Assert.Equal("dotnet stryker --config-file " + RuntimeConfig, run);
+
+        var upload = Assert.Single(
+            steps,
+            step => Scalar(step, "uses")?.StartsWith("actions/upload-artifact@", StringComparison.Ordinal) == true);
+        var artifact = Scalar(Child(upload, "with"), "name");
+        Assert.Equal("runtime-stryker-report", artifact);
+        Assert.False(
+            artifact!.StartsWith("mutation-report-", StringComparison.Ordinal),
+            "The Runtime report must stay outside the compiler aggregate artifact namespace.");
+        Assert.Equal("error", Scalar(Child(upload, "with"), "if-no-files-found"));
+
+        var aggregate = Child(jobs, AggregateJob);
+        Assert.Equal(ShardJob, Scalar(aggregate, "needs"));
+    }
+
+    [Fact]
+    public void RuntimeMutationConfig_MutatesTheWholeRuntimeWithoutGatingTheScore()
+    {
+        using var document = JsonDocument.Parse(
+            File.ReadAllText(TestingDocuments.PathOf(RuntimeConfig)));
+        var config = document.RootElement.GetProperty("stryker-config");
+
+        Assert.Equal("Trulic.Runtime.csproj", config.GetProperty("project").GetString());
+        Assert.Equal(
+            ["src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj"],
+            config.GetProperty("test-projects").EnumerateArray().Select(value => value.GetString()));
+        Assert.Equal(0, config.GetProperty("thresholds").GetProperty("break").GetInt32());
+
+        var mutate = config.GetProperty("mutate").EnumerateArray()
+            .Select(value => value.GetString()!)
+            .ToList();
+        Assert.All(mutate, pattern => Assert.StartsWith("!", pattern, StringComparison.Ordinal));
+        Assert.DoesNotContain(mutate, pattern => pattern.Contains("TrulicOrdering", StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// A job that continues on error reports success to its dependants, so the

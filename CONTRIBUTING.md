@@ -182,6 +182,9 @@ dotnet stryker
 # Iterate on one area while writing assertions:
 dotnet stryker --mutate "**/Syntax/Parsing/**/*.cs"
 
+# Measure the complete Runtime project against its current judging suite:
+dotnet stryker --config-file stryker-runtime-config.json
+
 # Deep sweep: full project against every suite that exercises the compiler, so a
 # mutant must survive all of them. Exceeds CI's 6h runner limit, so run it here —
 # overnight, ideally on a many-core machine (beats CI's 4 vCPUs severalfold):

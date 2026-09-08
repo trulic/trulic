@@ -77,9 +77,8 @@ recover from the number:
 - A mutant that only the E2E, verification, LSP, CLI or testing-harness suites
   kill still counts against the score. `test-projects` names one project, and
   the scheduled baseline runs each shard against it.
-- Every other project is outside the measurement entirely. `TrulicCalendar` and
-  `Zone` — the whole time model's runtime — live in `Trulic.Runtime`, which
-  neither gate touches.
+- The badge excludes every other project. The separate Runtime baseline measures
+  `Trulic.Runtime` and publishes its report as a distinct workflow artifact.
 - Raising the score and pinning more behaviour are different acts. The deep
   all-suites sweep, where a mutant must survive every suite, does not fit a
   hosted runner's six-hour limit and is a local overnight run (CONTRIBUTING,
@@ -103,6 +102,38 @@ threshold and the exclusions, as `stryker-config.json` states them:
 - `thresholds.break` → `0`
 - `mutate` → `!**/obj/**/*.cs` `!**/bin/**/*.cs` `!**/*.g.cs` `!**/*.Generated.cs`
 <!-- derived:stryker-scope end -->
+
+The Runtime baseline uses a separate configuration and report:
+
+<!-- derived:runtime-stryker-scope begin -->
+- `project` → `Trulic.Runtime.csproj`
+- `test-projects` → `src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj`
+- `mutation-level` → `Standard`
+- `thresholds.break` → `0`
+- `mutate` → `!**/obj/**/*.cs` `!**/bin/**/*.cs` `!**/*.g.cs` `!**/*.Generated.cs`
+<!-- derived:runtime-stryker-scope end -->
+
+At `6c26a7cad276863956604d517bbeacfa185974fc`, Stryker.NET 4.14.2 produced
+1,383 Runtime mutants. It killed 772, timed out 13, left 188 surviving and
+171 uncovered, rejected 73 at compilation, and ignored 166 covered block
+removals. The measured score was 68.62%: 785 detected of 1,144 scored mutants.
+The command used `stryker-runtime-config.json`; Stryker reported 6,564 tests.
+The direct suite run executed 6,612 cases. This record does not infer why those
+two tools report different test counts.
+
+Mutant 859 changed the prefix result from `-1` to `+1`.
+`TextCodePointOrderTests.Order_PutsAPrefixBelowTheStringThatExtendsIt` failed
+against that exact edit and passed after the source was restored.
+
+`CompareText` contains 36 mutants: 28 killed, two timed out, three survived,
+and three covered block removals were ignored by Stryker's baseline exclusion.
+The survivors are 844 at line 69, 858 at line 75, and 874 at line 94. The first
+two only change the selected branch when the compared values are equal, where
+both branches return the same value. For 874, initially unequal decoded points
+remain unequal. Equal points can arise only after the scan backs over a shared
+unpaired high surrogate. Advancing then returns to the known different UTF-16
+units, so the decoded points cannot be equal. These remain reported survivors;
+the comparison contract belongs to [ADR-0032](../adr/0032-string-orders-by-code-point.md).
 
 Nothing schedules it per change:
 
@@ -141,7 +172,7 @@ because the aggregate sums every shard's report.
 Neither gate names these projects at all:
 
 <!-- derived:neither-catalog begin -->
-`Trulic.Analyzers` · `Trulic.Benchmarks` · `Trulic.Runtime` · `Trulic.SourceGenerator` · `Trulic.Testing`
+`Trulic.Analyzers` · `Trulic.Benchmarks` · `Trulic.SourceGenerator` · `Trulic.Testing`
 <!-- derived:neither-catalog end -->
 
 ## Stryker: what it cannot reach

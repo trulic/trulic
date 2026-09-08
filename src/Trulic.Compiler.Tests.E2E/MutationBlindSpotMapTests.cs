@@ -167,6 +167,10 @@ public class MutationBlindSpotMapTests
     public void MapsStrykerScope_IsExactlyTheConfiguredScope() =>
         AssertBlockMatches("derived:stryker-scope", ConfiguredScope());
 
+    [Fact]
+    public void MapsRuntimeStrykerScope_IsExactlyTheConfiguredScope() =>
+        AssertBlockMatches("derived:runtime-stryker-scope", ConfiguredScope("stryker-runtime-config.json"));
+
     /// <summary>
     /// The badge sentence states a SCOPE — which project is mutated, and which
     /// suites judge it — and <c>stryker-config.json</c> owns both.
@@ -464,9 +468,9 @@ public class MutationBlindSpotMapTests
         "src",
         Path.GetFileNameWithoutExtension(ConfiguredScope()["project"][0]));
 
-    private static SortedDictionary<string, List<string>> ConfiguredScope()
+    private static SortedDictionary<string, List<string>> ConfiguredScope(string path = StrykerConfigPath)
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(RepoFile(StrykerConfigPath)));
+        using var doc = JsonDocument.Parse(File.ReadAllText(RepoFile(path)));
         var config = doc.RootElement.GetProperty("stryker-config");
 
         return new SortedDictionary<string, List<string>>(StringComparer.Ordinal)
@@ -735,7 +739,9 @@ public class MutationBlindSpotMapTests
     /// </summary>
     private static List<string> ProjectsInNeitherCatalog()
     {
-        var strykerProject = Path.GetFileNameWithoutExtension(ConfiguredScope()["project"][0]);
+        var strykerProjects = new[] { StrykerConfigPath, "stryker-runtime-config.json" }
+            .Select(path => Path.GetFileNameWithoutExtension(ConfiguredScope(path)["project"][0]))
+            .ToHashSet(StringComparer.Ordinal);
         var gated = GateModes().Values.SelectMany(projects => projects).ToHashSet(StringComparer.Ordinal);
 
         return [.. Directory
@@ -745,7 +751,7 @@ public class MutationBlindSpotMapTests
             .Where(path => !IsTestProject(path))
             .Where(path => MutableSourceFiles(Path.GetDirectoryName(path)!).Count > 0)
             .Select(path => Path.GetFileNameWithoutExtension(path))
-            .Where(name => !string.Equals(name, strykerProject, StringComparison.Ordinal))
+            .Where(name => !strykerProjects.Contains(name))
             .Where(name => !gated.Contains(name))
             .OrderBy(name => name, StringComparer.Ordinal)];
     }
