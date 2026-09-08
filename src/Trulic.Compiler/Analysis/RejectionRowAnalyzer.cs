@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -44,13 +45,26 @@ public static class RejectionRowAnalyzer
     public static IEnumerable<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
-        var scope = new List<ModuleDecl>(importedModules.Count + 1) { module };
-        scope.AddRange(importedModules);
         var names = RejectionScope.For(module, importedModules);
-        var slots = new SlotScope(scope);
+        var slots = new SlotScope(module, importedModules);
 
         foreach (var row in Rows(module))
         {
+            // A spelling that LOOKS like a member application and is neither
+            // of the two the language defines states a payload nothing reads.
+            // Refused wherever it is written, channel or no channel.
+            if (RejectionForms.IsMalformedApplication(row.Value))
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidVariantConstructionField,
+                    "A `rejects` expectation applies an error member to one argument "
+                    + "list, written positionally or by name. "
+                    + $"{TrulicExpressionFormatter.Format(row.Value)} is neither.",
+                    DiagnosticSeverity.Error,
+                    row.Value.Location);
+                continue;
+            }
+
             if (row.Channel is null)
             {
                 if (RejectionForms.Resolve(row.Value) is { } spelled)
@@ -187,9 +201,8 @@ public static class RejectionRowAnalyzer
             {
                 yield return new Diagnostic(
                     DiagnosticCodes.InvalidVariantConstructionField,
-                    $"Variant '{owner}.{member.Name}' expectation names the path "
-                    + $"'{string.Join(".", assignment.Path)}'. A payload expectation names one "
-                    + "declared field of the member, not a path through it.",
+                    VariantConstructionAnalyzer.PayloadPathMessage(
+                        owner, member, assignment.Path),
                     DiagnosticSeverity.Error,
                     assignment.Location);
                 continue;
@@ -211,8 +224,7 @@ public static class RejectionRowAnalyzer
             {
                 yield return new Diagnostic(
                     DiagnosticCodes.InvalidVariantConstructionField,
-                    $"Variant '{owner}.{member.Name}' expectation names field '{name}' twice. "
-                    + "An expectation states one value per field.",
+                    VariantConstructionAnalyzer.DuplicateFieldMessage(owner, member, name),
                     DiagnosticSeverity.Error,
                     assignment.Location);
                 continue;
@@ -231,8 +243,11 @@ public static class RejectionRowAnalyzer
     /// question, the table, the predicates and the wording are all
     /// <see cref="NumericNarrowingAnalyzer"/>'s — the rule that answers it for
     /// a shape construction at the same slot — so a payload field and a
-    /// construction field cannot disagree about one value. Measured: this and
-    /// <c>S { Name: 5 }</c> produce the same diagnostic, byte for byte.
+    /// construction field cannot disagree about one value. The two messages
+    /// differ only in the SITE they name, which is what each position is;
+    /// <c>RejectionRowAnalyzerTests.TheSlotMessage_IsTheConstructionRulesOwn</c>
+    /// asserts the rest against the construction rule's own output rather than
+    /// against a copy of its wording.
     /// <para>
     /// It exists here because the owner cannot SEE this position. A verify row
     /// is not a code root, so nothing walks an expectation as a typed landing
@@ -308,11 +323,39 @@ public static class RejectionRowAnalyzer
     {
         private readonly HashSet<string> _aliasNames;
 
-        public SlotScope(IEnumerable<ModuleDecl> scope)
+        /// <summary>
+        /// The alias names the module can actually SPELL unqualified: its own,
+        /// then the ones each import brings in — honouring a selective list,
+        /// exactly as the visible-domain index does. Sweeping every module in
+        /// the closure counted an alias an import EXCLUDES, so a slot whose
+        /// name a hidden alias happened to share stopped being read as the
+        /// built-in it is, and the rule declined on a program where it applies.
+        /// </summary>
+        public SlotScope(ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
         {
-            _aliasNames = new HashSet<string>(
-                scope.SelectMany(m => m.Declarations).OfType<TypeAliasDecl>().Select(a => a.Name),
-                StringComparer.Ordinal);
+            _aliasNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+                _aliasNames.Add(alias.Name);
+
+            var byPath = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+            foreach (var imported in importedModules)
+                if (!byPath.ContainsKey(imported.Name))
+                    byPath[imported.Name] = imported;
+
+            foreach (var import in module.Imports)
+            {
+                if (!byPath.TryGetValue(import.ModulePath, out var imported)
+                    || ReferenceEquals(imported, module))
+                {
+                    continue;
+                }
+                var selective = import.TypeList.Count > 0
+                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                    : null;
+                foreach (var alias in imported.Declarations.OfType<TypeAliasDecl>())
+                    if (selective is null || selective.Contains(alias.Name))
+                        _aliasNames.Add(alias.Name);
+            }
         }
 
         public bool IsTheBuiltInItself(string typeName) =>

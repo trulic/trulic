@@ -776,12 +776,10 @@ public static class ManifestEmitter
 
             if (constructExpr is not null)
             {
-                // An event's owner is the segment BEFORE its member, never the
-                // first: an import qualifier sits in front of the type, so
-                // `Probe.Lib.Ev.Started` names `Ev`, and reading the front
-                // resolved no field type at all — the slot became `object?`
-                // and one spelling of the same event compared differently from
-                // another (`QualifiedVariantReferenceE2ETests`).
+                // An event's owner is the segment BEFORE its member. A module
+                // qualifier sits in FRONT of the type, so `Probe.Lib.Ev.Started`
+                // names `Ev`; `QualifiedVariantReferenceE2ETests` holds every
+                // qualifier spelling to one emission.
                 var parts = CommonEmitter.ResolveType(constructExpr.Type).Split('.');
                 for (var f = 0; f < constructExpr.Assignments.Count; f++)
                 {
@@ -842,11 +840,17 @@ public static class ManifestEmitter
             return value is CallExpr call ? call with { Target = target } : target;
         }
 
-        if (fieldType is not null
-            && Domains().DomainOf(fieldType.Name) is { } slotDomain
+        // The slot is read at the END of its alias chain, through the same
+        // registry `EmitCoerced` lowers the value with — a slot declared
+        // `type Kind: Code` IS the union `Code`, and asking the index for
+        // `Kind` answered nothing, so a bare head there stayed unqualified and
+        // the module lost every verdict.
+        var slot = fieldType is null ? null : ExpressionEmitter.ResolvedBaseType(fieldType);
+        if (slot is not null
+            && Domains().DomainOf(slot.Name) is { } slotDomain
             && slotDomain.Declares(head.Name))
         {
-            return Qualified(fieldType.Name);
+            return Qualified(slot.Name);
         }
 
         return value is CallExpr
@@ -871,10 +875,11 @@ public static class ManifestEmitter
     /// cast this emitter chooses for the pair in front of it.
     /// </para>
     /// <para>
-    /// The comparison is then <c>EqualityComparer&lt;T&gt;.Default</c> over that
-    /// same declared type, which IS the declared equality §3.7.5 states —
-    /// <c>Bytes</c> by content, an entity by identity — rather than a second
-    /// statement of it over whatever type a cast happened to pick.
+    /// The comparison is then <c>TrulicEquality.AreEqual&lt;T&gt;</c> over that
+    /// same declared type — the runtime's own equality, which is where §3.7.5
+    /// is implemented (<c>Bytes</c> by content, an entity by identity) — rather
+    /// than a second statement of it over whatever type a cast happened to
+    /// pick.
     /// </para>
     /// <para>
     /// A slot whose conversion THROWS — an alias whose <c>check</c> refuses the

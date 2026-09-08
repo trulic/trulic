@@ -177,26 +177,39 @@ internal static class SiblingCallQualifier
     /// not by a second rule.
     /// </para>
     /// <para>
-    /// That walk declines a bare head whose name a variant also spells. The
-    /// declined ones are answered from the SLOT, at the payload item's own root,
-    /// by <c>ManifestEmitter.BindPayloadValue</c> — a name that is both a
-    /// variant of the field's declared type and a module function is the variant
-    /// (ADR-0030). A declined name nested DEEPER than that root has no slot to
-    /// resolve against and is left as written (#600).
+    /// EXACTLY ONE position in a payload is decided by a SLOT: the payload
+    /// item's own root, where <c>ManifestEmitter.BindPayloadValue</c> knows the
+    /// field's declared type and a name that is both a variant of that type and
+    /// a module function is the variant (ADR-0030). That root is therefore left
+    /// bare here.
+    /// </para>
+    /// <para>
+    /// BELOW that root there is no slot, and the rule is the BODY's rule: a
+    /// bare call-with-arguments is the function. <c>ExpressionEmitter</c> lowers
+    /// <c>Bump(6) + 1</c> inside a body construction by emitting it verbatim,
+    /// where it binds to the sibling method — so the manifest, which emits into
+    /// a different class, owes it the qualifier. This walk's ordinary by-name
+    /// veto is a rule the body does not have, and applying it here left the
+    /// nested call bare and cost the module every verdict, so the sub-expression
+    /// walk runs with that veto OFF.
     /// </para>
     /// </summary>
     private static AstNode RewriteRejection(AstNode value, in Context ctx)
     {
+        // Below a payload root the body's rule applies, and the body has no
+        // variant veto.
+        var below = new Context(ctx.LocalFunctions, NoVariantNames, ctx.FunctionsClass);
+
         switch (value)
         {
             // The four rejection spellings, head-first. Only the payload travels
-            // into the ordinary walk.
+            // into the walk.
             case IdentifierExpr or QualifiedIdentifierExpr:
                 return value;
 
             case CallExpr call:
             {
-                var arguments = RewriteAll(call.Arguments, ctx, EmptyShadow);
+                var arguments = RewritePayloadValues(call.Arguments, below);
                 return ReferenceEquals(arguments, call.Arguments)
                     ? value
                     : call with { Arguments = arguments };
@@ -208,7 +221,7 @@ internal static class SiblingCallQualifier
                 for (var i = 0; i < construct.Assignments.Count; i++)
                 {
                     var assignment = construct.Assignments[i];
-                    var rewrite = Rewrite(assignment.Value, ctx, EmptyShadow);
+                    var rewrite = RewritePayloadValue(assignment.Value, below);
                     if (ReferenceEquals(rewrite, assignment.Value))
                         continue;
                     rewritten ??= new List<FieldAssignment>(construct.Assignments);
@@ -221,6 +234,42 @@ internal static class SiblingCallQualifier
                 return value;
         }
     }
+
+    /// <summary>
+    /// One payload item. Its ROOT is the slot-decided position and is left for
+    /// <c>ManifestEmitter.BindPayloadValue</c>; everything under it takes the
+    /// body's rule. A root that is not a bare name or a bare call names no
+    /// candidate variant, so the whole of it is under the body's rule.
+    /// </summary>
+    private static AstNode RewritePayloadValue(AstNode value, in Context below) =>
+        value switch
+        {
+            IdentifierExpr => value,
+            CallExpr { Target: IdentifierExpr } call =>
+                RewriteAll(call.Arguments, below, EmptyShadow) is var arguments
+                && !ReferenceEquals(arguments, call.Arguments)
+                    ? call with { Arguments = arguments }
+                    : value,
+            _ => Rewrite(value, below, EmptyShadow),
+        };
+
+    private static IReadOnlyList<AstNode> RewritePayloadValues(
+        IReadOnlyList<AstNode> values, in Context below)
+    {
+        List<AstNode>? rewritten = null;
+        for (var i = 0; i < values.Count; i++)
+        {
+            var rewrite = RewritePayloadValue(values[i], below);
+            if (ReferenceEquals(rewrite, values[i]))
+                continue;
+            rewritten ??= new List<AstNode>(values);
+            rewritten[i] = rewrite;
+        }
+        return rewritten ?? values;
+    }
+
+    private static readonly ISet<string> NoVariantNames =
+        new HashSet<string>(StringComparer.Ordinal);
 
     private static readonly ISet<string> EmptyShadow = new HashSet<string>(StringComparer.Ordinal);
 

@@ -196,7 +196,14 @@ internal static class RejectionForms
                     null,
                     null);
 
-            case CallExpr call when Resolve(call.Target) is { } target:
+            // A member application takes a NAME. Recursing into any target let
+            // `Boom(1)(2)` resolve `Boom(1)` and then overwrite its payload
+            // with `[2]`, so the row silently asserted the last argument list
+            // and nothing reported the spelling. A chained application names no
+            // form; `IsMalformedApplication` tells it apart from a value that
+            // was never a member at all.
+            case CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
+                when Resolve(call.Target) is { } target:
                 return target with { PositionalPayload = call.Arguments };
 
             case ConstructExpr construct:
@@ -217,6 +224,29 @@ internal static class RejectionForms
     /// <summary>The member name <paramref name="node"/> spells, or null. The
     /// short answer for a consumer that needs no payload.</summary>
     public static string? VariantOf(AstNode node) => Resolve(node)?.Variant;
+
+    /// <summary>
+    /// Whether <paramref name="node"/> is a NAME-HEADED application that
+    /// <see cref="Resolve"/> nonetheless declines — today exactly a CHAINED one
+    /// (<c>Boom(1)(2)</c>). It LOOKS like a member with a payload and is
+    /// neither of the two spellings the language defines, so it is refused
+    /// where it is written rather than declined in silence: recursing into the
+    /// target resolved <c>Boom(1)</c> and then overwrote its payload with the
+    /// second argument list, so the row asserted whichever list came last.
+    /// <para>
+    /// A value that was never a member — a literal, an <c>if</c> expression —
+    /// is not this: it names nothing, and the row declines at the manifest.
+    /// </para>
+    /// </summary>
+    public static bool IsMalformedApplication(AstNode node) =>
+        node is CallExpr call && Resolve(call) is null && NamesAMember(call.Target);
+
+    private static bool NamesAMember(AstNode node) => node switch
+    {
+        IdentifierExpr or QualifiedIdentifierExpr => true,
+        CallExpr call => NamesAMember(call.Target),
+        _ => false,
+    };
 
     /// <summary>
     /// The declaration <paramref name="node"/> names, against the error channel

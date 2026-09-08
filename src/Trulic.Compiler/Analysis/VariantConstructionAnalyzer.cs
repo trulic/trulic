@@ -82,10 +82,36 @@ public static class VariantConstructionAnalyzer
                     continue;
                 var declared = new HashSet<string>(vr.Variant.Fields.Select(f => f.Name), System.StringComparer.Ordinal);
                 var assigned = new HashSet<string>(System.StringComparer.Ordinal);
+                var isExpectation = expectationHeads.Contains(ctor);
                 foreach (var a in ctor.Assignments)
                 {
                     var name = a.Path.Count == 1 ? a.Path[0] : null;
-                    if (name is not null) assigned.Add(name);
+                    // AN EXPECTATION MAY NOT ADMIT WHAT NO ANALYZER READS. The
+                    // totality exemption below lets a partial payload through,
+                    // and a multi-segment path or a field written twice would
+                    // then travel to the emitter, which pairs a payload item
+                    // with ONE declared field and silently drops the rest — so
+                    // a row could report a verdict over a condition nothing
+                    // compared. Both are refused here, with the wording the
+                    // `rejects` side uses.
+                    if (isExpectation && name is null)
+                    {
+                        yield return new Diagnostic(
+                            DiagnosticCodes.InvalidVariantConstructionField,
+                            PayloadPathMessage(vr.Owner, vr.Variant, a.Path),
+                            DiagnosticSeverity.Error,
+                            a.Location);
+                        continue;
+                    }
+                    if (name is not null && !assigned.Add(name) && isExpectation)
+                    {
+                        yield return new Diagnostic(
+                            DiagnosticCodes.InvalidVariantConstructionField,
+                            DuplicateFieldMessage(vr.Owner, vr.Variant, name),
+                            DiagnosticSeverity.Error,
+                            a.Location);
+                        continue;
+                    }
                     if (name is not null && !declared.Contains(name))
                         yield return new Diagnostic(
                             DiagnosticCodes.InvalidVariantConstructionField,
@@ -97,7 +123,7 @@ public static class VariantConstructionAnalyzer
                 // value, so an omitted field is not a missing one (§6.1.3,
                 // §7.5). Every other position constructs, and a field left
                 // unset there would be misaligned by codegen (ADR-0013).
-                if (expectationHeads.Contains(ctor))
+                if (isExpectation)
                     continue;
                 foreach (var f in vr.Variant.Fields)
                     if (!assigned.Contains(f.Name))
@@ -143,6 +169,26 @@ public static class VariantConstructionAnalyzer
     internal static string UnknownFieldMessage(string owner, UnionVariant variant, string field) =>
         $"Variant '{owner}.{variant.Name}' has no field '{field}'. "
         + $"Declared fields: {string.Join(", ", variant.Fields.Select(f => f.Name))}.";
+
+    /// <summary>
+    /// The two rules an EXPECTATION payload owes on top of the field-name rule
+    /// above. Both exist because an expectation is admitted partially: a
+    /// condition the emitter cannot pair with one declared field would
+    /// otherwise be dropped in silence while the row still reported a verdict.
+    /// Stated here so a <c>rejects</c> payload and an <c>emits</c> payload are
+    /// refused in the same words.
+    /// </summary>
+    internal static string PayloadPathMessage(
+        string owner, UnionVariant variant, IReadOnlyList<string> path) =>
+        $"Variant '{owner}.{variant.Name}' expectation names the path "
+        + $"'{string.Join(".", path)}'. A payload expectation names one declared "
+        + "field of the member, not a path through it.";
+
+    /// <inheritdoc cref="PayloadPathMessage"/>
+    internal static string DuplicateFieldMessage(
+        string owner, UnionVariant variant, string field) =>
+        $"Variant '{owner}.{variant.Name}' expectation names field '{field}' twice. "
+        + "An expectation states one value per field.";
 
     /// <summary>Every verify / proof / conjecture assertion one function
     /// carries, in declaration order. Shared with

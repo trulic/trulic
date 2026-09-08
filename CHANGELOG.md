@@ -107,7 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A payload field is a TARGET-TYPED position: the expectation is declared at
     the field's declared type and lowered into it by the same coercion owner
     that types a field of a body construction, then compared with
-    `EqualityComparer<T>.Default` over that type. So the conversions a slot
+    the runtime's own `TrulicEquality.AreEqual<T>` over that type — where
+    §3.7.5 is implemented. So the conversions a slot
     takes are the language's, and a value the slot cannot hold is refused
     exactly where a construction at that slot is refused — the manifest holds
     no separate rule deciding which pairs it will compare. An alias whose
@@ -124,13 +125,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     member name changes no answer. Before, an ambiguous bare name resolved to
     nothing, so a payload field the member does not declare was dropped in
     silence and two contradicting rows both reported `Verified`.
+  - An expectation payload may not ADMIT what no analyzer reads. The totality
+    exemption above lets a partial payload through, so a multi-segment path
+    (`{ Info.Code: 7 }`) or a field written twice would travel to the emitter,
+    which pairs a payload item with ONE declared field and drops the rest — a
+    row reporting a verdict over a condition nothing compared. Both are refused
+    (**TRULIC2070**) for a `rejects` payload AND an `emits` one, in the same
+    words.
+  - A `rejects` expectation applies its member to ONE argument list. A chained
+    application (`Boom(1)(2)`) resolved the inner call and then overwrote its
+    payload with the outer list, so the row asserted whichever list came last
+    and nothing reported the spelling; it is refused where it is written.
   - A payload value's BARE HEAD is resolved from the SLOT (ADR-0030), not from
     a name set: a variant of the field's declared type takes that type as its
     qualifier, and a call to a module function takes the emitted functions
     class. Both spellings of a variant go the same way, the fieldless one
     (`Wrap { Inner: Flat }`) included — binding only the call head left the
     bare name unqualified and the emitted module failed Roslyn with `CS0103`,
-    costing every row in it.
+    costing every row in it. The slot is read at the END of its alias chain,
+    through the registry the coercion uses, so a slot declared `type Kind: Code`
+    IS the union `Code`.
+  - BELOW a payload item's root there is no slot, and the rule is the BODY's:
+    a bare call-with-arguments is the function. The manifest's own by-name veto
+    is a rule the body does not have, and applying it below the root left a
+    colliding sibling call (`Bad { Max: Bump(6) + 1 }`, where `Bump` is both a
+    variant and a function) bare for Roslyn while the same expression in a
+    body construction built.
   - `docs/language-reference.md` §6.1.3 states what each spelling asserts and
     what is compared, with an executed example.
 - **`compile check` refuses a verify row that names a rejection nothing can

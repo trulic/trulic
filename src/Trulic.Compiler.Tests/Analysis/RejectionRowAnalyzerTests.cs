@@ -365,4 +365,58 @@ public class RejectionRowAnalyzerTests
             [typeof(VerifyBlock), typeof(ProofBlock), typeof(ConjectureBlock)],
             blockKinds);
     }
+
+    /// <summary>
+    /// The slot message is the CONSTRUCTION rule's, asserted against that
+    /// rule's own output rather than against a copy of its wording. The two
+    /// differ only in the site each names — a payload field of an error member,
+    /// a field of a shape — which is what each position IS. Everything the
+    /// value and the slot decide, the class names and the remedy, is one
+    /// string.
+    /// </summary>
+    [Fact]
+    public void TheSlotMessage_IsTheConstructionRulesOwn()
+    {
+        var row = Assert.Single(Analyze(Module(
+            """(1) rejects Boom { X: "nine" }""",
+            "error MyErr { Boom(X: Integer) }")));
+
+        var ctorModule = TrulicParser.Parse("""
+            module Probe.Ctor
+            shape S { Count: Integer }
+            pure Build(n: Integer): S
+              verify "v" {
+                (0) is { Count: 0 }
+                (1) is { Count: 1 }
+              }
+            {
+              return S { Count: "nine" };
+            }
+            """);
+        var symbols = new SymbolTable(ctorModule.Name);
+        symbols.Register(ctorModule);
+        var construction = Assert.Single(
+            NumericNarrowingAnalyzer.Analyze(ctorModule, symbols),
+            d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch);
+
+        Assert.Equal(construction.Code, row.Code);
+        // "…cannot fill the `Integer` slot required here by" — the value class
+        // and the slot, decided by the owner's table.
+        Assert.Equal(Before(construction.Message, " by "), Before(row.Message, " by "));
+        // "…: a `String` is not an `Integer`, and this language defines…" — the
+        // remedy, from the same table.
+        Assert.Equal(After(construction.Message, ": "), After(row.Message, ": "));
+        // What differs is the SITE, and only the site.
+        Assert.Equal("field 'Count' of 'S'", Between(construction.Message, " by ", ": "));
+        Assert.Equal("field 'X' of 'MyErr.Boom'", Between(row.Message, " by ", ": "));
+    }
+
+    private static string Before(string text, string marker) =>
+        text[..text.IndexOf(marker, StringComparison.Ordinal)];
+
+    private static string After(string text, string marker) =>
+        text[(text.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..];
+
+    private static string Between(string text, string open, string close) =>
+        Before(After(text, open), close);
 }
