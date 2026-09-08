@@ -159,18 +159,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CS1929. `IntrinsicReceivers` now owns the receiver axis, composed from the
   three tables that state it, and the refusal names the receiver's type, the
   member, and what that type does carry: `'contains' is not a member of 'Map'.
-  'Map' carries all, any, containsKey, drop, every, exists and 16 more (§3.12
-  lists them). Did you mean 'containsKey'?` The pointer runs both ways, so
+  'Map' carries all, any, containsKey, drop, every, exists and 16 more (the
+  reference lists them). Did you mean 'containsKey'?` The pointer runs both ways, so
   `xs.containsKey` on a list reaches `contains`. An alias is judged by the type
   it refines and the message names both — `'keys' is not a member of 'Email', an
   alias over 'String'`. A receiver the binder does not type is not judged, and two
   neighbouring codes keep their cells: a `Bytes` receiver stays `TRULIC2118`,
-  and the CALL spelling of a time member stays `TRULIC2111` — its PARENLESS
-  spelling had no owner at all, so `xs.at` on a list passed check and named a
-  host member that does not exist, and this code now takes it. No program that
-  compiled before is refused: the sixteen sequence members bind over a `String`
-  and a `Map` through the host's own sequence type, so they stay legal, and
-  §3.12 records that their result is a host sequence no Trulic type names. The
+  and the CALL spelling of a time member stays `TRULIC2111`. Its PARENLESS
+  spelling had no owner at all — `xs.at` on a list, and `d.at` on a byte string,
+  both passed check and named a host member that does not exist. Both rules now
+  subtract that neighbour by SPELLING rather than by name, so `TRULIC2120` takes
+  the first and `TRULIC2118` the second. No program that compiled before is
+  refused — every refused pair is emitted and offered to Roslyn, which refuses
+  it too: the sequence members bind over a `String` and a `Map` through the
+  host's own sequence type, so they stay legal, and §3.12 records that their
+  result is a host sequence no Trulic type names. The
   reference's Receiver column is generated from the table, so §3.12 can no
   longer document a member a receiver does not have; §3.9 said `Map.contains`
   and now says `containsKey`, and `add` is a `List` member (a map inserts with

@@ -255,10 +255,10 @@ public static class BytesMembers
         switch (node)
         {
             case CallExpr call when AsMemberPath(call.Target, scope) is { } callPath:
-                Add(call, callPath, call.Arguments.Count, scope, analysis, sites);
+                Add(call, callPath, call.Arguments.Count, called: true, scope, analysis, sites);
                 return;
             case QualifiedIdentifierExpr qualified when AsMemberPath(qualified, scope) is { } path:
-                Add(qualified, path, 0, scope, analysis, sites);
+                Add(qualified, path, 0, called: false, scope, analysis, sites);
                 return;
             case MemberAccessExpr access:
                 // Every parenless spelling is a site at zero arguments, and the
@@ -267,7 +267,7 @@ public static class BytesMembers
                 // carry is refused whether or not it is spelled as a call. The
                 // receiver decides which sites exist at all — `Add` records
                 // nothing above a type that is not a byte string.
-                Add(access, access, 0, scope, analysis, sites);
+                Add(access, access, 0, called: false, scope, analysis, sites);
                 return;
         }
     }
@@ -276,13 +276,18 @@ public static class BytesMembers
         AstNode site,
         MemberAccessExpr access,
         int arguments,
+        bool called,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         Dictionary<Site, Found> sites)
     {
         if (!IntrinsicMemberCalls.IsReserved(access.MemberName)) return;
         if (IntrinsicMemberCalls.UniversalProjection(access.MemberName)) return;
-        if (TemporalMembers.CallNames.Contains(access.MemberName)) return;
+        // The time neighbour is subtracted by SPELLING. `TemporalMemberAnalyzer`
+        // takes a `CallExpr` only, so a parenless `d.at` reached neither rule
+        // and the emitted member access did not even parse
+        // (`probes/961-parenless-time-member-on-a-byte-string`).
+        if (called && TemporalMembers.CallNames.Contains(access.MemberName)) return;
         var declared = ExpressionTypes.ResolveDeclaredType(access.Object, scope, analysis);
         if (declared is null) return;
         var hops = AliasHops(declared, analysis);

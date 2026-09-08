@@ -2809,15 +2809,14 @@ A receiver the compiler cannot type is not judged: no refusal is reported where
 none is certain. An alias is judged by the type it refines, and the refusal names
 both — `'keys' is not a member of 'Email', an alias over 'String'`.
 
-**The sixteen sequence members reach past `List`.** `map`, `filter`, `sort`,
-`fold`, `reduce`, the six quantifiers, `head`, `firstOrNone`, `take`, `drop` and
-`reverse` are documented on a `List` and also work on a `String` and a `Map`,
-because a string is a sequence of code units and a map a sequence of entries.
-What comes back on those two receivers is **a host sequence, not a Trulic
-value**: `s.map(f)` yields a sequence of code units and `m.filter(p)` a sequence
-of entries, and no Trulic type names either, so such a result can be bound with
-`let` and passed on but cannot be declared as a field, a parameter or a return
-type. Reach for them on a `List`, whose results this language can name.
+**The sequence members reach past `List`.** Every member the table below gives
+to all three of `List`, `Map` and `String` walks a sequence, and it works on the
+latter two because a string is a sequence of code units and a map a sequence of
+entries. What comes back on those two receivers is **a host sequence, not a
+Trulic value**: `s.map(f)` yields a sequence of code units and `m.filter(p)` a
+sequence of entries, and no Trulic type names either, so such a result can be
+bound with `let` and passed on but cannot be declared as a field, a parameter or
+a return type. Reach for them on a `List`, whose results this language can name.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 
@@ -2853,7 +2852,7 @@ type. Reach for them on a `List`, whose results this language can name.
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `some` | List / Map / String | Alias of `any` |
 | `sort` | List / Map / String | Stable ascending order by a key selector → a sequence; string keys by code point (§3.1.2) |
-| `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it or index it (PR #995) |
+| `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it with `let` or index it (§3.1.2) |
 | `take` | Bytes / List / Map / String | First `n` elements, or bytes → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; total — a count past the length keeps all of it, a non-positive one keeps none |
 | `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
 | `toLower` | String | Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
@@ -2876,11 +2875,12 @@ controlled folds of `projections` and `transitions`. Unbounded
 `while` loops do not exist, so every iteration is tied to a known size and every
 function provably terminates (§4).
 
-`take` and `drop` are **total**: a count past the length keeps the whole list or
-none of it, and a non-positive count keeps none or all. Neither can produce a
-defect, so both fit the termination argument above with no new proof obligation.
-They take a `List` or a `Bytes` receiver — a `String` carries neither, and
-widening §3.1.2 to hold them is its own decision.
+`take` and `drop` are **total**: a count past the length keeps the whole
+sequence or none of it, and a non-positive count keeps none or all. Neither can
+produce a defect, so both fit the termination argument above with no new proof
+obligation. §3.12's table is the authority on which receivers carry them; on a
+`List` and a `Bytes` the result is the receiver's own type, and on a `String` or
+a `Map` it is a host sequence that no Trulic type names, which §3.12 states.
 
 ## 3.14 Projections (Verified Read Models)
 

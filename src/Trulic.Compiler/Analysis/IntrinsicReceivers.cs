@@ -96,6 +96,94 @@ public static class IntrinsicReceivers
             StringComparer.Ordinal);
 
     /// <summary>
+    /// What COMPLETES each member: the argument list, written as Trulic source,
+    /// that makes a call of it well-formed on a receiver that carries it.
+    /// <para>
+    /// This is here rather than in a test because a refusal cannot be checked
+    /// without it. A refused cell is asserted to be a program the host refuses
+    /// too, and applying an argument-taking member with no arguments makes that
+    /// assertion pass on ARITY — the emitted C# fails whether or not the member
+    /// exists, so the check is satisfied by every table and says nothing about
+    /// this one: the check would be satisfied by every table and say nothing
+    /// about this one.
+    /// </para>
+    /// <para>
+    /// Each list is receiver-agnostic on purpose: a lambda infers its parameter,
+    /// and a count or a key literal binds wherever the member exists. Arity is
+    /// read back off these lists and crossed against the two owners that state
+    /// it themselves (<see cref="BytesMembers"/>, <see cref="TemporalMembers"/>),
+    /// so a template that disagrees with a table fails rather than silently
+    /// weakening the gate.
+    /// </para>
+    /// </summary>
+    private static readonly Dictionary<string, string> Completions =
+        new(StringComparer.Ordinal)
+        {
+            ["add"] = "(1)",
+            ["contains"] = "(1)",
+            ["containsKey"] = "(\"a\")",
+            ["get"] = "(0)",
+            ["set"] = "(0, 1)",
+            ["map"] = "(e => e)",
+            ["filter"] = "(e => true)",
+            ["sort"] = "(e => 1)",
+            ["fold"] = "(0, acc => e => acc)",
+            ["reduce"] = "(acc => e => acc)",
+            ["any"] = "(e => true)",
+            ["exists"] = "(e => true)",
+            ["some"] = "(e => true)",
+            ["all"] = "(e => true)",
+            ["forall"] = "(e => true)",
+            ["every"] = "(e => true)",
+            ["take"] = "(1)",
+            ["drop"] = "(1)",
+            ["split"] = "(\",\")",
+            ["toLower"] = "(Locale.Invariant)",
+            ["toUpper"] = "(Locale.Invariant)",
+            ["head"] = "()",
+            ["firstOrNone"] = "()",
+            ["length"] = "()",
+            ["text"] = "()",
+            ["reverse"] = "()",
+            ["keys"] = "()",
+            ["values"] = "()",
+            ["in"] = "(Zone.Of(\"UTC\"))",
+            ["at"] = "(Zone.Of(\"UTC\"))",
+            ["atEarlier"] = "(Zone.Of(\"UTC\"))",
+            ["atLater"] = "(Zone.Of(\"UTC\"))",
+            ["plus"] = "(CalendarDuration.Months(1))",
+            ["plusClamping"] = "(CalendarDuration.Months(1))",
+            ["daysUntil"] = "(other)",
+            ["calendarDurationUntil"] = "(other)",
+        };
+
+    /// <summary>The argument list that completes <paramref name="member"/>, or
+    /// null when the vocabulary has no template for it.</summary>
+    public static string? CompletionFor(string member) =>
+        Completions.TryGetValue(member, out var arguments) ? arguments : null;
+
+    /// <summary>
+    /// How many arguments <see cref="CompletionFor"/> passes — the top-level
+    /// commas plus one, or zero for an empty list. Read back rather than stated
+    /// twice, so the two cannot disagree.
+    /// </summary>
+    public static int ArityOfCompletion(string member)
+    {
+        if (CompletionFor(member) is not { } arguments) return 0;
+        var inner = arguments[1..^1];
+        if (inner.Length == 0) return 0;
+        var depth = 0;
+        var count = 1;
+        foreach (var c in inner)
+        {
+            if (c == '(') depth++;
+            else if (c == ')') depth--;
+            else if (c == ',' && depth == 0) count++;
+        }
+        return count;
+    }
+
+    /// <summary>
     /// The built-in types that carry NO intrinsic member beyond the projections
     /// every value has. Rows, not a fall-through: "this type has none" is a
     /// decision, and a built-in that reached the rule by falling past every
@@ -124,7 +212,7 @@ public static class IntrinsicReceivers
     /// each emits as its own spelling and every use of one is CS0246 whatever
     /// member is written — the state <c>BuiltInScalarClassTests</c> records for
     /// the same seven, crossed against that table by
-    /// <c>EveryUnmappedBuiltIn_IsDeclinedForTheReasonTheScalarTableGives</c>
+    /// <c>IntrinsicReceiverGridTests.TheDeclinedBuiltIns_AreExactlyTheOnesTheHostCannotName</c>
     /// rather than restated here. What they carry cannot be measured while what
     /// they ARE is undecided, and refusing a member on a type that does not
     /// exist is the wrong diagnostic for the fault. Whoever gives the seven a

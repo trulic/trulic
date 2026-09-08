@@ -86,10 +86,10 @@ public static class IntrinsicReceiverAnalyzer
     /// How many carried members a message names before it points at the
     /// reference instead.
     /// <para>
-    /// A <c>List</c> carries twenty-one, and naming all of them put two hundred
-    /// characters on one line — which is a vocabulary lesson, not a diagnostic.
-    /// The cap keeps the shape of the answer (these are the operations, and
-    /// there are more) while §3.12 stays the place that lists them.
+    /// The longest row runs to two hundred characters on one line, which is a
+    /// vocabulary lesson rather than a diagnostic. The cap keeps the shape of
+    /// the answer — these are the operations, and there are more — while §3.12
+    /// stays the place that lists them.
     /// </para>
     /// </summary>
     private const int NamedCarriers = 6;
@@ -98,7 +98,7 @@ public static class IntrinsicReceiverAnalyzer
         carried.Count <= NamedCarriers
             ? string.Join(", ", carried)
             : string.Join(", ", carried.Take(NamedCarriers))
-                + $" and {carried.Count - NamedCarriers} more (§3.12 lists them)";
+                + $" and {carried.Count - NamedCarriers} more (the reference lists them)";
 
     /// <summary>
     /// The member the author probably meant: a typo of the one they wrote, or
@@ -109,7 +109,7 @@ public static class IntrinsicReceiverAnalyzer
     /// a typo is allowed, and yet it is the exact operation the author asked for
     /// on a map. The relation is not a near-miss spelling; it is the same word,
     /// qualified — and it runs BOTH ways, because <c>xs.containsKey</c> on a
-    /// list is the same mistake mirrored and was getting no pointer at all.
+    /// list is that mistake mirrored and deserves the same pointer.
     /// </para>
     /// </summary>
     private static string? Suggestion(string written, IReadOnlyList<string> carried) =>

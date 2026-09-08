@@ -48,7 +48,7 @@ public class IntrinsicReceiverAnalyzerTests
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
         Assert.Equal(
             "'contains' is not a member of 'Map'. 'Map' carries all, any, containsKey, drop, "
-            + "every, exists and 16 more (§3.12 lists them). Did you mean 'containsKey'?",
+            + "every, exists and 16 more (the reference lists them). Did you mean 'containsKey'?",
             refusal.Message);
         Assert.Equal(4, refusal.Location.Line);
         Assert.Equal(10, refusal.Location.Column);
@@ -91,7 +91,7 @@ public class IntrinsicReceiverAnalyzerTests
 
         Assert.Equal(
             "'keys' is not a member of 'String'. 'String' carries all, any, contains, drop, "
-            + "every, exists and 15 more (§3.12 lists them).",
+            + "every, exists and 15 more (the reference lists them).",
             refusal.Message);
     }
 
@@ -336,7 +336,7 @@ public class IntrinsicReceiverAnalyzerTests
         var refusal = Assert.Single(refusals);
         Assert.Equal(
             "'containsKey' is not a member of 'Email', an alias over 'String'. 'String' carries all, any, "
-            + "contains, drop, every, exists and 15 more (§3.12 lists them). "
+            + "contains, drop, every, exists and 15 more (the reference lists them). "
             + "Did you mean 'contains'?",
             refusal.Message);
     }

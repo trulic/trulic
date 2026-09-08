@@ -349,31 +349,27 @@ public sealed class IntrinsicReceiverGridTests
     }
 
     /// <summary>
-    /// The tail of the message, WRITTEN DOWN rather than composed from the
-    /// accessor the message is built from.
-    /// <para>
-    /// It was composed from <c>IntrinsicReceivers.MembersOf</c>, which made both
-    /// sides of the correspondence one subject — so the grid asserted whatever
-    /// the accessor said and stayed green while a <c>Time</c> was told it
-    /// carried nothing and a <c>Date</c> four of its twelve members. These
-    /// strings come from §3.1's temporal table and §3.12's intrinsic table, read
-    /// by a person; <see cref="EveryCrossedKind_HasACarriesClause"/> keeps the
-    /// two sets in step.
-    /// </para>
+    /// The tail of the message, WRITTEN DOWN rather than read from the accessor
+    /// the message is built from: composing it there would make both sides of
+    /// the correspondence one subject, and the assertion would hold whatever
+    /// that accessor said. These strings come from §3.1's temporal table and
+    /// §3.12's intrinsic table, read by a person;
+    /// <see cref="EveryCrossedKind_HasACarriesClause"/> keeps the two sets in
+    /// step.
     /// </summary>
     private static readonly Dictionary<string, string> CarriesClause =
         new(StringComparer.Ordinal)
         {
             ["String"] = "'String' carries all, any, contains, drop, every, exists "
-                + "and 15 more (§3.12 lists them).",
+                + "and 15 more (the reference lists them).",
             ["List"] = "'List' carries add, all, any, contains, drop, every "
-                + "and 15 more (§3.12 lists them).",
+                + "and 15 more (the reference lists them).",
             ["Map"] = "'Map' carries all, any, containsKey, drop, every, exists "
-                + "and 16 more (§3.12 lists them).",
+                + "and 16 more (the reference lists them).",
             ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil "
-                + "and 6 more (§3.12 lists them).",
+                + "and 6 more (the reference lists them).",
             ["DateTime"] = "'DateTime' carries Date, Time, at, atEarlier, atLater, "
-                + "calendarDurationUntil and 3 more (§3.12 lists them).",
+                + "calendarDurationUntil and 3 more (the reference lists them).",
             ["Instant"] = "'Instant' carries in.",
             ["Time"] = "'Time' carries Hour, Minute, Second.",
             ["Boolean"] = null!,
@@ -480,6 +476,32 @@ public sealed class IntrinsicReceiverGridTests
     }
 
     /// <summary>
+    /// Every member's arguments come from the vocabulary, not from this file,
+    /// and every member the grid crosses has them. Without this the gate below
+    /// silently reverts to the vacuous form the moment a name is added.
+    /// </summary>
+    [Fact]
+    public void EveryIntrinsic_HasACompletionWhoseArityItsOwnerAgreesWith()
+    {
+        var missing = IntrinsicMemberCalls.All
+            .Where(name => IntrinsicReceivers.CompletionFor(name) is null)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+        Assert.True(missing.Count == 0,
+            "Intrinsics with no argument template, so a refused cell of one is emitted "
+            + $"with no arguments and fails on arity: {string.Join(", ", missing)}");
+
+        foreach (var name in IntrinsicMemberCalls.All)
+        {
+            var arity = IntrinsicReceivers.ArityOfCompletion(name);
+            if (BytesMembers.Of(name) is { } bytes)
+                Assert.Equal(bytes.Arity, arity);
+            if (TemporalMembers.ArityOf(name) is { } temporal)
+                Assert.Equal(temporal, arity);
+        }
+    }
+
+    /// <summary>
     /// EVERY refusal must be a program the host would have refused anyway.
     /// <para>
     /// This is the constraint the table's rows exist under: #810's acceptance
@@ -500,11 +522,17 @@ public sealed class IntrinsicReceiverGridTests
     public void ARefusedCell_IsAProgramTheHostRefusesToo(
         string kind, string member, string spelling)
     {
-        var applied = spelling == "call" ? $"{member}()" : member;
+        // Completed from the table the analyzer reads, so the emitted C# is the
+        // program that WOULD compile if this receiver carried the member. A bare
+        // application fails on arity instead, which holds whatever the table
+        // says.
+        var applied = spelling == "call"
+            ? member + IntrinsicReceivers.CompletionFor(member)
+            : member;
         var module = TrulicParser.Parse($$"""
             module Probe.RefusedCompiles
 
-            pure F(r: {{Declared[kind]}}): Integer {
+            pure F(r: {{Declared[kind]}}, other: {{Declared[kind]}}): Integer {
               let x = r.{{applied}};
               return 0;
             }
@@ -530,6 +558,18 @@ public sealed class IntrinsicReceiverGridTests
     /// itself, which no gate crossed, so a fix for #631 fails here instead of
     /// passing quietly.
     /// </para>
+    /// <para>
+    /// Every judged kind that carries something appears: <c>String</c>,
+    /// <c>List</c>, <c>Map</c>, <c>Bytes</c> and the three time kinds.
+    /// <see cref="TheAliasAxis_CoversEveryCarryingKind"/> holds that.
+    /// </para>
+    /// <para>
+    /// Each expectation was taken by measuring, not by predicting: the cells
+    /// were written with the opposite value first and the ones that disagreed
+    /// with the host are the ones recorded here — a one-hop alias over an
+    /// <c>Instant</c> or a <c>DateTime</c> builds, and one over a <c>List</c> or
+    /// a <c>Map</c> does not.
+    /// </para>
     /// </summary>
     public static TheoryData<string, string, string, bool> AliasCells()
     {
@@ -550,7 +590,41 @@ public sealed class IntrinsicReceiverGridTests
         // each hop by hand — which is what a fix for the rest would look like.
         data.Add("type A: Bytes", "A", "r.length", true);
         data.Add("type A: Bytes\ntype B: A", "B", "r.take(1)", true);
+        // The three time kinds, so the axis covers every judged kind that
+        // carries something rather than the four it is easiest to reach.
+        data.Add("type A: Instant", "A", "r.in(Zone.Of(\"UTC\"))", true);
+        data.Add("type A: Date", "A", "r.daysUntil(other)", false);
+        data.Add("type A: DateTime", "A", "r.atEarlier(Zone.Of(\"UTC\"))", true);
+        data.Add("type A: Time\ntype B: A", "B", "r.text", true);
         return data;
+    }
+
+    /// <summary>
+    /// The alias axis reaches every kind that carries something. A kind left out
+    /// has alias cells that pass `compile check` and cannot be built, with no
+    /// gate over them — which is the state this axis exists to end.
+    /// </summary>
+    [Fact]
+    public void TheAliasAxis_CoversEveryCarryingKind()
+    {
+        var crossed = AliasCells()
+            .Select(cell => (string)cell[0])
+            .Select(aliases => aliases[(aliases.IndexOf(": ", StringComparison.Ordinal) + 2)..])
+            .Select(name => name.Split('\n')[0])
+            .Select(name => name.Contains('<', StringComparison.Ordinal)
+                ? name[..name.IndexOf('<', StringComparison.Ordinal)]
+                : name)
+            .Distinct(StringComparer.Ordinal)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var uncrossed = IntrinsicReceivers.Kinds
+            .Where(kind => !crossed.Contains(kind))
+            .OrderBy(kind => kind, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(uncrossed.Count == 0,
+            "A receiver kind carries intrinsic members and no alias cell declares an alias "
+            + $"over it, so its alias sites have no gate: {string.Join(", ", uncrossed)}");
     }
 
     [Theory]
@@ -563,7 +637,7 @@ public sealed class IntrinsicReceiverGridTests
 
             {{aliases}}
 
-            pure F(r: {{declared}}): Integer {
+            pure F(r: {{declared}}, other: {{declared}}): Integer {
               let x = {{apply}};
               return 0;
             }

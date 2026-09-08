@@ -1,17 +1,13 @@
 module Probe.ParenlessTime
 
 // A time member spelled without parentheses, on a receiver that carries no
-// time at all. TRULIC2112 owns these five names, and its site predicate takes
-// a `CallExpr` only, so the parenless spelling reaches neither that rule nor
-// TRULIC2118 — `BytesMembers` subtracts the names their owner claims.
+// time at all. TRULIC2112 owns these five names and its site predicate takes a
+// `CallExpr` only, so `BytesMembers` subtracts them by SPELLING: the call form
+// is that rule's and the parenless form is TRULIC2118's.
 //
-// `in` is a C# keyword, so the emitted member access does not even parse
-// (CS1001, CS1003); another of these five names would read as CS1061.
-//
-// Widening the temporal rule is not one predicate: its check reads the call's
-// argument count and its location, so the spelling axis costs that rule the
-// same change `BytesMembers` took. The general form is the emitter's verbatim
-// member fallthrough, issue #810.
+// Subtracting by name left this spelling with no owner, and `in` is a C#
+// keyword, so the emitted member access did not even parse (CS1001, CS1003);
+// another of these five names read as CS1061.
 
 pure F(d: Bytes): Integer
   verify "the zone of a byte string" {
