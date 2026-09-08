@@ -326,15 +326,25 @@ internal sealed class SmtExprEncoder
     /// for the reason <see cref="Numeral"/> gives.</para></summary>
     public BoolExpr InRange(OverflowObligation obligation)
     {
+        var inRange = InRangeUnconditionally(obligation);
+        return obligation.PathGuard is null
+            ? inRange
+            : (BoolExpr)_ctx.MkImplies(obligation.PathGuard, inRange);
+    }
+
+    /// <summary>The same fact with no path guard, for an antecedent whose truth
+    /// is a property of the VALUE rather than of the branch that read it: a
+    /// stored field passed its type's <c>check</c> at the entity boundary, so
+    /// the fact holds on every path that reads the field, and the axiom is
+    /// recorded once for all of them.</summary>
+    public BoolExpr InRangeUnconditionally(OverflowObligation obligation)
+    {
         var (min, max) = obligation.Term.IsReal
             ? ((ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Min)),
                (ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Max)))
             : ((ArithExpr)_ctx.MkInt(Numeral(obligation.Range.Min)),
                (ArithExpr)_ctx.MkInt(Numeral(obligation.Range.Max)));
-        var inRange = _ctx.MkAnd(_ctx.MkGe(obligation.Term, min), _ctx.MkLe(obligation.Term, max));
-        return obligation.PathGuard is null
-            ? inRange
-            : (BoolExpr)_ctx.MkImplies(obligation.PathGuard, inRange);
+        return _ctx.MkAnd(_ctx.MkGe(obligation.Term, min), _ctx.MkLe(obligation.Term, max));
     }
 
     /// <summary>The text Z3 reads a bound as, on either sort. Every bound this
@@ -1404,7 +1414,13 @@ internal sealed class SmtExprEncoder
                 }
                 for (int i = checkMark; i < _overflowObligations.Count; i++)
                 {
-                    _domainAxioms.Add(InRange(_overflowObligations[i]));
+                    // UNCONDITIONAL, unlike a `where` clause's. The fact is a
+                    // property of the stored VALUE — every `Box` a run can
+                    // build passed this check at its boundary — not of the path
+                    // that happened to read the field first. Carrying the guard
+                    // of that first read would leave the same term unproved on
+                    // every other branch, because the axiom is recorded once.
+                    _domainAxioms.Add(InRangeUnconditionally(_overflowObligations[i]));
                 }
                 DropObligationsSince(checkMark);
             }

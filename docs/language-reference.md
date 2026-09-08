@@ -1513,8 +1513,8 @@ every line below without exception.
 | Precision | the coefficient `c` is a whole number below `2⁹⁶`, so a value carries 28 or 29 significant decimal digits | guaranteed |
 | Scale | `s` rides on the value, from `0` to `28`; it is not part of identity (§3.1.3) and no domain operation observes it | guaranteed |
 | Range | the largest magnitude is `2⁹⁶ − 1`, which is `79228162514264337593543950335` | guaranteed |
-| Overflow | an operation whose exact result leaves that range is a **defect** and throws (§3.11, [ADR-0009](adr/0009-defects-throw-verified-means-defect-free.md)) | guaranteed |
-| Rounding | an operation whose exact result needs more than 28 fractional digits **rounds** rather than throwing, and the rule at that digit is the host's | inherited ([#910](https://github.com/trulic/trulic/issues/910)) |
+| Overflow | an operation whose result leaves that range **after** the host has reduced the scale as far as it can is a **defect** and throws (§3.11, [ADR-0009](adr/0009-defects-throw-verified-means-defect-free.md)) | guaranteed |
+| Rounding | an operation whose exact result needs more digits than the type holds **rounds** rather than throwing — whether the digits it needs are fractional or would push the coefficient past `2⁹⁶ − 1` — and the rule at the last digit it keeps is the host's | inherited ([#910](https://github.com/trulic/trulic/issues/910)) |
 
 The range is `2⁹⁶ − 1` because the model above says so, not because a host type
 reports it. .NET's `decimal` happens to hold exactly that range, and the
@@ -1525,17 +1525,36 @@ break.
 The rounding row is the one property this reference does not yet state as
 Trulic's own, and the row is here so a reader meets the hole in the table rather
 than four paragraphs below it. Until #910 states the rule, an author who reaches
-the 28th fractional digit gets whatever the host does.
+the last digit the type holds gets whatever the host does.
+
+The two rows are ordered, and the order is the whole of their agreement:
+rounding happens FIRST, and overflow is what is left. `Decimal.MaxValue + 0.1`
+has one fractional digit and an exact result just past the range, and it does
+not throw — the host drops that digit and returns the maximum. An exact result
+no scale reduction can bring back inside is the one that throws. Reading the
+overflow row against the EXACT result instead would promise a throw that a host
+does not perform.
 
 Rounding is also where the PROOF tier parts from the other two, at BOTH ends of
 the range, because that tier reasons over exact rationals and does not model the
-scale reduction. Near zero it proves an identity the run rounds away, so
-`a * 0.5` is `verified` while a row shows `Halve(1e-28) == 0.0`. At the far end
-it refuses an overflow the run rounds back inside: `a + 0.1` at the maximum
-needs a 29th digit, so the host drops the fractional scale and returns the
-maximum unchanged, while the tier sees an exact result past the bound and
-answers `refused`. Both are the safe direction — a claim declined, never a false
-`verified` — and both are pinned in `DecimalContractPinTests` against #910.
+scale reduction. **The two ends part in opposite directions, and only one of
+them is safe.**
+
+At the FAR end the tier is conservative. `a + 0.1` at the maximum needs a 29th
+digit, so the host drops the fractional one and returns the maximum unchanged,
+while the tier sees an exact result past the bound and answers `refused`. A
+claim is declined where the run is fine — never a false `verified`.
+
+Near ZERO it is not. The tier proves an identity the run rounds away: `a * 0.5`
+is `verified` while `Halve(1e-28) == 0.0` and the conjecture tier reports
+`failed` at that value. That is a `verified` a run falsifies, which is the one
+direction this language exists to prevent, and it is inherited under #910 rather
+than fixed here. **The proof tier is the one to distrust at the scale limit**,
+and the paragraph on rounding below says so again where a reader meets the
+operation.
+
+Both ends are pinned in `DecimalContractPinTests`, which is why the asymmetry is
+a measured claim rather than a caution.
 
 Overflow is the line an author meets first, and it reads the same as the
 integer one: `Integer` throws when a `+`, `-` or `*` leaves its runtime width,

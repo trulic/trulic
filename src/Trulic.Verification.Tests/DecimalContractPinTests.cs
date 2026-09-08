@@ -6,11 +6,13 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// Turnstile pins for limits this tree does NOT hold yet: two halves of the
-/// <c>Decimal</c> contract (#910) at each end of its range, one obligation no
-/// tier raises, and one value no input can carry (#979). Each records the CURRENT answer exactly, in both
-/// directions, as <c>probes/README.md</c> prescribes: a fix flips the pin red,
-/// and retiring it means asserting the corrected answer and re-citing.
+/// Turnstile pins for limits this tree does NOT hold yet, one per
+/// <c>[Fact]</c>: the <c>Decimal</c> rounding gap at each end of the range
+/// (#910), the verdict a <c>verify</c> row gives a defect, an obligation no
+/// tier raises for a result's alias check, and a value no input can carry
+/// (#979). Each records the CURRENT answer exactly, in both directions, as
+/// <c>probes/README.md</c> prescribes: a fix flips the pin red, and retiring it
+/// means asserting the corrected answer and re-citing.
 ///
 /// <para>None is a defect this change introduces. All are limits the
 /// <c>Decimal</c> contract now names in the reference, and the reason they are
@@ -319,14 +321,20 @@ public class DecimalContractPinTests : IDisposable
     /// bound, so the proof is <c>Refused</c> for a defect no run reaches while
     /// the row and the conjecture both pass.</para>
     ///
-    /// <para>The direction is the safe one — a refusal, never a false
-    /// <c>Verified</c> — and it is the refuse-don't-pretend posture ADR-0002
-    /// asks for rather than a soundness hole. Retiring it is an owner's choice
-    /// between two doors, and this pin reddens on either: the tier models the
-    /// scale reduction the host performs before it throws, which is the
-    /// fixed-scale arithmetic ADR-0007 §2 says collapses the decidable core; or
-    /// the emitted runtime enforces the exact-result bound the encoder states.
-    /// #910 owns the rounding rule; the pin cites it and #979 until the
+    /// <para>At THIS end the direction is the safe one — a refusal, never a
+    /// false <c>Verified</c> — which is the refuse-don't-pretend posture
+    /// ADR-0002 asks for rather than a soundness hole. The other end is not:
+    /// the pin above holds a <c>Verified</c> the run falsifies at the scale
+    /// limit. The gap is one limit read at two ends, and only one of them
+    /// declines.</para>
+    ///
+    /// <para>Retiring it is an owner's choice between two doors, and this pin
+    /// reddens on either: the tier models the scale reduction the host performs
+    /// before it throws, which costs the linear arithmetic core the way
+    /// ADR-0007 §2 says <c>FPSort</c> does, and which ADR-0007 §1 already names
+    /// as the reason a rounding-bearing operation is kept away from the solver;
+    /// or the emitted runtime enforces the exact-result bound the encoder
+    /// states. #910 owns the rounding rule; the pin cites it and #979 until the
     /// decision has an issue of its own.</para>
     /// </summary>
     [Fact]

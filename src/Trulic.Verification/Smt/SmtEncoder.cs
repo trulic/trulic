@@ -213,6 +213,11 @@ internal sealed class SmtEncoder : IDisposable
         _calleeCheckFloors.Clear();
         _inputWidthBounds.Clear();
         _representableInputBounds.Clear();
+        // The obligation list is per-discharge too, and it is the one piece of
+        // that state the expression encoder owns: a previous proof's terms are
+        // not part of this goal, so leaving them would refuse this claim for a
+        // hazard it does not have.
+        _exprEncoder.DropObligationsSince(0);
 
         var env = new Environment();
 

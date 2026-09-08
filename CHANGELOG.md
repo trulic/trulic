@@ -217,12 +217,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     does not perturb this function itself. `RuntimeDefects.Label` is the
     vocabulary bridge, as `VerificationStatePolicy` is for the four-state
     model.
-  - **The rounding limit is pinned at both ends of the range.** The proof tier
-    reasons over exact rationals and does not model the scale reduction, so near
-    zero it proves an identity the run rounds away and at the far end it refuses
-    an overflow the run rounds back inside — `a + 0.1` at the maximum returns
-    the maximum unchanged. Both decline rather than pass, and both are pinned
-    against #910's rounding row.
+  - **The rounding limit is pinned at both ends of the range, and the two ends
+    part in opposite directions.** The proof tier reasons over exact rationals
+    and does not model the scale reduction. At the far end that is conservative:
+    `a + 0.1` at the maximum returns the maximum unchanged, and the tier refuses
+    an overflow no run reaches. Near zero it is not: the tier proves an identity
+    the run rounds away, so `a * 0.5` is `Verified` while the conjecture tier
+    reports `Failed` at `1e-28` — a `Verified` a run falsifies, inherited under
+    #910 rather than fixed here. Both are pinned; only the far end is the safe
+    direction. The `Overflow` and `Rounding` rows of language reference §3.1.4
+    are ordered to match, because a host rounds before it throws.
   - **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
     host exception to an ADR-0009 kind and a kind to the name a verdict prints,
     in the execution core rather than in the solver tier; the sampler and the

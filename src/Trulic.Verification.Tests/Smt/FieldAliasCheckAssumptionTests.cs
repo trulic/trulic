@@ -191,4 +191,46 @@ pure Unwrap(box: Box): Decimal
         Assert.Equal(0, run.CasesRun);
         Assert.Contains("no generator exists", run.Detail, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// A stored field's alias invariant holds on EVERY path, not only the one
+    /// that read the field first. The axiom is recorded once — the encoder
+    /// dedupes per term — so a guard captured from the first read would leave
+    /// the same product unproved in every other branch and refuse a claim over
+    /// values no <c>Box</c> can hold.
+    ///
+    /// <para>Both branch orders are asserted, because the defect is
+    /// order-dependent by construction: whichever branch the encoder walks
+    /// first is the one whose guard would be captured.</para>
+    /// </summary>
+    [Theory]
+    [InlineData("if (flag) { box.Value * box.Value } else { box.Value * box.Value }")]
+    [InlineData("if (!flag) { box.Value * box.Value } else { box.Value * box.Value }")]
+    public void AFieldsAliasInvariant_HoldsOnEveryPath(string body)
+    {
+        var source = $@"
+module T
+
+error BigError {{
+  OutOfRange
+}}
+
+type Big: Decimal
+  check value * value >= 0.0 rejects BigError.OutOfRange
+
+entity Box {{
+  Id: Uuid
+  Value: Big
+}}
+
+pure Square(box: Box, flag: Boolean): Decimal
+  proof ""a square is never negative"" forall (box, flag) {{
+    (box, flag) >= 0.0
+  }}
+{{
+  return {body};
+}}
+";
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, Discharge(source).Outcome);
+    }
 }

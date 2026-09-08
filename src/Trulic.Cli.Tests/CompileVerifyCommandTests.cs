@@ -916,20 +916,48 @@ public sealed class CompileVerifyCommandTests
             1, lines.Count(l => l.Contains(note, StringComparison.Ordinal)));
     }
 
-    /// <summary>The control: a `Verified` row with nothing left out still
-    /// renders as one line. Without it the assertion above would pass on a
-    /// change that prints every row's bookkeeping.</summary>
+    // A conjecture that leaves nothing out and finishes its boundary phase:
+    // the shape whose row must stay one line. `PassingModule` cannot stand in
+    // for it — it declares no conjecture, so it produces no sampler
+    // bookkeeping to suppress.
+    private const string CleanConjectureModule = """
+        module Test.Verify.Clean
+
+        pure Id(n: Int32): Int32
+          verify "concrete case" {
+            (1) == 1
+          }
+          conjecture "identity" forall (n) {
+            (n) == n
+          }
+        {
+          return n;
+        }
+        """;
+
+    /// <summary>The control: a `Verified` conjecture with nothing to report
+    /// renders as ONE line. Without it the assertions above would pass on a
+    /// change that prints every row's bookkeeping — and the fixture has to
+    /// carry a conjecture, or the regression it guards against cannot reach
+    /// it.</summary>
     [Fact]
-    public void AVerifiedRowThatLeftNothingOut_PrintsNoMessage()
+    public void AVerifiedConjectureWithNothingToReport_RendersAsOneLine()
     {
-        InTempWorkspace(PassingModule, dir =>
+        InTempWorkspace(CleanConjectureModule, dir =>
         {
             var (exit, output) = RunVerify(dir, "-v");
 
             Assert.Equal(0, exit);
-            Assert.Contains("PASS", output, StringComparison.Ordinal);
+
+            var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+            var header = lines.FindIndex(
+                l => l.Contains("conjecture_Id_", StringComparison.Ordinal));
+            Assert.True(header >= 0, $"no conjecture row in:\n{output}");
+            Assert.Contains("PASS", lines[header], StringComparison.Ordinal);
+            Assert.DoesNotContain("no counter-example", lines[header + 1], StringComparison.Ordinal);
             Assert.DoesNotContain("sample(s) left out", output, StringComparison.Ordinal);
-            Assert.DoesNotContain("no counter-example", output, StringComparison.Ordinal);
+            Assert.DoesNotContain(
+                "boundary sweep did not finish", output, StringComparison.Ordinal);
         });
     }
 
