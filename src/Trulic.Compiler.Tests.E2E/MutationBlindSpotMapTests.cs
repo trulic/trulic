@@ -48,6 +48,33 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class MutationBlindSpotMapTests
 {
+    [Fact]
+    public void MapOwnershipSummary_NamesBothStrykerConfigs()
+        => AssertMapOwnershipSummaryNames(WorkflowMutationThresholdTests.ActiveConfigPaths());
+
+    [Fact]
+    public void MapOwnershipSummary_RejectsANewInvokedConfig()
+    {
+        var active = WorkflowMutationThresholdTests.ActiveConfigPaths(
+            ["--config-file", "stryker-runtime-config.json", "--config-file", "third-stryker-config.json"]);
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertMapOwnershipSummaryNames(active));
+    }
+
+    private static void AssertMapOwnershipSummaryNames(IEnumerable<string> expected)
+    {
+        var map = File.ReadAllText(RepoFile(MapPath));
+        var start = map.IndexOf("**Gated.**", StringComparison.Ordinal);
+        Assert.True(start >= 0, MapPath + " has no **Gated.** ownership paragraph.");
+        var paragraph = map[start..];
+        var end = Regex.Match(paragraph, @"\r?\n\r?\n").Index;
+        var configs = Regex.Matches(paragraph[..end], @"`(?<path>[^`]*stryker[^`]*-config\.json)`")
+            .Select(match => match.Groups["path"].Value)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(expected, configs);
+    }
+
     private const string MapPath = "docs/testing/mutation-blind-spot-map.md";
     private const string StrykerConfigPath = "stryker-config.json";
     private const string MutationWorkflowPath = ".github/workflows/mutation.yml";
@@ -166,6 +193,40 @@ public class MutationBlindSpotMapTests
     [Fact]
     public void MapsStrykerScope_IsExactlyTheConfiguredScope() =>
         AssertBlockMatches("derived:stryker-scope", ConfiguredScope());
+
+    [Fact]
+    public void MapsRuntimeStrykerScope_IsExactlyTheConfiguredScope() =>
+        AssertBlockMatches("derived:runtime-stryker-scope", ConfiguredScope("stryker-runtime-config.json"));
+
+    [Fact]
+    public void SummaryNamesBothStrykerMeasurementsAndTheirPublishedSurfaces()
+    {
+        var rows = SummaryRows();
+
+        Assert.Equal("C# source of `Trulic.Compiler` and `Trulic.Runtime`", rows["Mutates"][0]);
+        Assert.Equal(
+            "the README badge and per-shard table; separate Runtime report artifact",
+            rows["Published as"][0]);
+        Assert.Equal(
+            "the compiler badge and table are withheld when the aggregate raises a derived fault; "
+            + "the Runtime job fails on an invalid report and uploads it for inspection",
+            rows["Can fail the build"][0]);
+    }
+
+    private static Dictionary<string, string[]> SummaryRows()
+    {
+        var map = File.ReadAllText(RepoFile(MapPath));
+        var tableStart = map.IndexOf("| | Stryker.NET |", StringComparison.Ordinal);
+        var tableEnd = map.IndexOf("\n\n", tableStart, StringComparison.Ordinal);
+        Assert.True(tableStart >= 0 && tableEnd > tableStart, "The mutation summary table is absent or unterminated.");
+        var summary = map[tableStart..tableEnd];
+        return summary.Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith('|') && !line.StartsWith("|---", StringComparison.Ordinal))
+            .Select(line => line.Trim('|').Split('|').Select(cell => cell.Trim()).ToArray())
+            .Where(cells => cells.Length == 3 && cells[0].Length > 0)
+            .ToDictionary(cells => cells[0], cells => cells[1..], StringComparer.Ordinal);
+    }
 
     /// <summary>
     /// The badge sentence states a SCOPE — which project is mutated, and which
@@ -464,9 +525,9 @@ public class MutationBlindSpotMapTests
         "src",
         Path.GetFileNameWithoutExtension(ConfiguredScope()["project"][0]));
 
-    private static SortedDictionary<string, List<string>> ConfiguredScope()
+    private static SortedDictionary<string, List<string>> ConfiguredScope(string path = StrykerConfigPath)
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(RepoFile(StrykerConfigPath)));
+        using var doc = JsonDocument.Parse(File.ReadAllText(RepoFile(path)));
         var config = doc.RootElement.GetProperty("stryker-config");
 
         return new SortedDictionary<string, List<string>>(StringComparer.Ordinal)
@@ -735,7 +796,9 @@ public class MutationBlindSpotMapTests
     /// </summary>
     private static List<string> ProjectsInNeitherCatalog()
     {
-        var strykerProject = Path.GetFileNameWithoutExtension(ConfiguredScope()["project"][0]);
+        var strykerProjects = new[] { StrykerConfigPath, "stryker-runtime-config.json" }
+            .Select(path => Path.GetFileNameWithoutExtension(ConfiguredScope(path)["project"][0]))
+            .ToHashSet(StringComparer.Ordinal);
         var gated = GateModes().Values.SelectMany(projects => projects).ToHashSet(StringComparer.Ordinal);
 
         return [.. Directory
@@ -745,7 +808,7 @@ public class MutationBlindSpotMapTests
             .Where(path => !IsTestProject(path))
             .Where(path => MutableSourceFiles(Path.GetDirectoryName(path)!).Count > 0)
             .Select(path => Path.GetFileNameWithoutExtension(path))
-            .Where(name => !string.Equals(name, strykerProject, StringComparison.Ordinal))
+            .Where(name => !strykerProjects.Contains(name))
             .Where(name => !gated.Contains(name))
             .OrderBy(name => name, StringComparer.Ordinal)];
     }

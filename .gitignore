@@ -43,6 +43,7 @@ ScaffoldingReadMe.txt
 *.nupkg
 # NuGet Symbol Packages
 *.snupkg
+.nuget/packages/
 
 # Others
 ~$*

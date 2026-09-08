@@ -407,13 +407,16 @@ pure Square(n: Integer): Integer
     [Fact]
     public void Verifies_TrueClaim_OverDecimal()
     {
-        // Exercises the Decimal generator path including the random branch
-        // (caseIdx >= 5) — RandomDecimal/ToDecimal/ValueCompare on decimals.
+        // Exercises the Decimal generator path including the random branch —
+        // RandomDecimal/ToDecimal/ValueCompare on decimals. The `where` bound
+        // keeps the subject the GENERATOR path: the boundary set draws the type
+        // extremes (#910), so an unbounded `x * 2.0` is a real overflow
+        // counter-example and this test would measure that instead.
         var r = Sample(@"
 module T
 
 pure Double(x: Decimal): Decimal
-  conjecture ""decimal double"" forall (x) {
+  conjecture ""decimal double"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x + x
   }
 {
@@ -520,7 +523,9 @@ pure Apply(r: Rate): Rate
     public void Refuses_WhenWhereFilterAlwaysFalse()
     {
         // `n == n + 1` is never true for integers, so the where filter
-        // eliminates every case before the assertion is checked.
+        // eliminates every case before the assertion is checked. It also
+        // overflows at the drawn extreme, which excludes that sample rather
+        // than failing the claim — the exclusion is reported beside the cause.
         var r = Sample(@"
 module T
 
@@ -535,6 +540,7 @@ pure Echo(n: Integer): Integer
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
         Assert.Equal(0, r.CasesRun);
         Assert.Contains("no assertions were evaluated", r.Detail);
+        Assert.Contains("the domain filter could not be evaluated", r.Detail);
     }
 
     // ----------------------------------------------------------------------
@@ -821,7 +827,10 @@ pure Bad(n: Integer): Integer
 module T
 
 pure Sum(a: Integer, b: Integer): Integer
-  conjecture ""sum properties"" forall (a, b) {
+  conjecture ""sum properties"" forall (a, b) where a >= -1000 && a <= 1000 && b >= -1000 && b <= 1000 {
+    // The bound keeps the subject the multi-binding row set: two bindings now
+    // reach their type's extreme in the same case, so an unbounded `a + b` is
+    // a real overflow counter-example (ADR-0009).
     (a, b) == b + a
     (a, b) >= a + b
     (a, b) <= a + b
@@ -873,7 +882,7 @@ pure PickThird(a: Integer, b: Integer, c: Integer): Integer
 module T
 
 pure SubOne(x: Decimal): Decimal
-  conjecture ""sub one"" forall (x) {
+  conjecture ""sub one"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x - 1.0
   }
 {
@@ -890,7 +899,7 @@ pure SubOne(x: Decimal): Decimal
 module T
 
 pure MulTwo(x: Decimal): Decimal
-  conjecture ""mul two"" forall (x) {
+  conjecture ""mul two"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x + x
   }
 {
@@ -1170,11 +1179,14 @@ pure Double(n: Integer): Integer
         // come back as `long` from EvalLiteral, Decimal as `decimal`. The
         // `Add` short-circuit `if (a is long && b is long)` fails on the
         // mixed pair, falling through to `ToDecimal(a) + ToDecimal(b)`.
+        // The `where` bound keeps the subject that mixed pair: both bindings
+        // now reach their type's extreme in the same case, so an unbounded
+        // `n + x` is a real overflow counter-example (#910).
         var r = Sample(@"
 module T
 
 pure Sum(n: Integer, x: Decimal): Decimal
-  conjecture ""mixed sum is commutative"" forall (n, x) {
+  conjecture ""mixed sum is commutative"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == x + n
   }
 {
@@ -1192,7 +1204,7 @@ pure Sum(n: Integer, x: Decimal): Decimal
 module T
 
 pure Sub(n: Integer, x: Decimal): Decimal
-  conjecture ""mixed sub then add"" forall (n, x) {
+  conjecture ""mixed sub then add"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == n - x
   }
 {
@@ -1209,7 +1221,7 @@ pure Sub(n: Integer, x: Decimal): Decimal
 module T
 
 pure Mul(n: Integer, x: Decimal): Decimal
-  conjecture ""mixed mul commutes"" forall (n, x) {
+  conjecture ""mixed mul commutes"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == x * n
   }
 {
@@ -1483,5 +1495,168 @@ pure Or(a: Boolean, b: Boolean): Boolean
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    /// <summary>
+    /// Every defect site the interpreter owns raises the LANGUAGE's own signal,
+    /// not a host exception, and this is the observable that says so: the row
+    /// carries the sentence the site writes. Left unwrapped, the row would
+    /// carry the host's text instead — "Value was either too large or too small
+    /// for a Decimal." — and this reddens.
+    /// <para>
+    /// That matters because <c>RuntimeDefects.KindOf</c> classifies by exception
+    /// TYPE, and a type is a coarser question than the site's. The map is kept
+    /// as a backstop for a host raise no site claimed, and this test is what
+    /// keeps it a backstop rather than the classification (#979 review, panel
+    /// conflict A). It is also why the map carries no arm for out-of-bounds
+    /// indexing: a coarse type with no site behind it can only misfire.
+    /// </para>
+    /// </summary>
+    [Theory]
+    // Decimal `+`, `-`, `*` and `/` all reach GuardDecimal.
+    [InlineData("Decimal", "a + a", "a >= 0.0", "0.0", "result exceeds the Decimal range")]
+    [InlineData("Decimal", "0.0 - a - a", "a <= 0.0", "0.0", "result exceeds the Decimal range")]
+    [InlineData("Decimal", "a * a", "a >= 0.0", "0.0", "result exceeds the Decimal range")]
+    [InlineData("Decimal", "a / 0.0000000000000000000000000001", "a >= 1.0", "0.0", "result exceeds the Decimal range")]
+    // Integer `+` and `*` reach GuardOverflow, which names the width.
+    [InlineData("Integer", "a + a", "a >= 0", "0", "exceeds the Int64 range")]
+    [InlineData("Integer", "a * a", "a >= 0", "0", "exceeds the Int64 range")]
+    public void InterpreterDefectSites_RaiseTheLanguagesOwnDefect_NotTheHosts(
+        string typeName, string body, string filter, string zero, string expected)
+    {
+        var r = Sample($@"
+module T
+
+pure Compute(a: {typeName}): {typeName}
+  conjecture ""bounded"" forall (a) where {filter} {{
+    (a) >= {zero}
+  }}
+{{
+  return {body};
+}}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains(expected, r.Detail, System.StringComparison.Ordinal);
+        Assert.DoesNotContain("too large or too small", r.Detail, System.StringComparison.Ordinal);
+    }
+
+    /// <summary>A zero divisor is the site's own signal too, and it names the
+    /// divisor rather than a host type.</summary>
+    [Fact]
+    public void AZeroDivisor_RaisesTheLanguagesOwnDefect()
+    {
+        var r = Sample(@"
+module T
+
+pure Ratio(a: Decimal, b: Decimal): Decimal
+  conjecture ""ratio is defined"" forall (a, b) where a >= 0.0 {
+    (a, b) >= 0.0
+  }
+{
+  return a / b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("division by zero", r.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("divisor is zero", r.Detail, System.StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The claim's DOMAIN is its <c>where</c> clause and each binding's
+    /// refined-alias <c>check</c> clauses, and it EXCLUDES every input on which
+    /// its own antecedent raises a defect — the sampler leaves the sample out
+    /// as a false filter leaves it out, and the proof tier assumes the
+    /// antecedent's arithmetic stayed in range rather than proving it did.
+    /// <para>
+    /// The pair is what this asserts, and the claim is FALSE INSIDE the
+    /// excluded band. A claim true everywhere could not tell exclusion from
+    /// inclusion: both tiers would answer <c>Verified</c> either way. Here the
+    /// row is <c>(n) &lt; bound</c> with the bound above the widest input the
+    /// filter survives, so a tier that keeps the excluded band reports a
+    /// counter-example inside it and this reddens.
+    /// </para>
+    /// <para>
+    /// The count is carried in the sampler's row: dropping the samples
+    /// silently would hide how narrow the measured domain became.
+    /// </para>
+    /// <para>
+    /// The DOMAIN is what the two tiers share, not always the verdict. A filter
+    /// no input satisfies leaves the proof vacuously <c>Verified</c> where the
+    /// sampler has nothing to sample and answers <c>Refused</c> — reference
+    /// §6.9.3's documented empty-domain divergence, which the <c>vacuous</c>
+    /// row carries so it is asserted rather than glossed.
+    /// </para>
+    /// </summary>
+    [Theory]
+    // Unsatisfiable in ℤ: no input at all, at any range.
+    [InlineData("Integer", "n == n + 1", "10000000000", true)]
+    // Satisfiable over ℝ, empty under the DOMAIN RULE: every input the filter
+    // admits is one its own arithmetic cannot be evaluated on, so the rule that
+    // excludes those inputs empties the domain. The discriminator this change
+    // turned on, crossed here rather than left to a reader.
+    [InlineData("Decimal", "n * n > 79228162514264337593543950335.0", "0.0", true)]
+    [InlineData("Integer", "n * n >= 0", "10000000000", false)]
+    [InlineData("Integer", "n + n >= 0 && n >= 0", "5000000000000000000", false)]
+    [InlineData("Decimal", "n * n >= 0.0", "100000000000000000000.0", false)]
+    [InlineData("Decimal", "n + n >= 0.0", "50000000000000000000000000000.0", false)]
+    public void AFilterThatCannotBeEvaluated_ExcludesTheSample_FromBothTiersDomains(
+        string typeName, string filter, string bound, bool vacuous)
+    {
+        // The body is the identity, so only the FILTER and the row can produce
+        // a verdict; the row is false for every input the filter excludes.
+        var source = $@"
+module T
+
+pure Id(n: {typeName}): {typeName}
+  verify ""concrete"" {{ (0) == 0 }}
+  conjecture ""filtered"" forall (n) where {filter} {{
+    (n) < {bound}
+  }}
+  proof ""filtered"" forall (n) where {filter} {{
+    (n) < {bound}
+  }}
+{{
+  return n;
+}}
+";
+        var sampled = Sample(source);
+        // A vacuous filter admits nothing, so the sampler declines; otherwise it
+        // measures the samples the filter did admit. Neither is a Failed.
+        Assert.Equal(
+            vacuous ? ConjectureSampler.Outcome.Refused : ConjectureSampler.Outcome.Verified,
+            sampled.Outcome);
+        Assert.DoesNotContain("defect (", sampled.Detail, System.StringComparison.Ordinal);
+        Assert.Contains(
+            "the domain filter could not be evaluated", sampled.Detail, System.StringComparison.Ordinal);
+
+        var module = TrulicParser.Parse(source);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
+        Assert.Equal(
+            ProofDischargeEngine.Outcome.Verified,
+            ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module).Outcome);
+    }
+
+    /// <summary>A filter that merely evaluates FALSE still filters, and it
+    /// carries no arithmetic — the control that keeps the exclusion rule above
+    /// from reading as "any narrow domain is excluded". The row carries no
+    /// exclusion count, because nothing was excluded for being unevaluable.</summary>
+    [Fact]
+    public void AFilterThatIsMerelyFalse_StillFilters()
+    {
+        var r = Sample(@"
+module T
+
+pure Id(n: Integer): Integer
+  conjecture ""narrow"" forall (n) where n >= 0 && n <= 1 {
+    (n) >= 0
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.InRange(r.CasesRun, 1, 50);
+        Assert.DoesNotContain(
+            "the domain filter could not be evaluated", r.Detail, System.StringComparison.Ordinal);
     }
 }

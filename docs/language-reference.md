@@ -596,7 +596,7 @@ Example C# mapping:
 | `Integer`   | `long`                 | 64-bit signed; the default integer type. Guarded arithmetic — `+`, `-`, `*` are `checked`, so overflow throws rather than wrapping. |
 | `Int64`     | `long`                 | 64-bit signed, explicit-width spelling. Same representation as `Integer`, but a distinct (nominal) type name — the two are not interchangeable in type positions. Guarded arithmetic. |
 | `Int32`     | `int`                  | 32-bit signed, for interop with external contracts that are 32-bit by definition (wire formats, legacy host APIs). Guarded arithmetic. |
-| `Decimal`   | `decimal`              | 128-bit financial precision. Equality is value-based and scale-insignificant — `1.0 == 1.00` (§3.1.3); scale is presentation-only. In `proof` discharge: encoded as Z3 `Real`; non-exact division and rounding-bearing ops are statically refused (see #268). |
+| `Decimal`   | `decimal`              | `±c × 10⁻ˢ` with `c < 2⁹⁶` and `s ≤ 28`; overflow throws (§3.1.4). Equality is value-based and scale-insignificant — `1.0 == 1.00` (§3.1.3); scale is presentation-only. In `proof` discharge: encoded as Z3 `Real` under a value bound; non-exact division and rounding-bearing ops are statically refused (see #268). |
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points and comparison orders by them (§3.1.2). **Cannot be null.** |
@@ -1499,6 +1499,129 @@ rendering — host `ToString` may print `1.00` where an equal value prints `1.0`
 — but no domain operation observes it. Rendered output (a trace binding, a
 host log) can therefore show different spellings of equal values; equality,
 matching, and keying never do.
+
+### 3.1.4 Decimal Precision, Scale and Range
+
+A `Decimal` is a value `±c × 10⁻ˢ` with `0 ≤ c < 2⁹⁶` and `0 ≤ s ≤ 28`. That
+sentence is Trulic's own model of the type, not a description of one host's:
+it is what a second host has to reproduce, and .NET's `decimal` is one
+implementation that satisfies it. `Money` is `Decimal`-backed and inherits
+every line below without exception.
+
+| Property | Trulic's promise | Guaranteed or inherited |
+| :--- | :--- | :--- |
+| Precision | the coefficient `c` is a whole number below `2⁹⁶`, so a value carries 28 or 29 significant decimal digits | guaranteed |
+| Scale | `s` rides on the value, from `0` to `28`; it is not part of identity (§3.1.3) and no domain operation observes it | guaranteed |
+| Range | the largest magnitude is `2⁹⁶ − 1`, which is `79228162514264337593543950335` | guaranteed |
+| Overflow | an operation whose exact result, ROUNDED to the type's scale, still leaves that range is a **defect** and throws (§3.11, [ADR-0009](adr/0009-defects-throw-verified-means-defect-free.md)) | guaranteed |
+| Rounding | an exact result the type cannot hold is **rounded** to a value it can, rather than throwing, and the rule at the last digit it keeps is the host's; a result that rounds back INSIDE the range therefore does not throw | inherited ([#910](https://github.com/trulic/trulic/issues/910)) |
+
+The range is `2⁹⁶ − 1` because the model above says so, not because a host type
+reports it. .NET's `decimal` happens to hold exactly that range, and the
+toolchain asserts the agreement rather than reading the number off it
+(`DecimalDomainTests`), which is what makes the row a promise a second host can
+break.
+
+The rounding row is the one property this reference does not yet state as
+Trulic's own, and the row is here so a reader meets the hole in the table rather
+than four paragraphs below it. Until #910 states the rule, an author who reaches
+the last digit the type holds gets whatever the host does.
+
+The two rows are ordered, and the order is the whole of their agreement:
+rounding happens FIRST, and overflow is judged on the ROUNDED result. How far
+past the range the exact result went is what decides it, not how many digits it
+carried:
+
+| exact result | rounded to scale | verdict |
+| :--- | :--- | :--- |
+| `Max + 0.1` | `Max` | returns |
+| `Max + 0.49` | `Max` | returns |
+| `Max + 0.5` | `Max + 1` | **throws** |
+| `Max + 1.0` | `Max + 1` | **throws** |
+
+Reading the overflow row against the EXACT result would promise a throw the
+first two rows do not perform, and reading it against a digit count would
+promise a rounding the last two do not. `DecimalContractPinTests.AResultThatRoundsBackIntoRange_IsRefused_ForAnOverflowNoRunReaches`
+holds the first row against all three tiers.
+
+Rounding is also where the PROOF tier parts from the other two, at BOTH ends of
+the range, because that tier reasons over exact rationals and does not model the
+scale reduction. **The two ends part in opposite directions, and only one of
+them is safe.**
+
+At the FAR end the tier is conservative. `a + 0.1` at the maximum needs a 29th
+digit, so the host drops the fractional one and returns the maximum unchanged,
+while the tier sees an exact result past the bound and answers `refused`. A
+claim is declined where the run is fine — never a false `verified`.
+
+Near ZERO it is not. The tier proves an identity the run rounds away: `a * 0.5`
+is `verified` while `Halve(1e-28) == 0.0` and the conjecture tier reports
+`failed` at that value. That is a `verified` a run falsifies, which is the one
+direction this language exists to prevent, and it is inherited under #910 rather
+than fixed here. **The proof tier is the one to distrust at the scale limit**,
+and the paragraph on rounding below says so again where a reader meets the
+operation.
+
+Both ends are pinned in `DecimalContractPinTests`, which is why the asymmetry is
+a measured claim rather than a caution.
+
+Overflow is the line an author meets first, and it reads the same as the
+integer one: `Integer` throws when a `+`, `-` or `*` leaves its runtime width,
+and `Decimal` throws when one leaves the range above. Neither is a domain
+rejection, neither carries an error variant, and both make a quantified
+`Verified` claim assert that no input reaches them.
+
+**What the quantified tiers do with the range.** Both read it as one rule, so a
+claim written as a `proof` and as a `conjecture` gets one answer about the
+RANGE. (The precision limit below is a different question, and there the two
+tiers do part.)
+
+- A `conjecture` samples the full range, extremes included. A sampled input that
+  overflows renders the claim **Failed** with `arithmetic overflow` named as the
+  defect, exactly as an integer one does (§6.10).
+- A `proof` encodes `Decimal` as Z3 `Real` (§4.8.8), which is unbounded, so the
+  tier states the range as a side-condition: every `Real` `+`, `-` and `*`
+  carries the obligation `−(2⁹⁶ − 1) ≤ term ≤ 2⁹⁶ − 1`. Where the bound cannot
+  be discharged the claim is **Refused** with `TRULIC3016` and a hint to bound
+  the input, never `Verified` (§6.9.3).
+
+A `verify` row is the third way to write a claim and it does **not** yet get
+that answer: a row whose vector reaches a defect reports `unverified` carrying
+the host's own message, rather than `failed` naming the defect. Which verdict a
+defect inside a row takes across all three surfaces is open under
+[#941](https://github.com/trulic/trulic/issues/941).
+
+**Where a bound belongs.** A refusal names two remedies, and they are not
+equals. A `where` clause narrows ONE claim. A refined alias's `check` clauses
+constrain the values themselves, and every quantified tier assumes them for a
+binding of that type (§3.3), so one statement of the domain answers every claim
+over it — including the ones nobody has written yet. A money author states the
+range once on the type; `examples/PropertyVerification.trulic` shows both
+routes side by side.
+
+A `check` constrains the values ENTERING a claim, and not the ones leaving a
+body: the sum of two values of a bounded alias can leave that alias's range, and
+no tier raises an obligation for a RESULT's alias check today. Declare such a
+function's return as the base type, or bound the body so the result stays
+inside.
+
+**The limit this bound does not reach, and which surface misses it.** The
+obligation is on the VALUE and not on the precision. The `Real` sort carries no
+scale, so the PROOF tier reasons about exact rationals between the bounds and
+does not model the 28-digit granularity where a `Decimal` rounds rather than
+throwing. §4.8.8's refusal predicate covers `/` and `rounded` and does not reach
+a `*` by a literal that adds scale, so a proof is exact only where the operands'
+scales leave room.
+
+`a * 0.5` is the shape to know. It discharges, and at the smallest positive
+`Decimal` the run rounds the result to zero, so `Halve(a) > 0` is false there
+and the proof says `Verified` anyway. The other two surfaces do NOT miss it: a
+`conjecture` evaluates in the host decimal and draws the scale extreme, so it
+reports `Failed` with that value, and a `verify` row states the rounding
+directly. The proof tier is the one to distrust at the scale limit, and that is
+the gap #910's rounding row above closes.
+`DecimalContractPinTests.HalvingAtTheScaleLimit_IsProvedTrue_AndFalsifiedByTheOtherTwoTiers`
+asserts all three answers as measured.
 
 ## 3.2 Physical Quantities (Constrained Aliases)
 
@@ -2631,7 +2754,9 @@ Trulic separates two disjoint failure categories:
 Defects are prevented by construction rather than caught:
 
 - The guarded arithmetic operators (`+`, `-`, `*`) are `checked`, so overflow
-  **throws** rather than wrapping silently (§3.1).
+  **throws** rather than wrapping silently (§3.1). A `Decimal` reaches the same
+  rule from the other side: it has no wrapping behaviour to suppress, and a
+  result outside its range throws (§3.1.4). One rule, both numeric classes.
 - An out-of-bounds index **throws** (§5.5); `.get(index)` returns `Option`
   (§3.12) when the miss is a modeled domain case rather than a defect.
 - A divisor must be **provably non-zero at compile time** — an unguarded divisor
@@ -3603,7 +3728,7 @@ Like its pattern twin it fires only where **both sides pin positively**. The tar
 
 ## 4.8 Arithmetic Division (Safe & Decorated Strategies)
 
-Trulic's `/` is always **real division**: it computes the exact fractional result to `Decimal` precision and **never silently truncates or rounds**. Two rules keep it safe, and a decorated form gives explicit control over rounding:
+Trulic's `/` is always **real division**: it carries the fractional result to `Decimal` precision and **never truncates it to a fixed scale**. It is not exact, and the difference is the type's own limit rather than the operator's: a quotient needing more than 28 fractional digits rounds there, as every `Decimal` operation does — the rule §3.1.4 marks inherited and open under [#910](https://github.com/trulic/trulic/issues/910). §4.8.7 states both values as rows a run produces. What `/` never does is drop the fraction to the operands' scale, or to an integer. Two rules keep it safe, and a decorated form gives explicit control over rounding:
 
 1. A divisor must be **provably non-zero** — division by zero is a *defect*, not a domain outcome (§4.8.3).
 2. Narrowing a division result to an **integer** must be **explicit** (§4.8.4).
@@ -3776,7 +3901,29 @@ Trulic supports the following rounding modes for Decorated Division. Each maps t
 ### 4.8.7 Edge Cases & Gotchas
 
 **High precision, not exact.**
-`1.0 / 3.0` is `0.3333…` carried to `Decimal` precision — it neither rejects nor collapses to a fixed scale. When the result must sit on a fixed grid, use Decorated Division:
+A quotient is carried to `Decimal` precision and rounded at the 28th digit like any other operation that reaches the scale limit (§3.1.4), so it neither rejects nor collapses to a fixed scale. Both values below are `verify` rows rather than prose, so the reference states what a run produces:
+
+```trulic emit
+module Docs.DecimalDivision
+
+pure Third(a: Decimal): Decimal
+  verify "a third is carried to the scale limit and rounded there" {
+    (1.0) == 0.3333333333333333333333333333
+  }
+{
+  return a / 3.0;
+}
+
+pure ThreeThirds(a: Decimal): Decimal
+  verify "three thirds is not one" {
+    (1.0) == 0.9999999999999999999999999999
+  }
+{
+  return (a / 3.0) * 3.0;
+}
+```
+
+When the result must sit on a fixed grid, use Decorated Division:
 
 ```trulic ignore
 let ratio = 1.0 / 3.0                          // 0.333… to Decimal precision
@@ -3804,7 +3951,11 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 
 ### 4.8.8 SMT Discharge Boundary (Decimal in `proof`)
 
-The proof discharge engine (§6.9) encodes `Decimal` and `Money` as Z3 `Real`. Under that encoding most laws over money — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator over a `Decimal`. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a `proof`. The refusal reads the body of the proof, the enclosing function body, and every function they reach.
+The proof discharge engine (§6.9) encodes `Decimal` and `Money` as Z3 `Real`. Under that encoding most laws over money — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator over a `Decimal`. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a `proof`.
+
+The `Real` sort is also unbounded, and §3.1.4's range is not. So the tier states the range rather than inheriting the sort's silence: each quantified `Decimal` input is assumed inside it, a `Decimal` field projection carries it as a domain axiom, and every `Real` `+`, `-` and `*` result carries the defect-freedom obligation ADR-0009 gives an integer one. `a * 0.5` over a `Decimal` parameter discharges because halving cannot leave a range the input is already inside; `a + b` over two of them does not, and reports `TRULIC3016` with the bound-the-input hint. §3.1.4 is the surface both halves cite, and it also states what the refusals above and this bound together do NOT buy: the tier reasons over exact rationals, so a discharged claim is exact only where the operands' scales leave room.
+
+The input assumption is the TIMELINE's modality, not the integer width's, and the difference is worth knowing. A magnitude outside §3.1.4's range is a value no run can hold, so it restricts the quantified domain on the goal side as well as the defect-freedom side, exactly as ADR-0029's host domains do. An out-of-width `Integer` is a value a run reaches and throws on, so its width bound stays on the defect-freedom side alone. A `Decimal` parameter therefore narrows a goal where an `Integer` parameter does not. The refusal reads the body of the proof, the enclosing function body, and every function they reach.
 
 **Whole-number division is the exception, and it is exact.** `n / k rounded Floor to 0` over `Integer`, `Int32` or `Int64` operands encodes to Z3's `Int` division. That division rounds toward negative infinity, exactly as the runtime does. The divisor must be a positive whole literal, because Z3's `div` agrees with the floor for a positive divisor only. There is no `%` token; the remainder is `n - (n / k rounded Floor to 0) * k`, and it discharges through the same encoding. Every other rounding mode over a whole number refuses, and so does a scale other than `to 0`.
 
@@ -4883,7 +5034,7 @@ The rule reads the same in all three places, and each is asked for itself. A row
 
 The **callee-`check`** half of the guard is met most often in a `proof` row, in a `where` clause, and in an `if` inside a function body, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and a rejecting call cannot be an operand of an arithmetic or comparison operator (§4.3) — so a body usually reaches such a callee through a `return` an `if` statement can branch. It is not a boundary: read through a member access the same call compiles (`probes/860-a-rejecting-call-rendered-in-place`), so `n > 0 && Guarded(n).text == "2"` is a program, and its `check` is assumed under the `&&` row of the table like any other. The table is the rule; this paragraph is only where a reader meets it.
 
-The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row, in a `where` clause and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000;` has its product discharged under the bound beside it, whatever the claim's own rows are made of.
+The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000;` has its product discharged under the bound beside it, whatever the claim's own rows are made of. A `where` clause is not on that list, and the reason is the domain rule in §6.9.3 rather than a limit of the guard: the tier raises no defect-freedom obligation there for a guard to carry.
 
 The enclosing function's OWN `check` preconditions are not conditional on anything, so every row assumes them whatever shape the body has.
 
@@ -4891,7 +5042,9 @@ A `conjecture` (§6.10) reaches its answer by a different route: the sampler eva
 
 One shape parts them, and it is worth knowing before the two verdicts are read side by side. Where the guards leave **no** input — a row whose branches call two callees with contradictory `check` clauses — the proof's goal is vacuously true and reports `Verified`, while the sampler finds no admissible sample, evaluates no row, and reports `Refused` with **TRULIC3008**. Both answers are honest about an empty domain, and neither tier claims the law was exercised.
 
-`Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges.
+`Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges. Those refusals are consequences of §3.1.4's precision model, which is the surface they cite.
+
+The same section's RANGE reaches the defect-freedom side. A `Real` sort is unbounded and a `Decimal` is not, so every `Real` `+`, `-` and `*` result carries the obligation an integer result carries, checked against §3.1.4's value bound rather than against a width. Each quantified `Decimal` input is assumed inside that range, and so is a `Decimal` field projection — a magnitude outside it is a value no run can hold, which is the same reason a timeline input carries its host domain.
 
 The time types encode as whole numbers, so timeline arithmetic discharges (ADR-0029). A time LITERAL encodes to the whole number its unit gives, read by the runtime's own boundary parser, so a `where` clause can state a concrete bound. The literal carries no type of its own, so the count comes from the position — a parameter slot, a sibling operand, a call argument, or a declared return. A text the literal rule refuses (§3.3) reaches no count and the claim is refused; a literal of a name off the `Int` rows below reaches none either.
 
@@ -4908,7 +5061,7 @@ Reading a civil COMPONENT off a time value refuses: `.Year`, `.Month`, `.Day`, `
 
 Each timeline input is assumed inside its host range, on both sides of the discharge (ADR-0029).
 
-- **On the input side**, the range restricts the quantified domain. A difference of two dates then cannot overflow, and a claim true of every `Date` does not fail on a day number the type excludes. The range is a fact about the host type's REPRESENTATION: no `DateOnly`, `TimeOnly`, `System.DateTime` or `DateTimeOffset` value lies outside it, and that fact alone carries the bound. Every emitted member also normalises an `Instant` parameter with `ToUniversalTime()` on entry (ADR-0022), so the encoded ticks are UTC ticks. ADR-0008 still keeps `Integer` over ℤ, and that is a different question: an out-of-width `Integer` throws, so it is a reachable defect, while an out-of-range `Date` is a value the host cannot represent. The range is asserted on the quantified inputs only — a parameter and a `forall` binding — never on a derived arithmetic term. A `forall` binding usually NAMES a parameter, and then the range comes from that parameter's declared type. A binding may also name none, and it carries a written type instead. Either way the range must agree with the SLOT the row fills. The test there is the timeline NAME rather than the range, because two timeline names may share a range and still differ in the arithmetic table: a row filling a timeline slot with a different timeline name is refused, as is one the encoder cannot type. A comparison and an `if` whose branches disagree take the same test, with no exception. An `if` whose branches have NO common sort refuses as well, naming both types rather than letting the solver report incompatible sorts — but two arithmetic branches always have one, so an `Integer` beside a `Decimal` still discharges: Z3 coerces the `Int` to a `Real` exactly, and the emitted C# widens the `long` to a `decimal` exactly.
+- **On the input side**, the range restricts the quantified domain. A difference of two dates then cannot overflow, and a claim true of every `Date` does not fail on a day number the type excludes. The range is a fact about the host type's REPRESENTATION: no `DateOnly`, `TimeOnly`, `System.DateTime` or `DateTimeOffset` value lies outside it, and that fact alone carries the bound. Every emitted member also normalises an `Instant` parameter with `ToUniversalTime()` on entry (ADR-0022), so the encoded ticks are UTC ticks. ADR-0008 still keeps `Integer` over ℤ, and that is a different question: an out-of-width `Integer` throws, so it is a reachable defect, while an out-of-range `Date` is a value the host cannot represent. The range is asserted on a value that ENTERS the claim — a parameter, a `forall` binding, and a field projection through the bullet below — never on a derived arithmetic term, whose bound is the obligation side's question instead. A `forall` binding usually NAMES a parameter, and then the range comes from that parameter's declared type. A binding may also name none, and it carries a written type instead. Either way the range must agree with the SLOT the row fills. The test there is the timeline NAME rather than the range, because two timeline names may share a range and still differ in the arithmetic table: a row filling a timeline slot with a different timeline name is refused, as is one the encoder cannot type. A comparison and an `if` whose branches disagree take the same test, with no exception. An `if` whose branches have NO common sort refuses as well, naming both types rather than letting the solver report incompatible sorts — but two arithmetic branches always have one, so an `Integer` beside a `Decimal` still discharges: Z3 coerces the `Int` to a `Real` exactly, and the emitted C# widens the `long` to a `decimal` exactly.
 - **On the obligation side**, the range is what a timeline result is checked against. `Instant + Duration` is checked against the `Instant` range, not against `Int64`: an `Instant` holds far less than an `Int64`, and `checked` does not catch a shift past the end of it. The obligation reads the **result** type, so `Instant - Instant` keeps the whole `Int64` tick range — a `Duration` really does span it. The timeline travels with the encoded term, so an instant that reaches the operator through an `if` — or through a callee whose body is an `if`, which inlines to the same conditional — is checked against the same range as a direct one.
 - **A timeline FIELD carries the range too.** A field read is an uninterpreted projection rather than a quantified input, so its bound is asserted as a domain axiom beside the one that makes `.length` non-negative.
 - **A field of refined-alias type carries its `check` clauses the same way.** Every clause along the alias chain of the field's declared type is asserted against the projection, so a claim over `order.Total` with `Total: Money` and `type Money: Decimal check value >= 0.0` is not answered with a negative total. A `forall` binding of an alias type carries them already; the projection is the other place a value of the type enters a proof.
@@ -4931,7 +5084,7 @@ The rules divide by who owns the answer, in three cases and not two. Where the l
 |---|---|---|
 | `verified` | Solver discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain | — |
 | `failed` | Solver produced a counter-example | error |
-| `unverified` | Solver returned `unknown` or timed out | error |
+| `unverified` | The claim was attempted and not answered: the solver returned `unknown` or timed out, the tier cannot read the construct, a `verify` row's execution raised, or a `conjecture` sample raised an exception naming no defect | error |
 | `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition | warning |
 
 Severities are overridable via `trulic.json` per the #194 policy.
@@ -4939,8 +5092,11 @@ Severities are overridable via `trulic.json` per the #194 policy.
 **`Verified` means defect-free (ADR-0009).** A quantified `Verified` claim
 asserts the law holds *and* that no defect (overflow, division by zero,
 out-of-bounds indexing — §3.11) is reachable anywhere in the quantified domain.
-The proof tier discharges these defect-freedom side-conditions over ℤ, assuming
-the function's `check` preconditions and refined-alias constraints. Where a
+The proof tier discharges these defect-freedom side-conditions over ℤ for a
+whole-number term and over ℝ for a `Decimal` one, assuming
+the function's `check` preconditions and refined-alias constraints. The bound a
+term is checked against is its own runtime range: an integer width, a timeline
+host domain, or §3.1.4's `Decimal` value bound. Where a
 side-condition cannot be discharged — e.g. an unbounded arithmetic claim that
 could overflow — the proof is **Refused with `TRULIC3016`** and a hint to bound
 the input (a `where` clause or a precondition), never silently passed. A third
@@ -4949,6 +5105,56 @@ bound needs no hint because the code already carries it: a term on the right of
 negation, because both short-circuit (§6.9.2).
 Bounding the claim is the trap made visible, not new friction. The hint names the range
 the term left, so a timeline term reads `Instant`, not `Int64`.
+
+**A claim's own antecedent raises no obligation, because it states the DOMAIN.**
+A quantified claim says which inputs it is about in three positions: the `where`
+clause, the refined-alias `check` clauses each binding's type carries, and the
+`check` clauses carried by the type of a FIELD the claim projects. The third is
+proof-tier only, and for a reason worth stating: a `conjecture` cannot bind a
+shape, so it never reaches a field projection and has no twin to disagree with
+(§6.10 names two positions for that reason, not by omission). That domain
+excludes every input the antecedent itself cannot be evaluated on — an
+input on which `where a * a >= 0.0` overflows is one the claim says nothing
+about, exactly as an input the filter answers `false` for is. So the tier
+ASSUMES each antecedent term stayed inside its type's range instead of proving
+it did, in all three of those positions.
+
+**A function's own `check … rejects` clause is not one of them.** Its
+arithmetic is PROVED, not assumed, and the difference is deliberate: a `where`
+clause and a refined alias's `check` state which inputs a claim is about, while
+a function's `check` is a precondition the runtime EVALUATES on every call —
+including the calls it is about to reject. A `check` whose own condition
+overflows throws before it can reject anything, so the tier discharges each
+check's arithmetic under the EARLIER checks only; assuming the check itself
+would let an unsatisfiable one vacuously excuse the overflow the runtime throws
+on. `SmtEncoder.DefectRegion` carries that rule, and §6.9.2's short-circuit
+bounds apply inside a check's own condition as they do anywhere else. So the
+same predicate answers differently depending on where it is written — spelled as
+a refined alias's `check` it is assumed, spelled as the function's own
+`check … rejects` it is proved — and a claim CAN be refused for a hazard in the
+latter.
+
+This is a rule about what a claim MEANS, not about what the emitter happens to
+lower. A `where` clause reaches no generated code and a refined alias's `check`
+does — the alias boundary evaluates it — and the domain is the same either way.
+The conjecture tier reads the same rule as exclusion, and reports how many
+samples it left out (§6.10). Two limits ride with it, and neither is hidden. An antecedent the tier can find
+no input for leaves the proof vacuously `verified` where the sampler has nothing
+to sample and answers `refused` (§6.10) — and that has TWO causes now, not one:
+an antecedent no value satisfies at all (`where n == n + 1`), and an antecedent
+whose own arithmetic leaves the range on every value that does satisfy it
+(`where a * a > 79228162514264337593543950335.0`), which this rule empties. And
+an alias whose `check` cannot be evaluated at some value declares a value no
+input can carry, which a `verify` row naming one meets at the alias boundary
+rather than as a rejection.
+
+The rule reaches every obligation the antecedent SHARES with the body or a
+row, because a shared term is ONE term. Writing `where a * a >= 0.0` over a body
+that returns `a * a` therefore discharges the body's obligation too — and that
+is the rule rather than a leak: an input the antecedent raises on is outside the
+domain, so the body is never asked about it. A term the antecedent does not
+name, or names under a different short-circuit guard, keeps its obligation, so
+`a * a * a * a` under the same `where` is still refused.
 
 ### 6.9.4 Relationship to obligations
 
@@ -4967,7 +5173,11 @@ pure Decode(data: Bytes): Bytes
 { ... }
 ```
 
-Conjectures discharge by randomised sampling within each binding's domain — the `forall` list is the whole of it. Unlike a `proof`, whose encoder universally quantifies every parameter the bindings did not claim (§6.9.1), a conjecture draws no sample for an enclosing parameter it never quantified: a row referencing one is reported **undischarged** (`TRULIC3007`, `unbound`), and `compile check` reads a conjecture's rows in the bindings' scope alone for the same reason. The sampler draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the conjecture **Failed** with the defect named as the counter-example — a conjecture is defect-checked exactly as a proof is. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness.
+Conjectures discharge by randomised sampling within each binding's domain — the `forall` list is the whole of it. Unlike a `proof`, whose encoder universally quantifies every parameter the bindings did not claim (§6.9.1), a conjecture draws no sample for an enclosing parameter it never quantified: a row referencing one is reported **undischarged** (`TRULIC3007`, `unbound`), and `compile check` reads a conjecture's rows in the bindings' scope alone for the same reason. The sampler draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the conjecture **Failed** with the defect named as the counter-example — a conjecture is defect-checked exactly as a proof is. A `Decimal` product that leaves §3.1.4's range is one such counter-example.
+
+**A sample never ends the run.** The sampler classifies every exception a sample raises while evaluating the CLAIM, and the closed defect set is the whole of its vocabulary. A defect is a counter-example, so the row is `failed` with the defect named. Anything else is a limit of the sampler rather than a verdict about the claim, so the row is `unverified` and carries the exception's type, its message and the drawn assignment.
+
+**A sample the claim's domain cannot be evaluated on is excluded, not failed.** The `where` clause and a binding's refined-alias `check` clauses state the domain the claim is about — the two positions a SAMPLE has, because a conjecture cannot bind a shape and so never projects a field; §6.9.3 states the rule over all three, the third being proof-tier only. A sample on which one of the two raises is a sample the claim says nothing about — it is left out exactly as a false filter leaves it out. The row reports HOW MANY samples were left out that way, so a filter that raises on every draw cannot read as a clean run over a narrow domain; a filter that leaves nothing is the vacuity refusal above. The proof tier answers the same way, and §6.9.3 owns the rule: a claim's antecedent states its DOMAIN, so that tier assumes the antecedent's arithmetic stayed in range rather than proving it did. Exclusion and assumption are the same rule read by an executing tier and by a solving one. Both are rows in the table: no sample takes the process down, and no claim goes unreported. The text an `unverified` row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn is `unverified` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. That second cause joins the `unverified` row of §6.9.3's table. It is this document's own table, and it is corrected here; the SHARED verdict vocabulary — CONTEXT.md and [ADR-0002](adr/0002-unified-verification-runtime.md), which do not agree with each other on what `unverified` means — stays open under [#941](https://github.com/trulic/trulic/issues/941), and so does the question of whether a defect inside a row is `failed` or `unverified` across the three surfaces. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness. The deterministic boundary phase can be longer than a run's case count — a refined `Decimal` alias naming two bounds carries twenty-one boundaries, whose two-binding phase is 401 cases against a default budget of 200 — and a run that stopped inside it says so on the row, because a truncated sweep otherwise reads exactly like a completed one. The two notes a passing row can carry, the exclusion count and the truncated sweep, print on a default `compile verify` run rather than under `-v`: a bare `PASS` over a narrowed domain is the reading this rule exists to prevent. That is a `compile verify` surface today — its console table and the TRX it writes. The editor does not carry either note yet: the LSP reports the claims that need a reader's attention and its CodeLens prints a bare `verified`, so a narrowed domain is invisible there. Reaching the editor is open work, not a promise this section makes.
 
 A conjecture is **never** labelled "proven" — the outcome stays `verified` for unified reporting, but its message keeps the "sampled N cases" framing so the epistemic difference from a `proof` stays visible.
 

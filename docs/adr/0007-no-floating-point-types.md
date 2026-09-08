@@ -28,9 +28,15 @@ independent ways, any one of which is disqualifying.
 
 ### 1. It is unsound against the existing Real encoding
 
-`Decimal` maps to Z3 `RealSort`, which is sound because `System.Decimal` is an
-exact decimal at runtime: the proof reasons about the same value the generated
-code computes. IEEE 754 doubles are *not* reals. Addition is non-associative,
+`Decimal` maps to Z3 `RealSort`, and the gap between the two is narrow and
+STATED: a `Decimal` is an exact decimal, so the proof reasons about the value
+the generated code computes, up to two limits the tier answers for rather than
+inherits. Its range is finite, so every `Real` arithmetic result carries a
+defect-freedom obligation against it (ADR-0009's note, language reference
+§3.1.4), and its precision is finite, so the refusal predicate keeps a
+rounding-bearing operation away from the solver (§4.8.8) and §3.1.4 states what
+that predicate does not reach. IEEE 754 doubles are *not* reals, and no
+statement narrows that gap. Addition is non-associative,
 `0.1 + 0.2 ≠ 0.3`, `NaN ≠ NaN`, and there are signed zeros and infinities. A
 `proof` reasoning over reals while the emitted C# computes doubles would assert
 properties the runtime does not hold — the worst failure mode for a
@@ -87,7 +93,10 @@ which is the domain core Trulic claims.
 ## Consequences
 
 - Authors cannot model quantities as `double`; they use `Decimal` (or a quantity
-  type) and get exact, provable arithmetic. Division and `rounded` over `Decimal`
+  type) and get arithmetic a proof can reason about: exact between the bounds
+  the language reference states for the type, rounding at the scale limit
+  rather than drifting there, and throwing rather than saturating outside them.
+  A `double` gives none of the three. Division and `rounded` over `Decimal`
   remain `refused` in proof discharge (ADR-0002) — the same refuse-don't-pretend
   posture extends here by excluding the type rather than refusing every operation
   on it.

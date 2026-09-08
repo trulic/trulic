@@ -5,6 +5,7 @@ using Spectre.Console.Cli;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
+using Trulic.Verification.Smt;
 using CliPolicyFunctions = Trulic.Cli.CliPolicy.CliPolicyFunctions;
 using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 
@@ -221,8 +222,12 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
 
         foreach (var result in run.Results)
         {
-            if (result.State == VerificationState.Verified && !settings.Verbose)
+            if (result.State == VerificationState.Verified
+                && !settings.Verbose
+                && !CarriesADomainNote(result))
+            {
                 continue;
+            }
             RenderResult(result);
         }
 
@@ -497,6 +502,23 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
                 + DiagnosticOutput.Location(d.Diagnostic, d.SourceFile)),
     ];
 
+    /// <summary>
+    /// Whether a PASSING row says something about the domain it actually
+    /// measured: samples the claim's domain could not be evaluated on, or a
+    /// boundary sweep the case budget cut short.
+    /// <para>A `Verified` row's message is otherwise the run's own bookkeeping
+    /// and is noise on every line. These two are not: the reference justifies
+    /// the exclusion rule with "a filter that raises on every draw cannot read
+    /// as a clean run over a narrow domain" (§6.10), and a default run that
+    /// prints a bare `PASS` is exactly the clean-looking run that sentence says
+    /// must not exist. So they print WITHOUT `-v`, and the markers have one
+    /// owner in the sampler rather than a phrase invented here.</para>
+    /// </summary>
+    private static bool CarriesADomainNote(VerificationResult result) =>
+        result.Message is { } message
+        && (message.Contains(ConjectureSampler.ExclusionMarker, StringComparison.Ordinal)
+            || message.Contains(ConjectureSampler.TruncationMarker, StringComparison.Ordinal));
+
     private static void RenderResult(VerificationResult result)
     {
         var (color, label) = result.State switch
@@ -519,7 +541,8 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             AnsiConsole.MarkupLine($"       expected [green]{Markup.Escape(result.Expected ?? "?")}[/]");
             AnsiConsole.MarkupLine($"       actual   [red]{Markup.Escape(result.Actual ?? "?")}[/]");
         }
-        if (result.Message is not null && result.State != VerificationState.Verified)
+        if (result.Message is not null
+            && (result.State != VerificationState.Verified || CarriesADomainNote(result)))
         {
             AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message)}");
         }

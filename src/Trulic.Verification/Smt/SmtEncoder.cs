@@ -82,7 +82,7 @@ internal sealed class SmtEncoder : IDisposable
     // bindings), never on a derived term — a shifted instant is exactly what the
     // obligation side must still check. And no timeline literal is encoded, so
     // these constants are the only concrete anchors a timeline proof has.
-    private readonly List<BoolExpr> _temporalDomainBounds = new();
+    private readonly List<BoolExpr> _representableInputBounds = new();
 
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
         : this(function, module, ModuleAnalysis.Build(module)) { }
@@ -212,7 +212,12 @@ internal sealed class SmtEncoder : IDisposable
         _calleeCheckAssumptions.Clear();
         _calleeCheckFloors.Clear();
         _inputWidthBounds.Clear();
-        _temporalDomainBounds.Clear();
+        _representableInputBounds.Clear();
+        // The obligation list is per-discharge too, and it is the one piece of
+        // that state the expression encoder owns: a previous proof's terms are
+        // not part of this goal, so leaving them would refuse this claim for a
+        // hazard it does not have.
+        _exprEncoder.DropObligationsSince(0);
 
         var env = new Environment();
 
@@ -232,7 +237,7 @@ internal sealed class SmtEncoder : IDisposable
             // only seeder of it, so the second is seeded beside the call.
             _exprEncoder.SeedBaseType(z3Const, _analysis.ResolveBaseTypeName(resolvedType.Name));
             AddInputWidthBound(z3Const, bindWidth);
-            AddTemporalDomainBound(z3Const, resolvedType);
+            AddRepresentableInputBound(z3Const, resolvedType);
             env.Bind(binding.Name, z3Const);
         }
 
@@ -248,7 +253,7 @@ internal sealed class SmtEncoder : IDisposable
             var paramWidth = BindIntoSlot(z3Const, param.Type, param.Name);
             _exprEncoder.SeedBaseType(z3Const, _analysis.ResolveBaseTypeName(param.Type.Name));
             AddInputWidthBound(z3Const, paramWidth);
-            AddTemporalDomainBound(z3Const, param.Type);
+            AddRepresentableInputBound(z3Const, param.Type);
             env.Bind(param.Name, z3Const);
         }
 
@@ -258,31 +263,53 @@ internal sealed class SmtEncoder : IDisposable
         // input satisfying all of them.
         var assumptions = new List<BoolExpr>();
         // Goal side AND, through `DischargeDefectFreedom(assumptions, …)`,
-        // defect-freedom side. One list, one place (ADR-0029).
-        assumptions.AddRange(_temporalDomainBounds);
+        // defect-freedom side. One list, one place — a timeline domain
+        // (ADR-0029) and a Decimal value bound (#910) are one question, and the
+        // list is named for the question rather than for either answer.
+        assumptions.AddRange(_representableInputBounds);
 
-        if (proof.Where is not null)
+        // Two of the three positions the claim's DOMAIN is stated in — the
+        // `where` clause and each binding's refined-alias `check` clauses —
+        // and it excludes every input on which its own antecedent raises a
+        // defect (§6.9.3). Both are marked here so both are answered by that
+        // one rule; the third, a projected FIELD's alias checks, is reached
+        // during row and body encoding and is answered where it is built,
+        // in `SmtExprEncoder`.
+        var antecedentMark = _exprEncoder.OverflowObligations.Count;
+        try
         {
-            var encoded = Encode(proof.Where, env);
-            if (encoded is not BoolExpr w)
+            if (proof.Where is not null)
             {
-                throw new EncoderUnknownException("`where` clause did not encode as Boolean");
+                var encoded = Encode(proof.Where, env);
+                if (encoded is not BoolExpr w)
+                {
+                    throw new EncoderUnknownException("`where` clause did not encode as Boolean");
+                }
+                assumptions.Add(w);
             }
-            assumptions.Add(w);
+
+            // #458(b) — assume the refined-alias `check` constraints carried by
+            // each forall binding / parameter type. `type Quantity: Integer
+            // check value > 0` restricts `q: Quantity` to positive integers;
+            // the encoder must assert `q > 0` or Z3 returns impossible
+            // counter-examples like `q = -1` the type excludes.
+            AssumeBindingAliasChecks(proof, env, assumptions);
+
+            AssumeAntecedentObligations(antecedentMark, assumptions);
+        }
+        finally
+        {
+            // The call above empties this slice on the normal path. On an early
+            // exit it did not run, and the opening `Clear`s do not cover the
+            // obligation list, so a second discharge on this encoder would
+            // inherit a half-encoded antecedent's obligations.
+            _exprEncoder.DropObligationsSince(antecedentMark);
         }
 
-        // #458(b) — assume the refined-alias `check` constraints carried by
-        // each forall binding / parameter type. `type Quantity: Integer check
-        // value > 0` restricts `q: Quantity` to positive integers; the encoder
-        // must assert `q > 0` or Z3 returns impossible counter-examples like
-        // `q = -1` the type excludes.
-        AssumeBindingAliasChecks(proof, env, assumptions);
-
-        // Overflow obligations generated so far (encoding `where` and the alias
-        // checks) are global-scope: they hold for every row, so they are
-        // discharged under the global antecedent. Everything a row's encoding
-        // adds beyond this mark is scoped to that row's preconditions (ADR-0009,
-        // avoiding cross-row precondition leakage).
+        // Everything a row's encoding adds beyond this mark is scoped to that
+        // row's preconditions (ADR-0009, avoiding cross-row precondition
+        // leakage). The antecedent's own obligations are gone from the list —
+        // they became assumptions above — so this slice starts empty.
         var globalObEnd = _exprEncoder.OverflowObligations.Count;
 
         // Conjoin all assertion goals; the proof holds iff every row holds
@@ -421,23 +448,39 @@ internal sealed class SmtEncoder : IDisposable
     private void AddInputWidthBound(Expr z3Const, SmtExprEncoder.IntWidth width)
     {
         if (z3Const is not IntExpr intConst) return;
-        var (min, max, _) = BoundsFor(SmtExprEncoder.RangeFor(width));
+        var (min, max, _) = BoundsFor(SmtExprEncoder.RangeFor(width), real: false);
         _inputWidthBounds.Add(_ctx.MkGe(intConst, min));
         _inputWidthBounds.Add(_ctx.MkLe(intConst, max));
     }
 
-    // Assume the timeline domain of a temporal input (ADR-0029). The discharge
-    // then models a `Date` as a real day number rather than an unbounded
-    // integer. Without it a difference of two dates reads as an overflow no run
-    // can reach, and a claim true of every `Date` fails on a day number ten
-    // thousand years before `DateOnly.MinValue`.
-    private void AddTemporalDomainBound(Expr z3Const, TypeRef typeRef)
+    // Assume an input holds a value its declared type can REPRESENT. A `Date`
+    // holds a day number between year 1 and year 9999 (ADR-0029) and a
+    // `Decimal` a magnitude under the coefficient bound (#910); no run can
+    // build either type outside its range, so the fact restricts the quantified
+    // domain on the goal side as well as the defect-freedom side. That is what
+    // separates it from the width bound above: an out-of-width `Integer` is a
+    // value a run reaches and throws on, and this is a value it never holds.
+    //
+    // Without it a difference of two dates reads as an overflow no run can
+    // reach, a claim true of every `Date` fails on a day number ten thousand
+    // years before `DateOnly.MinValue`, and halving a `Decimal` refuses on a
+    // magnitude the type cannot hold.
+    private void AddRepresentableInputBound(Expr z3Const, TypeRef typeRef)
     {
-        if (z3Const is not IntExpr intConst) return;
         var baseName = _analysis.ResolveBaseTypeName(typeRef.Name);
-        if (SmtTypeMapping.TemporalDomain(baseName) is not { } domain) return;
-        _temporalDomainBounds.Add(_ctx.MkGe(intConst, (IntExpr)_ctx.MkInt(domain.Min)));
-        _temporalDomainBounds.Add(_ctx.MkLe(intConst, (IntExpr)_ctx.MkInt(domain.Max)));
+        if (z3Const is IntExpr intConst && SmtTypeMapping.TemporalDomain(baseName) is { } domain)
+        {
+            _representableInputBounds.Add(_ctx.MkGe(intConst, (IntExpr)_ctx.MkInt(domain.Min)));
+            _representableInputBounds.Add(_ctx.MkLe(intConst, (IntExpr)_ctx.MkInt(domain.Max)));
+            return;
+        }
+        if (z3Const is ArithExpr realConst && realConst.IsReal
+            && SmtTypeMapping.DecimalDomain(baseName) is not null)
+        {
+            var (min, max, _) = BoundsFor(SmtExprEncoder.DecimalRange, real: true);
+            _representableInputBounds.Add(_ctx.MkGe(realConst, min));
+            _representableInputBounds.Add(_ctx.MkLe(realConst, max));
+        }
     }
 
     private DischargeResult? CheckOverflowSlice(
@@ -466,7 +509,7 @@ internal sealed class SmtEncoder : IDisposable
             var guardId = ob.PathGuard is null ? 0u : ob.PathGuard.Id;
             if (!seen.Add((ob.Range, ob.Term.Id, guardId))) continue;
 
-            var (min, max, rangeName) = BoundsFor(ob.Range);
+            var (min, max, rangeName) = BoundsFor(ob.Range, ob.Term.IsReal);
             var violation = _ctx.MkOr(_ctx.MkLt(ob.Term, min), _ctx.MkGt(ob.Term, max));
 
             solver.Push();
@@ -486,8 +529,11 @@ internal sealed class SmtEncoder : IDisposable
 
             if (s == Status.SATISFIABLE)
             {
+                // The defect's NAME comes from the one vocabulary (ADR-0009),
+                // so a rename reaches every tier that reports a defect rather
+                // than leaving this literal printing the old phrase.
                 return DefectRefusal(
-                    $"arithmetic overflow is reachable — a `+`/`-`/`*` intermediate can exceed the {rangeName} range over the quantified domain");
+                    $"{DefectKind.ArithmeticOverflow.Label()} is reachable — a `+`/`-`/`*` intermediate can exceed the {rangeName} range over the quantified domain");
             }
             if (s != Status.UNSATISFIABLE)
             {
@@ -498,8 +544,48 @@ internal sealed class SmtEncoder : IDisposable
         return null;
     }
 
-    private (IntExpr Min, IntExpr Max, string Name) BoundsFor(SmtExprEncoder.RuntimeRange range) =>
-        ((IntExpr)_ctx.MkInt(range.Min), (IntExpr)_ctx.MkInt(range.Max), range.Name);
+    /// <summary>
+    /// Turn every overflow obligation the claim's ANTECEDENT recorded into an
+    /// assumption, and take it off the list.
+    /// <para>An input on which the antecedent itself raises a defect is outside
+    /// the claim's domain, so the claim says nothing about it and neither tier
+    /// answers for it: the sampler leaves the sample out, and here the bound is
+    /// ASSUMED rather than proved. Proving it instead refuses a claim over
+    /// inputs the claim excludes — `check value * value >= 0.0` cannot state a
+    /// domain the tier will not then hold against it.</para>
+    /// <para>The rule reaches every obligation the antecedent SHARES with the
+    /// body or a row, because a shared term is ONE term: the body re-records
+    /// the obligation past this mark, and the assumption discharges it. That is
+    /// the rule rather than a leak — an input the antecedent raises on is
+    /// outside the domain, so the body is never asked about it. A term the
+    /// antecedent does not name, or names under a different path guard, keeps
+    /// its obligation.</para>
+    /// </summary>
+    private void AssumeAntecedentObligations(int mark, List<BoolExpr> assumptions)
+    {
+        var obligations = _exprEncoder.OverflowObligations;
+        for (int i = mark; i < obligations.Count; i++)
+        {
+            // `InRange` owns the fact, and carries the path guard: a term
+            // behind a short-circuit path is only evaluated when that path
+            // holds, so the domain excludes only inputs that reach it.
+            assumptions.Add(_exprEncoder.InRange(obligations[i]));
+        }
+        _exprEncoder.DropObligationsSince(mark);
+    }
+
+    // The numeral has to share the term's sort: Z3 coerces an Int against a
+    // Real, but the Decimal bounds do not fit an Int64 and `MkInt` reads a
+    // string rather than a number for the same reason. The text comes from
+    // `SmtExprEncoder.Numeral`, which owns the rendering for both sorts.
+    private (ArithExpr Min, ArithExpr Max, string Name) BoundsFor(
+        SmtExprEncoder.RuntimeRange range, bool real)
+    {
+        var (min, max) = (SmtExprEncoder.Numeral(range.Min), SmtExprEncoder.Numeral(range.Max));
+        return real
+            ? ((ArithExpr)_ctx.MkReal(min), (ArithExpr)_ctx.MkReal(max), range.Name)
+            : ((ArithExpr)_ctx.MkInt(min), (ArithExpr)_ctx.MkInt(max), range.Name);
+    }
 
     private static DischargeResult DefectRefusal(string detail) =>
         new(DischargeStatus.Refused,

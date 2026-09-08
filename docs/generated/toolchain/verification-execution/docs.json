@@ -29,6 +29,21 @@
           ]
         },
         {
+          "name": "DefectKind",
+          "docs": "The closed defect category a partial operation reaches (ADR-0009). Every\ntier that reports a defect names it from this set.",
+          "variants": [
+            {
+              "name": "ArithmeticOverflow"
+            },
+            {
+              "name": "DivisionByZero"
+            },
+            {
+              "name": "OutOfBoundsIndex"
+            }
+          ]
+        },
+        {
           "name": "ClaimKind",
           "docs": "The claim kinds that produce verification result rows.",
           "variants": [
@@ -198,6 +213,53 @@
                   "expected": {
                     "kind": "equality",
                     "value": "ProofEngineOutcome.ExternTainted"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "DefectLabel",
+          "docs": "The name a verdict prints for a defect (ADR-0009). One phrase per kind, so\na reader of a row learns which partial operation the run reached, and every\ntier that names a defect reads the same phrase: the conjecture sampler's\nfailed row and the proof tier's refusal both render from here.",
+          "kind": "pure",
+          "returns": "String",
+          "params": [
+            {
+              "name": "kind",
+              "type": "DefectKind"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "the phrase per defect kind",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "DefectKind.ArithmeticOverflow"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"arithmetic overflow\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "DefectKind.DivisionByZero"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"division by zero\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "DefectKind.OutOfBoundsIndex"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"out-of-bounds indexing\""
                   }
                 }
               ]

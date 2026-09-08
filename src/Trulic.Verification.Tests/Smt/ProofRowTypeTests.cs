@@ -653,11 +653,17 @@ public class ProofRowTypeTests : IDisposable
 
     /// <summary>
     /// Silence for the merge rule. Both branches carry ONE name, so the merge
-    /// has nothing to disagree about and the shift refuses for the real reason.
-    /// Without this row a change that refused every `if` would look like a fix.
+    /// has nothing to disagree about and the claim is answered rather than
+    /// declined. Without this row a change that refused every `if` would look
+    /// like a fix.
+    /// <para>The shift sits in the `where` clause, which states the claim's
+    /// DOMAIN, so its own arithmetic is assumed rather than proved (ADR-0009's
+    /// note): the merge's silence is the whole of what this measures, and the
+    /// sibling above is the positive control that a disagreement still
+    /// speaks.</para>
     /// </summary>
     [Fact]
-    public void AnIfWhoseBranchesCarryOneName_StillRefusesForTheOverflow()
+    public void AnIfWhoseBranchesCarryOneName_IsNotDeclinedByTheMerge()
     {
         var run = Run("""
             module Test.BranchAgree
@@ -675,8 +681,8 @@ public class ProofRowTypeTests : IDisposable
             """);
 
         var result = Single(run, "a_bounded_window_shifts_the_instant_forward");
-        Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("can exceed the Instant range", result.Message!, StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.DoesNotContain("carries both", result.Message ?? "", StringComparison.Ordinal);
     }
 
     /// <summary>

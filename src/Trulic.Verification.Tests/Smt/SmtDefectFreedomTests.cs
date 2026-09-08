@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
@@ -27,6 +28,27 @@ public class SmtDefectFreedomTests
     // The headline: an unbounded `Square(n) >= 0` holds over ℤ but the runtime
     // `n * n` overflows Int64 — so it must Refuse, not Verify (#457).
     // ----------------------------------------------------------------------
+
+    /// <summary>The refusal names the defect from the one vocabulary
+    /// (ADR-0009), so a rename of the label reaches this tier rather than
+    /// leaving it printing the old phrase.</summary>
+    [Fact]
+    public void TheRefusalNamesTheDefect_FromTheSharedVocabulary()
+    {
+        var r = Discharge(@"
+module T
+
+pure Square(n: Integer): Integer
+  proof ""a square is never negative"" forall (n) {
+    (n) >= 0
+  }
+{
+  return n * n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Contains(DefectKind.ArithmeticOverflow.Label(), r.Detail, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void UnboundedSquare_IsRefused_ForReachableOverflow()
@@ -415,5 +437,158 @@ pure F(n: Integer): Integer
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
         Assert.Contains("overflow", r.Detail);
+    }
+
+    // ----------------------------------------------------------------------
+    // The `Real` half (#910). A `Decimal` is `±c × 10⁻ˢ` with `c < 2⁹⁶`, and an
+    // operation whose exact result leaves that range throws, exactly as an
+    // integer one does. The encoding is Z3 `Real`, which is unbounded, so the
+    // bound has to be stated or the tier blesses a body the runtime cannot
+    // evaluate.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void UnboundedDecimalProduct_IsRefused_ForReachableOverflow()
+    {
+        var r = Discharge(@"
+module T
+
+pure Square(a: Decimal): Decimal
+  proof ""a square is never negative"" forall (a) where a >= 0.0 {
+    (a) >= 0.0
+  }
+{
+  return a * a;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        Assert.Contains("overflow", r.Detail, StringComparison.Ordinal);
+        Assert.Contains("Decimal", r.Detail, StringComparison.Ordinal);
+        Assert.Contains("where", r.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BoundedDecimalProduct_Verifies()
+    {
+        // The differential for the refusal above: bounding the input proves the
+        // claim AND defect-freedom, so the bound is what the tier is missing
+        // rather than the Real sort itself.
+        var r = Discharge(@"
+module T
+
+pure Square(a: Decimal): Decimal
+  proof ""a square is never negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
+    (a) >= 0.0
+  }
+{
+  return a * a;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void UnboundedDecimalSum_IsRefused_EvenThoughTrueOverTheReals()
+    {
+        // `a + b >= a` is true over ℝ for `b >= 0`, and the sum still throws
+        // near the top of the range — the `Integer` case one sort over.
+        var r = Discharge(@"
+module T
+
+pure Add(a: Decimal, b: Decimal): Decimal
+  proof ""adding a non-negative does not decrease"" forall (a, b) where b >= 0.0 {
+    (a, b) >= a
+  }
+{
+  return a + b;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        Assert.Contains("Decimal", r.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DecimalInput_IsAssumedRepresentable_SoHalvingIsNotRefused()
+    {
+        // No `Decimal` a host can build lies outside the range, so a parameter
+        // carries the bound the way a timeline input does (ADR-0029). Without
+        // that assumption `a * 0.5` reads as an unbounded real and this refuses,
+        // although halving cannot leave a range the input is already inside.
+        var r = Discharge(@"
+module T
+
+pure Half(a: Decimal): Decimal
+  proof ""half of a non-negative is non-negative"" forall (a) where a >= 0.0 {
+    (a) >= 0.0
+  }
+{
+  return a * 0.5;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void MoneyBackedAlias_TakesTheSameBound()
+    {
+        // The obligation is keyed on the encoded sort, so an alias that
+        // collapses to `Decimal` carries the same bound as the primitive.
+        var r = Discharge(@"
+module T
+
+type Money: Decimal
+
+pure Total(m: Money): Money
+  proof ""a total is never negative"" forall (m) where m >= 0.0 {
+    (m) >= 0.0
+  }
+{
+  return m * m;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        Assert.Contains("Decimal", r.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IntegerOperandMixedWithDecimal_TakesTheDecimalBound()
+    {
+        // `n * 2.0` is decimal arithmetic at run time whatever `n` is declared,
+        // so the bound follows the RESULT's sort and not the operands'.
+        var r = Discharge(@"
+module T
+
+pure Scale(n: Integer): Decimal
+  proof ""scaling a non-negative stays non-negative"" forall (n) where n >= 0 {
+    (n) >= 0.0
+  }
+{
+  return n * 2.0;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void DecimalOverflow_UnderAShortCircuitGuard_IsDischargedUnderIt()
+    {
+        // The ADR-0009 short-circuit narrowing reads the same on the Real side:
+        // the product runs only when the left operand lets it through, so the
+        // bound beside it answers the obligation.
+        var r = Discharge(@"
+module T
+
+pure Small(a: Decimal): Boolean
+  proof ""a bounded square stays under the cap"" forall (a) where a >= 0.0 {
+    (a) == a < 1000.0 && a * a < 1000000.0
+  }
+{
+  return a < 1000.0 && a * a < 1000000.0;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 }
