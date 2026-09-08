@@ -328,17 +328,56 @@ pure Sum(a: Amount, b: Amount): Decimal
     public void EveryTupleOfBoundaries_IsReached(int bindings, int count)
     {
         var drawn = new HashSet<string>(StringComparer.Ordinal);
+        var radix = count - 1;
         for (var caseIdx = 0; ; caseIdx++)
         {
-            var first = ConjectureSampler.BoundaryIndex(caseIdx, 0, bindings, count);
+            var first = ConjectureSampler.BoundaryIndex(caseIdx, 0, bindings, count, radix);
             if (first is null) break;
             drawn.Add(string.Join(
                 ",",
                 Enumerable.Range(0, bindings).Select(
-                    b => ConjectureSampler.BoundaryIndex(caseIdx, b, bindings, count)!.Value)));
+                    b => ConjectureSampler.BoundaryIndex(caseIdx, b, bindings, count, radix)!.Value)));
         }
 
         Assert.Equal(Tuples(bindings, count), drawn);
+    }
+
+    /// <summary>
+    /// Bindings whose tables are DIFFERENT SIZES are crossed too. A `Decimal`
+    /// beside an `Integer` is the ordinary case — eleven boundaries beside
+    /// seven — and a per-binding radix would put the two on different clocks,
+    /// so a pair needing the wide table's far coordinate and the narrow one's
+    /// extreme would never be drawn.
+    /// <para>
+    /// The schedule takes ONE radix, the widest table's, and a narrower table
+    /// wraps inside it. This asserts the whole Cartesian product over the two
+    /// tables' own index ranges, in both orders, so neither position is the
+    /// privileged one.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData(11, 7)]
+    [InlineData(7, 11)]
+    [InlineData(5, 11)]
+    [InlineData(3, 7)]
+    public void EveryPairOverDifferentlySizedTables_IsReached(int countA, int countB)
+    {
+        var radix = Math.Max(countA - 1, countB - 1);
+        var drawn = new HashSet<(int A, int B)>();
+        for (var caseIdx = 1; ; caseIdx++)
+        {
+            var a = ConjectureSampler.BoundaryIndex(caseIdx, 0, 2, countA, radix);
+            var b = ConjectureSampler.BoundaryIndex(caseIdx, 1, 2, countB, radix);
+            if (a is null || b is null) break;
+            drawn.Add((a.Value, b.Value));
+        }
+
+        var expected = new HashSet<(int A, int B)>();
+        for (var a = 1; a < countA; a++)
+            for (var b = 1; b < countB; b++)
+                expected.Add((a, b));
+
+        Assert.Equal(expected, drawn);
     }
 
     /// <summary>Every ordered tuple over the non-zero boundaries, plus the
@@ -380,9 +419,9 @@ pure Sum(a: Amount, b: Amount): Decimal
         const int count = 5;
         for (var caseIdx = 1; ; caseIdx++)
         {
-            var first = ConjectureSampler.BoundaryIndex(caseIdx, 0, 4, count);
+            var first = ConjectureSampler.BoundaryIndex(caseIdx, 0, 4, count, count - 1);
             if (first is null) break;
-            Assert.Equal(first, ConjectureSampler.BoundaryIndex(caseIdx, 3, 4, count));
+            Assert.Equal(first, ConjectureSampler.BoundaryIndex(caseIdx, 3, 4, count, count - 1));
         }
     }
 
@@ -405,31 +444,42 @@ pure Sum(a: Amount, b: Amount): Decimal
 
     public static TheoryData<string, object[]> DerivedBoundaries()
     {
-        // Written out per type, so the expected side shares no source with the
-        // derivation: zero, the unit, the ends, the magnitude whose square
-        // leaves the range, and — for a fractional type — a half and the
-        // smallest magnitude the type can hold.
+        var data = new TheoryData<string, object[]>();
+        foreach (var (typeName, expected) in ExpectedSets) data.Add(typeName, expected);
+        return data;
+    }
+
+    /// <summary>The expected set per numeric type, written out so the expected
+    /// side shares no source with the derivation: zero, the unit, the ends, the
+    /// magnitude whose square leaves the range, and — for a fractional type — a
+    /// half and the smallest magnitude the type can hold.
+    /// <para>One owner, read by the theory above and by the population gate
+    /// below, so a type can be neither pinned without being generated nor
+    /// generated without being pinned.</para></summary>
+    private static readonly IReadOnlyDictionary<string, object[]> ExpectedSets =
+        BuildExpectedSets();
+
+    private static Dictionary<string, object[]> BuildExpectedSets()
+    {
         static object[] Whole(long min, long max, long root) =>
         [
             (BigInteger)0, (BigInteger)1, (BigInteger)(-1),
             (BigInteger)max, (BigInteger)min, (BigInteger)root, (BigInteger)(-root),
         ];
 
-        return new TheoryData<string, object[]>
+        return new Dictionary<string, object[]>(StringComparer.Ordinal)
         {
-            { "Integer", Whole(long.MinValue, long.MaxValue, 10_000_000_000L) },
-            { "Int64", Whole(long.MinValue, long.MaxValue, 10_000_000_000L) },
-            { "Int32", Whole(int.MinValue, int.MaxValue, 100_000L) },
-            {
-                "Decimal",
-                [
-                    0m, 1m, -1m,
-                    SmtTypeMapping.DecimalCoefficientBound, -SmtTypeMapping.DecimalCoefficientBound,
-                    1000000000000000m, -1000000000000000m,
-                    0.5m, -0.5m,
-                    0.0000000000000000000000000001m, -0.0000000000000000000000000001m,
-                ]
-            },
+            ["Integer"] = Whole(long.MinValue, long.MaxValue, 10_000_000_000L),
+            ["Int64"] = Whole(long.MinValue, long.MaxValue, 10_000_000_000L),
+            ["Int32"] = Whole(int.MinValue, int.MaxValue, 100_000L),
+            ["Decimal"] =
+            [
+                0m, 1m, -1m,
+                SmtTypeMapping.DecimalCoefficientBound, -SmtTypeMapping.DecimalCoefficientBound,
+                1000000000000000m, -1000000000000000m,
+                0.5m, -0.5m,
+                0.0000000000000000000000000001m, -0.0000000000000000000000000001m,
+            ],
         };
     }
 
@@ -447,6 +497,31 @@ pure Sum(a: Amount, b: Amount): Decimal
         }
     }
 
+    /// <summary>
+    /// The theory's population is the generator's own, taken twice and
+    /// compared. A type whose random arm draws a NUMBER must carry a derived
+    /// boundary set and a row above; without this the derivation has a
+    /// denominator of its own, and a numeric generator added with no domain
+    /// model draws nothing but the ±1024 random window — the clamp ADR-0009
+    /// removed, arriving with every gate green.
+    /// </summary>
+    [Fact]
+    public void EveryNumericGeneratedType_IsPinnedAbove()
+    {
+        var numeric = ConjectureSampler.GeneratedTypeNames
+            .Where(t => RandomDraw(t) is not bool)
+            .OrderBy(t => t, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(numeric);
+        foreach (var typeName in numeric)
+        {
+            Assert.NotEmpty(ConjectureSampler.BoundariesFor(typeName));
+        }
+
+        Assert.Equal(numeric, ExpectedSets.Keys.OrderBy(t => t, StringComparer.Ordinal));
+    }
+
     /// <summary>A draw past the boundary phase, which is the random arm.</summary>
     private static object RandomDraw(string typeName) =>
         ConjectureSampler.Draw(
@@ -455,5 +530,6 @@ pure Sum(a: Amount, b: Amount): Decimal
             new Random(1),
             caseIdx: 100_000,
             bindingIdx: 0,
-            bindingCount: 1);
+            bindingCount: 1,
+            sweepRadix: 1);
 }

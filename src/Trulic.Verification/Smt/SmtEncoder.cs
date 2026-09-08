@@ -84,7 +84,6 @@ internal sealed class SmtEncoder : IDisposable
     // these constants are the only concrete anchors a timeline proof has.
     private readonly List<BoolExpr> _representableInputBounds = new();
 
-
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
         : this(function, module, ModuleAnalysis.Build(module)) { }
 
@@ -264,19 +263,15 @@ internal sealed class SmtEncoder : IDisposable
         // list is named for the question rather than for either answer.
         assumptions.AddRange(_representableInputBounds);
 
+        // The claim's DOMAIN is stated in two positions — the `where` clause
+        // and each binding's refined-alias `check` clauses — and it excludes
+        // every input on which its own antecedent raises a defect (§6.9.3).
+        // Both positions are marked here so both are answered by that one rule.
+        var antecedentMark = _exprEncoder.OverflowObligations.Count;
+
         if (proof.Where is not null)
         {
-            // A `where` clause states the quantified domain at discharge time
-            // and is emitted nowhere, so no term inside it reaches a `checked`
-            // operator and none can raise a defect the run meets. Its
-            // obligations are dropped for that reason; a term the body also
-            // evaluates records one again when the body is encoded. The slot
-            // seam still declines here — it reports what this encoder cannot
-            // READ, which the position does not change.
-            var whereMark = _exprEncoder.OverflowObligations.Count;
-            Expr encoded;
-            try { encoded = Encode(proof.Where, env); }
-            finally { _exprEncoder.DropObligationsSince(whereMark); }
+            var encoded = Encode(proof.Where, env);
             if (encoded is not BoolExpr w)
             {
                 throw new EncoderUnknownException("`where` clause did not encode as Boolean");
@@ -291,11 +286,12 @@ internal sealed class SmtEncoder : IDisposable
         // `q = -1` the type excludes.
         AssumeBindingAliasChecks(proof, env, assumptions);
 
-        // Overflow obligations generated so far — the alias checks, which the
-        // alias boundary DOES emit — are global-scope: they hold for every row,
-        // so they are discharged under the global antecedent. Everything a
-        // row's encoding adds beyond this mark is scoped to that row's
-        // preconditions (ADR-0009, avoiding cross-row precondition leakage).
+        AssumeAntecedentObligations(antecedentMark, assumptions);
+
+        // Everything a row's encoding adds beyond this mark is scoped to that
+        // row's preconditions (ADR-0009, avoiding cross-row precondition
+        // leakage). The antecedent's own obligations are gone from the list —
+        // they became assumptions above — so this slice starts empty.
         var globalObEnd = _exprEncoder.OverflowObligations.Count;
 
         // Conjoin all assertion goals; the proof holds iff every row holds
@@ -528,6 +524,34 @@ internal sealed class SmtEncoder : IDisposable
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Turn every overflow obligation the claim's ANTECEDENT recorded into an
+    /// assumption, and take it off the list.
+    /// <para>An input on which the antecedent itself raises a defect is outside
+    /// the claim's domain, so the claim says nothing about it and neither tier
+    /// answers for it: the sampler leaves the sample out, and here the bound is
+    /// ASSUMED rather than proved. Proving it instead refuses a claim over
+    /// inputs the claim excludes — `check value * value >= 0.0` cannot state a
+    /// domain the tier will not then hold against it.</para>
+    /// <para>A term the BODY or a ROW also evaluates keeps its bound: that
+    /// encoding records the obligation again, past this mark.</para>
+    /// </summary>
+    private void AssumeAntecedentObligations(int mark, List<BoolExpr> assumptions)
+    {
+        var obligations = _exprEncoder.OverflowObligations;
+        for (int i = mark; i < obligations.Count; i++)
+        {
+            var ob = obligations[i];
+            var (min, max, _) = BoundsFor(ob.Range, ob.Term.IsReal);
+            var inRange = _ctx.MkAnd(_ctx.MkGe(ob.Term, min), _ctx.MkLe(ob.Term, max));
+            // A term behind a short-circuit path is only evaluated when that
+            // path holds, so the domain excludes only inputs that reach it.
+            assumptions.Add(
+                ob.PathGuard is null ? inRange : (BoolExpr)_ctx.MkImplies(ob.PathGuard, inRange));
+        }
+        _exprEncoder.DropObligationsSince(mark);
     }
 
     // The numeral has to share the term's sort: Z3 coerces an Int against a

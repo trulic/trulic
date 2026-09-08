@@ -42,7 +42,6 @@ public sealed class ConjectureSampler
 {
     public const int DefaultCaseCount = 200;
 
-
     public enum Outcome
     {
         Verified,   // No counter-example in any sample; reports evaluated case count and seed
@@ -115,11 +114,22 @@ public sealed class ConjectureSampler
         }
     }
 
-    /// <summary>The count of samples whose domain filter could not be
-    /// evaluated, rendered for a row's message. Silence would let a filter that
-    /// throws on every draw read as a clean run over a narrow domain.</summary>
+    /// <summary>The phrase a row carries when the claim's domain could not be
+    /// evaluated on some of the samples drawn. ONE owner: the sampler writes it
+    /// and the CLI asks a row whether it holds it, so a run that measured a
+    /// narrower domain than the claim states does not render as a bare
+    /// <c>PASS</c>.</summary>
+    internal const string ExclusionMarker = "sample(s) left out";
+
+    /// <summary>The count of samples whose domain could not be evaluated,
+    /// rendered for a row's message. Silence would let a filter that throws on
+    /// every draw read as a clean run over a narrow domain. Every return the
+    /// case loop can take carries it — a `Failed` row that searched a tenth of
+    /// the domain it states is the same claim as a `Verified` one.</summary>
     private static string Excluded(int count) =>
-        count == 0 ? "" : $"; {count} sample(s) left out — the domain filter could not be evaluated on them";
+        count == 0
+            ? ""
+            : $"; {count} {ExclusionMarker} — the domain filter could not be evaluated on them";
 
     /// <summary>
     /// The ADR-0009 defect an exception raised by a SAMPLE denotes, or
@@ -256,6 +266,16 @@ public sealed class ConjectureSampler
         var boundaries = bindings
             .Select(b => BoundariesFor(b.TypeName, b.AliasChecks))
             .ToList();
+        // ONE schedule across the bindings. Each table can be a different size
+        // — a `Decimal` beside an `Integer`, or a refined alias beside its base
+        // — and a per-binding radix would put the two on different clocks, so
+        // the pair `(Decimal's square-overflow magnitude, Integer.Max)` would
+        // never be drawn. The widest table sets the radix and a narrower one
+        // wraps inside it, which reaches every ordered tuple over the tables a
+        // claim actually has.
+        var sweepRadix = boundaries.Count == 0
+            ? 0
+            : boundaries.Max(b => b.Count - 1);
 
         var casesRun = 0;
         var filterUnevaluated = 0;
@@ -274,7 +294,8 @@ public sealed class ConjectureSampler
                 {
                     var (name, typeName, _) = bindings[bindingIdx];
                     assignment[name] = Draw(
-                        typeName, boundaries[bindingIdx], rng, caseIdx, bindingIdx, bindings.Count);
+                        typeName, boundaries[bindingIdx], rng,
+                        caseIdx, bindingIdx, bindings.Count, sweepRadix);
                 }
             }
             catch (Exception generatorFault)
@@ -288,14 +309,17 @@ public sealed class ConjectureSampler
             var counted = false;
             try
             {
-                // The DOMAIN FILTER — the binding's refined-alias checks and the
-                // `where` clause — is an ANTECEDENT. A sample it cannot be
-                // evaluated on is one the claim says nothing about, so it is
-                // excluded exactly as a false filter excludes it, and the proof
-                // tier reaches the same answer: a `where` clause is emitted
-                // nowhere, so its arithmetic raises no obligation there either.
-                // The exclusions are COUNTED and reported, so a filter that
-                // throws on every draw cannot be silent.
+                // The DOMAIN — the `where` clause and the binding's
+                // refined-alias `check` clauses — is an ANTECEDENT, and it
+                // excludes every input on which it raises a DEFECT: the claim
+                // says nothing about such an input, so it is left out exactly
+                // as a false filter leaves it out (reference 6.9.3). The proof
+                // tier answers the same way, by assuming the antecedent's
+                // arithmetic stayed in range instead of proving it did. Any
+                // OTHER exception here is this interpreter's limit and reaches
+                // the outer catch as an `Unverified` row. The exclusions are
+                // COUNTED and reported, so a filter that throws on every draw
+                // cannot be silent.
                 try
                 {
                     // #458(b) — a sampled value the binding's refined-alias
@@ -343,7 +367,8 @@ public sealed class ConjectureSampler
                     if (!holds)
                     {
                         return new Result(Outcome.Failed,
-                            $"counter-example at case {caseIdx}: " + FormatAssignment(assignment),
+                            $"counter-example at case {caseIdx}: "
+                            + FormatAssignment(assignment) + Excluded(filterUnevaluated),
                             seed, casesRun);
                     }
                 }
@@ -370,7 +395,8 @@ public sealed class ConjectureSampler
                 // One owner decides which, and it decides for every exception.
                 return EscapedSample(
                     escaped, seed, casesRun, counted,
-                    $"at case {caseIdx}", "; " + FormatAssignment(assignment));
+                    $"at case {caseIdx}",
+                    "; " + FormatAssignment(assignment) + Excluded(filterUnevaluated));
             }
         }
 
@@ -640,8 +666,12 @@ public sealed class ConjectureSampler
             foreach (var literal in AliasBoundLiterals(aliasChecks, domain))
             {
                 magnitudes.Add(literal);
-                magnitudes.Add(literal + domain.One);
-                magnitudes.Add(literal - domain.One);
+                // The neighbour is computed only where it EXISTS. At the type's
+                // own extreme the step leaves the range, and taking it would
+                // raise the defect this generator exists to hunt — before the
+                // filter below could discard the value.
+                if (literal <= domain.Max - domain.One) magnitudes.Add(literal + domain.One);
+                if (literal >= domain.Min + domain.One) magnitudes.Add(literal - domain.One);
             }
         }
 
@@ -656,37 +686,69 @@ public sealed class ConjectureSampler
         return drawn;
     }
 
-    /// <summary>The numeric literals a refined alias's `check` clauses name.
-    /// They are the edges of the domain the alias declares, which is the only
-    /// place a narrowed type has extremes at all.</summary>
+    /// <summary>Every numeric value a refined alias's `check` clauses name, in
+    /// the SIGN the clause wrote it. `value >= -1000000.0` names the lower
+    /// edge, and the parser holds that as a unary minus over a positive
+    /// literal, so a walk that collected bare literals would add the upper edge
+    /// twice and never draw the lower one.
+    /// <para>An over-approximation on purpose: a literal that is not an edge
+    /// costs one extra boundary, and a missing edge costs the counter-example
+    /// the alias declares.</para></summary>
     private static IEnumerable<decimal> AliasBoundLiterals(
         IReadOnlyList<CheckClause> checks, NumericDomain domain)
     {
         foreach (var check in checks)
         {
-            foreach (var node in Descendants(check.Condition))
+            foreach (var node in SelfAndDescendants(check.Condition))
             {
-                if (node is not LiteralExpr literal) continue;
-                if (literal.Kind is not (LiteralKind.Integer or LiteralKind.Decimal)) continue;
-                if (!decimal.TryParse(
-                        literal.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
-                {
-                    continue;
-                }
+                if (SignedNumeral(node) is not { } value) continue;
                 if (!domain.Fractional && value != decimal.Truncate(value)) continue;
                 yield return value;
             }
         }
     }
 
-    /// <summary>Every node under one expression, on the shared walk so a new
-    /// node kind is visited without a case here.</summary>
-    private static IEnumerable<AstNode> Descendants(AstNode root)
+    /// <summary>The value a node denotes where it denotes one on its own: a
+    /// numeric literal, or a unary <c>-</c>/<c>+</c> over one. Null for
+    /// everything else, including a literal that is already the operand of such
+    /// a unary — that operand is read through its parent, so a negated bound is
+    /// not also collected unsigned.</summary>
+    private static decimal? SignedNumeral(AstNode node)
     {
+        if (node is UnaryExpr unary && unary.Operand is LiteralExpr inner)
+        {
+            var value = Numeral(inner);
+            return unary.Operator switch
+            {
+                "-" => value is { } v ? -v : null,
+                "+" => value,
+                _ => null,
+            };
+        }
+        return node is LiteralExpr literal ? Numeral(literal) : null;
+    }
+
+    private static decimal? Numeral(LiteralExpr literal)
+    {
+        if (literal.Kind is not (LiteralKind.Integer or LiteralKind.Decimal)) return null;
+        return decimal.TryParse(
+            literal.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
+    }
+
+    /// <summary>One expression and every node under it, on the shared walk so a
+    /// new node kind is visited without a case here. The ROOT is yielded too: a
+    /// `check` whose condition is a bare literal is a node like any other.
+    /// <para>A unary numeral's operand is skipped, so the value is read once,
+    /// with its sign.</para></summary>
+    private static IEnumerable<AstNode> SelfAndDescendants(AstNode root)
+    {
+        yield return root;
+        if (root is UnaryExpr { Operand: LiteralExpr }) yield break;
         foreach (var child in AstWalk.Children(root))
         {
-            yield return child;
-            foreach (var deeper in Descendants(child)) yield return deeper;
+            foreach (var node in SelfAndDescendants(child)) yield return node;
         }
     }
 
@@ -711,10 +773,12 @@ public sealed class ConjectureSampler
         Random rng,
         int caseIdx,
         int bindingIdx,
-        int bindingCount)
+        int bindingCount,
+        int sweepRadix)
     {
         ArgumentNullException.ThrowIfNull(boundaries);
-        if (BoundaryIndex(caseIdx, bindingIdx, bindingCount, boundaries.Count) is { } boundaryIdx)
+        if (BoundaryIndex(caseIdx, bindingIdx, bindingCount, boundaries.Count, sweepRadix)
+            is { } boundaryIdx)
         {
             return boundaries[boundaryIdx];
         }
@@ -755,21 +819,24 @@ public sealed class ConjectureSampler
     /// which is below the triple phase for the widest table.
     /// </para>
     /// </summary>
-    internal static int? BoundaryIndex(int caseIdx, int bindingIdx, int bindingCount, int count)
+    internal static int? BoundaryIndex(
+        int caseIdx, int bindingIdx, int bindingCount, int count, int sweepRadix)
     {
         if (count <= 0 || caseIdx < 0 || bindingIdx < 0) return null;
         if (caseIdx == 0) return 0;
 
         var nonZero = count - 1;
+        if (nonZero <= 0) return null;
+        var radix = Math.Max(sweepRadix, nonZero);
         var crossed = Math.Min(Math.Max(bindingCount, 1), MaxCrossedBindings);
-        var sweeps = Pow(nonZero, crossed - 1);
-        if (caseIdx > nonZero * sweeps) return null;
+        var sweeps = Pow(radix, crossed - 1);
+        if (caseIdx > radix * sweeps) return null;
 
         var step = caseIdx - 1;
-        var sweep = step / nonZero;
-        var position = step % nonZero;
-        var offset = bindingIdx == 0 ? 0 : (sweep / Pow(nonZero, bindingIdx - 1)) % nonZero;
-        return ((position + offset) % nonZero) + 1;
+        var sweep = step / radix;
+        var position = step % radix;
+        var offset = bindingIdx == 0 ? 0 : (sweep / Pow(radix, bindingIdx - 1)) % radix;
+        return (((position + offset) % radix) % nonZero) + 1;
     }
 
     /// <summary>How many bindings the boundary phase crosses exhaustively. The

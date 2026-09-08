@@ -208,12 +208,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     catches first and reports `unverified` carrying the host message, so a
     defect a row reaches is named differently from one a conjecture reaches.
     That divergence is pinned and belongs to #941.
-  - **A `where` clause carries no defect obligation.** It states the quantified
-    domain at discharge time and is emitted nowhere, so no term inside it
-    reaches a `checked` operator. The proof tier dropped the obligations it was
-    recording for one, which is what lets both tiers answer a filter the same
-    way. The slot seam still declines inside a `where`: it reports what the
-    encoder cannot READ, which the position does not change.
+  - **A claim's own antecedent raises no defect obligation.** The `where` clause
+    and a binding's refined-alias `check` clauses state the claim's DOMAIN, and
+    that domain excludes every input the antecedent itself cannot be evaluated
+    on. The proof tier now ASSUMES each antecedent term stayed inside its type's
+    range instead of proving it did, which is the same rule the sampler reads as
+    exclusion. It is a rule about what a claim means, not about what the emitter
+    lowers: a `where` clause reaches no generated code and an alias `check` does,
+    and the domain is the same either way. The slot seam still declines inside an
+    antecedent: it reports what the encoder cannot READ, which the position does
+    not change.
   - **The proof twin of the same body reported `Verified`.** `TrackArithmetic`
     recorded an overflow obligation for an integer result only, so `Real`
     arithmetic was unbounded in the encoding while the host threw. Every `Real`

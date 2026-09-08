@@ -5,6 +5,7 @@ using Spectre.Console.Cli;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
+using Trulic.Verification.Smt;
 using CliPolicyFunctions = Trulic.Cli.CliPolicy.CliPolicyFunctions;
 using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 
@@ -519,7 +520,15 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             AnsiConsole.MarkupLine($"       expected [green]{Markup.Escape(result.Expected ?? "?")}[/]");
             AnsiConsole.MarkupLine($"       actual   [red]{Markup.Escape(result.Actual ?? "?")}[/]");
         }
-        if (result.Message is not null && result.State != VerificationState.Verified)
+        // A Verified row's message is the run's own bookkeeping and is normally
+        // noise. The exception is a row that reports samples the claim's domain
+        // could not be evaluated on: the reference states that a filter raising
+        // on every draw cannot read as a clean run over a narrow domain
+        // (6.10), and this is the surface that claim is read on.
+        if (result.Message is not null
+            && (result.State != VerificationState.Verified
+                || result.Message.Contains(
+                    ConjectureSampler.ExclusionMarker, StringComparison.Ordinal)))
         {
             AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message)}");
         }

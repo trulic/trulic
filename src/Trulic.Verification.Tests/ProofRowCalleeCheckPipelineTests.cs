@@ -1074,6 +1074,69 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Contains("no assertions were evaluated", conjecture.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A refined alias whose own <c>check</c> can overflow states a DOMAIN, and
+    /// the domain excludes the inputs it cannot be evaluated on. Both tiers
+    /// answer for the same claim over the same domain, and the row runs.
+    ///
+    /// <para>The claim is FALSE inside the excluded band, so a tier that keeps
+    /// the band reddens here rather than passing quietly: <c>n * n</c> leaves
+    /// the range past about <c>2.8 × 10¹⁴</c>, and the row states
+    /// <c>n &lt; 10²⁰</c>.</para>
+    ///
+    /// <para>The check's arithmetic is the alias's own, so it is an antecedent
+    /// in the second of the two positions §6.9.3 names — the first is a
+    /// <c>where</c> clause, measured over both tiers in
+    /// <c>ConjectureSamplerTests</c>. A callee's <c>check</c> is neither: it
+    /// guards what the callee's body evaluates AFTER it, and the fixtures above
+    /// hold that line.</para>
+    /// </summary>
+    [Theory]
+    [InlineData("Decimal", "value * value >= 0.0", "100000000000000000000.0", "2.0")]
+    [InlineData("Integer", "value * value >= 0", "10000000000", "2")]
+    public void AnAliasCheckThatCannotBeEvaluated_ExcludesTheInput_AndBothTiersAgree(
+        string baseType, string check, string bound, string row)
+    {
+        WriteSource("aliasdomain.trulic", $$"""
+            module Test.AliasDomain
+
+            error BigError {
+              OutOfRange
+            }
+
+            type Big: {{baseType}}
+              check {{check}} rejects BigError.OutOfRange
+
+            pure Id(n: Big): {{baseType}}
+              verify "concrete" { ({{row}}) == {{row}} }
+              proof "bounded" forall (n) {
+                (n) < {{bound}}
+              }
+              conjecture "bounded sampled" forall (n) {
+                (n) < {{bound}}
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var proof = Single(run, "proof_Id_");
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+
+        var conjecture = Single(run, "conjecture_Id_");
+        Assert.Equal(VerificationState.Verified, conjecture.State);
+        Assert.Null(conjecture.Reason);
+
+        var concrete = Single(run, "Id_concrete");
+        Assert.Equal(VerificationState.Verified, concrete.State);
+        Assert.Null(concrete.Reason);
+    }
+
     private static VerificationResult Single(VerifyRun run, string entryPrefix) =>
         Assert.Single(run.Results, r => r.EntryName.StartsWith(entryPrefix, StringComparison.Ordinal));
 

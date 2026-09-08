@@ -1562,39 +1562,52 @@ pure Ratio(a: Decimal, b: Decimal): Decimal
     }
 
     /// <summary>
-    /// The claim's DOMAIN FILTER is an antecedent, so a sample it cannot be
-    /// evaluated on is outside the claim's domain: excluded, exactly as a false
-    /// filter excludes it, and never a counter-example. Both tiers answer that
-    /// way — a `where` clause is emitted nowhere, so the proof tier records no
-    /// obligation for its arithmetic either.
+    /// The claim's DOMAIN is its <c>where</c> clause and each binding's
+    /// refined-alias <c>check</c> clauses, and it EXCLUDES every input on which
+    /// its own antecedent raises a defect — the sampler leaves the sample out
+    /// as a false filter leaves it out, and the proof tier assumes the
+    /// antecedent's arithmetic stayed in range rather than proving it did.
     /// <para>
-    /// The pair is what this asserts. Reporting the exclusion as a counter-example
-    /// puts a `Failed` row beside a `Verified` proof, which is the split this
-    /// change exists to close arriving from the other side; silently dropping
-    /// the samples hides how narrow the measured domain became, so the count is
-    /// carried in the row.
+    /// The pair is what this asserts, and the claim is FALSE INSIDE the
+    /// excluded band. A claim true everywhere could not tell exclusion from
+    /// inclusion: both tiers would answer <c>Verified</c> either way. Here the
+    /// row is <c>(n) &lt; bound</c> with the bound above the widest input the
+    /// filter survives, so a tier that keeps the excluded band reports a
+    /// counter-example inside it and this reddens.
+    /// </para>
+    /// <para>
+    /// The count is carried in the sampler's row: dropping the samples
+    /// silently would hide how narrow the measured domain became.
+    /// </para>
+    /// <para>
+    /// The DOMAIN is what the two tiers share, not always the verdict. A filter
+    /// no input satisfies leaves the proof vacuously <c>Verified</c> where the
+    /// sampler has nothing to sample and answers <c>Refused</c> — reference
+    /// §6.9.3's documented empty-domain divergence, which the <c>vacuous</c>
+    /// row carries so it is asserted rather than glossed.
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("Integer", "n == n + 1", true)]
-    [InlineData("Integer", "n * n >= 0", false)]
-    [InlineData("Integer", "n + n >= 0 && n >= 0", false)]
-    [InlineData("Decimal", "n * n >= 0.0", false)]
-    [InlineData("Decimal", "n + n >= 0.0", false)]
-    public void AFilterThatCannotBeEvaluated_ExcludesTheSample_AndBothTiersAgree(
-        string typeName, string filter, bool vacuous)
+    [InlineData("Integer", "n == n + 1", "10000000000", true)]
+    [InlineData("Integer", "n * n >= 0", "10000000000", false)]
+    [InlineData("Integer", "n + n >= 0 && n >= 0", "5000000000000000000", false)]
+    [InlineData("Decimal", "n * n >= 0.0", "100000000000000000000.0", false)]
+    [InlineData("Decimal", "n + n >= 0.0", "50000000000000000000000000000.0", false)]
+    public void AFilterThatCannotBeEvaluated_ExcludesTheSample_FromBothTiersDomains(
+        string typeName, string filter, string bound, bool vacuous)
     {
-        // The claim is the identity, so only the FILTER can produce a verdict.
+        // The body is the identity, so only the FILTER and the row can produce
+        // a verdict; the row is false for every input the filter excludes.
         var source = $@"
 module T
 
 pure Id(n: {typeName}): {typeName}
   verify ""concrete"" {{ (0) == 0 }}
   conjecture ""filtered"" forall (n) where {filter} {{
-    (n) == n
+    (n) < {bound}
   }}
   proof ""filtered"" forall (n) where {filter} {{
-    (n) == n
+    (n) < {bound}
   }}
 {{
   return n;

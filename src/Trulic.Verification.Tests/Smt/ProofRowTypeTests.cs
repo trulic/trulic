@@ -656,10 +656,11 @@ public class ProofRowTypeTests : IDisposable
     /// has nothing to disagree about and the claim is answered rather than
     /// declined. Without this row a change that refused every `if` would look
     /// like a fix.
-    /// <para>The shift sits in the `where` clause, which is emitted nowhere, so
-    /// it carries no overflow obligation of its own (ADR-0009's note): the
-    /// merge's silence is the whole of what this measures, and the sibling
-    /// above is the positive control that a disagreement still speaks.</para>
+    /// <para>The shift sits in the `where` clause, which states the claim's
+    /// DOMAIN, so its own arithmetic is assumed rather than proved (ADR-0009's
+    /// note): the merge's silence is the whole of what this measures, and the
+    /// sibling above is the positive control that a disagreement still
+    /// speaks.</para>
     /// </summary>
     [Fact]
     public void AnIfWhoseBranchesCarryOneName_IsNotDeclinedByTheMerge()

@@ -86,8 +86,9 @@ range `a` is already inside, so the second proof needs nothing.
 The second row reads `== a + 0.0` rather than `== a` because the
 return is the base type and `a` is an `Amount`: comparing an alias
 with its base is `TRULIC2094`, since the base operand has not passed
-the alias's validation. The claim is the same identity written on
-one side of that boundary.
+the alias's validation. What the row still buys is the sentence
+above — adding zero reaches no defect — and not the identity its
+name promises, which cannot be written across that boundary.
 
 **Verified behaviors:**
 

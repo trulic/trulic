@@ -38,7 +38,11 @@ internal sealed class SmtExprEncoder
     // alongside the formula they build. De-duplicated by rendered term so a
     // projection encoded twice contributes one axiom.
     private readonly List<BoolExpr> _domainAxioms = new();
-    private readonly HashSet<string> _domainAxiomSeen = new(StringComparer.Ordinal);
+    // Keyed on the AXIOM KIND plus the term's hash-consed AST id. `Expr`'s own
+    // text is the whole SMT-LIB rendering of the term, so a deep projection
+    // builds a long string for every lookup; the id identifies the same term
+    // and is one integer.
+    private readonly HashSet<(string Kind, uint Term)> _domainAxiomSeen = new();
 
     /// <summary>Domain axioms accumulated while encoding (#500). Empty until a
     /// non-negative built-in projection is encoded.</summary>
@@ -92,16 +96,16 @@ internal sealed class SmtExprEncoder
     public readonly record struct OverflowObligation(ArithExpr Term, RuntimeRange Range, BoolExpr? PathGuard);
 
     /// <summary>Overflow obligations accumulated while encoding (ADR-0009).
-    /// Empty until an integer <c>+ - *</c> (or unary <c>-</c>) is encoded.</summary>
+    /// Empty until a <c>+ - *</c> (or unary <c>-</c>) is encoded: an integer
+    /// result against its slot's WIDTH, a <c>Real</c> one against the
+    /// <c>Decimal</c> VALUE bound (#910).</summary>
     public IReadOnlyList<OverflowObligation> OverflowObligations => _overflowObligations;
 
     /// <summary>
-    /// Drop every obligation recorded since <paramref name="mark"/>. The caller
-    /// uses it for an expression the runtime never evaluates: a `where` clause
-    /// restricts the quantified domain at discharge time and is emitted
-    /// nowhere, so its own arithmetic reaches no <c>checked</c> operator and
-    /// can raise no defect (ADR-0009). An obligation for it refuses a claim
-    /// over a hazard no run has.
+    /// Discard the obligations recorded since <paramref name="mark"/>.
+    /// <para><see cref="SmtEncoder"/> uses it for the claim's ANTECEDENT, whose
+    /// obligations it has just turned into assumptions: an input the antecedent
+    /// itself cannot be evaluated on is outside the claim's domain.</para>
     /// <para>A term the body ALSO evaluates keeps its bound: the body's
     /// encoding records the obligation again, hash-consed to the same term.</para>
     /// </summary>
@@ -551,7 +555,7 @@ internal sealed class SmtExprEncoder
             _ctx.MkSymbol(
                 TimeLiteralPrefix + baseTypeName + "!" + count.ToString(CultureInfo.InvariantCulture)),
             _ctx.IntSort);
-        if (_domainAxiomSeen.Add("timelit:" + term))
+        if (_domainAxiomSeen.Add(("timelit", term.Id)))
             _domainAxioms.Add(_ctx.MkEq(term, _ctx.MkInt(count)));
         SeedBaseType(term, baseTypeName);
         return term;
@@ -1317,7 +1321,7 @@ internal sealed class SmtExprEncoder
 
         // A built-in size projection is non-negative by construction; record
         // `app >= 0` so callers can constrain the otherwise-free integer (#500).
-        if (nonNegative && app is ArithExpr sizeApp && _domainAxiomSeen.Add(app.ToString()))
+        if (nonNegative && app is ArithExpr sizeApp && _domainAxiomSeen.Add(("size", app.Id)))
         {
             _domainAxioms.Add(_ctx.MkGe(sizeApp, _ctx.MkInt(0)));
         }
@@ -1330,7 +1334,7 @@ internal sealed class SmtExprEncoder
         if (baseTypeName is not null
             && SmtTypeMapping.TemporalDomain(baseTypeName) is { } fieldDomain
             && app is ArithExpr timeApp
-            && _domainAxiomSeen.Add("temporal:" + app))
+            && _domainAxiomSeen.Add(("temporal", app.Id)))
         {
             _domainAxioms.Add(_ctx.MkGe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Min)));
             _domainAxioms.Add(_ctx.MkLe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Max)));
@@ -1343,7 +1347,7 @@ internal sealed class SmtExprEncoder
         if (baseTypeName is not null
             && SmtTypeMapping.DecimalDomain(baseTypeName) is not null
             && app is ArithExpr realApp && realApp.IsReal
-            && _domainAxiomSeen.Add("decimal:" + app))
+            && _domainAxiomSeen.Add(("decimal", app.Id)))
         {
             _domainAxioms.Add(_ctx.MkGe(realApp, RealNumeral(DecimalRange.Min)));
             _domainAxioms.Add(_ctx.MkLe(realApp, RealNumeral(DecimalRange.Max)));
@@ -1354,7 +1358,7 @@ internal sealed class SmtExprEncoder
         // them from SmtEncoder (#458); a projection is built here, so this is
         // the one place that sees it. Marked seen BEFORE encoding: a check
         // that reads a same-typed member of `value` would otherwise recurse.
-        if (_memberChecks is not null && _domainAxiomSeen.Add("alias:" + app))
+        if (_memberChecks is not null && _domainAxiomSeen.Add(("alias", app.Id)))
         {
             var checks = _memberChecks(receiverBase, memberName);
             if (checks.Count > 0)

@@ -856,6 +856,64 @@ public sealed class CompileVerifyCommandTests
         });
     }
 
+    // A conjecture whose domain the sampler cannot evaluate on every draw. The
+    // filter's own sum leaves the `Decimal` range at the extremes, so the
+    // boundary draws are excluded and the run measures a narrower domain than
+    // the claim states.
+    private const string PartiallyExcludedModule = """
+        module Test.Verify.Excluded
+
+        pure Id(a: Decimal): Decimal
+          verify "concrete case" {
+            (1.0) == 1.0
+          }
+          conjecture "identity" forall (a)
+            where a + 79228162514264337593543950335.0 >= 0.0 {
+            (a) == a
+          }
+        {
+          return a;
+        }
+        """;
+
+    /// <summary>
+    /// A row that PASSED while leaving samples out says so on the console. The
+    /// reference justifies the exclusion rule with "a filter that raises on
+    /// every draw cannot read as a clean run over a narrow domain" (§6.10), and
+    /// the console is the surface that claim is read on — the all-excluded case
+    /// is `Refused` and always printed, so the partial case is the one a silent
+    /// `PASS` would hide.
+    /// </summary>
+    [Fact]
+    public void AVerifiedRowThatLeftSamplesOut_PrintsTheCount()
+    {
+        InTempWorkspace(PartiallyExcludedModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "-v");
+
+            Assert.Equal(0, exit);
+            Assert.Contains("PASS", output, StringComparison.Ordinal);
+            Assert.Contains("sample(s) left out", output, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>The control: a `Verified` row with nothing left out still
+    /// renders as one line. Without it the assertion above would pass on a
+    /// change that prints every row's bookkeeping.</summary>
+    [Fact]
+    public void AVerifiedRowThatLeftNothingOut_PrintsNoMessage()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "-v");
+
+            Assert.Equal(0, exit);
+            Assert.Contains("PASS", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("sample(s) left out", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("no counter-example", output, StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public void MissingInputDirectory_ExitsOne()
     {

@@ -7,12 +7,12 @@ namespace Trulic.Verification.Tests;
 
 /// <summary>
 /// Turnstile pins for limits this tree does NOT hold yet: two halves of the
-/// <c>Decimal</c> contract (#910), and one obligation no tier raises (#979).
-/// Each records the CURRENT answer exactly, in both directions, as
-/// <c>probes/README.md</c> prescribes: a fix flips the pin red, and retiring it
-/// means asserting the corrected answer and re-citing.
+/// <c>Decimal</c> contract (#910), one obligation no tier raises, and one value
+/// no input can carry (#979). Each records the CURRENT answer exactly, in both
+/// directions, as <c>probes/README.md</c> prescribes: a fix flips the pin red,
+/// and retiring it means asserting the corrected answer and re-citing.
 ///
-/// <para>Neither is a defect this change introduces. Both are limits the
+/// <para>None is a defect this change introduces. All are limits the
 /// <c>Decimal</c> contract now names in the reference, and the reason they are
 /// pins rather than prose is that a limit stated only in prose has no
 /// executable counterpart — the axis
@@ -227,5 +227,82 @@ public class DecimalContractPinTests : IDisposable
         var bound = Assert.Single(
             run.Results, r => r.EntryName.Contains("result_is_inside_Amount", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Failed, bound.State);
+    }
+
+    /// <summary>
+    /// A refined alias whose <c>check</c> arithmetic can overflow declares
+    /// values no input can carry, and the row that names one is
+    /// <c>unverified</c> with the HOST's sentence.
+    ///
+    /// <para><c>value * value</c> leaves the <c>Decimal</c> range past about
+    /// <c>2.8 x 10^14</c>, so the constructor for <c>Big(10^15)</c> throws while
+    /// evaluating the check rather than deciding it. Both quantified tiers
+    /// exclude that band from the claim's domain (reference 6.9.3), which is
+    /// the same answer read two ways; a ROW names one input and cannot exclude
+    /// it.</para>
+    ///
+    /// <para>Pre-existing, and reachable from any refined alias whose check
+    /// carries arithmetic. Retiring it is an owner's choice between two doors —
+    /// <c>compile check</c> reports an alias whose check can raise a defect, or
+    /// the alias boundary answers a rejection for it — and this pin reddens on
+    /// either, which is why it prescribes neither. The host sentence it asserts
+    /// is the same divergence #941 owns for the three surfaces; the uninhabited
+    /// band belongs to #910's contract, and the pin cites #979 until the
+    /// decision has an issue of its own.</para>
+    /// </summary>
+    [Fact]
+    public void AnAliasCheckThatOverflows_LeavesTheRowUnverified_WithTheHostsSentence()
+    {
+        WriteSource("alias-check-overflow.trulic", """
+            module Audit.AliasCheckOverflow
+
+            error BigError {
+              OutOfRange
+            }
+
+            type Big: Decimal
+              check value * value >= 0.0 rejects BigError.OutOfRange
+
+            pure Id(n: Big): Decimal
+              verify "inside the band the check can be evaluated on" {
+                (2.0) == 2.0
+              }
+              verify "the check cannot be evaluated on this input" {
+                (1000000000000000.0) == 1000000000000000.0
+              }
+              proof "bounded" forall (n) {
+                (n) < 100000000000000000000.0
+              }
+              conjecture "bounded sampled" forall (n) {
+                (n) < 100000000000000000000.0
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        // The band the check CAN be evaluated on: the row runs and passes.
+        var inside = Assert.Single(
+            run.Results, r => r.EntryName.Contains("inside_the_band", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, inside.State);
+
+        // Outside it the alias constructor throws, and the row carries the
+        // host's own sentence rather than a rejection or a defect name.
+        var outside = Assert.Single(
+            run.Results, r => r.EntryName.Contains("cannot_be_evaluated", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Unverified, outside.State);
+        Assert.Contains("too large or too small", outside.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("BigError", outside.Message, StringComparison.Ordinal);
+
+        // Both quantified tiers exclude the band, so neither disagrees with the
+        // other about a claim the row cannot answer.
+        var proved = Assert.Single(
+            run.Results, r => r.EntryName.StartsWith("proof_Id_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, proved.State);
+        var sampled = Assert.Single(
+            run.Results, r => r.EntryName.StartsWith("conjecture_Id_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, sampled.State);
     }
 }

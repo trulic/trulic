@@ -100,13 +100,22 @@ decision above is unchanged.
   sample is drawn is `Unverified` whatever its type, because nothing of the
   program ran.
 - **A claim's DOMAIN is not a defect site.** The `where` clause and a binding's
-  refined-alias `check` clauses say which inputs the claim is about. A sample
-  one of them raises on is outside that domain, so it is excluded rather than
-  failed, and the row reports how many were left out. The proof tier reaches
-  the same answer from the same fact: a `where` clause is emitted nowhere, so
-  no term inside it reaches a `checked` operator and none carries an obligation
-  here. The slot seam still declines inside one — it reports what the encoder
-  cannot READ, which the position does not change.
+  refined-alias `check` clauses say which inputs the claim is about, so the
+  domain excludes every input the antecedent itself cannot be evaluated on. The
+  sampler leaves such a sample out and reports how many; the proof tier assumes
+  each antecedent term stayed inside its type's range instead of proving it did.
+  One rule, read by an executing tier and by a solving one.
+
+  It is a rule about what a claim MEANS rather than about what the emitter
+  lowers. A `where` clause reaches no generated code and an alias `check` does,
+  and the domain is the same either way — so the emission asymmetry is not the
+  reason, and cannot be used as one. Two limits ride with it, both stated in
+  language reference §6.9.3 and pinned: a `where` clause with no satisfying
+  input leaves the proof vacuously `Verified` where the sampler answers
+  `Refused`, and an alias whose `check` overflows at some value declares a value
+  no input can carry, which a `verify` row naming one meets at the alias
+  boundary. The slot seam still declines inside an antecedent — it reports what
+  the encoder cannot READ, which the position does not change.
 - **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
   host exception to a kind and a kind to the name a verdict prints, in the
   execution core rather than in the solver tier, because the set is a property
