@@ -199,9 +199,10 @@ public class WorkflowMutationHonestyTests
             .OfType<YamlMappingNode>()
             .ToList();
         var run = Assert.Single(
-            steps.Select(step => Scalar(step, "run")),
-            script => script?.Contains("dotnet stryker", StringComparison.Ordinal) == true);
-        Assert.Equal("dotnet stryker --config-file " + RuntimeConfig, run);
+            steps,
+            step => Scalar(step, "run")?.Contains("dotnet stryker", StringComparison.Ordinal) == true);
+        Assert.Equal("dotnet stryker --config-file " + RuntimeConfig, Scalar(run, "run"));
+        Assert.Null(Child(run, "continue-on-error"));
 
         var upload = Assert.Single(
             steps,
@@ -230,11 +231,55 @@ public class WorkflowMutationHonestyTests
             config.GetProperty("test-projects").EnumerateArray().Select(value => value.GetString()));
         Assert.Equal(0, config.GetProperty("thresholds").GetProperty("break").GetInt32());
 
-        var mutate = config.GetProperty("mutate").EnumerateArray()
+        var exclusions = config.GetProperty("mutate").EnumerateArray()
             .Select(value => value.GetString()!)
             .ToList();
-        Assert.All(mutate, pattern => Assert.StartsWith("!", pattern, StringComparison.Ordinal));
-        Assert.DoesNotContain(mutate, pattern => pattern.Contains("TrulicOrdering", StringComparison.Ordinal));
+        Assert.Equal(
+            ["!**/obj/**/*.cs", "!**/bin/**/*.cs", "!**/*.g.cs", "!**/*.Generated.cs"],
+            exclusions);
+
+        var runtimeRoot = TestingDocuments.PathOf("src/Trulic.Runtime");
+        var sourceFiles = Directory.GetFiles(runtimeRoot, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Where(path => !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Where(path => !path.EndsWith(".g.cs", StringComparison.Ordinal))
+            .Where(path => !path.EndsWith(".Generated.cs", StringComparison.Ordinal))
+            .ToList();
+        Assert.Contains(sourceFiles, path => path.EndsWith("TrulicOrdering.cs", StringComparison.Ordinal));
+        Assert.All(sourceFiles, path => Assert.DoesNotContain(exclusions, pattern => ExcludesSource(pattern, path)));
+    }
+
+    [Theory]
+    [InlineData("valid-low", true)]
+    [InlineData("missing", false)]
+    [InlineData("malformed", false)]
+    [InlineData("empty", false)]
+    [InlineData("unscored", false)]
+    [InlineData("incomplete", false)]
+    public void RuntimeReportValidator_RejectsEveryUnmeasuredRun(string reportKind, bool succeeds)
+    {
+        var work = Directory.CreateTempSubdirectory("trulic-runtime-mutation");
+        try
+        {
+            WriteRuntimeReport(work.FullName, reportKind);
+            var start = new ProcessStartInfo(PythonExecutable(), "-")
+            {
+                WorkingDirectory = work.FullName,
+                RedirectStandardInput = true,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            };
+            using var process = Process.Start(start)!;
+            process.StandardInput.Write(RuntimeValidatorScript());
+            process.StandardInput.Close();
+            Assert.True(process.WaitForExit((int)ScriptTimeout.TotalMilliseconds), "The Runtime report validator timed out.");
+            Assert.Equal(succeeds ? 0 : 1, process.ExitCode);
+        }
+        finally
+        {
+            work.Delete(recursive: true);
+        }
     }
 
     /// <summary>
@@ -854,6 +899,50 @@ public class WorkflowMutationHonestyTests
         return int.Parse(
             assignment!.Split('=')[1].Trim(),
             System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static string RuntimeValidatorScript()
+    {
+        var step = Assert.Single(
+            Steps(Job(RuntimeJob)),
+            step => Scalar(step, "name") == "Validate the Runtime mutation report");
+        var script = Scalar(step, "run") ?? "";
+        var lines = script.Split('\n');
+        var open = Array.FindIndex(lines, line => line.Trim() == HeredocOpen);
+        var close = Array.FindIndex(lines, open + 1, line => line.Trim() == HeredocClose);
+        Assert.True(open >= 0 && close > open, "The Runtime validator must contain one complete Python heredoc.");
+        return string.Join("\n", lines[(open + 1)..close]) + "\n";
+    }
+
+    private static void WriteRuntimeReport(string root, string reportKind)
+    {
+        if (reportKind == "missing") return;
+
+        var reports = Path.Combine(root, "StrykerOutput", "run", "reports");
+        Directory.CreateDirectory(reports);
+        var content = reportKind switch
+        {
+            "malformed" => "{",
+            "empty" => """{"files":{"Runtime.cs":{"mutants":[]}}}""",
+            "unscored" => """{"files":{"Runtime.cs":{"mutants":[{"status":"CompileError"},{"status":"Ignored"}]}}}""",
+            "incomplete" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Pending"}]}}}""",
+            "valid-low" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Survived"}]}}}""",
+            _ => throw new ArgumentOutOfRangeException(nameof(reportKind)),
+        };
+        File.WriteAllText(Path.Combine(reports, "mutation-report.json"), content);
+    }
+
+    private static bool ExcludesSource(string pattern, string path)
+    {
+        var normalized = path.Replace('\\', '/');
+        return pattern switch
+        {
+            "!**/obj/**/*.cs" => normalized.Contains("/obj/", StringComparison.Ordinal),
+            "!**/bin/**/*.cs" => normalized.Contains("/bin/", StringComparison.Ordinal),
+            "!**/*.g.cs" => normalized.EndsWith(".g.cs", StringComparison.Ordinal),
+            "!**/*.Generated.cs" => normalized.EndsWith(".Generated.cs", StringComparison.Ordinal),
+            _ => true,
+        };
     }
 
     /// <summary>

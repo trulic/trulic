@@ -63,6 +63,34 @@ jobs:
         run: dotnet restore src/Trulic.sln
       - name: Run the Runtime mutation baseline
         run: dotnet stryker --config-file stryker-runtime-config.json
+      - name: Validate the Runtime mutation report
+        run: |
+          python3 <<'PY'
+          import glob, json, sys
+
+          reports = glob.glob("StrykerOutput/**/reports/mutation-report.json", recursive=True)
+          if len(reports) != 1:
+              sys.exit(f"Expected one Runtime mutation report, found {len(reports)}")
+          try:
+              with open(reports[0], encoding="utf-8") as stream:
+                  report = json.load(stream)
+              mutants = [
+                  mutant
+                  for file in report["files"].values()
+                  for mutant in file["mutants"]
+              ]
+          except (OSError, json.JSONDecodeError, KeyError, TypeError) as error:
+              sys.exit(f"The Runtime mutation report is malformed: {error}")
+          complete = {"Killed", "Survived", "Timeout", "NoCoverage", "CompileError", "Ignored"}
+          incomplete = sorted({mutant.get("status") for mutant in mutants} - complete, key=str)
+          if not mutants:
+              sys.exit("The Runtime mutation report contains no mutants")
+          if incomplete:
+              sys.exit(f"The Runtime mutation report contains incomplete statuses: {incomplete}")
+          scored = {"Killed", "Survived", "Timeout", "NoCoverage"}
+          if not any(mutant["status"] in scored for mutant in mutants):
+              sys.exit("The Runtime mutation report contains no scored mutants")
+          PY
       - name: Upload the Runtime mutation report
         if: always()
         uses: actions/upload-artifact@v4

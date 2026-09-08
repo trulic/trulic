@@ -113,7 +113,8 @@ The Runtime baseline uses a separate configuration and report:
 - `mutate` → `!**/obj/**/*.cs` `!**/bin/**/*.cs` `!**/*.g.cs` `!**/*.Generated.cs`
 <!-- derived:runtime-stryker-scope end -->
 
-At `6c26a7cad276863956604d517bbeacfa185974fc`, Stryker.NET 4.14.2 produced
+The initial baseline at `6c26a7cad276863956604d517bbeacfa185974fc`, run on
+2026-09-08 with Stryker.NET 4.14.2, produced
 1,383 Runtime mutants. It killed 772, timed out 13, left 188 surviving and
 171 uncovered, rejected 73 at compilation, and ignored 166 covered block
 removals. The measured score was 68.62%: 785 detected of 1,144 scored mutants.
@@ -127,9 +128,10 @@ against that exact edit and passed after the source was restored.
 
 `CompareText` contains 36 mutants: 28 killed, two timed out, three survived,
 and three covered block removals were ignored by Stryker's baseline exclusion.
-The survivors are 844 at line 69, 858 at line 75, and 874 at line 94. The first
-two only change the selected branch when the compared values are equal, where
-both branches return the same value. For 874, initially unequal decoded points
+The survivors are 844 at line 69, 858 at line 75, and 874 at line 94. For 844,
+both minimum arms return the same value when their inputs are equal. For 858,
+equality has already returned before the changed branch is reached. For 874,
+initially unequal decoded points
 remain unequal. Equal points can arise only after the scan backs over a shared
 unpaired high surrogate. Advancing then returns to the known different UTF-16
 units, so the decoded points cannot be equal. These remain reported survivors;
