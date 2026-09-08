@@ -1,46 +1,56 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Fixture generator for the match-coverage grid: one match-arm SHAPE over a
-/// union subject, with every other variant closed by its canonical total arm.
+/// Fixture generator for the match-coverage grid, in two derived families.
 /// <para>
-/// The cells are a CROSS PRODUCT of four axes — the variant's arity, the head
-/// form, what the destructured fields carry, and the guard — so a new value on
-/// any axis crosses every value of the others without an edit here. The
-/// language decides which crossings exist: ADR-0013 refuses a positional
-/// destructuring at arity two and above, and a variant with no payload has no
-/// field to constrain. <see cref="Cells"/> drops exactly those, and
+/// The SHAPE family varies one match-arm shape over a union subject, with every
+/// other variant closed by its canonical total arm. Its cells are a cross
+/// product of four axes — the variant's arity, the head form, what the
+/// destructured fields carry, and the guard — so a new value on any axis
+/// crosses every value of the others without an edit here. The language decides
+/// which crossings exist: ADR-0013 refuses a positional destructuring at arity
+/// two and above, and a variant with no payload has no field to constrain.
+/// <see cref="Cells"/> drops exactly those, and
 /// <c>MatchCoverageAgreementGridTests</c> asserts the surviving population's
-/// exact size per arity, so a crossing that stops being generated fails
-/// instead of disappearing.
+/// exact size per arity, so a crossing that stops being generated fails instead
+/// of disappearing.
 /// </para>
 /// <para>
-/// Each cell carries what the LANGUAGE says its arm covers
-/// (<see cref="Cell.ArmCoversItsVariant"/>), computed from the axis values.
-/// The grid's other side comes from the compiler and the executed host code,
-/// so no assertion reads one accessor twice.
+/// The CLOSURE family varies what a SET of arms does to one payload field: each
+/// closure form crossed with whether the set closes the field or misses one
+/// value. One arm alone covers nothing there, so the shape family cannot reach
+/// it — every shape cell varies one arm.
+/// </para>
+/// <para>
+/// Each cell carries what the LANGUAGE says the arm set covers, computed from
+/// the axis values. The grid's other sides come from the compiler and from the
+/// executed host code, so no assertion reads one accessor twice.
 /// </para>
 /// </summary>
 internal static class MatchCoverageGrid
 {
-    /// <summary>A union variant of the grid's subject, by payload arity.</summary>
-    internal sealed record Variant(string Name, IReadOnlyList<string> Fields)
+    /// <summary>A payload field: its name and its declared Trulic type.</summary>
+    internal sealed record Field(string Name, string Type);
+
+    /// <summary>A union variant of the shape family's subject, by payload arity.</summary>
+    internal sealed record Variant(string Name, IReadOnlyList<Field> Fields)
     {
         public int Arity => Fields.Count;
     }
 
-    /// <summary>
-    /// How an arm names its variant. The MEMBERSHIP is the set of AST node
-    /// kinds the coverage owner discriminates in a pattern position, one
-    /// spelling each; the values carry the program text the owner cannot
-    /// supply.
-    /// </summary>
+    /// <summary>How an arm names its variant.</summary>
+    /// <remarks>
+    /// The MEMBERSHIP is the set of AST node kinds the coverage owner
+    /// discriminates in a pattern position, one spelling each; the values carry
+    /// the program text the owner cannot supply.
+    /// </remarks>
     [AxisClosedAgainst(
-        "Trulic.Compiler.Analysis.MatchArmSubsumption.IsTotalVariantPattern",
+        "Trulic.Compiler.Analysis.MatchArmSubsumption.CoveredVariants",
         nameof(MatchCoverageAgreementGridTests.EveryPatternKindTheCoverageOwnerReads_IsSpelledByACell))]
     internal enum HeadForm
     {
@@ -58,13 +68,31 @@ internal static class MatchCoverageGrid
     }
 
     /// <summary>What each destructured field carries.</summary>
+    /// <remarks>
+    /// No owner enumerates sub-pattern kinds: a sub-pattern parses through the
+    /// whole expression grammar, so an owner asked for the population hands back
+    /// every expression kind the language has.
+    /// <para>
+    /// These values are a READING, and the reading is not
+    /// <c>MatchArmSubsumption.IsBindingSubPattern</c>'s. That predicate is
+    /// <c>node is IdentifierExpr</c>, so it answers "a binding" for a
+    /// sub-pattern that names a NULLARY VARIANT of the field's union
+    /// (<c>A { P: X }</c>), which the author wrote as a constant pattern. The
+    /// grid spells that shape in the CLOSURE family
+    /// (<see cref="ClosureForm.NestedUnionBare"/>) rather than here, because it
+    /// is expressible only over a union-typed field and the shape family's
+    /// fields are <c>Integer</c>.
+    /// </para>
+    /// </remarks>
     [AxisWithNoOwner(
         "no owner enumerates sub-pattern kinds. A sub-pattern parses through the whole "
         + "expression grammar, so an owner asked for the population would hand back every "
-        + "expression kind the language has. These three are the classes the totality "
-        + "predicate separates — a name that binds, the discard, and anything that "
-        + "constrains — and the third is a reading: MatchArmSubsumption.IsBindingSubPattern "
-        + "answers `not a binding` for every other form at once")]
+        + "expression kind the language has. Three values are a reading of what the totality "
+        + "predicate separates — a name that binds, the discard, and a literal that constrains "
+        + "— and NotApplicable states the heads that carry no field at all. The reading is "
+        + "incomplete on purpose: IsBindingSubPattern is `node is IdentifierExpr`, so it calls "
+        + "a nullary variant name a binding, and that shape is spelled in the closure family "
+        + "instead because it needs a union-typed field")]
     internal enum FieldPattern
     {
         /// <summary>A plain name, which binds every value: <c>w</c>.</summary>
@@ -75,6 +103,9 @@ internal static class MatchCoverageGrid
 
         /// <summary>A literal, which matches one value: <c>1</c>.</summary>
         Literal,
+
+        /// <summary>The head carries no field, so the axis has nothing to say.</summary>
+        NotApplicable,
     }
 
     /// <summary>Whether the arm carries a <c>when</c> guard, and what stands beside it.</summary>
@@ -100,27 +131,33 @@ internal static class MatchCoverageGrid
     /// fields (nothing to destructure), one field (positional stays legal), and
     /// two (ADR-0013 requires the named record).
     /// </summary>
+    /// <remarks>
+    /// A hand-written list, and the only axis of this grid that is not an enum —
+    /// so <c>EnumAxisOwnershipTests</c> structurally cannot reach it, and the
+    /// gate-provenance row records that. What bounds it is the language: arity
+    /// is what decides which head forms and field patterns exist, and the three
+    /// values are 0, 1 and "more than 1". A fourth arity adds no crossing the
+    /// third does not already carry.
+    /// </remarks>
     public static readonly IReadOnlyList<Variant> Variants =
     [
         new("Blank", []),
-        new("Circle", ["R"]),
-        new("Rect", ["Width", "Height"]),
+        new("Circle", [new("R", "Integer")]),
+        new("Rect", [new("Width", "Integer"), new("Height", "Integer")]),
     ];
 
     /// <summary>
     /// The value a <see cref="FieldPattern.Literal"/> sub-pattern names, per
-    /// field. The value population below carries this value and one other for
+    /// variant. The value population below carries this value and one other for
     /// every field, so a literal arm always has a witness on both sides.
     /// </summary>
-    public static long LiteralFor(Variant variant, string field) =>
-        variant.Name == "Circle" ? 3 : 1;
+    public static long LiteralFor(Variant variant) => variant.Name == "Circle" ? 3 : 1;
 
     /// <summary>
     /// The value the population uses for a field that must NOT meet the
     /// literal, so an uncovered input exists whenever the arm is partial.
     /// </summary>
-    public static long OtherFor(Variant variant, string field) =>
-        LiteralFor(variant, field) + 1;
+    public static long OtherFor(Variant variant) => LiteralFor(variant) + 1;
 
     internal sealed record Cell(
         Variant Variant,
@@ -128,16 +165,16 @@ internal static class MatchCoverageGrid
         FieldPattern Field,
         GuardForm Guard)
     {
-        public string Id =>
-            $"{Variant.Name}/{Head}/{Field}/{Guard}";
+        public string Id => $"{Variant.Name}/{Head}/{Field}/{Guard}";
 
         /// <summary>
-        /// What the LANGUAGE says the arm set covers, from the axis values. A
-        /// constrained field leaves the rest of the variant open, and a guard
-        /// is an arbitrary runtime predicate that may be false — unless an
-        /// unguarded total arm stands beside it.
+        /// What the LANGUAGE says the ARM SET covers, from the axis values. A
+        /// constrained field leaves the rest of the variant open, and a guard is
+        /// an arbitrary runtime predicate that may be false — unless an unguarded
+        /// total arm stands beside it, which is a property of the set rather
+        /// than of the guarded arm.
         /// </summary>
-        public bool ArmCoversItsVariant =>
+        public bool ArmSetCoversTheVariant =>
             Guard != GuardForm.Guarded
             && (Field != FieldPattern.Literal || Guard == GuardForm.GuardedBesideATotalArm);
     }
@@ -153,7 +190,8 @@ internal static class MatchCoverageGrid
 
         // A head that names the variant and nothing else has no field to carry
         // a sub-pattern, so the field axis has exactly one value there.
-        if (!destructures) return field == FieldPattern.Binding;
+        if (!destructures) return field == FieldPattern.NotApplicable;
+        if (field == FieldPattern.NotApplicable) return false;
 
         // Nothing to destructure without a payload.
         if (variant.Arity == 0) return false;
@@ -162,7 +200,7 @@ internal static class MatchCoverageGrid
         return head != HeadForm.Positional || variant.Arity == 1;
     }
 
-    /// <summary>Every expressible crossing, in a stable order.</summary>
+    /// <summary>Every expressible crossing of the shape family, in a stable order.</summary>
     public static IReadOnlyList<Cell> Cells { get; } =
         (from variant in Variants
          from head in Enum.GetValues<HeadForm>()
@@ -171,11 +209,11 @@ internal static class MatchCoverageGrid
          where IsExpressible(variant, head, field)
          select new Cell(variant, head, field, guard)).ToArray();
 
-    private static string SubPattern(Cell cell, string field) => cell.Field switch
+    private static string SubPattern(Cell cell, Field field) => cell.Field switch
     {
-        FieldPattern.Binding => field.ToLowerInvariant(),
+        FieldPattern.Binding => field.Name.ToLowerInvariant(),
         FieldPattern.Discard => "_",
-        _ => LiteralFor(cell.Variant, field).ToString(System.Globalization.CultureInfo.InvariantCulture),
+        _ => LiteralFor(cell.Variant).ToString(CultureInfo.InvariantCulture),
     };
 
     /// <summary>The arm the cell is about, without its guard or its body.</summary>
@@ -186,7 +224,7 @@ internal static class MatchCoverageGrid
         HeadForm.Positional =>
             $"{cell.Variant.Name}({SubPattern(cell, cell.Variant.Fields[0])})",
         _ => $"{cell.Variant.Name} {{ "
-            + string.Join(", ", cell.Variant.Fields.Select(f => $"{f}: {SubPattern(cell, f)}"))
+            + string.Join(", ", cell.Variant.Fields.Select(f => $"{f.Name}: {SubPattern(cell, f)}"))
             + " }",
     };
 
@@ -196,15 +234,18 @@ internal static class MatchCoverageGrid
     /// </summary>
     private static string TotalArm(Variant variant, long body) =>
         variant.Arity == 0
-            ? $"{variant.Name} => {body.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+            ? $"{variant.Name} => {body.ToString(CultureInfo.InvariantCulture)}"
             : $"{variant.Name} {{ "
-                + string.Join(", ", variant.Fields.Select(f => $"{f}: {f.ToLowerInvariant()}"))
-                + $" }} => {body.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                + string.Join(", ", variant.Fields.Select(f => $"{f.Name}: {f.Name.ToLowerInvariant()}"))
+                + $" }} => {body.ToString(CultureInfo.InvariantCulture)}";
 
-    /// <summary>The module for one cell, subject <c>s</c> and guard input <c>k</c>.</summary>
+    /// <summary>The module for one shape cell, subject <c>s</c> and guard input <c>k</c>.</summary>
     public static string Source(Cell cell)
     {
-        var arms = new List<string> { "    " + PatternText(cell) + (cell.Guard == GuardForm.None ? "" : " when k > 0") + " => 7" };
+        var arms = new List<string>
+        {
+            "    " + PatternText(cell) + (cell.Guard == GuardForm.None ? "" : " when k > 0") + " => 7",
+        };
         if (cell.Guard == GuardForm.GuardedBesideATotalArm)
             arms.Add("    " + TotalArm(cell.Variant, 8));
         arms.AddRange(Variants
@@ -215,7 +256,7 @@ internal static class MatchCoverageGrid
             + "union Shape {\n"
             + string.Concat(Variants.Select(v => v.Arity == 0
                 ? $"  {v.Name}\n"
-                : $"  {v.Name}({string.Join(", ", v.Fields.Select(f => f + ": Integer"))})\n"))
+                : $"  {v.Name}({string.Join(", ", v.Fields.Select(f => f.Name + ": " + f.Type))})\n"))
             + "}\n\n"
             + "pure Area(s: Shape, k: Integer): Integer {\n"
             + "  return match s {\n"
@@ -238,7 +279,139 @@ internal static class MatchCoverageGrid
             }
             : new (string Description, string VariantName, long[] Payload)[]
             {
-                ($"{v.Name}(literal)", v.Name, v.Fields.Select(f => LiteralFor(v, f)).ToArray()),
-                ($"{v.Name}(other)", v.Name, v.Fields.Select(f => OtherFor(v, f)).ToArray()),
+                ($"{v.Name}(literal)", v.Name, v.Fields.Select(_ => LiteralFor(v)).ToArray()),
+                ($"{v.Name}(other)", v.Name, v.Fields.Select(_ => OtherFor(v)).ToArray()),
             }).ToArray();
+
+    // -----------------------------------------------------------------------
+    // The closure family: what a SET of arms does to one payload field
+    // -----------------------------------------------------------------------
+
+    /// <summary>A way a set of arms can close one payload field's domain.</summary>
+    /// <remarks>
+    /// The MEMBERSHIP is what <c>MatchArmSubsumption</c> can close: its two
+    /// credited forms (<see cref="Boolean"/>, <see cref="Option"/>) plus the
+    /// three it declines, each spelled so the decline is measured rather than
+    /// assumed. A form added to the owner and not here leaves the grid claiming
+    /// a completeness it does not have, which is why the owner's own summary
+    /// names this type.
+    /// </remarks>
+    [AxisWithNoOwner(
+        "no owner enumerates closure forms. MatchArmSubsumption.ClosesEveryValue is private "
+        + "and its arms are what this grid is measuring, so reading them would put the same "
+        + "author on both sides. The five values are the two forms the owner credits plus the "
+        + "three it declines with a stated reason, and the declines are spelled here so a "
+        + "decline that silently starts crediting shows up as a moved cell")]
+    internal enum ClosureForm
+    {
+        /// <summary>An unguarded <c>true</c> beside an unguarded <c>false</c>.</summary>
+        Boolean,
+
+        /// <summary>A total <c>Some</c> beside a <c>None</c>.</summary>
+        Option,
+
+        /// <summary>Every variant of a nested union, qualified: <c>Inner.X</c>.</summary>
+        NestedUnionQualified,
+
+        /// <summary>Every variant of a nested union, bare: <c>X</c>.</summary>
+        NestedUnionBare,
+
+        /// <summary>A relational pair that partitions a numeric field: <c>&gt; 0</c> and <c>&lt;= 0</c>.</summary>
+        Relational,
+    }
+
+    /// <summary>Whether the arm set closes the field or misses one value.</summary>
+    [AxisWithNoOwner(
+        "the two directions every closure form must be measured in. A form measured only "
+        + "closed cannot report that the rule stopped firing, and one measured only on the "
+        + "near miss cannot report that it started over-firing")]
+    internal enum Completeness
+    {
+        /// <summary>Every value of the field is written by some arm.</summary>
+        Closed,
+
+        /// <summary>One value is left out, so an input reaches the fallback.</summary>
+        OneValueMissing,
+    }
+
+    internal sealed record ClosureCell(ClosureForm Form, Completeness Completeness)
+    {
+        public string Id => $"{Form}/{Completeness}";
+    }
+
+    public static IReadOnlyList<ClosureCell> ClosureCells { get; } =
+        (from form in Enum.GetValues<ClosureForm>()
+         from completeness in Enum.GetValues<Completeness>()
+         select new ClosureCell(form, completeness)).ToArray();
+
+    private static string FieldTypeOf(ClosureForm form) => form switch
+    {
+        ClosureForm.Boolean => "Boolean",
+        ClosureForm.Option => "Option<Integer>",
+        ClosureForm.Relational => "Integer",
+        _ => "Inner",
+    };
+
+    /// <summary>The two sub-patterns a closure form writes, in arm order.</summary>
+    private static (string First, string Second) SubPatternsOf(ClosureForm form) => form switch
+    {
+        ClosureForm.Boolean => ("true", "false"),
+        ClosureForm.Option => ("Some(v)", "None"),
+        ClosureForm.NestedUnionQualified => ("Inner.X", "Inner.Y"),
+        ClosureForm.NestedUnionBare => ("X", "Y"),
+        _ => ("> 0", "<= 0"),
+    };
+
+    /// <summary>The module for one closure cell.</summary>
+    public static string Source(ClosureCell cell)
+    {
+        var (first, second) = SubPatternsOf(cell.Form);
+        var arms = new List<string> { $"    Payload {{ V: {first} }} => 1" };
+        if (cell.Completeness == Completeness.Closed)
+            arms.Add($"    Payload {{ V: {second} }} => 2");
+        arms.Add("    Other => 0");
+
+        return "module Test.CoverageClosure\n\n"
+            + "union Inner {\n  X\n  Y\n}\n\n"
+            + "union Subject {\n"
+            + $"  Payload(V: {FieldTypeOf(cell.Form)})\n"
+            + "  Other\n}\n\n"
+            + "pure Pick(s: Subject): Integer {\n"
+            + "  return match s {\n"
+            + string.Join("\n", arms) + "\n"
+            + "  };\n"
+            + "}\n";
+    }
+
+    /// <summary>
+    /// One input to a closure cell: how to build the payload, and the answer the
+    /// LANGUAGE gives for it. <c>null</c> means the match has no arm for this
+    /// value, so the emitted <c>switch</c> must throw.
+    /// </summary>
+    internal sealed record ClosureInput(string Description, string VariantName, string Payload, long? Answer);
+
+    /// <summary>
+    /// The inputs each closure cell is driven with. The first value takes arm
+    /// one, the second takes arm two when the set is closed and reaches the
+    /// fallback when it is not, and <c>Other</c> takes the closing arm — so
+    /// every cell has a witness on both sides of its own boundary.
+    /// </summary>
+    public static IReadOnlyList<ClosureInput> InputsFor(ClosureCell cell)
+    {
+        var missing = cell.Completeness == Completeness.OneValueMissing;
+        var (firstValue, secondValue) = cell.Form switch
+        {
+            ClosureForm.Boolean => ("true", "false"),
+            ClosureForm.Option => ("some", "none"),
+            ClosureForm.Relational => ("1", "0"),
+            _ => ("X", "Y"),
+        };
+
+        return
+        [
+            new($"Payload({firstValue})", "Payload", firstValue, 1),
+            new($"Payload({secondValue})", "Payload", secondValue, missing ? null : 2),
+            new("Other", "Other", string.Empty, 0),
+        ];
+    }
 }

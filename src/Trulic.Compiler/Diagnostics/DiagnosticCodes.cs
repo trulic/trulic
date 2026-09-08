@@ -656,12 +656,14 @@ public static class DiagnosticCodes
     /// never be legitimately silenced. Emitted at Warning severity today; the
     /// message names the union and the uncovered variant.
     /// <para>
-    /// COVERAGE is <see cref="Analysis.MatchArmSubsumption.FullyCoveredVariant"/>'s
-    /// question, not "does an arm name the variant". An arm whose field carries
-    /// a literal matches one value of the variant, so the rest stays uncovered
-    /// and reaches the fallback the emitter synthesises; the `help:` line
-    /// separates that case from a variant no arm names at all. Reference
-    /// §4.7.6 states the rule per pattern shape.
+    /// COVERAGE is <see cref="Analysis.MatchArmSubsumption.CoveredVariants"/>'s
+    /// question, not "does an arm name the variant", and it is read across the
+    /// arms that name ONE variant. An arm whose field carries a literal matches
+    /// one value of the variant, so the rest stays uncovered and reaches the
+    /// fallback the emitter synthesises — unless the sibling arms close that
+    /// field's domain between them. The `help:` line separates a constraining
+    /// arm from a variant no arm names at all. Reference §4.7.6 states the rule
+    /// per pattern shape and per closure form.
     /// </para>
     /// </summary>
     public const string NonExhaustiveVariantMatch = "TRULIC2077";

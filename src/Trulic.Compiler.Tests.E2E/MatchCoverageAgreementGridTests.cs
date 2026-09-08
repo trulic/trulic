@@ -15,25 +15,28 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// One grid for the two directions match exhaustiveness can be wrong in
-/// (#696, #688, and the audit pin under #979). Each cell takes ONE arm shape
-/// all the way — analysis, emission, Roslyn, execution — and asserts the
-/// invariant the whole corpus rests on: <b>the check and the emitted code
-/// agree</b>. A cell where <c>compile check</c> is silent and the emitted
-/// <c>switch</c> throws is one direction; a cell where the check warns and no
-/// input can reach the throw is the other.
+/// One grid for the ways match exhaustiveness can be wrong (#696, #688, and the
+/// audit pin under #979). Each cell takes an arm set all the way — analysis,
+/// emission, Roslyn, execution — and asserts the invariant the whole corpus
+/// rests on: <b>the check and the emitted code agree</b>. A cell where
+/// <c>compile check</c> is silent and the emitted <c>switch</c> throws is one
+/// direction; a cell where the check warns and no input can reach the throw is
+/// the other; a cell that returns the wrong arm's answer is a third the
+/// agreement invariant alone cannot see, which is why every cell that executes
+/// asserts VALUES rather than only "did it throw".
 /// <para>
-/// FALLTHROUGH IS AGREEMENT, and the table below names every cell that
-/// disagrees, with the issue that explains it as DATA. The language owns this
-/// question — it decides what covers a variant — so a rule that stops firing
-/// surfaces as an agreeing cell rather than as a silent pass
+/// FALLTHROUGH IS AGREEMENT, and <see cref="KnownDisagreements"/> names every
+/// cell that disagrees, with the issue that explains it as DATA. The language
+/// owns this question — it decides what covers a variant — so a rule that stops
+/// firing surfaces as a disagreeing cell rather than as a silent pass
 /// (AGENTS.md, "A derived grid may carry its baseline as RULES"). Retirement
-/// edits <see cref="KnownDisagreements"/> and the counts, not a baseline file.
+/// edits that table and the counts, not a baseline file.
 /// </para>
 /// <para>
-/// Two populations, one measurement and one assertion: a union subject, where
-/// coverage is a variant question (<see cref="MatchCoverageGrid"/>), and a
-/// scalar subject, where it is a value question and where #688's cells live.
+/// Three families, one measurement and one assertion: the SHAPE family varies
+/// one arm's shape over a union subject; the CLOSURE family varies what a SET
+/// of arms does to one payload field; the SCALAR family carries the shapes no
+/// union subject can spell, where #688's cells live.
 /// </para>
 /// </summary>
 public class MatchCoverageAgreementGridTests
@@ -41,7 +44,7 @@ public class MatchCoverageAgreementGridTests
     /// <summary>How the check side and the run-time side line up for one cell.</summary>
     public enum Verdict
     {
-        /// <summary>The emitted code compiles, and the check warns exactly when an input throws.</summary>
+        /// <summary>The emitted code compiles, answers correctly, and the check warns exactly when an input throws.</summary>
         Agree,
 
         /// <summary>Analysis refused the program, so nothing was emitted and nothing runs.</summary>
@@ -53,35 +56,45 @@ public class MatchCoverageAgreementGridTests
         /// <summary>The check warns and no input reaches the throw.</summary>
         WarnsButTotal,
 
+        /// <summary>An input takes an arm the language does not select for it.</summary>
+        WrongAnswer,
+
         /// <summary>Roslyn refused the emitted code.</summary>
         EmitRefused,
     }
 
     /// <summary>
-    /// The totality codes this grid reads. A diagnostic outside this set on a
-    /// grid fixture fails by NAME rather than flipping a cell, so an unrelated
-    /// rule added later is a legible failure instead of a quiet reclassification.
+    /// The codes this grid reads as "the check reports this match non-exhaustive
+    /// or unreachable". A diagnostic outside this set on a grid fixture fails by
+    /// NAME rather than flipping a cell, so an unrelated rule added later is a
+    /// legible failure instead of a quiet reclassification.
     /// </summary>
-    private static readonly string[] TotalityCodes =
+    private static readonly string[] CoverageCodes =
     [
         DiagnosticCodes.NonExhaustiveMatch,
         DiagnosticCodes.NonExhaustiveVariantMatch,
         DiagnosticCodes.GuardedArmCannotCloseMatch,
         DiagnosticCodes.NonExhaustiveValueMatch,
+        DiagnosticCodes.RedundantVariantMatchArm,
+        DiagnosticCodes.UnreachableMatchArm,
     ];
 
     /// <summary>
     /// Every cell whose verdict is not <see cref="Verdict.Agree"/> or
     /// <see cref="Verdict.Refused"/>, with the issue that explains it. A cell
-    /// absent from here must agree.
+    /// absent from here must agree — see
+    /// <see cref="EveryKnownDisagreement_NamesACellTheGridGenerates"/> for what
+    /// bounds that claim.
     /// </summary>
     private static readonly Dictionary<string, (Verdict Verdict, int Issue)> KnownDisagreements =
         new(StringComparer.Ordinal)
         {
             // A property pattern with no constraining sub-pattern matches every
-            // value of a non-nullable value type, so the fallback the emitter
-            // synthesises is unreachable and Roslyn refuses it. TRULIC2102's
-            // claim — an uncovered value reaches the throw — is false there.
+            // value of a NON-NULLABLE VALUE TYPE, so the fallback the emitter
+            // synthesises is unreachable and Roslyn refuses it. `Uuid` is one
+            // representative of that class: `Date { Year: y }`, `Time`,
+            // `DateTime`, `Integer`, `Decimal` and `Boolean` behave the same,
+            // and #688's own table measures all nine names.
             ["scalar/Uuid/total-member"] = (Verdict.EmitRefused, 688),
 
             // The same claim reached from the other route: unguarded literal
@@ -96,19 +109,46 @@ public class MatchCoverageAgreementGridTests
             // the language can express reaches the throw TRULIC2102 promises.
             // The advised `_` arm is dead code for every Trulic caller.
             ["scalar/String/total-member"] = (Verdict.WarnsButTotal, 688),
+
+            // The owner declines a nested union's variant set, and both
+            // spellings say why. The QUALIFIED one lowers to a constant pattern
+            // Roslyn refuses (CS9135), so crediting it would make check silent
+            // over a program that does not build.
+            ["closure/NestedUnionQualified/Closed"] = (Verdict.EmitRefused, 688),
+            ["closure/NestedUnionQualified/OneValueMissing"] = (Verdict.EmitRefused, 688),
+
+            // The BARE one lowers to `{ V: var X }`, which rebinds the variant
+            // name as a C# local, so `Payload(Y)` takes the `X` arm and the
+            // program answers wrongly. This is the shape the check is silent on
+            // and the agreement invariant alone cannot see.
+            ["closure/NestedUnionBare/Closed"] = (Verdict.WrongAnswer, 696),
+            ["closure/NestedUnionBare/OneValueMissing"] = (Verdict.WrongAnswer, 696),
+
+            // A relational pair partitions the field, but deciding that needs an
+            // interval solver rather than a closure form, so the owner declines
+            // and TRULIC2077 over-fires. The near-miss twin agrees, which is
+            // what shows the decline is the whole of the gap.
+            ["closure/Relational/Closed"] = (Verdict.WarnsButTotal, 696),
         };
+
+    /// <summary>
+    /// The issues a disagreement may cite. Written down rather than reflected
+    /// because no accessor in this tree lists open issues; what the gate can
+    /// take is that a cell never cites a number nobody chose.
+    /// </summary>
+    private static readonly int[] CitableIssues = [688, 696];
 
     // -----------------------------------------------------------------------
     // The population, and what bounds it
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// The union population's exact size, per arity. A computed baseline
-    /// absorbs a new cell into an existing rule and passes, so the count is
-    /// the only thing that can report the population moved.
+    /// Each family's exact size. A computed baseline absorbs a new cell into an
+    /// existing rule and passes, so the count is the only thing that can report
+    /// a population moved.
     /// </summary>
     [Fact]
-    public void TheUnionPopulation_HasTheSizeTheLanguageAdmits()
+    public void EveryFamily_HasTheSizeItsAxesAdmit()
     {
         var byArity = MatchCoverageGrid.Cells
             .GroupBy(c => c.Variant.Arity)
@@ -122,21 +162,28 @@ public class MatchCoverageAgreementGridTests
         // Arity 2: ADR-0013 drops the positional head.
         Assert.Equal((2 * 1 + 1 * 3) * 3, byArity[2]);
         Assert.Equal(45, MatchCoverageGrid.Cells.Count);
+
+        // Five closure forms in both directions.
+        Assert.Equal(10, MatchCoverageGrid.ClosureCells.Count);
+
+        // The scalar family is hand-listed, so its size is the only thing that
+        // reports a cell deleted rather than fixed.
+        Assert.Equal(5, ScalarSources.Count);
     }
 
     /// <summary>
-    /// The population is bounded by the SUBJECT rather than by this file: every
-    /// AST node kind the coverage owner discriminates must appear in a cell's
-    /// pattern, or be declined here with a reason. A node kind added to
-    /// <c>MatchArmSubsumption</c> that the generator cannot spell fails this,
-    /// instead of disappearing from a grid that still looks complete.
+    /// The shape population is bounded by the SUBJECT rather than by this file:
+    /// every AST node kind the coverage owner discriminates must appear in a
+    /// cell's pattern. A node kind added to <c>MatchArmSubsumption</c> that the
+    /// generator cannot spell fails this, instead of disappearing from a grid
+    /// that still looks complete.
     /// </summary>
     [Fact]
     public void EveryPatternKindTheCoverageOwnerReads_IsSpelledByACell()
     {
         var owner = typeof(MatchArmSubsumption);
         var read = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var name in new[] { "IsTotalVariantPattern", "VariantName" })
+        foreach (var name in new[] { "IsTotalVariantPattern", "VariantName", "ArmCoverage" })
         {
             var method = owner.GetMethod(name, BindingFlags.Public | BindingFlags.Static)
                 ?? throw new InvalidOperationException($"MatchArmSubsumption.{name} not found.");
@@ -145,13 +192,11 @@ public class MatchCoverageAgreementGridTests
 
         var spelled = MatchCoverageGrid.Cells
             .Select(c => TrulicParser.Parse(MatchCoverageGrid.Source(c)))
+            .Concat(MatchCoverageGrid.ClosureCells
+                .Select(c => TrulicParser.Parse(MatchCoverageGrid.Source(c))))
             .SelectMany(m => PatternsOf(m).Select(p => p.GetType().Name))
             .ToHashSet(StringComparer.Ordinal);
 
-        // `ConstructExpr` reaches the owner through the emitter's rewritten AST
-        // (`UfcsRewriter` lowers a braced pattern to it), and the parser
-        // produces it directly for the same spelling — so the grid spells it.
-        // Nothing here is declined.
         Assert.Empty(read.Except(spelled).OrderBy(n => n, StringComparer.Ordinal));
     }
 
@@ -172,10 +217,10 @@ public class MatchCoverageAgreementGridTests
     }
 
     // -----------------------------------------------------------------------
-    // The measurement
+    // The shape family
     // -----------------------------------------------------------------------
 
-    public static TheoryData<string> UnionCells()
+    public static TheoryData<string> ShapeCells()
     {
         var data = new TheoryData<string>();
         foreach (var cell in MatchCoverageGrid.Cells) data.Add(cell.Id);
@@ -183,36 +228,70 @@ public class MatchCoverageAgreementGridTests
     }
 
     [Theory]
-    [MemberData(nameof(UnionCells))]
-    public void AUnionCell_AgreesBetweenCheckAndRunTime(string id)
+    [MemberData(nameof(ShapeCells))]
+    public void AShapeCell_AgreesBetweenCheckAndRunTime(string id)
     {
         var cell = MatchCoverageGrid.Cells.Single(c => c.Id == id);
         var source = MatchCoverageGrid.Source(cell);
-        var measured = Measure(source, "Test.CoverageGrid.CoverageGridFunctions", "Area", DriveUnion);
 
-        AssertVerdict("union/" + id, measured, source);
+        // The AXIS decides what to expect, never the measurement. Only a guard
+        // with nothing unguarded behind it leaves the match unclosed, and
+        // TRULIC2097 is an error, so that is the one shape cell analysis
+        // refuses. A cell that stops being emitted therefore fails here rather
+        // than passing as "refused, so nothing to compare".
+        var expected = cell.Guard == MatchCoverageGrid.GuardForm.Guarded
+            ? Verdict.Refused
+            : Verdict.Agree;
 
-        // The axis says what the arm covers; the compiler says what it
+        var measured = Measure(source, "Test.CoverageGrid.CoverageGridFunctions", "Area", DriveShape);
+        AssertVerdict("shape/" + id, expected, measured, source);
+
+        // The axis says what the arm set covers; the compiler says what it
         // reported. Both sides are needed: a cell where the emitter dropped the
         // arm would agree with the run time and still be wrong.
-        if (measured.Verdict is Verdict.Agree)
+        if (measured.Verdict == Verdict.Agree)
+            Assert.Equal(!cell.ArmSetCoversTheVariant, measured.CheckReportsNonExhaustive);
+    }
+
+    // -----------------------------------------------------------------------
+    // The closure family
+    // -----------------------------------------------------------------------
+
+    public static TheoryData<string> ClosureCells()
+    {
+        var data = new TheoryData<string>();
+        foreach (var cell in MatchCoverageGrid.ClosureCells) data.Add(cell.Id);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ClosureCells))]
+    public void AClosureCell_AgreesBetweenCheckAndRunTime(string id)
+    {
+        var cell = MatchCoverageGrid.ClosureCells.Single(c => c.Id == id);
+        var source = MatchCoverageGrid.Source(cell);
+        var inputs = MatchCoverageGrid.InputsFor(cell);
+
+        var measured = Measure(
+            source, "Test.CoverageClosure.CoverageClosureFunctions", "Pick",
+            method => DriveClosure(method, inputs));
+
+        AssertVerdict("closure/" + id, Verdict.Agree, measured, source);
+
+        // The axis says whether the set closes the field; the compiler says
+        // whether it reported the variant uncovered.
+        if (measured.Verdict == Verdict.Agree)
         {
-            Assert.Equal(!cell.ArmCoversItsVariant, measured.CheckReportsNonExhaustive);
-        }
-        else if (measured.Verdict is Verdict.Refused)
-        {
-            // Only a guard makes the analyzer refuse a cell: TRULIC2097 is an
-            // error, and a guarded arm with nothing unguarded behind it leaves
-            // the match unclosed.
-            Assert.Equal(MatchCoverageGrid.GuardForm.Guarded, cell.Guard);
+            Assert.Equal(
+                cell.Completeness == MatchCoverageGrid.Completeness.OneValueMissing,
+                measured.CheckReportsNonExhaustive);
         }
     }
 
-    /// <summary>
-    /// The scalar population. Each entry is a subject type, an arm set, and the
-    /// host values the emitted function is driven with — the shapes #688
-    /// measures, which no union cell can spell.
-    /// </summary>
+    // -----------------------------------------------------------------------
+    // The scalar family
+    // -----------------------------------------------------------------------
+
     public static TheoryData<string> ScalarCells()
     {
         var data = new TheoryData<string>();
@@ -278,7 +357,34 @@ public class MatchCoverageAgreementGridTests
             "Kind",
             method => DriveScalar(method, values));
 
-        AssertVerdict("scalar/" + id, measured, source);
+        // No scalar cell carries a guard, so none of them is refused at
+        // analysis; the expectation comes from the family, not from the run.
+        AssertVerdict("scalar/" + id, Verdict.Agree, measured, source);
+    }
+
+    // -----------------------------------------------------------------------
+    // The baseline's own gates
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Every disagreement names a cell some family generates, and cites an
+    /// issue. Without the first half a cell deleted from a family leaves its
+    /// entry standing and the evidence silently stops being measured — the
+    /// vacuous shape #688 part 1 itself indicts.
+    /// </summary>
+    [Fact]
+    public void EveryKnownDisagreement_NamesACellTheGridGenerates()
+    {
+        var generated = MatchCoverageGrid.Cells.Select(c => "shape/" + c.Id)
+            .Concat(MatchCoverageGrid.ClosureCells.Select(c => "closure/" + c.Id))
+            .Concat(ScalarSources.Keys.Select(k => "scalar/" + k))
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.Empty(KnownDisagreements.Keys.Where(k => !generated.Contains(k))
+            .OrderBy(k => k, StringComparer.Ordinal));
+        Assert.All(KnownDisagreements,
+            entry => Assert.Contains(entry.Value.Issue, CitableIssues));
+        Assert.Equal(8, KnownDisagreements.Count);
     }
 
     // -----------------------------------------------------------------------
@@ -288,36 +394,25 @@ public class MatchCoverageAgreementGridTests
     private sealed record Measurement(
         Verdict Verdict,
         bool CheckReportsNonExhaustive,
-        bool RuntimeThrows,
         string Detail);
 
-    private static void AssertVerdict(string key, Measurement measured, string source)
+    /// <summary>What driving the emitted function produced.</summary>
+    private sealed record Drive(bool Throws, string? WrongAnswer);
+
+    private static void AssertVerdict(string key, Verdict fromTheAxis, Measurement measured, string source)
     {
-        var expected = KnownDisagreements.TryGetValue(key, out var known)
-            ? known.Verdict
-            : measured.Verdict == Verdict.Refused ? Verdict.Refused : Verdict.Agree;
+        var expected = KnownDisagreements.TryGetValue(key, out var known) ? known.Verdict : fromTheAxis;
 
         Assert.True(
             expected == measured.Verdict,
             $"{key}: expected {expected}, measured {measured.Verdict}.\n{measured.Detail}\n{source}");
     }
 
-    /// <summary>
-    /// Every non-agreeing cell resolves to an issue, which is the linkage a
-    /// hand-written baseline file would otherwise give by hand.
-    /// </summary>
-    [Fact]
-    public void EveryKnownDisagreement_CitesAnIssue()
-    {
-        Assert.All(KnownDisagreements, entry => Assert.True(entry.Value.Issue > 0, entry.Key));
-        Assert.Equal(3, KnownDisagreements.Count);
-    }
-
     private static Measurement Measure(
         string source,
         string typeName,
         string methodName,
-        Func<MethodInfo, bool> drive)
+        Func<MethodInfo, Drive> drive)
     {
         var module = TrulicParser.Parse(source);
         var analysis = SemanticAnalyzer.Analyze([module]);
@@ -328,14 +423,15 @@ public class MatchCoverageAgreementGridTests
             .Where(d => d.Code != DiagnosticCodes.MissingHappyPathVerification)
             .ToList();
 
-        var unexpected = reported.Select(d => d.Code).Where(c => !TotalityCodes.Contains(c)).Distinct().ToList();
+        var unexpected = reported.Select(d => d.Code).Where(c => !CoverageCodes.Contains(c)).Distinct().ToList();
         Assert.True(unexpected.Count == 0,
-            "A code outside the totality set reached a grid fixture: " + string.Join(", ", unexpected));
+            "A code outside the coverage set reached a grid fixture: " + string.Join(", ", unexpected)
+            + "\n" + source);
 
         var nonExhaustive = reported.Count > 0;
 
         if (reported.Any(d => d.Severity == DiagnosticSeverity.Error))
-            return new Measurement(Verdict.Refused, nonExhaustive, false,
+            return new Measurement(Verdict.Refused, nonExhaustive,
                 "analysis refused: " + string.Join(", ", reported.Select(d => d.Code)));
 
         var emitted = CSharpEmitter.Emit(module).ToList();
@@ -352,7 +448,7 @@ public class MatchCoverageAgreementGridTests
             var ids = result.Diagnostics
                 .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
                 .Select(d => d.Id).Distinct().OrderBy(i => i, StringComparer.Ordinal);
-            return new Measurement(Verdict.EmitRefused, nonExhaustive, false,
+            return new Measurement(Verdict.EmitRefused, nonExhaustive,
                 "Roslyn refused: " + string.Join(" ", ids));
         }
 
@@ -362,18 +458,31 @@ public class MatchCoverageAgreementGridTests
         var method = functions.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static)
             ?? throw new InvalidOperationException($"{methodName} was not emitted.");
 
-        var throws = drive(method);
-        var verdict = (nonExhaustive, throws) switch
+        var driven = drive(method);
+
+        // A wrong answer outranks the agreement reading: check and run time can
+        // agree that nothing throws while the program computes the wrong thing.
+        if (driven.WrongAnswer is not null)
+            return new Measurement(Verdict.WrongAnswer, nonExhaustive, driven.WrongAnswer);
+
+        var verdict = (nonExhaustive, driven.Throws) switch
         {
             (true, true) or (false, false) => Verdict.Agree,
             (false, true) => Verdict.SilentButThrows,
             _ => Verdict.WarnsButTotal,
         };
-        return new Measurement(verdict, nonExhaustive, throws,
-            $"check={nonExhaustive} throws={throws}");
+        return new Measurement(verdict, nonExhaustive,
+            $"check={nonExhaustive} throws={driven.Throws}");
     }
 
-    private static bool DriveUnion(MethodInfo method)
+    /// <summary>
+    /// The shape family drives every value TWICE — with a guard input that
+    /// makes the guard true and one that makes it false. Without the false
+    /// drive no cell ever reaches "the guard did not fire and nothing else
+    /// matched", which is the state TRULIC2097 exists to prevent, and the
+    /// fifteen guard cells would read the same if the emitter dropped guards.
+    /// </summary>
+    private static Drive DriveShape(MethodInfo method)
     {
         var assembly = method.DeclaringType!.Assembly;
         var threw = false;
@@ -381,29 +490,77 @@ public class MatchCoverageAgreementGridTests
         {
             var variantType = assembly.GetTypes().Single(t => t.Name == variantName);
             var value = Activator.CreateInstance(variantType, payload.Cast<object>().ToArray());
-            threw |= Throws(method, [value!, 1L]);
+            foreach (var guardInput in new[] { 1L, 0L })
+                threw |= Throws(method, [value!, guardInput]).Threw;
         }
-        return threw;
+        return new Drive(threw, null);
     }
 
-    private static bool DriveScalar(MethodInfo method, IReadOnlyList<object> values)
+    /// <summary>
+    /// The closure family asserts the ANSWER, not only whether the program
+    /// threw. A nested variant name lowered as a binder answers the wrong arm
+    /// and never throws, so "did it throw" cannot express the state.
+    /// </summary>
+    private static Drive DriveClosure(MethodInfo method, IReadOnlyList<MatchCoverageGrid.ClosureInput> inputs)
+    {
+        var assembly = method.DeclaringType!.Assembly;
+        var threw = false;
+        foreach (var input in inputs)
+        {
+            var value = ClosurePayload(assembly, input);
+            var (caught, answer) = Throws(method, [value]);
+            if (caught) { threw = true; continue; }
+            if (input.Answer is { } expected && !Equals(answer, expected))
+                return new Drive(threw, $"{input.Description} answered {answer}, the language says {expected}");
+            if (input.Answer is null)
+                return new Drive(threw, $"{input.Description} answered {answer}, the language covers it with no arm");
+        }
+        return new Drive(threw, null);
+    }
+
+    private static object ClosurePayload(Assembly assembly, MatchCoverageGrid.ClosureInput input)
+    {
+        var variantType = assembly.GetTypes().Single(t => t.Name == input.VariantName);
+        if (input.Payload.Length == 0) return Singleton(variantType);
+
+        object payload = input.Payload switch
+        {
+            "true" => true,
+            "false" => false,
+            "some" => Trulic.Runtime.Option.Some(5L),
+            "none" => Trulic.Runtime.Option.None<long>(),
+            "X" or "Y" => Singleton(assembly.GetTypes().Single(t => t.Name == input.Payload)),
+            _ => long.Parse(input.Payload, System.Globalization.CultureInfo.InvariantCulture),
+        };
+        return Activator.CreateInstance(variantType, payload)!;
+    }
+
+    /// <summary>The instance of a payload-free variant: a singleton, never a
+    /// constructor — the emitter gives such a variant no parameterless one.</summary>
+    private static object Singleton(Type type) =>
+        type.GetProperties(BindingFlags.Public | BindingFlags.Static)
+            .Where(p => type.IsAssignableFrom(p.PropertyType)).Select(p => p.GetValue(null)).FirstOrDefault()
+        ?? type.GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => type.IsAssignableFrom(f.FieldType)).Select(f => f.GetValue(null)).FirstOrDefault()
+        ?? Activator.CreateInstance(type)!;
+
+    private static Drive DriveScalar(MethodInfo method, IReadOnlyList<object> values)
     {
         var threw = false;
-        foreach (var value in values) threw |= Throws(method, [value]);
-        return threw;
+        foreach (var value in values) threw |= Throws(method, [value]).Threw;
+        return new Drive(threw, null);
     }
 
-    private static bool Throws(MethodInfo method, object[] args)
+    private static (bool Threw, object? Answer) Throws(MethodInfo method, object[] args)
     {
         try
         {
-            method.Invoke(null, args);
-            return false;
+            return (false, method.Invoke(null, args));
         }
         catch (TargetInvocationException ex)
             when (ex.InnerException is InvalidOperationException { Message: "Non-exhaustive match" })
         {
-            return true;
+            return (true, null);
         }
     }
 }

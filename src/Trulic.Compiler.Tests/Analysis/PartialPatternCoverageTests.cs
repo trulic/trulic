@@ -13,7 +13,13 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// variant for it, which is a different question from what the arm covers. The
 /// two questions have separate owners: <c>ResolveMatchSubject</c> reads the
 /// name to find the subject's union, and coverage reads
-/// <c>MatchArmSubsumption.FullyCoveredVariant</c>.
+/// <c>MatchArmSubsumption.CoveredVariants</c>.
+/// </para>
+/// <para>
+/// Coverage is read across the arm SET, not one arm at a time: arms that
+/// between them close one payload field cover the variant none of them covers
+/// alone. The closure forms are the ones the owner already credits for a
+/// SUBJECT, so the two positions give one answer.
 /// </para>
 /// <para>
 /// The emit-and-execute twin is
@@ -65,7 +71,7 @@ public class PartialPatternCoverageTests
             diagnostic.Message);
         Assert.Equal(
             "Arm 1 matches only some 'Rect' values because it constrains a field. "
-            + "Add an arm that binds every field, or an unguarded wildcard (_) arm.",
+            + "Add an unguarded wildcard (_) arm, or an arm that binds every field after it.",
             diagnostic.Help);
         // The `match` keyword, line 9 of the assembled module: the diagnostic
         // points at the match, not at the union or the function.
@@ -103,7 +109,7 @@ public class PartialPatternCoverageTests
         Assert.Equal("Match on 'Shape' does not cover variant 'Circle'", diagnostic.Message);
         Assert.Equal(
             "Arm 2 matches only some 'Circle' values because it constrains a field. "
-            + "Add an arm that binds every field, or an unguarded wildcard (_) arm.",
+            + "Add an unguarded wildcard (_) arm, or an arm that binds every field after it.",
             diagnostic.Help);
     }
 
@@ -152,8 +158,8 @@ public class PartialPatternCoverageTests
     [Theory]
     [InlineData("bare", "    Rect => 1\n    Circle => 2")]
     [InlineData("qualified", "    Shape.Rect => 1\n    Shape.Circle => 2")]
-    [InlineData("braced binding", "    Rect { Width: w, Height: h } => w * h\n    Circle(r) => r")]
-    [InlineData("braced discard", "    Rect { Width: _, Height: _ } => 1\n    Circle(r) => r")]
+    [InlineData("braced binding", "    Rect { Width: w, Height: h } => w * h\n    Circle { R: r } => r")]
+    [InlineData("braced discard", "    Rect { Width: _, Height: _ } => 1\n    Circle { R: _ } => 9")]
     [InlineData("positional binding", "    Rect { Width: w, Height: h } => w * h\n    Circle(r) => r")]
     [InlineData("positional discard", "    Rect { Width: w, Height: h } => w * h\n    Circle(_) => 9")]
     [InlineData("braced arity one", "    Rect { Width: w, Height: h } => w * h\n    Circle { R: r } => r")]
@@ -196,5 +202,247 @@ public class PartialPatternCoverageTests
                 Rect { Width: w, Height: h } => 0
                 Circle(r) => r
             """));
+    }
+
+    // -----------------------------------------------------------------------
+    // Field-level closure: the arm SET closes a payload field (#696)
+    // -----------------------------------------------------------------------
+
+    private static List<Diagnostic> Of(string source, string code) =>
+        Analyze(source).Where(d => d.Code == code).ToList();
+
+    private const string FieldUnions = """
+        module Test.FieldClosure
+
+        union Inner {
+          X
+          Y
+        }
+
+        union Flag {
+          On(V: Boolean)
+          Off
+        }
+
+        union Holds {
+          Has(P: Option<Integer>)
+          Empty
+        }
+
+        union Wraps {
+          A(P: Inner)
+          B
+        }
+
+        union Ranged {
+          Span(W: Integer)
+          Nothing
+        }
+
+        union Pair {
+          Both(L: Boolean, R: Boolean)
+          Neither
+        }
+
+
+        """;
+
+    private static List<Diagnostic> Field(string subjectType, string arms) =>
+        Of(FieldUnions + $"pure F(s: {subjectType}): Integer {{\n  return match s {{\n" + arms + "\n  };\n}\n",
+            DiagnosticCodes.NonExhaustiveVariantMatch);
+
+    /// <summary>
+    /// The false positive the shape-only rule opened: two arms that between
+    /// them match every <c>Boolean</c> payload cover the variant, and no input
+    /// reaches the emitted fallback. The subject position already credits an
+    /// unguarded <c>true</c>/<c>false</c> pair; the field position now gives
+    /// the same answer.
+    /// </summary>
+    [Fact]
+    public void ABooleanPayloadClosedByTheArmSet_CoversTheVariant()
+    {
+        Assert.Empty(Field("Flag", """
+                On { V: true } => 1
+                On { V: false } => 2
+                Off => 0
+            """));
+    }
+
+    /// <summary>One value short is still uncovered — the near miss that keeps
+    /// the closure form from buying silence by switching the rule off.</summary>
+    [Fact]
+    public void ABooleanPayloadMissingOneValue_LeavesTheVariantUncovered()
+    {
+        var diagnostic = Assert.Single(Field("Flag", """
+                On { V: true } => 1
+                Off => 0
+            """));
+        Assert.Equal("Match on 'Flag' does not cover variant 'On'", diagnostic.Message);
+    }
+
+    /// <summary>The same closure form over an <c>Option</c> payload: a total
+    /// <c>Some</c> beside a <c>None</c>, which is what
+    /// <c>ClosedByUnguardedArms</c> already credits for a subject.</summary>
+    [Fact]
+    public void AnOptionPayloadClosedByTheArmSet_CoversTheVariant()
+    {
+        Assert.Empty(Field("Holds", """
+                Has { P: Some(v) } => v
+                Has { P: None } => 7
+                Empty => 9
+            """));
+    }
+
+    /// <summary>A <c>Some</c> carrying a literal leaves the rest of the payload
+    /// open, so the pair does not close — the same rule the subject position
+    /// applies to <c>Some(0)</c>.</summary>
+    [Fact]
+    public void AnOptionPayloadWithALiteralSome_LeavesTheVariantUncovered()
+    {
+        var diagnostic = Assert.Single(Field("Holds", """
+                Has { P: Some(0) } => 1
+                Has { P: None } => 7
+                Empty => 9
+            """));
+        Assert.Equal("Match on 'Holds' does not cover variant 'Has'", diagnostic.Message);
+    }
+
+    /// <summary>
+    /// TWO constrained fields need the CROSS of their domains: these four arms
+    /// close each field alone and leave nothing uncovered, but the rule credits
+    /// one varying field only, so it declines. Declining is the sound
+    /// direction — the alternative is a product this owner does not compute.
+    /// </summary>
+    [Fact]
+    public void TwoConstrainedFields_AreNotCredited()
+    {
+        var diagnostic = Assert.Single(Field("Pair", """
+                Both { L: true, R: true } => 1
+                Both { L: true, R: false } => 2
+                Both { L: false, R: true } => 3
+                Both { L: false, R: false } => 4
+                Neither => 0
+            """));
+        Assert.Equal("Match on 'Pair' does not cover variant 'Both'", diagnostic.Message);
+    }
+
+    /// <summary>
+    /// A nested union's variant set is NOT credited, and the reason is the
+    /// emitter: it lowers the qualified spelling to a constant pattern Roslyn
+    /// refuses, and the bare spelling to a binder that rebinds the variant name.
+    /// Crediting either would make check silent over a program that does not
+    /// build, or one that answers wrongly.
+    /// <c>MatchCoverageAgreementGridTests</c> measures both.
+    /// </summary>
+    [Theory]
+    [InlineData("qualified", "    A { P: Inner.X } => 1\n    A { P: Inner.Y } => 2\n    B => 0")]
+    [InlineData("relational", "")]
+    public void AnUncreditedClosureForm_LeavesTheVariantUncovered(string form, string arms)
+    {
+        var diagnostics = form == "relational"
+            ? Field("Ranged", """
+                    Span { W: > 0 } => 1
+                    Span { W: <= 0 } => 2
+                    Nothing => 0
+                """)
+            : Field("Wraps", arms);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(
+            form == "relational"
+                ? "Match on 'Ranged' does not cover variant 'Span'"
+                : "Match on 'Wraps' does not cover variant 'A'",
+            diagnostic.Message);
+    }
+
+    /// <summary>
+    /// TRULIC2097 reads the same closure forms. It is an ERROR, so a
+    /// disagreement between the two rules refuses a program the coverage rule
+    /// calls total: the guarded arm here is closed by the Boolean pair beside it.
+    /// </summary>
+    [Fact]
+    public void TheTotalityErrorReadsTheSameFieldClosure()
+    {
+        var source = FieldUnions + """
+            pure F(s: Flag, p: Boolean): Integer {
+              return match s {
+                On { V: true } => 1
+                On { V: false } => 2
+                Off => 0
+                On { V: true } when p => 3
+              };
+            }
+            """;
+
+        Assert.Empty(Of(source, DiagnosticCodes.GuardedArmCannotCloseMatch));
+        Assert.Empty(Of(source, DiagnosticCodes.NonExhaustiveVariantMatch));
+    }
+
+    // -----------------------------------------------------------------------
+    // The subject axis: a union reached through an alias (#696)
+    // -----------------------------------------------------------------------
+
+    private const string AliasedUnion = """
+        module Test.AliasSubject
+
+        union Status {
+          Draft
+          Active(Level: Integer)
+        }
+
+        type StatusAlias: Status
+
+
+        """;
+
+    /// <summary>
+    /// The subject's union was dropped whole when an alias renamed it, so the
+    /// variant loop never ran and the fixed defect stayed live one indirection
+    /// away: this module passed <c>compile check</c> and threw at run time.
+    /// </summary>
+    [Fact]
+    public void AnAliasedSubject_ReportsAnUncoveredVariant()
+    {
+        var diagnostic = Assert.Single(Of(AliasedUnion + """
+            pure F(s: StatusAlias): Integer {
+              return match s {
+                Draft => 0
+              };
+            }
+            """, DiagnosticCodes.NonExhaustiveVariantMatch));
+
+        Assert.Equal("Match on 'Status' does not cover variant 'Active'", diagnostic.Message);
+        Assert.Equal("Add an arm for 'Active', or an unguarded wildcard (_) arm.", diagnostic.Help);
+    }
+
+    /// <summary>The partial pattern this pull request fixes, one alias away.</summary>
+    [Fact]
+    public void AnAliasedSubject_ReportsAPartiallyCoveredVariant()
+    {
+        var diagnostic = Assert.Single(Of(AliasedUnion + """
+            pure F(s: StatusAlias): Integer {
+              return match s {
+                Draft => 0
+                Active(1) => 1
+              };
+            }
+            """, DiagnosticCodes.NonExhaustiveVariantMatch));
+
+        Assert.Equal("Match on 'Status' does not cover variant 'Active'", diagnostic.Message);
+    }
+
+    /// <summary>The silence twin: a total arm set over the alias draws nothing,
+    /// so the new resolution did not buy the diagnostic with a false positive.</summary>
+    [Fact]
+    public void AnAliasedSubject_WithATotalArmSet_DrawsNothing()
+    {
+        Assert.Empty(Of(AliasedUnion + """
+            pure F(s: StatusAlias): Integer {
+              return match s {
+                Draft => 0
+                Active(n) => n
+              };
+            }
+            """, DiagnosticCodes.NonExhaustiveVariantMatch));
     }
 }

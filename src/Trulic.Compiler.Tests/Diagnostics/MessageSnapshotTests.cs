@@ -559,6 +559,49 @@ public class MessageSnapshotTests
     }
 
     /// <summary>
+    /// The OTHER remedy TRULIC2077 renders. The fixture above has no arm for
+    /// the uncovered variant, so it can only ever carry the missing-arm help;
+    /// an author who wrote a constraining arm reads "does not cover variant
+    /// 'Rect'" beside an arm that plainly names <c>Rect</c>, and the help line
+    /// is what resolves that. Rendered here so both branches of the remedy are
+    /// pinned as text rather than only as an equality in an analyzer test.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_PartiallyCoveredVariant_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Circle(R: Integer)
+            }
+
+            pure Area(s: Shape): Integer {
+              return match s {
+                Rect { Width: 1, Height: 1 } => 1
+                Circle(r) => r
+              };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-partially-covered-variant.trulic");
+
+        AssertMatchesSnapshot("semantic-partially-covered-variant", rendered);
+    }
+
+    /// <summary>
     /// #587 / TRULIC2097. The snapshot holds the analyzer to naming the match
     /// subject and the offending arm, and holds the caret to the guarded arm
     /// rather than the match head.

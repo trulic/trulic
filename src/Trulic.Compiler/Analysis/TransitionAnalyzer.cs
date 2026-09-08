@@ -1650,7 +1650,13 @@ public static class TransitionAnalyzer
         // shadowed — an owner in name only, with the real decision duplicated
         // here. The owner decides, and the wildcard guard below
         // governs only what it actually owns.
-        CheckGuardedArmTotality(match, Domain, diagnostics);
+        // The payload types of the subject's variants, so both totality rules
+        // read one answer about what closes a payload field. TRULIC2097 is an
+        // error and TRULIC2077 a warning, so a disagreement refuses a program
+        // the coverage rule calls total.
+        var payloadOf = PayloadDomains(subject, symbols);
+
+        CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics);
 
         // Runs on both sides of the wildcard return: the defect is the ARM's
         // type, which a catch-all does not repair.
@@ -1661,22 +1667,13 @@ public static class TransitionAnalyzer
 
         if (subject is null) return Domain;
 
-        // Coverage is MatchArmSubsumption.FullyCoveredVariant's question, not
-        // this method's: a guarded arm `Active when c` may fail to fire, and a
-        // partial destructuring `Rect { Width: 1, Height: 1 }` matches one
-        // value of its variant. Reading the arm's variant NAME instead credits
-        // both, which is the coverage the emitted `switch` does not have. Two
-        // guarded arms for the same variant whose guards are jointly total
-        // still trip this — the user adds an unguarded fallback or rewrites the
-        // guards into an `if`/match shape that exposes the full domain. This is
-        // the same trade-off the module-VC under-guards claim makes for
-        // primitive subjects (integer / decimal).
-        var coveredVariants = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var arm in match.Arms)
-        {
-            if (MatchArmSubsumption.FullyCoveredVariant(arm) is { } covered)
-                coveredVariants.Add(covered);
-        }
+        // `VariantName` alone cannot separate a total pattern from a partial
+        // one, so reading it credits `Rect { Width: 1, Height: 1 }` with every
+        // `Rect` — coverage the emitted `switch` does not have. Coverage is
+        // MatchArmSubsumption.CoveredVariants' question, over the arm SET:
+        // arms that between them close one payload field cover the variant none
+        // of them covers alone.
+        var coveredVariants = MatchArmSubsumption.CoveredVariants(match, payloadOf);
 
         foreach (var variant in subject.EffectiveVariants)
         {
@@ -1697,28 +1694,78 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// The payload fields of each variant, with the closure form each field's
+    /// declared type admits — the input
+    /// <see cref="MatchArmSubsumption.CoveredVariants"/> needs to decide whether
+    /// a set of arms closes a field between them. Null when no union resolved.
+    /// <para>
+    /// POSITIVELY determined, never guessed: a field whose type this cannot
+    /// walk to <c>Boolean</c> or <c>Option</c> is
+    /// <see cref="MatchArmSubsumption.PayloadFieldDomain.Undetermined"/>, and
+    /// nothing but a binding closes it.
+    /// </para>
+    /// </summary>
+    private static MatchArmSubsumption.PayloadResolver? PayloadDomains(
+        VariantDomain? subject, SymbolTable symbols)
+    {
+        if (subject is null) return null;
+
+        return variant =>
+        {
+            var fields = subject.PayloadOf(variant);
+            if (fields is null || fields.Count == 0) return null;
+
+            var domains = new (string, MatchArmSubsumption.PayloadFieldDomain)[fields.Count];
+            for (var i = 0; i < fields.Count; i++)
+                domains[i] = (fields[i].Name, DomainOfFieldType(fields[i].Type, symbols));
+            return domains;
+        };
+    }
+
+    private static MatchArmSubsumption.PayloadFieldDomain DomainOfFieldType(
+        TypeRef type, SymbolTable symbols)
+    {
+        if (string.Equals(type.Name, "Option", StringComparison.Ordinal))
+            return MatchArmSubsumption.PayloadFieldDomain.Option;
+
+        var terminal = ResolveAliasChain(type.Name, symbols) ?? type.Name;
+        return string.Equals(terminal, "Boolean", StringComparison.Ordinal)
+            ? MatchArmSubsumption.PayloadFieldDomain.Boolean
+            : MatchArmSubsumption.PayloadFieldDomain.Undetermined;
+    }
+
+    /// <summary>
     /// TRULIC2077's remedy. The two ways a variant goes uncovered need
     /// different advice, and the message alone cannot separate them: an author
     /// who wrote <c>Rect { Width: 1, Height: 1 }</c> reads "does not cover
     /// variant 'Rect'" beside an arm that plainly names <c>Rect</c>.
     /// <para>
+    /// The gap comes from <see cref="MatchArmSubsumption.ArmCoverage"/> — the
+    /// owner — so a closure form added there cannot leave this saying "because
+    /// it constrains a field" about an arm uncovered for another reason.
+    /// </para>
+    /// <para>
     /// A GUARDED arm reads as a plain miss here. The guard is TRULIC2097's
-    /// subject, and it names the arm; describing it again in this code's help
-    /// would report one defect twice in two vocabularies.
+    /// subject, and that code names the arm; describing it again would report
+    /// one defect twice in two vocabularies.
+    /// </para>
+    /// <para>
+    /// The wildcard leads. Adding a total arm is the other remedy and it must go
+    /// AFTER the constrained one — placed first it makes the author's own arm
+    /// dead (TRULIC2049), trading one diagnostic for another.
     /// </para>
     /// </summary>
     private static string PartialCoverageHelp(MatchExpr match, string variantName)
     {
         for (var i = 0; i < match.Arms.Count; i++)
         {
-            var arm = match.Arms[i];
-            if (arm.Guard is not null) continue;
-            if (!string.Equals(MatchArmSubsumption.VariantName(arm.Pattern), variantName, StringComparison.Ordinal))
-                continue;
-            if (MatchArmSubsumption.IsTotalVariantPattern(arm.Pattern)) continue;
+            var (variant, gap) = MatchArmSubsumption.ArmCoverage(match.Arms[i]);
+            if (gap != MatchArmSubsumption.CoverageGap.ConstrainedField) continue;
+            if (!string.Equals(variant, variantName, StringComparison.Ordinal)) continue;
 
             return $"Arm {i + 1} matches only some '{variantName}' values because it constrains "
-                + "a field. Add an arm that binds every field, or an unguarded wildcard (_) arm.";
+                + "a field. Add an unguarded wildcard (_) arm, or an arm that binds every field "
+                + "after it.";
         }
 
         return $"Add an arm for '{variantName}', or an unguarded wildcard (_) arm.";
@@ -1799,6 +1846,7 @@ public static class TransitionAnalyzer
     private static void CheckGuardedArmTotality(
         MatchExpr match,
         Func<SubjectDomain?> resolveDomain,
+        MatchArmSubsumption.PayloadResolver? payloadOf,
         List<Diagnostic> diagnostics)
     {
         // Every arm, not ReachablePrefix: the prefix boundary is an unguarded
@@ -1828,7 +1876,7 @@ public static class TransitionAnalyzer
             return;
 
         if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match, domain.VariantNames, domain.IsBoolean))
+                match, domain.VariantNames, domain.IsBoolean, payloadOf))
             return;
 
         var subjectText = DescribeSubject(match.Subject);
@@ -2681,10 +2729,31 @@ public static class TransitionAnalyzer
     };
 
     /// <summary>
+    /// The variant domain an alias chain ends at, or null when it does not end
+    /// at one. The scoped walk continues each hop in the module that DECLARED
+    /// the alias when a module set is in hand, exactly as
+    /// <see cref="DomainOfDeclaredType"/> does; the consumer's own table is the
+    /// whole scope otherwise.
+    /// </summary>
+    private static VariantDomain? AliasedVariantDomain(string declaredTypeName, SymbolTable symbols)
+    {
+        if (_moduleLookup is not null && _consumingModule is not null)
+            return VariantDomains.DomainThroughAliases(
+                declaredTypeName, symbols, _moduleLookup, _consumingModule);
+
+        var baseName = ResolveAliasChain(declaredTypeName, symbols);
+        return baseName is null || string.Equals(baseName, declaredTypeName, StringComparison.Ordinal)
+            ? null
+            : VariantDomains.DomainOf(
+                symbols.ResolveType(baseName, includeErrorTypes: true), symbols);
+    }
+
+    /// <summary>
     /// Resolves the union declaration being matched using three strategies:
     /// 1. Subject is a bare identifier whose type is a function parameter of union type.
     /// 2. Arm patterns are qualified identifiers (e.g. <c>Status.Draft</c>).
     /// 3. Arm patterns are bare identifiers that are all variants of the same known union.
+    /// An alias of a union resolves through strategy 1's own alias hop.
     /// </summary>
     private static VariantDomain? ResolveMatchSubject(
         MatchExpr match,
@@ -2704,6 +2773,17 @@ public static class TransitionAnalyzer
             var entry = symbols.ResolveType(declaredTypeName, includeErrorTypes: true);
             var subject = VariantDomains.DomainOf(entry, symbols);
             if (subject is not null) return subject;
+
+            // An ALIAS renames its union, so `type Doc: DocStatus` admits
+            // exactly `DocStatus`'s variants. `DomainOf` reads the declaration
+            // it is handed and has no alias case, so without this hop every
+            // alias-typed subject came back unresolved and the variant loop was
+            // dropped whole: `match s { Draft => 0 }` over `type StatusAlias:
+            // Status` passed check and threw at run time. This is the same walk
+            // TRULIC2097 and TRULIC2102 already take (§4.7.6's alias row).
+            var viaAlias = AliasedVariantDomain(declaredTypeName, symbols);
+            if (viaAlias is not null) return viaAlias;
+
             if (entry is not null) return null;
         }
 
@@ -2943,27 +3023,19 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Extracts a variant name from a match arm pattern, handling bare identifiers,
-    /// qualified identifiers, and constructor calls (variants with fields).
+    /// The variant name a match-arm pattern CONCERNS, from the one owner
+    /// (<see cref="MatchArmSubsumption.VariantName"/>). Subject resolution and
+    /// payload binding need it, and a partial pattern names its variant as well
+    /// as a total one does.
     /// <para>
-    /// It answers "which variant does this pattern CONCERN", which is what
-    /// resolving the subject's union needs — a partial pattern names its
-    /// variant as well as a total one does. It is not an answer about COVERAGE:
-    /// ask <see cref="MatchArmSubsumption.FullyCoveredVariant"/> for that.
+    /// It is not an answer about COVERAGE. Ask
+    /// <see cref="MatchArmSubsumption.CoveredVariants"/> for that: reading this
+    /// name instead credits <c>Rect { Width: 1, Height: 1 }</c> with every
+    /// <c>Rect</c>.
     /// </para>
     /// </summary>
-    private static string? ExtractPatternVariantName(AstNode pattern)
-    {
-        return pattern switch
-        {
-            IdentifierExpr id when id.Name != "_" => id.Name,
-            QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^1],
-            CallExpr call => ExtractPatternVariantName(call.Target),
-            // Named-record destructuring pattern `E.Variant { … }` (ADR-0013).
-            ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
-            _ => null
-        };
-    }
+    private static string? ExtractPatternVariantName(AstNode pattern) =>
+        MatchArmSubsumption.VariantName(pattern);
 
     /// <summary>
     /// Extracts the qualified union name from a match arm pattern (all segments

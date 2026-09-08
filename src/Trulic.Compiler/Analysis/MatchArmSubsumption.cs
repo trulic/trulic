@@ -282,10 +282,46 @@ internal static class MatchArmSubsumption
     private static bool IsBindingSubPattern(AstNode node) => node is IdentifierExpr;
 
     /// <summary>
+    /// Why one arm does not cover the variant it names. The owner answers this
+    /// beside <see cref="FullyCoveredVariant"/>, so a consumer that must explain
+    /// the gap — TRULIC2077's <c>help:</c> line — reads the reason rather than
+    /// re-deriving this composition inverted.
+    /// </summary>
+    internal enum CoverageGap
+    {
+        /// <summary>The arm covers every value of its variant.</summary>
+        None,
+
+        /// <summary>The pattern names no variant: a wildcard, a literal, a comparison.</summary>
+        NamesNoVariant,
+
+        /// <summary>A guard is an arbitrary runtime predicate, so the arm may not fire.</summary>
+        Guarded,
+
+        /// <summary>A field carries a sub-pattern that constrains rather than binds.</summary>
+        ConstrainedField,
+    }
+
+    /// <summary>
+    /// The variant this arm names, and whether it covers it. One answer, so no
+    /// consumer asks half the question.
+    /// </summary>
+    public static (string? Variant, CoverageGap Gap) ArmCoverage(MatchArm arm)
+    {
+        if (arm is null) throw new System.ArgumentNullException(nameof(arm));
+        var variant = VariantName(arm.Pattern);
+        if (variant is null) return (null, CoverageGap.NamesNoVariant);
+        if (arm.Guard is not null) return (variant, CoverageGap.Guarded);
+        return IsTotalVariantPattern(arm.Pattern)
+            ? (variant, CoverageGap.None)
+            : (variant, CoverageGap.ConstrainedField);
+    }
+
+    /// <summary>
     /// The variant this arm covers IN FULL, or null. An arm covers a variant
     /// when it has no guard and its pattern is total for that variant, so this
     /// is <see cref="VariantName"/> and <see cref="IsTotalVariantPattern"/>
-    /// asked together — the one place the two are combined.
+    /// asked together.
     /// <para>
     /// It answers a DIFFERENT question from <see cref="VariantName"/> alone,
     /// and the difference is the whole point. "Which variant does this arm
@@ -295,17 +331,190 @@ internal static class MatchArmSubsumption
     /// credits <c>Rect { Width: 1, Height: 1 }</c> with every <c>Rect</c>, so
     /// <c>compile check</c> passes and the emitted <c>switch</c> throws
     /// <c>InvalidOperationException("Non-exhaustive match")</c> on the rest of
-    /// the variant. Every coverage consumer asks HERE:
-    /// <see cref="LiveArms(MatchExpr)"/>, <see cref="ClosedByUnguardedArms"/>,
-    /// TRULIC2077 and TRULIC2086.
+    /// the variant.
+    /// </para>
+    /// <para>
+    /// ONE arm is the whole question here. A SET of arms can close a variant no
+    /// single one of them covers, and <see cref="CoveredVariants"/> decides
+    /// that; a consumer holding the subject's payload types asks there.
     /// </para>
     /// </summary>
     public static string? FullyCoveredVariant(MatchArm arm)
     {
-        if (arm is null) throw new System.ArgumentNullException(nameof(arm));
-        if (arm.Guard is not null || !IsTotalVariantPattern(arm.Pattern))
-            return null;
-        return VariantName(arm.Pattern);
+        var (variant, gap) = ArmCoverage(arm);
+        return gap == CoverageGap.None ? variant : null;
+    }
+
+    // -----------------------------------------------------------------------
+    // Field-level closure (#696)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// The closure form one payload field's declared type admits, as far as the
+    /// CALLER positively determined it. The caller owns type resolution; this
+    /// carries only what a closure form needs.
+    /// </summary>
+    internal enum PayloadFieldDomain
+    {
+        /// <summary>Nothing closes this field but a binding or a discard.</summary>
+        Undetermined,
+
+        /// <summary>A <c>Boolean</c> field: an unguarded <c>true</c> and <c>false</c> close it.</summary>
+        Boolean,
+
+        /// <summary>An <c>Option</c> field: an unguarded total <c>Some</c> beside a <c>None</c> closes it.</summary>
+        Option,
+    }
+
+    /// <summary>The payload fields of one variant, in declared order, each with
+    /// its closure form. Null when the caller could not type that variant.</summary>
+    internal delegate IReadOnlyList<(string Field, PayloadFieldDomain Domain)>? PayloadResolver(string variant);
+
+    /// <summary>
+    /// The variants the arm SET covers — <see cref="FullyCoveredVariant"/>
+    /// widened from one arm to the arms that name one variant together.
+    /// <para>
+    /// A variant is covered when one unguarded arm is total for it, or when the
+    /// unguarded arms naming it close one payload field between them while
+    /// binding every other field. The closure forms are the ones this type
+    /// already credits for a SUBJECT — an unguarded <c>true</c>/<c>false</c>
+    /// pair over a <c>Boolean</c>, a total <c>Some</c> beside a <c>None</c> over
+    /// an <c>Option</c> (<see cref="ClosedByUnguardedArms"/>) — read one level
+    /// down. Two answers to "do these two literals exhaust a Boolean" was the
+    /// defect: the subject position said yes and the field position said no.
+    /// </para>
+    /// <para>
+    /// ONE field varies per candidate set, deliberately. Two constrained fields
+    /// need the CROSS of their domains — <c>Rect { Width: 1, Height: 1 }</c>
+    /// beside <c>Rect { Width: 2, Height: 2 }</c> leaves <c>Rect(1, 2)</c>
+    /// uncovered — and this owner computes no product and must not approximate one.
+    /// </para>
+    /// <para>
+    /// WHAT IS DELIBERATELY NOT CREDITED, because crediting it would move the
+    /// defect rather than fix it. A nested union's variant set: the emitter
+    /// lowers <c>A { P: Inner.X }</c> to a constant pattern Roslyn refuses
+    /// (CS9135), and the bare spelling <c>A { P: X }</c> to <c>{ P: var X }</c>,
+    /// which rebinds the variant name so <c>A(Y)</c> takes the <c>X</c> arm.
+    /// Crediting either makes <c>compile check</c> silent over a program that
+    /// does not build, or one that answers wrongly. A relational pair
+    /// (<c>{ W: &gt; 0 }</c> beside <c>{ W: &lt;= 0 }</c>) is not credited
+    /// either: deciding it needs an interval solver, not a closure form. All
+    /// three are measured as cells of <c>MatchCoverageAgreementGridTests</c>.
+    /// </para>
+    /// </summary>
+    public static HashSet<string> CoveredVariants(MatchExpr match, PayloadResolver? payloadOf = null)
+    {
+        if (match is null) throw new System.ArgumentNullException(nameof(match));
+
+        var covered = new HashSet<string>(System.StringComparer.Ordinal);
+        Dictionary<string, List<MatchArm>>? constrained = null;
+
+        foreach (var arm in match.Arms)
+        {
+            var (variant, gap) = ArmCoverage(arm);
+            if (variant is null) continue;
+            if (gap == CoverageGap.None) { covered.Add(variant); continue; }
+            if (gap != CoverageGap.ConstrainedField || payloadOf is null) continue;
+
+            constrained ??= new Dictionary<string, List<MatchArm>>(System.StringComparer.Ordinal);
+            if (!constrained.TryGetValue(variant, out var arms))
+                constrained[variant] = arms = new List<MatchArm>();
+            arms.Add(arm);
+        }
+
+        if (constrained is null) return covered;
+
+        foreach (var entry in constrained)
+        {
+            if (covered.Contains(entry.Key)) continue;
+            if (payloadOf!(entry.Key) is not { Count: > 0 } fields) continue;
+            if (ClosesEveryValue(entry.Value, fields))
+                covered.Add(entry.Key);
+        }
+
+        return covered;
+    }
+
+    /// <summary>
+    /// Whether these arms close the variant by leaving exactly one field
+    /// constrained and closing that field's domain between them.
+    /// </summary>
+    private static bool ClosesEveryValue(
+        List<MatchArm> arms, IReadOnlyList<(string Field, PayloadFieldDomain Domain)> fields)
+    {
+        for (var i = 0; i < fields.Count; i++)
+        {
+            if (fields[i].Domain == PayloadFieldDomain.Undetermined) continue;
+
+            var sawTrue = false;
+            var sawFalse = false;
+            var sawTotalSome = false;
+            var sawNone = false;
+
+            foreach (var arm in arms)
+            {
+                if (!BindsEveryFieldBut(arm.Pattern, fields, i)) continue;
+                var sub = SubPatternAt(arm.Pattern, fields, i);
+                if (sub is null) continue;
+
+                switch (sub)
+                {
+                    case LiteralExpr { Kind: LiteralKind.Boolean } lit
+                        when fields[i].Domain == PayloadFieldDomain.Boolean:
+                        if (string.Equals(lit.RawValue, "true", System.StringComparison.Ordinal)) sawTrue = true;
+                        else if (string.Equals(lit.RawValue, "false", System.StringComparison.Ordinal)) sawFalse = true;
+                        break;
+                    case SomeExpr { Value: IdentifierExpr } when fields[i].Domain == PayloadFieldDomain.Option:
+                        sawTotalSome = true;
+                        break;
+                    case NoneExpr when fields[i].Domain == PayloadFieldDomain.Option:
+                        sawNone = true;
+                        break;
+                }
+            }
+
+            if ((sawTrue && sawFalse) || (sawTotalSome && sawNone))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether every field of the pattern except <paramref name="except"/>
+    /// binds rather than constrains — the condition that makes one field the only
+    /// one varying across the candidate arms.</summary>
+    private static bool BindsEveryFieldBut(
+        AstNode pattern, IReadOnlyList<(string Field, PayloadFieldDomain Domain)> fields, int except)
+    {
+        for (var i = 0; i < fields.Count; i++)
+        {
+            if (i == except) continue;
+            var sub = SubPatternAt(pattern, fields, i);
+            if (sub is null || !IsBindingSubPattern(sub)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The sub-pattern this pattern writes at one declared field, in
+    /// either destructuring form, or null when it writes none.</summary>
+    private static AstNode? SubPatternAt(
+        AstNode pattern, IReadOnlyList<(string Field, PayloadFieldDomain Domain)> fields, int index)
+    {
+        switch (pattern)
+        {
+            case CallExpr call:
+                return index < call.Arguments.Count ? call.Arguments[index] : null;
+            case ConstructExpr ctor:
+                foreach (var assignment in ctor.Assignments)
+                {
+                    if (assignment is FieldAssignment { Path.Count: 1 } fa
+                        && string.Equals(fa.Path[0], fields[index].Field, System.StringComparison.Ordinal))
+                        return fa.Value;
+                }
+                return null;
+            default:
+                return null;
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -348,7 +557,8 @@ internal static class MatchArmSubsumption
     public static bool ClosedByUnguardedArms(
         MatchExpr match,
         IReadOnlyCollection<string>? subjectVariants,
-        bool subjectIsBoolean)
+        bool subjectIsBoolean,
+        PayloadResolver? payloadOf = null)
     {
         // ONE pass, and deliberately allocation-free on the path that matters.
         // TransitionAnalyzer asks this for EVERY match in the codebase — the
@@ -421,6 +631,19 @@ internal static class MatchArmSubsumption
         // non-empty variant set — the same answer the old empty-set scan gave.
         if (wantVariants && covered is not null && subjectVariants!.All(covered.Contains))
             return true;
+
+        // A variant no single arm covers can still be closed by the arms that
+        // name it together. Asked ONLY when the fast scan above fell short and
+        // the caller supplied payload types, so the `_`-closer hot path never
+        // pays for the second pass. This and TRULIC2077 must give one answer:
+        // TRULIC2097 is an ERROR, so a disagreement here refuses a program the
+        // coverage rule calls total.
+        if (wantVariants && payloadOf is not null)
+        {
+            var jointly = CoveredVariants(match, payloadOf);
+            if (subjectVariants!.All(jointly.Contains))
+                return true;
+        }
 
         if (sawTotalSome && sawNone)
             return true;
