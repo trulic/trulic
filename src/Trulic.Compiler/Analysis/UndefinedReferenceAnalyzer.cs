@@ -377,52 +377,59 @@ public static class UndefinedReferenceAnalyzer
         foreach (var entry in transitions.Entries)
         {
             // Every arrow position sees the host's fields, the transition's
-            // parameters, the block's capabilities, and the host itself. The
-            // emitted entry method takes the host as a parameter named `self`
-            // (`TransitionEmitter`), so `self.<field>` is a READ that lowers
-            // and compiles. `self` remains unwritable — a `with` update names
-            // a field, never a path off `self` — and
-            // `AnnotatedLetRootReachabilityTests` owns that line.
+            // parameters and the block's capabilities.
             var scope = Scope(fieldScope);
             scope.UnionWith(entry.Params.Select(p => p.Name));
             scope.UnionWith(transitions.Capabilities);
-            scope.Add("self");
+
+            // `self.<field>` is a READ that lowers: the emitted entry method
+            // takes the host as a parameter of that name, so the author's
+            // written-out receiver and the rewrite's synthesized one are the
+            // same text. Normalizing to the bare field admits the read WITHOUT
+            // admitting the receiver as a value — a bare `self` stays a name
+            // the arrow does not bind, which is the only answer the emitter can
+            // honour, because the host is not a value any payload, guard or
+            // update slot has a type for.
+            //
+            // The owner of that rewrite is `SelfFieldNormalizer`, and its gate
+            // is its own: a real `self` binding keeps its accesses intact.
+            var normalize = !scope.Contains("self");
+            AstNode Read(AstNode node) =>
+                normalize ? Binding.SelfFieldNormalizer.Normalize(node) : node;
 
             foreach (var arrow in entry.Arrows)
             {
                 foreach (var check in arrow.Checks)
-                    WalkCheck(check, scope, context);
+                {
+                    WalkCheck(
+                        check with
+                        {
+                            Condition = Read(check.Condition),
+                            RejectsExpr = Read(check.RejectsExpr),
+                        },
+                        scope,
+                        context);
+                }
                 foreach (var update in arrow.WithUpdates)
-                    Walk(update.Value, scope, context);
-                WalkTransitionTarget(arrow.TargetVariant, scope, context);
+                    Walk(Read(update.Value), scope, context);
+                WalkTransitionTarget(Read(arrow.TargetVariant), scope, context);
             }
         }
     }
 
     /// <summary>
-    /// A transition arrow's target. The target NAMES a state, and that name has
-    /// its own owners — #463's TRULIC2006 for an unknown variant and
-    /// <see cref="TransitionGraphAnalyzer"/>'s TRULIC2066 for a form the graph
-    /// cannot place — so the head is never validated here; validating it too
-    /// would report one typo twice, in two vocabularies.
+    /// A transition arrow's target payload. The arguments are ordinary value
+    /// references that <see cref="Binding.CodeRootEnumerator"/> roots as
+    /// <c>CodeRootKind.TransitionTarget</c> and the emitter lowers into the entry
+    /// method; the target's NAME is a state, answered by #463's TRULIC2006 and by
+    /// <see cref="TransitionGraphAnalyzer"/>'s TRULIC2066, so validating it here
+    /// would report one typo in two vocabularies.
     /// <para>
-    /// The payload ARGUMENTS are ordinary value references.
-    /// <see cref="Binding.CodeRootEnumerator"/> roots them as
-    /// <c>CodeRootKind.TransitionTarget</c>, and the emitter lowers them into
-    /// the entry method beside the guards and the <c>with</c> updates. An
-    /// argument this walk does not read is a name nothing resolves, and it
-    /// reaches the host compiler as a raw CS0103
-    /// (<c>probes/979-transition-target-payload-unresolved</c>).
-    /// </para>
-    /// <para>
-    /// Only the call form carries arguments, which is why a target that is not
-    /// a <see cref="CallExpr"/> returns nothing to walk. A bare name and a
-    /// dotted name enter their variant with no payload, and every remaining
-    /// shape is one <see cref="TransitionGraphAnalyzer"/> cannot place, so
-    /// TRULIC2066 refuses it before the emitter sees it.
-    /// <c>TransitionTargetPayloadScopeTests.BracedTargetPayload_IsRefusedByTheGraphOwner</c>
-    /// holds that line — so this walk follows the target grammar rather than
-    /// re-deriving it.
+    /// Only the call form carries arguments, which is why any other target
+    /// returns nothing to walk: a bare or dotted name enters its variant with no
+    /// payload, and TRULIC2066 refuses every remaining shape before the emitter
+    /// sees it. <c>probes/979-transition-target-payload-unresolved</c> records
+    /// the defect; <c>TransitionTargetPayloadScopeTests</c> holds both lines.
     /// </para>
     /// </summary>
     private static void WalkTransitionTarget(AstNode target, HashSet<string> scope, Context context)

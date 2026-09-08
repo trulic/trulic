@@ -102,6 +102,10 @@ public class TransitionTargetPayloadScopeTests
                   })
             """,
         ["a name under a qualified target"] = "St.Cancelled(reasn)",
+        // The receiver is not a value. `self.Field` is a read the emitter
+        // lowers; `self` alone has no slot with a type for it, and the emitted
+        // `St.Cancelled(self)` is CS1503 rather than a program.
+        ["the bare receiver"] = "Cancelled(self)",
     };
 
     /// <summary>
@@ -180,10 +184,13 @@ public class TransitionTargetPayloadScopeTests
     }
 
     /// <summary>
-    /// The run is the property. A payload that reaches the emitted entry method
-    /// and drops its value satisfies both grids above, so each spelling of a
-    /// value carries one row: the transition runs, and the new state holds what
-    /// the payload named.
+    /// The run is the property, because a payload that reaches the emitted entry
+    /// method and drops its value satisfies both grids above. The cells are the
+    /// four spellings of a NAMED value — a parameter, a field bare, the same
+    /// field through the receiver, and a call — each asserting which value the
+    /// new state holds. The remaining admitted cells are covered as compile-and-
+    /// check only: a literal names nothing, and a capability, a qualified target
+    /// and a binder over a field carry a value these four already pin.
     /// </summary>
     [Theory]
     [InlineData("a transition parameter", "Cancelled(reason)", "\"late\"")]

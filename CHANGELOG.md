@@ -185,11 +185,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   argument that names a field, a function, a capability or a parameter lowers
   and runs. The target's NAME stays the state owner's: **TRULIC2006** and
   **TRULIC2066** answer for it, so one typo is not reported twice.
-- **`self.<field>` is a legal read in a transition arrow.** The emitted entry
-  method takes the host as a parameter named `self`, so the written-out receiver
-  lowers wherever the bare field does. The arrow scope carried the bare names
-  only, which refused the explicit spelling in a guard and in a `with` update
-  with **TRULIC2002**. `self` stays unwritable: a `with` update names a field.
+- **`self.<field>` is a legal read in a transition arrow, and `self` alone is
+  not a value.** The emitted entry method takes the host as a parameter named
+  `self`, so the written-out receiver lowers wherever the bare field does. The
+  arrow scope carried the bare names only, which refused the explicit spelling
+  in a guard and in a `with` update with **TRULIC2002**. The read is admitted by
+  normalizing it to the field, which leaves the receiver itself a name the arrow
+  does not bind: `Cancelled(self)` and `check self == …` stay **TRULIC2002**,
+  because no payload, guard or update slot has a type for the host. Writing
+  through the receiver is a third question the language does not answer —
+  `with { self.Note: … }` reads its path as field names that no walk validates,
+  and only the host compiler refuses the emitted update
+  (`probes/994-transition-self-path-with-update`).
 - **An expression-shaped match arm body is checked (#594).**
   `match s { Point => zzzUndefined  _ => 0 }` passed `compile check` while the
   block-bodied spelling of the same arm was refused. `ParseMatchArmBody` wraps a

@@ -549,6 +549,39 @@ public class UndefinedReferenceAnalyzerTests
             d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
 
+    /// <summary>
+    /// The receiver is not a VALUE. <c>self.&lt;field&gt;</c> is a read the
+    /// emitter lowers; <c>self</c> alone reaches no slot with a type for it, so
+    /// <c>St.Cancelled(self)</c> is CS1503 and <c>check self == self</c> is
+    /// CS0019. Admitting the read must not admit the receiver, and every arrow
+    /// position answers the same way.
+    /// <para>
+    /// <c>self</c> is not WRITABLE either, and there the language says nothing:
+    /// a <c>with</c> update reads its path as field names that no walk
+    /// validates, so <c>with { self.Note: … }</c> passes the check and Roslyn
+    /// refuses the emitted update
+    /// (<c>probes/994-transition-self-path-with-update</c>).
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TransitionArrow_BareSelf_IsRefusedInEveryPosition()
+    {
+        var payload = Assert.Single(
+            Analyze(TargetModule("Cancelled(self)")),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'self' is not defined", payload.Message);
+
+        var guardAndUpdate = Analyze(TargetModule("""
+            Cancelled(reason)
+                    check self == reason rejects Bad.Nope
+                    with { Note: self }
+            """))
+            .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol)
+            .ToList();
+        Assert.Equal(2, guardAndUpdate.Count);
+        Assert.All(guardAndUpdate, d => Assert.Equal("Value 'self' is not defined", d.Message));
+    }
+
     // =========================================================================
     // Statement-shaped match arm bodies (#594)
     // =========================================================================

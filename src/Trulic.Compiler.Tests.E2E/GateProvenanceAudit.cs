@@ -1021,7 +1021,7 @@ internal static class GateProvenanceAudit
                 + "rewrite's own walk, which nothing here asks"),
             ["TransitionTargetPayloadScopeTests"] = new(
                 StatedUnowned, "UnresolvablePayload_IsRefusedInTrulic",
-                "the three payload-shape grids are hand-kept, and the class says so: the target "
+                "the payload-shape grids are hand-kept, and the class says so: the target "
                 + "grammar is ParsePostfixExpr and no owner enumerates the expression forms "
                 + "under it, so a shape missing from the grids is one this gate does not judge"),
             ["UfcsEmitTargetE2ETests"] = new(
