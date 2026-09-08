@@ -128,20 +128,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the check was skipped whole, so a partial arm passed and threw at run
   time. The union the binder named now answers which variants exist, whose
   payloads close a field, and what the message prints, and it is resolved in
-  the module that DECLARED it — so a consumer that declares its own `Status`
-  beside an alias of another one gets an answer about the union its subject
-  actually has.
-- **A literal arm is typed on every route to its union (#696).** `On { V: true }`
-  over a payload field declared `Integer` is the arm **TRULIC2101** refuses, and
-  it was refused only where the subject named its union directly. Reached
-  through an alias, a `let` and a selective import, the rule read the field from
-  the CONSUMER's payload index, found no entry for a union that module cannot
-  spell, and declined — so `compile check` accepted the arms and the emitted C#
-  failed to build (`CS0029`). A consumer declaring its own union of the same
-  name answered in the other direction, refusing a legal program from the wrong
-  declaration. The field's type now comes from the union the binder named, so
-  the route decides nothing. `probes/990-alias-bound-payload-literal` records
-  the shape.
+  the module that DECLARED it. **Only those two rules.** Which type a payload
+  FIELD has is still read in the consuming scope, because the emitter renders a
+  variant pattern by the union's simple name, so a consumer declaring its own
+  `Status` beside an alias of another one gets a `TRULIC2101` about its own
+  field — a refusal that is wrong about its reason and is the only thing keeping
+  that program away from a host error. `probes/990-same-named-union-literal-refusal`
+  and `probes/990-alias-bound-payload-literal` record both directions; #644's
+  own fork decides them, under #691.
 - **Three legal programs the compiler turned away, on codes `trulic.json`
   cannot demote (#979).** Each drew a band-2 error no configuration can
   override.

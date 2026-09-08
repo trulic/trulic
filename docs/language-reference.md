@@ -3354,9 +3354,11 @@ An arm that covers nothing still names its variant, so `TRULIC2077` says *"does 
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
-**All three rules name the union the binder named.** Where a match's subject is a call or a `let` whose declared type reaches a union — through any number of alias hops, and through a selective import that hides the union itself — that union answers *which variants exist*, *whose payloads close a field* and *what type a payload field has*, and it is the name the diagnostic prints. A union's name is unique within its module and nowhere else, so the declaring module resolves it: a consumer that declares its own `Status` beside an alias of another module's `Status` gets an answer about the one its subject actually has, and `TRULIC2101` refuses `On { V: true }` over an `Integer` field on both routes rather than only the direct one.
+**The two coverage rules name the union the binder named.** Where a match's subject is a call or a `let` whose declared type reaches a union — through any number of alias hops, and through a selective import that hides the union itself — that union answers *which variants exist* and *whose payloads close a field*, and it is the name `TRULIC2077` and `TRULIC2097` print. A union's name is unique within its module and nowhere else, so the declaring module resolves it.
 
-Only where the binder types **no** union at all — a subject the binder cannot type, such as a `let` bound from an `if` — does the compiler fall back to INFERRING one from the arm names. That inference is not sound and cannot be made sound: it cannot separate two unions that declare the same variants, and it accepts an unrelated union whose variants are a *superset* of the arms, which reports `does not cover variant 'Extra'` about a union the match never mentions. It is what the compiler had before a binder existed; where it is wrong, the fix is to give the subject a declared type.
+**`TRULIC2101` does not.** A literal arm is typed against the subject **as declared in the consuming scope**, so where a selective import hides the union an alias renames, a payload field types as whatever that name means locally — or as nothing at all. The compiler does not read the declaring module here, and the reason is the emitter rather than the rule: a variant pattern is emitted under the union's *simple* name, so a program these arms were accepted for would fail in the host instead. See "What a match does not check" below.
+
+Only where the binder types **no** union at all — a subject the binder cannot type, such as a `let` bound from an `if` — does the compiler fall back to INFERRING one from the arm names. That inference is not sound and cannot be made sound: it cannot separate two unions that declare the same variants, and it accepts an unrelated union whose variants are a *superset* of the arms, which reports `does not cover variant 'Extra'` about a union the match never mentions. It is what the compiler had before a binder existed; where it is wrong, the fix is to give the subject a declared type. `TransitionAnalyzerTests.Match_Strategy3_SingleCandidateUnion_StillWarns` and `Match_Strategy3_AmbiguousUnion_NoFalseWarning` re-take both halves.
 
 `TRULIC2097` is checked only where the compiler can **positively type the subject**. What closes the match then depends on that type:
 
@@ -3379,6 +3381,17 @@ match n {              // n: Integer
 ```
 
 Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind.
+
+**What a match does not check.** Each row is a program `compile check` accepts whose emitted C# the host refuses, or a refusal whose reason is not the one the message gives. All four are the same defect underneath — a **name** identifies a type here and a name is unique only within its module — and none is closed by this rule alone, because the emitter renders a variant pattern under the union's *simple* name (#644's own fork: qualify the emit, or refuse at analysis; #691 is the keystone, with #654 for the emitter half and #765 for the emitted static type references).
+
+| the program | what happens | the shape |
+| :--- | :--- | :--- |
+| a consumer declares its own union of the name an imported alias renames | `TRULIC2101` refuses arms that are legal for the library's field — a refusal that is right about the outcome and wrong about its reason: with the payload types AGREEING the same shape is check-clean and the emitted pattern is refused by the host | `probes/990-same-named-union-literal-refusal` |
+| the base union is hidden by a selective import, so a payload field types as nothing | the arm is accepted and the emitted C# does not build; the DIRECT twin, one module and a parameter of the union's own type, refuses the same arm | `probes/990-alias-bound-payload-literal` |
+| the payload field is declared through an alias (`type IntId: Integer`) | the same route asymmetry: accepted on the bound route, refused on the direct twin (#637, #693) | — |
+| the payload field is declared `Option<T>` | typed by neither route: `On { V: true }` over an `Option<Integer>` field is accepted on both, and the host refuses it (#637, #693) | — |
+
+The route deciding the verdict is the part to notice: it means giving a subject a different but equivalent declared type can change whether an arm is refused. Until #644 is settled, write the arm over a subject whose union the consuming module can spell.
 
 **The two numeric classes are separate, and compatibility between them runs ONE WAY.** An integer literal over a `Decimal` subject is accepted — `1` is a legal constant pattern for a decimal, and the value widens — but a decimal literal over an integral subject is **refused**, because it does not:
 

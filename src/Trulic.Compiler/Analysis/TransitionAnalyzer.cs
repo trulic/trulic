@@ -1678,8 +1678,7 @@ public static class TransitionAnalyzer
 
         // Runs on both sides of the wildcard return: the defect is the ARM's
         // type, which a catch-all does not repair.
-        CheckLiteralPatternTyping(
-            match, Domain, matchedUnion, analysis, symbols, diagnostics);
+        CheckLiteralPatternTyping(match, Domain, analysis, symbols, diagnostics);
 
         if (hasUnguardedWildcard)
             return Domain;
@@ -1719,9 +1718,13 @@ public static class TransitionAnalyzer
     /// two declarations may share.
     /// </summary>
     /// <remarks>
-    /// The three match rules read this one answer, so none can reason over a
-    /// union another rejects. Reference §4.7.6 states the rule, and
-    /// <c>PartialPatternCoverageTests</c>' subject rows pin both directions.
+    /// The TWO coverage rules read this one answer, so neither can reason over a
+    /// union the other rejects. Literal typing (TRULIC2101) does NOT: it types a
+    /// payload field in the consuming scope, and moving it here would drop a
+    /// refusal the emitter still needs — §4.7.6's "does not fix" row and #644
+    /// state why. <c>PartialPatternCoverageTests</c>'
+    /// <c>AnAliasSubjectBesideADecoyUnion_NamesNoForeignVariant</c> and
+    /// <c>ANullGuessSubject_StillReportsThePartialArm</c> pin both directions.
     /// </remarks>
     private static Func<VariantDomain?> MatchedUnion(
         VariantDomain? subject, Func<SubjectDomain?> resolveDomain, SymbolTable symbols)
@@ -2011,7 +2014,6 @@ public static class TransitionAnalyzer
     private static void CheckLiteralPatternTyping(
         MatchExpr match,
         Func<SubjectDomain?> resolveDomain,
-        Func<VariantDomain?> matchedUnion,
         ModuleAnalysis? analysis,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
@@ -2026,25 +2028,29 @@ public static class TransitionAnalyzer
 
         var domain = resolveDomain();
         var subjectText = DescribeSubject(match.Subject);
-        var typed = new List<AstNode>();
-        var union = matchedUnion();
 
-        void Report(AstNode node, SubjectDomain? siteDomain, string? describes, int i)
+        // The caller supplies the Boolean typing rather than the rewriter's
+        // annotation, which this entry point runs before.
+        foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
+                     match, domain?.IsBoolean ?? false))
         {
+            var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
+            CollectLiteralSites(arm.Pattern, domain, null, analysis, symbols, sites);
+
+            foreach (var (node, siteDomain, describes) in sites)
+            {
             if (LiteralPatternKind(node) is not { } kind)
-                return;
+                continue;
 
             var (terminal, siteClass) = ScalarTerminal(siteDomain);
             if (siteClass is null)
-                return;
-
-            typed.Add(node);
+                continue;
 
             var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
                 MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);
             if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
             {
-                if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
+                    if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
                     && LiteralOutsideHostRange(terminal, node, out var range))
                 {
                     diagnostics.Add(new Diagnostic(
@@ -2056,7 +2062,7 @@ public static class TransitionAnalyzer
                         DiagnosticSeverity.Error,
                         node.Location));
                 }
-                return;
+                continue;
             }
 
             var advice = RemedyAdvice(siteClass, terminal);
@@ -2067,127 +2073,7 @@ public static class TransitionAnalyzer
                 $"match. {advice}",
                 DiagnosticSeverity.Error,
                 node.Location));
-        }
-
-        // The caller supplies the Boolean typing rather than the rewriter's
-        // annotation, which this entry point runs before.
-        foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
-                     match, domain?.IsBoolean ?? false))
-        {
-            typed.Clear();
-
-            // The union the BINDER named answers FIRST, and the walk below fills
-            // in only the positions it did not: that walk keys a payload field
-            // by the union's NAME, so a consumer declaring its own `Status`
-            // answers for a subject whose `Status` is another module's.
-            ReportThroughTheBoundUnion(arm, i, union, analysis, symbols, Report);
-
-            var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
-            CollectLiteralSites(arm.Pattern, domain, null, analysis, symbols, sites);
-
-            foreach (var (node, siteDomain, describes) in sites)
-                if (!typed.Exists(seen => ReferenceEquals(seen, node)))
-                    Report(node, siteDomain, describes, i);
-        }
-    }
-
-    /// <summary>
-    /// The payload positions this rule's own walk could not type, re-read
-    /// through the union <see cref="MatchedUnion"/> named.
-    /// <para>
-    /// The walk types a field from the CONSUMER's payload index, which a
-    /// selective import can leave without the entry — and then a Boolean
-    /// literal over an <c>Integer</c> field reaches Roslyn as CS0029 over source
-    /// <c>compile check</c> accepted. The union's own declaration answers
-    /// instead, so the route to a union does not decide whether an arm is
-    /// typed: <c>PartialPatternCoverageTests.ALiteralOverABoundSubjectsPayload_IsTypedLikeTheDirectTwin</c>
-    /// and its direct twin assert the two agree.
-    /// </para>
-    /// <para>
-    /// A field's declared type NAME still has to mean the same in both scopes
-    /// (<c>PatternScope.MemberTypeMeansTheSame</c>), and an alias-typed field
-    /// declines here as it does everywhere else in this file (#679).
-    /// </para>
-    /// </summary>
-    private static void ReportThroughTheBoundUnion(
-        MatchArm arm,
-        int index,
-        VariantDomain? union,
-        ModuleAnalysis? analysis,
-        SymbolTable symbols,
-        Action<AstNode, SubjectDomain?, string?, int> report)
-    {
-        if (union is null
-            || MatchArmSubsumption.VariantName(arm.Pattern) is not { } variant
-            || union.PayloadOf(variant) is not { Count: > 0 } fields)
-        {
-            return;
-        }
-
-        // A head that SPELLS another union names that union's variant, whose
-        // payload types are its own: `A.V { N: true }` over a `B` subject is a
-        // question about `A.V`, and answering it from `B` asserts a falsehood
-        // about a field of the wrong declaration.
-        var spelled = ExpressionTypes.PatternUnionOwner(arm.Pattern);
-        if (spelled is not null && !string.Equals(spelled, union.Name, StringComparison.Ordinal))
-            return;
-
-        var scope = new PatternScope(_moduleLookup, _consumingModule);
-
-        if (scope.Bindings?.PrefixNames(
-                ExpressionTypes.PatternOwnerPrefix(arm.Pattern),
-                union.Name,
-                union.DeclaringModule) is false)
-        {
-            return;
-        }
-
-        foreach (var (value, field, at) in PayloadPositions(arm.Pattern))
-        {
-            var declared = field is not null
-                ? fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal))
-                : at < fields.Count ? fields[at] : null;
-
-            if (declared?.Type.Name is not { Length: > 0 } typeName
-                || !scope.MemberTypeMeansTheSame(union.Name, typeName)
-                || DomainOfDeclaredType(typeName, subject: null, symbols) is not { } fieldDomain)
-            {
-                continue;
             }
-
-            var nested = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
-            CollectLiteralSites(
-                value, fieldDomain, $"{variant}.{declared.Name}", analysis, symbols, nested);
-
-            foreach (var (node, siteDomain, describes) in nested)
-                report(node, siteDomain, describes, index);
-        }
-    }
-
-    /// <summary>
-    /// A destructuring head's payload positions: the value, the field name for a
-    /// named record and null for a positional one, and the index.
-    /// </summary>
-    private static IEnumerable<(AstNode Value, string? Field, int At)> PayloadPositions(
-        AstNode pattern)
-    {
-        switch (pattern)
-        {
-            case CallExpr call:
-                for (var i = 0; i < call.Arguments.Count; i++)
-                    yield return (call.Arguments[i], null, i);
-                break;
-
-            case ConstructExpr ctor:
-                var at = 0;
-                foreach (var assignment in ctor.Assignments)
-                {
-                    if (assignment is FieldAssignment { Path.Count: 1 } field)
-                        yield return (field.Value, field.Path[0], at);
-                    at++;
-                }
-
-                break;
         }
     }
 

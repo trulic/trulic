@@ -269,5 +269,6 @@
 979-verify-row-edge-closes-a-cycle
 990-alias-bound-payload-literal
 990-alias-subject-beside-a-decoy-union
+990-same-named-union-literal-refusal
 990-total-arm-after-a-relational-pair
 990-total-arm-after-an-exhaustive-pair

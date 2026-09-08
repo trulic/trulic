@@ -662,8 +662,7 @@ public class MatchCoverageAgreementGridTests
 
                 // Only the value the language leaves uncovered may throw. A
                 // retained arm's own input reaching the synthesised fallback is
-                // the regression this family exists to catch, and an
-                // unconditional `continue` accepted it as the expected throw.
+                // the regression this family exists to catch.
                 if (input.Answer is { } covered)
                     return new Drive(threw, $"{input.Description} threw, the language says {covered}");
                 continue;

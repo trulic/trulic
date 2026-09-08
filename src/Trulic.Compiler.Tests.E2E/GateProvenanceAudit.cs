@@ -61,6 +61,15 @@ internal enum GateProvenance
     Unowned,
 }
 
+/// <summary>
+/// A class carrying several claims takes the state of its WEAKEST one. A grid
+/// whose head-form axis is derived from an owner and whose value population is
+/// hand-kept is <see cref="GateProvenance.Unowned"/>, not
+/// <see cref="GateProvenance.Derived"/>: the strongest claim says what the class
+/// reaches, and the state says what a reader may rely on.
+/// </summary>
+internal static class GateProvenanceGrading;
+
 /// <summary>How a row's owner can be reached, and how far this gate can follow it.</summary>
 internal enum OwnerReach
 {
@@ -791,12 +800,12 @@ internal static class GateProvenanceAudit
                 + "list rather than an enum, so EnumAxisOwnershipTests structurally cannot "
                 + "reach it and it carries neither an owner nor a written decline: what bounds "
                 + "it is the language, where 0, 1 and more-than-1 are the arities that decide "
-                + "which head forms exist. The class takes the state of its WEAKEST claim, and "
-                + "that is the value population each cell is driven with: no gate re-takes it, "
-                + "a variant with no uncovered witness would read as agreement, and the scalar "
-                + "family is hand-listed with only its size asserted. The pattern-kind axis IS "
-                + "derived, from the IL of MatchArmSubsumption.CoveredVariants, which is what "
-                + "the claim names — but a state is the weakest claim, not the strongest"),
+                + "which head forms exist. The WEAKEST claim sets the state (see "
+                + "GateProvenanceGrading), and that is the value population each cell is driven "
+                + "with: no gate re-takes it, a variant with no uncovered witness would read as "
+                + "agreement, and the scalar family is hand-listed with only its size asserted. "
+                + "The pattern-kind axis IS derived, from the IL of the coverage owner the claim "
+                + "names"),
             ["MatchGuardSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "two guarantees, each on its own program"),
