@@ -253,10 +253,11 @@ public class WorkflowMutationHonestyTests
     [InlineData("valid-low", true)]
     [InlineData("missing", false)]
     [InlineData("malformed", false)]
+    [InlineData("malformed-shape", false)]
     [InlineData("empty", false)]
     [InlineData("unscored", false)]
     [InlineData("incomplete", false)]
-    public void RuntimeReportValidator_RejectsEveryUnmeasuredRun(string reportKind, bool succeeds)
+    public async Task RuntimeReportValidator_RejectsEveryUnmeasuredRun(string reportKind, bool succeeds)
     {
         var work = Directory.CreateTempSubdirectory("trulic-runtime-mutation");
         try
@@ -271,10 +272,17 @@ public class WorkflowMutationHonestyTests
                 UseShellExecute = false,
             };
             using var process = Process.Start(start)!;
+            var errors = process.StandardError.ReadToEndAsync();
             process.StandardInput.Write(RuntimeValidatorScript());
             process.StandardInput.Close();
-            Assert.True(process.WaitForExit((int)ScriptTimeout.TotalMilliseconds), "The Runtime report validator timed out.");
+            await process.WaitForExitAsync().WaitAsync(ScriptTimeout);
+            var errorText = await errors;
             Assert.Equal(succeeds ? 0 : 1, process.ExitCode);
+            if (!succeeds)
+            {
+                Assert.DoesNotContain("Traceback", errorText, StringComparison.Ordinal);
+                Assert.NotEmpty(errorText);
+            }
         }
         finally
         {
@@ -923,6 +931,7 @@ public class WorkflowMutationHonestyTests
         var content = reportKind switch
         {
             "malformed" => "{",
+            "malformed-shape" => """{"files":{"Runtime.cs":{"mutants":[null]}}}""",
             "empty" => """{"files":{"Runtime.cs":{"mutants":[]}}}""",
             "unscored" => """{"files":{"Runtime.cs":{"mutants":[{"status":"CompileError"},{"status":"Ignored"}]}}}""",
             "incomplete" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Pending"}]}}}""",

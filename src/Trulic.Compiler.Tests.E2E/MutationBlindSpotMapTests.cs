@@ -171,6 +171,16 @@ public class MutationBlindSpotMapTests
     public void MapsRuntimeStrykerScope_IsExactlyTheConfiguredScope() =>
         AssertBlockMatches("derived:runtime-stryker-scope", ConfiguredScope("stryker-runtime-config.json"));
 
+    [Fact]
+    public void SummaryNamesBothStrykerMeasurementsAndTheirPublishedSurfaces()
+    {
+        var map = File.ReadAllText(RepoFile(MapPath));
+        var summary = map[..map.IndexOf("The published number gates nothing.", StringComparison.Ordinal)];
+
+        Assert.Contains("C# source of `Trulic.Compiler` and `Trulic.Runtime`", summary, StringComparison.Ordinal);
+        Assert.Contains("README badge and per-shard table; separate Runtime report artifact", summary, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The badge sentence states a SCOPE — which project is mutated, and which
     /// suites judge it — and <c>stryker-config.json</c> owns both.
