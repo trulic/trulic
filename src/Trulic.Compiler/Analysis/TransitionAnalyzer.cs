@@ -33,6 +33,17 @@ public static class TransitionAnalyzer
     private static string? _consumingModule;
 
     /// <summary>
+    /// The injection scope for <see cref="_moduleLookup"/>, built once per
+    /// analysis. <c>InjectionScope.Build</c> walks every visible module to
+    /// collect the functions and transition rejections an error union's
+    /// effective variants depend on, so building it per <c>match</c> would make
+    /// exhaustiveness O(matches × modules). Its input is the lookup, which is
+    /// fixed for the context's lifetime, so one build answers every caller.
+    /// </summary>
+    [ThreadStatic]
+    private static VariantDomains.InjectionScope? _injectionScope;
+
+    /// <summary>
     /// Establishes the alias walk's context for one analysis and restores
     /// whatever was there before. EVERY public entry point that can reach
     /// <see cref="ResolveSubjectDomain"/> opens one — the module overload with
@@ -45,19 +56,23 @@ public static class TransitionAnalyzer
     {
         private readonly IReadOnlyDictionary<string, ModuleDecl>? _previousLookup;
         private readonly string? _previousModule;
+        private readonly VariantDomains.InjectionScope? _previousScope;
 
         internal AliasContext(IReadOnlyDictionary<string, ModuleDecl>? lookup, string? consumingModule)
         {
             _previousLookup = _moduleLookup;
             _previousModule = _consumingModule;
+            _previousScope = _injectionScope;
             _moduleLookup = lookup;
             _consumingModule = consumingModule;
+            _injectionScope = null;
         }
 
         public void Dispose()
         {
             _moduleLookup = _previousLookup;
             _consumingModule = _previousModule;
+            _injectionScope = _previousScope;
         }
     }
 
@@ -1663,7 +1678,8 @@ public static class TransitionAnalyzer
 
         // Runs on both sides of the wildcard return: the defect is the ARM's
         // type, which a catch-all does not repair.
-        CheckLiteralPatternTyping(match, Domain, analysis, symbols, diagnostics);
+        CheckLiteralPatternTyping(
+            match, Domain, matchedUnion, analysis, symbols, diagnostics);
 
         if (hasUnguardedWildcard)
             return Domain;
@@ -1698,19 +1714,15 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// The union a match is over, resolved AT MOST ONCE: the one the BINDER
-    /// named, and <see cref="ResolveMatchSubject"/>'s arm-name answer only
-    /// where the binder named none.
-    /// <para>
-    /// That resolver's third strategy scans every visible type for a superset
-    /// of the arm names, so a consumer holding one unrelated union with those
-    /// names is handed it while the real subject sits in <c>AllTypes</c> as a
-    /// <c>TypeAliasDecl</c>, and it declines outright where two are supersets.
-    /// Every consumer reads this one answer, so TRULIC2097 and TRULIC2077
-    /// cannot name two unions for one match — the property
-    /// <c>PartialPatternCoverageTests.AnAliasSubjectBesideADecoyUnion_NamesNoForeignVariant</c>
-    /// pins.
-    /// </para>
+    /// named, and <see cref="ResolveMatchSubject"/>'s answer only where the
+    /// binder named none — that one INFERS a union from the arm names, which
+    /// two declarations may share.
     /// </summary>
+    /// <remarks>
+    /// The three match rules read this one answer, so none can reason over a
+    /// union another rejects. Reference §4.7.6 states the rule, and
+    /// <c>PartialPatternCoverageTests</c>' subject rows pin both directions.
+    /// </remarks>
     private static Func<VariantDomain?> MatchedUnion(
         VariantDomain? subject, Func<SubjectDomain?> resolveDomain, SymbolTable symbols)
     {
@@ -1782,8 +1794,8 @@ public static class TransitionAnalyzer
                 || (d is ErrorDecl e && string.Equals(e.Name, name, StringComparison.Ordinal)))
                 is { } declaration)
         {
-            return VariantDomains.DomainOf(
-                owner, declaration, VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]));
+            _injectionScope ??= VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
+            return VariantDomains.DomainOf(owner, declaration, _injectionScope);
         }
 
         return VariantDomains.DomainOf(symbols.ResolveType(name, includeErrorTypes: true), symbols)
@@ -1999,6 +2011,7 @@ public static class TransitionAnalyzer
     private static void CheckLiteralPatternTyping(
         MatchExpr match,
         Func<SubjectDomain?> resolveDomain,
+        Func<VariantDomain?> matchedUnion,
         ModuleAnalysis? analysis,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
@@ -2013,29 +2026,25 @@ public static class TransitionAnalyzer
 
         var domain = resolveDomain();
         var subjectText = DescribeSubject(match.Subject);
+        var typed = new List<AstNode>();
+        var union = matchedUnion();
 
-        // The caller supplies the Boolean typing rather than the rewriter's
-        // annotation, which this entry point runs before.
-        foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
-                     match, domain?.IsBoolean ?? false))
+        void Report(AstNode node, SubjectDomain? siteDomain, string? describes, int i)
         {
-            var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
-            CollectLiteralSites(arm.Pattern, domain, null, analysis, symbols, sites);
-
-            foreach (var (node, siteDomain, describes) in sites)
-            {
             if (LiteralPatternKind(node) is not { } kind)
-                continue;
+                return;
 
             var (terminal, siteClass) = ScalarTerminal(siteDomain);
             if (siteClass is null)
-                continue;
+                return;
+
+            typed.Add(node);
 
             var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
                 MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);
             if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
             {
-                    if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
+                if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
                     && LiteralOutsideHostRange(terminal, node, out var range))
                 {
                     diagnostics.Add(new Diagnostic(
@@ -2047,7 +2056,7 @@ public static class TransitionAnalyzer
                         DiagnosticSeverity.Error,
                         node.Location));
                 }
-                continue;
+                return;
             }
 
             var advice = RemedyAdvice(siteClass, terminal);
@@ -2058,7 +2067,127 @@ public static class TransitionAnalyzer
                 $"match. {advice}",
                 DiagnosticSeverity.Error,
                 node.Location));
+        }
+
+        // The caller supplies the Boolean typing rather than the rewriter's
+        // annotation, which this entry point runs before.
+        foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
+                     match, domain?.IsBoolean ?? false))
+        {
+            typed.Clear();
+
+            // The union the BINDER named answers FIRST, and the walk below fills
+            // in only the positions it did not: that walk keys a payload field
+            // by the union's NAME, so a consumer declaring its own `Status`
+            // answers for a subject whose `Status` is another module's.
+            ReportThroughTheBoundUnion(arm, i, union, analysis, symbols, Report);
+
+            var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
+            CollectLiteralSites(arm.Pattern, domain, null, analysis, symbols, sites);
+
+            foreach (var (node, siteDomain, describes) in sites)
+                if (!typed.Exists(seen => ReferenceEquals(seen, node)))
+                    Report(node, siteDomain, describes, i);
+        }
+    }
+
+    /// <summary>
+    /// The payload positions this rule's own walk could not type, re-read
+    /// through the union <see cref="MatchedUnion"/> named.
+    /// <para>
+    /// The walk types a field from the CONSUMER's payload index, which a
+    /// selective import can leave without the entry — and then a Boolean
+    /// literal over an <c>Integer</c> field reaches Roslyn as CS0029 over source
+    /// <c>compile check</c> accepted. The union's own declaration answers
+    /// instead, so the route to a union does not decide whether an arm is
+    /// typed: <c>PartialPatternCoverageTests.ALiteralOverABoundSubjectsPayload_IsTypedLikeTheDirectTwin</c>
+    /// and its direct twin assert the two agree.
+    /// </para>
+    /// <para>
+    /// A field's declared type NAME still has to mean the same in both scopes
+    /// (<c>PatternScope.MemberTypeMeansTheSame</c>), and an alias-typed field
+    /// declines here as it does everywhere else in this file (#679).
+    /// </para>
+    /// </summary>
+    private static void ReportThroughTheBoundUnion(
+        MatchArm arm,
+        int index,
+        VariantDomain? union,
+        ModuleAnalysis? analysis,
+        SymbolTable symbols,
+        Action<AstNode, SubjectDomain?, string?, int> report)
+    {
+        if (union is null
+            || MatchArmSubsumption.VariantName(arm.Pattern) is not { } variant
+            || union.PayloadOf(variant) is not { Count: > 0 } fields)
+        {
+            return;
+        }
+
+        // A head that SPELLS another union names that union's variant, whose
+        // payload types are its own: `A.V { N: true }` over a `B` subject is a
+        // question about `A.V`, and answering it from `B` asserts a falsehood
+        // about a field of the wrong declaration.
+        var spelled = ExpressionTypes.PatternUnionOwner(arm.Pattern);
+        if (spelled is not null && !string.Equals(spelled, union.Name, StringComparison.Ordinal))
+            return;
+
+        var scope = new PatternScope(_moduleLookup, _consumingModule);
+
+        if (scope.Bindings?.PrefixNames(
+                ExpressionTypes.PatternOwnerPrefix(arm.Pattern),
+                union.Name,
+                union.DeclaringModule) is false)
+        {
+            return;
+        }
+
+        foreach (var (value, field, at) in PayloadPositions(arm.Pattern))
+        {
+            var declared = field is not null
+                ? fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal))
+                : at < fields.Count ? fields[at] : null;
+
+            if (declared?.Type.Name is not { Length: > 0 } typeName
+                || !scope.MemberTypeMeansTheSame(union.Name, typeName)
+                || DomainOfDeclaredType(typeName, subject: null, symbols) is not { } fieldDomain)
+            {
+                continue;
             }
+
+            var nested = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
+            CollectLiteralSites(
+                value, fieldDomain, $"{variant}.{declared.Name}", analysis, symbols, nested);
+
+            foreach (var (node, siteDomain, describes) in nested)
+                report(node, siteDomain, describes, index);
+        }
+    }
+
+    /// <summary>
+    /// A destructuring head's payload positions: the value, the field name for a
+    /// named record and null for a positional one, and the index.
+    /// </summary>
+    private static IEnumerable<(AstNode Value, string? Field, int At)> PayloadPositions(
+        AstNode pattern)
+    {
+        switch (pattern)
+        {
+            case CallExpr call:
+                for (var i = 0; i < call.Arguments.Count; i++)
+                    yield return (call.Arguments[i], null, i);
+                break;
+
+            case ConstructExpr ctor:
+                var at = 0;
+                foreach (var assignment in ctor.Assignments)
+                {
+                    if (assignment is FieldAssignment { Path.Count: 1 } field)
+                        yield return (field.Value, field.Path[0], at);
+                    at++;
+                }
+
+                break;
         }
     }
 

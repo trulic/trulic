@@ -656,7 +656,18 @@ public class MatchCoverageAgreementGridTests
         {
             var value = ClosurePayload(assembly, input);
             var (caught, answer) = Throws(method, [value]);
-            if (caught) { threw = true; continue; }
+            if (caught)
+            {
+                threw = true;
+
+                // Only the value the language leaves uncovered may throw. A
+                // retained arm's own input reaching the synthesised fallback is
+                // the regression this family exists to catch, and an
+                // unconditional `continue` accepted it as the expected throw.
+                if (input.Answer is { } covered)
+                    return new Drive(threw, $"{input.Description} threw, the language says {covered}");
+                continue;
+            }
             if (input.Answer is { } expected && !Equals(answer, expected))
                 return new Drive(threw, $"{input.Description} answered {answer}, the language says {expected}");
             if (input.Answer is null)

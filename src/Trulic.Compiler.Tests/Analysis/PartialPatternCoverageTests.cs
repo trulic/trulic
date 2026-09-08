@@ -613,6 +613,12 @@ public class PartialPatternCoverageTests
     /// must come from the module that DECLARED the union the binder named, not
     /// from the consumer's same-named one, or a closed Boolean payload reads as
     /// an <c>Integer</c> and the match is refused under TRULIC2097.
+    /// <para>
+    /// The literal rule is asserted alongside the two totality codes, so this
+    /// row cannot pass over a program <c>compile check</c> refuses for a third
+    /// reason: reading <c>On.V</c> from the consumer's <c>Integer</c> would draw
+    /// TRULIC2101 on the same two arms.
+    /// </para>
     /// </summary>
     [Fact]
     public void ASameNamedConsumerUnion_DoesNotSupplyTheBoundPayloads()
@@ -644,6 +650,82 @@ public class PartialPatternCoverageTests
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+    }
+
+    private const string IntPayloadLib = """
+        module Probe.Lib
+
+        union Status {
+          On(V: Integer)
+          Off
+        }
+
+        type SA: Status
+
+        pure MkOn(k: Integer): SA {
+          return Status.On(k);
+        }
+        """;
+
+    /// <summary>
+    /// The literal-typing rule reads the same union the coverage rules do. A
+    /// Boolean literal over an <c>Integer</c> payload field can never match and
+    /// reaches Roslyn as CS0029, and the route to the union must not decide
+    /// whether that is said: the field's type comes from the module that
+    /// DECLARED the union, which a selective import does not hide.
+    /// </summary>
+    [Fact]
+    public void ALiteralOverABoundSubjectsPayload_IsTypedLikeTheDirectTwin()
+    {
+        var diagnostics = Pipeline(IntPayloadLib, """
+            module Probe.App
+
+            import Probe.Lib { MkOn, SA }
+
+            pure Read(k: Integer): Integer {
+              let s = MkOn(k);
+              return match s {
+                On { V: true } => 1
+                On { V: false } => 2
+                Off => 0
+              };
+            }
+            """);
+
+        Assert.Equal(
+            2,
+            diagnostics.Count(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch));
+    }
+
+    /// <summary>
+    /// The DIRECT twin, which the route above must agree with rather than
+    /// overtake: one module, a parameter of the union's own type, the same two
+    /// arms, the same two errors.
+    /// </summary>
+    [Fact]
+    public void ALiteralOverADirectSubjectsPayload_IsStillTyped()
+    {
+        var diagnostics = Analyze("""
+            module Probe.Direct
+
+            union Status {
+              On(V: Integer)
+              Off
+            }
+
+            pure Read(s: Status): Integer {
+              return match s {
+                On { V: true } => 1
+                On { V: false } => 2
+                Off => 0
+              };
+            }
+            """);
+
+        Assert.Equal(
+            2,
+            diagnostics.Count(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch));
     }
 
     /// <summary>

@@ -779,7 +779,7 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "both directions of one annotation's consequence, executed"),
             ["MatchCoverageAgreementGridTests"] = new(
-                Closed, "EveryPatternKindTheCoverageOwnerReads_IsSpelledByACell",
+                Unowned, "EveryPatternKindTheCoverageOwnerReads_IsSpelledByACell",
                 "three families. The shape family is a cross product of FOUR axes — the "
                 + "variant's arity, the head form, the field pattern and the guard — and the "
                 + "head-form axis is crossed against the AST node kinds MatchArmSubsumption "
@@ -791,11 +791,12 @@ internal static class GateProvenanceAudit
                 + "list rather than an enum, so EnumAxisOwnershipTests structurally cannot "
                 + "reach it and it carries neither an owner nor a written decline: what bounds "
                 + "it is the language, where 0, 1 and more-than-1 are the arities that decide "
-                + "which head forms exist. What no gate re-takes is the value population each "
-                + "cell is driven with: a variant with no uncovered witness would read as "
-                + "agreement, and the scalar family is hand-listed with only its size asserted",
-                Owner.Resolving(
-                    "Trulic.Compiler.Analysis.MatchArmSubsumption", "CoveredVariants")),
+                + "which head forms exist. The class takes the state of its WEAKEST claim, and "
+                + "that is the value population each cell is driven with: no gate re-takes it, "
+                + "a variant with no uncovered witness would read as agreement, and the scalar "
+                + "family is hand-listed with only its size asserted. The pattern-kind axis IS "
+                + "derived, from the IL of MatchArmSubsumption.CoveredVariants, which is what "
+                + "the claim names — but a state is the weakest claim, not the strongest"),
             ["MatchGuardSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "two guarantees, each on its own program"),

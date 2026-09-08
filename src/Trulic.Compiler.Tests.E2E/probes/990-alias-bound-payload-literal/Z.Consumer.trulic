@@ -1,0 +1,30 @@
+module Z.Consumer
+
+import A.Lib { MkOn, SA }
+
+// A literal arm is typed against the union the BINDER named, on every route to
+// it.
+//
+// `let s = MkOn(k)` types `s` as `SA`, whose base `Status` this consumer cannot
+// spell. The literal rule read `On.V` from the CONSUMER's payload index, found
+// nothing, and declined — so `compile check` accepted these arms and the
+// emitted C# failed with CS0029 twice. Measured at aff6cc3 and at 366b58b:
+//
+//   Check passed: 2 file(s), 1 warning(s)
+//   ERR TRULIC0001 Cannot implicitly convert type 'bool' to 'long'   (x2)
+//
+// The DIRECT twin — one module, a parameter of type `Status`, the same arms —
+// drew TRULIC2101 twice at every head, so the route decided the verdict.
+
+pure Read(k: Integer): Integer
+  verify "unreachable — the arms do not type" {
+    (5) == 1
+  }
+{
+  let s = MkOn(k);
+  return match s {
+    On { V: true } => 1
+    On { V: false } => 2
+    Off => 0
+  };
+}
