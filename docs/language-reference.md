@@ -3388,8 +3388,8 @@ Both sides are read, never inferred: the subject contributes the type its alias 
 | :--- | :--- | :--- |
 | a consumer declares its own union of the name an imported alias renames | `TRULIC2101` refuses arms that are legal for the library's field — a refusal that is right about the outcome and wrong about its reason: with the payload types AGREEING the same shape is check-clean and the emitted pattern is refused by the host | `probes/990-same-named-union-literal-refusal` |
 | the base union is hidden by a selective import, so a payload field types as nothing | the arm is accepted and the emitted C# does not build; the DIRECT twin, one module and a parameter of the union's own type, refuses the same arm | `probes/990-alias-bound-payload-literal` |
-| the payload field is declared through an alias (`type IntId: Integer`) | the same route asymmetry: accepted on the bound route, refused on the direct twin (#637, #693) | — |
-| the payload field is declared `Option<T>` | typed by neither route: `On { V: true }` over an `Option<Integer>` field is accepted on both, and the host refuses it (#637, #693) | — |
+| the payload field is declared through an alias (`type IntId: Integer`) | the same route asymmetry: accepted on the bound route, refused on the direct twin — a position's type is resolved in the scope that DECLARED it, and an alias the consumer cannot spell resolves to nothing (**#680**) | `LiteralPatternTypingGridTests.APositionsTypeIsResolvedInItsDeclaringScope` |
+| the payload field is declared `Option<T>` | typed by neither route: `On { V: true }` over an `Option<Integer>` field is accepted on both, and the host refuses it. No issue names it yet; it is filed here against this pull request | `probes/990-alias-bound-payload-literal` carries the sibling shape |
 
 The route deciding the verdict is the part to notice: it means giving a subject a different but equivalent declared type can change whether an arm is refused. Until #644 is settled, write the arm over a subject whose union the consuming module can spell.
 

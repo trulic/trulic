@@ -662,6 +662,92 @@ public class PartialPatternCoverageTests
             diagnostics.Select(d => d.Code).OrderBy(c => c, StringComparer.Ordinal));
     }
 
+    private const string WeekdayLib = """
+        module Probe.Lib
+
+        type Weekday: DayOfWeek
+
+        pure Mk(): Weekday {
+          return DayOfWeek.Monday;
+        }
+        """;
+
+    private const string SevenArms = """
+            Monday => 1
+            Tuesday => 2
+            Wednesday => 3
+            Thursday => 4
+            Friday => 5
+            Saturday => 6
+            Sunday => 7
+        """;
+
+    /// <summary>
+    /// A BUILT-IN union has no module to look its declaration up in, and the
+    /// consumer may declare a union of the same name. Resolving the binder's
+    /// name in the consumer's table then hands over that one, and a total
+    /// Monday-to-Sunday match draws TRULIC2077 for variants it has nothing to
+    /// do with.
+    /// </summary>
+    [Fact]
+    public void ABuiltInUnionSubject_KeepsItsOwnVariants()
+    {
+        var diagnostics = Pipeline(WeekdayLib, """
+            module Probe.App
+
+            import Probe.Lib { Mk, Weekday }
+
+            union DayOfWeek {
+              Alpha
+              Beta
+            }
+
+            pure Read(): Integer {
+              let d = Mk();
+              return match d {
+            """ + SevenArms + """
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+    }
+
+    /// <summary>
+    /// The other direction, so the row above cannot pass by declining: drop
+    /// <c>Sunday</c> and the built-in's own variant is reported missing.
+    /// </summary>
+    [Fact]
+    public void ABuiltInUnionSubject_StillReportsItsOwnUncoveredVariant()
+    {
+        var diagnostics = Pipeline(WeekdayLib, """
+            module Probe.App
+
+            import Probe.Lib { Mk, Weekday }
+
+            union DayOfWeek {
+              Alpha
+              Beta
+            }
+
+            pure Read(): Integer {
+              let d = Mk();
+              return match d {
+                Monday => 1
+                Tuesday => 2
+                Wednesday => 3
+                Thursday => 4
+                Friday => 5
+                Saturday => 6
+              };
+            }
+            """);
+
+        var variant = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.Contains("'Sunday'", variant.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The PIPELINE entry point, with a module set — the only path on which the
     /// binder types a <c>let</c> from a call's declared return type, which is

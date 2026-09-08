@@ -177,6 +177,25 @@ internal static class MatchCoverageGrid
         public bool ArmSetCoversTheVariant =>
             Guard != GuardForm.Guarded
             && (Field != FieldPattern.Literal || Guard == GuardForm.GuardedBesideATotalArm);
+
+        /// <summary>
+        /// What the LANGUAGE says <see cref="Source"/> answers for one driven
+        /// value, or null where no arm matches and the synthesised fallback
+        /// throws. Read from the axis values and the generator's own bodies: 7
+        /// for the arm the cell is about, 8 for the total arm a guard may stand
+        /// beside, 0 for every other variant.
+        /// </summary>
+        public long? Answer(string variantName, IReadOnlyList<long> payload, bool guardHolds)
+        {
+            if (!string.Equals(variantName, Variant.Name, StringComparison.Ordinal))
+                return 0;
+
+            var admits =
+                (Field != FieldPattern.Literal || payload.All(v => v == LiteralFor(Variant)))
+                && (Guard == GuardForm.None || guardHolds);
+
+            return admits ? 7 : Guard == GuardForm.GuardedBesideATotalArm ? 8 : null;
+        }
     }
 
     /// <summary>

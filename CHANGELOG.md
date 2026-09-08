@@ -135,7 +135,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field — a refusal that is wrong about its reason and is the only thing keeping
   that program away from a host error. `probes/990-same-named-union-literal-refusal`
   and `probes/990-alias-bound-payload-literal` record both directions; #644's
-  own fork decides them, under #691.
+  own fork decides them, under #691. A BUILT-IN union declares itself and has
+  no module, so it answers from its own domain: a consumer that declares its
+  own `union DayOfWeek` beside an imported `type Weekday: DayOfWeek` would
+  otherwise draw **TRULIC2077** for the consumer's variants over a total
+  Monday-to-Sunday match.
 - **Three legal programs the compiler turned away, on codes `trulic.json`
   cannot demote (#979).** Each drew a band-2 error no configuration can
   override.

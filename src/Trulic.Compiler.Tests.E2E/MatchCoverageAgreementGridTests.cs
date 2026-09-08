@@ -246,12 +246,10 @@ public class MatchCoverageAgreementGridTests
     {
         var owner = typeof(MatchArmSubsumption);
 
-        // TRANSITIVE from the three entry points, not a list of helpers. A gate
-        // that names the methods it reads defines its own population, and this
-        // one already had a hole: `ClosingArmIndex` type-tests `LiteralExpr` in
-        // a pattern position and was not on the list. `DispatchedAstTypeNamesFrom`
-        // walks every call edge that stays inside the owner, nested types
-        // included, so a helper added tomorrow is reached the day it is called.
+        // TRANSITIVE from the three entry points, not a list of helpers: a gate
+        // that names the methods it reads defines its own population.
+        // `IlProbe.DispatchedAstTypeNamesFrom` walks every call edge that stays
+        // inside the owner, nested types included.
         var read = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in new[] { "CoveredVariants", "ClosedByUnguardedArms", "LiveArms" })
         {
@@ -322,7 +320,9 @@ public class MatchCoverageAgreementGridTests
             ? Verdict.Refused
             : Verdict.Agree;
 
-        var measured = Measure(source, "Test.CoverageGrid.CoverageGridFunctions", "Area", DriveShape);
+        var measured = Measure(
+            source, "Test.CoverageGrid.CoverageGridFunctions", "Area",
+            method => DriveShape(cell, method));
         AssertVerdict("shape/" + id, expected, measured, source);
 
         // The axis says what the arm set covers; the compiler says what it
@@ -629,17 +629,37 @@ public class MatchCoverageAgreementGridTests
     /// matched", which is the state TRULIC2097 exists to prevent, and the
     /// fifteen guard cells would read the same if the emitter dropped guards.
     /// </summary>
-    private static Drive DriveShape(MethodInfo method)
+    private static Drive DriveShape(MatchCoverageGrid.Cell cell, MethodInfo method)
     {
         var assembly = method.DeclaringType!.Assembly;
         var threw = false;
-        foreach (var (_, variantName, payload) in MatchCoverageGrid.ValuePopulation)
+        foreach (var (description, variantName, payload) in MatchCoverageGrid.ValuePopulation)
         {
             var variantType = assembly.GetTypes().Single(t => t.Name == variantName);
             var value = Activator.CreateInstance(variantType, payload.Cast<object>().ToArray());
             foreach (var guardInput in new[] { 1L, 0L })
-                threw |= Throws(method, [value!, guardInput]).Threw;
+            {
+                var (caught, answer) = Throws(method, [value!, guardInput]);
+                var expected = cell.Answer(variantName, payload, guardInput > 0);
+
+                // "Did it throw" cannot express a head that binds to the wrong
+                // variant, so the ANSWER is compared too — and a throw is right
+                // only where the language leaves the value uncovered.
+                if (caught)
+                {
+                    threw = true;
+                    if (expected is { } covered)
+                        return new Drive(threw, $"{description}/k={guardInput} threw, the language says {covered}");
+                    continue;
+                }
+
+                if (expected is { } says && !Equals(answer, says))
+                    return new Drive(threw, $"{description}/k={guardInput} answered {answer}, the language says {says}");
+                if (expected is null)
+                    return new Drive(threw, $"{description}/k={guardInput} answered {answer}, the language covers it with no arm");
+            }
         }
+
         return new Drive(threw, null);
     }
 

@@ -1779,16 +1779,28 @@ public static class TransitionAnalyzer
     /// The DECLARING module answers FIRST. A name is unique only within a
     /// module, so a consumer that declares its own <c>Status</c> beside a
     /// selectively imported alias of another one would otherwise supply the
-    /// payload types of a different type than the binder named. The consumer's
-    /// table answers where the binder named no module, and
+    /// payload types of a different type than the binder named. A BUILT-IN
+    /// union declares itself and has no module, so it answers from
+    /// <see cref="VariantDomains.BuiltInUnionDomains"/> rather than by name:
+    /// resolving <c>DayOfWeek</c> in a consumer that declares its own would
+    /// otherwise report the consumer's variants over a total weekday match.
+    /// The consumer's table answers where the binder named no owner at all, and
     /// probes/620-selective-alias-hidden-base states why a hidden declaration
     /// still answers: an import filter says what a consumer may SPELL and has
-    /// no vote on how a visible type UNFOLDS. Declines when neither reaches it.
+    /// no vote on how a visible type UNFOLDS. Declines when none reaches it.
     /// </para>
     /// </summary>
     private static VariantDomain? BoundVariantDomain(
         string name, string? declaringModule, SymbolTable symbols)
     {
+        if (VariantDomains.BuiltInUnionDomains
+                .Concat(VariantDomains.BuiltInErrorDomains)
+                .FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.Ordinal))
+            is { } builtIn)
+        {
+            return builtIn;
+        }
+
         if (declaringModule is { Length: > 0 } owner
             && _moduleLookup is not null
             && _moduleLookup.TryGetValue(owner, out var module)
