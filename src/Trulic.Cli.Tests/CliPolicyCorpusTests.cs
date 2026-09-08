@@ -107,6 +107,32 @@ public class CliPolicyAdapterTests
     }
 
     [Fact]
+    public void FailOnSet_Population_IsBoundedByTheUnion()
+    {
+        // The values of every cell are asserted once, by the verify block in
+        // CliPolicy.trulic, which PolicyModule_Verifies_Every_Assertion runs.
+        // This test asserts only the population that block folds over,
+        // derived from the union rather than from a list written here: a
+        // fifth FailOnSet fails here before it can become a case the block
+        // never covers.
+        Assert.Equal(4, typeof(Trulic.Cli.CliPolicy.FailOnSet.Variants).GetNestedTypes().Length);
+    }
+
+    [Fact]
+    public void FailOnSelection_AnswersTheCombinationTheCommandLineCannotProduce()
+    {
+        // `none` belongs to the flag that carries it, so "none requested with
+        // neither flag" is unreachable through ResolveFailOn. The claim is
+        // documented in CliPolicy.trulic; this asserts the answer the module
+        // gives anyway, so the eighth combination is not merely asserted to be
+        // impossible.
+        Assert.Equal(
+            Trulic.Cli.CliPolicy.FailOnMode.Select(Trulic.Cli.CliPolicy.FailOnSet.Default),
+            Trulic.Cli.CliPolicy.CliPolicyFunctions.FailOnSelection(
+                hasAdditive: false, hasReplacing: false, noneRequested: true));
+    }
+
+    [Fact]
     public void StatusLabelOf_Maps_Every_Row_Shape()
     {
         static ProofStatus.StatusRow Row(

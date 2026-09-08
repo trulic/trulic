@@ -107,16 +107,21 @@ internal sealed class SmtExprEncoder
     // declared equality of, where the sort is shared (#367).
     private readonly Dictionary<uint, string> _baseTypeName = new();
 
-    // Active `if`-branch conditions while encoding (ADR-0009). An arithmetic
-    // term encoded under these is only evaluated at runtime when they all hold,
-    // so its overflow obligation carries their conjunction as a reachability
-    // guard. A branch CONDITION is encoded before its guard is pushed, so its
-    // own arithmetic is never guarded by itself.
+    // The conditions that reach the point being encoded (ADR-0009): an `if`
+    // branch's condition, its negation on the else side, a `&&`'s left operand,
+    // and a `||`'s left operand NEGATED — that operator's right side runs when
+    // the left is false. An arithmetic term encoded under these is only
+    // evaluated at runtime when they all hold, so its overflow obligation
+    // carries their conjunction as a reachability guard, and an inlined callee's
+    // `check` is assumed under the same conjunction (§6.9.2). A branch CONDITION
+    // and a left operand are encoded before their guard is pushed, so neither is
+    // ever guarded by itself.
     private readonly List<BoolExpr> _pathStack = new();
 
-    /// <summary>Push an <c>if</c>-branch condition so arithmetic encoded until the
-    /// matching <see cref="PopPathGuard"/> is guarded by it. SmtEncoder uses this
-    /// when it lowers an if-statement to a value.</summary>
+    /// <summary>Push the condition that reaches the code encoded until the
+    /// matching <see cref="PopPathGuard"/>. Pushed here for a short-circuit
+    /// operand, and by SmtEncoder when it lowers an if-statement to a
+    /// value.</summary>
     public void PushPathGuard(BoolExpr guard)
     {
         ArgumentNullException.ThrowIfNull(guard);
@@ -129,7 +134,11 @@ internal sealed class SmtExprEncoder
         if (_pathStack.Count > 0) _pathStack.RemoveAt(_pathStack.Count - 1);
     }
 
-    private BoolExpr? CurrentPathGuard() => _pathStack.Count switch
+    /// <summary>The conjunction of the branch conditions that reach the point
+    /// being encoded, or null at the top level. An inlined callee's <c>check</c>
+    /// is a fact only where the call is reached, so <c>SmtEncoder</c> assumes it
+    /// under this guard (#979).</summary>
+    public BoolExpr? CurrentPathGuard() => _pathStack.Count switch
     {
         0 => null,
         1 => _pathStack[0],
@@ -539,6 +548,15 @@ internal sealed class SmtExprEncoder
             return encoded;
         }
 
+        // `&&` and `||` short-circuit, so this is the only place they encode.
+        // The parser mints `&&` and `||` alone; the keyword spellings are here
+        // because `SmtExprEncoderTests` builds them directly and this method is
+        // the whole of the operator vocabulary.
+        if (b.Operator is "&&" or "and" or "||" or "or")
+        {
+            return EncodeShortCircuit(b, env);
+        }
+
         var (left, right) = EncodeOperands(b, env, expectedBaseType);
 
         // Runtime width the result is checked at (ADR-0009). Only meaningful
@@ -565,10 +583,35 @@ internal sealed class SmtExprEncoder
             "<=" => Compare("<=", left, right, _ctx.MkLe),
             ">" => Compare(">", left, right, _ctx.MkGt),
             ">=" => Compare(">=", left, right, _ctx.MkGe),
-            "&&" or "and" => _ctx.MkAnd(ToBool(left), ToBool(right)),
-            "||" or "or" => _ctx.MkOr(ToBool(left), ToBool(right)),
             _ => throw new EncoderUnknownException($"binary operator `{b.Operator}` is not encoded"),
         };
+    }
+
+    // The guard the right operand carries reaches two consumers: an inlined
+    // callee's `check`, which `SmtEncoder` assumes as `guard ⇒ check` (§6.9.2),
+    // and the right operand's own overflow obligations, which ADR-0009
+    // discharges under it — `x < 1000 && x * x < 1000000` states the bound the
+    // product needs, and the emitted C# short-circuits the same way.
+    //
+    // A `match` arm, a decision-table row and a lambda body carry no guard
+    // here, and this tier encodes none of the three in any position, so no
+    // callee `check` is ever assumed inside one. Teaching the encoder one of
+    // those forms means pushing its guard here too, or declining the claim.
+    private BoolExpr EncodeShortCircuit(BinaryExpr b, IReadOnlyDictionary<string, Expr> env)
+    {
+        var isAnd = b.Operator is "&&" or "and";
+        // The left operand is evaluated first and unconditionally, so it is
+        // encoded outside the guard — its own arithmetic is not guarded by
+        // itself, the rule `EncodeIfExpr` follows for a branch condition.
+        var left = ToBool(Encode(b.Left, env));
+        PushPathGuard(isAnd ? left : (BoolExpr)_ctx.MkNot(left));
+        Expr right;
+        try { right = Encode(b.Right, env); }
+        finally { PopPathGuard(); }
+
+        return isAnd
+            ? _ctx.MkAnd(left, ToBool(right))
+            : _ctx.MkOr(left, ToBool(right));
     }
 
     // An ordering comparison asks the same question `==` does, so it runs the

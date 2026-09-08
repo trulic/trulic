@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Verification.Mutation;
+using Policy = Trulic.Verification.MutationPolicy;
 
 namespace Trulic.Verification;
 
@@ -32,6 +33,14 @@ namespace Trulic.Verification;
 /// denominator (ByAnalysis is excluded by the policy).</param>
 /// <param name="IndistinguishableCount">Indistinguishable variants — the
 /// under-constraint findings.</param>
+/// <param name="UnassessedCount">Variants the harness dropped before they
+/// reached a verdict.</param>
+/// <param name="NoIndependentOracleCount">Variants whose every candidate row
+/// was disqualified by entanglement.</param>
+/// <param name="Loss">What the run lost, as
+/// <c>MutationPolicy.trulic</c>'s MutationLoss names it: the same value the
+/// console line and the exit code read, so the artifact cannot disagree with
+/// them.</param>
 /// <param name="Declarations">Per-declaration variant results, in the run's
 /// deterministic order.</param>
 internal sealed record MutationRunArtifact(
@@ -42,6 +51,9 @@ internal sealed record MutationRunArtifact(
     int DenominatorSize,
     int DistinguishedCount,
     int IndistinguishableCount,
+    int UnassessedCount,
+    int NoIndependentOracleCount,
+    string Loss,
     IReadOnlyList<MutationDeclarationArtifact> Declarations);
 
 /// <summary>One mutated declaration's slice of the run artifact.</summary>
@@ -76,7 +88,7 @@ internal sealed record MutationVariantArtifact(
 /// <summary>Builds and serializes the `compile mutate` run artifact.</summary>
 internal static class MutationRunExporter
 {
-    public const string SchemaVersion = "0.1";
+    public const string SchemaVersion = "0.2";
 
     /// <summary>The tier names a run reports as excluded. Conjectures and
     /// module verification conditions never run per variant (ADR-0019);
@@ -91,8 +103,26 @@ internal static class MutationRunExporter
     public static string FormatLogicHash(ulong hash) =>
         hash.ToString("x16", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The artifact for a run that never had a baseline to mutate — an
+    /// input tree with no module, allowed by <c>--allow-empty</c>. A
+    /// <c>--format json</c> consumer must receive a parseable artifact
+    /// rather than zero bytes, so the run and its exit code agree about
+    /// whether a run happened.
+    /// </summary>
+    public static MutationRunArtifact EmptyArtifact(bool withProofs, Policy.MutationLoss loss) =>
+        new(
+            SchemaVersion, 0, 0, ExcludedTiers(withProofs), 0, 0, 0, 0, 0,
+            LossName(loss),
+            Array.Empty<MutationDeclarationArtifact>());
+
+    /// <summary>The artifact's spelling of a loss shape — the one fold, so
+    /// the JSON name and the console line come from one decision.</summary>
+    public static string LossName(Policy.MutationLoss loss) =>
+        MutationOutcomePolicy.FoldLoss(loss, "NoLoss", "VariantsLost", "NothingAssessed", "NothingDerived");
+
     public static MutationRunArtifact ToArtifact(
-        MutationBaseline baseline, MutationRunReport report, bool withProofs)
+        MutationBaseline baseline, MutationRunReport report, bool withProofs, Policy.MutationLoss loss)
     {
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(report);
@@ -115,6 +145,9 @@ internal static class MutationRunExporter
             report.DenominatorSize,
             report.DistinguishedCount,
             report.IndistinguishableCount,
+            report.Variants.Count(v => v.Outcome == MutationVariantOutcome.Unassessed),
+            report.Variants.Count(v => v.Outcome == MutationVariantOutcome.NoIndependentOracle),
+            LossName(loss),
             declarations);
     }
 

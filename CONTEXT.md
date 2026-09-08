@@ -222,7 +222,16 @@ A place a verification result reaches a person. There are three: the LSP at edit
 _Avoid_: channel (ADR-0016's original word — it counted two, and there are three), integration, reporter.
 
 **`compile verify`**:
-The canonical CLI command that emits domain code (if stale) and executes every verification through the verification runtime. Exits non-zero on `failed` or `unverified`; `refused` is warning-level by default (overridable via `trulic.json` or `--fail-on`). Replaces v0.1's `compile run`.
+The canonical CLI command that emits domain code (if stale) and executes every verification through the verification runtime. Exits non-zero on `failed` or `unverified`; `refused` is warning-level by default. `--fail-on <states>` ADDS states to that default set, so `--fail-on refused` stays stricter than the default; `--fail-on-only <states>` REPLACES it and carries the empty set as `--fail-on-only none`. A state that occurs outside the failing set is named beside the verdict, so a green line never stands alone over a red row. `trulic.json` overrides the diagnostics. Replaces v0.1's `compile run`.
+_Note_: `compile mutate --fail-on <outcomes>` SELECTS outcomes and defaults to none, so the two commands spell one flag with two grammars.
+
+**Gate command**:
+A CLI command a pipeline gates on, so its exit code must report what the run measured: `compile verify`, `compile check`, `compile format --check` and `compile mutate`. A gate command refuses an input directory that holds no `.trulic` file, because a renamed or emptied directory would otherwise read as a pass; `--allow-empty` is the opt-in. `compile docs`, `compile emit`, `compile fix` and `compile format` in place are not gate commands — they produce output rather than a verdict, and an empty tree leaves them with nothing to do.
+_Avoid_: check command, CI command.
+
+**Measurement loss**:
+What a `compile mutate` run lost, as one value every output reads — the console line, the JSON artifact's `Loss` field, the `--write-baseline` decision and the exit code. Four shapes: `VariantsLost` (the harness dropped a variant before anything judged it), `NothingAssessed` (the assessed denominator is empty and a no-independent-oracle variant is part of why), `NothingDerived` (the catalog derived no variant, so the run measured its own reach) and `NoLoss`. A variant the type system rejected or the SMT tier proved equivalent leaves the denominator carrying evidence, so a denominator only they empty is `NoLoss`. A selected gate turns the first two into exit 4; `--write-baseline` declines on any of them, whichever gate the run selected. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+_Avoid_: lost tier, missed variant, skipped variant, lost measurement.
 
 **`trulic compile docs`**:
 The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.

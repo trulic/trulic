@@ -9,6 +9,16 @@ interchange format existing .NET coverage pipelines already consume.
 trulic compile verify --input ./domain --coverage ./coverage/trulic.xml
 ```
 
+**A report over nothing reports 100%.** A Cobertura report with
+`lines-valid="0"` carries `line-rate="1"`, which every coverage threshold reads
+as passing. Two runs produce one: a tree with no `.trulic` file at all, which
+`compile verify` refuses unless `--allow-empty` is passed, and a tree whose
+declarations carry no verification, which is legal and runs. Read `lines-valid`
+before the rate: zero means the report covers nothing, not that everything is
+covered. The run says so itself — the verdict line and the `--logger` artifact
+both carry `0 rows evaluated …` — so a green report and a silent console never
+travel together.
+
 ## What is measured
 
 - **Lines**: every executable line of a function body (statements, `check`

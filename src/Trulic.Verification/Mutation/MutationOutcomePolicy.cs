@@ -132,10 +132,42 @@ internal static class MutationOutcomePolicy
         (int)Policy.MutationPolicyFunctions.MutateGateFindings(
             indistinguishable, newIndistinguishable, failOnIndistinguishable, failOnNew);
 
+    /// <summary>
+    /// What the run lost, if anything — a property of the run, not of the
+    /// gate. See
+    /// <see cref="Policy.MutationPolicyFunctions.MutateMeasurementLoss"/> for
+    /// which shapes report a loss and why. Every output reads this one
+    /// value; none re-derives it.
+    /// </summary>
+    public static Policy.MutationLoss MutateMeasurementLoss(
+        int unassessed, int noIndependentOracle, int denominator, int derived) =>
+        Policy.MutationPolicyFunctions.MutateMeasurementLoss(
+            unassessed, noIndependentOracle, denominator, derived);
+
+    /// <summary>
+    /// The one fold over <see cref="Policy.MutationLoss"/>. Every consumer
+    /// supplies a value per shape rather than choosing its own fallthrough,
+    /// so a fifth shape breaks each call site at compile time instead of
+    /// being absorbed by a default arm.
+    /// <c>MutationLossPopulation_IsBoundedByTheUnion</c> holds the size.
+    /// </summary>
+    public static T FoldLoss<T>(
+        Policy.MutationLoss loss, T noLoss, T variantsLost, T nothingAssessed, T nothingDerived) => loss switch
+    {
+        Policy.MutationLoss.Variants.NoLoss => noLoss,
+        Policy.MutationLoss.Variants.VariantsLost => variantsLost,
+        Policy.MutationLoss.Variants.NothingAssessed => nothingAssessed,
+        Policy.MutationLoss.Variants.NothingDerived => nothingDerived,
+        _ => throw new ArgumentOutOfRangeException(nameof(loss), loss, "unmapped mutation loss shape"),
+    };
+
     /// <summary>The `compile mutate` process exit code: 2 for a refused
-    /// baseline, 3 for gate findings, 0 otherwise.</summary>
-    public static int MutateExitCode(bool baselineRefused, int gateFindings) =>
-        (int)Policy.MutationPolicyFunctions.MutateExitCode(baselineRefused, gateFindings);
+    /// baseline, 3 for gate findings, 4 for a selected gate over a run that
+    /// lost evidence, 0 otherwise.</summary>
+    public static int MutateExitCode(
+        bool baselineRefused, Policy.MutationLoss loss, bool gateSelected, int gateFindings) =>
+        (int)Policy.MutationPolicyFunctions.MutateExitCode(
+            baselineRefused, loss, gateSelected, gateFindings);
 
     /// <summary>Whether a variant result surfaces the per-declaration
     /// contract diagnostic (an indistinguishable variant on a public

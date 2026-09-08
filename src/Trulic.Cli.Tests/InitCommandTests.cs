@@ -151,6 +151,28 @@ public sealed class InitCommandTests : IDisposable
     }
 
     [Fact]
+    public void ScaffoldedGate_CannotBeGreenOnAnEmptyDomain()
+    {
+        // The scaffolded `trulic-verify.yml` gates on
+        // `compile verify --input domain`. An emptied or renamed domain
+        // directory must fail that gate, or the workflow reports a green
+        // build for a project with no rules at all.
+        var (initExit, _) = RunInit(_dir);
+        Assert.Equal(0, initExit);
+
+        var domain = Path.Combine(_dir, "domain");
+        foreach (var module in Directory.GetFiles(domain, "*.trulic", SearchOption.AllDirectories))
+            File.Delete(module);
+
+        var (verifyExit, verifyOutput) = CliCommandHarness.Run<CompileVerifyCommand>(
+            "verify", "--input", domain, "--no-cache");
+
+        Assert.Equal(1, verifyExit);
+        Assert.Contains(
+            $"Error: no .trulic files found in {domain}.", verifyOutput, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void StarterProject_PassesCompileCheck_WithItsOwnConfig()
     {
         // The starter trulic.json (Spaces2) and the starter module must agree:

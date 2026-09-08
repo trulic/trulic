@@ -2995,8 +2995,29 @@ channels may then differ freely.
 Arithmetic and comparison operators always operate on **plain values**, never on
 `Result<T>`. There is no ambient operator lifting: `a + b`'s type and rejection
 behavior never depend on invisible context, in keeping with the language's
-explicitness stance. A fallible sub-expression rejects at its own call boundary
-(`rejects` propagation), and the operator that follows sees the unwrapped value.
+explicitness stance.
+
+The intended reading is that a fallible sub-expression rejects at its own call
+boundary (`rejects` propagation) and the operator that follows sees the unwrapped
+value. **That propagation is not generated today.** Propagation is a STATEMENT
+rule: a `let` binds the value and returns the error, a `return` passes the whole
+result through, and an expression statement checks it. Nothing consults it inside
+an expression. Two consequences, and they differ:
+
+- A rejecting call written as an **operand** of an arithmetic or comparison
+  operator reaches the host compiler as its `Result`, and the build fails there
+  (`CS0019`; a `match` arm and a decision-table row fail as an argument
+  conversion, `CS1503`). `probes/798-a-rejecting-shift-chained-and-passed`
+  records the class.
+- A rejecting call read through a **member access** compiles, because the member
+  is read off the `Result` wrapper. `Predecessor(n).text` renders the wrapper
+  instead of the value and drops the rejection —
+  `probes/860-a-rejecting-call-rendered-in-place` records it as `clean`, which is
+  the point: the invariant that gate checks holds, and the ANSWER is still wrong.
+
+So an operator reaches a fallible call's value only through a `let` or a separate
+function that unwraps it first, and a member access reaches something else
+entirely.
 
 Equality on `String` is ordinal (§3.1.2); on `Decimal` it is value-based and
 scale-insignificant (§3.1.3).
@@ -4762,7 +4783,36 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 
 ### 6.9.2 Discharge
 
-The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. Function calls inside the body or the enclosing function are inlined for visible in-module functions; calls into externs or imports are refused because their bodies are opaque under the encoding.
+The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. Function calls inside the body or the enclosing function are inlined for visible in-module functions; calls into externs or imports are refused because their bodies are opaque under the encoding. It does **not** read a `match`, a decision table or a lambda anywhere a claim reaches: a `proof` whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler declines the same claim, usually with the same code — though a binding it cannot generate, such as a `List`, stops it one step earlier and reports **TRULIC3008** instead.
+
+An inlined callee's `check` preconditions are assumed **under the condition that reaches the call**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used and says nothing about a path the call does not lie on. The tier writes that condition — the *guard* — as it descends, and assumes `guard ⇒ check`:
+
+| The call sits in | The guard is |
+|---|---|
+| the body, a row, or a `where` clause, under no branch | nothing: the `check` is assumed as itself |
+| the `then` branch of an `if` | the `if` condition |
+| the `else` branch of an `if` | the negated `if` condition |
+| the right operand of `&&` | the left operand |
+| the right operand of <code>&#124;&#124;</code> | the negated left operand |
+| a nest of those | the conjunction of them |
+
+`&&` and `||` are on the table because they short-circuit: the right operand runs only when the left lets it through. The left operand runs whenever the expression does, so a call there is unguarded.
+
+That guard reaches the defect-freedom side too (ADR-0009): the right operand's arithmetic runs only under the left operand, so its overflow obligation is discharged under that condition rather than over the whole domain. `x < 1000 && x * x < 1000000` states the bound the product needs, and the emitted C# short-circuits the same way, so the claim is answered instead of refused.
+
+Nothing is dropped, and this is what a reader should take from the table: an `if` written around a call costs the claim only the part of the `check` the branch does not reach. Where the guard and the `check` say the same thing, the assumed fact is a tautology and the claim is answered as written. Where they differ, the guard carries the `check` into the claim: a row calling `Guarded` under `if (n > 0)`, with `check n >= 10` on `Guarded`, is answered on a domain that excludes 1 through 9 — the inputs on which the callee rejects and no value is produced.
+
+The rule reads the same in all three places, and each is asked for itself. A row's branch is that row's: a sibling row keeps its own antecedent, and so does the enclosing body, whose calls the row's branch does not gate. A `where` clause is one expression for the block, and a clause assumed true was evaluated to true, so every conjunct of its top-level `&&` spine was reached.
+
+The **callee-`check`** half of the guard is met most often in a `proof` row, in a `where` clause, and in an `if` inside a function body, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and a rejecting call cannot be an operand of an arithmetic or comparison operator (§4.3) — so a body usually reaches such a callee through a `return` an `if` statement can branch. It is not a boundary: read through a member access the same call compiles (`probes/860-a-rejecting-call-rendered-in-place`), so `n > 0 && Guarded(n).text == "2"` is a program, and its `check` is assumed under the `&&` row of the table like any other. The table is the rule; this paragraph is only where a reader meets it.
+
+The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row, in a `where` clause and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000;` has its product discharged under the bound beside it, whatever the claim's own rows are made of.
+
+The enclosing function's OWN `check` preconditions are not conditional on anything, so every row assumes them whatever shape the body has.
+
+A `conjecture` (§6.10) reaches its answer by a different route: the sampler evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. Both tiers therefore answer under the same precondition, which is what makes one claim written twice worth comparing.
+
+One shape parts them, and it is worth knowing before the two verdicts are read side by side. Where the guards leave **no** input — a row whose branches call two callees with contradictory `check` clauses — the proof's goal is vacuously true and reports `Verified`, while the sampler finds no admissible sample, evaluates no row, and reports `Refused` with **TRULIC3008**. Both answers are honest about an empty domain, and neither tier claims the law was exercised.
 
 `Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges.
 
@@ -4816,8 +4866,11 @@ The proof tier discharges these defect-freedom side-conditions over ℤ, assumin
 the function's `check` preconditions and refined-alias constraints. Where a
 side-condition cannot be discharged — e.g. an unbounded arithmetic claim that
 could overflow — the proof is **Refused with `TRULIC3016`** and a hint to bound
-the input (a `where` clause or a precondition), never silently passed. Bounding
-the claim is the trap made visible, not new friction. The hint names the range
+the input (a `where` clause or a precondition), never silently passed. A third
+bound needs no hint because the code already carries it: a term on the right of
+`&&` is discharged under the left operand, and one on the right of `||` under its
+negation, because both short-circuit (§6.9.2).
+Bounding the claim is the trap made visible, not new friction. The hint names the range
 the term left, so a timeline term reads `Instant`, not `Int64`.
 
 ### 6.9.4 Relationship to obligations
@@ -4905,7 +4958,13 @@ trulic compile mutate --input ./domain --write-baseline mutation-baseline.json
 trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json   # the intended CI gate
 ```
 
-`--fail-on-new` is the **Logic-Hash ratchet** and the intended CI mode: it fails only on indistinguishable variants whose target declaration's Logic Hash changed against the committed baseline file — edited logic must arrive with a verify surface that pins it, while pre-existing debt stays visible without failing every build. Regenerate the baseline with `--write-baseline` when accepting current findings.
+**Every run says what it lost.** `MutationPolicy.trulic` folds the run's counts into one `MutationLoss` value, and every output reads it: the console line, the `--format json` artifact's `Loss` field, the `--write-baseline` decision and the exit code. Four shapes. `VariantsLost` — the harness dropped a variant, so nothing judged it, which is what a codegen regression that breaks every variant's manifest looks like. `NothingAssessed` — the assessed denominator is empty with at least one **no independent oracle** variant in it, so entanglement emptied the rows entitled to judge. Reading the assessed denominator rather than the derived count is what stops one variant leaving by another door from hiding the emptiness. `NothingDerived` — the catalog derived no variant, so the run measured its own reach rather than the verify surface. `NoLoss` — everything the run derived reached a verdict, which includes a denominator emptied only by analysis-rejected or proved-equivalent variants, because those carry evidence rather than silence.
+
+**A gate turns two of those shapes into a verdict.** With `--fail-on` or `--fail-on-new` selected, `VariantsLost` and `NothingAssessed` exit 4 when the run found nothing else; a real finding outranks a loss and keeps exit 3, because that run did measure something, and exit 4 is distinct from the refused baseline (2). `NothingDerived` exits 0 — the catalog's reach is #755's question — and an informational run exits 0 whatever it lost. The run still names the loss either way: the exit code is where the gate enters, and nowhere else. **`--write-baseline` declines on any loss**, whichever gate the run selected and including none, because a ratchet's stored side records what a measurement accounted for. It also needs a **full run**: combined with `--target` it is refused (exit 2 — the code for a run that measured nothing), because the baseline records every declaration the hasher covers and a scoped run would file hashes for declarations it never mutated, absolving them until their logic next changes.
+
+**A tree with no module fails the run.** `compile mutate` refuses an input directory that holds no `.trulic` file, like `compile verify` and `compile check`, and the message names the directory. `--allow-empty` ends the run at 0 instead, and `--format json` then writes the run artifact for a run that never happened: `Loss` of `NothingDerived`, zero counts and no declarations. Read it as an empty run rather than a clean one.
+
+`--fail-on-new` is the **Logic-Hash ratchet** and the intended CI mode: it fails only on indistinguishable variants whose target declaration's Logic Hash changed against the committed baseline file — edited logic must arrive with a verify surface that pins it, while pre-existing debt stays visible without failing every build. Regenerate the baseline with `--write-baseline` over the whole tree when accepting current findings.
 
 **Worked example.** `examples/MutationUnderConstrained.trulic` passes `compile verify` yet under-constrains: its rows never pin the boundary at 20, so the variant `>` → `>=` in `ParcelFee` is indistinguishable. `examples/MutationStrengthened.trulic` adds the boundary row `(20) == 5` and the same variant is distinguished by row failure.
 

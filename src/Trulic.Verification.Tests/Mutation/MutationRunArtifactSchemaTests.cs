@@ -94,6 +94,28 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
     }
 
     [Fact]
+    public void LossSchemaEnum_IsABijectionWithTheUnion()
+    {
+        // MutationLoss is a union rather than an enum, so its members come
+        // from the generated `Variants` types and their spelling from the one
+        // place the artifact spells them. A fifth shape breaks FoldLoss at
+        // compile time; without this it would still ship a name the schema
+        // never learned.
+        using var doc = JsonDocument.Parse(SchemaText.Value);
+        var schemaMembers = doc.RootElement.GetProperty("$defs").GetProperty("loss")
+            .GetProperty("enum").EnumerateArray().Select(e => e.GetString()!)
+            .OrderBy(n => n, StringComparer.Ordinal).ToList();
+
+        var unionMembers = typeof(MutationPolicy.MutationLoss.Variants).GetNestedTypes()
+            .Select(t => MutationRunExporter.LossName(
+                (MutationPolicy.MutationLoss)Activator.CreateInstance(t)!))
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(unionMembers, schemaMembers);
+    }
+
+    [Fact]
     public void ExcludedTierNames_AreWithinTheSchemaEnum()
     {
         using var doc = JsonDocument.Parse(SchemaText.Value);
@@ -137,9 +159,35 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
 
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
-        var artifact = MutationRunExporter.ToArtifact(baseline, report, withProofs: false);
+        var artifact = MutationRunExporter.ToArtifact(
+            baseline, report, withProofs: false, MutationPolicy.MutationLoss.NoLoss);
         json = MutationRunExporter.ToJson(artifact);
         return artifact;
+    }
+
+    [Fact]
+    public void EmptyArtifact_ValidatesAgainstTheSchema()
+    {
+        // The second output shape of this surface: the run `--allow-empty`
+        // produces over a tree with no module. The inventory records this
+        // surface as schema-validated, so both shapes are validated.
+        // The loss comes from the policy over an empty run's own counts, not
+        // from a constant this test could restate: both sides would otherwise
+        // come from one choice.
+        var artifact = MutationRunExporter.EmptyArtifact(
+            withProofs: false,
+            MutationPolicy.MutationPolicyFunctions.MutateMeasurementLoss(0, 0, 0, 0));
+        var json = MutationRunExporter.ToJson(artifact);
+
+        var evaluation = ParsedSchema.Value.Evaluate(
+            JsonDocument.Parse(json).RootElement,
+            new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(evaluation.IsValid, string.Join("; ",
+            evaluation.Details.Where(d => d.HasErrors).SelectMany(d => d.Errors!.Values)));
+
+        Assert.Equal(MutationRunExporter.SchemaVersion, artifact.SchemaVersion);
+        Assert.Equal("NothingDerived", artifact.Loss);
+        Assert.Empty(artifact.Declarations);
     }
 
     [Fact]
@@ -165,6 +213,11 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
         Assert.Equal(1, artifact.DenominatorSize);
         Assert.Equal(0, artifact.DistinguishedCount);
         Assert.Equal(1, artifact.IndistinguishableCount);
+        // The run's measurement facts, carried so a consumer reads what the
+        // console line and the exit code read.
+        Assert.Equal(0, artifact.UnassessedCount);
+        Assert.Equal(0, artifact.NoIndependentOracleCount);
+        Assert.Equal("NoLoss", artifact.Loss);
 
         var declaration = Assert.Single(artifact.Declarations);
         Assert.Equal("Examples.MutationUnderConstrained.ParcelFee", declaration.Target);

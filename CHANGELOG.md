@@ -9,6 +9,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`compile verify --fail-on` adds to the default failing set; `--fail-on-only`
+  replaces it.** The option built the set from its tokens alone, so
+  `--fail-on refused` — a request for a stricter gate — dropped `failed` and
+  `unverified` and exited 0 on a tree with a failing row. `--fail-on <states>`
+  now adds the named states to the default set `failed,unverified`, and the new
+  `--fail-on-only <states>` replaces it, which keeps "failed but not unverified"
+  expressible. `--fail-on-only none` is the explicit empty set; `--fail-on none`
+  is an error, because a token that empties the set contradicts a flag that
+  adds to it. The two flags together are an error. **Breaking:** a job that used
+  `--fail-on` to narrow the set moves to `--fail-on-only`.
+- **Both `compile verify` verdicts name the states they left out.** A `failed`
+  or `unverified` row outside the failing set printed a bare
+  `All verifications passed.`, which is the green line over a red row this
+  release exists to remove. Each verdict now carries the counts, as
+  `All verifications passed (1 failed excluded by --fail-on-only — see the rows
+  above).` and `Verification failed (1 unverified excluded by --fail-on-only —
+  see the rows above).`, so a run that holds both a selected failure and an
+  excluded state reports both.
+- **The gate commands refuse an empty input tree.** `compile verify`,
+  `compile check` and `compile format --check` exited 0 when the directory held
+  no `.trulic` file, so a renamed or emptied domain directory read as a green
+  gate — the state the scaffolded `trulic-verify.yml` gates on. Each now exits 1
+  and the message names the directory. `compile mutate` joins them, in place of
+  the baseline's "carries no modules" refusal (exit 2), which read like a red
+  baseline rather than an empty one. Pass the new `--allow-empty` where a tree
+  legitimately holds no module: `compile verify` then runs on and writes an
+  empty `--logger` and `--coverage` report, and `compile mutate` ends the run.
+  `compile format` in place and `--stdout` are not gates and keep their notice.
+  **Breaking:** a pipeline that points a gate at a tree that may be empty adds
+  `--allow-empty`. `--allow-empty` reports an empty run rather than no run:
+  `--logger` writes a suite of zero tests, which a publisher reads as passing,
+  and `--coverage` writes a zero-line report at a 100% rate. The help text,
+  `docs/getting-started.md` and `docs/coverage.md` state that reading.
+- **`compile mutate` reports what the run lost, and every output reads it.**
+  The gate counted indistinguishable variants only, so a variant lost to the
+  harness (`Unassessed`) — a codegen regression that breaks every variant's
+  manifest — produced zero findings and exit 0. The run's loss is now one
+  `MutationLoss` value (`NoLoss`, `VariantsLost`, `NothingAssessed`,
+  `NothingDerived`) that the console line, the `--format json` artifact, the
+  `--write-baseline` decision and the exit code all read, so no two outputs can
+  answer differently. With `--fail-on` or `--fail-on-new` selected,
+  `VariantsLost` and `NothingAssessed` exit 4 when the run found nothing else; a
+  real finding outranks a loss and keeps exit 3, exit 4 is distinct from the
+  refused baseline (2), and a run that derived no variant exits 0 while still
+  saying so. A denominator emptied only by analysis-rejected or
+  proved-equivalent variants is no loss, because those carry evidence.
+  `--write-baseline` declines on any loss whichever gate the run selected —
+  including none, which is the invocation that creates a baseline — because a
+  ratchet's stored side records what a measurement accounted for, and it is
+  refused outright alongside `--target` (exit 2), since a scoped run would file
+  whole-tree hashes off one declaration's measurement. The
+  denominator ratio line prints unless the run derived nothing, `0/0` included.
+  **Breaking:** the `--format json` artifact is schema `0.2`, adding the
+  required `UnassessedCount`, `NoIndependentOracleCount` and `Loss` fields.
+- **`compile verify --logger` writes its file when the run aborts.** An abort on
+  config, analysis or host-compile errors, and the new empty-tree refusal,
+  returned before the TRX or JUnit file was written, so a CI publisher saw no
+  suite rather than a failing one. Every abort that is a property of the
+  workspace now writes the requested artifact with one `unverified` entry —
+  nothing was attempted, so nothing was false — which names the offending file
+  and carries the aborting diagnostics. Both exporters still count that entry as
+  a failure, so the suite fails. A `--input` directory that does not exist takes
+  the same path as the emptied one, because a rename is the other half of the
+  same accident. An invalid command line stays the exception, and now on every
+  path: option validation runs before the missing-directory abort, which used
+  to write an artifact for a run whose flags were never checked. A diagnostic
+  that carries no source position no longer renders as `(0,0)` in either
+  console renderer or in the artifact: `DiagnosticOutput.Position` answers where
+  anything points, for diagnostics and for rendered rows alike. The abort entry
+  points at its first offending diagnostic — the analysis abort at the offending
+  source, the config abort at the position `TRULIC4001` names — and at the file
+  alone when the cause has no position: a TRX `Description` and a JUnit `line`
+  attribute name a position only when one is known, rather than defaulting to
+  `(1,1)`, a line the abort has nothing to do with.
+- **`compile verify` names a run that evaluated no row.** A tree whose
+  declarations carry no verification passes the empty-tree gate, evaluates
+  nothing, and printed `All verifications passed.` over a `--logger` suite of
+  zero tests and a coverage report at a 100% line rate — the same unmeasured
+  green as an empty directory, one layer in. The verdict now reads
+  `All verifications passed (0 rows evaluated — no declaration in this tree
+  carries a verification, so a passing suite is not evidence).`, and the TRX
+  and JUnit artifacts carry the same sentence beside their zero counters. The
+  exit code is unchanged: such a tree is legal, and what was missing was the
+  name for it. `docs/coverage.md` states how to read a report with
+  `lines-valid="0"`.
+
 - **`Bytes` is an immutable value type ([ADR-0033](docs/adr/0033-bytes-is-an-immutable-value-type.md)).**
   `Bytes` lowered to a bare `byte[]`, so a host array reached the domain by
   reference: a write to it after construction changed a shape's `Equals` and
@@ -256,6 +342,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     against the bodies, so every chain it reaches is already in the graph. The
     call graph carries no verify-row edges, which also accepts the idempotence
     claim `(F(4)) == 4` — the `it(it(x))` spelling was already accepted.
+- **A proof assumes a callee's `check` under the condition that reaches the
+  call (#979).** The encoder read the enclosing function's BODY to decide
+  whether an inlined callee's precondition could be assumed, and then applied
+  that one answer everywhere. A call under a `proof` row's own `if` inherited
+  it, so the callee's `check` became the whole row's antecedent, excluded every
+  input that takes the other branch, and a claim false there reported
+  `Verified` while its conjecture twin reported `Failed`. The tier now builds
+  the guard as it descends — an `if` condition, its negation on the else side, a
+  `&&` left operand, a negated `||` left operand, and the conjunction where they
+  nest — and assumes `guard ⇒ check`. Nothing is dropped, so a true claim is
+  never answered with a counter-example the callee rejects, and a claim the
+  branch really does falsify still reports `Failed`. The `where` clause takes
+  the same rule, so a branch there no longer restricts every row in the block.
+  A `match`, a decision table and a lambda need no rule of their own: this tier
+  reads none of the three in any position a claim reaches, so such a claim stays
+  `Unverified` with **TRULIC3007** and no callee `check` is assumed inside one.
+  Reference §6.9.2 states the rule, and §4.3 now records what the compiler does
+  with a rejecting call today: as an operand it fails to compile, through a
+  member access it compiles and reads the wrapper.
+- **A `&&` or `||` bounds the arithmetic on its right (ADR-0009).** The same
+  guard reaches the defect-freedom side: the right operand's overflow
+  obligation is discharged under the left operand rather than over the whole
+  domain, because the emitted C# short-circuits. `x < 1000 && x * x < 1000000`
+  was `Refused` with **TRULIC3016** and is now answered, in a row, in a `where`
+  clause and in a function body alike.
 - **The coverage gate gives the same answer for the same commit (#925).**
   `dotnet-coverage merge` unioned conflicting per-line `<conditions>` sets in
   an order it did not fix, so eight merges of one set of reports gave seven

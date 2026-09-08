@@ -32,6 +32,10 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
         [CommandOption("--stdout")]
         [Description("Write formatted output to stdout instead of rewriting files")]
         public bool Stdout { get; init; }
+
+        [CommandOption("--allow-empty")]
+        [Description("With --check, exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the check)")]
+        public bool AllowEmpty { get; init; }
     }
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -49,6 +53,16 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
         Array.Sort(files, StringComparer.Ordinal);
         if (files.Length == 0)
         {
+            // --check is a gate, so an empty tree refuses there: a green
+            // format check over a renamed or emptied directory proves
+            // nothing. Rewriting nothing is not a gate result, so the other
+            // two modes keep their notice and exit 0.
+            if (settings.Check)
+            {
+                CommandInput.StopsOnNoSources(0, settings.InputDir, settings.AllowEmpty, out var emptyExit);
+                return emptyExit;
+            }
+
             // In --stdout mode stdout is the formatted payload and this run
             // exits 0, so the notice must not leak into a consumer's pipe.
             if (settings.Stdout)

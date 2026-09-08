@@ -41,9 +41,9 @@ internal sealed class SmtEncoder : IDisposable
 
     // Preconditions of inlined callees, collected during expression encoding
     // (EncodeCall) and folded into the antecedent by DischargeInternal — the
-    // same deferred-collection shape as SmtExprEncoder.DomainAxioms. Only
-    // populated when every call in the closure is reached unconditionally
-    // (see <see cref="_assumeCalleeChecks"/>).
+    // same deferred-collection shape as SmtExprEncoder.DomainAxioms. A call the
+    // path guard gates contributes `guard ⇒ check` rather than `check`, so what
+    // is assumed is true wherever the call is reached and nowhere else (#979).
     private readonly List<BoolExpr> _calleeCheckAssumptions = new();
 
     // Parallel to _calleeCheckAssumptions: the overflow-obligation index at which
@@ -52,14 +52,6 @@ internal sealed class SmtEncoder : IDisposable
     // guarded by the check; the check condition's own arithmetic (index < floor)
     // is not, so an overflow in the condition cannot vacuously excuse itself.
     private readonly List<int> _calleeCheckFloors = new();
-
-    // Whether a callee's `check` precondition may be assumed as a global
-    // antecedent. Sound only when every call in the enclosing function's
-    // inlining closure is reached unconditionally — a call gated by a branch
-    // has its precondition guaranteed only on that path, so assuming it
-    // everywhere could mask a real counter-example in the sibling branch
-    // (#499). Computed once per discharge.
-    private bool _assumeCalleeChecks;
 
     // Runtime-width bounds (MIN_w ≤ x ≤ MAX_w) for every integer parameter /
     // forall binding. A parameter is already a valid `long`/`int` at runtime,
@@ -221,10 +213,6 @@ internal sealed class SmtEncoder : IDisposable
         _calleeCheckFloors.Clear();
         _inputWidthBounds.Clear();
         _temporalDomainBounds.Clear();
-
-        // Decide up front whether inlined callees' preconditions can be assumed
-        // (sound only if every call in the closure is reached unconditionally).
-        _assumeCalleeChecks = IsStraightLineClosure(_function, new HashSet<string>(StringComparer.Ordinal));
 
         var env = new Environment();
 
@@ -521,7 +509,8 @@ internal sealed class SmtEncoder : IDisposable
     // Build the Failed result from a SAT model: name the disproven assertion
     // row and attach the structured counter-example so WitnessPrettyPrinter
     // renders it on the LSP / CLI surfaces.
-    private static DischargeResult BuildFailure(Model model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
+    private static DischargeResult BuildFailure(
+        Model model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
     {
         var bindings = ExtractBindings(model);
         var (rowIndex, rowLine) = FindFailingRow(model, goals, proof);
@@ -578,9 +567,12 @@ internal sealed class SmtEncoder : IDisposable
     // as the usual EncoderUnknownException, which the discharge caller maps to
     // Unverified — the refusal predicate already screens out the non-exact and
     // out-of-module constructs a precondition might contain.
+    // <paramref name="guard"/> is the condition under which the checked code is
+    // reached. A `check` says what holds when the callee returns, so on a
+    // guarded path the fact is `guard ⇒ check` and nothing stronger (#979).
     private void AssumeChecks(
         IReadOnlyList<CheckClause> checks, Environment env, List<BoolExpr> assumptions,
-        List<int>? floors = null)
+        List<int>? floors = null, BoolExpr? guard = null)
     {
         foreach (var check in checks)
         {
@@ -590,7 +582,7 @@ internal sealed class SmtEncoder : IDisposable
                 throw new EncoderUnknownException(
                     "`check` precondition did not encode as Boolean");
             }
-            assumptions.Add(b);
+            assumptions.Add(guard is null ? b : (BoolExpr)_ctx.MkImplies(guard, b));
             // Floor = obligation count AFTER this condition's arithmetic, so the
             // check guards everything encoded later (later checks, the body) but
             // not its own condition.
@@ -1116,12 +1108,13 @@ internal sealed class SmtEncoder : IDisposable
 
         // #499 — the callee only returns for arguments satisfying its own
         // `check` preconditions, so any use of its inlined value carries those
-        // as facts. Assume them (bound to the argument expressions via callEnv)
-        // when the call is reached unconditionally.
-        if (_assumeCalleeChecks)
-        {
-            AssumeChecks(callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors);
-        }
+        // as facts (bound to the argument expressions via callEnv). #979 — the
+        // fact is about the path that REACHES the call, so it is assumed under
+        // the current guard (§6.9.2 states the rule and the guard table). A
+        // call under no branch has a null guard and assumes the check itself.
+        AssumeChecks(
+            callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors,
+            _exprEncoder.CurrentPathGuard());
 
         // #836 — the RETURN is a slot, and it was the one slot never guarded.
         // Every argument and every row input is checked against its declared
@@ -1142,95 +1135,6 @@ internal sealed class SmtEncoder : IDisposable
             returned, callee.ReturnType, $"the return of `{callee.Name}`",
             $"the value `{callee.Name}` returns");
         return returned;
-    }
-
-    // A function whose inlining closure contains no branch node (`if`, `match`,
-    // decision table) reaches every call unconditionally, so a callee's
-    // precondition holds wherever its value is used. Any branch makes a nested
-    // call potentially path-gated, so callee-check assumptions are dropped
-    // rather than risk masking a counter-example in a sibling branch (#499).
-    private bool IsStraightLineClosure(FunctionDecl fn, HashSet<string> visiting)
-    {
-        if (fn.Body is null) return true;
-        // Recursion is banned (#278); the guard is defence against malformed
-        // source, and treating a re-entry as straight-line is safe here.
-        if (!visiting.Add(fn.Name)) return true;
-        try { return NoBranch(fn.Body, visiting); }
-        finally { visiting.Remove(fn.Name); }
-    }
-
-    private bool NoBranch(AstNode? node, HashSet<string> visiting)
-    {
-        switch (node)
-        {
-            case null:
-                return true;
-            // Branch nodes: a call beneath any of these is only conditionally
-            // reached.
-            case IfStatement:
-            case IfExpr:
-            case MatchExpr:
-            case TableExpr:
-                return false;
-            case Block b:
-                foreach (var s in b.Statements)
-                    if (!NoBranch(s, visiting)) return false;
-                return NoBranch(b.TrailingExpr, visiting);
-            case LetStatement l:
-                return NoBranch(l.Value, visiting);
-            case ReturnStatement r:
-                return NoBranch(r.Value, visiting);
-            case ExprStatement e:
-                return NoBranch(e.Expression, visiting);
-            case EmitStatement em:
-                return NoBranch(em.Event, visiting);
-            case RejectStatement rj:
-                return NoBranch(rj.Error, visiting);
-            case BinaryExpr bin:
-                return NoBranch(bin.Left, visiting) && NoBranch(bin.Right, visiting);
-            case UnaryExpr u:
-                return NoBranch(u.Operand, visiting);
-            case MemberAccessExpr m:
-                return NoBranch(m.Object, visiting);
-            case SomeExpr s:
-                return NoBranch(s.Value, visiting);
-            case ListExpr le:
-                return le.Elements.All(x => NoBranch(x, visiting));
-            case IndexExpr ix:
-                return NoBranch(ix.Collection, visiting) && NoBranch(ix.Index, visiting);
-            case RoundedDivisionExpr rd:
-                return NoBranch(rd.Left, visiting) && NoBranch(rd.Right, visiting);
-            case WithExpr w:
-                if (!NoBranch(w.Base, visiting)) return false;
-                return w.Assignments.All(a => NoBranch(a, visiting));
-            case FieldAssignment fa:
-                return NoBranch(fa.Value, visiting);
-            case ConstructExpr c:
-                return c.Assignments.All(a => NoBranch(a, visiting));
-            case LambdaExpr la:
-                return NoBranch(la.Body, visiting);
-            case CallExpr call:
-                foreach (var arg in call.Arguments)
-                    if (!NoBranch(arg, visiting)) return false;
-                var name = call.Target switch
-                {
-                    IdentifierExpr i => i.Name,
-                    QualifiedIdentifierExpr q => q.Parts[^1],
-                    _ => null,
-                };
-                if (name is not null && _functionsByName.TryGetValue(name, out var callee))
-                    return IsStraightLineClosure(callee, visiting);
-                return true;
-            case IdentifierExpr:
-            case QualifiedIdentifierExpr:
-            case LiteralExpr:
-            case NoneExpr:
-                return true;
-            // An unrecognised node might hide a branch; be conservative so a
-            // callee precondition is never assumed on an unverified path.
-            default:
-                return false;
-        }
     }
 
     // The PARAMETER owns the type, and a written binding type never overrides
