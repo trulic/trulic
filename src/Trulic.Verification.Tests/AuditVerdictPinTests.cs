@@ -142,22 +142,17 @@ public class AuditVerdictPinTests : IDisposable
     }
 
     /// <summary>
-    /// A literal-payload pattern covers one <c>Rect</c>, not every one, and
-    /// the arm set has no wildcard. The exhaustiveness rule credits the
-    /// variant name regardless of totality, so analysis is clean and the
-    /// third row reaches the emitted fallback at run time.
-    ///
-    /// <para>Retire by asserting TRULIC2077 on the match — that is the code
-    /// <c>CheckMatchRules</c> raises once it asks the owner that knows the
-    /// arm is partial, and it is the one observable this pin asserts absent.
-    /// It is a Warning today, so an error-only assertion would have stayed
-    /// green through its own fix, and an empty-diagnostics assertion would
-    /// redden for any unrelated rule Phases 2 and 3 add to this fixture.
-    /// <see cref="NonExhaustiveVariantMatch_IsRaised_WhenAVariantIsTrulyUncovered"/>
-    /// is the positive control.</para>
+    /// A literal-payload arm covers one <c>Rect</c>, not every one, and no
+    /// sibling arm closes the field, so TRULIC2077 names <c>Rect</c> at check
+    /// time (#979). The code is a WARNING, so the run proceeds and the "big
+    /// rect" row still reports <c>Unverified</c> carrying the host's message.
+    /// <para><see cref="NonExhaustiveVariantMatch_IsRaised_WhenAVariantIsTrulyUncovered"/>
+    /// is the positive control. Reference §4.7.6 states the rule; no command
+    /// prints the <c>help:</c> line today, and
+    /// <c>MessageSnapshotTests</c> renders it.</para>
     /// </summary>
     [Fact]
-    public void PartialDestructuringPattern_IsCreditedAsCoverage_AndThrowsAtRunTime()
+    public void PartialDestructuringPattern_DrawsTheVariantDiagnostic_AndTheRowStaysUnverified()
     {
         WriteSource("partial.trulic", """
             module Audit.PartialPattern
@@ -181,8 +176,17 @@ public class AuditVerdictPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(
+        var diagnostic = Assert.Single(
             run.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal("Match on 'Shape' does not cover variant 'Rect'", diagnostic.Message);
+        Assert.Equal(
+            "Arm 1 matches only some 'Rect' values because it constrains a field. "
+            + "Add an unguarded wildcard (_) arm.",
+            diagnostic.Help);
+
+        // A warning does not stop the run, so the row the author has not fixed
+        // yet still reaches the fallback and reports the host's message.
         var bigRect = Assert.Single(run.Results, r => r.EntryName == "Area_big_rect");
         Assert.Equal(VerificationState.Unverified, bigRect.State);
         Assert.Contains("Non-exhaustive match", bigRect.Message, StringComparison.Ordinal);

@@ -3,3 +3,5 @@ warning[TRULIC2077]: Match on 'Status' does not cover variant 'Archived'
   |
 6 |   return match s {
   |          ^
+  |
+help: Add an arm for 'Archived', or an unguarded wildcard (_) arm.

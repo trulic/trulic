@@ -172,6 +172,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A partial pattern no longer counts as covering its variant (#979).**
+  `match s { Rect { Width: 1, Height: 1 } => 1  Circle(r) => r * r }` passed
+  `compile check` with no diagnostic, and every `Rect` whose width is not 1
+  reached the fallback codegen synthesises and threw
+  `InvalidOperationException("Non-exhaustive match")` at run time. The rule
+  read the variant NAME the arm concerns, which resolves the subject's union
+  and says nothing about coverage. It now asks
+  `MatchArmSubsumption.CoveredVariants`, which **TRULIC2097** asks as well, so
+  the error and the warning give one answer; the redundant-arm warning and the
+  emitter's dead-arm drop keep the per-arm reading, because the emitter holds
+  no declared types. **TRULIC2077** names `Rect` at check time. The same defect
+  reached the positional form, `Circle(3)`. A `help:` line separates an arm
+  that constrains a field from a variant no arm names, and reference §4.7.6
+  states what covers a variant per pattern shape and per closure form.
+- **Arms that close a payload field between them cover the variant (#696).**
+  `match f { On { V: true } => 1  On { V: false } => 2  Off => 0 }` drew
+  **TRULIC2077** although no input can reach the fallback: coverage was read
+  one arm at a time, so the toolchain gave two answers to "do these two
+  literals exhaust a `Boolean`" depending on whether the value was the subject
+  or a payload field. Coverage is now read across the arms that name one
+  variant, over the closure forms that already close a subject — an unguarded
+  `true`/`false` pair, and a total `Some` beside a `None`. A nested union's
+  variants, a relational pair, two constrained fields and any field declared
+  through an alias stay uncredited — the credit follows what codegen lowers, so
+  a closure the host cannot express is not one `compile check` may go silent
+  over. §4.7.6 lists each decline with its reason.
+- **A `match` on an alias of a union is checked (#696).** `type StatusAlias:
+  Status` made the subject unresolvable, so the whole variant loop was dropped
+  and `match s { Draft => 0 }` passed `compile check` and threw at run time —
+  the same defect the first entry fixes, one indirection away. Subject
+  resolution now walks the alias chain, which is the walk `TRULIC2097` and
+  `TRULIC2102` already took.
+- **The variant diagnostic names the union the binder named (#696).** Where a
+  subject reached the consumer only as an alias, the union was inferred from
+  the arm names instead: a consumer holding one unrelated union with those
+  names drew `Match on 'Other' does not cover variant 'Extra'` on a total
+  program, over a union the match never mentions and on a code no
+  configuration can demote — while **TRULIC2097**, which asks the binder, was
+  correctly silent. Where two such unions were visible the inference declined
+  and the check was skipped whole, so a partial arm passed and threw at run
+  time. The union the binder named now answers which variants exist, whose
+  payloads close a field, and what the message prints, and it is resolved in
+  the module that DECLARED it. **Only those two rules.** Which type a payload
+  FIELD has is still read in the consuming scope, because the emitter renders a
+  variant pattern by the union's simple name, so a consumer declaring its own
+  `Status` beside an alias of another one gets a `TRULIC2101` about its own
+  field — a refusal that is wrong about its reason and is the only thing keeping
+  that program away from a host error. `probes/990-same-named-union-literal-refusal`
+  and `probes/990-alias-bound-payload-literal` record both directions; #644's
+  own fork decides them, under #691. A BUILT-IN union declares itself and has
+  no module, so it answers from its own domain: a consumer that declares its
+  own `union DayOfWeek` beside an imported `type Weekday: DayOfWeek` would
+  otherwise draw **TRULIC2077** for the consumer's variants over a total
+  Monday-to-Sunday match.
 - **Three legal programs the compiler turned away, on codes `trulic.json`
   cannot demote (#979).** Each drew a band-2 error no configuration can
   override.

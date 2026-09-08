@@ -137,9 +137,13 @@ public class TransitionAnalyzerContextLifecycleTests
     /// </summary>
     public static TheoryData<string, string[]> StandaloneEntryPoints() => new()
     {
-        { "function", [DiagnosticCodes.GuardedArmCannotCloseMatch] },
-        { "projection", [DiagnosticCodes.GuardedArmCannotCloseMatch] },
-        { "check-clause", [DiagnosticCodes.GuardedArmCannotCloseMatch] },
+        // Both codes, because the fixture's `Draft` arm is guarded: TRULIC2077
+        // names the variant no arm covers, and TRULIC2097 gives the totality
+        // verdict. The pair is the EXACT set, which is what keeps this control
+        // non-vacuous — the summary above says why non-emptiness would not do.
+        { "function", [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.GuardedArmCannotCloseMatch] },
+        { "projection", [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.GuardedArmCannotCloseMatch] },
+        { "check-clause", [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.GuardedArmCannotCloseMatch] },
     };
 
     /// <summary>
@@ -324,7 +328,9 @@ public class TransitionAnalyzerContextLifecycleTests
         // module arm is refusing the fixture for some other reason too, and the
         // contrast with the empty standalone arm would stop being about the
         // module set at all.
-        Assert.Equal([DiagnosticCodes.GuardedArmCannotCloseMatch], fromModule);
+        Assert.Equal(
+            [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.GuardedArmCannotCloseMatch],
+            fromModule.OrderBy(c => c, StringComparer.Ordinal));
         Assert.Empty(fromStandalone);
     }
 
@@ -341,7 +347,9 @@ public class TransitionAnalyzerContextLifecycleTests
         var withoutModules = Codes(TransitionAnalyzer.CheckMatchExhaustiveness(consumer, table));
 
         Assert.Equal(first, second);
-        Assert.Equal([DiagnosticCodes.GuardedArmCannotCloseMatch], first);
+        Assert.Equal(
+            [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.GuardedArmCannotCloseMatch],
+            first.OrderBy(c => c, StringComparer.Ordinal));
         // No module set: the same module overload declines, and having run WITH
         // one first must not change that.
         Assert.Empty(withoutModules);
