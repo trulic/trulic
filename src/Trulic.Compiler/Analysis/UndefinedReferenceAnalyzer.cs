@@ -382,20 +382,15 @@ public static class UndefinedReferenceAnalyzer
             scope.UnionWith(entry.Params.Select(p => p.Name));
             scope.UnionWith(transitions.Capabilities);
 
-            // `self.<field>` is a READ that lowers: the emitted entry method
-            // takes the host as a parameter of that name, so the author's
-            // written-out receiver and the rewrite's synthesized one are the
-            // same text. Normalizing to the bare field admits the read WITHOUT
-            // admitting the receiver as a value — a bare `self` stays a name
-            // the arrow does not bind, which is the only answer the emitter can
-            // honour, because the host is not a value any payload, guard or
-            // update slot has a type for.
-            //
-            // The owner of that rewrite is `SelfFieldNormalizer`, and its gate
-            // is its own: a real `self` binding keeps its accesses intact.
-            var normalize = !scope.Contains("self");
-            AstNode Read(AstNode node) =>
-                normalize ? Binding.SelfFieldNormalizer.Normalize(node) : node;
+            // `self.<field>` is a READ the emitter lowers, so the rewrite owner
+            // strips it to the field. The fields are the gate it applies,
+            // because author source also writes `self.<parameter>` and
+            // `self.<function>`, which name nothing
+            // (`probes/994-transition-self-path-names-a-parameter`).
+            var hostFields = scope.Contains("self") ? null : Scope(fields.Select(f => f.Name));
+            AstNode Read(AstNode node) => hostFields is null
+                ? node
+                : Binding.SelfFieldNormalizer.Normalize(node, hostFields);
 
             foreach (var arrow in entry.Arrows)
             {
@@ -638,16 +633,10 @@ public static class UndefinedReferenceAnalyzer
                 Walk(rounded.Right, scope, context);
                 break;
 
-            // A match arm's body is a block OR a statement: `ParseMatchArmBody`
-            // wraps a plain expression arm (`Point => zzz`) in an ExprStatement.
-            // The fall-through goes to the statement owner rather than to a list
-            // of statement kinds, so a kind `WalkStatement` learns is walked
-            // here the same day; a node that is neither an expression this
-            // switch names nor a statement still does nothing
-            // (#594, `probes/594-expression-shaped-arm-body`).
-            //
-            // The scope is copied because `WalkStatement` adds a `let`'s name to
-            // the set it is given, and an arrow's positions share the caller's.
+            // A match arm's body is a block OR a statement (`ParseMatchArmBody`),
+            // so the fall-through goes to the statement owner rather than to a
+            // list of kinds (#594, `probes/594-expression-shaped-arm-body`). The
+            // scope is copied because `WalkStatement` adds a `let`'s name to it.
             default:
                 WalkStatement(node, Scope(scope), context);
                 break;

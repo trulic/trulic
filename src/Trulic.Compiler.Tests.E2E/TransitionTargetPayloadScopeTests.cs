@@ -106,6 +106,10 @@ public class TransitionTargetPayloadScopeTests
         // lowers; `self` alone has no slot with a type for it, and the emitted
         // `St.Cancelled(self)` is CS1503 rather than a program.
         ["the bare receiver"] = "Cancelled(self)",
+        // A path off the receiver is a read of a FIELD, and only that. The
+        // entry method's `self` is the host, so a parameter behind the dot is
+        // CS1061 — `probes/994-transition-self-path-names-a-parameter`.
+        ["a path off the receiver that is not a field"] = "Cancelled(self.reason)",
     };
 
     /// <summary>

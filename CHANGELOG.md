@@ -190,9 +190,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `self`, so the written-out receiver lowers wherever the bare field does. The
   arrow scope carried the bare names only, which refused the explicit spelling
   in a guard and in a `with` update with **TRULIC2002**. The read is admitted by
-  normalizing it to the field, which leaves the receiver itself a name the arrow
-  does not bind: `Cancelled(self)` and `check self == …` stay **TRULIC2002**,
-  because no payload, guard or update slot has a type for the host. Writing
+  normalizing it to the field it names, which leaves the receiver itself a name
+  the arrow does not bind: `Cancelled(self)` and `check self == …` stay
+  **TRULIC2002**, because no payload, guard or update slot has a type for the
+  host. The strip is gated on the FIELD names, so `self.<parameter>`,
+  `self.<capability>`, `self.<function>` and `self.<nothing>` keep their head and
+  draw the same error, as they did before: the generated method's `self` is the
+  host, and nothing else lives behind that dot. Writing
   through the receiver is a third question the language does not answer —
   `with { self.Note: … }` reads its path as field names that no walk validates,
   and only the host compiler refuses the emitted update

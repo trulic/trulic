@@ -303,6 +303,7 @@
 990-total-arm-after-a-relational-pair
 990-total-arm-after-an-exhaustive-pair
 994-payload-only-arrow-carries-no-obligation
+994-transition-self-path-names-a-parameter
 994-transition-self-path-with-update
 994-transition-target-payload-bare-field
 994-transition-verify-row-unresolved

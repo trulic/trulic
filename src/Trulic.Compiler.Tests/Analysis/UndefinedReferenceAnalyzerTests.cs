@@ -582,6 +582,42 @@ public class UndefinedReferenceAnalyzerTests
         Assert.All(guardAndUpdate, d => Assert.Equal("Value 'self' is not defined", d.Message));
     }
 
+    /// <summary>
+    /// <c>self.&lt;name&gt;</c> is admitted only when the name is a FIELD of the
+    /// host, because that is the one spelling the emitted entry method lowers.
+    /// Author source puts four other things after the dot — a transition
+    /// parameter, a capability, a module function and a name that resolves to
+    /// nothing — and each of those emits the receiver verbatim into a class that
+    /// has no member by that name. The strip is gated on the field set, so each
+    /// keeps its head and the existing rule answers it
+    /// (<c>probes/994-transition-self-path-names-a-parameter</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("a transition parameter", "self.reason")]
+    [InlineData("a capability", "self.Moment")]
+    [InlineData("a module function", "self.Describe(reason)")]
+    [InlineData("a name that resolves to nothing", "self.Extra")]
+    public void TransitionArrow_SelfPathThatIsNotAField_IsRefusedInEveryPosition(
+        string form, string path)
+    {
+        Assert.NotEmpty(form);
+
+        var payload = Assert.Single(
+            Analyze(TargetModule($"Cancelled({path})")),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'self' is not defined", payload.Message);
+
+        var guardAndUpdate = Analyze(TargetModule($$"""
+            Cancelled(reason)
+                    check {{path}} == reason rejects Bad.Nope
+                    with { Note: {{path}} }
+            """))
+            .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol)
+            .ToList();
+        Assert.Equal(2, guardAndUpdate.Count);
+        Assert.All(guardAndUpdate, d => Assert.Equal("Value 'self' is not defined", d.Message));
+    }
+
     // =========================================================================
     // Statement-shaped match arm bodies (#594)
     // =========================================================================

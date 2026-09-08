@@ -929,13 +929,13 @@ internal static class DecisionTableGenerator
             if (!scope.ContainsKey("self"))
             {
                 var normLets = new Dictionary<string, AstNode>(lets.Count, System.StringComparer.Ordinal);
-                foreach (var (n, init) in lets) normLets[n] = SelfFieldNormalizer.Normalize(init);
+                foreach (var (n, init) in lets) normLets[n] = SelfFieldNormalizer.Normalize(init, SelfFieldNormalizer.PostRewriteTree);
                 var normGuards = new List<PathGuard>(guards.Count);
                 foreach (var g in guards)
                     normGuards.Add(g with
                     {
-                        Node = SelfFieldNormalizer.Normalize(g.Node),
-                        CompanionGuard = g.CompanionGuard is null ? null : SelfFieldNormalizer.Normalize(g.CompanionGuard),
+                        Node = SelfFieldNormalizer.Normalize(g.Node, SelfFieldNormalizer.PostRewriteTree),
+                        CompanionGuard = g.CompanionGuard is null ? null : SelfFieldNormalizer.Normalize(g.CompanionGuard, SelfFieldNormalizer.PostRewriteTree),
                     });
                 lets = normLets;
                 guards = normGuards;

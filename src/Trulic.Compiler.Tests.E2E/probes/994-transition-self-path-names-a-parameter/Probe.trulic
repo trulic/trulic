@@ -1,0 +1,28 @@
+module Probe
+
+// `self.<field>` is a read the emitted entry method lowers, and the analyzer
+// admits it by stripping the receiver. Author source puts other things after the
+// dot, and the strip is gated on the host's FIELD names for that reason: a
+// transition parameter, a capability, a module function and a name that resolves
+// to nothing each keep their `self.` head, and the existing undefined-reference
+// rule answers them.
+//
+// Ungated, the strip hands `reason` to a scope that binds the parameter, so the
+// program reads clean and `TransitionEmitter` emits `self.reason` into a class
+// whose `self` is an `Order` — CS1061. This entry pins the refusal.
+
+union St {
+  Draft
+  Cancelled(Reason: String)
+}
+
+shape Order {
+  Status: St
+  Note: String
+
+  transitions on Status {
+    Cancel(reason: String) {
+      Draft => Cancelled(self.reason)
+    }
+  }
+}
