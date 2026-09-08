@@ -153,7 +153,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`TRULIC2119` refuses an intrinsic member the receiver's type does not
+- **`TRULIC2120` refuses an intrinsic member the receiver's type does not
   carry (#810, #979).** Every intrinsic name was reserved for every receiver,
   so `m.contains(k)` over a `Map` and `s.map(f)` over a `String` passed
   `compile check` and reached the host — CS1929 for the first, and for the

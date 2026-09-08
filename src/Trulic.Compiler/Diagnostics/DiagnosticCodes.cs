@@ -1571,7 +1571,7 @@ public static class DiagnosticCodes
     /// rule exists to replace.
     /// </para>
     /// </summary>
-    public const string IntrinsicMemberReceiver = "TRULIC2119";
+    public const string IntrinsicMemberReceiver = "TRULIC2120";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

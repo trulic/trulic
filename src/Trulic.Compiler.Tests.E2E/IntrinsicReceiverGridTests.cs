@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// or a kind added to the table, crosses this grid with no edit here.</para>
 ///
 /// <para>The two halves are the fire corpus and the silence corpus of
-/// <c>TRULIC2119</c>. The refused half asks for the code, the message, the
+/// <c>TRULIC2120</c>. The refused half asks for the code, the message, the
 /// location and the COUNT. The carried half asks that the member is silent AND
 /// that its emitted C# compiles in a TYPED slot — which is what makes the table
 /// gated against the emitter rather than merely beside it: a row the emitter
@@ -147,7 +147,7 @@ public sealed class IntrinsicReceiverGridTests
             .ToList();
 
         Assert.True(uncrossed.Count == 0,
-            "TRULIC2119 judges a receiver kind no cell in this grid declares a "
+            "TRULIC2120 judges a receiver kind no cell in this grid declares a "
             + $"receiver of: {string.Join(", ", uncrossed)}");
     }
 

@@ -7,7 +7,7 @@ module App.Rebound
 // TRULIC2118 declines.
 //
 // Since #810 the mis-resolution surfaces one tier earlier and one word wrong:
-// TRULIC2119 refuses `take` on the `Integer` the walk arrived at, so a legal
+// TRULIC2120 refuses `take` on the `Integer` the walk arrived at, so a legal
 // program is turned away with a message naming a type it does not have. The
 // defect is still the walk's, which is why this probe still cites #961.
 //

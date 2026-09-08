@@ -2687,7 +2687,7 @@ copy with one key replaced or inserted, and `keys`/`values` read it back as a
 order, so a key and its value stay aligned when read as two projections.
 
 A map's key test is `containsKey`, and `contains` is a `List` and `String`
-member the map does not carry (**TRULIC2119**). The two are apart because a map
+member the map does not carry (**TRULIC2120**). The two are apart because a map
 holds pairs: `contains` would have to say whether it means the key or the
 entry, and `containsKey` says which.
 
@@ -2792,11 +2792,11 @@ accepts both spellings: `x.length` and `x.length()` name the same projection.
 A `Zone` written as a `Zone.` path is the one receiver this table does not
 describe. `text` renders a zone. Every other member here is `TRULIC2110` on
 that spelling. A `Zone`-typed VALUE receiver carries `text` and nothing else,
-so an intrinsic on one is `TRULIC2119`; a name this table does not hold is
+so an intrinsic on one is `TRULIC2120`; a name this table does not hold is
 #739's open route. §3.1 states both.
 
 **The Receiver column is the rule, not a hint.** A member written on a receiver
-whose type this table does not give it to is **TRULIC2119**, at the call, naming
+whose type this table does not give it to is **TRULIC2120**, at the call, naming
 the receiver's type and what that type does carry — so `m.contains(k)` over a
 `Map` and `s.map(f)` over a `String` are refused in Trulic vocabulary rather
 than reaching the host compiler. Two receivers have their own codes for the same

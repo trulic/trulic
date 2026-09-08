@@ -71,7 +71,7 @@ public class IntrinsicVocabularyConvergenceTests
             "The intrinsic vocabulary disagrees with its receiver table (#810).\n"
             + $"  lowered by ExpressionEmitter, carried by no receiver: "
             + $"{string.Join(", ", loweredNotCarried)}\n"
-            + "    — the emitter lowers a name TRULIC2119 refuses on every "
+            + "    — the emitter lowers a name TRULIC2120 refuses on every "
             + "receiver, so the lowering is unreachable.\n"
             + $"  carried by a receiver, not lowered by ExpressionEmitter: "
             + $"{string.Join(", ", carriedNotLowered)}\n"

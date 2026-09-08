@@ -83,7 +83,7 @@ public class InvariantSweepTests
     /// </summary>
     private static readonly string[] BaselineNotes =
     [
-        "TRULIC2119 (#810) retired 39 rows: a member the receiver's type does not carry",
+        "TRULIC2120 (#810) retired 39 rows: a member the receiver's type does not carry",
         "is refused in Trulic vocabulary now. What is left under #810 is one axis and",
         "one spelling. The axis is member/*/constructor-path — a path rooted in a",
         "declaration name, which the binder does not type, so the rule declines and the",

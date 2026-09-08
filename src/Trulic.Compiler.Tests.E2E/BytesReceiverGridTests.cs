@@ -960,7 +960,7 @@ public sealed class BytesReceiverGridTests
         }
 
         // A receiver that is not a byte string, and whose OWN type refuses the
-        // member, is TRULIC2119's (#810). That refusal answers this cell in
+        // member, is TRULIC2120's (#810). That refusal answers this cell in
         // full: the byte-string rule stayed silent, asserted above, and the
         // receiver never reaches the host for the delta below to read.
         if (cell.Classification == "not-a-byte-string"
