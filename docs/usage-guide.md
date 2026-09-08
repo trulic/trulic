@@ -277,7 +277,7 @@ Verification syntax:
 |------|---------|
 | `(inputs) == value` | Result equals the expected value |
 | `(inputs) is { Field: value }` | Result matches specific fields |
-| `(inputs) rejects ErrorVariant` | Function rejects with this error |
+| `(inputs) rejects ErrorVariant` | Function rejects with this error member, and with the payload the row writes ([reference §6.1.3](language-reference.md#613-rejection-expectations)) |
 | `(inputs) == value emits [...]` | Result equals value and these events were emitted |
 | `(inputs) is value tagged [@Tag]` | Result carries the expected tags |
 

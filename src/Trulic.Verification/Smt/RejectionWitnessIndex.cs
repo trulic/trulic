@@ -78,9 +78,7 @@ internal static class RejectionWitnessIndex
     /// addresses no variant of this function's declared rejects union. The
     /// spelling resolves through <see cref="RejectionForms"/> — the owner
     /// <c>ContractValidator</c> and <c>ManifestEmitter</c> read — so a row the
-    /// manifest checked against a member credits that same member here. Reading
-    /// its own switch, this index saw three of the four spellings and dropped
-    /// every braced witness on the floor.
+    /// manifest checked against a member credits that same member here.
     /// </summary>
     private static string? VariantKeyOf(AstNode rejectsValue, string rejectsName)
     {

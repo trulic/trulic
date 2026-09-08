@@ -109,8 +109,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `<Member>.<Field>` as the site. The expected slot previously carried the
     generated C# type name (`OrderError.Variants.NotDraft`); it now carries the
     member.
+  - A bare member is a member of the DECLARED channel and of nothing else, so
+    the spelling is total: a second visible error type declaring the same
+    member name changes no answer. Before, an ambiguous bare name resolved to
+    nothing, so a payload field the member does not declare was dropped in
+    silence and two contradicting rows both reported `Verified`.
   - `docs/language-reference.md` §6.1.3 states what each spelling asserts and
     what is compared, with an executed example.
+- **`compile check` refuses a verify row that names a rejection nothing can
+  produce (#743).** Nothing resolved the error name a `rejects` row wrote, so
+  a nonexistent type reached Roslyn as `CS0246`/`CS0103` over generated C# the
+  author never wrote. `RejectionRowAnalyzer` resolves the member against the
+  channel the subject returns and reports three rows before the run: an owner
+  no visible type declares (**TRULIC2001**), a member the channel does not
+  carry (**TRULIC3004**), and a payload field the member does not declare
+  (**TRULIC2070**). A member of another visible error type is a false claim
+  rather than a malformed program, so it builds and the row reports `Failed`
+  naming the channel. §3.6.1 now names the synthesized `InvalidStateError`
+  channel and shows a rejection row asserting its `InvalidState` member.
+- **An expectation no longer owes a field it does not name.** `TRULIC2070`
+  read a `rejects` value and an `emits` event as CONSTRUCTIONS, so a partial
+  payload was refused and the "Partial Matching" rule §7.5 documents could not
+  be written. An expectation states which fields must match and builds no
+  value, so the totality requirement no longer applies to those two positions;
+  every other position constructs and is unchanged.
 - **Three legal programs the compiler turned away, on codes `trulic.json`
   cannot demote (#979).** Each drew a band-2 error no configuration can
   override.

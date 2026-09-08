@@ -78,7 +78,7 @@ internal static class __TrulicVerificationManifest
                     }
                     if (__events[0] is not OrderEvent.Variants.Submitted __evt0)
                     {
-                        ctx.Fail(__events[0].GetType().Name, "OrderEvent.Variants.Submitted");
+                        ctx.Fail(__events[0].GetType().Name, "Submitted");
                         return;
                     }
                     if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__evt0.OrderId), (string)("ORD-1")))
@@ -199,7 +199,7 @@ internal static class __TrulicVerificationManifest
                     }
                     if (__events[0] is not OrderEvent.Variants.Submitted __evt0)
                     {
-                        ctx.Fail(__events[0].GetType().Name, "OrderEvent.Variants.Submitted");
+                        ctx.Fail(__events[0].GetType().Name, "Submitted");
                         return;
                     }
                     if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__evt0.OrderId), (string)("ORD-4")))

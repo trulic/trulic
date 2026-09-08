@@ -115,6 +115,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.BookingNow",
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.RejectsRows",
+        "docs/language-reference.md#Docs.SynthesizedChannel",
     ];
 
     [Fact]
@@ -311,7 +312,8 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.Booking", 3),
         ("docs/language-reference.md#Docs.BookingNow", 3),
         ("docs/language-reference.md#Docs.ContextualVerification", 3),
-        ("docs/language-reference.md#Docs.RejectsRows", 6),
+        ("docs/language-reference.md#Docs.RejectsRows", 7),
+        ("docs/language-reference.md#Docs.SynthesizedChannel", 2),
     ];
 
     [Fact]

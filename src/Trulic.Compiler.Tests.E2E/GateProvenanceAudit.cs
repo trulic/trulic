@@ -887,7 +887,7 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "RightMember_Passes_AndWrongMember_Fails",
                 "the spelling axis is hand-kept: it is read off the parser's name-headed "
                 + "expression forms and nothing enumerates them. The class says so beside the "
-                + "grid, and says what a seventh spelling costs — RejectionForms declines it, "
+                + "grid, and says what another spelling costs — RejectionForms declines it, "
                 + "so the row reports Unverified rather than a pass"),
             ["RowInputTextGateTests"] = new(
                 Derived, "EveryRowKindAFunctionCarries_IsGated",

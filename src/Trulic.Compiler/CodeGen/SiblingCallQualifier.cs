@@ -113,11 +113,10 @@ internal static class SiblingCallQualifier
     /// <see cref="ManifestEmitter.RootSubjectMembers"/> (which already qualifies
     /// bare local calls) and are not touched here.
     /// <para>
-    /// The <c>rejects</c> value joined this list when its payload started being
-    /// compared: a payload is a value position like any other, so a sibling call
-    /// written in one (<c>rejects Err.Bad(Bump(-2))</c>) needs the same
-    /// qualifier. Its HEAD is a variant name rather than a call, and
-    /// <c>Context.VariantNames</c> is what keeps the rewrite off it.
+    /// A <c>rejects</c> payload is a value position like any other, so a sibling
+    /// call written in one (<c>rejects Err.Bad(Bump(-2))</c>) needs the same
+    /// qualifier. Its HEAD is a member, and <see cref="RewriteRejection"/> keeps
+    /// the rewrite off it by POSITION.
     /// </para>
     /// </summary>
     private static VerifyExpectation RewriteExpectation(VerifyExpectation expected, in Context ctx)
@@ -130,7 +129,7 @@ internal static class SiblingCallQualifier
             : RewriteAll(expected.EmitsValues, ctx, EmptyShadow);
         var rejects = expected.RejectsValue is null
             ? null
-            : Rewrite(expected.RejectsValue, ctx, EmptyShadow);
+            : RewriteRejection(expected.RejectsValue, ctx);
 
         IReadOnlyList<VerifyPatternItem>? items = expected.PatternItems;
         if (items is not null)
@@ -165,6 +164,46 @@ internal static class SiblingCallQualifier
                 PatternItems = items,
                 RejectsValue = rejects,
             };
+    }
+
+    /// <summary>
+    /// A rejection expectation: its HEAD names an error member and its payload
+    /// is an ordinary value position. The head is left alone BY POSITION rather
+    /// than by name, so a member is safe here whatever else shares its
+    /// spelling; the payload takes the same walk every other value position
+    /// takes, including that walk's variant-name decline.
+    /// </summary>
+    private static AstNode RewriteRejection(AstNode value, in Context ctx)
+    {
+        switch (value)
+        {
+            case CallExpr call:
+            {
+                var arguments = RewriteAll(call.Arguments, ctx, EmptyShadow);
+                return ReferenceEquals(arguments, call.Arguments)
+                    ? call
+                    : call with { Arguments = arguments };
+            }
+
+            case ConstructExpr ctor:
+            {
+                List<FieldAssignment>? rewritten = null;
+                for (var i = 0; i < ctor.Assignments.Count; i++)
+                {
+                    var next = (FieldAssignment)Rewrite(ctor.Assignments[i], ctx, EmptyShadow);
+                    if (!ReferenceEquals(next, ctor.Assignments[i]))
+                        rewritten ??= new List<FieldAssignment>(ctor.Assignments);
+                    if (rewritten is not null)
+                        rewritten[i] = next;
+                }
+                return rewritten is null ? ctor : ctor with { Assignments = rewritten };
+            }
+
+            // A bare or qualified member carries no payload, so there is
+            // nothing under it to rewrite.
+            default:
+                return value;
+        }
     }
 
     private static readonly ISet<string> EmptyShadow = new HashSet<string>(StringComparer.Ordinal);

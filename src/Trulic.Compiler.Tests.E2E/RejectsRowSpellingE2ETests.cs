@@ -12,18 +12,18 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Executing grid for the <c>rejects</c> verify row (#967, #979). Each cell
 /// compiles a module, runs the emitted row, and reads its verdict — a row that
 /// names the member the call produces passes, and a row that names another
-/// member fails and reports both. The manifest type-tested one spelling and
-/// passed every other row on any rejection, so a compiled-text assertion would
-/// have stayed green through the defect.
+/// member fails and reports both. The verdict is the property, so a
+/// compiled-text assertion would state less: a row can carry a type test and
+/// still be checked against the wrong member.
 /// <para>
 /// THE SPELLING AXIS IS HAND-KEPT. It is read off the parser: a rejection
 /// expression is <c>ParseExpr</c>, and the name-headed forms it produces are a
 /// bare name, a qualified name, either of those with a positional payload, and
-/// either of those with a braced payload. Nothing enumerates that set, so a
-/// seventh spelling joins the parser without joining this grid. What it costs
-/// is bounded rather than silent: <c>RejectionForms</c> declines a form it does
-/// not know, and a declined form reports the row <c>Unverified</c> — the row
-/// stops claiming, rather than passing on any rejection the way the defect did.
+/// either of those with a braced payload. Nothing enumerates that set, so
+/// another spelling can join the parser without joining this grid. What that
+/// costs is bounded rather than silent: <c>RejectionForms</c> declines a form
+/// it does not know, and a declined form reports the row <c>Unverified</c> —
+/// the row stops claiming, rather than passing on any rejection.
 /// </para>
 /// </summary>
 public class RejectsRowSpellingE2ETests
@@ -103,6 +103,118 @@ public class RejectsRowSpellingE2ETests
         var ctx = new RecordingRunContext();
         entries[2].Run(ctx);
         return ctx;
+    }
+
+    /// <summary>
+    /// An expectation names the fields it compares and builds no value, so a
+    /// braced payload states nothing about the fields it omits — the rule
+    /// §6.1.3 and §7.5 both state, for a rejection and for an event alike.
+    /// </summary>
+    [Theory]
+    [InlineData("rejects E.Alpha { Max: 10 }", true, null, null, null)]
+    [InlineData("rejects E.Alpha { Seen: 3 }", true, null, null, null)]
+    [InlineData("rejects E.Alpha { Seen: 4 }", false, "3", "4", "Alpha.Seen")]
+    public void APartialPayload_ComparesOnlyTheFieldsItWrites(
+        string expectation, bool passes, string? actual, string? expected, string? message)
+    {
+        var entries = CompileManifest($$"""
+            module Probe.PartialPayload
+
+            error E {
+              Alpha(Max: Integer, Seen: Integer)
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              verify "happy" { (5) == 5 }
+              verify "row" { (11) {{expectation}} }
+            {
+              if (n > 10) {
+                reject E.Alpha { Max: 10, Seen: 3 };
+              }
+              return n;
+            }
+            """);
+
+        Assert.Equal(2, entries.Count);
+        AssertOutcome(entries[1], passes, actual, expected, message);
+    }
+
+    /// <summary>The same rule on the other expectation §7.5 states it for.</summary>
+    [Theory]
+    [InlineData("Ev.Ran { N: 5 }", true, null, null, null)]
+    [InlineData("Ev.Ran { M: 6 }", true, null, null, null)]
+    [InlineData("Ev.Ran { M: 7 }", false, "6", "7", "events[0].M")]
+    public void APartialEmitsPayload_ComparesOnlyTheFieldsItWrites(
+        string event_, bool passes, string? actual, string? expected, string? message)
+    {
+        var entries = CompileManifest($$"""
+            module Probe.PartialEmits
+
+            union Ev {
+              Ran(N: Integer, M: Integer)
+            }
+
+            pure F(n: Integer): Integer
+              verify "row" { (5) == 5 emits [ {{event_}} ] }
+            {
+              emit Ev.Ran { N: n, M: 6 };
+              return n;
+            }
+            """);
+
+        AssertOutcome(Assert.Single(entries), passes, actual, expected, message);
+    }
+
+    private static void AssertOutcome(
+        VerifyEntry entry, bool passes, string? actual, string? expected, string? message)
+    {
+        var ctx = new RecordingRunContext();
+        entry.Run(ctx);
+
+        Assert.Equal(passes ? VerifyOutcome.Pass : VerifyOutcome.Fail, ctx.Outcome);
+        if (passes) return;
+        Assert.Equal(actual, ctx.Actual);
+        Assert.Equal(expected, ctx.Expected);
+        Assert.Equal(message, ctx.Message);
+    }
+
+    /// <summary>
+    /// A member of ANOTHER visible error type is a claim the call can never
+    /// meet. The row fails and names the channel; nothing type-tests, because
+    /// the rejection's static type could never hold that pattern (CS8121).
+    /// </summary>
+    [Fact]
+    public void AMemberOfAnotherErrorType_FailsTheRow_AndBuildsTheModule()
+    {
+        var entries = CompileManifest("""
+            module Probe.ForeignOwner
+
+            error MyErr { Boom(Max: Integer) }
+            error Other { Boom(Max: Integer) }
+
+            pure F(n: Integer): Integer
+              rejects MyErr
+              verify "happy" { (5) == 5 }
+              verify "row" { (1) rejects Other.Boom { Max: 1 } }
+            {
+              if (n == 1) {
+                reject MyErr.Boom { Max: 1 };
+              }
+              return n;
+            }
+            """);
+
+        Assert.Equal(2, entries.Count);
+        var ctx = new RecordingRunContext();
+        entries[1].Run(ctx);
+
+        Assert.Equal(VerifyOutcome.Fail, ctx.Outcome);
+        Assert.Equal("Boom", ctx.Actual);
+        Assert.Equal("Boom", ctx.Expected);
+        Assert.Equal(
+            "Other.Boom is not a member of MyErr, the error this call rejects with",
+            ctx.Message);
     }
 
     [Theory]

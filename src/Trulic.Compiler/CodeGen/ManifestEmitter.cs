@@ -145,6 +145,13 @@ public static class ManifestEmitter
         // construct-field registry that coerces verify-input construct fields to
         // their declared types (#502).
         ExpressionEmitter.ResetSeqCounter();
+        // One variant-domain index per module, which is the granularity
+        // `VariantDomains` states for a name-keyed build. Every position that
+        // resolves a union or error member here reads it: an emitted event's
+        // field types, a rejection's member, a rejection payload's field types.
+        // Read through `Domains(module, importedModules)` so a caller that
+        // reaches an emit helper directly still gets an index.
+        _domains = VariantDomains.BuildIndex(ScopeModules(module, importedModules));
         var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
         foreach (var m in importedModules.Prepend(module))
         {
@@ -614,7 +621,7 @@ public static class ManifestEmitter
             // payload alongside events), and the call returns DomainOutcome<T>
             // (or Result<DomainOutcome<T>, E>) — we need to unwrap before
             // checking equality. Match XUnitTestEmitter's dispatch order.
-            EmitEmitsCheck(sb, call, expected, func, returnsResult, module);
+            EmitEmitsCheck(sb, call, expected, func, returnsResult, module, importedModules);
         }
         else if (expected.EqualityValue is not null)
         {
@@ -673,7 +680,8 @@ public static class ManifestEmitter
     /// </summary>
     private static void EmitEmitsCheck(
         StringBuilder sb, string callExpr, VerifyExpectation expected,
-        FunctionDecl func, bool returnsResult, ModuleDecl module)
+        FunctionDecl func, bool returnsResult, ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules)
     {
         sb.AppendLine($"                    var __outcome = {callExpr};");
         if (returnsResult)
@@ -756,9 +764,15 @@ public static class ManifestEmitter
                 continue;
             }
 
+            // Both slots name the MEMBER. The actual side reads a runtime type
+            // name, so an expected side carrying the generated C# path would
+            // spell one mismatch two ways — and the C# path is a name the author
+            // never wrote.
             sb.AppendLine($"                    if (__events[{i}] is not {variantType} __evt{i})");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        ctx.Fail(__events[{i}].GetType().Name, \"{Escape(variantType)}\");");
+            sb.AppendLine(
+                $"                        ctx.Fail(__events[{i}].GetType().Name, "
+                + $"\"{Escape(LastSegmentOf(variantType))}\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
 
@@ -769,7 +783,8 @@ public static class ManifestEmitter
                 {
                     var field = constructExpr.Assignments[f];
                     var fieldType = parts.Length >= 2 && field.Path.Count == 1
-                        ? ResolveVariantFieldType(module, parts[0], parts[^1], field.Path[0])
+                        ? ResolveVariantFieldType(
+                            module, importedModules, parts[0], parts[^1], field.Path[0])
                         : null;
                     EmitPayloadFieldCheck(
                         sb,
@@ -845,13 +860,36 @@ public static class ManifestEmitter
     private static string VariantRecordType(string variantTypeName) =>
         CommonEmitter.VariantBackingType(variantTypeName);
 
-    /// <summary>Resolves a union/error variant field's declared type within the
-    /// module, via the variant-domain owner (#613) so effective error variants
-    /// (extern faults) resolve their payload fields too.</summary>
-    private static TypeRef? ResolveVariantFieldType(
-        ModuleDecl module, string unionName, string variantName, string fieldName)
+    /// <summary>The member name at the end of a dotted spelling.</summary>
+    private static string LastSegmentOf(string dotted)
     {
-        var domain = VariantDomains.BuildIndex([module]).DomainOf(unionName);
+        var index = dotted.LastIndexOf('.');
+        return index < 0 ? dotted : dotted.Substring(index + 1);
+    }
+
+    /// <summary>
+    /// The variant domains visible to the module being emitted, built once at
+    /// <see cref="Emit(ModuleDecl, IReadOnlyList{ModuleDecl}, string, TrulicProjectConfig, IReadOnlyDictionary{string, ulong}, IReadOnlyDictionary{ValueTuple{string, string}, bool})"/>.
+    /// Thread-static for the same reason <c>ExpressionEmitter</c>'s registries
+    /// are: the manifest is its own emission entry point.
+    /// </summary>
+    [System.ThreadStatic]
+    private static VariantDomainIndex? _domains;
+
+    /// <summary>The index, rebuilt only when a caller reached an emit helper
+    /// without going through <c>Emit</c>.</summary>
+    private static VariantDomainIndex Domains(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules) =>
+        _domains ??= VariantDomains.BuildIndex(ScopeModules(module, importedModules));
+
+    /// <summary>Resolves a union/error variant field's declared type through the
+    /// variant-domain owner (#613), so effective error variants (extern faults)
+    /// and IMPORTED unions resolve their payload fields too.</summary>
+    private static TypeRef? ResolveVariantFieldType(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
+        string unionName, string variantName, string fieldName)
+    {
+        var domain = Domains(module, importedModules).DomainOf(unionName);
         return domain?.PayloadOf(variantName)?.FirstOrDefault(f => f.Name == fieldName)?.Type;
     }
 
@@ -1152,16 +1190,19 @@ public static class ManifestEmitter
     /// A <c>rejects</c> row: the call must reject, with the member the row
     /// names, carrying the payload the row writes.
     /// <para>
-    /// The member comes from <see cref="RejectionForms"/>, the owner
-    /// <c>ContractValidator</c> reads, so every spelling a row admits — bare,
-    /// qualified, positional, braced — decides the same member here and there.
-    /// A row that writes no payload states the member alone.
+    /// <see cref="RejectionForms.ResolveTarget"/> decides which DECLARATION the
+    /// row names, so every spelling a row admits — bare, qualified, positional,
+    /// braced — resolves here exactly as <see cref="RejectionRowAnalyzer"/>
+    /// resolved it. A row that writes no payload states the member alone.
     /// </para>
     /// <para>
-    /// <paramref name="declaredErrorType"/> is the C# error type the call's
-    /// <c>Result</c> carries; a bare member is a member OF IT. A member the
-    /// error type does not declare fails the row outright rather than emitting
-    /// a type test over a C# type that does not exist.
+    /// Only a member of the DECLARED channel takes a type test. A member of
+    /// another error type, or one the channel does not declare, is a claim the
+    /// call can never meet, and a type test for it would be over a C# type the
+    /// rejection's static type can never hold (CS8121) or that does not exist
+    /// (CS0246). Analysis reports the unknown ones; a member of another visible
+    /// error type is a false claim it allows, and a false claim fails the row
+    /// rather than the build.
     /// </para>
     /// </summary>
     private static void EmitRejectsCheck(
@@ -1175,41 +1216,51 @@ public static class ManifestEmitter
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
 
-        if (RejectionForms.Resolve(rejectsValue) is not { } form
-            || (form.Owner is null && declaredErrorType is null))
+        var target = RejectionForms.ResolveTarget(
+            rejectsValue, declaredErrorType, Domains(module, importedModules));
+
+        if (target.Kind == RejectionTargetKind.NoForm)
         {
-            // The row names no member this emitter can resolve, so it states
-            // nothing about which rejection arrived. Reporting a pass here
-            // would be a claim; the row is undischarged instead.
+            // The row names no member, so it states nothing about which
+            // rejection arrived. Reporting a pass here would be a claim.
             sb.AppendLine("                    ctx.Unverified(\"the `rejects` expectation names no error member\");");
             return;
         }
 
-        var qualifiedVariant = form.Owner is not null
-            ? ExpressionEmitter.StripImportQualifier($"{form.Owner}.{form.Variant}")
-            : $"{declaredErrorType}.{form.Variant}";
-        var ownerName = qualifiedVariant.Substring(0, qualifiedVariant.LastIndexOf('.'));
-        var domain = VariantDomains
-            .BuildIndex(ScopeModules(module, importedModules))
-            .DomainOf(ownerName);
-
-        if (domain is not null && !domain.Declares(form.Variant))
+        // The subject's channel resolves to no domain, so nothing about this
+        // row is determined. A written spelling still type-tests, which is what
+        // it did before the channel was consulted at all; a bare one has
+        // nothing to be a member OF.
+        if (target.Kind == RejectionTargetKind.UnknownChannel)
         {
-            sb.AppendLine(
-                "                    ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", "
-                + $"\"{Escape(form.Variant)}\");");
+            if (target.Form.Owner is null)
+            {
+                sb.AppendLine(
+                    "                    ctx.Unverified(\"the `rejects` expectation names no "
+                    + "error member\");");
+                return;
+            }
+            EmitRejectsMemberTest(
+                sb,
+                ExpressionEmitter.StripImportQualifier($"{target.Form.Owner}.{target.Form.Variant}"),
+                target.Form.Variant,
+                binding: string.Empty);
+            sb.AppendLine("                    ctx.Pass();");
             return;
         }
 
-        var payload = domain is null ? null : PayloadItems(form, domain);
+        if (!target.IsResolved)
+        {
+            EmitRejectsMemberFailure(sb, target, declaredErrorType);
+            return;
+        }
+
+        var form = target.Form;
+        var qualifiedVariant = ExpressionEmitter.StripImportQualifier(
+            $"{target.Domain!.Name}.{form.Variant}");
+        var payload = PayloadItems(form, target.Domain);
         var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
-        sb.AppendLine($"                    if (__result.Error is not {VariantRecordType(qualifiedVariant)}{binding})");
-        sb.AppendLine("                    {");
-        sb.AppendLine(
-            "                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", "
-            + $"\"{Escape(form.Variant)}\");");
-        sb.AppendLine("                        return;");
-        sb.AppendLine("                    }");
+        EmitRejectsMemberTest(sb, qualifiedVariant, form.Variant, binding);
 
         if (payload is not null)
         {
@@ -1227,6 +1278,40 @@ public static class ManifestEmitter
         }
 
         sb.AppendLine("                    ctx.Pass();");
+    }
+
+    /// <summary>The member check: the rejection is of the named member, or the
+    /// row fails naming the member it got against the member it wanted. Both
+    /// slots carry a MEMBER, never the generated C# path.</summary>
+    private static void EmitRejectsMemberTest(
+        StringBuilder sb, string qualifiedVariant, string variant, string binding)
+    {
+        sb.AppendLine($"                    if (__result.Error is not {VariantRecordType(qualifiedVariant)}{binding})");
+        sb.AppendLine("                    {");
+        sb.AppendLine(
+            "                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", "
+            + $"\"{Escape(variant)}\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+    }
+
+    /// <summary>
+    /// A row whose member the declared channel cannot produce. It is a located
+    /// failure rather than a type test: the row states what it looked for, and
+    /// the message names the channel the call rejects with.
+    /// </summary>
+    private static void EmitRejectsMemberFailure(
+        StringBuilder sb, RejectionTarget target, string? declaredErrorType)
+    {
+        var spelled = target.Form.Owner is null
+            ? target.Form.Variant
+            : $"{target.Form.Owner}.{target.Form.Variant}";
+        var message = declaredErrorType is null
+            ? $"{spelled} is not a member of the error this call rejects with"
+            : $"{spelled} is not a member of {declaredErrorType}, the error this call rejects with";
+        sb.AppendLine(
+            "                    ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", "
+            + $"\"{Escape(target.Form.Variant)}\", \"{Escape(message)}\");");
     }
 
     /// <summary>

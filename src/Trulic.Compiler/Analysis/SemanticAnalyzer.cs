@@ -438,6 +438,7 @@ public sealed class SemanticAnalyzer
                 .Select(m => m!)
                 .ToList();
             AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, imported));
+            AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, imported));
             AddModuleDiagnostics(module.Name, VerifyExpectationAnalyzer.Analyze(module));
             AddModuleDiagnostics(module.Name, SubjectKeywordAnalyzer.Analyze(module));
         }

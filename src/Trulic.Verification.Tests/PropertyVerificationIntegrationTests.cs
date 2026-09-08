@@ -75,10 +75,9 @@ public class PropertyVerificationIntegrationTests : IDisposable
     [Fact]
     public void RejectionCompleteness_WitnessedByABracedRow_EndToEnd()
     {
-        // The witness index reads the row's spelling, and a braced payload is
-        // one of the four spellings a row admits. It read its own switch and
-        // saw three of them, so this witness fell through and the VC dropped to
-        // the symbolic tier for a variant a passing row had already produced.
+        // A braced payload is one of the four spellings a row admits, and the
+        // witness index credits the member every one of them names — so this
+        // row discharges the VC witness-first, without the solver.
         WriteSource("test.trulic", """
             module Test.RejectBraced
 

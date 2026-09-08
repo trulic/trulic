@@ -390,21 +390,14 @@ public sealed class ContractValidator
         RejectionSites.ResolveCallee(qualifier, name, _symbols, _moduleFunctions);
 
     /// <summary>
-    /// Extracts the variant name from an event literal. Construct expressions
-    /// (<c>OrderEvent.OrderSubmitted { ... }</c>) carry the qualified union+variant
-    /// in their <see cref="TypeRef.Name"/>; qualified identifiers
-    /// (<c>CountEvent.Reset</c>) carry their parts list; positional factory
-    /// calls (<c>OrderEvent.OrderSubmitted(...)</c>) parse as a
-    /// <see cref="CallExpr"/> whose target is a qualified identifier. The
-    /// last segment is the variant.
+    /// The variant name an event literal spells. An event is spelled the four
+    /// ways a rejection is — bare, qualified, positional, braced — so the
+    /// answer comes from <see cref="RejectionForms"/>, which owns that list.
+    /// A projection's event union is fixed by its header, so a bare event
+    /// variant is legal and was the one spelling a switch here missed.
     /// </summary>
-    private static string? ExtractEventVariantName(AstNode node) => node switch
-    {
-        ConstructExpr c => LastSegment(c.Type.Name),
-        QualifiedIdentifierExpr q => q.Parts[^1],
-        CallExpr { Target: QualifiedIdentifierExpr q } => q.Parts[^1],
-        _ => null,
-    };
+    private static string? ExtractEventVariantName(AstNode node) =>
+        RejectionForms.VariantOf(node);
 
     private static string LastSegment(string qualified)
     {

@@ -255,15 +255,14 @@ public class AliasWalkConvergenceTests
                     + "simply not found, and the refusal declines — the conservative answer here, "
                     + "because a refusal of a SHARED channel would reject a program that compiles"),
             ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
-                (1, 2, "two SEPARATE questions in one file, and neither walks a chain to a "
+                (1, 1, "two SEPARATE questions in one file, and neither walks a chain to a "
                     + "domain: the alias mention reads the BASE of each alias "
                     + "`VisibleDeclarations` yields, building the one-hop index the expectation "
-                    + "lift consults for its outermost NAME only, and the two domain lookups are "
-                    + "each a single first-wins DomainOf naming the union a `rejects` row states "
-                    + "— one for a variant's payload field type, one for the member the row "
-                    + "names, which the row's check must find declared before it type-tests it. "
-                    + "The "
-                    + "lift deliberately does NOT continue through the base: a chain resolved "
+                    + "lift consults for its outermost NAME only, and the domain lookup is a "
+                    + "single first-wins DomainOf naming the union whose variant a payload field "
+                    + "belongs to. The member a `rejects` row names is resolved by "
+                    + "`RejectionForms`, not here. The lift deliberately does NOT continue "
+                    + "through the base: a chain resolved "
                     + "over the CONSUMER's names re-binds an imported alias's internal link "
                     + "(probes/602-alias-chain-intermediate-collision), so the walk that stops "
                     + "at one hop is the correct one here"),
