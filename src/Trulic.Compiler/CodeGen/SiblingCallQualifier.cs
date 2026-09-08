@@ -108,10 +108,16 @@ internal static class SiblingCallQualifier
 
     /// <summary>
     /// Rewrites the expectation's VALUE positions: the equality value, the
-    /// <c>emits [ … ]</c> events, and <c>is { Field: value }</c> field values.
-    /// Predicates are owned by <see cref="ManifestEmitter.RootSubjectMembers"/>
-    /// (which already qualifies bare local calls), and a <c>rejects</c> value
-    /// only ever emits as a variant TYPE TEST — neither is touched here.
+    /// <c>emits [ … ]</c> events, <c>is { Field: value }</c> field values, and
+    /// the <c>rejects</c> value. Predicates are owned by
+    /// <see cref="ManifestEmitter.RootSubjectMembers"/> (which already qualifies
+    /// bare local calls) and are not touched here.
+    /// <para>
+    /// A <c>rejects</c> payload is a value position like any other, so a sibling
+    /// call written in one (<c>rejects Err.Bad(Bump(-2))</c>) takes the same
+    /// qualifier this pass gives a value anywhere else. Its HEAD is a member,
+    /// and <see cref="RewriteRejection"/> keeps the rewrite off it by POSITION.
+    /// </para>
     /// </summary>
     private static VerifyExpectation RewriteExpectation(VerifyExpectation expected, in Context ctx)
     {
@@ -121,6 +127,9 @@ internal static class SiblingCallQualifier
         var emits = expected.EmitsValues is null
             ? null
             : RewriteAll(expected.EmitsValues, ctx, EmptyShadow);
+        var rejects = expected.RejectsValue is null
+            ? null
+            : RewriteRejection(expected.RejectsValue, ctx);
 
         IReadOnlyList<VerifyPatternItem>? items = expected.PatternItems;
         if (items is not null)
@@ -146,9 +155,120 @@ internal static class SiblingCallQualifier
         return ReferenceEquals(equality, expected.EqualityValue)
                && ReferenceEquals(emits, expected.EmitsValues)
                && ReferenceEquals(items, expected.PatternItems)
+               && ReferenceEquals(rejects, expected.RejectsValue)
             ? expected
-            : expected with { EqualityValue = equality, EmitsValues = emits, PatternItems = items };
+            : expected with
+            {
+                EqualityValue = equality,
+                EmitsValues = emits,
+                PatternItems = items,
+                RejectsValue = rejects,
+            };
     }
+
+    /// <summary>
+    /// A rejection expectation: its HEAD names an error member and its payload
+    /// is an ordinary value position. Both facts are decided BY POSITION.
+    /// <para>
+    /// The head is left alone because of where it sits, so a member is safe here
+    /// whatever else shares its spelling. Everything UNDER it is a value, and
+    /// takes the same walk a value in a body construction takes — a sibling call
+    /// nested at any depth (<c>Bad { Max: Bump(-2) + 1 }</c>) is qualified here,
+    /// not by a second rule.
+    /// </para>
+    /// <para>
+    /// EXACTLY ONE position in a payload is decided by a SLOT: the payload
+    /// item's own root, where <c>ManifestEmitter.BindPayloadValue</c> knows the
+    /// field's declared type and a name that is both a variant of that type and
+    /// a module function is the variant (ADR-0030). That root is therefore left
+    /// bare here.
+    /// </para>
+    /// <para>
+    /// BELOW that root there is no slot, and the rule is the BODY's rule: a
+    /// bare call-with-arguments is the function. <c>ExpressionEmitter</c> lowers
+    /// <c>Bump(6) + 1</c> inside a body construction by emitting it verbatim,
+    /// where it binds to the sibling method — so the manifest, which emits into
+    /// a different class, owes it the qualifier. This walk's ordinary by-name
+    /// veto is a rule the body does not have, so the sub-expression walk runs
+    /// with that veto OFF.
+    /// </para>
+    /// </summary>
+    private static AstNode RewriteRejection(AstNode value, in Context ctx)
+    {
+        // Below a payload root the body's rule applies, and the body has no
+        // variant veto.
+        var below = new Context(ctx.LocalFunctions, NoVariantNames, ctx.FunctionsClass);
+
+        switch (value)
+        {
+            // The four rejection spellings, head-first. Only the payload travels
+            // into the walk.
+            case IdentifierExpr or QualifiedIdentifierExpr:
+                return value;
+
+            case CallExpr call:
+            {
+                var arguments = RewritePayloadValues(call.Arguments, below);
+                return ReferenceEquals(arguments, call.Arguments)
+                    ? value
+                    : call with { Arguments = arguments };
+            }
+
+            case ConstructExpr construct:
+            {
+                List<FieldAssignment>? rewritten = null;
+                for (var i = 0; i < construct.Assignments.Count; i++)
+                {
+                    var assignment = construct.Assignments[i];
+                    var rewrite = RewritePayloadValue(assignment.Value, below);
+                    if (ReferenceEquals(rewrite, assignment.Value))
+                        continue;
+                    rewritten ??= new List<FieldAssignment>(construct.Assignments);
+                    rewritten[i] = assignment with { Value = rewrite };
+                }
+                return rewritten is null ? value : construct with { Assignments = rewritten };
+            }
+
+            default:
+                return value;
+        }
+    }
+
+    /// <summary>
+    /// One payload item. Its ROOT is the slot-decided position and is left for
+    /// <c>ManifestEmitter.BindPayloadValue</c>; everything under it takes the
+    /// body's rule. A root that is not a bare name or a bare call names no
+    /// candidate variant, so the whole of it is under the body's rule.
+    /// </summary>
+    private static AstNode RewritePayloadValue(AstNode value, in Context below) =>
+        value switch
+        {
+            IdentifierExpr => value,
+            CallExpr { Target: IdentifierExpr } call =>
+                RewriteAll(call.Arguments, below, EmptyShadow) is var arguments
+                && !ReferenceEquals(arguments, call.Arguments)
+                    ? call with { Arguments = arguments }
+                    : value,
+            _ => Rewrite(value, below, EmptyShadow),
+        };
+
+    private static IReadOnlyList<AstNode> RewritePayloadValues(
+        IReadOnlyList<AstNode> values, in Context below)
+    {
+        List<AstNode>? rewritten = null;
+        for (var i = 0; i < values.Count; i++)
+        {
+            var rewrite = RewritePayloadValue(values[i], below);
+            if (ReferenceEquals(rewrite, values[i]))
+                continue;
+            rewritten ??= new List<AstNode>(values);
+            rewritten[i] = rewrite;
+        }
+        return rewritten ?? values;
+    }
+
+    private static readonly ISet<string> NoVariantNames =
+        new HashSet<string>(StringComparer.Ordinal);
 
     private static readonly ISet<string> EmptyShadow = new HashSet<string>(StringComparer.Ordinal);
 

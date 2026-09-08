@@ -73,6 +73,45 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void RejectionCompleteness_WitnessedByABracedRow_EndToEnd()
+    {
+        // A braced payload is one of the four spellings a row admits, and the
+        // witness index credits the member every one of them names — so this
+        // row discharges the VC witness-first, without the solver.
+        WriteSource("test.trulic", """
+            module Test.RejectBraced
+
+            error E { Bad(Limit: Integer) }
+
+            pure SafeDiv(b: Integer): Integer
+              rejects E
+              verify "passes through" {
+                (5) == 5
+              }
+              verify "rejects zero" {
+                (0) rejects E.Bad { Limit: 0 }
+              }
+              check b != 0 rejects E.Bad { Limit: 0 }
+            {
+              return b;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var dump = string.Join("\n",
+            run.Diagnostics.Select(d => $"  DIAG {d.Code}: {d.Message}")
+                .Concat(run.Results.Select(r => $"  RES {r.EntryName} claim={r.Claim} = {r.State} ({r.Message})")));
+        var matches = run.Results.Where(r =>
+            r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.EntryName.Contains("Bad", StringComparison.Ordinal)).ToList();
+        Assert.True(matches.Count > 0, "no rejection VC found:\n" + dump);
+        var rejectVc = Assert.Single(matches);
+        Assert.Equal(VerificationState.Verified, rejectVc.State);
+        Assert.Contains("witness", rejectVc.Message);
+    }
+
+    [Fact]
     public void Proof_And_Verify_Coexist_And_Both_Verified()
     {
         WriteSource("test.trulic", """

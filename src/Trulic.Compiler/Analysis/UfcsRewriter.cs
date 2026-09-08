@@ -863,6 +863,55 @@ internal static class UfcsRewriter
         return assertion with { Inputs = inputs, Expected = expected };
     }
 
+    /// <summary>
+    /// A rejection expectation. Its HEAD names an error member, so it is
+    /// exempt from call rewriting BY POSITION — the same rule
+    /// <c>SiblingCallQualifier</c> and <c>ManifestEmitter</c> apply one stage
+    /// later. A member whose name a visible function shares is still the
+    /// member: rewriting it to that function's emitted class makes the row's
+    /// owner the class, and a true claim reports Failed against a C# name the
+    /// author never wrote.
+    /// <para>
+    /// Everything UNDER the head is an ordinary value and takes the ordinary
+    /// rewrite — exactly what that rewrite covers, and no more. A UFCS call
+    /// whose receiver is a NAME lowers and compares; one whose receiver is a
+    /// LITERAL (<c>3.Double()</c>, <c>"ABCD".toLower()</c>) does not, on this
+    /// surface or in a body construction, so the two positions agree there too.
+    /// </para>
+    /// </summary>
+    private static AstNode RewriteRejection(
+        AstNode value,
+        Dictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        switch (value)
+        {
+            case IdentifierExpr or QualifiedIdentifierExpr:
+                return value;
+
+            case CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call:
+                return call with
+                {
+                    Arguments = call.Arguments
+                        .Select(a => RewriteExpr(a, scope, functionsByName, typeFieldsByName))
+                        .ToList(),
+                };
+
+            case ConstructExpr construct:
+                return construct with
+                {
+                    Assignments = construct.Assignments
+                        .Select(a => (FieldAssignment)RewriteExpr(
+                            a, scope, functionsByName, typeFieldsByName))
+                        .ToList(),
+                };
+
+            default:
+                return RewriteExpr(value, scope, functionsByName, typeFieldsByName);
+        }
+    }
+
     private static VerifyExpectation RewriteVerifyExpectation(
         VerifyExpectation expected,
         Dictionary<string, TypeRef> scope,
@@ -881,7 +930,8 @@ internal static class UfcsRewriter
                 .ToList(),
             RejectsValue = expected.RejectsValue is null
                 ? null
-                : RewriteExpr(expected.RejectsValue, scope, functionsByName, typeFieldsByName),
+                : RewriteRejection(
+                    expected.RejectsValue, scope, functionsByName, typeFieldsByName),
             EmitsValues = expected.EmitsValues?
                 .Select(e => RewriteExpr(e, scope, functionsByName, typeFieldsByName))
                 .ToList(),

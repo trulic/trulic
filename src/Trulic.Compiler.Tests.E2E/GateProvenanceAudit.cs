@@ -58,8 +58,16 @@ internal enum GateProvenance
     /// The population is hand-kept, nothing crosses it, and nothing says so.
     /// This is a known defect rather than an accepted limit.
     /// </summary>
+    /// <remarks>
+    /// <b>A class takes the state of its WEAKEST claim.</b> A grid whose
+    /// head-form axis is derived from an owner and whose value population is
+    /// hand-kept lands here, not on <see cref="Derived"/>: the strongest claim
+    /// says what the class reaches, and the state says what a reader may rely
+    /// on.
+    /// </remarks>
     Unowned,
 }
+
 
 /// <summary>How a row's owner can be reached, and how far this gate can follow it.</summary>
 internal enum OwnerReach
@@ -778,6 +786,25 @@ internal static class GateProvenanceAudit
             ["MatchArmDropExecutionTests"] = new(
                 NoClaim, "",
                 "both directions of one annotation's consequence, executed"),
+            ["MatchCoverageAgreementGridTests"] = new(
+                Unowned, "EveryPatternKindTheCoverageOwnerReads_IsSpelledByACell",
+                "three families. The shape family is a cross product of FOUR axes — the "
+                + "variant's arity, the head form, the field pattern and the guard — and the "
+                + "head-form axis is crossed against the AST node kinds MatchArmSubsumption "
+                + "discriminates in a pattern position, read TRANSITIVELY from the IL of its "
+                + "three public entry points rather than from a list of helpers. The closure family "
+                + "crosses closure form against completeness. The field, guard, closure-form "
+                + "and completeness axes carry [AxisWithNoOwner] with the reason at the "
+                + "declaration. The ARITY axis is MatchCoverageGrid.Variants, a hand-written "
+                + "list rather than an enum, so EnumAxisOwnershipTests structurally cannot "
+                + "reach it and it carries neither an owner nor a written decline: what bounds "
+                + "it is the language, where 0, 1 and more-than-1 are the arities that decide "
+                + "which head forms exist. A class takes the state of its weakest claim, and that "
+                + "is the value population each cell is driven "
+                + "with: no gate re-takes it, a variant with no uncovered witness would read as "
+                + "agreement, and the scalar family is hand-listed with only its size asserted. "
+                + "The pattern-kind axis IS derived, from the IL of the coverage owner the claim "
+                + "names"),
             ["MatchGuardSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "two guarantees, each on its own program"),
@@ -883,6 +910,19 @@ internal static class GateProvenanceAudit
             ["ReadmeExampleTests"] = new(
                 NoClaim, "",
                 "four quotations in one README, each compared with the surface it quotes"),
+            ["RejectionHeadResolutionE2ETests"] = new(
+                StatedUnowned, "AHeadWhoseNameAnImportedFunctionShares_ResolvesAsTheMember",
+                "one program, chosen rather than swept: the three stages that rewrite calls "
+                + "are named in the class, and a head is exempt at each by POSITION. The "
+                + "differential is what makes the cell answer — the right member passes AND a "
+                + "sibling member fails naming both — so a rule that stopped resolving heads "
+                + "could not satisfy it. Nothing enumerates the stages"),
+            ["RejectsRowSpellingE2ETests"] = new(
+                StatedUnowned, "RightMember_Passes_AndWrongMember_Fails",
+                "the spelling axis is hand-kept: it is read off the parser's name-headed "
+                + "expression forms and nothing enumerates them. The class says so beside the "
+                + "grid, and says what another spelling costs — RejectionForms declines it, "
+                + "so the row reports Unverified rather than a pass"),
             ["RowInputTextGateTests"] = new(
                 Derived, "EveryRowKindAFunctionCarries_IsGated",
                 "the row kinds are reflected off the function declaration rather than named, and "

@@ -189,6 +189,191 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A `rejects` verify row now compares the member it names, and the payload it
+  writes (#967, #979).** The manifest type-tested one spelling of four. A row
+  that named a member bare (`(1) rejects Forbidden`), positionally
+  (`rejects Forbidden(9)`) or with a braced payload
+  (`rejects Forbidden { Limit: 9 }`) emitted no test at all, so it reported
+  `Verified` for any rejection the call produced — a false `Verified` on a
+  claim that does not hold. A payload was never read, so
+  `(11) rejects LimitError.TooBig { Max: 9 }` passed against a rejection
+  carrying `Max: 10`.
+  - Every spelling now resolves through `RejectionForms`, the owner
+    `ContractValidator` already read, so the count of what a module verifies
+    and the check the row emits name one member. `RejectionWitnessIndex` reads
+    it too: a braced row credited no witness, and the rejection-completeness
+    claim fell to the solver for a member a passing row had produced.
+  - A payload field the row writes is compared under that field's declared
+    equality, the rule §3.7.5 states for `==`. A row that writes no payload
+    states the member alone, and a braced row states nothing about the fields
+    it omits — the partial rule an `emits` event already follows.
+  - A payload field is a TARGET-TYPED position: the expectation is declared at
+    the field's declared type and lowered into it by the same coercion owner
+    that types a field of a body construction, then compared with
+    the runtime's own `TrulicEquality.AreEqual<T>` over that type — where
+    §3.7.5 is implemented. So the conversions a slot
+    takes are the language's, and a value the slot cannot hold is refused
+    exactly where a construction at that slot is refused — the manifest holds
+    no separate rule deciding which pairs it will compare. An alias whose
+    `check` refuses the value at run time leaves the row `Unverified` naming
+    the field, which is the answer a construct expectation's alias-typed field
+    already gave.
+  - A failing row reports the member the call produced against the member the
+    row named. A payload mismatch reports the two values with
+    `<Member>.<Field>` as the site. The expected slot previously carried the
+    generated C# type name (`OrderError.Variants.NotDraft`); it now carries the
+    member.
+  - A bare member is a member of the DECLARED channel and of nothing else, so
+    the spelling is total: a second visible error type declaring the same
+    member name changes no answer. Before, an ambiguous bare name resolved to
+    nothing, so a payload field the member does not declare was dropped in
+    silence and two contradicting rows both reported `Verified`.
+  - An expectation payload may not ADMIT what no analyzer reads. The totality
+    exemption above lets a partial payload through, so a multi-segment path
+    (`{ Info.Code: 7 }`) or a field written twice would travel to the emitter,
+    which pairs a payload item with ONE declared field and drops the rest — a
+    row reporting a verdict over a condition nothing compared. Both are refused
+    (**TRULIC2070**) for a `rejects` payload AND an `emits` one, in the same
+    words.
+  - A `rejects` expectation applies its member to ONE argument list. A chained
+    application (`Boom(1)(2)`) resolved the inner call and then overwrote its
+    payload with the outer list, so the row asserted whichever list came last
+    and nothing reported the spelling; it is refused where it is written.
+  - Whether a slot name IS the built-in it spells is one answer, held by
+    `NumericNarrowingAnalyzer`, and read by both the construction rule and the
+    row rule. It is a VISIBILITY question: an alias a selective import excludes
+    no longer shadows the built-in whose name it shares, so
+    `S { Count: "nine" }` and `rejects Bad { X: "nine" }` at an `Integer` slot
+    are refused together instead of one passing and the other not.
+  - A rejection HEAD is exempt from call rewriting by POSITION in `UfcsRewriter`
+    too, so a member whose name a visible function shares stays the member
+    rather than becoming that function's emitted class.
+  - The closed-rejection-set rule reads which union a `reject` NAMES even when
+    the application is chained: that question is decidable whether or not the
+    spelling is well formed, and dropping the use let a member of another union
+    past the rule entirely.
+  - A projection's handler tally credits an event spelling only where it
+    carries its OWNER — unchanged from the released behaviour, and stated here
+    because the rule now lives with the spelling owner rather than in a switch
+    of its own. A bare head — `[A(1)]` — is equally a call to a module
+    function, so crediting the handler that shares its spelling would silence
+    that handler's `TRULIC3001` over a row which ran a different one, and the
+    emitter does not lower the bare spelling either. A bare list therefore
+    over-fires: deciding a bare head means typing an event list in the
+    consuming scope, and lowering it with it (#600, #689). A BRACED head is
+    credited, and a same-module `shape` of that name re-roots it — the
+    under-fire direction, equally unchanged
+    (`probes/989-braced-event-head-a-shape-re-roots`).
+  - A domain's EFFECTIVE members depend on project-wide facts — an error another
+    module uses as a transitions channel carries `InvalidState` in the emitted
+    type — so the rule runs over the project set. What a name may SPELL stays
+    import-filtered, and a row naming the injected member in the error's own
+    declaring module resolves instead of drawing **TRULIC3004**.
+  - A payload value's BARE HEAD is resolved from the SLOT (ADR-0030), not from
+    a name set: a variant of the field's declared type takes that type as its
+    qualifier, and a call to a module function takes the emitted functions
+    class. Both spellings of a variant go the same way, the fieldless one
+    (`Wrap { Inner: Flat }`) included — binding only the call head left the
+    bare name unqualified and the emitted module failed Roslyn with `CS0103`,
+    costing every row in it. The slot is read at the END of its alias chain,
+    over the module AND its import closure, so a slot declared
+    `type Kind: Code` IS the union `Code` whether `Kind` is declared here or in
+    a module this one imports.
+  - BELOW a payload item's root there is no slot, and the rule is the BODY's:
+    a bare call-with-arguments is the function. The manifest's own by-name veto
+    is a rule the body does not have, and applying it below the root left a
+    colliding sibling call (`Bad { Max: Bump(6) + 1 }`, where `Bump` is both a
+    variant and a function) bare for Roslyn while the same expression in a
+    body construction built.
+  - `docs/language-reference.md` §6.1.3 states what each spelling asserts and
+    what is compared, with an executed example.
+- **`compile check` refuses a verify row that names a rejection nothing can
+  produce (#743).** Nothing resolved the error name a `rejects` row wrote, so
+  a nonexistent type reached Roslyn as `CS0246`/`CS0103` over generated C# the
+  author never wrote. `RejectionRowAnalyzer` resolves the member against the
+  channel the subject returns and reports before the run every row that can
+  never hold: an owner no visible type declares, or one behind a qualifier the
+  module does not bind (**TRULIC2001**), a member the channel does not carry
+  (**TRULIC3004**), a payload field the member does not declare or names twice
+  (**TRULIC2070**), a positional payload over a member of two or more fields
+  (**TRULIC2067**), a positional payload of the wrong length (**TRULIC2096**),
+  a payload value at a governed scalar slot the slot rule already refuses for a
+  construction (**TRULIC2115**), and a
+  row whose subject declares no channel (**TRULIC2007**). A qualified owner
+  resolves as a PAIR through `ImportBindings` — the qualifier names a module,
+  and the type is that module's declaration of the name — rather than by taking
+  the owner's last segment and looking it up by name. Measured, the difference
+  was two rows that reported `Verified` while comparing nothing: one naming a
+  type a selective import leaves out (`L.Hidden.Boom` under
+  `import … as L { Other }`) and one behind a qualifier the module never bound
+  (`Nowhere.Mine.Boom`). Both now draw **TRULIC2001**, naming the owner as
+  written rather than only its last segment.
+  A member of another visible error type is a false claim
+  rather than a malformed program, so it builds and the row reports `Failed`
+  naming the channel. §3.6.1 now names the synthesized `InvalidStateError`
+  channel and shows a rejection row asserting its `InvalidState` member.
+- **An expectation no longer owes a field it does not name.** `TRULIC2070`
+  read a `rejects` value and an `emits` event as CONSTRUCTIONS, so a partial
+  payload was refused and the "Partial Matching" rule §7.5 documents could not
+  be written. An expectation states which fields must match and builds no
+  value, so the totality requirement no longer applies to those two positions;
+  every other position constructs and is unchanged, including a construction
+  nested INSIDE a payload. §3.5.1 states the rule where an author first meets
+  the brace, and `TRULIC2070`'s own summary states it too.
+- **A partial pattern no longer counts as covering its variant (#979).**
+  `match s { Rect { Width: 1, Height: 1 } => 1  Circle(r) => r * r }` passed
+  `compile check` with no diagnostic, and every `Rect` whose width is not 1
+  reached the fallback codegen synthesises and threw
+  `InvalidOperationException("Non-exhaustive match")` at run time. The rule
+  read the variant NAME the arm concerns, which resolves the subject's union
+  and says nothing about coverage. It now asks
+  `MatchArmSubsumption.CoveredVariants`, which **TRULIC2097** asks as well, so
+  the error and the warning give one answer; the redundant-arm warning and the
+  emitter's dead-arm drop keep the per-arm reading, because the emitter holds
+  no declared types. **TRULIC2077** names `Rect` at check time. The same defect
+  reached the positional form, `Circle(3)`. A `help:` line separates an arm
+  that constrains a field from a variant no arm names, and reference §4.7.6
+  states what covers a variant per pattern shape and per closure form.
+- **Arms that close a payload field between them cover the variant (#696).**
+  `match f { On { V: true } => 1  On { V: false } => 2  Off => 0 }` drew
+  **TRULIC2077** although no input can reach the fallback: coverage was read
+  one arm at a time, so the toolchain gave two answers to "do these two
+  literals exhaust a `Boolean`" depending on whether the value was the subject
+  or a payload field. Coverage is now read across the arms that name one
+  variant, over the closure forms that already close a subject — an unguarded
+  `true`/`false` pair, and a total `Some` beside a `None`. A nested union's
+  variants, a relational pair, two constrained fields and any field declared
+  through an alias stay uncredited — the credit follows what codegen lowers, so
+  a closure the host cannot express is not one `compile check` may go silent
+  over. §4.7.6 lists each decline with its reason.
+- **A `match` on an alias of a union is checked (#696).** `type StatusAlias:
+  Status` made the subject unresolvable, so the whole variant loop was dropped
+  and `match s { Draft => 0 }` passed `compile check` and threw at run time —
+  the same defect the first entry fixes, one indirection away. Subject
+  resolution now walks the alias chain, which is the walk `TRULIC2097` and
+  `TRULIC2102` already took.
+- **The variant diagnostic names the union the binder named (#696).** Where a
+  subject reached the consumer only as an alias, the union was inferred from
+  the arm names instead: a consumer holding one unrelated union with those
+  names drew `Match on 'Other' does not cover variant 'Extra'` on a total
+  program, over a union the match never mentions and on a code no
+  configuration can demote — while **TRULIC2097**, which asks the binder, was
+  correctly silent. Where two such unions were visible the inference declined
+  and the check was skipped whole, so a partial arm passed and threw at run
+  time. The union the binder named now answers which variants exist, whose
+  payloads close a field, and what the message prints, and it is resolved in
+  the module that DECLARED it. **Only those two rules.** Which type a payload
+  FIELD has is still read in the consuming scope, because the emitter renders a
+  variant pattern by the union's simple name, so a consumer declaring its own
+  `Status` beside an alias of another one gets a `TRULIC2101` about its own
+  field — a refusal that is wrong about its reason and is the only thing keeping
+  that program away from a host error. `probes/990-same-named-union-literal-refusal`
+  and `probes/990-alias-bound-payload-literal` record both directions; #644's
+  own fork decides them, under #691. A BUILT-IN union declares itself and has
+  no module, so it answers from its own domain: a consumer that declares its
+  own `union DayOfWeek` beside an imported `type Weekday: DayOfWeek` would
+  otherwise draw **TRULIC2077** for the consumer's variants over a total
+  Monday-to-Sunday match.
 - **Three legal programs the compiler turned away, on codes `trulic.json`
   cannot demote (#979).** Each drew a band-2 error no configuration can
   override.

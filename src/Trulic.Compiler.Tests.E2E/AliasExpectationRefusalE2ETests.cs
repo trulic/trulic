@@ -16,10 +16,17 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// A claim the function cannot satisfy is one the VALUES decide, not one the
 /// row failed to run, so an <c>==</c> row reports <c>Failed</c> with the raw
-/// expected and actual — the rendering a plain mismatch uses. THREE positions
+/// expected and actual — the rendering a plain mismatch uses. TWO positions
 /// take that rule, and each words the mismatch the way its own position does:
-/// a row's own expectation, a field inside an <c>is { … }</c> pattern, and an
-/// <c>emits</c> event's field.
+/// a row's own expectation, and a field inside an <c>is { … }</c> pattern.
+/// </para>
+/// <para>
+/// A PAYLOAD field — an <c>emits</c> event's or a <c>rejects</c> member's —
+/// does not. Its expectation local is declared at the field's declared type, so
+/// a refusal leaves no expectation to compare and the row DECLINES naming the
+/// field. That is the answer a construct expectation's alias-typed field
+/// already read (<c>probes/961-construct-expectation-alias-field</c>), so the
+/// two spellings of one claim no longer answer two ways.
 /// </para>
 /// <para>
 /// A refusal is not a verdict of its own. The row compares the RAW value the
@@ -240,18 +247,27 @@ public class AliasExpectationRefusalE2ETests
         Assert.Equal(expected, row.Expected);
     }
 
-    /// <summary>The third position: an <c>emits</c> event's field. It renders
-    /// both values like a row's own expectation and names the event field it
-    /// stands in.</summary>
+    /// <summary>
+    /// The third position: an <c>emits</c> event's field. It DECLINES, naming
+    /// the field and the alias's own refusal.
+    /// <para>
+    /// A payload field is a target-typed position — the expectation local is
+    /// declared at the field's type — so when the alias refuses the value there
+    /// is no expectation to compare against, and reporting a mismatch would
+    /// state that the actual differs from a value the language will not
+    /// represent. This is the same answer
+    /// <see cref="AConstructExpectationWhoseFieldTheAliasRefuses_StaysUnverified"/>
+    /// already read one spelling over: the boundary that made two spellings of
+    /// one claim answer two ways is gone for this position.
+    /// </para>
+    /// </summary>
     [Fact]
-    public void AnEmittedFieldTheAliasRefuses_ReportsFailedWithTheRawValues()
+    public void AnEmittedFieldTheAliasRefuses_DeclinesNamingTheField()
     {
         var row = Run(RowOf("an emitted field the alias refuses"));
 
-        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
-        Assert.Equal("1", row.Actual);
-        Assert.Equal("0", row.Expected);
-        Assert.Equal("events[0].Total", row.Message);
+        Assert.Equal(VerifyOutcome.Unverified, row.Outcome);
+        Assert.StartsWith("events[0].Total states a value the slot refused: ", row.Message);
     }
 
     /// <summary>The control for the position above: an emitted field the alias

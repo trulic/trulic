@@ -248,7 +248,7 @@ public class QualifiedVariantReferenceE2ETests
         var manifest = string.Join(
             "\n", modules.SelectMany(m => ManifestEmitter.Emit(m, modules)).Select(o => o.SourceText));
 
-        Assert.Contains("__result.Error is SharedError.Variants.Boom", manifest, StringComparison.Ordinal);
+        Assert.Contains("__result.Error is not SharedError.Variants.Boom", manifest, StringComparison.Ordinal);
         Assert.DoesNotContain("L.SharedError", manifest, StringComparison.Ordinal);
     }
 
