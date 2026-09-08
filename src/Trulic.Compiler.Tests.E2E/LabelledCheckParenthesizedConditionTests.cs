@@ -1,0 +1,93 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The executing twin of
+/// <c>probes/979-labelled-check-with-parenthesised-condition</c>. The probe
+/// classifies the program; this class reads what the label reaches once the
+/// program runs.
+/// <para>
+/// A label is not a runtime value — no emitted message carries it — so the
+/// observable is the pair the label really feeds: the condition GUARDS the
+/// alias at run time, and the label ANCHORS the check in the generated
+/// documentation. A parse that dropped the label lost both at once, and neither
+/// half alone would have said so.
+/// </para>
+/// </summary>
+public class LabelledCheckParenthesizedConditionTests
+{
+    private const string Source = """
+        module Test.Labelled
+
+        error AgeError {
+          InvalidAge
+        }
+
+        type Age: Integer
+          check "at-least-18" (value >= 18) rejects AgeError.InvalidAge
+        """;
+
+    [Fact]
+    public void TheParenthesizedCondition_GuardsTheAlias_AtRunTime()
+    {
+        var validate = CompileAlias().GetMethod("Validate", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(validate);
+
+        Assert.True((bool)validate!.Invoke(null, [20L])!);
+        Assert.False((bool)validate.Invoke(null, [17L])!);
+    }
+
+    [Fact]
+    public void TheLabel_AnchorsTheCheck_InTheGeneratedDocumentation()
+    {
+        var module = TrulicParser.Parse(Source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        AssertAnalysisClean(analysis);
+
+        var json = DocumentationJsonEmitter.Emit([module], analysis, omitTimestamp: true);
+
+        Assert.Contains("\"label\": \"at-least-18\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"anchor\": \"#/types/Age/check/at-least-18\"", json, StringComparison.Ordinal);
+        // The positional fallback is what an unlabelled check anchors on, so its
+        // absence is the half that says the label reached the anchor.
+        Assert.DoesNotContain("\"anchor\": \"#/types/Age/check/0\"", json, StringComparison.Ordinal);
+    }
+
+    private static Type CompileAlias()
+    {
+        var module = TrulicParser.Parse(Source);
+        AssertAnalysisClean(SemanticAnalyzer.Analyze([module]));
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        Assert.NotEmpty(emitted);
+
+        var compilation = CSharpCompilation.Create(
+            "LabelledCheck_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "Emit failed");
+
+        peStream.Seek(0, SeekOrigin.Begin);
+        var type = Assembly.Load(peStream.ToArray()).GetType("Test.Labelled.Age");
+        Assert.NotNull(type);
+        return type!;
+    }
+
+    private static void AssertAnalysisClean(AnalysisResult analysis)
+    {
+        var errors = analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.True(errors.Count == 0,
+            "Analysis reported errors:\n"
+            + string.Join(Environment.NewLine, errors.Select(d => $"  {d.Code}: {d.Message}")));
+    }
+}

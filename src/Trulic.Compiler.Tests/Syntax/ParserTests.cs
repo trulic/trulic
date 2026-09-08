@@ -2875,4 +2875,86 @@ pure Greet(user: User): String
         var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
         Assert.Null(check.Label);
     }
+
+    // A `(` after the leading string cannot continue the condition: no Trulic
+    // value is callable through a string literal head, so the label reading is
+    // the only one with a program behind it
+    // (`probes/979-labelled-check-with-parenthesised-condition`).
+
+    [Fact]
+    public void CheckLabel_ParenthesizedCondition_KeepsTheLabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            type Age: Integer
+              check "at-least-18" (value >= 18) rejects InvalidAge
+            """);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        Assert.Equal("at-least-18", check.Label);
+        var condition = Assert.IsType<BinaryExpr>(check.Condition);
+        Assert.Equal(">=", condition.Operator);
+        Assert.Equal("value", Assert.IsType<IdentifierExpr>(condition.Left).Name);
+    }
+
+    [Theory]
+    [InlineData("(value >= 18)")]
+    [InlineData("(value >= 18) && (value < 130)")]
+    [InlineData("(value + 1) > 19")]
+    [InlineData("(value).length > 0")]
+    // `-` is the other token a condition can open with that a `String` left
+    // operand cannot continue: TRULIC2117 refuses `String - Integer`.
+    [InlineData("-value < -17")]
+    [InlineData("-value + 130 > 0")]
+    public void CheckLabel_ConditionOpeningWithATokenAStringCannotContinue_KeepsTheLabel(string condition)
+    {
+        var module = Parse($"""
+            module Test.Labels
+
+            type Age: Integer
+              check "bounded" {condition} rejects InvalidAge
+            """);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        Assert.Equal("bounded", check.Label);
+        Assert.IsType<BinaryExpr>(check.Condition);
+    }
+
+    [Fact]
+    public void CheckCondition_StringIndex_IsNotAlabel()
+    {
+        // `[` stays a condition continuation: a string literal IS indexable, so
+        // that reading has a program behind it, which the `(` reading has not.
+        var module = Parse("""
+            module Test.Labels
+
+            type Code: String
+              check "ABC"[0] == value rejects InvalidCode
+            """);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        Assert.Null(check.Label);
+        var condition = Assert.IsType<BinaryExpr>(check.Condition);
+        Assert.IsType<IndexExpr>(condition.Left);
+    }
+
+    [Fact]
+    public void CheckLabel_ParenthesizedConditionOnAFunction_KeepsTheLabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            error OrderError {
+              TooLong
+            }
+
+            pure Trim(order: String): String
+              rejects OrderError
+              check "within-cap" (order.length < 10) rejects OrderError.TooLong
+            {
+              return order;
+            }
+            """);
+        var check = Assert.Single(module.Declarations.OfType<FunctionDecl>().Single().Checks);
+        Assert.Equal("within-cap", check.Label);
+        Assert.IsType<BinaryExpr>(check.Condition);
+    }
 }

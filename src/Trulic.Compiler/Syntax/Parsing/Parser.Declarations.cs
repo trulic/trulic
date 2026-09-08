@@ -657,7 +657,7 @@ public sealed partial class Parser
         // string literal — `check "US" == country …`, `check "x".length > 0 …`,
         // `check "x".contains(v) …` — where the string is the left operand. So a
         // leading string is the label only when the token after it cannot
-        // continue an expression; an infix operator, a `.`/`(`/`[` postfix, or a
+        // continue an expression; an infix operator, a `.`/`[` postfix, or a
         // `rejects` (an empty-looking condition) means the string starts the
         // condition instead.
         string? label = null;
@@ -695,17 +695,32 @@ public sealed partial class Parser
     /// True when a token immediately following a leading string literal in a
     /// <c>check</c> clause makes that string the start of the <em>condition</em>
     /// (its left operand or an empty-looking condition), not a label (#210): an
-    /// infix operator, a <c>.</c>/<c>(</c>/<c>[</c> postfix continuation, or the
+    /// infix operator, a <c>.</c>/<c>[</c> postfix continuation, or the
     /// <c>rejects</c> keyword. Any other following token (an identifier, literal,
     /// etc.) begins a fresh condition, so the string is the label.
+    /// <para>
+    /// The list answers TWO questions, and a token leaves it only when both
+    /// answers move. The first is whether a <c>String</c> left operand can
+    /// continue through the token at all: TRULIC2117 states that it joins with
+    /// <c>+</c>, orders, compares with <c>==</c>/<c>!=</c>, and takes the
+    /// <c>.</c> and <c>[</c> postfixes, so <c>(</c> (no value is callable
+    /// through a string literal) and <c>-</c> have no program behind the
+    /// condition reading. The second is whether a condition can OPEN with the
+    /// token: <c>&amp;&amp;</c>, <c>||</c>, <c>*</c> and <c>/</c> cannot, so
+    /// they stay and the reader gets the message that names the operator.
+    /// <c>(</c> and <c>-</c> answer yes to the second and no to the first, so
+    /// <c>check "at-least-18" (value &gt;= 18)</c> is a labelled check over a
+    /// parenthesized condition
+    /// (<c>probes/979-labelled-check-with-parenthesised-condition</c>).
+    /// </para>
     /// </summary>
     private static bool StringContinuesAsCondition(TokenKind afterString) => afterString is
         TokenKind.OrOr or TokenKind.AndAnd
         or TokenKind.EqualEqual or TokenKind.NotEqual
         or TokenKind.LessThan or TokenKind.GreaterThan
         or TokenKind.LessEqual or TokenKind.GreaterEqual
-        or TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash
-        or TokenKind.Dot or TokenKind.LParen or TokenKind.LBracket
+        or TokenKind.Plus or TokenKind.Star or TokenKind.Slash
+        or TokenKind.Dot or TokenKind.LBracket
         or TokenKind.Rejects;
 
     // -------------------------------------------------------------------------
