@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -228,7 +229,9 @@ public class RejectionRowAnalyzerTests
     }
 
     /// <summary>One code, one wording: the positional rules read the
-    /// construction analyzer's own messages.</summary>
+    /// construction analyzer's own messages. The wording has to fit BOTH
+    /// positions, and one of them builds no value — a row states which fields
+    /// must match — so it says WRITTEN rather than CONSTRUCTED.</summary>
     [Fact]
     public void ThePositionalMessages_AreTheConstructionAnalyzersOwn()
     {
@@ -252,6 +255,7 @@ public class RejectionRowAnalyzerTests
 
         Assert.Equal(construction.Code, expectation.Code);
         Assert.Equal(construction.Message, expectation.Message);
+        Assert.Contains("must be written by name", expectation.Message);
     }
 
     [Fact]
@@ -335,5 +339,30 @@ public class RejectionRowAnalyzerTests
 
         Assert.Equal(DiagnosticCodes.UndefinedType, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+    }
+
+    /// <summary>
+    /// The block kinds the grid above covers are not a list kept by hand here:
+    /// they are the assertion-bearing block collections <see cref="FunctionDecl"/>
+    /// declares, read off the AST. A fourth kind added to the language fails
+    /// this rather than slipping past the grid — and past
+    /// <c>VariantConstructionAnalyzer.AssertionsOf</c>, the one enumeration the
+    /// construction rule and this rule share, which must grow with it.
+    /// </summary>
+    [Fact]
+    public void TheGridsBlockKinds_AreTheOnesTheAstDeclares()
+    {
+        var blockKinds = typeof(FunctionDecl).GetProperties()
+            .Select(p => p.PropertyType)
+            .Where(t => t.IsGenericType
+                && t.GetGenericTypeDefinition() == typeof(IReadOnlyList<>))
+            .Select(t => t.GetGenericArguments()[0])
+            .Where(t => t.GetProperty("Assertions")?.PropertyType
+                == typeof(IReadOnlyList<VerifyAssertion>))
+            .ToList();
+
+        Assert.Equal(
+            [typeof(VerifyBlock), typeof(ProofBlock), typeof(ConjectureBlock)],
+            blockKinds);
     }
 }

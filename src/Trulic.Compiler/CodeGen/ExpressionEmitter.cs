@@ -319,6 +319,12 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>>? fieldsByTypeName) =>
         _constructFieldTypes = fieldsByTypeName;
 
+    /// <summary>Whether the registry above knows <paramref name="typeName"/> as
+    /// a shape or entity — a positive answer that it is a record with fields
+    /// rather than a scalar or an alias over one.</summary>
+    public static bool HasConstructFields(string typeName) =>
+        _constructFieldTypes?.ContainsKey(typeName) == true;
+
     /// <summary>
     /// The string literals a comparison target-types against its other operand,
     /// keyed by source location (#794).

@@ -114,16 +114,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     member name changes no answer. Before, an ambiguous bare name resolved to
     nothing, so a payload field the member does not declare was dropped in
     silence and two contradicting rows both reported `Verified`.
+  - A payload value's BARE HEAD is resolved from the SLOT (ADR-0030), not from
+    a name set: a variant of the field's declared type takes that type as its
+    qualifier, and a call to a module function takes the emitted functions
+    class. Both spellings of a variant go the same way, the fieldless one
+    (`Wrap { Inner: Flat }`) included — binding only the call head left the
+    bare name unqualified and the emitted module failed Roslyn with `CS0103`,
+    costing every row in it.
   - `docs/language-reference.md` §6.1.3 states what each spelling asserts and
     what is compared, with an executed example.
 - **`compile check` refuses a verify row that names a rejection nothing can
   produce (#743).** Nothing resolved the error name a `rejects` row wrote, so
   a nonexistent type reached Roslyn as `CS0246`/`CS0103` over generated C# the
   author never wrote. `RejectionRowAnalyzer` resolves the member against the
-  channel the subject returns and reports three rows before the run: an owner
-  no visible type declares (**TRULIC2001**), a member the channel does not
-  carry (**TRULIC3004**), and a payload field the member does not declare
-  (**TRULIC2070**). A member of another visible error type is a false claim
+  channel the subject returns and reports before the run every row that can
+  never hold: an owner no visible type declares, or one behind a qualifier the
+  module does not bind (**TRULIC2001**), a member the channel does not carry
+  (**TRULIC3004**), a payload field the member does not declare or names twice
+  (**TRULIC2070**), a positional payload over a member of two or more fields
+  (**TRULIC2067**), a positional payload of the wrong length (**TRULIC2096**),
+  a payload value the field's declared type cannot hold (**TRULIC2115**), and a
+  row whose subject declares no channel (**TRULIC2007**). A qualified owner
+  resolves as a PAIR through `ImportBindings` — the qualifier names a module,
+  and the type is that module's declaration of the name — rather than by taking
+  the owner's last segment and looking it up by name. Measured, the difference
+  was two rows that reported `Verified` while comparing nothing: one naming a
+  type a selective import leaves out (`L.Hidden.Boom` under
+  `import … as L { Other }`) and one behind a qualifier the module never bound
+  (`Nowhere.Mine.Boom`). Both now draw **TRULIC2001**, naming the owner as
+  written rather than only its last segment.
+  A member of another visible error type is a false claim
   rather than a malformed program, so it builds and the row reports `Failed`
   naming the channel. §3.6.1 now names the synthesized `InvalidStateError`
   channel and shows a rejection row asserting its `InvalidState` member.

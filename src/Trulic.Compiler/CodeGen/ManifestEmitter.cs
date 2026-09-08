@@ -149,7 +149,7 @@ public static class ManifestEmitter
         // `VariantDomains` states for a name-keyed build. Every position that
         // resolves a union or error member here reads it: an emitted event's
         // field types, a rejection's member, a rejection payload's field types.
-        _domains = VariantDomains.BuildIndex(ScopeModules(module, importedModules));
+        _names = RejectionScope.For(module, importedModules);
         var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
         foreach (var m in importedModules.Prepend(module))
         {
@@ -786,7 +786,7 @@ public static class ManifestEmitter
                     EmitPayloadFieldCheck(
                         sb,
                         AccessPath($"__evt{i}", field.Path),
-                        field.Value,
+                        BindPayloadValue(field.Value, fieldType, module),
                         fieldType,
                         $"__evtExp{i}_{f}",
                         $"events[{i}].{string.Join(".", field.Path)}");
@@ -795,6 +795,58 @@ public static class ManifestEmitter
         }
 
         sb.AppendLine("                    ctx.Pass();");
+    }
+
+    /// <summary>
+    /// A payload value's BARE HEAD, resolved FROM THE SLOT (ADR-0030). One
+    /// syntax spells three constructs here, and the slot separates them, so
+    /// neither a name set nor a suppression predicate has to:
+    /// <list type="bullet">
+    ///   <item>a variant of the field's declared type carrying a payload —
+    ///   <c>Wrap { Inner: Bump(7) }</c> where <c>Inner: Code</c> and
+    ///   <c>Code</c> declares <c>Bump(By: Integer)</c>;</item>
+    ///   <item>a FIELDLESS variant of that type, which is written as a bare
+    ///   name and not as a call — <c>Wrap { Inner: Flat }</c>;</item>
+    ///   <item>a call to a module function — <c>Bad(Bump(-2))</c> where the
+    ///   slot is an <c>Integer</c> and <c>Bump</c> is a sibling.</item>
+    /// </list>
+    /// <para>
+    /// A variant head takes its type as the qualifier, which is the spelling the
+    /// expression emitter lowers; a function head takes the emitted functions
+    /// class, which is where the manifest resolves it. The function fallback
+    /// applies to a CALL only: a bare name is not a call, so a name the slot's
+    /// type does not declare is left exactly as written.
+    /// </para>
+    /// </summary>
+    private static AstNode BindPayloadValue(
+        AstNode value, TypeRef? fieldType, ModuleDecl module)
+    {
+        var head = value switch
+        {
+            CallExpr { Target: IdentifierExpr callHead } => callHead,
+            IdentifierExpr bare => bare,
+            _ => null,
+        };
+        if (head is null)
+            return value;
+
+        AstNode Qualified(string qualifier)
+        {
+            var target = new QualifiedIdentifierExpr([qualifier, head.Name], head.Location);
+            return value is CallExpr call ? call with { Target = target } : target;
+        }
+
+        if (fieldType is not null
+            && Domains().DomainOf(fieldType.Name) is { } slotDomain
+            && slotDomain.Declares(head.Name))
+        {
+            return Qualified(fieldType.Name);
+        }
+
+        return value is CallExpr
+            && module.Declarations.OfType<FunctionDecl>().Any(f => f.Name == head.Name)
+            ? Qualified(EmittedTypeNames.FunctionsClass(module.Name))
+            : value;
     }
 
     /// <summary>
@@ -876,16 +928,20 @@ public static class ManifestEmitter
     /// are: the manifest is its own emission entry point.
     /// </summary>
     [System.ThreadStatic]
-    private static VariantDomainIndex? _domains;
+    private static RejectionScope? _names;
 
-    /// <summary>The index this emit established. Every emit helper is private
+    /// <summary>The scope this emit established. Every emit helper is private
     /// and every path into one starts at <c>Emit</c>, which sets it, so a null
     /// here is a programming error rather than a scope to rebuild from — and a
     /// rebuild-on-null would hand a stale module's index to whatever reached
     /// past <c>Emit</c>.</summary>
-    private static VariantDomainIndex Domains() =>
-        _domains ?? throw new InvalidOperationException(
-            "the manifest emitter's variant-domain index is established by Emit");
+    private static RejectionScope Names() =>
+        _names ?? throw new InvalidOperationException(
+            "the manifest emitter's name scope is established by Emit");
+
+    /// <summary>The domain half of that scope, for the lookups that need no
+    /// qualifier.</summary>
+    private static VariantDomainIndex Domains() => Names().Domains;
 
     /// <summary>Resolves a union/error variant field's declared type through the
     /// variant-domain owner (#613), so effective error variants (extern faults)
@@ -1192,37 +1248,46 @@ public static class ManifestEmitter
 
     /// <summary>
     /// Whether a written value can be COMPARED against a slot of
-    /// <paramref name="fieldType"/>. A non-literal is compared boxed, which
-    /// always builds. A literal is cast to the slot's type on both sides, so it
-    /// must be one the slot can hold — otherwise the cast is a build error over
-    /// C# the author never wrote, and a whole module loses its verdicts.
+    /// <paramref name="fieldType"/>. A non-constant is compared boxed, which
+    /// always builds. A constant is cast to the slot's type on both sides, so
+    /// the cast must exist — otherwise it is a build error over C# the author
+    /// never wrote, and a whole module loses its verdicts.
     /// <para>
-    /// The slot is read at the END of its alias chain, the type
-    /// <see cref="ExpressionEmitter.EmitAliasHopsDown"/> casts down to, so a
-    /// <c>Money</c> slot answers as the <c>Decimal</c> it renames. A chain the
-    /// emit registry cannot resolve answers as the declared name, which is the
-    /// conservative direction: an unresolved alias reads as a slot no literal
-    /// fills, and the row declines instead of guessing.
+    /// DETERMINE POSITIVELY, OR COMPARE. A slot only declines when it is
+    /// positively a type no scalar cast reaches: a generic application
+    /// (<c>Option&lt;String&gt;</c>, <c>List&lt;…&gt;</c>) or a declaration
+    /// visible in this emit — a union, an error, a shape, an entity. Every other
+    /// name compares, which is what an unresolved IMPORTED alias must do: its
+    /// chain cannot be resolved here (a chain read over the consuming module's
+    /// names re-binds an imported alias's internal link,
+    /// probes/602-alias-chain-intermediate-collision), and the alias struct
+    /// carries the conversion the cast needs.
+    /// </para>
+    /// <para>
+    /// The governed built-ins are answered by the rule that owns them, so this
+    /// and <see cref="Analysis.RejectionRowAnalyzer"/> cannot disagree about one
+    /// value: a constant `compile check` accepts is one this emitter compares.
     /// </para>
     /// </summary>
     private static bool LiteralFillsSlot(AstNode value, TypeRef? fieldType)
     {
-        if (fieldType is null) return true;
-        if (value is UnaryExpr { Operator: "-", Operand: LiteralExpr } negated)
-            return LiteralFillsSlot(negated.Operand, fieldType);
-        if (value is not LiteralExpr literal) return true;
+        if (fieldType is null || !NumericNarrowingAnalyzer.IsConstant(value))
+            return true;
 
         var slot = ExpressionEmitter.ResolvedBaseType(fieldType).Name;
-        return literal.Kind switch
-        {
-            LiteralKind.Integer => ScalarSlotFit.IsNumeric(slot),
-            LiteralKind.Decimal => string.Equals(slot, "Decimal", StringComparison.Ordinal),
-            LiteralKind.Boolean => string.Equals(slot, "Boolean", StringComparison.Ordinal),
-            LiteralKind.String => string.Equals(slot, "String", StringComparison.Ordinal)
-                || CommonEmitter.StringLiteralHostType(slot) is not null,
-            _ => true,
-        };
+        if (ScalarSlotFit.Governs(slot, slot))
+            return NumericNarrowingAnalyzer.ConstantSpellsSlot(value, slot);
+        return !SlotTakesNoScalar(fieldType, slot);
     }
+
+    /// <summary>A slot no cast from a scalar constant can reach: a generic
+    /// application, or a declaration this emit can see that is not a scalar
+    /// alias.</summary>
+    private static bool SlotTakesNoScalar(TypeRef fieldType, string slot) =>
+        fieldType.TypeArgs.Count > 0
+        || slot.IndexOf('<') >= 0
+        || Domains().DomainOf(slot) is not null
+        || ExpressionEmitter.HasConstructFields(slot);
 
     /// <summary>
     /// A <c>rejects</c> row: the call must reject, with the member the row
@@ -1255,7 +1320,7 @@ public static class ManifestEmitter
         sb.AppendLine("                    }");
 
         var target = RejectionForms.ResolveTarget(
-            rejectsValue, declaredErrorType, Domains());
+            rejectsValue, declaredErrorType, Names());
 
         // Two declines, and both return nothing: the row names no member, or
         // the subject's channel resolves to no domain, so which member arrived
@@ -1291,7 +1356,7 @@ public static class ManifestEmitter
                 EmitPayloadFieldCheck(
                     sb,
                     $"__rejected.{field.Name}",
-                    value,
+                    BindPayloadValue(value, field.Type, module),
                     field.Type,
                     $"__rejExp{i}",
                     $"{form.Variant}.{field.Name}");
@@ -1384,16 +1449,6 @@ public static class ManifestEmitter
         }
 
         return items;
-    }
-
-    /// <summary>The module scope a name-keyed variant lookup runs over: the
-    /// declaring module first, then the modules it imports.</summary>
-    private static List<ModuleDecl> ScopeModules(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
-    {
-        var scope = new List<ModuleDecl>(importedModules.Count + 1) { module };
-        scope.AddRange(importedModules);
-        return scope;
     }
 
     private static void EmitPatternCheck(

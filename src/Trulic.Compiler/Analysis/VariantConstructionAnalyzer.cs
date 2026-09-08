@@ -114,13 +114,19 @@ public static class VariantConstructionAnalyzer
     /// raises the same three codes over an expectation, which it must resolve
     /// against the channel rather than by name — so it reads the wording here
     /// and one code never speaks two ways.
+    /// <para>
+    /// The wording says WRITTEN rather than CONSTRUCTED, because one of the two
+    /// positions builds no value: a <c>rejects</c> row states which fields must
+    /// match. The defect the rule guards is the same in both — a positional
+    /// payload of two or more fields depends on an order the author cannot see.
+    /// </para>
     /// </summary>
     internal static string PositionalConstructionMessage(string owner, UnionVariant variant)
     {
         var fieldList = string.Join(", ", variant.Fields.Select(f => $"{f.Name}: …"));
         return $"Variant '{owner}.{variant.Name}' has {variant.Fields.Count} payload fields "
-            + $"and must be constructed by name: '{variant.Name} {{ {fieldList} }}', not positionally. "
-            + "Positional construction can silently swap two same-typed fields (ADR-0013).";
+            + $"and must be written by name: '{variant.Name} {{ {fieldList} }}', not positionally. "
+            + "A positional payload can silently swap two same-typed fields (ADR-0013).";
     }
 
     /// <inheritdoc cref="PositionalConstructionMessage"/>

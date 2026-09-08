@@ -5,11 +5,10 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// The owner three consumers read to decide which error member a rejection
-/// spells — the contract validator's obligation count, the manifest's emitted
-/// row check, and the rejection witness index. Each held its own switch and
-/// they disagreed: the manifest saw one spelling of four, the witness index
-/// three.
+/// The owner every consumer reads to decide which error member a rejection
+/// spells, and which declaration that member names: the contract validator's
+/// obligation count, the row analyzer's diagnostics, the manifest's emitted row
+/// check, and the rejection witness index.
 /// </summary>
 public class RejectionFormsTests
 {
@@ -116,5 +115,102 @@ public class RejectionFormsTests
     {
         Assert.Null(RejectionForms.Resolve(
             new LiteralExpr(LiteralKind.Integer, "5", new SourceLocation(1, 1))));
+    }
+
+    /// <summary>
+    /// Two modules: the consumer declares its own <c>Err</c> and imports a
+    /// same-named one. <paramref name="importClause"/> is written verbatim, so
+    /// a selective list can hide the imported type.
+    /// </summary>
+    private static (AstNode Row, string Channel, RejectionScope Scope) Collision(
+        string spelling, string importClause = "import Probe.Lib as L")
+    {
+        var consumer = TrulicParser.Parse($$"""
+            module Probe.Consumer
+
+            {{importClause}}
+
+            error Err {
+              Boom
+            }
+
+            pure F(n: Integer): Integer
+              rejects Err
+              verify "row" { (1) rejects {{spelling}} }
+            {
+              if (n == 1) { reject Err.Boom; }
+              return n;
+            }
+            """);
+        var lib = TrulicParser.Parse("""
+            module Probe.Lib
+
+            error Err {
+              Boom
+            }
+            """);
+
+        var function = consumer.Declarations.OfType<FunctionDecl>().Single();
+        var value = function.VerifyBlocks[0].Assertions[0].Expected.RejectsValue;
+        Assert.NotNull(value);
+        return (value!, "Err", RejectionScope.For(consumer, [lib]));
+    }
+
+    /// <summary>
+    /// A QUALIFIED owner resolves as a pair: the prefix names a module and the
+    /// type is looked up in THAT module. Taking the owner's last segment and
+    /// resolving it by name alone re-roots the spelling onto whichever
+    /// same-named type the scope happens to list first — here the consumer's
+    /// own — so a claim about the imported error silently became a claim about
+    /// the local one.
+    /// </summary>
+    [Fact]
+    public void AnImportedOwner_ResolvesInTheModuleThePrefixNames_NotTheFirstSameNamedType()
+    {
+        var (row, channel, scope) = Collision("L.Err.Boom");
+
+        var target = RejectionForms.ResolveTarget(row, channel, scope);
+
+        Assert.Equal(RejectionTargetKind.ForeignOwner, target.Kind);
+        Assert.Equal("Probe.Lib", target.Domain!.DeclaringModule);
+    }
+
+    /// <summary>The consumer's own module name is a prefix too, and it names the
+    /// consumer's declaration rather than the import that shares its name.</summary>
+    [Fact]
+    public void TheConsumersOwnModuleName_QualifiesItsOwnDeclaration()
+    {
+        var (row, channel, scope) = Collision("Probe.Consumer.Err.Boom");
+
+        var target = RejectionForms.ResolveTarget(row, channel, scope);
+
+        Assert.Equal(RejectionTargetKind.Resolved, target.Kind);
+        Assert.Equal("Probe.Consumer", target.Domain!.DeclaringModule);
+    }
+
+    /// <summary>A prefix the module binds to nothing names no owner. Resolving
+    /// the type half alone accepts it, because a real same-named type is
+    /// visible unqualified.</summary>
+    [Fact]
+    public void APrefixTheModuleNeverBound_NamesNoOwner()
+    {
+        var (row, channel, scope) = Collision("Nowhere.Err.Boom");
+
+        Assert.Equal(
+            RejectionTargetKind.UnknownOwner,
+            RejectionForms.ResolveTarget(row, channel, scope).Kind);
+    }
+
+    /// <summary>A selective import binds only the names it lists, so a type it
+    /// leaves out is not reachable through the import's qualifier.</summary>
+    [Fact]
+    public void ATypeASelectiveImportLeavesOut_IsNotReachableThroughItsQualifier()
+    {
+        var (row, channel, scope) = Collision(
+            "L.Err.Boom", "import Probe.Lib as L { Nothing }");
+
+        Assert.Equal(
+            RejectionTargetKind.UnknownOwner,
+            RejectionForms.ResolveTarget(row, channel, scope).Kind);
     }
 }

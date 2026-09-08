@@ -34,6 +34,23 @@ internal readonly record struct RejectionForm(
     /// </summary>
     public string? OwnerType => Owner is null ? null : RejectionForms.LastSegment(Owner);
 
+    /// <summary>
+    /// The MODULE prefix written in front of the error type, or null when the
+    /// owner is the type alone. The other half of <see cref="OwnerType"/>: a
+    /// qualified owner is a module reference followed by a type, and the two
+    /// halves only mean anything together.
+    /// </summary>
+    public string? OwnerPrefix
+    {
+        get
+        {
+            if (Owner is null)
+                return null;
+            var dot = Owner.LastIndexOf('.');
+            return dot < 0 ? null : Owner.Substring(0, dot);
+        }
+    }
+
     /// <summary>The member as the author wrote it, qualifier included.</summary>
     public string Spelling => Owner is null ? Variant : $"{Owner}.{Variant}";
 }
@@ -81,6 +98,34 @@ internal readonly record struct RejectionTarget(
 {
     /// <summary>Whether the spelling names a member of the declared channel.</summary>
     public bool IsResolved => Kind == RejectionTargetKind.Resolved;
+}
+
+/// <summary>
+/// The scope one module resolves a rejection spelling in: the variant domains
+/// it can see, and the module prefixes it binds.
+/// <para>
+/// The two travel together because the two halves of a qualified owner must be
+/// answered about the SAME scope. A prefix validated as a string and a type
+/// resolved by name independently can name different modules — the failure
+/// <see cref="ImportBindings"/> exists to stop — and a consumer handed only an
+/// index has no way to notice.
+/// </para>
+/// </summary>
+internal readonly record struct RejectionScope(
+    VariantDomainIndex Domains, ImportBindings Bindings)
+{
+    /// <summary>The scope <paramref name="module"/> resolves in: itself first,
+    /// then the modules it imports. Both halves are built from that one list,
+    /// so they cannot be built over different sets.</summary>
+    public static RejectionScope For(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        var scope = new List<ModuleDecl>(importedModules.Count + 1) { module };
+        scope.AddRange(importedModules);
+        return new RejectionScope(
+            VariantDomains.BuildIndex(scope),
+            ImportBindings.For(module, UfcsRewriter.BuildModuleLookup(scope)));
+    }
 }
 
 /// <summary>
@@ -174,17 +219,20 @@ internal static class RejectionForms
     /// other domains in scope.
     /// </para>
     /// <para>
-    /// A WRITTEN owner may carry an import qualifier in front of the type
-    /// (<c>L.E.Alpha</c>), so the type is the owner's last segment.
+    /// A WRITTEN owner may carry a module qualifier in front of the type
+    /// (<c>L.E.Alpha</c>), and then the prefix and the type resolve as a PAIR
+    /// through <see cref="ImportBindings"/> — see <see cref="WrittenOwner"/>.
     /// </para>
     /// </summary>
     public static RejectionTarget ResolveTarget(
-        AstNode node, string? declaredChannel, VariantDomainIndex index)
+        AstNode node, string? declaredChannel, RejectionScope scope)
     {
         if (Resolve(node) is not { } form)
             return new RejectionTarget(RejectionTargetKind.NoForm, default, null, null);
 
-        var channel = declaredChannel is null ? null : ErrorDomainFor(declaredChannel, index);
+        var channel = declaredChannel is null
+            ? null
+            : ErrorDomainFor(declaredChannel, scope.Domains);
         if (channel is null)
             return new RejectionTarget(RejectionTargetKind.UnknownChannel, form, null, null);
 
@@ -195,7 +243,7 @@ internal static class RejectionForms
                 : new RejectionTarget(RejectionTargetKind.UnknownMember, form, channel, null);
         }
 
-        var written = ErrorDomainFor(form.OwnerType!, index);
+        var written = WrittenOwner(form, scope);
         if (written is null)
             return new RejectionTarget(RejectionTargetKind.UnknownOwner, form, null, null);
         if (written.Variant(form.Variant) is not { } member)
@@ -204,6 +252,44 @@ internal static class RejectionForms
             ? RejectionTargetKind.Resolved
             : RejectionTargetKind.ForeignOwner;
         return new RejectionTarget(kind, form, written, member);
+    }
+
+    /// <summary>
+    /// The domain the owner a rejection WROTE denotes.
+    /// <para>
+    /// A bare owner (<c>E.Alpha</c>) is a type name, resolved in the module's
+    /// visible scope, where its own declaration shadows a same-named import.
+    /// </para>
+    /// <para>
+    /// A QUALIFIED owner (<c>L.E.Alpha</c>) is a module reference followed by a
+    /// type, and the pair resolves through <see cref="ImportBindings"/>: the
+    /// prefix says which module, and the domain is that module's declaration of
+    /// the name. Resolving the type half alone re-roots the spelling onto
+    /// whichever same-named domain the scope lists first — with a local
+    /// <c>Err</c> and an imported one, <c>L.Err.Boom</c> quietly became a claim
+    /// about the LOCAL error, which the channel then accepted. A prefix the
+    /// module binds to nothing, or that a selective import leaves out, names no
+    /// owner rather than falling back to the name.
+    /// </para>
+    /// </summary>
+    private static VariantDomain? WrittenOwner(RejectionForm form, RejectionScope scope)
+    {
+        if (form.OwnerPrefix is not { } prefix)
+            return ErrorDomainFor(form.OwnerType!, scope.Domains);
+
+        if (scope.Bindings.Bind(prefix, form.OwnerType!) is not { } declaringModule)
+            return null;
+
+        foreach (var domain in scope.Domains.Domains)
+        {
+            if (string.Equals(domain.Name, form.OwnerType, StringComparison.Ordinal)
+                && string.Equals(domain.DeclaringModule, declaringModule, StringComparison.Ordinal))
+            {
+                return domain;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

@@ -399,12 +399,6 @@ public sealed class ContractValidator
     private static string? ExtractEventVariantName(AstNode node) =>
         RejectionForms.VariantOf(node);
 
-    private static string LastSegment(string qualified)
-    {
-        var idx = qualified.LastIndexOf('.');
-        return idx < 0 ? qualified : qualified[(idx + 1)..];
-    }
-
     private void ValidateFulfills(FunctionDecl func)
     {
         // v0.4: fulfills on function without verify blocks

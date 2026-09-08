@@ -4217,6 +4217,12 @@ reject or the synthesized `InvalidStateError` (§3.6.1 item 8). A positional
 payload names one field, because a variant of two or more fields takes the
 braced form only (ADR-0013).
 
+A qualified member may carry an import qualifier in front of the error type —
+`L.LimitError.TooBig`. The qualifier and the type resolve together: the
+qualifier names a module, and the type is that module's declaration of that
+name. So a local `LimitError` and an imported one are two owners rather than
+one, and a qualifier reaches only the names its import brings in.
+
 **What is compared.** The member always. A payload field only where the row
 writes one: each field the row names is compared with the field the rejection
 carries, under that field's declared equality (§3.7.5). A row that writes no
@@ -4237,11 +4243,11 @@ the member it produced against the member the row named. A payload mismatch
 reports the two values, with `<Member>.<Field>` as the site.
 
 **What `compile check` refuses.** The member is resolved against the channel the
-subject returns, so five rows are refused before the run:
+subject returns, so these rows are refused before the run:
 
 | Refused row | Code |
 | --- | --- |
-| An owner whose type no visible declaration names | **TRULIC2001** |
+| An owner no visible declaration names, or one behind a qualifier the module does not bind | **TRULIC2001** |
 | A member the channel does not carry | **TRULIC3004** |
 | A payload field the member does not declare, or names twice | **TRULIC2070** |
 | A positional payload over a member of two or more fields | **TRULIC2067** |

@@ -392,6 +392,107 @@ public class RejectsRowSpellingE2ETests
         Assert.Equal(message, ctx.Message);
     }
 
+    /// <summary>
+    /// A payload value's bare head is resolved FROM THE SLOT, and a FIELDLESS
+    /// variant is written as a bare name rather than as a call — so the two
+    /// spellings of "a variant of the slot's type" must bind the same way.
+    /// A call head alone left <c>Inner: Flat</c> unqualified, and the emitted
+    /// module failed to compile with CS0103 over a name the author never wrote,
+    /// costing every row in it.
+    /// </summary>
+    [Theory]
+    [InlineData(1, "Bump(7)", true)]
+    [InlineData(1, "Flat", false)]
+    [InlineData(2, "Flat", true)]
+    [InlineData(2, "Bump(7)", false)]
+    public void ANestedVariantPayload_BindsFromTheSlot_CallHeadOrBareName(
+        int input, string inner, bool passes)
+    {
+        var entries = CompileManifest($$"""
+            module Probe.NestedSlot
+
+            union Code {
+              Bump(By: Integer)
+              Flat
+            }
+
+            error Wrapped {
+              Wrap(Inner: Code)
+            }
+
+            pure F(n: Integer): Integer
+              rejects Wrapped
+              verify "happy" { (5) == 5 }
+              verify "row" { ({{input}}) rejects Wrap { Inner: {{inner}} } }
+            {
+              if (n == 1) {
+                reject Wrapped.Wrap { Inner: Code.Bump { By: 7 } };
+              }
+              if (n == 2) {
+                reject Wrapped.Wrap { Inner: Code.Flat };
+              }
+              return n;
+            }
+            """);
+
+        Assert.Equal(2, entries.Count);
+        var ctx = new RecordingRunContext();
+        entries[1].Run(ctx);
+
+        Assert.Equal(passes ? VerifyOutcome.Pass : VerifyOutcome.Fail, ctx.Outcome);
+    }
+
+    /// <summary>
+    /// A projection that declares NO <c>rejects</c> contract cannot reject, and
+    /// the PARSER refuses a row claiming one — earlier than the analyzer's
+    /// TRULIC2007 and earlier than emission. So the emitter's projection
+    /// fallthrough is never reached with a rejection expectation, and the
+    /// <c>ctx.Pass()</c> there answers a row that states no expectation at all.
+    /// Pinned because the two refusals live in different files: if the parser
+    /// ever admits the row, this fails and the emitter owes it an answer.
+    /// </summary>
+    [Fact]
+    public void AProjectionRowWithoutAContract_IsRefusedBeforeItCanBeEmitted()
+    {
+        var source = """
+            module Probe.ContractFreeProjection
+
+            error LedgerError {
+              Overdrawn(Attempted: Integer)
+            }
+
+            union LedgerEvent {
+              Deposited(Amount: Integer)
+            }
+
+            shape Ledger {
+              Balance: Integer
+            }
+
+            projection Ledger handles LedgerEvent {
+              init {
+                Balance: 0,
+              }
+
+              when Deposited(evt) {
+                return state with { Balance: state.Balance + evt.Amount };
+              }
+
+              verify "deposits accumulate" {
+                [ LedgerEvent.Deposited { Amount: 30 } ] is { Balance: 30 }
+              }
+
+              verify "the row under test" {
+                [ LedgerEvent.Deposited { Amount: 30 } ] rejects LedgerError.Overdrawn
+              }
+            }
+            """;
+
+        var refusal = Assert.Throws<ParseException>(() => CompileManifest(source));
+
+        Assert.Contains("declares no `rejects` contract", refusal.Message);
+    }
+
     internal static IReadOnlyList<VerifyEntry> CompileManifest(string source)
     {
         var module = TrulicParser.Parse(source);

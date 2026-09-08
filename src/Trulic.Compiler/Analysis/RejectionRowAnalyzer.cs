@@ -46,7 +46,8 @@ public static class RejectionRowAnalyzer
     {
         var scope = new List<ModuleDecl>(importedModules.Count + 1) { module };
         scope.AddRange(importedModules);
-        var index = VariantDomains.BuildIndex(scope);
+        var names = RejectionScope.For(module, importedModules);
+        var slots = new SlotScope(scope);
 
         foreach (var row in Rows(module))
         {
@@ -64,17 +65,28 @@ public static class RejectionRowAnalyzer
                 continue;
             }
 
-            var target = RejectionForms.ResolveTarget(row.Value, row.Channel, index);
+            var target = RejectionForms.ResolveTarget(row.Value, row.Channel, names);
             switch (target.Kind)
             {
+                // The owner is named as WRITTEN, qualifier included. A prefix
+                // that binds nothing and a type nothing declares are one
+                // defect from the author's side — the owner they wrote names
+                // no visible error type — and naming only the type half of a
+                // qualified spelling points at a name that may well exist.
                 case RejectionTargetKind.UnknownOwner:
                     yield return new Diagnostic(
                         DiagnosticCodes.UndefinedType,
                         $"Verify row rejects '{target.Form.Spelling}', but "
-                        + $"'{target.Form.OwnerType}' is not a declared error type; "
+                        + $"'{target.Form.Owner}' is not a declared error type; "
                         + $"{row.Subject} rejects '{row.Channel}'.",
                         DiagnosticSeverity.Error,
-                        row.Value.Location);
+                        row.Value.Location)
+                    {
+                        Help = target.Form.OwnerPrefix is { } prefix
+                            ? $"'{prefix}' does not bring '{target.Form.OwnerType}' into scope. "
+                              + "A qualifier reaches only the names its import brings in."
+                            : null,
+                    };
                     break;
 
                 case RejectionTargetKind.UnknownMember:
@@ -94,7 +106,7 @@ public static class RejectionRowAnalyzer
                 // would refuse a false claim rather than a malformed program.
                 case RejectionTargetKind.ForeignOwner:
                 case RejectionTargetKind.Resolved:
-                    foreach (var diagnostic in PayloadDiagnostics(target, row.Value.Location))
+                    foreach (var diagnostic in PayloadDiagnostics(target, row.Value.Location, slots))
                         yield return diagnostic;
                     break;
             }
@@ -111,12 +123,12 @@ public static class RejectionRowAnalyzer
               + string.Join(", ", domain.EffectiveVariants.Select(v => v.Name)) + ".";
 
     private static IEnumerable<Diagnostic> PayloadDiagnostics(
-        RejectionTarget target, SourceLocation rowLocation)
+        RejectionTarget target, SourceLocation rowLocation, SlotScope slots)
     {
         var member = target.Member!;
         var owner = target.Domain!.Name;
 
-        foreach (var diagnostic in NamedPayloadDiagnostics(target, owner, member))
+        foreach (var diagnostic in NamedPayloadDiagnostics(target, owner, member, slots))
             yield return diagnostic;
 
         if (target.Form.PositionalPayload is not { } positional)
@@ -140,7 +152,7 @@ public static class RejectionRowAnalyzer
         {
             for (var i = 0; i < positional.Count; i++)
                 foreach (var diagnostic in SlotDiagnostics(
-                    positional[i], member.Fields[i], owner, member.Name))
+                    positional[i], member.Fields[i], owner, member.Name, slots))
                 {
                     yield return diagnostic;
                 }
@@ -162,14 +174,27 @@ public static class RejectionRowAnalyzer
     /// which fields must match.
     /// </summary>
     private static IEnumerable<Diagnostic> NamedPayloadDiagnostics(
-        RejectionTarget target, string owner, UnionVariant member)
+        RejectionTarget target, string owner, UnionVariant member, SlotScope slots)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var assignment in target.Form.NamedPayload ?? [])
         {
-            var name = assignment.Path.Count == 1 ? assignment.Path[0] : null;
-            if (name is null)
+            // A nested path names a field OF a field, which no expectation
+            // compares: the emitter pairs a payload item with one declared
+            // field. Discarding it would drop a stated condition, so it is
+            // refused rather than skipped.
+            if (assignment.Path.Count != 1)
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidVariantConstructionField,
+                    $"Variant '{owner}.{member.Name}' expectation names the path "
+                    + $"'{string.Join(".", assignment.Path)}'. A payload expectation names one "
+                    + "declared field of the member, not a path through it.",
+                    DiagnosticSeverity.Error,
+                    assignment.Location);
                 continue;
+            }
+            var name = assignment.Path[0];
 
             var field = member.Fields.FirstOrDefault(f => f.Name == name);
             if (field is null)
@@ -194,7 +219,7 @@ public static class RejectionRowAnalyzer
             }
 
             foreach (var diagnostic in SlotDiagnostics(
-                assignment.Value, field, owner, member.Name))
+                assignment.Value, field, owner, member.Name, slots))
             {
                 yield return diagnostic;
             }
@@ -202,18 +227,37 @@ public static class RejectionRowAnalyzer
     }
 
     /// <summary>
-    /// Whether a written value can fill the field it is compared against. The
-    /// rule and its table are <see cref="ScalarSlotFit"/>'s, so a payload slot
-    /// answers exactly as every other governed slot does; a pair the rule does
-    /// not govern declines, and the emitter declines the row rather than build a
-    /// comparison it cannot write.
+    /// Whether a written value fills the field it is compared against. The
+    /// question, the table and the wording are all
+    /// <see cref="NumericNarrowingAnalyzer"/>'s — the rule that answers it for
+    /// a shape construction at the same slot — so a payload field and a
+    /// construction field cannot disagree about one value.
+    /// <para>
+    /// The rule reaches a CONSTANT and a governed built-in slot: a constant
+    /// target-types to its slot, so <c>"2026-01-20"</c> at a <c>Date</c> and
+    /// <c>9</c> at an <c>Int32</c> are the slot's own value rather than a
+    /// <c>String</c> and an <c>Integer</c>. An ALIAS-typed slot declines here as
+    /// it declines there: unfolding one reads the consuming module's names, and
+    /// a chain whose intermediate link a same-named alias shadows resolves to
+    /// the wrong primitive (probes/602-alias-chain-intermediate-collision).
+    /// </para>
     /// </summary>
     private static IEnumerable<Diagnostic> SlotDiagnostics(
-        AstNode value, FieldDecl field, string owner, string member)
+        AstNode value, FieldDecl field, string owner, string member, SlotScope scope)
     {
-        var written = LiteralClass(value);
         var slot = field.Type.Name;
-        if (written is null
+        if (!scope.IsTheBuiltInItself(slot)
+            || !NumericNarrowingAnalyzer.IsConstant(value)
+            || NumericNarrowingAnalyzer.ConstantSpellsSlot(value, slot))
+        {
+            yield break;
+        }
+
+        // The value's own class, read off the AST rather than re-derived. A
+        // constant that does not target-type to its slot is read as the scalar
+        // its literal kind names, and only the MESSAGE depends on it — the
+        // refusal was decided above, by the owner.
+        if (WrittenClass(value) is not { } written
             || !ScalarSlotFit.Governs(written, slot)
             || ScalarSlotFit.Accepts(written, slot))
         {
@@ -229,19 +273,36 @@ public static class RejectionRowAnalyzer
             value.Location);
     }
 
-    /// <summary>
-    /// The built-in a LITERAL positively is. A bare constant target-types to its
-    /// slot, so only a literal whose class the slot cannot hold is this rule's;
-    /// anything computed declines, which is the same line
-    /// <c>NumericNarrowingAnalyzer</c> draws for the same table.
-    /// </summary>
-    private static string? LiteralClass(AstNode value) => value switch
+    private static string? WrittenClass(AstNode value) => value switch
     {
-        UnaryExpr { Operator: "-", Operand: LiteralExpr } negated => LiteralClass(negated.Operand),
+        UnaryExpr { Operator: "-" } negated => WrittenClass(negated.Operand),
+        BinaryExpr { Operator: "+" or "-" or "*" } binary => WrittenClass(binary.Left),
         LiteralExpr { Kind: LiteralKind.String } => "String",
         LiteralExpr { Kind: LiteralKind.Boolean } => "Boolean",
+        LiteralExpr { Kind: LiteralKind.Integer } => "Integer",
+        LiteralExpr { Kind: LiteralKind.Decimal } => "Decimal",
         _ => null,
     };
+
+    /// <summary>
+    /// Which names in scope are a governed built-in AND NOT the name of a
+    /// visible alias — the determination <c>IsTheBuiltInItself</c> makes for a
+    /// construction, computed once from the module scope this rule already has.
+    /// </summary>
+    private readonly struct SlotScope
+    {
+        private readonly HashSet<string> _aliasNames;
+
+        public SlotScope(IEnumerable<ModuleDecl> scope)
+        {
+            _aliasNames = new HashSet<string>(
+                scope.SelectMany(m => m.Declarations).OfType<TypeAliasDecl>().Select(a => a.Name),
+                StringComparer.Ordinal);
+        }
+
+        public bool IsTheBuiltInItself(string typeName) =>
+            ScalarSlotFit.Governs(typeName, typeName) && !_aliasNames.Contains(typeName);
+    }
 
     /// <summary>
     /// Every rejection expectation a module writes, paired with the channel its
@@ -283,9 +344,11 @@ public static class RejectionRowAnalyzer
                         yield return row;
                     break;
 
-                case ProjectionDecl { Rejects: { } contract } projection:
+                case ProjectionDecl projection:
                     foreach (var row in RowsIn(
-                        projection.VerifyBlocks, contract.Name, $"projection '{projection.Name}'"))
+                        projection.VerifyBlocks,
+                        projection.Rejects?.Name,
+                        $"projection '{projection.Name}'"))
                     {
                         yield return row;
                     }
@@ -298,7 +361,7 @@ public static class RejectionRowAnalyzer
         RowsIn(block.VerifyBlocks, TransitionRejections.BlockErrorType(block), $"'{ownerName}' transitions");
 
     private static IEnumerable<Row> RowsIn(
-        IReadOnlyList<VerifyBlock> blocks, string channel, string subject)
+        IReadOnlyList<VerifyBlock> blocks, string? channel, string subject)
     {
         foreach (var block in blocks)
             foreach (var assertion in block.Assertions)

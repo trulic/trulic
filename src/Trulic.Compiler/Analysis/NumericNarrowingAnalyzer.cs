@@ -911,6 +911,21 @@ public static class NumericNarrowingAnalyzer
     /// all.
     /// </para>
     /// </summary>
+    public static bool ConstantSpellsSlot(AstNode value, string slotBase) =>
+        TargetTypesToItsSlot(value, slotBase);
+
+    /// <summary>Whether <paramref name="value"/> is a CONSTANT at all — the
+    /// shape <see cref="ConstantSpellsSlot"/> answers for. Anything else takes
+    /// its own declared type and is not target-typed by its slot.</summary>
+    public static bool IsConstant(AstNode value) =>
+        Unwrap(value) switch
+        {
+            LiteralExpr => true,
+            UnaryExpr { Operator: "-" } neg => IsConstant(neg.Operand),
+            BinaryExpr { Operator: "+" or "-" or "*" } b => IsConstant(b.Left) && IsConstant(b.Right),
+            _ => false,
+        };
+
     private static bool TargetTypesToItsSlot(AstNode value, string slotBase) =>
         Unwrap(value) switch
         {
