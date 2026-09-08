@@ -154,9 +154,10 @@ internal sealed class ModuleAnalysis
     // The capabilities the function a callable spelling names DECLARES, keyed
     // and admitted exactly as the slots above are, and built from the same
     // walk so the two can never describe different scopes. A `pure` or
-    // `extern` function offers an empty list rather than no entry, so a local
-    // pure declaration SHADOWS an imported contextual one of the same name
-    // instead of leaving the imported answer standing.
+    // `extern` function offers an EMPTY list rather than no entry: without an
+    // entry, a spelling two visible functions claim would answer from whichever
+    // of them happens to be contextual, rather than being seen as the conflict
+    // it is.
     private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _callCapabilities;
 
     // The BUILT-IN type names this module's scope rebinds to a declaration of

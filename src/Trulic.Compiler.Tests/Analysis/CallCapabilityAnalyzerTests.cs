@@ -466,12 +466,15 @@ public class CallCapabilityAnalyzerTests
     }
 
     /// <summary>
-    /// A local pure function shadows an imported contextual one of the same
-    /// name, so the bare spelling names the local declaration and nothing is
-    /// refused. First-declaration-wins is the emitter's rule too.
+    /// A spelling two visible functions claim with DIFFERENT capability lists
+    /// answers nothing, so this rule says nothing about it. That costs no
+    /// diagnostic: the same program is already TRULIC2003 ("Imported function
+    /// 'Stamp' conflicts with an existing declaration"), measured on this
+    /// source. Declining is the safe direction anyway — the alternative is a
+    /// non-overridable error decided by declaration order.
     /// </summary>
     [Fact]
-    public void ALocalPureFunctionShadowingAnImportedContextualOne_IsSilent()
+    public void ASpellingTwoVisibleFunctionsClaimDifferently_IsDeclined()
     {
         Assert.Empty(AnalyzeSecond(
             """
