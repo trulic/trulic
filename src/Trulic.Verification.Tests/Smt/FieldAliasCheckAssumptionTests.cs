@@ -75,4 +75,73 @@ pure AmountDue(order: Order, discount: Decimal): Decimal
         var r = Discharge(AmountDueOver("Decimal"));
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
     }
+
+    /// <summary>
+    /// A FIELD's alias <c>check</c> states the field's domain, the third
+    /// position the antecedent rule reaches (language reference §6.9.3) — the
+    /// other two being a <c>where</c> clause and a binding's own alias checks.
+    /// Its own arithmetic is therefore assumed in range rather than proved: no
+    /// <c>Box</c> a run can build holds a value the check cannot be evaluated
+    /// on, so proving it refuses a claim over values that do not exist.
+    ///
+    /// <para>The claim here is a tautology, so only the check's arithmetic can
+    /// produce a verdict. The CONTROL beside it is a body that names a product
+    /// the check does not: that obligation stands, and the claim is refused.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AFieldsAliasCheckArithmetic_IsAssumed_NotProved()
+    {
+        const string source = @"
+module T
+
+error BigError {
+  OutOfRange
+}
+
+type Big: Decimal
+  check value * value >= 0.0 rejects BigError.OutOfRange
+
+entity Box {
+  Id: Uuid
+  Value: Big
+}
+
+pure Unwrap(box: Box): Decimal
+  proof ""the value is the value"" forall (box) {
+    (box) == box.Value
+  }
+{
+  return box.Value;
+}
+";
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, Discharge(source).Outcome);
+
+        const string control = @"
+module T
+
+error BigError {
+  OutOfRange
+}
+
+type Big: Decimal
+  check value * value >= 0.0 rejects BigError.OutOfRange
+
+entity Box {
+  Id: Uuid
+  Value: Big
+}
+
+pure Fourth(box: Box): Decimal
+  proof ""a fourth power is never negative"" forall (box) {
+    (box) >= 0.0
+  }
+{
+  return box.Value * box.Value * box.Value * box.Value;
+}
+";
+        var declined = Discharge(control);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, declined.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, declined.Reason);
+    }
 }

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -31,17 +33,31 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class SamplerBoundaryTests
 {
+    /// <summary>Every fixture in this suite passes semantic analysis first.
+    /// Production aborts before either tier when analysis reports an error, so
+    /// an assertion over a fixture no gate admits pins a verdict no user can
+    /// reach — the wrong-altitude axis of
+    /// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c>, which this
+    /// suite's `high` row in the harness-altitude audit names.</summary>
+    private static ModuleDecl Analysed(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze(new[] { module });
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        return module;
+    }
+
     private static ConjectureSampler.Result Sample(
         string source, ulong seed = 0xC0FFEE, int caseCount = 50)
     {
-        var module = TrulicParser.Parse(source);
+        var module = Analysed(source);
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
         return ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed, caseCount);
     }
 
     private static ProofDischargeEngine.Result Discharge(string source)
     {
-        var module = TrulicParser.Parse(source);
+        var module = Analysed(source);
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
         return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
     }
@@ -378,6 +394,106 @@ pure Sum(a: Amount, b: Amount): Decimal
                 expected.Add((a, b));
 
         Assert.Equal(expected, drawn);
+    }
+
+    /// <summary>
+    /// A binding with NO boundary table takes no sweep coordinate. `Boolean`
+    /// carries none — both its values come from the random arm — and a scheme
+    /// that let it consume a position would push the numeric bindings past
+    /// <see cref="ConjectureSampler.MaxCrossedBindings"/>, where every digit is
+    /// zero and a binding holds one boundary for the whole phase.
+    /// <para>
+    /// Measured through the shipped pipeline rather than off the index
+    /// function, because the mapping from a binding's position to its sweep
+    /// coordinate is what this asserts, and only the sampler owns it. Three
+    /// `Boolean` bindings stand in front of two `Integer` ones, whose
+    /// difference overflows at the width; the proof tier refuses that, and the
+    /// sampler must reach the pair rather than reporting a clean run.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void BoundarylessBindings_TakeNoSweepCoordinate()
+    {
+        const string source = @"
+module T
+
+pure Gap(p: Boolean, q: Boolean, r: Boolean, a: Integer, b: Integer): Integer
+  verify ""concrete"" { (true, true, true, 1, 0) == 1 }
+  conjecture ""the difference is the difference"" forall (p, q, r, a, b) {
+    (p, q, r, a, b) == a - b
+  }
+  proof ""the difference is the difference"" forall (p, q, r, a, b) {
+    (p, q, r, a, b) == a - b
+  }
+{
+  return a - b;
+}
+";
+        var sampled = Sample(source, caseCount: ConjectureSampler.DefaultCaseCount);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
+        Assert.Contains("arithmetic overflow", sampled.Detail, StringComparison.Ordinal);
+
+        var proved = Discharge(source);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
+    }
+
+    /// <summary>
+    /// A boundary phase longer than the run's case budget SAYS SO. A refined
+    /// `Decimal` alias naming two bounds carries seventeen boundaries, whose
+    /// pair phase is 257 cases against a default budget of 200, so the promise
+    /// "every ordered pair is drawn" does not hold for that run — and a silent
+    /// truncation reads exactly like a completed sweep.
+    /// <para>The control is the same claim over one binding, whose phase fits:
+    /// it carries no note, so the note tracks the budget rather than the alias.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ABoundaryPhaseTheBudgetCutsShort_SaysSo()
+    {
+        const string pair = @"
+module T
+
+error AmountError { OutOfRange }
+
+type Amount: Decimal
+  check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
+
+pure Add(a: Amount, b: Amount): Decimal
+  verify ""concrete"" { (1.0, 2.0) == 3.0 }
+  conjecture ""commutes"" forall (a, b) {
+    (a, b) == b + a
+  }
+{
+  return a + b;
+}
+";
+        var truncated = Sample(pair, caseCount: ConjectureSampler.DefaultCaseCount);
+        Assert.Equal(ConjectureSampler.Outcome.Verified, truncated.Outcome);
+        Assert.Contains(
+            "boundary sweep did not finish", truncated.Detail, StringComparison.Ordinal);
+
+        const string single = @"
+module T
+
+error AmountError { OutOfRange }
+
+type Amount: Decimal
+  check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
+
+pure Id(a: Amount): Decimal
+  verify ""concrete"" { (1.0) == 1.0 }
+  conjecture ""identity"" forall (a) {
+    (a) == a + 0.0
+  }
+{
+  return a;
+}
+";
+        var complete = Sample(single, caseCount: ConjectureSampler.DefaultCaseCount);
+        Assert.Equal(ConjectureSampler.Outcome.Verified, complete.Outcome);
+        Assert.DoesNotContain(
+            "boundary sweep did not finish", complete.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>Every ordered tuple over the non-zero boundaries, plus the

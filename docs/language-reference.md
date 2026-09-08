@@ -4840,15 +4840,23 @@ This is a rule about what a claim MEANS, not about what the emitter happens to
 lower. A `where` clause reaches no generated code and a refined alias's `check`
 does — the alias boundary evaluates it — and the domain is the same either way.
 The conjecture tier reads the same rule as exclusion, and reports how many
-samples it left out (§6.10). Two limits ride with it, and neither is hidden: a
-`where` clause the tier can find no input for leaves the proof vacuously
-`verified` where the sampler has nothing to sample and answers `refused`
-(§6.10); and an alias whose `check` cannot be evaluated at some value declares a
-value no input can carry, which a `verify` row naming one meets at the alias
-boundary rather than as a rejection.
+samples it left out (§6.10). Two limits ride with it, and neither is hidden. An antecedent the tier can find
+no input for leaves the proof vacuously `verified` where the sampler has nothing
+to sample and answers `refused` (§6.10) — and that has TWO causes now, not one:
+an antecedent no value satisfies at all (`where n == n + 1`), and an antecedent
+whose own arithmetic leaves the range on every value that does satisfy it
+(`where a * a > 79228162514264337593543950335.0`), which this rule empties. And
+an alias whose `check` cannot be evaluated at some value declares a value no
+input can carry, which a `verify` row naming one meets at the alias boundary
+rather than as a rejection.
 
-A term the BODY or a row also evaluates keeps its obligation. The domain rule
-reaches the antecedent's own arithmetic and nothing downstream of it.
+The rule reaches every obligation the antecedent SHARES with the body or a
+row, because a shared term is ONE term. Writing `where a * a >= 0.0` over a body
+that returns `a * a` therefore discharges the body's obligation too — and that
+is the rule rather than a leak: an input the antecedent raises on is outside the
+domain, so the body is never asked about it. A term the antecedent does not
+name, or names under a different short-circuit guard, keeps its obligation, so
+`a * a * a * a` under the same `where` is still refused.
 
 ### 6.9.4 Relationship to obligations
 
@@ -4871,7 +4879,7 @@ Conjectures discharge by randomised sampling within each binding's domain — th
 
 **A sample never ends the run.** The sampler classifies every exception a sample raises while evaluating the CLAIM, and the closed defect set is the whole of its vocabulary. A defect is a counter-example, so the row is `failed` with the defect named. Anything else is a limit of the sampler rather than a verdict about the claim, so the row is `unverified` and carries the exception's type, its message and the drawn assignment.
 
-**A sample the claim's domain cannot be evaluated on is excluded, not failed.** The `where` clause and a binding's refined-alias `check` clauses state the domain the claim is about, so a sample on which one of them raises is a sample the claim says nothing about — it is left out exactly as a false filter leaves it out. The row reports HOW MANY samples were left out that way, so a filter that raises on every draw cannot read as a clean run over a narrow domain; a filter that leaves nothing is the vacuity refusal above. The proof tier answers the same way, and §6.9.3 owns the rule: a claim's antecedent states its DOMAIN, so that tier assumes the antecedent's arithmetic stayed in range rather than proving it did. Exclusion and assumption are the same rule read by an executing tier and by a solving one. Both are rows in the table: no sample takes the process down, and no claim goes unreported. The text an `unverified` row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn is `unverified` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. That second cause joins the `unverified` row of §6.9.3's table. It is this document's own table, and it is corrected here; the SHARED verdict vocabulary — CONTEXT.md and [ADR-0002](adr/0002-unified-verification-runtime.md), which do not agree with each other on what `unverified` means — stays open under [#941](https://github.com/trulic/trulic/issues/941), and so does the question of whether a defect inside a row is `failed` or `unverified` across the three surfaces. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness.
+**A sample the claim's domain cannot be evaluated on is excluded, not failed.** The `where` clause and a binding's refined-alias `check` clauses state the domain the claim is about, so a sample on which one of them raises is a sample the claim says nothing about — it is left out exactly as a false filter leaves it out. The row reports HOW MANY samples were left out that way, so a filter that raises on every draw cannot read as a clean run over a narrow domain; a filter that leaves nothing is the vacuity refusal above. The proof tier answers the same way, and §6.9.3 owns the rule: a claim's antecedent states its DOMAIN, so that tier assumes the antecedent's arithmetic stayed in range rather than proving it did. Exclusion and assumption are the same rule read by an executing tier and by a solving one. Both are rows in the table: no sample takes the process down, and no claim goes unreported. The text an `unverified` row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn is `unverified` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. That second cause joins the `unverified` row of §6.9.3's table. It is this document's own table, and it is corrected here; the SHARED verdict vocabulary — CONTEXT.md and [ADR-0002](adr/0002-unified-verification-runtime.md), which do not agree with each other on what `unverified` means — stays open under [#941](https://github.com/trulic/trulic/issues/941), and so does the question of whether a defect inside a row is `failed` or `unverified` across the three surfaces. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness. The deterministic boundary phase can be longer than a run's case count — a refined `Decimal` alias naming two bounds carries seventeen boundaries, whose two-binding phase is 257 cases against a default budget of 200 — and a run that stopped inside it says so on the row, because a truncated sweep otherwise reads exactly like a completed one. The two notes a passing row can carry, the exclusion count and the truncated sweep, print on a default `compile verify` run rather than under `-v`: a bare `PASS` over a narrowed domain is the reading this rule exists to prevent.
 
 A conjecture is **never** labelled "proven" — the outcome stays `verified` for unified reporting, but its message keeps the "sampled N cases" framing so the epistemic difference from a `proof` stays visible.
 

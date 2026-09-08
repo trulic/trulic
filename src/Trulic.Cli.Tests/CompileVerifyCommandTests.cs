@@ -914,6 +914,41 @@ public sealed class CompileVerifyCommandTests
         });
     }
 
+    /// <summary>
+    /// The DEFAULT run says it too. §6.10 justifies the exclusion rule with "a
+    /// filter that raises on every draw cannot read as a clean run over a
+    /// narrow domain" — and a default run printing a bare `PASS` is exactly the
+    /// clean-looking run that sentence says must not exist. `-v` is the wrong
+    /// home for it: nobody passes a flag to be told what they were not warned
+    /// about.
+    /// </summary>
+    [Fact]
+    public void AVerifiedRowThatLeftSamplesOut_PrintsTheCount_WithoutVerbose()
+    {
+        InTempWorkspace(PartiallyExcludedModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.Contains("sample(s) left out", output, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>The control for the row above: a default run over a module with
+    /// nothing to report prints no row at all, so the exception stays an
+    /// exception rather than becoming verbose-by-default.</summary>
+    [Fact]
+    public void ACleanDefaultRun_PrintsNoRows()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.DoesNotContain("PASS", output, StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public void MissingInputDirectory_ExitsOne()
     {

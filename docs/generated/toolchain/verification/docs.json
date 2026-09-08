@@ -2098,7 +2098,7 @@
         },
         {
           "name": "CanCarrySlotObligation",
-          "docs": "Whether a term bound into a declared slot can carry that slot's runtime\nWIDTH obligation (ADR-0009). An integer slot's obligation can only be\nrecorded against a whole-number term: a wider term records no width, so the\narithmetic reading that slot raises no width obligation at all.\n\nA Real slot answers false and loses nothing by it. A Decimal result carries\nan obligation of its own, against the type's value bound rather than a\nwidth, and the encoder records that one from the RESULT's sort without\nasking here (#910).",
+          "docs": "Whether a term bound into a declared slot can carry that slot's runtime\nWIDTH obligation (ADR-0009). An integer slot's obligation can only be\nrecorded against a whole-number term: a wider term records no width, so the\narithmetic reading that slot raises no width obligation at all.\n\nEvery other slot family answers TRUE, and loses nothing by it: only an\ninteger slot has a width to lose, so there is no obligation for a non-Int\nslot to block. A Decimal result does carry an obligation, against the\ntype's value bound rather than a width, and the encoder records that one\nfrom the RESULT's sort without asking here (#910).",
           "kind": "pure",
           "returns": "Boolean",
           "params": [

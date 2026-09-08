@@ -1,5 +1,7 @@
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -13,6 +15,18 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class ConjectureSamplerTests
 {
+    /// <summary>Every fixture below passes semantic analysis first: production
+    /// aborts before the sampler when analysis reports an error, so a verdict
+    /// measured over a fixture no gate admits pins nothing a user reaches.
+    /// </summary>
+    private static ModuleDecl Analysed(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze(new[] { module });
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        return module;
+    }
+
     private static ConjectureSampler.Result Sample(string source, ulong seed = 0xC0FFEE)
     {
         var module = TrulicParser.Parse(source);
@@ -1588,7 +1602,13 @@ pure Ratio(a: Decimal, b: Decimal): Decimal
     /// </para>
     /// </summary>
     [Theory]
+    // Unsatisfiable in ℤ: no input at all, at any range.
     [InlineData("Integer", "n == n + 1", "10000000000", true)]
+    // Satisfiable over ℝ, empty under the DOMAIN RULE: every input the filter
+    // admits is one its own arithmetic cannot be evaluated on, so the rule that
+    // excludes those inputs empties the domain. The discriminator this change
+    // turned on, crossed here rather than left to a reader.
+    [InlineData("Decimal", "n * n > 79228162514264337593543950335.0", "0.0", true)]
     [InlineData("Integer", "n * n >= 0", "10000000000", false)]
     [InlineData("Integer", "n + n >= 0 && n >= 0", "5000000000000000000", false)]
     [InlineData("Decimal", "n * n >= 0.0", "100000000000000000000.0", false)]

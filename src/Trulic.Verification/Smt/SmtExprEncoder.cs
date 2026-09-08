@@ -106,8 +106,10 @@ internal sealed class SmtExprEncoder
     /// <para><see cref="SmtEncoder"/> uses it for the claim's ANTECEDENT, whose
     /// obligations it has just turned into assumptions: an input the antecedent
     /// itself cannot be evaluated on is outside the claim's domain.</para>
-    /// <para>A term the body ALSO evaluates keeps its bound: the body's
-    /// encoding records the obligation again, hash-consed to the same term.</para>
+    /// <para>A term the body also evaluates records the obligation again,
+    /// hash-consed to the SAME term — so the antecedent's assumption discharges
+    /// it, which is the domain rule and not a leak. A term the antecedent does
+    /// not name keeps its bound.</para>
     /// </summary>
     public void DropObligationsSince(int mark)
     {
@@ -313,6 +315,27 @@ internal sealed class SmtExprEncoder
     public static RuntimeRange DecimalRange { get; } = BuildDecimalRange();
 
     private RatNum RealNumeral(decimal bound) => _ctx.MkReal(Numeral(bound));
+
+    /// <summary>The fact an obligation states when it is ASSUMED rather than
+    /// proved: the term sits inside its runtime range, under its own path guard
+    /// where it has one.
+    /// <para>One owner, because the domain rule reaches an obligation in three
+    /// positions — a <c>where</c> clause, a binding's refined-alias
+    /// <c>check</c> clauses, and a field's (language reference §6.9.3) — and
+    /// the three must state the same fact. The numeral shares the term's sort,
+    /// for the reason <see cref="Numeral"/> gives.</para></summary>
+    public BoolExpr InRange(OverflowObligation obligation)
+    {
+        var (min, max) = obligation.Term.IsReal
+            ? ((ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Min)),
+               (ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Max)))
+            : ((ArithExpr)_ctx.MkInt(Numeral(obligation.Range.Min)),
+               (ArithExpr)_ctx.MkInt(Numeral(obligation.Range.Max)));
+        var inRange = _ctx.MkAnd(_ctx.MkGe(obligation.Term, min), _ctx.MkLe(obligation.Term, max));
+        return obligation.PathGuard is null
+            ? inRange
+            : (BoolExpr)_ctx.MkImplies(obligation.PathGuard, inRange);
+    }
 
     /// <summary>The text Z3 reads a bound as, on either sort. Every bound this
     /// tier states is a whole number, so the invariant-culture rendering is the
@@ -1364,6 +1387,12 @@ internal sealed class SmtExprEncoder
             if (checks.Count > 0)
             {
                 var valueEnv = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = app };
+                // A field's alias `check` states the field's DOMAIN, the third
+                // position the rule reaches (§6.9.3). Its own arithmetic is
+                // therefore assumed in range rather than proved: no `Box` a run
+                // can build holds a value the check cannot be evaluated on, so
+                // proving it refuses a claim over values that do not exist.
+                var checkMark = _overflowObligations.Count;
                 foreach (var check in checks)
                 {
                     if (Encode(check.Condition, valueEnv) is not BoolExpr axiom)
@@ -1373,6 +1402,11 @@ internal sealed class SmtExprEncoder
                     }
                     _domainAxioms.Add(axiom);
                 }
+                for (int i = checkMark; i < _overflowObligations.Count; i++)
+                {
+                    _domainAxioms.Add(InRange(_overflowObligations[i]));
+                }
+                DropObligationsSince(checkMark);
             }
         }
         return app;

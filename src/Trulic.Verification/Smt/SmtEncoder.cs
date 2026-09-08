@@ -268,25 +268,35 @@ internal sealed class SmtEncoder : IDisposable
         // every input on which its own antecedent raises a defect (§6.9.3).
         // Both positions are marked here so both are answered by that one rule.
         var antecedentMark = _exprEncoder.OverflowObligations.Count;
-
-        if (proof.Where is not null)
+        try
         {
-            var encoded = Encode(proof.Where, env);
-            if (encoded is not BoolExpr w)
+            if (proof.Where is not null)
             {
-                throw new EncoderUnknownException("`where` clause did not encode as Boolean");
+                var encoded = Encode(proof.Where, env);
+                if (encoded is not BoolExpr w)
+                {
+                    throw new EncoderUnknownException("`where` clause did not encode as Boolean");
+                }
+                assumptions.Add(w);
             }
-            assumptions.Add(w);
+
+            // #458(b) — assume the refined-alias `check` constraints carried by
+            // each forall binding / parameter type. `type Quantity: Integer
+            // check value > 0` restricts `q: Quantity` to positive integers;
+            // the encoder must assert `q > 0` or Z3 returns impossible
+            // counter-examples like `q = -1` the type excludes.
+            AssumeBindingAliasChecks(proof, env, assumptions);
+
+            AssumeAntecedentObligations(antecedentMark, assumptions);
         }
-
-        // #458(b) — assume the refined-alias `check` constraints carried by
-        // each forall binding / parameter type. `type Quantity: Integer check
-        // value > 0` restricts `q: Quantity` to positive integers; the encoder
-        // must assert `q > 0` or Z3 returns impossible counter-examples like
-        // `q = -1` the type excludes.
-        AssumeBindingAliasChecks(proof, env, assumptions);
-
-        AssumeAntecedentObligations(antecedentMark, assumptions);
+        finally
+        {
+            // The call above empties this slice on the normal path. On an early
+            // exit it did not run, and the opening `Clear`s do not cover the
+            // obligation list, so a second discharge on this encoder would
+            // inherit a half-encoded antecedent's obligations.
+            _exprEncoder.DropObligationsSince(antecedentMark);
+        }
 
         // Everything a row's encoding adds beyond this mark is scoped to that
         // row's preconditions (ADR-0009, avoiding cross-row precondition
@@ -535,21 +545,23 @@ internal sealed class SmtEncoder : IDisposable
     /// ASSUMED rather than proved. Proving it instead refuses a claim over
     /// inputs the claim excludes — `check value * value >= 0.0` cannot state a
     /// domain the tier will not then hold against it.</para>
-    /// <para>A term the BODY or a ROW also evaluates keeps its bound: that
-    /// encoding records the obligation again, past this mark.</para>
+    /// <para>The rule reaches every obligation the antecedent SHARES with the
+    /// body or a row, because a shared term is ONE term: the body re-records
+    /// the obligation past this mark, and the assumption discharges it. That is
+    /// the rule rather than a leak — an input the antecedent raises on is
+    /// outside the domain, so the body is never asked about it. A term the
+    /// antecedent does not name, or names under a different path guard, keeps
+    /// its obligation.</para>
     /// </summary>
     private void AssumeAntecedentObligations(int mark, List<BoolExpr> assumptions)
     {
         var obligations = _exprEncoder.OverflowObligations;
         for (int i = mark; i < obligations.Count; i++)
         {
-            var ob = obligations[i];
-            var (min, max, _) = BoundsFor(ob.Range, ob.Term.IsReal);
-            var inRange = _ctx.MkAnd(_ctx.MkGe(ob.Term, min), _ctx.MkLe(ob.Term, max));
-            // A term behind a short-circuit path is only evaluated when that
-            // path holds, so the domain excludes only inputs that reach it.
-            assumptions.Add(
-                ob.PathGuard is null ? inRange : (BoolExpr)_ctx.MkImplies(ob.PathGuard, inRange));
+            // `InRange` owns the fact, and carries the path guard: a term
+            // behind a short-circuit path is only evaluated when that path
+            // holds, so the domain excludes only inputs that reach it.
+            assumptions.Add(_exprEncoder.InRange(obligations[i]));
         }
         _exprEncoder.DropObligationsSince(mark);
     }

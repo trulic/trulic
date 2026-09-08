@@ -123,13 +123,41 @@ public sealed class ConjectureSampler
 
     /// <summary>The count of samples whose domain could not be evaluated,
     /// rendered for a row's message. Silence would let a filter that throws on
-    /// every draw read as a clean run over a narrow domain. Every return the
-    /// case loop can take carries it — a `Failed` row that searched a tenth of
-    /// the domain it states is the same claim as a `Verified` one.</summary>
+    /// every draw read as a clean run over a narrow domain, so every return
+    /// that can carry a count does — a `Failed` row that searched a tenth of
+    /// the domain it states is the same claim as a `Verified` one. The
+    /// generator-fault return is the exception: it reports a fault of the
+    /// sampler, and no sample of the claim was measured.</summary>
     private static string Excluded(int count) =>
         count == 0
             ? ""
             : $"; {count} {ExclusionMarker} — the domain filter could not be evaluated on them";
+
+    /// <summary>How many cases the deterministic boundary phase needs to reach
+    /// every ordered tuple it promises: one all-zero smoke case plus
+    /// <c>radix^crossed</c>. Zero where there is nothing to cross.</summary>
+    internal static int BoundaryPhaseLength(int radix, int crossedBindings)
+    {
+        if (radix <= 0 || crossedBindings <= 0) return 0;
+        var crossed = Math.Min(crossedBindings, MaxCrossedBindings);
+        return 1 + radix * Pow(radix, crossed - 1);
+    }
+
+    /// <summary>The phrase a row carries when the case budget stopped the
+    /// deterministic phase before it finished. ONE owner, read by the CLI
+    /// beside <see cref="ExclusionMarker"/>.</summary>
+    internal const string TruncationMarker = "boundary sweep did not finish";
+
+    /// <summary>The note a row carries when the run's case count is below the
+    /// phase length. A wide refined alias can carry seventeen boundaries, whose
+    /// pair phase is 257 cases against a default budget of 200, so the promise
+    /// "every ordered pair is drawn" holds only for a run long enough to keep
+    /// it. Silence would let a truncated sweep read as a completed one.</summary>
+    private static string Truncated(int phaseCases, int caseCount) =>
+        phaseCases <= caseCount
+            ? ""
+            : $"; {TruncationMarker} — {caseCount} of {phaseCases} boundary case(s) drawn, "
+              + "so some boundary tuples were not reached";
 
     /// <summary>
     /// The ADR-0009 defect an exception raised by a SAMPLE denotes, or
@@ -276,6 +304,21 @@ public sealed class ConjectureSampler
         var sweepRadix = boundaries.Count == 0
             ? 0
             : boundaries.Max(b => b.Count - 1);
+        // Only a binding that HAS a table takes a sweep coordinate. A
+        // `Boolean` carries none — both its values come from the random arm —
+        // and letting it consume a position would push the numeric bindings
+        // past `MaxCrossedBindings`, where their digits are always zero and
+        // they hold the same boundary for the whole phase.
+        var crossedIndex = new int[bindings.Count];
+        var crossedCount = 0;
+        for (int i = 0; i < bindings.Count; i++)
+        {
+            crossedIndex[i] = boundaries[i].Count > 0 ? crossedCount++ : -1;
+        }
+        // The boundary phase is `radix^crossed` cases long and the run stops at
+        // its own case count, so a wide table can outlast the budget. The row
+        // says so rather than reporting a clean sweep it did not finish.
+        var phaseCases = BoundaryPhaseLength(sweepRadix, crossedCount);
 
         var casesRun = 0;
         var filterUnevaluated = 0;
@@ -295,7 +338,7 @@ public sealed class ConjectureSampler
                     var (name, typeName, _) = bindings[bindingIdx];
                     assignment[name] = Draw(
                         typeName, boundaries[bindingIdx], rng,
-                        caseIdx, bindingIdx, bindings.Count, sweepRadix);
+                        caseIdx, crossedIndex[bindingIdx], crossedCount, sweepRadix);
                 }
             }
             catch (Exception generatorFault)
@@ -419,7 +462,8 @@ public sealed class ConjectureSampler
         }
 
         return new Result(Outcome.Verified,
-            $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example{Excluded(filterUnevaluated)}",
+            $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example"
+            + Excluded(filterUnevaluated) + Truncated(phaseCases, caseCount),
             seed, casesRun);
     }
 

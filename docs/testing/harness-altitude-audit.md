@@ -84,12 +84,12 @@ remediation guidance below is where it is named.
 | `RecursiveEnvelopeDetectorTests` | 1 | none | low | Same |
 | `SmtDefectFreedomTests` | 1 | none | high | Asserts discharge OUTCOMES — `Verified` against `Refused` per fixture, integer and `Decimal` alike — on fixtures no gate admits, which is the exposure `ListSequenceSortTests` carries the same label for |
 | `DecimalDomainTests` | 1 | none | high | Same shape: the differential runs `ProofDischargeEngine.Discharge` and asserts `Verified` against `Refused`. The bound rows beside it are pure-component and would be `low` on their own |
-| `SamplerBoundaryTests` | 2 | none | high | Runs both quantified tiers and asserts the verdict pair per fixture, on fixtures no gate admits |
+| `SamplerBoundaryTests` | 1 | named | high | Runs both quantified tiers and asserts the verdict pair per fixture. Every fixture goes through `Analysed`, which runs `SemanticAnalyzer` and asserts it reports no error, so the gate production applies is applied here too; the risk stays `high` because the assertions are still discharge outcomes |
 | `ProofDischargeEngineTests` | 1 | none | low | Same |
 | `DocClaimStatusMapTests` | 2 | named | low | Gates every fixture with `SemanticAnalyzer.Analyze` before folding rows; the gate refused three proof-only fixtures for having no happy-path verification when it was added |
 | `ProofRefusalPredicateTests` | 5 | none | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; its fixtures are ungated like the rows above |
 | `SmtEncoderTests` | 3 | none | low | Unit-tests the component itself — the encoder takes built VCs |
-| `ConjectureSamplerTests` | 4 | none | high | Asserts sampler outcomes and their messages per fixture, on fixtures no gate admits — the same shape as the three rows above |
+| `ConjectureSamplerTests` | 5 | named | high | Asserts sampler outcomes and their messages per fixture, each one gated by `Analysed` as the row above is. The risk stays `high`: a gated fixture is a program production admits, and the outcome asserted is still one production computes |
 | `Z3ContextGateConcurrencyTests` | 1 | none | low | Same |
 | `TableSiteCoverageConvergenceTests` | 4 | none | low | Same |
 | `ExecutionStageTests` | 1 | named | low | Drives the stages through `VerifyRunner` and gates its fixture with `SemanticAnalyzer.Analyze` |

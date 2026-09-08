@@ -199,8 +199,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Integer` as well as `Decimal`. Every numeric boundary set is now DERIVED
     from the type's range model, carrying its extremes, a magnitude whose square
     leaves the range, and (for `Decimal`) the scale extreme; and the cases walk
-    the boundaries in sweeps whose number is the offset between bindings, so two
-    bindings reach every ordered pair. A single binding takes the pass it had.
+    the boundaries under one schedule, whose radix is the widest table so
+    bindings with tables of different sizes are crossed, and whose digits are
+    read only by the bindings that HAVE a table. A run that stops inside that
+    phase now says so on the row, because a truncated sweep otherwise reads like
+    a completed one.
   - **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
     host exception to an ADR-0009 kind and a kind to the name a verdict prints,
     in the execution core rather than in the solver tier; the sampler and the
@@ -208,16 +211,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     catches first and reports `unverified` carrying the host message, so a
     defect a row reaches is named differently from one a conjecture reaches.
     That divergence is pinned and belongs to #941.
-  - **A claim's own antecedent raises no defect obligation.** The `where` clause
-    and a binding's refined-alias `check` clauses state the claim's DOMAIN, and
-    that domain excludes every input the antecedent itself cannot be evaluated
-    on. The proof tier now ASSUMES each antecedent term stayed inside its type's
-    range instead of proving it did, which is the same rule the sampler reads as
-    exclusion. It is a rule about what a claim means, not about what the emitter
-    lowers: a `where` clause reaches no generated code and an alias `check` does,
-    and the domain is the same either way. The slot seam still declines inside an
-    antecedent: it reports what the encoder cannot READ, which the position does
-    not change.
+  - **A claim's own antecedent raises no defect obligation.** The `where` clause,
+    a binding's refined-alias `check` clauses and a projected FIELD's alias
+    `check` clauses state the claim's DOMAIN, and that domain excludes every
+    input the antecedent itself cannot be evaluated on. The proof tier now
+    ASSUMES each antecedent term stayed inside its type's range instead of
+    proving it did, which is the same rule the sampler reads as exclusion. It is
+    a rule about what a claim means, not about what the emitter lowers: a
+    `where` clause reaches no generated code and an alias `check` does, and the
+    domain is the same either way. The rule reaches every obligation the
+    antecedent SHARES with the body or a row, because a shared term is one term;
+    a term the antecedent does not name keeps its obligation. The slot seam
+    still declines inside an antecedent: it reports what the encoder cannot
+    READ, which the position does not change.
   - **The proof twin of the same body reported `Verified`.** `TrackArithmetic`
     recorded an overflow obligation for an integer result only, so `Real`
     arithmetic was unbounded in the encoding while the host threw. Every `Real`
