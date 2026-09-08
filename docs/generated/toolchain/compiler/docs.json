@@ -179,6 +179,249 @@
       "projections": []
     },
     {
+      "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
+      "isExtern": false,
+      "rationale": "One policy owns each intrinsic member's receiver shape, argument roles,\nresult shape, call form, and equality requirement. The C# seam translates\nthese domain rows to TypeRef operations and diagnostics. The compiler uses\nthe checked-in bootstrap snapshot from ADR-0018.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "ReceiverContract",
+          "variants": [
+            {
+              "name": "Exact",
+              "fields": [
+                {
+                  "name": "TypeName",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "ListReceiver"
+            },
+            {
+              "name": "NestedListReceiver"
+            },
+            {
+              "name": "MapReceiver"
+            }
+          ]
+        },
+        {
+          "name": "ArgumentContract",
+          "variants": [
+            {
+              "name": "Exact",
+              "fields": [
+                {
+                  "name": "TypeName",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "MapKey"
+            }
+          ]
+        },
+        {
+          "name": "ResultContract",
+          "variants": [
+            {
+              "name": "Exact",
+              "fields": [
+                {
+                  "name": "TypeName",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "ReceiverResult"
+            },
+            {
+              "name": "OptionOfElement"
+            },
+            {
+              "name": "ListOfNestedElement"
+            }
+          ]
+        },
+        {
+          "name": "MutationContract",
+          "variants": [
+            {
+              "name": "ReplaceMember",
+              "fields": [
+                {
+                  "name": "Name",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "ReplaceWithReceiver"
+            },
+            {
+              "name": "ReplaceWithHead"
+            },
+            {
+              "name": "ReverseResult"
+            }
+          ]
+        },
+        {
+          "name": "SignatureLookup",
+          "variants": [
+            {
+              "name": "Found",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "IntrinsicSignature"
+                }
+              ]
+            },
+            {
+              "name": "Unknown"
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [
+        {
+          "name": "IntrinsicSignature",
+          "fields": [
+            {
+              "name": "Receiver",
+              "type": "ReceiverContract"
+            },
+            {
+              "name": "Arguments",
+              "type": "List<ArgumentContract>"
+            },
+            {
+              "name": "Returns",
+              "type": "ResultContract"
+            },
+            {
+              "name": "AllowsProperty",
+              "type": "Boolean"
+            },
+            {
+              "name": "RequiresDeclaredEquality",
+              "type": "Boolean"
+            },
+            {
+              "name": "Mutation",
+              "type": "MutationContract"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Lookup",
+          "kind": "pure",
+          "returns": "SignatureLookup",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "all intrinsic contracts",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"startsWith\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact(\"String\"), Arguments: [ArgumentContract.Exact(\"String\")], Returns: ResultContract.Exact(\"Boolean\"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"endsWith\") })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"endsWith\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact(\"String\"), Arguments: [ArgumentContract.Exact(\"String\")], Returns: ResultContract.Exact(\"Boolean\"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"startsWith\") })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"slice\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact(\"String\"), Arguments: [ArgumentContract.Exact(\"Integer\"), ArgumentContract.Exact(\"Integer\")], Returns: ResultContract.Exact(\"String\"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"last\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"distinct\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"flatten\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NestedListReceiver, Arguments: [], Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"remove\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver, Arguments: [ArgumentContract.MapKey], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"sort\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Unknown"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy",
       "isExtern": false,
       "rationale": "Whether a match arm's literal pattern can ever match its subject. Both\nsides reduce to a scalar class first — the literal by its lexed kind,\nthe subject by the type name its alias chain terminates at — and the\ncross of the two classes decides. Anything outside the closed scalar\nvocabulary reduces to Unclassified, which yields Undetermined so the\nanalyzer declines instead of guessing: a subject whose terminal is a\nunion, a shape, or a type this table does not name is not refused, and\nneither is a literal kind that has no scalar class. Compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).",
@@ -2015,6 +2258,16 @@
                   "inputs": [
                     "2",
                     "\"TRULIC2118\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "\"TRULIC2119\""
                   ],
                   "expected": {
                     "kind": "equality",
