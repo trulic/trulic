@@ -391,24 +391,11 @@ public sealed class ContractValidator
 
     /// <summary>
     /// The variant an event literal spells, for the HANDLER TALLY: which
-    /// handlers a verify row exercises, and therefore which of them still owe
-    /// a row (<see cref="DiagnosticCodes.MissingHappyPathVerification"/>).
-    /// <para>
-    /// It accepts only a spelling that carries its OWNER —
-    /// <c>Ev.Started</c>, <c>Ev.Started(1)</c>, <c>Ev.Started { N: 1 }</c>, and
-    /// a braced construction. A BARE head answers nothing here: <c>A(1)</c> can
-    /// equally be a call to a module function, and crediting the handler that
-    /// shares its spelling silences that handler's obligation over a row which
-    /// ran a DIFFERENT handler. The emitter does not lower a bare event
-    /// spelling either, so a credit would rest on code that never compiles.
-    /// </para>
-    /// <para>
-    /// A bare spelling is therefore left UNCREDITED, which over-fires where the
-    /// row is genuinely a variant — the answer the merge-base gives, and a
-    /// residue this change does not widen. Deciding a bare head needs the event
-    /// list typed in the consuming scope, and the lowering with it (#600,
-    /// #689).
-    /// </para>
+    /// handlers a verify row exercises, and therefore which of them still owe a
+    /// row (<see cref="DiagnosticCodes.MissingHappyPathVerification"/>). The
+    /// tally has no slot, so it credits only a spelling that carries its own
+    /// type — <see cref="RejectionForms.QualifiedVariantOf"/> states which
+    /// those are, and why.
     /// </summary>
     private static string? ExtractEventVariantName(AstNode node) =>
         RejectionForms.QualifiedVariantOf(node);

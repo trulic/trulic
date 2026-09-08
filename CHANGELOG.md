@@ -150,13 +150,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     spelling is well formed, and dropping the use let a member of another union
     past the rule entirely.
   - A projection's handler tally credits an event spelling only where it
-    carries its OWNER. A bare head — `[A(1)]` — is equally a call to a module
-    function, so crediting the handler that shares its spelling silences that
-    handler's `TRULIC3001` over a row which ran a different one; the emitter
-    does not lower the bare spelling either. That is the answer the merge-base
-    gives, and it leaves a bare list over-firing, which no widening here
-    narrows: deciding a bare head means typing an event list in the consuming
-    scope, and lowering it (#600, #689).
+    carries its OWNER — unchanged from the released behaviour, and stated here
+    because the rule now lives with the spelling owner rather than in a switch
+    of its own. A bare head — `[A(1)]` — is equally a call to a module
+    function, so crediting the handler that shares its spelling would silence
+    that handler's `TRULIC3001` over a row which ran a different one, and the
+    emitter does not lower the bare spelling either. A bare list therefore
+    over-fires: deciding a bare head means typing an event list in the
+    consuming scope, and lowering it with it (#600, #689). A BRACED head is
+    credited, and a same-module `shape` of that name re-roots it — the
+    under-fire direction, equally unchanged
+    (`probes/989-braced-event-head-a-shape-re-roots`).
   - A domain's EFFECTIVE members depend on project-wide facts — an error another
     module uses as a transitions channel carries `InvalidState` in the emitted
     type — so the rule runs over the project set. What a name may SPELL stays
