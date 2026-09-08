@@ -43,10 +43,10 @@ public class VerifySubjectKeywordTests : IDisposable
     [Fact]
     public void CommutativityProof_WithIt_IsVerified()
     {
-        // Decimal is encoded over the Reals, so `+` is overflow-free and the
-        // commutativity proof holds over the entire domain without a `where`
-        // bound (ADR-0009 defect-freedom side-condition); an Integer `+` would
-        // be refused as overflow-reachable.
+        // The `where` bound is the ADR-0009 defect-freedom side-condition, not
+        // the claim's: a decimal `+` throws near the top of the `Decimal` range
+        // exactly as an integer one throws near the top of its width (#910).
+        // The subject of this test is `it`, which reads the same under it.
         var run = Run("""
             module Test.Commute
 
@@ -54,7 +54,7 @@ public class VerifySubjectKeywordTests : IDisposable
               verify "concrete" {
                 it(2.0, 3.0) == 5.0
               }
-              proof "addition commutes" forall (a, b) {
+              proof "addition commutes" forall (a, b) where a >= 0.0 && a <= 1000.0 && b >= 0.0 && b <= 1000.0 {
                 it(a, b) == it(b, a)
               }
             {

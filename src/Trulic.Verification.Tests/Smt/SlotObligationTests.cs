@@ -202,8 +202,8 @@ pure Twice(n: {slot}): {slot}
 
 pure Caller(m: {slot}): {slot}
   verify ""identity"" {{ (0) == 0 }}
-  proof ""caller is at or above m"" forall (m: {slot}) where (m >= 0 && Twice({term}) >= m) {{
-    (m) == m
+  proof ""caller is at or above m"" forall (m: {slot}) where (m >= 0) {{
+    (m) <= Twice({term})
   }}
 {{
   return m;

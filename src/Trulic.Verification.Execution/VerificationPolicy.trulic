@@ -18,6 +18,14 @@ union VerificationState {
   Refused
 }
 
+/// The closed defect category a partial operation reaches (ADR-0009). Every
+/// tier that reports a defect names it from this set.
+union DefectKind {
+  ArithmeticOverflow
+  DivisionByZero
+  OutOfBoundsIndex
+}
+
 /// The claim kinds that produce verification result rows.
 union ClaimKind {
   Verify
@@ -75,6 +83,24 @@ pure RefusalOutcome(kind: RefusalKind): ProofEngineOutcome
   return match kind {
     ExternTaint => ProofEngineOutcome.ExternTainted
     _ => ProofEngineOutcome.Refused
+  };
+}
+
+/// The name a verdict prints for a defect (ADR-0009). One phrase per kind, so
+/// a reader of a row learns which partial operation the run reached, and every
+/// tier that names a defect reads the same phrase: the conjecture sampler's
+/// failed row and the proof tier's refusal both render from here.
+pure DefectLabel(kind: DefectKind): String
+  verify "the phrase per defect kind" {
+    (DefectKind.ArithmeticOverflow) == "arithmetic overflow"
+    (DefectKind.DivisionByZero) == "division by zero"
+    (DefectKind.OutOfBoundsIndex) == "out-of-bounds indexing"
+  }
+{
+  return match kind {
+    ArithmeticOverflow => "arithmetic overflow"
+    DivisionByZero => "division by zero"
+    OutOfBoundsIndex => "out-of-bounds indexing"
   };
 }
 
