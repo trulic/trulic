@@ -749,6 +749,100 @@ public class PartialPatternCoverageTests
     }
 
     /// <summary>
+    /// A union the consumer DECLARES with a built-in's name is that consumer's
+    /// type, not the built-in: a name is unique only within its module, and
+    /// intercepting on the name alone answers a locally declared
+    /// <c>Locale</c> with the built-in's variants — so a partial match over it
+    /// reads as total and reaches the synthesised fallback at run time.
+    /// </summary>
+    [Fact]
+    public void ALocalUnionNamedLikeABuiltIn_ReportsItsOwnUncoveredVariant()
+    {
+        var diagnostics = Analyze("""
+            module Probe.Local
+
+            union Locale {
+              Invariant
+              Turkic
+              Lithuanian
+              Custom
+            }
+
+            pure Read(l: Locale): Integer {
+              return match l {
+                Invariant => 0
+                Turkic => 1
+                Lithuanian => 2
+              };
+            }
+            """);
+
+        var variant = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.Contains("'Custom'", variant.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The mirror direction: a TOTAL match over a locally declared union that
+    /// shares a built-in's name draws nothing. Reading the built-in's variant
+    /// list reports the ones the local declaration does not have, on a
+    /// non-overridable code.
+    /// </summary>
+    [Fact]
+    public void ALocalUnionNamedLikeABuiltIn_IsClosedByItsOwnVariants()
+    {
+        var diagnostics = Analyze("""
+            module Probe.Local
+
+            union Locale {
+              Invariant
+              Turkic
+            }
+
+            pure Read(l: Locale): Integer {
+              return match l {
+                Invariant => 0
+                Turkic => 1
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+    }
+
+    /// <summary>
+    /// The same, reached through a <c>let</c> so the binder rather than the
+    /// parameter's declared type answers, and over the second built-in union
+    /// name.
+    /// </summary>
+    [Fact]
+    public void ALocalUnionNamedLikeABuiltIn_IsClosedThroughALet()
+    {
+        var diagnostics = Analyze("""
+            module Probe.Local
+
+            union DayOfWeek {
+              Alpha
+              Beta
+            }
+
+            pure Mk(): DayOfWeek {
+              return DayOfWeek.Alpha;
+            }
+
+            pure Read(): Integer {
+              let d = Mk();
+              return match d {
+                Alpha => 0
+                Beta => 1
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+    }
+
+    /// <summary>
     /// The PIPELINE entry point, with a module set — the only path on which the
     /// binder types a <c>let</c> from a call's declared return type, which is
     /// what these rows are about.

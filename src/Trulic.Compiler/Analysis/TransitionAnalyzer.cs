@@ -1779,12 +1779,14 @@ public static class TransitionAnalyzer
     /// The DECLARING module answers FIRST. A name is unique only within a
     /// module, so a consumer that declares its own <c>Status</c> beside a
     /// selectively imported alias of another one would otherwise supply the
-    /// payload types of a different type than the binder named. A BUILT-IN
-    /// union declares itself and has no module, so it answers from
-    /// <see cref="VariantDomains.BuiltInUnionDomains"/> rather than by name:
-    /// resolving <c>DayOfWeek</c> in a consumer that declares its own would
-    /// otherwise report the consumer's variants over a total weekday match.
-    /// The consumer's table answers where the binder named no owner at all, and
+    /// payload types of a different type than the binder named. A DECLARATION
+    /// always wins, local or imported. A BUILT-IN union has none to read, so it
+    /// answers only where the binder names the built-in sentinel or nothing
+    /// declares that name: resolving an imported <c>type Weekday: DayOfWeek</c>
+    /// by name would otherwise report a consumer's own <c>DayOfWeek</c>
+    /// variants, and intercepting on the name would answer that consumer's
+    /// declaration with the built-in's. The consumer's table answers where the
+    /// binder named no owner at all, and
     /// probes/620-selective-alias-hidden-base states why a hidden declaration
     /// still answers: an import filter says what a consumer may SPELL and has
     /// no vote on how a visible type UNFOLDS. Declines when none reaches it.
@@ -1793,14 +1795,6 @@ public static class TransitionAnalyzer
     private static VariantDomain? BoundVariantDomain(
         string name, string? declaringModule, SymbolTable symbols)
     {
-        if (VariantDomains.BuiltInUnionDomains
-                .Concat(VariantDomains.BuiltInErrorDomains)
-                .FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.Ordinal))
-            is { } builtIn)
-        {
-            return builtIn;
-        }
-
         if (declaringModule is { Length: > 0 } owner
             && _moduleLookup is not null
             && _moduleLookup.TryGetValue(owner, out var module)
@@ -1813,9 +1807,28 @@ public static class TransitionAnalyzer
             return VariantDomains.DomainOf(owner, declaration, _injectionScope);
         }
 
+        // A BUILT-IN union has no module a declaration can be read out of, and
+        // the binder says which case this is by naming the sentinel. The name
+        // alone cannot: a consumer that DECLARES `union Locale` declares a
+        // different type, and answering it with the built-in's variants makes a
+        // partial match read as total.
+        if (string.Equals(declaringModule, VariantDomains.BuiltInModule, StringComparison.Ordinal))
+            return BuiltInDomain(name);
+
         return VariantDomains.DomainOf(symbols.ResolveType(name, includeErrorTypes: true), symbols)
-            ?? AliasedVariantDomain(name, symbols);
+            ?? AliasedVariantDomain(name, symbols)
+            ?? BuiltInDomain(name);
     }
+
+    /// <summary>
+    /// The domain of the built-in union or error union of that name, or null.
+    /// <c>ExternFault</c> is absent from both lists because its variants depend
+    /// on the extern functions in scope.
+    /// </summary>
+    private static VariantDomain? BuiltInDomain(string name) =>
+        VariantDomains.BuiltInUnionDomains
+            .Concat(VariantDomains.BuiltInErrorDomains)
+            .FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.Ordinal));
 
     /// <summary>
     /// The closure form a payload field's DECLARED type admits, by name and
