@@ -135,11 +135,15 @@ public sealed class ConjectureSampler
 
     /// <summary>How many cases the deterministic boundary phase needs to reach
     /// every ordered tuple it promises: one all-zero smoke case plus
-    /// <c>radix^crossed</c>. Zero where there is nothing to cross.</summary>
-    internal static int BoundaryPhaseLength(int radix, int crossedBindings)
+    /// <c>radix^crossed</c>. Zero where there is nothing to cross.
+    /// <para>ONE owner: <see cref="BoundaryIndex"/> ends the phase by asking
+    /// this, so the length a row REPORTS and the length the schedule KEEPS
+    /// cannot drift apart. Both clamp the binding count the same way, because
+    /// they read the same line.</para></summary>
+    private static int BoundaryPhaseLength(int radix, int crossedBindings)
     {
         if (radix <= 0 || crossedBindings <= 0) return 0;
-        var crossed = Math.Min(crossedBindings, MaxCrossedBindings);
+        var crossed = Math.Min(Math.Max(crossedBindings, 1), MaxCrossedBindings);
         return 1 + radix * Pow(radix, crossed - 1);
     }
 
@@ -152,12 +156,18 @@ public sealed class ConjectureSampler
     /// phase length. A wide refined alias can carry seventeen boundaries, whose
     /// pair phase is 257 cases against a default budget of 200, so the promise
     /// "every ordered pair is drawn" holds only for a run long enough to keep
-    /// it. Silence would let a truncated sweep read as a completed one.</summary>
+    /// it. Silence would let a truncated sweep read as a completed one.
+    /// <para>It counts CASES OF THE PHASE the run reached, which is not the
+    /// number of samples the claim was evaluated on — a filter can exclude or
+    /// reject any of them, and the row's own `sampled N cases` is that number.
+    /// The two are separate nouns in the same sentence for that reason: a
+    /// reader who took "200 of 257" for coverage would be reading the schedule
+    /// as the measurement.</para></summary>
     private static string Truncated(int phaseCases, int caseCount) =>
         phaseCases <= caseCount
             ? ""
-            : $"; {TruncationMarker} — {caseCount} of {phaseCases} boundary case(s) drawn, "
-              + "so some boundary tuples were not reached";
+            : $"; {TruncationMarker} — the phase is {phaseCases} case(s) and this run reached "
+              + $"{caseCount}, so some boundary tuples were never drawn";
 
     /// <summary>
     /// The ADR-0009 defect an exception raised by a SAMPLE denotes, or
@@ -304,17 +314,22 @@ public sealed class ConjectureSampler
         var sweepRadix = boundaries.Count == 0
             ? 0
             : boundaries.Max(b => b.Count - 1);
-        // Only a binding that HAS a table takes a sweep coordinate. A
-        // `Boolean` carries none — both its values come from the random arm —
-        // and letting it consume a position would push the numeric bindings
-        // past `MaxCrossedBindings`, where their digits are always zero and
-        // they hold the same boundary for the whole phase.
+        // The independent sweep digits go to the WIDEST tables, not to the
+        // leftmost bindings. `MaxCrossedBindings` caps how many bindings get
+        // one, and a narrow table spends a whole digit on a factor of two — so
+        // three `Boolean` bindings standing in front of two `Integer` ones
+        // would take every digit and leave the numbers holding one coordinate
+        // for the entire phase. A binding with no table at all takes no
+        // coordinate: its values come from the random arm.
+        var ranked = Enumerable.Range(0, bindings.Count)
+            .Where(i => boundaries[i].Count > 0)
+            .OrderByDescending(i => boundaries[i].Count)
+            .ThenBy(i => i)
+            .ToList();
         var crossedIndex = new int[bindings.Count];
-        var crossedCount = 0;
-        for (int i = 0; i < bindings.Count; i++)
-        {
-            crossedIndex[i] = boundaries[i].Count > 0 ? crossedCount++ : -1;
-        }
+        System.Array.Fill(crossedIndex, -1);
+        for (int rank = 0; rank < ranked.Count; rank++) crossedIndex[ranked[rank]] = rank;
+        var crossedCount = ranked.Count;
         // The boundary phase is `radix^crossed` cases long and the run stops at
         // its own case count, so a wide table can outlast the budget. The row
         // says so rather than reporting a clean sweep it did not finish.
@@ -619,7 +634,17 @@ public sealed class ConjectureSampler
     private readonly record struct NumericDomain(
         decimal Min, decimal Max, decimal One, decimal Smallest, bool Fractional);
 
-    private sealed record Generator(NumericDomain? Domain, Func<Random, object> Random);
+    /// <param name="Fixed">The boundary table for a type whose values are not
+    /// magnitudes, listed rather than derived. Index 0 is the value the
+    /// all-zero smoke case takes, and every entry after it is a CROSSED
+    /// coordinate — so a two-valued type repeats its smoke value there, and
+    /// both of its values are paired with each of a numeric binding's
+    /// boundaries. Null for a type whose table is derived from
+    /// <paramref name="Domain"/>.</param>
+    private sealed record Generator(
+        NumericDomain? Domain,
+        Func<Random, object> Random,
+        IReadOnlyList<object>? Fixed = null);
 
     /// <summary>The scale limit a <c>Decimal</c> holds, from which its smallest
     /// magnitude is computed (§3.1.4: <c>0 ≤ s ≤ 28</c>).</summary>
@@ -647,7 +672,12 @@ public sealed class ConjectureSampler
                     UnitAtScale(DecimalScaleLimit),
                     Fractional: true),
                 RandomDecimal),
-            ["Boolean"] = new Generator(null, RandomBoolean),
+            // A Boolean has no magnitude, so its table is written out. `false`
+            // is the smoke value AND a crossed coordinate: without the repeat
+            // it would take the only non-zero slot, `true` would never be
+            // drawn beside a numeric extreme, and a claim false at
+            // `(Decimal.Max, true)` would rest on the random arm's coin.
+            ["Boolean"] = new Generator(null, RandomBoolean, [false, false, true]),
         };
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
@@ -692,8 +722,10 @@ public sealed class ConjectureSampler
     internal static IReadOnlyList<object> BoundariesFor(
         string typeName, IReadOnlyList<CheckClause>? aliasChecks = null)
     {
-        if (!Generators.TryGetValue(typeName, out var generator) || generator.Domain is not { } domain)
+        if (!Generators.TryGetValue(typeName, out var generator))
             return System.Array.Empty<object>();
+        if (generator.Fixed is { } listed) return listed;
+        if (generator.Domain is not { } domain) return System.Array.Empty<object>();
 
         var magnitudes = new List<decimal>
         {
@@ -872,9 +904,7 @@ public sealed class ConjectureSampler
         var nonZero = count - 1;
         if (nonZero <= 0) return null;
         var radix = Math.Max(sweepRadix, nonZero);
-        var crossed = Math.Min(Math.Max(bindingCount, 1), MaxCrossedBindings);
-        var sweeps = Pow(radix, crossed - 1);
-        if (caseIdx > radix * sweeps) return null;
+        if (caseIdx >= BoundaryPhaseLength(radix, bindingCount)) return null;
 
         var step = caseIdx - 1;
         var sweep = step / radix;

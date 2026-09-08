@@ -99,9 +99,12 @@ decision above is unchanged.
   `Unverified` carrying the raised type and message. A fault raised before any
   sample is drawn is `Unverified` whatever its type, because nothing of the
   program ran.
-- **A claim's DOMAIN is not a defect site.** The `where` clause and a binding's
-  refined-alias `check` clauses say which inputs the claim is about, so the
-  domain excludes every input the antecedent itself cannot be evaluated on. The
+- **A claim's DOMAIN is not a defect site.** The `where` clause, a binding's
+  refined-alias `check` clauses, and the `check` clauses on the type of a FIELD
+  the claim projects say which inputs the claim is about, so the domain excludes
+  every input the antecedent itself cannot be evaluated on. The third position
+  is proof-tier only: a conjecture cannot bind a shape, so a sample never
+  reaches a field projection and there is no twin to disagree with. The
   sampler leaves such a sample out and reports how many; the proof tier assumes
   each antecedent term stayed inside its type's range instead of proving it did.
   One rule, read by an executing tier and by a solving one.

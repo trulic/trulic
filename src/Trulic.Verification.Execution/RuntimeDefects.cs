@@ -79,13 +79,19 @@ public static class RuntimeDefects
         _ => null,
     };
 
-    /// <summary>The name a verdict prints for a defect. One phrase per kind, so
-    /// a reader of a row learns which partial operation the run reached.</summary>
-    public static string Label(this DefectKind kind) => kind switch
+    /// <summary>The name a verdict prints for a defect. The DECISION lives in
+    /// <c>VerificationPolicy.trulic</c>, where its verify rows run in CI, its
+    /// rendered documentation ships, and the mutation gate perturbs it; this is
+    /// the vocabulary bridge the toolchain's own dogfooding pattern asks for
+    /// (AGENTS.md, <c>VerificationStatePolicy</c>).</summary>
+    public static string Label(this DefectKind kind) =>
+        VerificationPolicy.VerificationPolicyFunctions.DefectLabel(ToPolicy(kind));
+
+    private static VerificationPolicy.DefectKind ToPolicy(DefectKind kind) => kind switch
     {
-        DefectKind.ArithmeticOverflow => "arithmetic overflow",
-        DefectKind.DivisionByZero => "division by zero",
-        DefectKind.OutOfBoundsIndex => "out-of-bounds indexing",
+        DefectKind.ArithmeticOverflow => VerificationPolicy.DefectKind.ArithmeticOverflow,
+        DefectKind.DivisionByZero => VerificationPolicy.DefectKind.DivisionByZero,
+        DefectKind.OutOfBoundsIndex => VerificationPolicy.DefectKind.OutOfBoundsIndex,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unlabelled defect kind"),
     };
 }

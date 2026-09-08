@@ -397,22 +397,23 @@ pure Sum(a: Amount, b: Amount): Decimal
     }
 
     /// <summary>
-    /// A binding with NO boundary table takes no sweep coordinate. `Boolean`
-    /// carries none — both its values come from the random arm — and a scheme
-    /// that let it consume a position would push the numeric bindings past
-    /// <see cref="ConjectureSampler.MaxCrossedBindings"/>, where every digit is
-    /// zero and a binding holds one boundary for the whole phase.
+    /// The independent sweep digits go to the WIDEST tables, not to the
+    /// leftmost bindings. <see cref="ConjectureSampler.MaxCrossedBindings"/>
+    /// caps how many bindings get one, and a narrow table spends a whole digit
+    /// on a factor of two, so three `Boolean` bindings standing in front of two
+    /// `Integer` ones would take every digit and leave the numbers holding one
+    /// coordinate for the entire phase.
     /// <para>
     /// Measured through the shipped pipeline rather than off the index
-    /// function, because the mapping from a binding's position to its sweep
-    /// coordinate is what this asserts, and only the sampler owns it. Three
-    /// `Boolean` bindings stand in front of two `Integer` ones, whose
-    /// difference overflows at the width; the proof tier refuses that, and the
-    /// sampler must reach the pair rather than reporting a clean run.
+    /// function, because the mapping from a binding's POSITION to its
+    /// coordinate is what this asserts, and only the sampler owns it. The two
+    /// `Integer` bindings' difference overflows at the width; the proof tier
+    /// refuses that, and the sampler must reach the pair rather than reporting
+    /// a clean run.
     /// </para>
     /// </summary>
     [Fact]
-    public void BoundarylessBindings_TakeNoSweepCoordinate()
+    public void TheWidestTables_TakeTheCrossedCoordinates()
     {
         const string source = @"
 module T
@@ -439,11 +440,97 @@ pure Gap(p: Boolean, q: Boolean, r: Boolean, a: Integer, b: Integer): Integer
     }
 
     /// <summary>
+    /// Every pair of a numeric boundary and a COIN is reached inside the
+    /// deterministic phase. A `Boolean` carries no magnitude, so its table is
+    /// written out — and it repeats `false` at the smoke position precisely so
+    /// that both of its values take crossed coordinates.
+    /// <para>
+    /// Without the repeat, `true` would hold the only non-zero slot and a claim
+    /// false at `(Decimal.Max, true)` would rest on the random arm's coin
+    /// landing right. Stated as a property over the index function, so it holds
+    /// for every seed rather than for the one a fixture happened to draw.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("Decimal")]
+    [InlineData("Integer")]
+    [InlineData("Int32")]
+    public void EveryPairOfABoundaryAndACoin_IsReached(string typeName)
+    {
+        var numeric = ConjectureSampler.BoundariesFor(typeName);
+        var coins = ConjectureSampler.BoundariesFor("Boolean");
+        Assert.NotEmpty(numeric);
+        Assert.NotEmpty(coins);
+
+        var radix = Math.Max(numeric.Count - 1, coins.Count - 1);
+        var drawn = new HashSet<(int Boundary, object Coin)>();
+        for (var caseIdx = 0; ; caseIdx++)
+        {
+            var n = ConjectureSampler.BoundaryIndex(caseIdx, 0, 2, numeric.Count, radix);
+            var c = ConjectureSampler.BoundaryIndex(caseIdx, 1, 2, coins.Count, radix);
+            if (n is null || c is null) break;
+            drawn.Add((n.Value, coins[c.Value]));
+        }
+
+        // Every non-zero boundary, against both coin values. Index 0 is the
+        // all-zero smoke case, which is one pair by construction.
+        var expected = new HashSet<(int Boundary, object Coin)> { (0, false) };
+        for (var i = 1; i < numeric.Count; i++)
+        {
+            expected.Add((i, false));
+            expected.Add((i, true));
+        }
+
+        Assert.Equal(expected, drawn);
+    }
+
+    /// <summary>
+    /// The same property through the shipped pipeline, over twelve seeds. A
+    /// claim false only at `(Decimal.Max, true)` is the shape the coin pairing
+    /// exists for: the deterministic phase must find it whatever the random arm
+    /// does, so every seed reports `Failed`.
+    /// <para>Twelve rather than one, because a single seed cannot tell a
+    /// deterministic draw from a lucky coin — which is exactly the reading this
+    /// pins against.</para>
+    /// </summary>
+    [Theory]
+    [InlineData("Decimal", "79228162514264337593543950335.0", "0.0")]
+    [InlineData("Integer", "9223372036854775807", "0")]
+    public void AClaimFalseOnlyAtAnExtremeAndACoin_IsCaughtAtEverySeed(
+        string typeName, string extreme, string zero)
+    {
+        var source = $@"
+module T
+
+pure Pick(a: {typeName}, p: Boolean): {typeName}
+  verify ""concrete"" {{ ({zero}, true) == {zero} }}
+  conjecture ""below the extreme"" forall (a, p) {{
+    (a, p) < {extreme}
+  }}
+{{
+  return if (p) {{ a }} else {{ {zero} }};
+}}
+";
+        for (ulong seed = 1; seed <= 12; seed++)
+        {
+            var r = Sample(source, seed, ConjectureSampler.DefaultCaseCount);
+            Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        }
+    }
+
+    /// <summary>
     /// A boundary phase longer than the run's case budget SAYS SO. A refined
     /// `Decimal` alias naming two bounds carries seventeen boundaries, whose
     /// pair phase is 257 cases against a default budget of 200, so the promise
     /// "every ordered pair is drawn" does not hold for that run — and a silent
     /// truncation reads exactly like a completed sweep.
+    /// <para>The WHOLE note is asserted, both numbers and the nouns between
+    /// them. The note counts cases of the PHASE, and the row's own
+    /// `sampled N cases` counts the samples the claim was evaluated on — a
+    /// filter can exclude or reject any of them, so the two differ, and a
+    /// reader who took the phase number for coverage would be reading the
+    /// schedule as the measurement. A substring match on the marker alone
+    /// cannot see that.</para>
     /// <para>The control is the same claim over one binding, whose phase fits:
     /// it carries no note, so the note tracks the budget rather than the alias.
     /// </para>
@@ -471,7 +558,18 @@ pure Add(a: Amount, b: Amount): Decimal
         var truncated = Sample(pair, caseCount: ConjectureSampler.DefaultCaseCount);
         Assert.Equal(ConjectureSampler.Outcome.Verified, truncated.Outcome);
         Assert.Contains(
-            "boundary sweep did not finish", truncated.Detail, StringComparison.Ordinal);
+            "; boundary sweep did not finish — the phase is 257 case(s) and this run "
+            + "reached 200, so some boundary tuples were never drawn",
+            truncated.Detail,
+            StringComparison.Ordinal);
+        // The samples the claim was evaluated on are the row's other number,
+        // and they are FEWER: the alias rejects most of the drawn indices.
+        Assert.Contains(
+            $"sampled {truncated.CasesRun} cases", truncated.Detail, StringComparison.Ordinal);
+        Assert.True(
+            truncated.CasesRun < ConjectureSampler.DefaultCaseCount,
+            "the fixture is chosen so the two numbers differ; if they stop differing the "
+            + "note's two nouns can no longer be told apart by a reader");
 
         const string single = @"
 module T

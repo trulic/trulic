@@ -263,10 +263,13 @@ internal sealed class SmtEncoder : IDisposable
         // list is named for the question rather than for either answer.
         assumptions.AddRange(_representableInputBounds);
 
-        // The claim's DOMAIN is stated in two positions — the `where` clause
-        // and each binding's refined-alias `check` clauses — and it excludes
-        // every input on which its own antecedent raises a defect (§6.9.3).
-        // Both positions are marked here so both are answered by that one rule.
+        // Two of the three positions the claim's DOMAIN is stated in — the
+        // `where` clause and each binding's refined-alias `check` clauses —
+        // and it excludes every input on which its own antecedent raises a
+        // defect (§6.9.3). Both are marked here so both are answered by that
+        // one rule; the third, a projected FIELD's alias checks, is reached
+        // during row and body encoding and is answered where it is built,
+        // in `SmtExprEncoder`.
         var antecedentMark = _exprEncoder.OverflowObligations.Count;
         try
         {

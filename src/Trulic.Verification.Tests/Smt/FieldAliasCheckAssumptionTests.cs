@@ -88,6 +88,13 @@ pure AmountDue(order: Order, discount: Decimal): Decimal
     /// produce a verdict. The CONTROL beside it is a body that names a product
     /// the check does not: that obligation stands, and the claim is refused.
     /// </para>
+    ///
+    /// <para>This position is PROOF-TIER ONLY, and the last assertion measures
+    /// why rather than asserting it in prose: a conjecture cannot bind a shape
+    /// — the sampler has no generator for one and declines the claim — so a
+    /// sample never reaches a field projection and there is no twin to
+    /// disagree with. That is the asymmetry language reference §6.9.3 states
+    /// beside the rule.</para>
     /// </summary>
     [Fact]
     public void AFieldsAliasCheckArithmetic_IsAssumed_NotProved()
@@ -143,5 +150,39 @@ pure Fourth(box: Box): Decimal
         var declined = Discharge(control);
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, declined.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, declined.Reason);
+
+        // The sampler has no generator for a shape, so a conjecture over the
+        // same binding is declined before a sample is drawn. Measured, because
+        // "proof-tier only" is a claim about reachability rather than a
+        // statement about this test.
+        const string sampled = @"
+module T
+
+error BigError {
+  OutOfRange
+}
+
+type Big: Decimal
+  check value * value >= 0.0 rejects BigError.OutOfRange
+
+entity Box {
+  Id: Uuid
+  Value: Big
+}
+
+pure Unwrap(box: Box): Decimal
+  verify ""concrete"" { (Box { Id: ""00000000-0000-0000-0000-000000000000"", Value: 2.0 }) == 2.0 }
+  conjecture ""the value is the value"" forall (box) {
+    (box) == box.Value
+  }
+{
+  return box.Value;
+}
+";
+        var module = TrulicParser.Parse(sampled);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
+        var run = ConjectureSampler.Sample(
+            fn.ConjectureBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 20);
+        Assert.Equal(ConjectureSampler.Outcome.Refused, run.Outcome);
     }
 }

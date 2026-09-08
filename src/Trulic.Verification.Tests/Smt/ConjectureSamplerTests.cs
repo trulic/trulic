@@ -1,7 +1,5 @@
 using System.Linq;
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -15,18 +13,6 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class ConjectureSamplerTests
 {
-    /// <summary>Every fixture below passes semantic analysis first: production
-    /// aborts before the sampler when analysis reports an error, so a verdict
-    /// measured over a fixture no gate admits pins nothing a user reaches.
-    /// </summary>
-    private static ModuleDecl Analysed(string source)
-    {
-        var module = TrulicParser.Parse(source);
-        var analysis = SemanticAnalyzer.Analyze(new[] { module });
-        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        return module;
-    }
-
     private static ConjectureSampler.Result Sample(string source, ulong seed = 0xC0FFEE)
     {
         var module = TrulicParser.Parse(source);

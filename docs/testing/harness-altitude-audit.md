@@ -75,7 +75,7 @@ remediation guidance below is where it is named.
 | `ModuleVcEnumerationConsistencyTests` | 6 | none | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
 | `EntityIdentityProjectionTests` | 6 | none | medium | Identity projection over raw entity decls |
 | `FunctionCheckAssumptionTests` | 5 | named | medium | Check clauses are code roots the analyzer touches; the #979 fixtures go through `DischargeAnalysed`, which runs `SemanticAnalyzer` and asserts the fixture is error-free, while the older #499 fixtures still parse alone |
-| `FieldAliasCheckAssumptionTests` | 1 | none | medium | Alias checks reached through a field projection (#946) are the same code roots, over fixtures no gate admits |
+| `FieldAliasCheckAssumptionTests` | 2 | none | medium | Alias checks reached through a field projection (#946) are the same code roots, over fixtures no gate admits |
 | `CrossModuleAliasDischargeTests` | 1 | none | medium | Cross-module resolution is analysis work |
 | `ExternTaintDischargeTests` | 1 | none | medium | Same, over extern taint |
 | `MutationRunnerTests` | 1 | none | medium | Asserts distinguishability outcomes and the analysis-rejection gate's counter over baselines built from an ungated fixture |
@@ -89,7 +89,7 @@ remediation guidance below is where it is named.
 | `DocClaimStatusMapTests` | 2 | named | low | Gates every fixture with `SemanticAnalyzer.Analyze` before folding rows; the gate refused three proof-only fixtures for having no happy-path verification when it was added |
 | `ProofRefusalPredicateTests` | 5 | none | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; its fixtures are ungated like the rows above |
 | `SmtEncoderTests` | 3 | none | low | Unit-tests the component itself — the encoder takes built VCs |
-| `ConjectureSamplerTests` | 5 | named | high | Asserts sampler outcomes and their messages per fixture, each one gated by `Analysed` as the row above is. The risk stays `high`: a gated fixture is a program production admits, and the outcome asserted is still one production computes |
+| `ConjectureSamplerTests` | 4 | none | high | Asserts sampler outcomes and their messages per fixture, on fixtures no gate admits. The gate `SamplerBoundaryTests` carries cannot be added here as the suite stands: its sources declare 70 `conjecture` blocks and one `verify` row, so `SemanticAnalyzer` refuses almost every fixture with `TRULIC3001` (no happy-path verification) — measured at 73 reddened tests. Closing it means a happy-path row per fixture, each a claim this suite never executes, or moving the suite to pipeline altitude, which is the remediation this table names below |
 | `Z3ContextGateConcurrencyTests` | 1 | none | low | Same |
 | `TableSiteCoverageConvergenceTests` | 4 | none | low | Same |
 | `ExecutionStageTests` | 1 | named | low | Drives the stages through `VerifyRunner` and gates its fixture with `SemanticAnalyzer.Analyze` |

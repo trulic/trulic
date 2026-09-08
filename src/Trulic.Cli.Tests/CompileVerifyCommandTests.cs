@@ -892,9 +892,28 @@ public sealed class CompileVerifyCommandTests
             var (exit, output) = RunVerify(dir, "-v");
 
             Assert.Equal(0, exit);
-            Assert.Contains("PASS", output, StringComparison.Ordinal);
-            Assert.Contains("sample(s) left out", output, StringComparison.Ordinal);
+            AssertNoteFollowsItsOwnRow(output, "conjecture_Id_", "sample(s) left out");
         });
+    }
+
+    /// <summary>
+    /// The note belongs to the row above it, and only that row. A `PASS`
+    /// anywhere and a note anywhere are two facts a substring pair cannot tell
+    /// from one row carrying both — so this walks the lines, finds the header
+    /// the entry name is on, and requires the note on the line after it and on
+    /// no other.
+    /// </summary>
+    private static void AssertNoteFollowsItsOwnRow(string output, string entryName, string note)
+    {
+        var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        var header = lines.FindIndex(l => l.Contains(entryName, StringComparison.Ordinal));
+        Assert.True(header >= 0, $"no row for `{entryName}` in:\n{output}");
+        Assert.Contains("PASS", lines[header], StringComparison.Ordinal);
+        Assert.True(
+            header + 1 < lines.Count && lines[header + 1].Contains(note, StringComparison.Ordinal),
+            $"`{entryName}` does not carry `{note}` on its own next line:\n{output}");
+        Assert.Equal(
+            1, lines.Count(l => l.Contains(note, StringComparison.Ordinal)));
     }
 
     /// <summary>The control: a `Verified` row with nothing left out still
@@ -917,10 +936,8 @@ public sealed class CompileVerifyCommandTests
     /// <summary>
     /// The DEFAULT run says it too. §6.10 justifies the exclusion rule with "a
     /// filter that raises on every draw cannot read as a clean run over a
-    /// narrow domain" — and a default run printing a bare `PASS` is exactly the
-    /// clean-looking run that sentence says must not exist. `-v` is the wrong
-    /// home for it: nobody passes a flag to be told what they were not warned
-    /// about.
+    /// narrow domain", and a default run printing a bare `PASS` is exactly the
+    /// clean-looking run that sentence says must not exist.
     /// </summary>
     [Fact]
     public void AVerifiedRowThatLeftSamplesOut_PrintsTheCount_WithoutVerbose()
@@ -930,7 +947,49 @@ public sealed class CompileVerifyCommandTests
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(0, exit);
-            Assert.Contains("sample(s) left out", output, StringComparison.Ordinal);
+            AssertNoteFollowsItsOwnRow(output, "conjecture_Id_", "sample(s) left out");
+        });
+    }
+
+    // A conjecture whose two bindings carry a refined alias naming both bounds.
+    // Its boundary table is seventeen values, so the pair phase is 257 cases
+    // against the default budget of 200 and the run stops inside it.
+    private const string TruncatedSweepModule = """
+        module Test.Verify.Truncated
+
+        error AmountError {
+          OutOfRange
+        }
+
+        type Amount: Decimal
+          check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
+
+        pure Add(a: Amount, b: Amount): Decimal
+          verify "concrete case" {
+            (1.0, 2.0) == 3.0
+          }
+          conjecture "addition commutes" forall (a, b) {
+            (a, b) == b + a
+          }
+        {
+          return a + b;
+        }
+        """;
+
+    /// <summary>The OTHER note a passing row can carry reaches the console the
+    /// same way. Without this the truncation half of the render condition is
+    /// unpinned — deleting it leaves every other suite green, because the
+    /// exclusion half carries all four rows above.</summary>
+    [Fact]
+    public void AVerifiedRowWhoseSweepWasCutShort_PrintsTheNote_WithoutVerbose()
+    {
+        InTempWorkspace(TruncatedSweepModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            AssertNoteFollowsItsOwnRow(
+                output, "conjecture_Add_", "boundary sweep did not finish");
         });
     }
 

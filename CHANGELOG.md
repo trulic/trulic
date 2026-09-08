@@ -200,10 +200,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     from the type's range model, carrying its extremes, a magnitude whose square
     leaves the range, and (for `Decimal`) the scale extreme; and the cases walk
     the boundaries under one schedule, whose radix is the widest table so
-    bindings with tables of different sizes are crossed, and whose digits are
-    read only by the bindings that HAVE a table. A run that stops inside that
-    phase now says so on the row, because a truncated sweep otherwise reads like
-    a completed one.
+    bindings with tables of different sizes are crossed, and whose independent
+    digits go to the WIDEST tables — a narrow one spends a whole digit on a
+    factor of two, so three `Boolean` bindings in front of two `Integer` ones
+    would otherwise take every digit and leave the numbers on one coordinate. A
+    `Boolean` carries a written-out table for the same reason, so both of its
+    values are paired with each numeric boundary rather than left to the random
+    arm's coin. A run that stops inside the phase now says so on the row,
+    because a truncated sweep otherwise reads like a completed one.
+  - **The defect label is a dogfooded decision.** `DefectLabel` in
+    `VerificationPolicy.trulic` names the phrase per ADR-0009 kind, so the
+    mapping runs its verify rows in CI, ships its rendered documentation, and is
+    perturbed by the mutation gate; `RuntimeDefects.Label` is the vocabulary
+    bridge, as `VerificationStatePolicy` is for the four-state model.
   - **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
     host exception to an ADR-0009 kind and a kind to the name a verdict prints,
     in the execution core rather than in the solver tier; the sampler and the
@@ -213,8 +222,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     That divergence is pinned and belongs to #941.
   - **A claim's own antecedent raises no defect obligation.** The `where` clause,
     a binding's refined-alias `check` clauses and a projected FIELD's alias
-    `check` clauses state the claim's DOMAIN, and that domain excludes every
-    input the antecedent itself cannot be evaluated on. The proof tier now
+    `check` clauses state the claim's DOMAIN — the third of the three being
+    proof-tier only, because a conjecture cannot bind a shape and so never
+    reaches a field projection — and that domain excludes every input the
+    antecedent itself cannot be evaluated on. The proof tier now
     ASSUMES each antecedent term stayed inside its type's range instead of
     proving it did, which is the same rule the sampler reads as exclusion. It is
     a rule about what a claim means, not about what the emitter lowers: a
