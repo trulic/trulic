@@ -150,6 +150,11 @@ public static class ManifestEmitter
         // resolves a union or error member here reads it: an emitted event's
         // field types, a rejection's member, a rejection payload's field types.
         _names = RejectionScope.For(module, importedModules);
+        // The alias resolver a slot type is read through. It has to reach the
+        // IMPORT CLOSURE: an error declared here can carry a field whose alias
+        // another module declares, and a chain read from the emitter's own
+        // registry stops at the module boundary.
+        _aliases = ModuleAnalysis.Build(module, [module, .. importedModules]);
         var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
         foreach (var m in importedModules.Prepend(module))
         {
@@ -840,17 +845,16 @@ public static class ManifestEmitter
             return value is CallExpr call ? call with { Target = target } : target;
         }
 
-        // The slot is read at the END of its alias chain, through the same
-        // registry `EmitCoerced` lowers the value with — a slot declared
-        // `type Kind: Code` IS the union `Code`, and asking the index for
-        // `Kind` answered nothing, so a bare head there stayed unqualified and
-        // the module lost every verdict.
-        var slot = fieldType is null ? null : ExpressionEmitter.ResolvedBaseType(fieldType);
+        // The slot is read at the END of its alias chain, over the module and
+        // its import closure: a slot declared `type Kind: Code` IS the union
+        // `Code`, whether `Kind` is declared here or in a module this one
+        // imports.
+        var slot = fieldType is null ? null : SlotBaseName(fieldType);
         if (slot is not null
-            && Domains().DomainOf(slot.Name) is { } slotDomain
+            && Domains().DomainOf(slot) is { } slotDomain
             && slotDomain.Declares(head.Name))
         {
-            return Qualified(slot.Name);
+            return Qualified(slot);
         }
 
         return value is CallExpr
@@ -947,6 +951,19 @@ public static class ManifestEmitter
     /// <summary>The domain half of that scope, for the lookups that need no
     /// qualifier.</summary>
     private static VariantDomainIndex Domains() => Names().Domains;
+
+    /// <summary>The alias resolver this emit established, over the module and
+    /// its import closure.</summary>
+    [System.ThreadStatic]
+    private static ModuleAnalysis? _aliases;
+
+    /// <summary>The type at the END of a slot's alias chain, resolved over the
+    /// IMPORT CLOSURE — a local alias wins a name clash, which is the scoping
+    /// the compiler's own name resolution uses.</summary>
+    private static string SlotBaseName(TypeRef fieldType) =>
+        _aliases is null
+            ? fieldType.Name
+            : _aliases.ResolveBaseTypeName(fieldType.Name);
 
     /// <summary>Resolves a union/error variant field's declared type through the
     /// variant-domain owner (#613), so effective error variants (extern faults)

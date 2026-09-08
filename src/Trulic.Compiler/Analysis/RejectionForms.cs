@@ -196,12 +196,10 @@ internal static class RejectionForms
                     null,
                     null);
 
-            // A member application takes a NAME. Recursing into any target let
-            // `Boom(1)(2)` resolve `Boom(1)` and then overwrite its payload
-            // with `[2]`, so the row silently asserted the last argument list
-            // and nothing reported the spelling. A chained application names no
-            // form; `IsMalformedApplication` tells it apart from a value that
-            // was never a member at all.
+            // A member application takes a NAME, so the head is not itself an
+            // application: a chained `Boom(1)(2)` states two payloads for one
+            // member and names no form. `IsMalformedApplication` tells it apart
+            // from a value that names no member at all.
             case CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
                 when Resolve(call.Target) is { } target:
                 return target with { PositionalPayload = call.Arguments };
@@ -230,9 +228,10 @@ internal static class RejectionForms
     /// <see cref="Resolve"/> nonetheless declines — today exactly a CHAINED one
     /// (<c>Boom(1)(2)</c>). It LOOKS like a member with a payload and is
     /// neither of the two spellings the language defines, so it is refused
-    /// where it is written rather than declined in silence: recursing into the
-    /// target resolved <c>Boom(1)</c> and then overwrote its payload with the
-    /// second argument list, so the row asserted whichever list came last.
+    /// where it is written rather than declined in silence — a silent decline
+    /// at the manifest reports <c>Unverified</c> on a spelling whose author
+    /// plainly meant a member, and says nothing about the payload it states
+    /// twice.
     /// <para>
     /// A value that was never a member — a literal, an <c>if</c> expression —
     /// is not this: it names nothing, and the row declines at the manifest.
@@ -306,12 +305,10 @@ internal static class RejectionForms
     /// A QUALIFIED owner (<c>L.E.Alpha</c>) is a module reference followed by a
     /// type, and the pair resolves through <see cref="ImportBindings"/>: the
     /// prefix says which module, and the domain is that module's declaration of
-    /// the name. Resolving the type half alone re-roots the spelling onto
-    /// whichever same-named domain the scope lists first, so a prefix the module
-    /// binds to nothing, or one whose selective import leaves the type out,
-    /// would silently name a type the module cannot see under that spelling.
-    /// Both name no owner here — <c>probes/967-rejection-owner-behind-a-qualifier</c>
-    /// holds the selective-import face.
+    /// the name. A prefix the module binds to nothing, and one whose selective
+    /// import leaves the type out, both name no owner —
+    /// <c>probes/967-rejection-owner-behind-a-qualifier</c> holds the
+    /// selective-import face.
     /// </para>
     /// </summary>
     private static VariantDomain? WrittenOwner(RejectionForm form, RejectionScope scope)

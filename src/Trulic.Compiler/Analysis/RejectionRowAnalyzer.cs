@@ -46,7 +46,7 @@ public static class RejectionRowAnalyzer
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var names = RejectionScope.For(module, importedModules);
-        var slots = new SlotScope(module, importedModules);
+        var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, importedModules);
 
         foreach (var row in Rows(module))
         {
@@ -137,7 +137,7 @@ public static class RejectionRowAnalyzer
               + string.Join(", ", domain.EffectiveVariants.Select(v => v.Name)) + ".";
 
     private static IEnumerable<Diagnostic> PayloadDiagnostics(
-        RejectionTarget target, SourceLocation rowLocation, SlotScope slots)
+        RejectionTarget target, SourceLocation rowLocation, NumericNarrowingAnalyzer.VisibleAliases slots)
     {
         var member = target.Member!;
         var owner = target.Domain!.Name;
@@ -188,7 +188,7 @@ public static class RejectionRowAnalyzer
     /// which fields must match.
     /// </summary>
     private static IEnumerable<Diagnostic> NamedPayloadDiagnostics(
-        RejectionTarget target, string owner, UnionVariant member, SlotScope slots)
+        RejectionTarget target, string owner, UnionVariant member, NumericNarrowingAnalyzer.VisibleAliases slots)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var assignment in target.Form.NamedPayload ?? [])
@@ -273,10 +273,10 @@ public static class RejectionRowAnalyzer
     /// </para>
     /// </summary>
     private static IEnumerable<Diagnostic> SlotDiagnostics(
-        AstNode value, FieldDecl field, string owner, string member, SlotScope scope)
+        AstNode value, FieldDecl field, string owner, string member, NumericNarrowingAnalyzer.VisibleAliases aliases)
     {
         var slot = field.Type.Name;
-        if (!scope.IsTheBuiltInItself(slot)
+        if (!NumericNarrowingAnalyzer.IsTheBuiltInItself(slot, aliases)
             || !NumericNarrowingAnalyzer.IsConstant(value)
             || NumericNarrowingAnalyzer.ConstantSpellsSlot(value, slot))
         {
@@ -303,10 +303,17 @@ public static class RejectionRowAnalyzer
             value.Location);
     }
 
+    /// <summary>
+    /// The scalar class a written CONSTANT reads as. ARITHMETIC is not one:
+    /// the owner declines a <c>+</c>, <c>-</c> or <c>*</c> value at this rule
+    /// because the class of a composed expression is a widening question its
+    /// operands answer together, and reading one operand makes the answer
+    /// depend on which side it was written. So arithmetic declines here too,
+    /// which is what "the same rule" means.
+    /// </summary>
     private static string? WrittenClass(AstNode value) => value switch
     {
         UnaryExpr { Operator: "-" } negated => WrittenClass(negated.Operand),
-        BinaryExpr { Operator: "+" or "-" or "*" } binary => WrittenClass(binary.Left),
         LiteralExpr { Kind: LiteralKind.String } => "String",
         LiteralExpr { Kind: LiteralKind.Boolean } => "Boolean",
         LiteralExpr { Kind: LiteralKind.Integer } => "Integer",
@@ -314,53 +321,6 @@ public static class RejectionRowAnalyzer
         _ => null,
     };
 
-    /// <summary>
-    /// Which names in scope are a governed built-in AND NOT the name of a
-    /// visible alias — the determination <c>IsTheBuiltInItself</c> makes for a
-    /// construction, computed once from the module scope this rule already has.
-    /// </summary>
-    private readonly struct SlotScope
-    {
-        private readonly HashSet<string> _aliasNames;
-
-        /// <summary>
-        /// The alias names the module can actually SPELL unqualified: its own,
-        /// then the ones each import brings in — honouring a selective list,
-        /// exactly as the visible-domain index does. Sweeping every module in
-        /// the closure counted an alias an import EXCLUDES, so a slot whose
-        /// name a hidden alias happened to share stopped being read as the
-        /// built-in it is, and the rule declined on a program where it applies.
-        /// </summary>
-        public SlotScope(ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
-        {
-            _aliasNames = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
-                _aliasNames.Add(alias.Name);
-
-            var byPath = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
-            foreach (var imported in importedModules)
-                if (!byPath.ContainsKey(imported.Name))
-                    byPath[imported.Name] = imported;
-
-            foreach (var import in module.Imports)
-            {
-                if (!byPath.TryGetValue(import.ModulePath, out var imported)
-                    || ReferenceEquals(imported, module))
-                {
-                    continue;
-                }
-                var selective = import.TypeList.Count > 0
-                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                    : null;
-                foreach (var alias in imported.Declarations.OfType<TypeAliasDecl>())
-                    if (selective is null || selective.Contains(alias.Name))
-                        _aliasNames.Add(alias.Name);
-            }
-        }
-
-        public bool IsTheBuiltInItself(string typeName) =>
-            ScalarSlotFit.Governs(typeName, typeName) && !_aliasNames.Contains(typeName);
-    }
 
     /// <summary>
     /// Every rejection expectation a module writes, paired with the channel its

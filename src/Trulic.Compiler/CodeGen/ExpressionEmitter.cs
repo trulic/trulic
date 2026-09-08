@@ -569,16 +569,6 @@ public static class ExpressionEmitter
     private static IReadOnlyList<TypeRef> AliasChain(TypeRef target) =>
         _aliasBases is null ? [target] : AliasChain(target, _aliasBases);
 
-    /// <summary>
-    /// The type at the END of <paramref name="target"/>'s alias chain, read
-    /// from the SAME registry <see cref="EmitCoerced"/> resolves a value's slot
-    /// through — so a consumer that has to name the slot's type and the
-    /// coercion that lowers into it cannot disagree about which type that is.
-    /// <paramref name="target"/> itself when no chain is registered or it names
-    /// no alias, which a consumer must read as "undetermined" rather than as
-    /// "not an alias".
-    /// </summary>
-    public static TypeRef ResolvedBaseType(TypeRef target) => AliasChain(target)[^1];
 
     /// <summary>
     /// The names an emitted value may be LIFTED into: the one-hop aliases

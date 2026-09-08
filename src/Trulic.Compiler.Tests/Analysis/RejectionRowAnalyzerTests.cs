@@ -419,4 +419,50 @@ public class RejectionRowAnalyzerTests
 
     private static string Between(string text, string open, string close) =>
         Before(After(text, open), close);
+
+    /// <summary>
+    /// A member applied twice states two payloads for one member. Refused where
+    /// it is written: a decline would report <c>Unverified</c> on a spelling
+    /// whose author plainly meant a member, and would say nothing about the
+    /// payload it states twice.
+    /// </summary>
+    [Fact]
+    public void AMemberAppliedTwice_IsReported()
+    {
+        var diagnostic = Assert.Single(Analyze(Module("(1) rejects Boom(1)(2)")));
+
+        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, diagnostic.Code);
+        Assert.Equal(
+            "A `rejects` expectation applies an error member to one argument list, "
+            + "written positionally or by name. Boom(1)(2) is neither.",
+            diagnostic.Message);
+        Assert.Equal(8, diagnostic.Location.Line);
+    }
+
+    /// <summary>
+    /// A subject with NO channel and a malformed application draws the spelling
+    /// rule, not the no-channel rule: the row states a payload nothing can read
+    /// whether or not the subject can reject at all, and reporting both would
+    /// point at one defect twice. Pinned because the two rules meet here and
+    /// nothing else says which wins.
+    /// </summary>
+    [Fact]
+    public void AMalformedApplication_OutranksTheNoChannelRule()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Probe.NoChannelRows
+            error MyErr { Boom(X: Integer) }
+            pure F(n: Integer): Integer
+              verify "rows" {
+                (0) == 0
+                (1) rejects Boom(1)(2)
+              }
+            {
+              return n;
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, diagnostic.Code);
+        Assert.Contains("is neither", diagnostic.Message);
+    }
 }

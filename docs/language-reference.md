@@ -1628,8 +1628,12 @@ that omits one is `TRULIC2070`, because the emitted code fills the payload by
 declared field order and a gap would misalign it. An EXPECTATION builds nothing.
 It states which fields must match, so it names the ones it compares and says
 nothing about the rest — the rule a `rejects` payload (§6.1.3) and an `emits`
-event (§7.5) both follow. Both surfaces still refuse a field the variant does
-not declare: a name that matches nothing would be dropped in silence.
+event (§7.5) both follow. What being partial does NOT license, on either
+surface: a field the variant does not declare, a field named twice, and a path
+through a field (`Info.Code: 7`). All three are `TRULIC2070`, in the same words,
+because the run pairs each written field with one declared field — a condition
+it cannot pair would be dropped in silence while the row still reported a
+verdict.
 
 ## 3.6 Shapes (Domain Records)
 
@@ -4249,11 +4253,16 @@ subject returns, so these rows are refused before the run:
 | --- | --- |
 | An owner no visible declaration names, or one behind a qualifier the module does not bind | **TRULIC2001** |
 | A member the channel does not carry | **TRULIC3004** |
-| A payload field the member does not declare, or names twice | **TRULIC2070** |
+| A payload field the member does not declare, names twice, or reaches through by a path | **TRULIC2070** |
+| A member applied to more than one argument list — `TooBig(9)(10)` | **TRULIC2070** |
 | A positional payload over a member of two or more fields | **TRULIC2067** |
 | A positional payload of the wrong length | **TRULIC2096** |
 | A payload value at a governed scalar slot the same rule refuses for a construction | **TRULIC2115** |
 | A row whose subject declares no channel, so it can only succeed | **TRULIC2007** |
+
+Four spellings name a member (the table at the top of this section). A FIFTH
+shape parses and names none of them: a member applied twice. It states two
+payloads for one member, so it is refused rather than resolved to either.
 
 A member of ANOTHER visible error type is a claim the call can never meet
 rather than a malformed program, so it compiles and the row reports `Failed`,
@@ -5094,6 +5103,12 @@ verify "Order Submission" {
   states which fields must match, so it owes no field it does not name — the
   rule §3.5.1 states and a `rejects` payload follows too (§6.1.3). Each field it
   does name is compared under that field's declared equality (§3.7.5)
+- **What it may still not do**: name a field the event does not declare, name one
+  field twice, or reach through a field by a path (`Info.Code: 7`). An
+  expectation states one value per declared field; a condition the run cannot
+  pair with one field would be dropped in silence while the row still reported a
+  verdict. All three are **TRULIC2070**, in the same words a `rejects` payload
+  draws them (§6.1.3)
 - **Empty Events**: `emits []` asserts no events were emitted
 - **Combined Assertions**: Test both return value and events in a single assertion
 

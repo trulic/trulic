@@ -136,6 +136,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     application (`Boom(1)(2)`) resolved the inner call and then overwrote its
     payload with the outer list, so the row asserted whichever list came last
     and nothing reported the spelling; it is refused where it is written.
+  - Whether a slot name IS the built-in it spells is one answer, held by
+    `NumericNarrowingAnalyzer`, and read by both the construction rule and the
+    row rule. It is a VISIBILITY question: an alias a selective import excludes
+    no longer shadows the built-in whose name it shares, so
+    `S { Count: "nine" }` and `rejects Bad { X: "nine" }` at an `Integer` slot
+    are refused together instead of one passing and the other not.
+  - A rejection HEAD is exempt from call rewriting by POSITION in `UfcsRewriter`
+    too, so a member whose name a visible function shares stays the member
+    rather than becoming that function's emitted class.
   - A payload value's BARE HEAD is resolved from the SLOT (ADR-0030), not from
     a name set: a variant of the field's declared type takes that type as its
     qualifier, and a call to a module function takes the emitted functions
@@ -143,8 +152,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (`Wrap { Inner: Flat }`) included — binding only the call head left the
     bare name unqualified and the emitted module failed Roslyn with `CS0103`,
     costing every row in it. The slot is read at the END of its alias chain,
-    through the registry the coercion uses, so a slot declared `type Kind: Code`
-    IS the union `Code`.
+    over the module AND its import closure, so a slot declared
+    `type Kind: Code` IS the union `Code` whether `Kind` is declared here or in
+    a module this one imports.
   - BELOW a payload item's root there is no slot, and the rule is the BODY's:
     a bare call-with-arguments is the function. The manifest's own by-name veto
     is a rule the body does not have, and applying it below the root left a

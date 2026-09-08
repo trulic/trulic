@@ -189,9 +189,8 @@ internal static class SiblingCallQualifier
     /// <c>Bump(6) + 1</c> inside a body construction by emitting it verbatim,
     /// where it binds to the sibling method — so the manifest, which emits into
     /// a different class, owes it the qualifier. This walk's ordinary by-name
-    /// veto is a rule the body does not have, and applying it here left the
-    /// nested call bare and cost the module every verdict, so the sub-expression
-    /// walk runs with that veto OFF.
+    /// veto is a rule the body does not have, so the sub-expression walk runs
+    /// with that veto OFF.
     /// </para>
     /// </summary>
     private static AstNode RewriteRejection(AstNode value, in Context ctx)
