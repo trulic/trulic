@@ -648,6 +648,24 @@ internal static class VariantDomains
         BuiltInUnion(typeof(Runtime.CalendarShiftFault), isError: true);
 
     /// <summary>
+    /// The <c>InvalidStateError</c> channel a <c>transitions</c> block returns
+    /// when no arrow rejects a domain error (#415): one member, <c>InvalidState</c>.
+    /// <para>
+    /// It sits beside the other built-in error domains but is NOT in
+    /// <see cref="BuiltInErrorDomains"/>. That list is the vocabulary an author
+    /// SPELLS — a <c>rejects</c> clause, a <c>match</c> subject — and
+    /// <c>InvalidStateError</c> is spelled by codegen alone. A row asserting the
+    /// injected member names it through the block, never by type name, so the
+    /// rejection-row rule reaches this domain by asking for the block's channel
+    /// (<see cref="TransitionRejections.BlockErrorType"/>) rather than by
+    /// resolving a name the author wrote. Adding it to the shared list would
+    /// widen every consumer of that list at once.
+    /// </para>
+    /// </summary>
+    internal static VariantDomain InvalidStateErrorDomain() =>
+        BuiltInUnion(typeof(Runtime.InvalidStateError), isError: true);
+
+    /// <summary>
     /// Every built-in ERROR union whose variants are fixed. <c>ExternFault</c>
     /// is absent for the same reason it is absent below: its variants depend on
     /// the extern functions in scope.

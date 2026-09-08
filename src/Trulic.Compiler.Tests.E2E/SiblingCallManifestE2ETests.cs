@@ -199,6 +199,83 @@ public class SiblingCallManifestE2ETests
         AssertAllPass(entries);
     }
 
+    [Fact]
+    public void SiblingCall_InARejectsPayload_CompilesRunsAndPasses()
+    {
+        // `rejects Err.Bad(Sibling(...))` — a rejects payload is a value
+        // position, so it needs the qualifier the other value positions get.
+        // The row's HEAD is a variant name and must NOT take it.
+        var entries = CompileManifest("""
+            module Probe.SiblingRejectsPayload
+
+            error RouteError {
+              Bad(Code: Integer)
+            }
+
+            pure Bump(n: Integer): Integer
+              verify "bumped" {
+                (3) == 4
+              }
+            {
+              return n + 1;
+            }
+
+            pure Route(n: Integer): Integer
+              rejects RouteError
+              check n >= 0 rejects RouteError.Bad(n)
+              verify "route" {
+                (0) == 0
+                (-1) rejects RouteError.Bad(Bump(-2))
+              }
+            {
+              return Bump(n) - 1;
+            }
+            """);
+
+        Assert.Equal(3, entries.Count);
+        AssertAllPass(entries);
+    }
+
+    [Fact]
+    public void SiblingCall_NestedInARejectsPayloadSharingAVariantName_CompilesAndRuns()
+    {
+        // The variant-name decline is for the rejection HEAD. Inside the
+        // payload the member meaning is spent, so a nested call whose name a
+        // variant also carries takes the qualifier — the row then reports a
+        // verdict instead of costing the module its build.
+        var entries = CompileManifest("""
+            module Probe.SiblingRejectsCollision
+
+            error Err {
+              Bump(X: Integer)
+            }
+
+            pure Bump(n: Integer): Integer
+              verify "bump" {
+                (1) == 2
+              }
+            {
+              return n + 1;
+            }
+
+            pure F(n: Integer): Integer
+              rejects Err
+              verify "rows" {
+                (1) == 1
+                (11) rejects Bump(Bump(7))
+              }
+            {
+              if (n > 10) {
+                reject Err.Bump { X: 8 };
+              }
+              return n;
+            }
+            """);
+
+        Assert.Equal(3, entries.Count);
+        AssertAllPass(entries);
+    }
+
     // -----------------------------------------------------------------------
     // Silence corpus: heads that SHADOW a sibling name must decline the
     // rewrite — the reference belongs to the binding, and qualifying it would

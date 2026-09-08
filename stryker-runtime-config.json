@@ -1,0 +1,28 @@
+{
+  "stryker-config": {
+    "project": "Trulic.Runtime.csproj",
+    "test-projects": [
+      "src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj"
+    ],
+    "solution": "src/Trulic.sln",
+    "reporters": [
+      "html",
+      "json",
+      "markdown",
+      "progress",
+      "cleartext"
+    ],
+    "thresholds": {
+      "high": 85,
+      "low": 70,
+      "break": 0
+    },
+    "mutation-level": "Standard",
+    "mutate": [
+      "!**/obj/**/*.cs",
+      "!**/bin/**/*.cs",
+      "!**/*.g.cs",
+      "!**/*.Generated.cs"
+    ]
+  }
+}

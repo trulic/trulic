@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using YamlDotNet.RepresentationModel;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -38,6 +39,8 @@ public class WorkflowMutationHonestyTests
     private const string WorkflowPath = ".github/workflows/mutation.yml";
     private const string ShardJob = "mutation-baseline";
     private const string AggregateJob = "mutation-aggregate";
+    private const string RuntimeJob = "runtime-mutation-baseline";
+    private const string RuntimeConfig = "stryker-runtime-config.json";
 
     /// <summary>The env var the aggregate reads the shard matrix's verdict from.</summary>
     private const string ResultVariable = "BASELINE_RESULT";
@@ -183,6 +186,182 @@ public class WorkflowMutationHonestyTests
     [Fact]
     public void ThisGate_IsSelectedByTheJobThatRunsOnADraft() =>
         DraftProofJob.AssertSelects(typeof(WorkflowMutationHonestyTests));
+
+    [Fact]
+    public void RuntimeMutationJob_UsesItsOwnHonestReportPath()
+    {
+        var jobs = Child(WorkflowRoot(), "jobs");
+        var runtime = Child(jobs, RuntimeJob);
+        Assert.NotNull(runtime);
+        AssertRuntimePublicationContract(Assert.IsType<YamlMappingNode>(runtime));
+
+        var aggregate = Child(jobs, AggregateJob);
+        Assert.Equal(ShardJob, Scalar(aggregate, "needs"));
+    }
+
+    [Theory]
+    [InlineData(null, null, "", null)]
+    [InlineData("false", null, "", "always()")]
+    [InlineData(null, "mutation-baseline", "", "always()")]
+    [InlineData(null, null, "    if: false\n", "always()")]
+    [InlineData(null, null, "", "success()")]
+    [InlineData(null, null, "", "always()")]
+    public void RuntimePublicationContract_RejectsGuardsThatCanHideTheReport(
+        string? jobGuard,
+        string? jobNeeds,
+        string validatorGuard,
+        string? uploadGuard)
+    {
+        var lines = new List<string>
+        {
+            "steps:",
+            "  - name: Run the Runtime mutation baseline",
+            "    run: dotnet stryker --config-file stryker-runtime-config.json",
+            "  - name: Validate the Runtime mutation report",
+        };
+        if (jobGuard is not null) lines.Insert(0, "if: " + jobGuard);
+        if (jobNeeds is not null) lines.Insert(0, "needs: " + jobNeeds);
+        if (validatorGuard.Length > 0) lines.Add(validatorGuard.TrimEnd());
+        lines.AddRange([
+            "    run: validate",
+            "  - name: Upload the Runtime mutation report",
+        ]);
+        if (uploadGuard is not null) lines.Add("    if: " + uploadGuard);
+        lines.AddRange([
+            "    uses: actions/upload-artifact@v4",
+            "    with:",
+            "      name: runtime-stryker-report",
+            "      path: StrykerOutput/**/reports/",
+            "      if-no-files-found: error",
+        ]);
+        var stream = new YamlStream();
+        stream.Load(new StringReader(string.Join("\n", lines)));
+        var runtime = (YamlMappingNode)stream.Documents[0].RootNode;
+
+        if (jobGuard is null && jobNeeds is null && validatorGuard.Length == 0 && uploadGuard == "always()")
+            AssertRuntimePublicationContract(runtime);
+        else
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertRuntimePublicationContract(runtime));
+    }
+
+    private static void AssertRuntimePublicationContract(YamlMappingNode runtime)
+    {
+        Assert.Null(Child(runtime, "if"));
+        Assert.Null(Child(runtime, "needs"));
+        Assert.Null(Child(runtime, "continue-on-error"));
+
+        var steps = (Child(runtime, "steps") as YamlSequenceNode)!.Children
+            .OfType<YamlMappingNode>()
+            .ToList();
+        var run = Assert.Single(
+            steps,
+            step => Scalar(step, "run")?.Contains("dotnet stryker", StringComparison.Ordinal) == true);
+        Assert.Equal("dotnet stryker --config-file " + RuntimeConfig, Scalar(run, "run"));
+        Assert.Null(Child(run, "if"));
+        Assert.Null(Child(run, "continue-on-error"));
+
+        var validator = Assert.Single(
+            steps,
+            step => Scalar(step, "name") == "Validate the Runtime mutation report");
+        Assert.Null(Child(validator, "if"));
+
+        var upload = Assert.Single(
+            steps,
+            step => Scalar(step, "uses")?.StartsWith("actions/upload-artifact@", StringComparison.Ordinal) == true);
+        var artifact = Scalar(Child(upload, "with"), "name");
+        Assert.Equal("runtime-stryker-report", artifact);
+        Assert.False(
+            artifact!.StartsWith("mutation-report-", StringComparison.Ordinal),
+            "The Runtime report must stay outside the compiler aggregate artifact namespace.");
+        Assert.Equal("error", Scalar(Child(upload, "with"), "if-no-files-found"));
+        Assert.Equal("StrykerOutput/**/reports/", Scalar(Child(upload, "with"), "path"));
+        Assert.Equal("always()", Scalar(upload, "if"));
+        Assert.True(steps.IndexOf(run) < steps.IndexOf(validator));
+        Assert.True(steps.IndexOf(validator) < steps.IndexOf(upload));
+    }
+
+    [Fact]
+    public void RuntimeMutationConfig_MutatesTheWholeRuntimeWithoutGatingTheScore()
+    {
+        using var document = JsonDocument.Parse(
+            File.ReadAllText(TestingDocuments.PathOf(RuntimeConfig)));
+        var config = document.RootElement.GetProperty("stryker-config");
+
+        Assert.Equal("Trulic.Runtime.csproj", config.GetProperty("project").GetString());
+        Assert.Equal(
+            ["src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj"],
+            config.GetProperty("test-projects").EnumerateArray().Select(value => value.GetString()));
+        Assert.Equal(0, config.GetProperty("thresholds").GetProperty("break").GetInt32());
+
+        var exclusions = config.GetProperty("mutate").EnumerateArray()
+            .Select(value => value.GetString()!)
+            .ToList();
+        Assert.Equal(
+            ["!**/obj/**/*.cs", "!**/bin/**/*.cs", "!**/*.g.cs", "!**/*.Generated.cs"],
+            exclusions);
+
+        var runtimeRoot = TestingDocuments.PathOf("src/Trulic.Runtime");
+        var sourceFiles = Directory.GetFiles(runtimeRoot, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Where(path => !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Where(path => !path.EndsWith(".g.cs", StringComparison.Ordinal))
+            .Where(path => !path.EndsWith(".Generated.cs", StringComparison.Ordinal))
+            .ToList();
+        Assert.Contains(sourceFiles, path => path.EndsWith("TrulicOrdering.cs", StringComparison.Ordinal));
+        Assert.All(sourceFiles, path => Assert.DoesNotContain(exclusions, pattern => ExcludesSource(pattern, path)));
+    }
+
+    [Theory]
+    [InlineData("valid-low", true)]
+    [InlineData("missing", false)]
+    [InlineData("malformed", false)]
+    [InlineData("malformed-shape", false)]
+    [InlineData("report-array", false)]
+    [InlineData("files-array", false)]
+    [InlineData("file-array", false)]
+    [InlineData("mutants-object-plus-valid", false)]
+    [InlineData("mutants-string-plus-valid", false)]
+    [InlineData("status-list", false)]
+    [InlineData("status-object", false)]
+    [InlineData("status-null", false)]
+    [InlineData("status-number", false)]
+    [InlineData("status-boolean", false)]
+    [InlineData("empty", false)]
+    [InlineData("unscored", false)]
+    [InlineData("incomplete", false)]
+    [InlineData("valid-completed", true)]
+    public async Task RuntimeReportValidator_RejectsEveryUnmeasuredRun(string reportKind, bool succeeds)
+    {
+        var work = Directory.CreateTempSubdirectory("trulic-runtime-mutation");
+        try
+        {
+            WriteRuntimeReport(work.FullName, reportKind);
+            var start = new ProcessStartInfo(PythonExecutable(), "-")
+            {
+                WorkingDirectory = work.FullName,
+                RedirectStandardInput = true,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            };
+            using var process = Process.Start(start)!;
+            var errors = process.StandardError.ReadToEndAsync();
+            process.StandardInput.Write(RuntimeValidatorScript());
+            process.StandardInput.Close();
+            await process.WaitForExitAsync().WaitAsync(ScriptTimeout);
+            var errorText = await errors;
+            Assert.Equal(succeeds ? 0 : 1, process.ExitCode);
+            if (!succeeds)
+            {
+                Assert.DoesNotContain("Traceback", errorText, StringComparison.Ordinal);
+                Assert.StartsWith(ExpectedRuntimeError(reportKind), errorText, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            work.Delete(recursive: true);
+        }
+    }
 
     /// <summary>
     /// A job that continues on error reports success to its dependants, so the
@@ -801,6 +980,71 @@ public class WorkflowMutationHonestyTests
         return int.Parse(
             assignment!.Split('=')[1].Trim(),
             System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static string RuntimeValidatorScript()
+    {
+        var step = Assert.Single(
+            Steps(Job(RuntimeJob)),
+            step => Scalar(step, "name") == "Validate the Runtime mutation report");
+        var script = Scalar(step, "run") ?? "";
+        var lines = script.Split('\n');
+        var open = Array.FindIndex(lines, line => line.Trim() == HeredocOpen);
+        var close = Array.FindIndex(lines, open + 1, line => line.Trim() == HeredocClose);
+        Assert.True(open >= 0 && close > open, "The Runtime validator must contain one complete Python heredoc.");
+        return string.Join("\n", lines[(open + 1)..close]) + "\n";
+    }
+
+    private static void WriteRuntimeReport(string root, string reportKind)
+    {
+        if (reportKind == "missing") return;
+
+        var reports = Path.Combine(root, "StrykerOutput", "run", "reports");
+        Directory.CreateDirectory(reports);
+        var content = reportKind switch
+        {
+            "malformed" => "{",
+            "malformed-shape" => """{"files":{"Runtime.cs":{"mutants":[null]}}}""",
+            "report-array" => "[]",
+            "files-array" => """{"files":[]}""",
+            "file-array" => """{"files":{"Runtime.cs":[]}}""",
+            "mutants-object-plus-valid" => """{"files":{"Bad.cs":{"mutants":{}},"Good.cs":{"mutants":[{"status":"Survived"}]}}}""",
+            "mutants-string-plus-valid" => """{"files":{"Bad.cs":{"mutants":""},"Good.cs":{"mutants":[{"status":"Survived"}]}}}""",
+            "status-list" => """{"files":{"Runtime.cs":{"mutants":[{"status":[]}]}}}""",
+            "status-object" => """{"files":{"Runtime.cs":{"mutants":[{"status":{}}]}}}""",
+            "status-null" => """{"files":{"Runtime.cs":{"mutants":[{"status":null}]}}}""",
+            "status-number" => """{"files":{"Runtime.cs":{"mutants":[{"status":5}]}}}""",
+            "status-boolean" => """{"files":{"Runtime.cs":{"mutants":[{"status":true}]}}}""",
+            "empty" => """{"files":{"Runtime.cs":{"mutants":[]}}}""",
+            "unscored" => """{"files":{"Runtime.cs":{"mutants":[{"status":"CompileError"},{"status":"Ignored"}]}}}""",
+            "incomplete" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Pending"}]}}}""",
+            "valid-low" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Survived"}]}}}""",
+            "valid-completed" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Killed"},{"status":"Survived"},{"status":"Timeout"},{"status":"NoCoverage"},{"status":"CompileError"},{"status":"Ignored"}]}}}""",
+            _ => throw new ArgumentOutOfRangeException(nameof(reportKind)),
+        };
+        File.WriteAllText(Path.Combine(reports, "mutation-report.json"), content);
+    }
+
+    private static string ExpectedRuntimeError(string reportKind) => reportKind switch
+    {
+        "missing" => "Expected one Runtime mutation report",
+        "empty" => "The Runtime mutation report contains no mutants",
+        "unscored" => "The Runtime mutation report contains no scored mutants",
+        "incomplete" => "The Runtime mutation report contains incomplete statuses",
+        _ => "The Runtime mutation report is malformed",
+    };
+
+    private static bool ExcludesSource(string pattern, string path)
+    {
+        var normalized = path.Replace('\\', '/');
+        return pattern switch
+        {
+            "!**/obj/**/*.cs" => normalized.Contains("/obj/", StringComparison.Ordinal),
+            "!**/bin/**/*.cs" => normalized.Contains("/bin/", StringComparison.Ordinal),
+            "!**/*.g.cs" => normalized.EndsWith(".g.cs", StringComparison.Ordinal),
+            "!**/*.Generated.cs" => normalized.EndsWith(".Generated.cs", StringComparison.Ordinal),
+            _ => true,
+        };
     }
 
     /// <summary>

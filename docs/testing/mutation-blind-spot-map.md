@@ -12,16 +12,16 @@ question of every entry below; AGENTS.md § Testing guidelines states it.
 
 | | Stryker.NET | `compile mutate` |
 |---|---|---|
-| Mutates | C# source of `Trulic.Compiler` | dogfooded `.trulic` modules |
+| Mutates | C# source of `Trulic.Compiler` and `Trulic.Runtime` | dogfooded `.trulic` modules |
 | Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, on the triggers derived below |
-| Can fail the build | not on the score (`thresholds.break` below); the scheduled run refuses to publish under the fault modes derived below | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
+| Can fail the build | the compiler badge and table are withheld when the aggregate raises a derived fault; the Runtime job fails on an invalid report and uploads it for inspection | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
 | Catalog | Stryker's, at `"mutation-level": "Standard"` | `MutationOp`, a closed union (ADR-0019) |
-| Published as | the README badge and per-shard table | per-declaration diagnostics; no badge |
+| Published as | the README badge and per-shard table; separate Runtime report artifact | per-declaration diagnostics; no badge |
 
-The published number gates nothing. The gate publishes no number.
+The compiler badge's published number gates nothing. The gate publishes no number.
 
 Both halves of that row are derived. These are the conditions under which the
-scheduled run refuses to publish, keyed by the mode its annotation names, read
+compiler aggregate refuses to publish its badge and table, keyed by the mode its annotation names, read
 out of the aggregate's own script — as far as that reading reaches, which
 `MutationBlindSpotMapTests.StrykerFailModes` states:
 
@@ -50,6 +50,13 @@ pattern reads `start start end end` as one well-formed pair — and
 time, because a file that lost its surface would otherwise merge and freeze the
 badge with only a run-summary annotation to say why.
 
+The Runtime job applies a different publication rule. Its validator fails the
+job on an invalid report, and the artifact upload uses `if: always()` so the
+rejected report remains available for inspection.
+`WorkflowMutationHonestyTests.RuntimeMutationJob_UsesItsOwnHonestReportPath`
+holds the producer, validator, and upload order and the upload settings against
+the workflow.
+
 What they do share is the shape of their limits. Both derive edits from source
 that exists, so neither can mutate an absent arm or a paragraph, and the section
 below applies to both even though it is filed under Stryker. Between them they
@@ -77,9 +84,8 @@ recover from the number:
 - A mutant that only the E2E, verification, LSP, CLI or testing-harness suites
   kill still counts against the score. `test-projects` names one project, and
   the scheduled baseline runs each shard against it.
-- Every other project is outside the measurement entirely. `TrulicCalendar` and
-  `Zone` — the whole time model's runtime — live in `Trulic.Runtime`, which
-  neither gate touches.
+- The badge excludes every other project. The separate Runtime baseline measures
+  `Trulic.Runtime` and publishes its report as a distinct workflow artifact.
 - Raising the score and pinning more behaviour are different acts. The deep
   all-suites sweep, where a mutant must survive every suite, does not fit a
   hosted runner's six-hour limit and is a local overnight run (CONTRIBUTING,
@@ -103,6 +109,40 @@ threshold and the exclusions, as `stryker-config.json` states them:
 - `thresholds.break` → `0`
 - `mutate` → `!**/obj/**/*.cs` `!**/bin/**/*.cs` `!**/*.g.cs` `!**/*.Generated.cs`
 <!-- derived:stryker-scope end -->
+
+The Runtime baseline uses a separate configuration and report:
+
+<!-- derived:runtime-stryker-scope begin -->
+- `project` → `Trulic.Runtime.csproj`
+- `test-projects` → `src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj`
+- `mutation-level` → `Standard`
+- `thresholds.break` → `0`
+- `mutate` → `!**/obj/**/*.cs` `!**/bin/**/*.cs` `!**/*.g.cs` `!**/*.Generated.cs`
+<!-- derived:runtime-stryker-scope end -->
+
+The initial baseline at `6c26a7cad276863956604d517bbeacfa185974fc`, run on
+2026-09-08 with Stryker.NET 4.14.2, produced
+1,383 Runtime mutants. It killed 772, timed out 13, left 188 surviving and
+171 uncovered, rejected 73 at compilation, and ignored 166 covered block
+removals. The measured score was 68.62%: 785 detected of 1,144 scored mutants.
+The command used `stryker-runtime-config.json`; Stryker reported 6,564 tests.
+The direct suite run executed 6,612 cases. This record does not infer why those
+two tools report different test counts.
+
+Mutant 859 changed the prefix result from `-1` to `+1`.
+`TextCodePointOrderTests.Order_PutsAPrefixBelowTheStringThatExtendsIt` failed
+against that exact edit and passed after the source was restored.
+
+`CompareText` contains 36 mutants: 28 killed, two timed out, three survived,
+and three covered block removals were ignored by Stryker's already-covered filter.
+The survivors are 844 at line 69, 858 at line 75, and 874 at line 94. For 844,
+both minimum arms return the same value when their inputs are equal. For 858,
+equality has already returned before the changed branch is reached. For 874,
+initially unequal decoded points
+remain unequal. Equal points can arise only after the scan backs over a shared
+unpaired high surrogate. Advancing then returns to the known different UTF-16
+units, so the decoded points cannot be equal. These remain reported survivors;
+the comparison contract belongs to [ADR-0032](../adr/0032-string-orders-by-code-point.md).
 
 Nothing schedules it per change:
 
@@ -141,7 +181,7 @@ because the aggregate sums every shard's report.
 Neither gate names these projects at all:
 
 <!-- derived:neither-catalog begin -->
-`Trulic.Analyzers` · `Trulic.Benchmarks` · `Trulic.Runtime` · `Trulic.SourceGenerator` · `Trulic.Testing`
+`Trulic.Analyzers` · `Trulic.Benchmarks` · `Trulic.SourceGenerator` · `Trulic.Testing`
 <!-- derived:neither-catalog end -->
 
 ## Stryker: what it cannot reach
@@ -254,7 +294,8 @@ The distinction is the point of the file, so it is stated rather than implied.
 **Gated.** Every marker block above is re-derived from its owner by
 `MutationBlindSpotMapTests` and compared as an exact set: the operator list
 against `MutationOp` by reflection; `project`, `test-projects`,
-`mutation-level`, `thresholds.break` and `mutate` against `stryker-config.json`;
+`mutation-level`, `thresholds.break` and `mutate` against
+`stryker-config.json` and `stryker-runtime-config.json`;
 the trigger set, the schedule's cron expressions, the subtree list and the
 aggregate's fault modes — each mode against the condition guarding it — against
 `mutation.yml`; the gate's own triggers, its two modes and their projects

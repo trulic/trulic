@@ -78,17 +78,37 @@ internal static class __TrulicVerificationManifest
                     }
                     if (__events[0] is not OrderEvent.Variants.Submitted __evt0)
                     {
-                        ctx.Fail(__events[0].GetType().Name, "OrderEvent.Variants.Submitted");
+                        ctx.Fail(__events[0].GetType().Name, "Submitted");
                         return;
                     }
-                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__evt0.OrderId), (string)("ORD-1")))
+                    string __evtExp0_0 = default!;
+                    try
                     {
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.OrderId) ?? "null", global::Trulic.Runtime.TrulicRender.Describe("ORD-1") ?? "null", "events[0].OrderId");
+                        __evtExp0_0 = "ORD-1";
+                    }
+                    catch (System.Exception __refusal) when (__refusal is not System.OperationCanceledException)
+                    {
+                        ctx.Unverified("events[0].OrderId states a value the slot refused: " + __refusal.Message);
                         return;
                     }
-                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__evt0.Total), (decimal)(10)))
+                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>(__evt0.OrderId, __evtExp0_0))
                     {
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.Total) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(10) ?? "null", "events[0].Total");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.OrderId) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__evtExp0_0) ?? "null", "events[0].OrderId");
+                        return;
+                    }
+                    long __evtExp0_1 = default!;
+                    try
+                    {
+                        __evtExp0_1 = 10;
+                    }
+                    catch (System.Exception __refusal) when (__refusal is not System.OperationCanceledException)
+                    {
+                        ctx.Unverified("events[0].Total states a value the slot refused: " + __refusal.Message);
+                        return;
+                    }
+                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(__evt0.Total, __evtExp0_1))
+                    {
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.Total) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__evtExp0_1) ?? "null", "events[0].Total");
                         return;
                     }
                     ctx.Pass();
@@ -199,17 +219,37 @@ internal static class __TrulicVerificationManifest
                     }
                     if (__events[0] is not OrderEvent.Variants.Submitted __evt0)
                     {
-                        ctx.Fail(__events[0].GetType().Name, "OrderEvent.Variants.Submitted");
+                        ctx.Fail(__events[0].GetType().Name, "Submitted");
                         return;
                     }
-                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__evt0.OrderId), (string)("ORD-4")))
+                    string __evtExp0_0 = default!;
+                    try
                     {
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.OrderId) ?? "null", global::Trulic.Runtime.TrulicRender.Describe("ORD-4") ?? "null", "events[0].OrderId");
+                        __evtExp0_0 = "ORD-4";
+                    }
+                    catch (System.Exception __refusal) when (__refusal is not System.OperationCanceledException)
+                    {
+                        ctx.Unverified("events[0].OrderId states a value the slot refused: " + __refusal.Message);
                         return;
                     }
-                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__evt0.Total), (decimal)(0)))
+                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>(__evt0.OrderId, __evtExp0_0))
                     {
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.Total) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(0) ?? "null", "events[0].Total");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.OrderId) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__evtExp0_0) ?? "null", "events[0].OrderId");
+                        return;
+                    }
+                    long __evtExp0_1 = default!;
+                    try
+                    {
+                        __evtExp0_1 = 0;
+                    }
+                    catch (System.Exception __refusal) when (__refusal is not System.OperationCanceledException)
+                    {
+                        ctx.Unverified("events[0].Total states a value the slot refused: " + __refusal.Message);
+                        return;
+                    }
+                    if (!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(__evt0.Total, __evtExp0_1))
+                    {
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__evt0.Total) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__evtExp0_1) ?? "null", "events[0].Total");
                         return;
                     }
                     ctx.Pass();
@@ -277,10 +317,12 @@ internal static class __TrulicVerificationManifest
                         ctx.Fail("<ok>", "<rejection>");
                         return;
                     }
-                    if (__result.Error is OrderError.Variants.NotDraft)
-                        ctx.Pass();
-                    else
-                        ctx.Fail(__result.Error?.GetType().Name ?? "<null>", "OrderError.Variants.NotDraft");
+                    if (__result.Error is not OrderError.Variants.NotDraft)
+                    {
+                        ctx.Fail(__result.Error?.GetType().Name ?? "<null>", "NotDraft");
+                        return;
+                    }
+                    ctx.Pass();
                 }
                 catch (Exception __ex)
                 {

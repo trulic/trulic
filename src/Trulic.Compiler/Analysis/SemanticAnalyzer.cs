@@ -438,6 +438,10 @@ public sealed class SemanticAnalyzer
                 .Select(m => m!)
                 .ToList();
             AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, imported));
+            // The PROJECT set, for the reason `RejectionRowAnalyzer.Analyze`
+            // states; probes/989-injected-member-named-in-its-declaring-module
+            // holds it.
+            AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules));
             AddModuleDiagnostics(module.Name, VerifyExpectationAnalyzer.Analyze(module));
             AddModuleDiagnostics(module.Name, SubjectKeywordAnalyzer.Analyze(module));
         }
