@@ -1,9 +1,8 @@
 module Probe
 
-// The decline site TRULIC2119 keeps: `i.Go()` names the entry `Item` declares,
-// not the function that shares the word, so the rule says nothing here and the
-// host reports what the program actually gets wrong (ADR-0030 asks a decline
-// site to record which side of the invariant it lands on).
+// `i.Go()` names `Item`'s entry, not the function that shares the word: no
+// function takes an `Item` first, so TRULIC2119 declines (ADR-0030 asks a
+// decline site to record which side of the invariant it lands on).
 
 union Status {
   Draft

@@ -167,13 +167,6 @@ internal sealed class ModuleAnalysis
     // it is.
     private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _callCapabilities;
 
-    // Which TYPE declares which transition entry, over the shapes and entities
-    // this module can name. `i.Go()` names an entry only when the RECEIVER's own
-    // type declares one called `Go`; an unrelated type claiming the word says
-    // nothing about this call. Keyed by the pair for that reason, and kept as
-    // the concrete set so membership is a hash lookup rather than a scan.
-    private readonly HashSet<(string Owner, string Entry)> _transitionEntries;
-
     // The BUILT-IN type names this module's scope rebinds to a declaration of
     // its own (or one an import brings). A resolver that SYNTHESISES such a
     // name — a comparison's `Boolean`, a literal's `Integer`, arithmetic's
@@ -203,7 +196,6 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, string> callReturnTypes,
         IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> callParameterSlots,
         IReadOnlyDictionary<string, IReadOnlyList<string>> callCapabilities,
-        HashSet<(string Owner, string Entry)> transitionEntries,
         IReadOnlyCollection<string> reboundBuiltInNames,
         IReadOnlyCollection<string> declarationClaimedBuiltInNames)
     {
@@ -224,7 +216,6 @@ internal sealed class ModuleAnalysis
         _callReturnTypes = callReturnTypes;
         _callParameterSlots = callParameterSlots;
         _callCapabilities = callCapabilities;
-        _transitionEntries = transitionEntries;
         _reboundBuiltInNames = reboundBuiltInNames;
         _declarationClaimedBuiltInNames = declarationClaimedBuiltInNames;
     }
@@ -743,7 +734,6 @@ internal sealed class ModuleAnalysis
                 : new Dictionary<string, string>(StringComparer.Ordinal),
             callSignatures.Slots,
             callSignatures.Capabilities,
-            callSignatures.TransitionEntries,
             VariantDomains.ReboundBuiltInNames(module, byName),
             VariantDomains.DeclarationClaimedBuiltInNames(module, byName));
     }
@@ -825,15 +815,17 @@ internal sealed class ModuleAnalysis
     /// different halves of the emitted call. <c>ExpressionEmitter</c> coerces a
     /// member-access call's written arguments one slot over (the receiver IS
     /// params[0]), so the slot index would answer about the wrong parameter;
-    /// the capability arguments it appends are read from the callee's BARE
-    /// name, which is what this arm answers. An intrinsic member call is
-    /// declined outright: <see cref="IntrinsicMemberCalls"/> owns that
-    /// vocabulary and <c>UfcsRewriter</c> refuses to lower a user function
-    /// sharing one of those names, so a name in it never reaches the emitter as
-    /// a declared call.
+    /// the capability arguments it appends are read from the callee's bare
+    /// name. That arm needs <paramref name="receiverType"/> and answers only
+    /// where <see cref="TakesReceiverInFirstSlot"/> does — one member spelling
+    /// covers several constructs, and the first slot is what says which. An
+    /// intrinsic member call is declined outright:
+    /// <see cref="IntrinsicMemberCalls"/> owns that vocabulary and
+    /// <c>UfcsRewriter</c> refuses to lower a user function sharing one of
+    /// those names.
     /// </para>
     /// </summary>
-    public CalleeCapabilities? CallCallee(AstNode target) => target switch
+    public CalleeCapabilities? CallCallee(AstNode target, TypeRef? receiverType = null) => target switch
     {
         IdentifierExpr id when _callCapabilities.TryGetValue(id.Name, out var bare) =>
             new CalleeCapabilities(id.Name, bare),
@@ -842,25 +834,38 @@ internal sealed class ModuleAnalysis
             new CalleeCapabilities(q.Parts[q.Parts.Count - 1], qualified),
         MemberAccessExpr member
             when !IntrinsicMemberCalls.IsReserved(member.MemberName)
+                 && TakesReceiverInFirstSlot(member.MemberName, receiverType)
                  && _callCapabilities.TryGetValue(member.MemberName, out var ufcs) =>
             new CalleeCapabilities(member.MemberName, ufcs),
         _ => null,
     };
 
     /// <summary>
-    /// Whether <paramref name="typeName"/> declares a <c>transitions</c> entry
-    /// called <paramref name="entryName"/>. A member call on a receiver of that
-    /// type names the ENTRY, not a top-level function that shares the word.
+    /// Whether a member spelling <c>receiver.Name(…)</c> names the function
+    /// <paramref name="calleeName"/> — which it does exactly when that function
+    /// takes the receiver in its FIRST slot.
     /// <para>
-    /// The PAIR is the question. A name alone cannot answer it: an unrelated
-    /// type's entry says nothing about this receiver, and treating it as an
-    /// answer silences a genuine call. An unknown or unresolved
-    /// <paramref name="typeName"/> answers <see langword="false"/>, so the call
-    /// is judged on its own rather than declined.
+    /// This is <c>UfcsRewriter.TryRewriteUfcsCall</c>'s own test, asked here
+    /// rather than approximated. A member spelling is one syntax over several
+    /// constructs — a transitions entry, a field, a call — and the first slot is
+    /// what separates the call from the rest: a <c>transitions</c> entry emits
+    /// as <c>ItemTransitions.Go(Item self)</c>, so no function's slot matches
+    /// and the spelling declines; a function whose slot DOES take the receiver
+    /// is the call the emitter lowers, whatever else claims the word.
+    /// </para>
+    /// <para>
+    /// An unresolved <paramref name="receiverType"/> answers
+    /// <see langword="false"/>. The rewriter declines an untypeable receiver
+    /// too, so this matches what the emitted code does rather than guessing
+    /// past it.
     /// </para>
     /// </summary>
-    public bool DeclaresTransitionEntry(string? typeName, string entryName) =>
-        typeName is not null && _transitionEntries.Contains((typeName, entryName));
+    private bool TakesReceiverInFirstSlot(string calleeName, TypeRef? receiverType) =>
+        receiverType is not null
+        && _callParameterSlots.TryGetValue(calleeName, out var slots)
+        && slots.Count > 0
+        && slots[0] is { } first
+        && TypeRef.StructurallyEquals(receiverType, first.Type);
 
     /// <summary>
     /// Indexes the declared parameter list of every function this module can
@@ -871,15 +876,13 @@ internal sealed class ModuleAnalysis
     /// walk so the two indexes can never describe different scopes.
     /// </summary>
     private static (Dictionary<string, IReadOnlyList<ParamDecl?>> Slots,
-                    Dictionary<string, IReadOnlyList<string>> Capabilities,
-                    HashSet<(string Owner, string Entry)> TransitionEntries)
+                    Dictionary<string, IReadOnlyList<string>> Capabilities)
         BuildCallSignatures(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
         var slots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
         var capabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var poisonedCapabilities = new HashSet<string>(StringComparer.Ordinal);
-        var transitionEntries = new HashSet<(string Owner, string Entry)>();
 
         // Each parameter kept only if ITS OWN declared type name means the same
         // declaration in the consuming module as where the function was
@@ -950,8 +953,6 @@ internal sealed class ModuleAnalysis
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
             Offer(fn.Name, fn, module);
-        foreach (var entry in TransitionEntries(module, selected: null))
-            transitionEntries.Add(entry);
 
         foreach (var import in module.Imports)
         {
@@ -971,8 +972,6 @@ internal sealed class ModuleAnalysis
                 foreach (var qualifier in ImportBindings.QualifiersOf(import))
                     Offer(qualifier + "." + fn.Name, fn, source);
             }
-            foreach (var entry in TransitionEntries(source, selected))
-                transitionEntries.Add(entry);
         }
 
         // NOTHING is poisoned here for sharing a spelling with a constructor
@@ -1009,31 +1008,7 @@ internal sealed class ModuleAnalysis
             capabilities.Remove(key);
         foreach (var key in poisonedCapabilities)
             capabilities.Remove(key);
-        return (slots, capabilities, transitionEntries);
-    }
-
-    /// <summary>
-    /// The <c>(owner type, entry)</c> pairs one module's <c>transitions</c>
-    /// blocks declare, over shapes and entities alike.
-    /// <paramref name="selected"/> is an import's selective list, so a type the
-    /// consumer cannot name contributes nothing.
-    /// </summary>
-    private static IEnumerable<(string Owner, string Entry)> TransitionEntries(
-        ModuleDecl module, HashSet<string>? selected)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            var (owner, transitions) = decl switch
-            {
-                ShapeDecl shape => (shape.Name, shape.Transitions),
-                EntityDecl entity => (entity.Name, entity.Transitions),
-                _ => ((string?)null, (TransitionsBlock?)null),
-            };
-            if (owner is null || transitions is null) continue;
-            if (selected is not null && !selected.Contains(owner)) continue;
-            foreach (var entry in transitions.Entries)
-                yield return (owner, entry.Name);
-        }
+        return (slots, capabilities);
     }
 
     /// <summary>Whether two offers of one spelling declare the same slots. A

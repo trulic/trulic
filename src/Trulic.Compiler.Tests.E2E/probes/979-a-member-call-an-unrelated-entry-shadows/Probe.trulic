@@ -1,9 +1,7 @@
 module Probe
 
-// The answer side of the same decline. `Ledger` declares an entry called
-// `Read`, and `s.Read()` is a call to the function of that name because the
-// RECEIVER's type declares no such entry. Keying the decline on the bare name
-// instead silenced this call, and the emit then reported CS7036.
+// `s.Read()` names the function, not `Ledger`'s entry of that name: the
+// receiver's type is what says which, and `Read` takes a `Settings` first.
 
 union Status {
   Draft

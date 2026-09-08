@@ -296,7 +296,7 @@ public class ContextualCapabilityThreadingTests
                   }
                 }
                 """),
-            [], ["CS7036"], "the entity half of the shape-check row"),
+            [], ["CS7036"], "an entity declaration check reaches the host, as a shape's does"),
 
         ["a refined alias's check"] = new(
             ReadyCaller("""
@@ -316,7 +316,103 @@ public class ContextualCapabilityThreadingTests
             TransitionCaller("    using [Moment]\n"),
             [], ["CS7036"],
             "probes/979-a-contextual-call-in-a-transition-arrow-with-a-clause"),
+
+        // The RECEIVER SHAPE axis. The rule answers a member spelling by the
+        // receiver's TYPE, so the shape that carries the type must not change
+        // the answer — and where the binder types no receiver the rule declines,
+        // which `UfcsRewriter` does with the same receivers.
+        ["a receiver bound by a parameter"] = new(
+            Receiver("  return s.Read();"),
+            ["TRULIC2119"], [], "the shape every other receiver row is compared against"),
+
+        ["a receiver bound by a let"] = new(
+            Receiver("  let t = s;\n  return t.Read();"),
+            ["TRULIC2119"], [], "an inferred binding carries the type the binder gave it"),
+
+        ["a receiver the binder does not type"] = new(
+            Receiver("  return Echo(s).Read();"),
+            [], ["CS7036"], "probes/979-a-member-call-a-receiver-the-binder-cannot-type"),
+
+        ["a receiver whose type the callee does not take"] = new(
+            $$"""
+                module App
+
+                shape Settings {
+                  N: Integer
+
+                  example One {
+                    N: 1
+                  }
+                }
+
+                shape Widget {
+                  W: Integer
+
+                  example One {
+                    W: 1
+                  }
+                }
+
+                contextual Read(s: Settings): Boolean
+                  using [Moment]
+                  verify "reads" {
+                    (Settings.One, moment: "{{Moment}}") == true
+                  }
+                {
+                  return s.N > 0;
+                }
+
+                pure Pick(other: Widget): Boolean
+                  verify "picks" {
+                    (Widget.One) == false
+                  }
+                {
+                  return false;
+                }
+                """,
+            [], [], "the spelling names no call, so nothing is refused and nothing breaks"),
     };
+
+    /// <summary>
+    /// One capability-bearing callee over a shape receiver, plus a pure caller
+    /// whose body the row supplies. The receiver's SHAPE is the axis.
+    /// </summary>
+    private static string Receiver(string body) => $$"""
+        module App
+
+        shape Settings {
+          N: Integer
+
+          example One {
+            N: 1
+          }
+        }
+
+        contextual Read(s: Settings): Boolean
+          using [Moment]
+          verify "reads" {
+            (Settings.One, moment: "{{Moment}}") == true
+          }
+        {
+          return s.N > 0;
+        }
+
+        pure Echo(s: Settings): Settings
+          verify "echoes" {
+            (Settings.One) == Settings.One
+          }
+        {
+          return s;
+        }
+
+        pure Pick(s: Settings): Boolean
+          verify "picks" {
+            (Settings.One) == true
+          }
+        {
+        {{body}}
+        }
+        """;
 
     /// <summary>A capability-bearing predicate plus one declaration that calls
     /// it from a scope that is not a function.</summary>

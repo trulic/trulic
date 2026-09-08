@@ -761,6 +761,250 @@ public class CallCapabilityAnalyzerTests
     }
 
     /// <summary>
+    /// The entry's owner IS the receiver's type, and a visible function takes
+    /// that type in its first slot. The member spelling then names the FUNCTION
+    /// — the emitter lowers it that way — so declining silenced a call it goes
+    /// on to emit without the capability.
+    /// </summary>
+    [Fact]
+    public void AMemberCallTheEmitterLowersDespiteASameNamedEntry_IsRefused()
+    {
+        var diagnostics = Analyze("""
+            module Probe
+
+            union Status {
+              Draft
+              Live
+            }
+
+            contextual Read(i: Item): Boolean
+              using [Moment]
+            {
+              return i.N > 0;
+            }
+
+            entity Item {
+              Id: Uuid
+              N: Integer
+              Status: Status
+
+              transitions on Status {
+                Read() {
+                  Draft => Live
+                }
+              }
+            }
+
+            pure Pick(i: Item): Integer
+            {
+              return match i.Read() {
+                true => 1
+                false => 2
+              };
+            }
+            """);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", error.Code);
+        Assert.Contains("'Read'", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The receiver's SHAPE is an axis, so the answer must not turn on it. A
+    /// `let`-bound receiver carries the type the binder inferred, and the rule
+    /// reads the same relation it reads through a parameter.
+    /// </summary>
+    [Fact]
+    public void AReceiverBoundByALet_IsTypedByTheBinder()
+    {
+        var diagnostics = Analyze("""
+            module Probe
+
+            shape Settings {
+              N: Integer
+            }
+
+            contextual Read(s: Settings): Boolean
+              using [Moment]
+            {
+              return s.N > 0;
+            }
+
+            pure Pick(s: Settings): Integer
+            {
+              let t = s;
+              return match t.Read() {
+                true => 1
+                false => 2
+              };
+            }
+            """);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", error.Code);
+    }
+
+    /// <summary>
+    /// A receiver whose name an inner binding SHADOWS is typed by the binding in
+    /// scope at the call, not by the enclosing parameter. Reading
+    /// <c>caller.Params</c> by name answered `Item` for the inner `s` and
+    /// suppressed the call.
+    /// </summary>
+    [Fact]
+    public void AReceiverShadowedByAMatchBinding_IsTypedByTheInnerBinding()
+    {
+        var diagnostics = Analyze("""
+            module Probe
+
+            shape Settings {
+              N: Integer
+            }
+
+            union Wrapper {
+              Wrapped(Inner: Settings)
+              Empty
+            }
+
+            contextual Read(s: Settings): Boolean
+              using [Moment]
+            {
+              return s.N > 0;
+            }
+
+            pure Pick(s: Wrapper): Integer
+            {
+              return match s {
+                Wrapped(s) => match s.Read() {
+                  true => 1
+                  false => 2
+                }
+                Empty => 0
+              };
+            }
+            """);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", error.Code);
+    }
+
+    /// <summary>
+    /// A member spelling whose receiver the callee does NOT take in its first
+    /// slot names something else. <c>UfcsRewriter.TryRewriteUfcsCall</c> applies
+    /// the same test, so the rule and the lowering agree about what the spelling
+    /// names.
+    /// </summary>
+    [Fact]
+    public void AMemberCallTheCalleeCannotTakeAsAReceiver_IsDeclined()
+    {
+        Assert.Empty(Analyze("""
+            module Probe
+
+            shape Settings {
+              N: Integer
+            }
+
+            shape Widget {
+              W: Integer
+            }
+
+            contextual Read(s: Settings): Boolean
+              using [Moment]
+            {
+              return s.N > 0;
+            }
+
+            pure Pick(other: Widget): Integer
+            {
+              return match other.Read() {
+                true => 1
+                false => 2
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// An <c>extern</c> caller holds no capability either, and it is not a pure
+    /// function: the remedy that turns a caller <c>contextual</c> would take its
+    /// host-implementation contract away (ADR-0005), so the message names what
+    /// it is and the remedy stops at the call.
+    /// </summary>
+    [Fact]
+    public void AnExternCaller_IsNamedByWhatItIs()
+    {
+        var diagnostics = Analyze("""
+            extern module Probe
+
+            error ReadError {
+              NotReady
+            }
+
+            contextual Ready(n: Integer): Boolean
+              using [Moment]
+            {
+              return n > 0;
+            }
+
+            extern Hash(n: Integer): Bytes
+              check Ready(n)
+                rejects ReadError.NotReady
+            """);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", error.Code);
+        Assert.Equal(
+            "Function 'Hash' calls contextual function 'Ready', which requires capability "
+            + "'Moment'. An extern function holds no capability.",
+            error.Message);
+        Assert.Equal(
+            "Call a function that requires no capability. An extern function cannot declare "
+            + "one without losing its host implementation.",
+            error.Help);
+    }
+
+    /// <summary>
+    /// The receiver shapes the binder does not type. The rule declines, exactly
+    /// as <c>UfcsRewriter</c> declines the same receivers, so it says nothing
+    /// about a spelling the emitted code has not resolved either. Each still
+    /// emits CS7036, unchanged from before this rule existed, and
+    /// <c>probes/979-a-member-call-a-receiver-the-binder-cannot-type</c> records
+    /// it.
+    /// </summary>
+    [Theory]
+    [InlineData("a lambda parameter", """
+          return xs.map(s => s.Read());
+        """)]
+    [InlineData("a call result", """
+          return [Echo(one).Read()];
+        """)]
+    public void AReceiverShapeTheBinderDoesNotType_IsDeclined(string _, string body)
+    {
+        Assert.Empty(Analyze($$"""
+            module Probe
+
+            shape Settings {
+              N: Integer
+            }
+
+            contextual Read(s: Settings): Boolean
+              using [Moment]
+            {
+              return s.N > 0;
+            }
+
+            pure Echo(s: Settings): Settings
+            {
+              return s;
+            }
+
+            pure All(xs: List<Settings>, one: Settings): List<Boolean>
+            {
+            {{body}}
+            }
+            """));
+    }
+
+    /// <summary>
     /// A pattern head is a BINDER, not a call site, whatever construct carries
     /// it. `Ready(v) =&gt;` parses as a <see cref="CallExpr"/> identical to a
     /// call, so a rule that reasons about EVALUATED code rides

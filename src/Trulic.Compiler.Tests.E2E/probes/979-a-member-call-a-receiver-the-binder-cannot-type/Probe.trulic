@@ -1,0 +1,37 @@
+module Probe
+
+// TRULIC2119 declines a member spelling whose receiver the binder does not
+// type, as `UfcsRewriter` declines the same receivers. A lambda parameter and
+// a call result are the two shapes; each still reaches the host.
+
+shape Settings {
+  N: Integer
+
+  example One {
+    N: 1
+  }
+}
+
+contextual Read(s: Settings): Boolean using [Moment]
+  verify "reads" { (Settings.One, moment: "2026-01-01T00:00:00Z") == true }
+{
+  return s.N > 0;
+}
+
+pure Echo(s: Settings): Settings
+  verify "echoes" { (Settings.One) == Settings.One }
+{
+  return s;
+}
+
+pure All(xs: List<Settings>): List<Boolean>
+  verify "all" { ([Settings.One]) == [true] }
+{
+  return xs.map(s => s.Read());
+}
+
+pure One(s: Settings): Boolean
+  verify "one" { (Settings.One) == true }
+{
+  return Echo(s).Read();
+}

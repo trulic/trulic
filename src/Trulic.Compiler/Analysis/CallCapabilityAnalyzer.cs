@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -8,66 +9,32 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// Refuses a call whose <c>contextual</c> callee declares a capability the
 /// CALLING FUNCTION does not hold (TRULIC2119, #655's last paragraph and #657).
+/// <c>docs/language-reference.md</c> §4.4 states the rule and where it stops;
+/// this is the code that holds it.
 /// <para>
-/// <c>FunctionEmitter</c> appends one required parameter per declared
-/// capability (ADR-0011), so a call site fills those parameters from the
-/// capabilities the caller itself declares — its <c>using [...]</c> list, which
-/// a <c>pure</c> function does not have. Where the caller cannot supply one,
-/// <c>ExpressionEmitter.CapabilityArgumentsFor</c> declines to thread it,
-/// because threading a name nothing binds turns a missing argument into an
-/// unresolved identifier. The program then reached Roslyn as CS7036 with
-/// <c>compile check</c> clean, which is the invariant this rule holds.
-/// </para>
-/// <para>
-/// ONE relation, so one code: does the caller's capability set cover the
-/// callee's? A <c>pure</c> caller answers with the empty set and a
-/// <c>contextual</c> caller with its declared list, and the two quantifiers the
-/// issues name are the same question asked of those two sets.
-/// </para>
-/// <para>
-/// SCOPE, and this is the surface that states it. The rule reaches a call in a
-/// FUNCTION — its body and its <c>check</c> clauses, which
-/// <c>FunctionEmitter</c> lowers into one emitted method under one capability
-/// scope, because that emitter is the only site that calls
-/// <c>ExpressionEmitter.SetCapabilityContext</c>. Six other scopes lower a call
-/// and are outside, each with its own probe, and they are outside for TWO
-/// different reasons:
-/// <list type="bullet">
-///   <item>A <c>verify</c> row's expectation, an <c>example</c> value, a shape
-///   declaration check, a refined alias check and a projection handler hold no
-///   <c>using [...]</c> clause at all. Refusing there would refuse a program
-///   whose author has no clause to extend, which is a language decision this
-///   rule does not take.</item>
-///   <item>A transition arrow is NOT that case, and saying it is would be
-///   false: a <c>transitions</c> block does declare <c>using [...]</c>, and
-///   <c>TransitionEmitter</c> puts those capability parameters on the emitted
-///   entry method. It never establishes the capability context, so that scope
-///   gets neither the threading nor this rule. That is a mechanism gap in the
-///   emitter — #655's titled half one scope over — not a language question,
-///   and closing it belongs to the emitter rather than here.</item>
-/// </list>
-/// Every one of the six still emits CS7036, measured in both directions by
-/// <c>ContextualCapabilityThreadingTests</c> and by a probe per scope.
+/// SCOPE. The rule reaches a call in a FUNCTION — its body and its
+/// <c>check</c> clauses, which <c>FunctionEmitter</c> lowers into one emitted
+/// method under one capability scope, because that emitter is the only site
+/// that calls <c>ExpressionEmitter.SetCapabilityContext</c>. Six other scopes
+/// lower a call and are outside for two different reasons, and the difference
+/// matters to whoever closes them: five hold no <c>using [...]</c> clause at
+/// all, so refusing there is a language decision; a transition arrow DOES hold
+/// one and <c>TransitionEmitter</c> never reads it, which is a mechanism gap
+/// in that emitter. <c>ContextualCapabilityThreadingTests</c> measures all six
+/// in both directions, and each keeps a probe.
 /// </para>
 /// <para>
 /// A <c>proof</c> or <c>conjecture</c> row is outside for a third reason and
 /// stays outside even if the scopes above are taken in: no emitter lowers one.
-/// A proof is encoded for the SMT solver and a conjecture is evaluated by
-/// <c>ConjectureSampler</c>'s interpreter, so a contextual call there emits and
-/// runs today.
 /// </para>
 /// <para>
-/// A PATTERN head is not a call site. <c>Ready(v) =&gt;</c> parses as a
-/// <see cref="Ast.CallExpr"/> identical to a call, so this rule descends
-/// <see cref="AstWalk.EvaluatedChildren"/>: it is an EDGE consumer, and the
-/// pattern edges are what that walk excludes.
-/// </para>
-/// <para>
-/// What a call target NAMES is <see cref="ModuleAnalysis.CallCallee"/>'s
-/// answer, not a name test of this rule's own: that index admits a spelling
-/// only where the import discipline the emitters read admits it (ADR-0030), so
-/// a variant construction sharing a function's name declines there rather than
-/// being filtered out here.
+/// Three questions this rule does not answer itself.
+/// <see cref="ModuleAnalysis.CallCallee"/> says what a target names, under the
+/// import discipline the emitters read (ADR-0030).
+/// <see cref="AstWalk.EvaluatedChildren"/> says which positions are evaluated,
+/// so a pattern head — syntactically a <see cref="Ast.CallExpr"/> — is a binder
+/// here as everywhere. <see cref="BoundSites"/> types the receiver of a member
+/// spelling, so an inner binding that shadows an outer one answers.
 /// </para>
 /// </summary>
 public static class CallCapabilityAnalyzer
@@ -89,8 +56,11 @@ public static class CallCapabilityAnalyzer
                 : System.Array.Empty<string>();
 
             foreach (var root in LoweredRoots(function))
+            {
+                var types = TypesAtEachCall(function, root, analysis);
                 foreach (var call in Calls(root))
-                    Check(function, held, call, analysis, diagnostics);
+                    Check(function, held, call, types, analysis, diagnostics);
+            }
         }
 
         return diagnostics;
@@ -111,6 +81,53 @@ public static class CallCapabilityAnalyzer
             yield return check.Condition;
             yield return check.RejectsExpr;
         }
+    }
+
+    /// <summary>
+    /// The value scope at every call the binder reaches, keyed by node
+    /// IDENTITY. <see cref="BoundSites"/> owns let-shadowing, lambda parameters
+    /// and match-arm payload bindings, so a receiver spelled like an enclosing
+    /// parameter is typed by the binding that is actually in scope there.
+    /// <para>
+    /// The binder selects the TYPES; it does not select which calls are
+    /// checked. That stays <see cref="Descendants"/>'s evaluated walk, because
+    /// the binder must visit pattern positions to bind them and a pattern head
+    /// is not a call.
+    /// </para>
+    /// </summary>
+    private static Dictionary<AstNode, BoundSite> TypesAtEachCall(
+        FunctionDecl function, AstNode root, ModuleAnalysis analysis)
+    {
+        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        var types = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        foreach (var p in function.Params)
+        {
+            scope[p.Name] = p.Type.Name;
+            types[p.Name] = p.Type;
+        }
+
+        var codeRoot = new CodeRoot(
+            root, scope, function.Name, function.Name,
+            SyntacticExhaustiveness: true, InitialGuards: [],
+            CodeRootKind.FunctionBody, types);
+
+        var byNode = new Dictionary<AstNode, BoundSite>(NodeIdentity.Instance);
+        foreach (var site in BoundSites.Collect(codeRoot, analysis, n => n is CallExpr))
+            byNode[site.Node] = site;
+        return byNode;
+    }
+
+    /// <summary>An AST node is a record, so value equality would fold two calls
+    /// that read the same but stand in different scopes. The key is the node
+    /// itself.</summary>
+    private sealed class NodeIdentity : IEqualityComparer<AstNode>
+    {
+        public static NodeIdentity Instance { get; } = new();
+
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(AstNode obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     private static IEnumerable<CallExpr> Calls(AstNode root)
@@ -138,15 +155,15 @@ public static class CallCapabilityAnalyzer
         FunctionDecl caller,
         IReadOnlyList<string> held,
         CallExpr call,
+        IReadOnlyDictionary<AstNode, BoundSite> typesAtCall,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        if (NamesATransitionEntry(caller, call.Target, analysis))
-            return;
         // One resolution answers both halves, so the name this message carries
         // is the name the index resolved rather than a second reading of the
         // same node.
-        if (analysis.CallCallee(call.Target) is not { Capabilities.Count: > 0 } callee)
+        var receiverType = ReceiverType(call, typesAtCall);
+        if (analysis.CallCallee(call.Target, receiverType) is not { Capabilities.Count: > 0 } callee)
             return;
 
         var missing = callee.Capabilities
@@ -168,37 +185,32 @@ public static class CallCapabilityAnalyzer
     }
 
     /// <summary>
-    /// Whether a member spelling names a <c>transitions</c> entry its own
-    /// receiver declares, which is a different construct from a function that
-    /// shares the word.
+    /// The declared type of a member call's receiver, from the binder's scope at
+    /// that call. Null for any other target shape, and for a receiver the binder
+    /// does not type — a call result, an unwrapped <c>Option</c>, a field hop.
     /// <para>
-    /// The question is asked of the RECEIVER, so it is asked only where the
-    /// receiver's declared type is known — a parameter of the calling function.
-    /// A receiver this rule cannot type is NOT declined: the rule holds the
-    /// check-versus-emit invariant, and a decline is the side that ships
-    /// CS7036, so an unknown receiver is judged on the call instead. A name
-    /// alone cannot answer it either, which is why the index is keyed by the
-    /// pair.
-    /// </para>
-    /// <para>
-    /// Both sides of the decline are recorded, as ADR-0030 asks:
-    /// <c>probes/979-a-member-call-a-transition-entry-owns</c> is the call this
-    /// declines, and
-    /// <c>probes/979-a-member-call-an-unrelated-entry-shadows</c> is the call it
-    /// must not.
+    /// Null is a DECLINE at the member arm, which is what
+    /// <c>UfcsRewriter.TryRewriteUfcsCall</c> does with the same receiver, so
+    /// the rule says nothing about a spelling the emitted code has not resolved
+    /// either. <c>probes/979-a-member-call-a-receiver-the-binder-cannot-type</c>
+    /// records which side of the invariant that lands on, as ADR-0030 asks.
     /// </para>
     /// </summary>
-    private static bool NamesATransitionEntry(
-        FunctionDecl caller, AstNode target, ModuleAnalysis analysis)
+    private static TypeRef? ReceiverType(
+        CallExpr call, IReadOnlyDictionary<AstNode, BoundSite> typesAtCall)
     {
-        if (target is not MemberAccessExpr { Object: IdentifierExpr receiver } member)
-            return false;
-
-        var declaredType = caller.Params
-            .FirstOrDefault(p => string.Equals(p.Name, receiver.Name, System.StringComparison.Ordinal))
-            ?.Type.Name;
-
-        return analysis.DeclaresTransitionEntry(declaredType, member.MemberName);
+        if (call.Target is not MemberAccessExpr { Object: IdentifierExpr receiver })
+            return null;
+        if (!typesAtCall.TryGetValue(call, out var site))
+            return null;
+        if (site.Types.TryGetValue(receiver.Name, out var declared))
+            return declared;
+        // An unannotated `let` keeps its inferred type NAME and no `TypeRef`,
+        // by the binder's own rule. A bare name cannot carry type arguments, so
+        // a generic slot declines against it rather than matching on the head.
+        return site.Scope.TryGetValue(receiver.Name, out var name)
+            ? TypeRef.Simple(name)
+            : null;
     }
 
     /// <summary>A quoted, comma-joined list, the last two joined by "and".</summary>
@@ -215,17 +227,32 @@ public static class CallCapabilityAnalyzer
     /// <c>contextual</c> function may declare no capability at all, and it has
     /// no <c>using [...]</c> clause to name when it does not.
     /// </summary>
-    private static string HolderClause(FunctionDecl caller) =>
-        caller.Kind != FunctionKind.Contextual
-            ? "A pure function holds no capability."
-            : caller.Capabilities.Count == 0
-                ? $"'{caller.Name}' is contextual and declares no capability."
-                : $"'{caller.Name}' declares `using [{string.Join(", ", caller.Capabilities)}]`.";
+    private static string HolderClause(FunctionDecl caller) => caller.Kind switch
+    {
+        FunctionKind.Extern => "An extern function holds no capability.",
+        FunctionKind.Contextual when caller.Capabilities.Count == 0 =>
+            $"'{caller.Name}' is contextual and declares no capability.",
+        FunctionKind.Contextual =>
+            $"'{caller.Name}' declares `using [{string.Join(", ", caller.Capabilities)}]`.",
+        _ => "A pure function holds no capability.",
+    };
 
-    private static string Remedy(FunctionDecl caller, IReadOnlyList<string> missing) =>
-        caller.Kind == FunctionKind.Contextual
-            ? $"Add {Quoted(missing)} to the `using [...]` clause of '{caller.Name}', or call a "
-              + "function that requires no capability."
-            : $"Declare '{caller.Name}' as `contextual` with `using [{string.Join(", ", missing)}]`, "
-              + "or call a function that requires no capability.";
+    /// <summary>
+    /// The remedy, per caller kind. An <c>extern</c> gets a different one on
+    /// purpose: turning it <c>contextual</c> would take away the host
+    /// implementation its declaration exists for (ADR-0005), so the remedy stops
+    /// at the call.
+    /// </summary>
+    private static string Remedy(FunctionDecl caller, IReadOnlyList<string> missing) => caller.Kind switch
+    {
+        FunctionKind.Extern =>
+            "Call a function that requires no capability. An extern function cannot declare "
+            + "one without losing its host implementation.",
+        FunctionKind.Contextual =>
+            $"Add {Quoted(missing)} to the `using [...]` clause of '{caller.Name}', or call a "
+            + "function that requires no capability.",
+        _ =>
+            $"Declare '{caller.Name}' as `contextual` with `using [{string.Join(", ", missing)}]`, "
+            + "or call a function that requires no capability.",
+    };
 }
