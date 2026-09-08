@@ -40,7 +40,13 @@ public static class JUnitExporter
                 new XAttribute("skipped", skipped.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("errors", "0"),
                 new XAttribute("timestamp", now),
-                results.Select(BuildCase)));
+                results.Select(BuildCase),
+                // `tests="0"` with no failure is a green a publisher renders
+                // as a passing suite, so the run says in words what its
+                // counts leave to inference.
+                results.Count == 0
+                    ? new XElement("system-out", VerificationRunNotes.NoRowsEvaluated + ".")
+                    : null));
 
         return doc.ToString(SaveOptions.None);
     }
@@ -51,7 +57,9 @@ public static class JUnitExporter
             new XAttribute("name", r.EntryName),
             new XAttribute("classname", r.SourceFile),
             new XAttribute("file", r.SourceFile),
-            new XAttribute("line", r.Line.ToString(CultureInfo.InvariantCulture)));
+            r.Line > 0
+                ? new XAttribute("line", r.Line.ToString(CultureInfo.InvariantCulture))
+                : null);
 
         switch (r.State.ToPolicy().JUnitOutcome())
         {
@@ -80,7 +88,11 @@ public static class JUnitExporter
         if (r.Message is not null) sb.Append(r.Message).Append('\n');
         if (r.Actual is not null) sb.Append("Actual:   ").Append(r.Actual).Append('\n');
         if (r.Expected is not null) sb.Append("Expected: ").Append(r.Expected).Append('\n');
-        sb.Append("Source:   ").Append(r.SourceFile).Append('(').Append(r.Line).Append(',').Append(r.Column).Append(')');
+        // A line at or below zero is "unknown location": an entry that never
+        // ran, such as an aborted run's, occupies no position.
+        sb.Append("Source:   ").Append(r.SourceFile);
+        if (r.Line > 0)
+            sb.Append('(').Append(r.Line).Append(',').Append(r.Column).Append(')');
         return sb.ToString();
     }
 }
