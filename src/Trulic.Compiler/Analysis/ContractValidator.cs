@@ -394,7 +394,7 @@ public sealed class ContractValidator
     /// ways a rejection is — bare, qualified, positional, braced — so the
     /// answer comes from <see cref="RejectionForms"/>, which owns that list.
     /// A projection's event union is fixed by its header, so a bare event
-    /// variant is legal and was the one spelling a switch here missed.
+    /// variant is legal in an event list.
     /// </summary>
     private static string? ExtractEventVariantName(AstNode node) =>
         RejectionForms.VariantOf(node);

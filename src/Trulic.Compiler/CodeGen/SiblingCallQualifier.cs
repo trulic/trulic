@@ -168,18 +168,32 @@ internal static class SiblingCallQualifier
 
     /// <summary>
     /// A rejection expectation: its HEAD names an error member and its payload
-    /// is an ordinary value position. The head is left alone BY POSITION rather
-    /// than by name, so a member is safe here whatever else shares its
-    /// spelling; the payload takes the same walk every other value position
-    /// takes, including that walk's variant-name decline.
+    /// is an ordinary value position. Both facts are decided BY POSITION.
+    /// <para>
+    /// The head is left alone because of where it sits, so a member is safe here
+    /// whatever else shares its spelling. The payload is walked with the
+    /// variant-name decline OFF, because that decline exists for the head — it
+    /// reads "a bare <c>Ready(1)</c> is a payload variant construction" — and
+    /// inside the payload the member meaning is already spent. Leaving the
+    /// decline on there left a nested sibling call bare while
+    /// <c>ExpressionEmitter</c> lowered the same node as a CALL, so the two
+    /// disagreed and the manifest named a symbol nothing binds.
+    /// </para>
+    /// <para>
+    /// The cost is stated rather than hidden: a payload value that is itself a
+    /// bare positional variant construction, whose variant shares a name with a
+    /// module-level function, is qualified into the functions class. The emitter
+    /// lowers that same node as a call, so the rewrite now AGREES with it.
+    /// </para>
     /// </summary>
     private static AstNode RewriteRejection(AstNode value, in Context ctx)
     {
+        var payloadCtx = new Context(ctx.LocalFunctions, EmptyShadow, ctx.FunctionsClass);
         switch (value)
         {
             case CallExpr call:
             {
-                var arguments = RewriteAll(call.Arguments, ctx, EmptyShadow);
+                var arguments = RewriteAll(call.Arguments, payloadCtx, EmptyShadow);
                 return ReferenceEquals(arguments, call.Arguments)
                     ? call
                     : call with { Arguments = arguments };
@@ -190,7 +204,7 @@ internal static class SiblingCallQualifier
                 List<FieldAssignment>? rewritten = null;
                 for (var i = 0; i < ctor.Assignments.Count; i++)
                 {
-                    var next = (FieldAssignment)Rewrite(ctor.Assignments[i], ctx, EmptyShadow);
+                    var next = (FieldAssignment)Rewrite(ctor.Assignments[i], payloadCtx, EmptyShadow);
                     if (!ReferenceEquals(next, ctor.Assignments[i]))
                         rewritten ??= new List<FieldAssignment>(ctor.Assignments);
                     if (rewritten is not null)

@@ -24,6 +24,18 @@ internal readonly record struct RejectionForm(
     /// <summary>Whether the form writes a payload at all. A form without one
     /// names the member and says nothing about its fields.</summary>
     public bool HasPayload => PositionalPayload is not null || NamedPayload is not null;
+
+    /// <summary>
+    /// The error TYPE the form spells, or null when the member is bare. An
+    /// import qualifier may sit in front of the type — <c>L.E.Alpha</c> gives
+    /// an <see cref="Owner"/> of <c>"L.E"</c> — so the type is the owner's last
+    /// segment. Stated here once, rather than at each consumer that needs a
+    /// type where the record carries a spelling.
+    /// </summary>
+    public string? OwnerType => Owner is null ? null : RejectionForms.LastSegment(Owner);
+
+    /// <summary>The member as the author wrote it, qualifier included.</summary>
+    public string Spelling => Owner is null ? Variant : $"{Owner}.{Variant}";
 }
 
 /// <summary>How far a rejection spelling resolves against a declared error
@@ -34,8 +46,10 @@ internal enum RejectionTargetKind
     NoForm,
 
     /// <summary>The subject's own error channel resolves to no domain, so
-    /// nothing here is determined. Its own rule reports that channel
-    /// (TRULIC2103); saying it again at the row would report one defect
+    /// nothing here is determined. A channel that names no error declaration is
+    /// already refused where it is written — TRULIC2004 on a function's clause,
+    /// TRULIC2103 on a transitions block's, TRULIC2056 when a block rejects two
+    /// unions — so saying it again at the row would report one defect
     /// twice.</summary>
     UnknownChannel,
 
@@ -104,7 +118,7 @@ internal readonly record struct RejectionTarget(
 /// the verification tier, <see cref="TransitionRejections"/>, and
 /// <c>Mutation.MutationVariantGenerator</c>. Each carries a scope or an owner
 /// pair this owner has no parameter for. So the claim here is the narrow one:
-/// the five consumers named above, and nothing wider.
+/// the four consumers named above, and nothing wider.
 /// </para>
 /// </summary>
 internal static class RejectionForms
@@ -181,7 +195,7 @@ internal static class RejectionForms
                 : new RejectionTarget(RejectionTargetKind.UnknownMember, form, channel, null);
         }
 
-        var written = ErrorDomainFor(LastSegment(form.Owner), index);
+        var written = ErrorDomainFor(form.OwnerType!, index);
         if (written is null)
             return new RejectionTarget(RejectionTargetKind.UnknownOwner, form, null, null);
         if (written.Variant(form.Variant) is not { } member)
@@ -212,7 +226,9 @@ internal static class RejectionForms
             : null;
     }
 
-    private static string LastSegment(string dotted)
+    /// <summary>The last dotted segment of a spelling — one statement of the
+    /// rule that a qualifier sits in FRONT of the name it qualifies.</summary>
+    public static string LastSegment(string dotted)
     {
         var index = dotted.LastIndexOf('.');
         return index < 0 ? dotted : dotted.Substring(index + 1);

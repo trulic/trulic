@@ -132,7 +132,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   payload was refused and the "Partial Matching" rule §7.5 documents could not
   be written. An expectation states which fields must match and builds no
   value, so the totality requirement no longer applies to those two positions;
-  every other position constructs and is unchanged.
+  every other position constructs and is unchanged, including a construction
+  nested INSIDE a payload. §3.5.1 states the rule where an author first meets
+  the brace, and `TRULIC2070`'s own summary states it too.
 - **Three legal programs the compiler turned away, on codes `trulic.json`
   cannot demote (#979).** Each drew a band-2 error no configuration can
   override.

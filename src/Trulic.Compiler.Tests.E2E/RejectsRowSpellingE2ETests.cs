@@ -180,6 +180,46 @@ public class RejectsRowSpellingE2ETests
     }
 
     /// <summary>
+    /// A payload value the field's declared type cannot hold has no comparison
+    /// this emitter can write. The row declines — and the MODULE still builds,
+    /// so every other row keeps its verdict. Nothing in `compile check` reaches
+    /// an `Option` slot, so this is the arm that holds the line there.
+    /// </summary>
+    [Fact]
+    public void APayloadValueTheSlotCannotHold_DeclinesTheRow_AndBuildsTheModule()
+    {
+        var entries = CompileManifest("""
+            module Probe.UnholdableSlot
+
+            error E {
+              Boom(Note: Option<String>)
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              verify "happy" { (5) == 5 }
+              verify "row" { (11) rejects Boom { Note: "why" } }
+            {
+              if (n > 10) {
+                reject E.Boom { Note: Some("why") };
+              }
+              return n;
+            }
+            """);
+
+        Assert.Equal(2, entries.Count);
+        var ctx = new RecordingRunContext();
+        entries[1].Run(ctx);
+
+        Assert.Equal(VerifyOutcome.Unverified, ctx.Outcome);
+        Assert.Equal("Boom.Note states a value its declared type cannot hold", ctx.Message);
+
+        var happy = new RecordingRunContext();
+        entries[0].Run(happy);
+        Assert.Equal(VerifyOutcome.Pass, happy.Outcome);
+    }
+
+    /// <summary>
     /// A member of ANOTHER visible error type is a claim the call can never
     /// meet. The row fails and names the channel; nothing type-tests, because
     /// the rejection's static type could never hold that pattern (CS8121).
@@ -210,8 +250,10 @@ public class RejectsRowSpellingE2ETests
         entries[1].Run(ctx);
 
         Assert.Equal(VerifyOutcome.Fail, ctx.Outcome);
-        Assert.Equal("Boom", ctx.Actual);
-        Assert.Equal("Boom", ctx.Expected);
+        // Both slots carry a qualified member: two bare names would read the
+        // same, which is the case this arm exists for.
+        Assert.Equal("MyErr.Boom", ctx.Actual);
+        Assert.Equal("Other.Boom", ctx.Expected);
         Assert.Equal(
             "Other.Boom is not a member of MyErr, the error this call rejects with",
             ctx.Message);

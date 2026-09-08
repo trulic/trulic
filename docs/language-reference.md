@@ -1622,6 +1622,15 @@ fields-bind-by-colon surface. Reject sites (`reject E.Kind { … }`) carry the m
 ceremony deliberately: that payload feeds structured error data and generated
 docs, where field names are the point.
 
+**A construction is total; an expectation is not.** A construction and a `with`
+update build a value, so every declared field must end up set: a named record
+that omits one is `TRULIC2070`, because the emitted code fills the payload by
+declared field order and a gap would misalign it. An EXPECTATION builds nothing.
+It states which fields must match, so it names the ones it compares and says
+nothing about the rest — the rule a `rejects` payload (§6.1.3) and an `emits`
+event (§7.5) both follow. Both surfaces still refuse a field the variant does
+not declare: a name that matches nothing would be dropped in silence.
+
 ## 3.6 Shapes (Domain Records)
 
 Shapes define invariants via `check` statements that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
@@ -1738,7 +1747,7 @@ shape Order {
     }
     ```
 
-    Two consequences follow. You cannot declare an `error` purely to receive the injected member: an `error` with no variants is refused, and `InvalidState` is injected only into an error a `rejects` clause selects. And an `error` a block declares but never rejects with is not the channel — a row naming one of its members is `TRULIC3004`.
+    Two consequences follow. You cannot declare an `error` purely to receive the injected member: an `error` with no variants is refused, and `InvalidState` is injected only into an error a `rejects` clause selects. And an `error` declared elsewhere in the module, which no arrow in the block rejects with, is not this block's channel — a row naming one of its members is `TRULIC3004`.
 9. **Reserved Names**: The generated entry method reads members off two types. It reaches the state machine through the target field's declared type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
 10. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
 11. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and `map`/`filter` lambda parameters — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute (for example an element of a `map` result, whose element type is not modeled) is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
@@ -4199,19 +4208,24 @@ member the row names. Four spellings name a member, and each one is compared.
 | Positional payload | `(11) rejects TooBig(10)` | `TooBig`, and its payload field equals `10` |
 | Braced payload | `(11) rejects TooBig { Max: 10 }` | `TooBig`, and its `Max` field equals `10` |
 
-A bare member is a member of the error type the subject declares after
-`rejects`, and of nothing else. That makes the bare spelling total: a second
-visible error type that declares the same member name changes no answer, so a
-bare member is never ambiguous. A positional payload names one field, because a
-variant of two or more fields takes the braced form only (ADR-0013).
+A bare member is a member of the error channel its subject RETURNS, and of
+nothing else. That makes the bare spelling total: a second visible error type
+that declares the same member name changes no answer, so a bare member is never
+ambiguous. Each subject has exactly one channel — a function's `rejects` clause,
+a projection's contract, and for a `transitions` block the union its arrows
+reject or the synthesized `InvalidStateError` (§3.6.1 item 8). A positional
+payload names one field, because a variant of two or more fields takes the
+braced form only (ADR-0013).
 
 **What is compared.** The member always. A payload field only where the row
 writes one: each field the row names is compared with the field the rejection
 carries, under that field's declared equality (§3.7.5). A row that writes no
 payload says nothing about the payload, and a braced row that names some fields
 says nothing about the rest — the same partial rule an `emits` event follows
-(§7.5). An expectation is not a construction: it states which fields must
-match, so it owes no field it does not name.
+(§7.5). An expectation is not a construction (§3.5.1): it states which fields
+must match, so it owes no field it does not name. A braced payload that names
+NO field — `rejects TooBig { }` — states the member alone, and a field named
+twice is refused, because an expectation states one value per field.
 
 Declared equality is the whole rule, so an ENTITY payload compares by identity
 (§3.7.5, ADR-0021). A row that names one example passes against a different
@@ -4222,13 +4236,23 @@ example below shows it.
 the member it produced against the member the row named. A payload mismatch
 reports the two values, with `<Member>.<Field>` as the site.
 
-**What `compile check` refuses.** The member is resolved against the declared
-channel, so three rows are refused before the run: an owner no visible type
-declares (**TRULIC2001**), a member the channel does not carry
-(**TRULIC3004**), and a payload field the member does not declare
-(**TRULIC2070**). A member of ANOTHER visible error type is a claim the call
-can never meet rather than a malformed program, so it compiles and the row
-reports `Failed`, naming the channel.
+**What `compile check` refuses.** The member is resolved against the channel the
+subject returns, so five rows are refused before the run:
+
+| Refused row | Code |
+| --- | --- |
+| An owner whose type no visible declaration names | **TRULIC2001** |
+| A member the channel does not carry | **TRULIC3004** |
+| A payload field the member does not declare, or names twice | **TRULIC2070** |
+| A positional payload over a member of two or more fields | **TRULIC2067** |
+| A positional payload of the wrong length | **TRULIC2096** |
+| A payload value the field's declared type cannot hold | **TRULIC2115** |
+| A row whose subject declares no channel, so it can only succeed | **TRULIC2007** |
+
+A member of ANOTHER visible error type is a claim the call can never meet
+rather than a malformed program, so it compiles and the row reports `Failed`,
+naming both members. A payload value whose type this rule cannot decide leaves
+the row `Unverified` rather than a comparison the host cannot build.
 
 ```trulic emit
 module Docs.RejectsRows
@@ -5054,8 +5078,8 @@ verify "Order Submission" {
 - **Named Properties**: `emits [EventType { Field: Value }]` readable property assertions
 - **Partial Matching**: Omit properties you don't need to verify. An expectation
   states which fields must match, so it owes no field it does not name — the
-  rule a `rejects` payload follows too (§6.1.3). Each field it does name is
-  compared under that field's declared equality (§3.7.5)
+  rule §3.5.1 states and a `rejects` payload follows too (§6.1.3). Each field it
+  does name is compared under that field's declared equality (§3.7.5)
 - **Empty Events**: `emits []` asserts no events were emitted
 - **Combined Assertions**: Test both return value and events in a single assertion
 

@@ -51,6 +51,13 @@ public static class DiagnosticCodes
     public const string TypeMismatch = "TRULIC2004";
     public const string TraitNotSatisfied = "TRULIC2005";
     public const string InvalidTransitionState = "TRULIC2006";
+    /// <summary>
+    /// A row states a rejection its subject cannot produce, because the subject
+    /// declares no rejection channel at all: a function with no <c>rejects</c>
+    /// clause returns its value and nothing else. The row's claim is not merely
+    /// false — no execution can meet it — and the emitted check would read an
+    /// error channel the return type does not carry.
+    /// </summary>
     public const string UndeclaredRejection = "TRULIC2007";
     public const string InvalidCapability = "TRULIC2008";
     public const string UnresolvedImport = "TRULIC2009";
@@ -585,6 +592,15 @@ public static class DiagnosticCodes
     /// Codegen lowers the named record to the positional factory by declared
     /// field order, so an unknown assignment would be silently dropped and a
     /// missing one would misalign — surface it instead.
+    /// <para>
+    /// THE TOTALITY HALF APPLIES TO A CONSTRUCTION, NOT TO AN EXPECTATION. A
+    /// <c>rejects</c> value and an <c>emits</c> event build no value: each
+    /// states which fields must match, so an omitted field is not a missing one
+    /// and only the surplus half fires there. The reference states the rule for
+    /// authors at §3.5.1 and applies it at §6.1.3 and §7.5;
+    /// <see cref="Analysis.RejectionRowAnalyzer"/> raises the surplus half for a
+    /// rejection, against the channel the subject returns.
+    /// </para>
     /// </summary>
     public const string InvalidVariantConstructionField = "TRULIC2070";
 

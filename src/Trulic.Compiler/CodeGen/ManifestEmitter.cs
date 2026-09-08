@@ -149,8 +149,6 @@ public static class ManifestEmitter
         // `VariantDomains` states for a name-keyed build. Every position that
         // resolves a union or error member here reads it: an emitted event's
         // field types, a rejection's member, a rejection payload's field types.
-        // Read through `Domains(module, importedModules)` so a caller that
-        // reaches an emit helper directly still gets an index.
         _domains = VariantDomains.BuildIndex(ScopeModules(module, importedModules));
         var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
         foreach (var m in importedModules.Prepend(module))
@@ -772,7 +770,7 @@ public static class ManifestEmitter
             sb.AppendLine("                    {");
             sb.AppendLine(
                 $"                        ctx.Fail(__events[{i}].GetType().Name, "
-                + $"\"{Escape(LastSegmentOf(variantType))}\");");
+                + $"\"{Escape(RejectionForms.LastSegment(variantType))}\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
 
@@ -783,8 +781,7 @@ public static class ManifestEmitter
                 {
                     var field = constructExpr.Assignments[f];
                     var fieldType = parts.Length >= 2 && field.Path.Count == 1
-                        ? ResolveVariantFieldType(
-                            module, importedModules, parts[0], parts[^1], field.Path[0])
+                        ? ResolveVariantFieldType(parts[0], parts[^1], field.Path[0])
                         : null;
                     EmitPayloadFieldCheck(
                         sb,
@@ -817,6 +814,18 @@ public static class ManifestEmitter
         StringBuilder sb, string fieldAccess, AstNode value, TypeRef? fieldType,
         string expectationLocal, string label)
     {
+        // Determine positively, or decline. A value the slot cannot hold has no
+        // comparison this emitter can write, so the row states nothing rather
+        // than costing the whole module its verdicts.
+        if (!LiteralFillsSlot(value, fieldType))
+        {
+            sb.AppendLine(
+                $"                    ctx.Unverified(\"{Escape(label)} states a value its "
+                + $"declared type cannot hold\");");
+            sb.AppendLine("                    return;");
+            return;
+        }
+
         var expectation = ExpectationOf(value, fieldType);
         var expectedFieldCode = expectation.Raw;
         string? fieldRefused = null;
@@ -860,13 +869,6 @@ public static class ManifestEmitter
     private static string VariantRecordType(string variantTypeName) =>
         CommonEmitter.VariantBackingType(variantTypeName);
 
-    /// <summary>The member name at the end of a dotted spelling.</summary>
-    private static string LastSegmentOf(string dotted)
-    {
-        var index = dotted.LastIndexOf('.');
-        return index < 0 ? dotted : dotted.Substring(index + 1);
-    }
-
     /// <summary>
     /// The variant domains visible to the module being emitted, built once at
     /// <see cref="Emit(ModuleDecl, IReadOnlyList{ModuleDecl}, string, TrulicProjectConfig, IReadOnlyDictionary{string, ulong}, IReadOnlyDictionary{ValueTuple{string, string}, bool})"/>.
@@ -876,20 +878,22 @@ public static class ManifestEmitter
     [System.ThreadStatic]
     private static VariantDomainIndex? _domains;
 
-    /// <summary>The index, rebuilt only when a caller reached an emit helper
-    /// without going through <c>Emit</c>.</summary>
-    private static VariantDomainIndex Domains(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules) =>
-        _domains ??= VariantDomains.BuildIndex(ScopeModules(module, importedModules));
+    /// <summary>The index this emit established. Every emit helper is private
+    /// and every path into one starts at <c>Emit</c>, which sets it, so a null
+    /// here is a programming error rather than a scope to rebuild from — and a
+    /// rebuild-on-null would hand a stale module's index to whatever reached
+    /// past <c>Emit</c>.</summary>
+    private static VariantDomainIndex Domains() =>
+        _domains ?? throw new InvalidOperationException(
+            "the manifest emitter's variant-domain index is established by Emit");
 
     /// <summary>Resolves a union/error variant field's declared type through the
     /// variant-domain owner (#613), so effective error variants (extern faults)
     /// and IMPORTED unions resolve their payload fields too.</summary>
     private static TypeRef? ResolveVariantFieldType(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
         string unionName, string variantName, string fieldName)
     {
-        var domain = Domains(module, importedModules).DomainOf(unionName);
+        var domain = Domains().DomainOf(unionName);
         return domain?.PayloadOf(variantName)?.FirstOrDefault(f => f.Name == fieldName)?.Type;
     }
 
@@ -1187,6 +1191,40 @@ public static class ManifestEmitter
     }
 
     /// <summary>
+    /// Whether a written value can be COMPARED against a slot of
+    /// <paramref name="fieldType"/>. A non-literal is compared boxed, which
+    /// always builds. A literal is cast to the slot's type on both sides, so it
+    /// must be one the slot can hold — otherwise the cast is a build error over
+    /// C# the author never wrote, and a whole module loses its verdicts.
+    /// <para>
+    /// The slot is read at the END of its alias chain, the type
+    /// <see cref="ExpressionEmitter.EmitAliasHopsDown"/> casts down to, so a
+    /// <c>Money</c> slot answers as the <c>Decimal</c> it renames. A chain the
+    /// emit registry cannot resolve answers as the declared name, which is the
+    /// conservative direction: an unresolved alias reads as a slot no literal
+    /// fills, and the row declines instead of guessing.
+    /// </para>
+    /// </summary>
+    private static bool LiteralFillsSlot(AstNode value, TypeRef? fieldType)
+    {
+        if (fieldType is null) return true;
+        if (value is UnaryExpr { Operator: "-", Operand: LiteralExpr } negated)
+            return LiteralFillsSlot(negated.Operand, fieldType);
+        if (value is not LiteralExpr literal) return true;
+
+        var slot = ExpressionEmitter.ResolvedBaseType(fieldType).Name;
+        return literal.Kind switch
+        {
+            LiteralKind.Integer => ScalarSlotFit.IsNumeric(slot),
+            LiteralKind.Decimal => string.Equals(slot, "Decimal", StringComparison.Ordinal),
+            LiteralKind.Boolean => string.Equals(slot, "Boolean", StringComparison.Ordinal),
+            LiteralKind.String => string.Equals(slot, "String", StringComparison.Ordinal)
+                || CommonEmitter.StringLiteralHostType(slot) is not null,
+            _ => true,
+        };
+    }
+
+    /// <summary>
     /// A <c>rejects</c> row: the call must reject, with the member the row
     /// names, carrying the payload the row writes.
     /// <para>
@@ -1217,35 +1255,18 @@ public static class ManifestEmitter
         sb.AppendLine("                    }");
 
         var target = RejectionForms.ResolveTarget(
-            rejectsValue, declaredErrorType, Domains(module, importedModules));
+            rejectsValue, declaredErrorType, Domains());
 
-        if (target.Kind == RejectionTargetKind.NoForm)
+        // Two declines, and both return nothing: the row names no member, or
+        // the subject's channel resolves to no domain, so which member arrived
+        // is not a question this emitter can answer. A pass here would be a
+        // claim.
+        if (target.Kind is RejectionTargetKind.NoForm or RejectionTargetKind.UnknownChannel)
         {
-            // The row names no member, so it states nothing about which
-            // rejection arrived. Reporting a pass here would be a claim.
-            sb.AppendLine("                    ctx.Unverified(\"the `rejects` expectation names no error member\");");
-            return;
-        }
-
-        // The subject's channel resolves to no domain, so nothing about this
-        // row is determined. A written spelling still type-tests, which is what
-        // it did before the channel was consulted at all; a bare one has
-        // nothing to be a member OF.
-        if (target.Kind == RejectionTargetKind.UnknownChannel)
-        {
-            if (target.Form.Owner is null)
-            {
-                sb.AppendLine(
-                    "                    ctx.Unverified(\"the `rejects` expectation names no "
-                    + "error member\");");
-                return;
-            }
-            EmitRejectsMemberTest(
-                sb,
-                ExpressionEmitter.StripImportQualifier($"{target.Form.Owner}.{target.Form.Variant}"),
-                target.Form.Variant,
-                binding: string.Empty);
-            sb.AppendLine("                    ctx.Pass();");
+            var reason = target.Kind == RejectionTargetKind.NoForm
+                ? "the `rejects` expectation names no error member"
+                : "the error this call rejects with names no declared type";
+            sb.AppendLine($"                    ctx.Unverified(\"{Escape(reason)}\");");
             return;
         }
 
@@ -1309,9 +1330,14 @@ public static class ManifestEmitter
         var message = declaredErrorType is null
             ? $"{spelled} is not a member of the error this call rejects with"
             : $"{spelled} is not a member of {declaredErrorType}, the error this call rejects with";
+        // Both slots carry a QUALIFIED member. The row exists for the case where
+        // two error types share a member's name, so two bare names would read
+        // identically and the report would say nothing.
+        var actual = declaredErrorType is null
+            ? "(__result.Error?.GetType().Name ?? \"<null>\")"
+            : $"\"{Escape(declaredErrorType)}.\" + (__result.Error?.GetType().Name ?? \"<null>\")";
         sb.AppendLine(
-            "                    ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", "
-            + $"\"{Escape(target.Form.Variant)}\", \"{Escape(message)}\");");
+            $"                    ctx.Fail({actual}, \"{Escape(spelled)}\", \"{Escape(message)}\");");
     }
 
     /// <summary>

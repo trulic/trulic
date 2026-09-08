@@ -31,12 +31,9 @@ public static class VariantConstructionAnalyzer
         {
             if (rejectionHeads.Contains(site.Call))
                 continue;
-            var fieldList = string.Join(", ", site.Variant.Fields.Select(f => $"{f.Name}: …"));
             yield return new Diagnostic(
                 DiagnosticCodes.PositionalVariantConstruction,
-                $"Variant '{site.OwnerName}.{site.Variant.Name}' has {site.Variant.Fields.Count} payload fields "
-                + $"and must be constructed by name: '{site.Variant.Name} {{ {fieldList} }}', not positionally. "
-                + "Positional construction can silently swap two same-typed fields (ADR-0013).",
+                PositionalConstructionMessage(site.OwnerName, site.Variant),
                 DiagnosticSeverity.Error,
                 site.Call.Location);
         }
@@ -61,15 +58,9 @@ public static class VariantConstructionAnalyzer
                 {
                     continue;
                 }
-                var payload = target.Variant.Fields.Count == 0
-                    ? "no payload"
-                    : $"1 payload field ({target.Variant.Fields[0].Name}: "
-                      + $"{target.Variant.Fields[0].Type.Name})";
                 yield return new Diagnostic(
                     DiagnosticCodes.PositionalVariantArity,
-                    $"Variant '{target.Owner}.{target.Variant.Name}' has {payload} "
-                    + $"but is applied to {call.Arguments.Count} "
-                    + $"{(call.Arguments.Count == 1 ? "argument" : "arguments")}.",
+                    PositionalArityMessage(target.Owner, target.Variant, call.Arguments.Count),
                     DiagnosticSeverity.Error,
                     call.Location);
             }
@@ -98,8 +89,7 @@ public static class VariantConstructionAnalyzer
                     if (name is not null && !declared.Contains(name))
                         yield return new Diagnostic(
                             DiagnosticCodes.InvalidVariantConstructionField,
-                            $"Variant '{vr.Owner}.{vr.Variant.Name}' has no field '{name}'. "
-                            + $"Declared fields: {string.Join(", ", vr.Variant.Fields.Select(f => f.Name))}.",
+                            UnknownFieldMessage(vr.Owner, vr.Variant, name),
                             DiagnosticSeverity.Error,
                             a.Location);
                 }
@@ -117,6 +107,46 @@ public static class VariantConstructionAnalyzer
                             DiagnosticSeverity.Error,
                             ctor.Location);
             }
+    }
+
+    /// <summary>
+    /// The three payload messages, stated once. <see cref="RejectionRowAnalyzer"/>
+    /// raises the same three codes over an expectation, which it must resolve
+    /// against the channel rather than by name — so it reads the wording here
+    /// and one code never speaks two ways.
+    /// </summary>
+    internal static string PositionalConstructionMessage(string owner, UnionVariant variant)
+    {
+        var fieldList = string.Join(", ", variant.Fields.Select(f => $"{f.Name}: …"));
+        return $"Variant '{owner}.{variant.Name}' has {variant.Fields.Count} payload fields "
+            + $"and must be constructed by name: '{variant.Name} {{ {fieldList} }}', not positionally. "
+            + "Positional construction can silently swap two same-typed fields (ADR-0013).";
+    }
+
+    /// <inheritdoc cref="PositionalConstructionMessage"/>
+    internal static string PositionalArityMessage(string owner, UnionVariant variant, int written)
+    {
+        var payload = variant.Fields.Count == 0
+            ? "no payload"
+            : $"1 payload field ({variant.Fields[0].Name}: {variant.Fields[0].Type.Name})";
+        return $"Variant '{owner}.{variant.Name}' has {payload} "
+            + $"but is applied to {written} {(written == 1 ? "argument" : "arguments")}.";
+    }
+
+    /// <inheritdoc cref="PositionalConstructionMessage"/>
+    internal static string UnknownFieldMessage(string owner, UnionVariant variant, string field) =>
+        $"Variant '{owner}.{variant.Name}' has no field '{field}'. "
+        + $"Declared fields: {string.Join(", ", variant.Fields.Select(f => f.Name))}.";
+
+    /// <summary>Every verify / proof / conjecture assertion one function
+    /// carries, in declaration order. Shared with
+    /// <see cref="RejectionRowAnalyzer"/> so the set this analyzer WITHHOLDS a
+    /// rejection head from and the set that rule answers for cannot drift.</summary>
+    internal static IEnumerable<VerifyAssertion> AssertionsOf(FunctionDecl fn)
+    {
+        foreach (var a in fn.VerifyBlocks.SelectMany(b => b.Assertions)) yield return a;
+        foreach (var a in fn.ProofBlocks.SelectMany(b => b.Assertions)) yield return a;
+        foreach (var a in fn.ConjectureBlocks.SelectMany(b => b.Assertions)) yield return a;
     }
 
     /// <summary>Resolves a construct type name (qualified or bare) to a variant,
@@ -425,9 +455,7 @@ public static class VariantConstructionAnalyzer
             switch (decl)
             {
                 case FunctionDecl fn:
-                    foreach (var a in fn.VerifyBlocks.SelectMany(b => b.Assertions)) yield return a;
-                    foreach (var a in fn.ProofBlocks.SelectMany(b => b.Assertions)) yield return a;
-                    foreach (var a in fn.ConjectureBlocks.SelectMany(b => b.Assertions)) yield return a;
+                    foreach (var a in AssertionsOf(fn)) yield return a;
                     break;
                 case ShapeDecl { Transitions: { } shapeTransitions }:
                     foreach (var a in shapeTransitions.VerifyBlocks.SelectMany(b => b.Assertions))

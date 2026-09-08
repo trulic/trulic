@@ -84,17 +84,10 @@ internal static class RejectionWitnessIndex
     {
         if (RejectionForms.Resolve(rejectsValue) is not { } form) return null;
         // A qualified reference must name this function's rejects union; a bare
-        // variant inherits it. An import qualifier may sit in front of the union
-        // (`L.E.Bad`), so the union is the owner's last segment.
-        var union = form.Owner is null ? null : LastSegment(form.Owner);
-        return union is null || union == rejectsName
+        // variant inherits it. `OwnerType` is where the rule that an import
+        // qualifier sits in FRONT of the type is stated.
+        return form.OwnerType is null || form.OwnerType == rejectsName
             ? $"{rejectsName}.{form.Variant}"
             : null;
-    }
-
-    private static string LastSegment(string dotted)
-    {
-        var index = dotted.LastIndexOf('.');
-        return index < 0 ? dotted : dotted.Substring(index + 1);
     }
 }

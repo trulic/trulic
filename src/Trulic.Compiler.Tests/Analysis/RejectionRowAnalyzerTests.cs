@@ -111,6 +111,149 @@ public class RejectionRowAnalyzerTests
             "error MyErr { Boom(X: Integer, Y: Integer) }")));
     }
 
+    /// <summary>
+    /// A rejection head is withheld from <see cref="VariantConstructionAnalyzer"/>
+    /// over all three block kinds, so this rule answers all three. A block kind
+    /// is a grid dimension, not a special case.
+    /// </summary>
+    [Theory]
+    [InlineData("verify \"v\"")]
+    [InlineData("proof \"p\" forall (k: Integer)")]
+    [InlineData("conjecture \"c\" forall (k: Integer)")]
+    public void ASurplusField_IsReported_InEveryBlockKind(string block)
+    {
+        var diagnostic = Assert.Single(Analyze($$"""
+            module Probe.Blocks
+            error MyErr { Boom(X: Integer) }
+            pure F(n: Integer): Integer
+              rejects MyErr
+              verify "happy" {
+                (0) == 0
+                (1) rejects Boom
+              }
+              {{block}} {
+                (1) rejects Boom { Nope: 1 }
+              }
+            {
+              if (n == 1) { reject MyErr.Boom { X: 1 }; }
+              return n;
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, diagnostic.Code);
+        Assert.Equal(
+            "Variant 'MyErr.Boom' has no field 'Nope'. Declared fields: X.",
+            diagnostic.Message);
+    }
+
+    /// <summary>
+    /// A subject that rejects nothing can only succeed, so a row stating a
+    /// rejection states something no execution can produce.
+    /// </summary>
+    [Fact]
+    public void ARowOnASubjectThatRejectsNothing_IsReported()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Probe.NoChannel
+            error MyErr { Boom(X: Integer) }
+            pure Plain(n: Integer): Integer
+              verify "v" {
+                (5) == 5
+                (6) rejects MyErr.Boom { X: 1 }
+              }
+            {
+              return n;
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.UndeclaredRejection, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            "Verify row rejects 'MyErr.Boom', but function 'Plain' declares no `rejects` clause, "
+            + "so it can only succeed.",
+            diagnostic.Message);
+    }
+
+    /// <summary>A value the field's declared type cannot hold is the slot rule's,
+    /// and it answers from <see cref="ScalarSlotFit"/>'s table.</summary>
+    [Theory]
+    [InlineData("""(1) rejects Boom { X: "nine" }""")]
+    [InlineData("""(1) rejects Boom("nine")""")]
+    public void APayloadValueTheFieldCannotHold_IsReported(string row)
+    {
+        var diagnostic = Assert.Single(Analyze(Module(row, "error MyErr { Boom(X: Integer) }")));
+
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            "a `String` cannot fill the `Integer` slot required here by field 'X' of "
+            + "'MyErr.Boom': " + ScalarSlotFit.Remedy("String", "Integer") + ".",
+            diagnostic.Message);
+    }
+
+    /// <summary>An expectation states one value per field, so a field written
+    /// twice states a contradiction no rejection can meet.</summary>
+    [Fact]
+    public void AFieldWrittenTwice_IsReported()
+    {
+        var diagnostic = Assert.Single(Analyze(Module("(1) rejects Boom { X: 1, X: 2 }")));
+
+        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, diagnostic.Code);
+        Assert.Equal(
+            "Variant 'MyErr.Boom' expectation names field 'X' twice. "
+            + "An expectation states one value per field.",
+            diagnostic.Message);
+    }
+
+    /// <summary>An empty braced payload names no field, so it compares the
+    /// member alone — the partial rule at its limit.</summary>
+    [Fact]
+    public void AnEmptyBracedPayload_IsClean()
+    {
+        Assert.Empty(Analyze(Module("(1) rejects Boom { }")));
+    }
+
+    /// <summary>
+    /// A positional row with no arguments points at the ROW. The variant's
+    /// declaration is correct code, and may be in another file.
+    /// </summary>
+    [Fact]
+    public void AnEmptyPositionalPayload_ReportsAtTheRow()
+    {
+        var diagnostic = Assert.Single(Analyze(Module(
+            "(1) rejects Boom()", "error MyErr { Boom(X: Integer, Y: Integer) }")));
+
+        Assert.Equal(DiagnosticCodes.PositionalVariantConstruction, diagnostic.Code);
+        Assert.Equal(7, diagnostic.Location.Line);
+    }
+
+    /// <summary>One code, one wording: the positional rules read the
+    /// construction analyzer's own messages.</summary>
+    [Fact]
+    public void ThePositionalMessages_AreTheConstructionAnalyzersOwn()
+    {
+        var expectation = Assert.Single(Analyze(Module(
+            "(1) rejects Boom(1, 2)", "error MyErr { Boom(X: Integer, Y: Integer) }")));
+        var construction = Assert.Single(
+            VariantConstructionAnalyzer.Analyze(TrulicParser.Parse("""
+                module Probe.Ctor
+                error MyErr { Boom(X: Integer, Y: Integer) }
+                pure F(n: Integer): Integer
+                  rejects MyErr
+                  check n > 0 rejects MyErr.Boom(1, 2)
+                  verify "v" {
+                    (1) == 1
+                    (0) rejects Boom { X: 1 }
+                  }
+                {
+                  return n;
+                }
+                """)).ToList());
+
+        Assert.Equal(construction.Code, expectation.Code);
+        Assert.Equal(construction.Message, expectation.Message);
+    }
+
     [Fact]
     public void APositionalPayloadOfTheWrongArity_IsReported()
     {

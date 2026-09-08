@@ -91,13 +91,10 @@ public class AuditVerdictPinTests : IDisposable
     }
 
     /// <summary>
-    /// <c>F(1)</c> produces <c>NotFound</c>; the row names <c>Forbidden</c>.
-    /// The retired pin of #979: the manifest type-tested a qualified spelling
-    /// alone, a bare name yielded no type, and the row passed on any
-    /// rejection. The row now Fails and names both members, and the row that
-    /// states the member the call produces stays Verified — the differential
-    /// that a member check, rather than a rejection check, is what runs
-    /// (#967).
+    /// <c>F(1)</c> produces <c>NotFound</c>; the row names <c>Forbidden</c>, so
+    /// the row Fails and names both members. The row that states the member the
+    /// call does produce stays Verified. That differential is the property: a
+    /// rejects row runs a MEMBER check, not a rejection check (#967, #979).
     /// </summary>
     [Fact]
     public void RejectsRow_NamingABareVariant_FailsOnADifferentRejection()
