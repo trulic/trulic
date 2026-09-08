@@ -14,14 +14,14 @@ question of every entry below; AGENTS.md § Testing guidelines states it.
 |---|---|---|
 | Mutates | C# source of `Trulic.Compiler` and `Trulic.Runtime` | dogfooded `.trulic` modules |
 | Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, on the triggers derived below |
-| Can fail the build | not on the score (`thresholds.break` below); the scheduled run refuses to publish under the fault modes derived below | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
+| Can fail the build | the compiler badge and table are withheld when the aggregate raises a derived fault; the Runtime job fails on an invalid report and uploads it for inspection | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
 | Catalog | Stryker's, at `"mutation-level": "Standard"` | `MutationOp`, a closed union (ADR-0019) |
 | Published as | the README badge and per-shard table; separate Runtime report artifact | per-declaration diagnostics; no badge |
 
-The published number gates nothing. The gate publishes no number.
+The compiler badge's published number gates nothing. The gate publishes no number.
 
 Both halves of that row are derived. These are the conditions under which the
-scheduled run refuses to publish, keyed by the mode its annotation names, read
+compiler aggregate refuses to publish its badge and table, keyed by the mode its annotation names, read
 out of the aggregate's own script — as far as that reading reaches, which
 `MutationBlindSpotMapTests.StrykerFailModes` states:
 
@@ -49,6 +49,10 @@ pattern reads `start start end end` as one well-formed pair — and
 `MutationBlindSpotMapTests` asks the same of the committed `README.md` at edit
 time, because a file that lost its surface would otherwise merge and freeze the
 badge with only a run-summary annotation to say why.
+
+The Runtime job applies a different publication rule. Its validator fails the
+job on an invalid report, and the artifact upload uses `if: always()` so the
+rejected report remains available for inspection.
 
 What they do share is the shape of their limits. Both derive edits from source
 that exists, so neither can mutate an absent arm or a paragraph, and the section

@@ -72,23 +72,26 @@ jobs:
           try:
               with open(reports[0], encoding="utf-8") as stream:
                   report = json.load(stream)
-              mutants = [
-                  mutant
-                  for file in report["files"].values()
-                  for mutant in file["mutants"]
-              ]
-              if not all(isinstance(mutant, dict) for mutant in mutants):
-                  raise TypeError("a mutant entry is not an object")
+              if not isinstance(report, dict) or not isinstance(report["files"], dict):
+                  raise TypeError("the report or files value is not an object")
+              statuses = []
+              for file in report["files"].values():
+                  if not isinstance(file, dict) or not isinstance(file["mutants"], list):
+                      raise TypeError("a file is not an object or its mutants value is not an array")
+                  for mutant in file["mutants"]:
+                      if not isinstance(mutant, dict) or not isinstance(mutant["status"], str):
+                          raise TypeError("a mutant is not an object or its status is not a string")
+                      statuses.append(mutant["status"])
           except (OSError, json.JSONDecodeError, KeyError, TypeError, AttributeError) as error:
               sys.exit(f"The Runtime mutation report is malformed: {error}")
           complete = {"Killed", "Survived", "Timeout", "NoCoverage", "CompileError", "Ignored"}
-          incomplete = sorted({mutant.get("status") for mutant in mutants} - complete, key=str)
-          if not mutants:
+          incomplete = sorted(set(statuses) - complete)
+          if not statuses:
               sys.exit("The Runtime mutation report contains no mutants")
           if incomplete:
               sys.exit(f"The Runtime mutation report contains incomplete statuses: {incomplete}")
           scored = {"Killed", "Survived", "Timeout", "NoCoverage"}
-          if not any(mutant["status"] in scored for mutant in mutants):
+          if not any(status in scored for status in statuses):
               sys.exit("The Runtime mutation report contains no scored mutants")
           PY
       - name: Upload the Runtime mutation report
