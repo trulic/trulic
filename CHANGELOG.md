@@ -203,6 +203,120 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   filed, so the rule ships as the error it always was in the block-bodied
   spelling. **Breaking:** a downstream tree with a typo under an
   expression-shaped arm now fails `compile check` instead of the host compiler.
+- **`Decimal` overflow reached no verdict, in either tier (#979, #910).** A
+  `Decimal` throws when a result leaves its range, and neither tier said so.
+  - **A conjecture over an overflowing body ended the run.** The sampler caught
+    three exception types, and the host's `OverflowException` was not one, so
+    `compile verify` exited 255 with no table and no row. The seam is now
+    total: an exception in the closed defect set (ADR-0009) is a counter-example
+    and the row is `failed` with the defect named, and every other exception a
+    sample raises is a limit of the sampler, so the row is `unverified` and
+    carries the raised type, message and assignment. A sample the claim's own
+    DOMAIN cannot be evaluated on is neither: the `where` clause and a
+    binding's alias `check` clauses say which inputs the claim is about, so
+    such a sample is excluded as a false filter excludes it, and the row
+    reports how many were left out. No sample takes the process
+    down. The sampler also raises the defect at the arithmetic itself, so a
+    `Decimal` product outside the range reads `defect (arithmetic overflow) …
+    result exceeds the Decimal range` beside the counter-example. A fault raised
+    before any sample is drawn is `unverified` whatever its type: nothing of the
+    program ran, so nothing can be a counter-example to it.
+  - **A conjecture could not witness an overflow that needed two large
+    operands.** The `Decimal` generator's widest draw was a magnitude of 1024
+    against a range near `7.9 × 10²⁸` — the same clamp ADR-0009 removed for
+    `Integer` — and the boundary interleave gave each binding a fixed offset, so
+    two bindings could never hold two same-sign extremes at once. `a * a` and
+    `a + b` were `refused` in the proof tier and `verified` in this one, for
+    `Integer` as well as `Decimal`. Every numeric boundary set is now DERIVED
+    from the type's range model, carrying its extremes, a magnitude whose square
+    leaves the range, and (for `Decimal`) the scale extreme; and the cases walk
+    the boundaries under one schedule, whose radix is the widest table so
+    bindings with tables of different sizes are crossed, and whose independent
+    digits go to the WIDEST tables — a narrow one spends a whole digit on a
+    factor of two, so three `Boolean` bindings in front of two `Integer` ones
+    would otherwise take every digit and leave the numbers on one coordinate. A
+    `Boolean` carries a written-out table for the same reason, so both of its
+    values are paired with each numeric boundary rather than left to the random
+    arm's coin. A refined alias contributes the values its `check` clauses name,
+    in the sign the clause wrote them, with a unit-step neighbour and the
+    ADJACENT representable one — a strict `value < 100.0` admits
+    `99.99999999999999999999999999` and nothing between, and the step is widened
+    from the type's finest until it moves the value, because a `Decimal` absorbs
+    that step near a larger magnitude. A run that stops inside the phase now
+    says so on the row, because a truncated sweep otherwise reads like a
+    completed one, and the phase length saturates rather than wrapping, so an
+    oversized phase stays active instead of falling silently to the random arm.
+  - **The defect label is a dogfooded decision.** `DefectLabel` in
+    `VerificationPolicy.trulic` names the phrase per ADR-0009 kind, so the
+    mapping runs its verify rows in CI and ships its rendered documentation, and
+    its three rows join the module's mutation ORACLE (74 verified rows to 77),
+    which strengthens the gate over every other declaration in it. The catalog
+    derives no variant from a `match` returning string literals, so the gate
+    does not perturb this function itself. `RuntimeDefects.Label` is the
+    vocabulary bridge, as `VerificationStatePolicy` is for the four-state
+    model.
+  - **The rounding limit is pinned at both ends of the range, and the two ends
+    part in opposite directions.** The proof tier reasons over exact rationals
+    and does not model the scale reduction. At the far end that is conservative:
+    `a + 0.1` at the maximum returns the maximum unchanged, and the tier refuses
+    an overflow no run reaches. Near zero it is not: the tier proves an identity
+    the run rounds away, so `a * 0.5` is `Verified` while the conjecture tier
+    reports `Failed` at `1e-28` — a `Verified` a run falsifies, inherited under
+    #910 rather than fixed here. Both are pinned; only the far end is the safe
+    direction. The `Overflow` and `Rounding` rows of language reference §3.1.4
+    are ordered to match, because a host rounds before it throws.
+  - **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
+    host exception to an ADR-0009 kind and a kind to the name a verdict prints,
+    in the execution core rather than in the solver tier; the sampler and the
+    proof tier both read it. A `verify` ROW still does not: the emitted delegate
+    catches first and reports `unverified` carrying the host message, so a
+    defect a row reaches is named differently from one a conjecture reaches.
+    That divergence is pinned and belongs to #941.
+  - **A claim's own antecedent raises no defect obligation.** The `where` clause,
+    a binding's refined-alias `check` clauses and a projected FIELD's alias
+    `check` clauses state the claim's DOMAIN — the third of the three being
+    proof-tier only, because a conjecture cannot bind a shape and so never
+    reaches a field projection — and that domain excludes every input the
+    antecedent itself cannot be evaluated on. The proof tier now
+    ASSUMES each antecedent term stayed inside its type's range instead of
+    proving it did, which is the same rule the sampler reads as exclusion. It is
+    a rule about what a claim means, not about what the emitter lowers: a
+    `where` clause reaches no generated code and an alias `check` does, and the
+    domain is the same either way. The rule reaches every obligation the
+    antecedent SHARES with the body or a row, because a shared term is one term;
+    a term the antecedent does not name keeps its obligation. Each assumption
+    carries the antecedent's OWN short-circuit guard, which says which values
+    the antecedent evaluates that term for: a `check` that reads
+    `value > 100.0 || value * value >= 0.0` admits the maximum through its left
+    operand, so the square is assumed in range only where the check computes it.
+    A guard from the BRANCH that happened to read a field first is not part of
+    that and does not ride along — the field's axiom is recorded once for every
+    path. The slot seam still declines inside an antecedent: it reports what the
+    encoder cannot READ, which the position does not change.
+  - **The proof twin of the same body reported `Verified`.** `TrackArithmetic`
+    recorded an overflow obligation for an integer result only, so `Real`
+    arithmetic was unbounded in the encoding while the host threw. Every `Real`
+    `+`, `-` and `*` result now carries the ADR-0009 obligation against the
+    `Decimal` value bound (`±(2⁹⁶ − 1)`, language reference §3.1.4). A
+    quantified `Decimal` input and a `Decimal` field projection are assumed
+    inside that range, as a timeline input is assumed inside its host domain, so
+    `a * 0.5` still discharges. An unbounded `a + b` is now **Refused** with
+    **TRULIC3016** and the bound-the-input hint, which is what the integer
+    sibling already reported.
+  - **The corpus moved by one claim.** `examples/PropertyVerification.trulic`'s
+    `Sum` proof "addition commutes" carried no `where` bound and is over a body
+    that overflows. Its parameters take a refined alias that states the domain
+    once, so the example teaches the remedy that belongs in a domain model
+    beside the `where` clause its `Integer` sibling carries. That alias adds one
+    check VC of its own, so `examples/` reports 98 Verified where it reported 97
+    — one moved claim and one added obligation, not two moved claims. `stdlib/`
+    and `patterns/` declare no `proof` or `conjecture`, so neither could move.
+  - Language reference §3.1.4 now states `Decimal`'s precision, scale, range and
+    overflow rule as Trulic's own contract, with the rounding rule marked
+    inherited and open under #910; §4.8.8, §6.9.2, §6.9.3 and §6.10 cite it.
+    The range is `2⁹⁶ − 1` because the model says so, and the toolchain asserts
+    the host agrees rather than reading the number off it.
+
 - **A `rejects` verify row now compares the member it names, and the payload it
   writes (#967, #979).** The manifest type-tested one spelling of four. A row
   that named a member bare (`(1) rejects Forbidden`), positionally

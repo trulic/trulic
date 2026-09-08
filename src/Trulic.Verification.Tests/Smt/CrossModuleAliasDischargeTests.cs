@@ -32,17 +32,19 @@ public class CrossModuleAliasDischargeTests
 
     // AddSelf(r) inlines to r + r, and the proof asserts AddSelf(r) == r + r —
     // trivially true once `r` encodes as a Real. With `Rate` left unresolved the
-    // parameter becomes an uninterpreted sort and `r + r` cannot encode.
+    // parameter becomes an uninterpreted sort and `r + r` cannot encode. The
+    // `where` bound answers ADR-0009 rather than the claim: `r + r` is a checked
+    // decimal add that throws near the top of the `Decimal` range (#910).
     private const string AddSelfApp = """
         module App.Rates
 
         import Lib.Types
 
         pure AddSelf(r: Rate): Rate
-          proof "double is plus self" forall (r) {
+          proof "double is plus self" forall (r) where r >= -1000.0 && r <= 1000.0 {
             (r) == r + r
           }
-          conjecture "double is plus self" forall (r) {
+          conjecture "double is plus self" forall (r) where r >= -1000.0 && r <= 1000.0 {
             (r) == r + r
           }
         {

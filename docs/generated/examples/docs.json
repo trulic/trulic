@@ -2945,13 +2945,35 @@
     {
       "name": "Examples.PropertyVerification",
       "isExtern": false,
-      "rationale": "`proof` and `conjecture` are Trulic's two property-based\nverification surfaces. Both let you state a forall claim over a\nfunction's inputs; they differ in how the claim is discharged.\n\n- `proof` is dispatched to the SMT solver under the encoding\n  `Decimal` -> `Real`, `Integer` -> `Int`. A claim is either\n  verified, failed (with a counter-example model), or refused\n  when the body contains a non-exact operation (rounded\n  division, division over Decimal, opaque external call).\n- `conjecture` is dispatched to a randomised sampler with a\n  deterministic seed. A verified conjecture means \"no\n  counter-example in N seeded cases\", never \"proven\".\n\nTogether they extend `verify`'s by-row enumeration to whole\ninput domains without leaving the language.",
+      "rationale": "`proof` and `conjecture` are Trulic's two property-based\nverification surfaces. Both let you state a forall claim over a\nfunction's inputs; they differ in how the claim is discharged.\n\n- `proof` is dispatched to the SMT solver under the encoding\n  `Decimal` -> `Real`, `Integer` -> `Int`. A claim is either\n  verified, failed (with a counter-example model), or refused.\n  A refusal has two causes: the body holds a non-exact\n  operation (rounded division, division over Decimal, opaque\n  external call), or the engine cannot show the body reaches\n  no defect over the whole domain -- an arithmetic result that\n  leaves the runtime range of its type throws (ADR-0009), for\n  an `Integer` and a `Decimal` alike.\n- `conjecture` is dispatched to a randomised sampler with a\n  deterministic seed. A verified conjecture means \"no\n  counter-example in N seeded cases\", never \"proven\".\n\nTogether they extend `verify`'s by-row enumeration to whole\ninput domains without leaving the language.",
       "imports": [],
       "tags": [],
-      "types": [],
+      "types": [
+        {
+          "name": "Amount",
+          "docs": "A ledger amount. The bound the proofs below need lives HERE, on the\ntype, and not in each claim: the engine assumes a refined alias's\n`check` clauses for every binding of that type, so one statement of\nthe domain answers every claim over it. That is the second of the\ntwo remedies a refusal names, and the one that belongs in a domain\nmodel -- a `where` clause narrows one claim, a `check` constrains\nthe values themselves.\n\nA `check` constrains the values ENTERING a claim, and not the ones\nleaving a body. `Sum` returns `Decimal` for that reason: the sum of\ntwo `Amount`s can leave the `Amount` range, and a function that\ndeclared it returned one would be rejected at the boundary for an\ninput pair no tier reports.",
+          "baseType": "Decimal",
+          "checks": [
+            {
+              "anchor": "#/types/Amount/check/0",
+              "condition": "value >= -1000000.0 && value <= 1000000.0",
+              "rejects": "AmountError.OutOfRange"
+            }
+          ]
+        }
+      ],
       "traits": [],
       "unions": [],
-      "errors": [],
+      "errors": [
+        {
+          "name": "AmountError",
+          "variants": [
+            {
+              "name": "OutOfRange"
+            }
+          ]
+        }
+      ],
       "shapes": [],
       "entities": [],
       "functions": [
@@ -3009,17 +3031,17 @@
         },
         {
           "name": "Sum",
-          "docs": "Decimal addition over the Real encoding is commutative, and zero\nis the additive identity. Both proofs are dispatched without a\n`where` clause because they hold over the entire domain.",
+          "docs": "Decimal addition is commutative. Neither proof carries a `where`\nbound, and it is the `Amount` type that pays for the first one:\n`a + b` throws when the result leaves the `Decimal` range, so over a\nraw `Decimal` the claim is `Refused` for reachable overflow\n(ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim\nabove would be.\n\nThe second proof is named for what it states, and not for the law it\ncannot state. `== a` would be the additive identity, but the return\nis the base type and `a` is an `Amount`: comparing an alias with its\nbase is `TRULIC2094`, since the base operand has not passed the\nalias's validation. Written as `== a + 0.0` the goal side inlines to\nitself, so what the claim measures is the OTHER side every proof\ncarries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.\nThat is worth stating here, because the first proof needs the alias\nto say it and this one does not. A claim named for a law it does not\nhold would read as that law in the rendered docs.",
           "kind": "pure",
           "returns": "Decimal",
           "params": [
             {
               "name": "a",
-              "type": "Decimal"
+              "type": "Amount"
             },
             {
               "name": "b",
-              "type": "Decimal"
+              "type": "Amount"
             }
           ],
           "verifications": [
@@ -3066,7 +3088,7 @@
               ]
             },
             {
-              "name": "zero is the additive identity",
+              "name": "adding zero reaches no defect",
               "status": "verified",
               "bindings": [
                 {
@@ -3081,7 +3103,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "a"
+                    "value": "a + 0.0"
                   }
                 }
               ]

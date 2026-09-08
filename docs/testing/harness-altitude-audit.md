@@ -75,19 +75,21 @@ remediation guidance below is where it is named.
 | `ModuleVcEnumerationConsistencyTests` | 6 | none | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
 | `EntityIdentityProjectionTests` | 6 | none | medium | Identity projection over raw entity decls |
 | `FunctionCheckAssumptionTests` | 5 | named | medium | Check clauses are code roots the analyzer touches; the #979 fixtures go through `DischargeAnalysed`, which runs `SemanticAnalyzer` and asserts the fixture is error-free, while the older #499 fixtures still parse alone |
-| `FieldAliasCheckAssumptionTests` | 1 | none | medium | Alias checks reached through a field projection (#946) are the same code roots, over fixtures no gate admits |
+| `FieldAliasCheckAssumptionTests` | 2 | none | medium | Alias checks reached through a field projection (#946) are the same code roots, over fixtures no gate admits |
 | `CrossModuleAliasDischargeTests` | 1 | none | medium | Cross-module resolution is analysis work |
 | `ExternTaintDischargeTests` | 1 | none | medium | Same, over extern taint |
 | `MutationRunnerTests` | 1 | none | medium | Asserts distinguishability outcomes and the analysis-rejection gate's counter over baselines built from an ungated fixture |
 | `ProofConjectureDispatcherCancellationTests` | 1 | none | medium | Asserts that a non-cancelled run discharges every claim, on a fixture gated for parse errors only |
 | `ProjectionDomainAxiomTests` | 2 | none | low | Pure-component contracts over the parsed shape |
 | `RecursiveEnvelopeDetectorTests` | 1 | none | low | Same |
-| `SmtDefectFreedomTests` | 1 | none | low | Same |
+| `SmtDefectFreedomTests` | 1 | none | high | Asserts discharge OUTCOMES — `Verified` against `Refused` per fixture, integer and `Decimal` alike — on fixtures no gate admits, which is the exposure `ListSequenceSortTests` carries the same label for |
+| `DecimalDomainTests` | 1 | none | high | Same shape: the differential runs `ProofDischargeEngine.Discharge` and asserts `Verified` against `Refused`. The bound rows beside it are pure-component and would be `low` on their own |
+| `SamplerBoundaryTests` | 1 | named | high | Runs both quantified tiers and asserts the verdict pair per fixture. Every fixture goes through `Analysed`, which runs `SemanticAnalyzer` and asserts it reports no error, so the gate production applies is applied here too; the risk stays `high` because the assertions are still discharge outcomes |
 | `ProofDischargeEngineTests` | 1 | none | low | Same |
 | `DocClaimStatusMapTests` | 2 | named | low | Gates every fixture with `SemanticAnalyzer.Analyze` before folding rows; the gate refused three proof-only fixtures for having no happy-path verification when it was added |
 | `ProofRefusalPredicateTests` | 5 | none | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; its fixtures are ungated like the rows above |
 | `SmtEncoderTests` | 3 | none | low | Unit-tests the component itself — the encoder takes built VCs |
-| `ConjectureSamplerTests` | 3 | none | low | Same |
+| `ConjectureSamplerTests` | 4 | none | high | Asserts sampler outcomes and their messages per fixture, on fixtures no gate admits. The gate `SamplerBoundaryTests` carries cannot be added here as the suite stands, because almost every fixture declares a `conjecture` and no `verify` row and `SemanticAnalyzer` refuses it with `TRULIC3001` (no happy-path verification). Measured once, by hand, while [#991](https://github.com/trulic/trulic/pull/991) was in review — none of these three figures is re-taken by a gate, so read them as a report rather than as a census: 70 `conjecture` blocks, one `verify` row, 73 reddened tests. Closing it means a happy-path row per fixture, each a claim this suite never executes, or moving the suite to pipeline altitude, which is the remediation this table names below |
 | `Z3ContextGateConcurrencyTests` | 1 | none | low | Same |
 | `TableSiteCoverageConvergenceTests` | 4 | none | low | Same |
 | `ExecutionStageTests` | 1 | named | low | Drives the stages through `VerifyRunner` and gates its fixture with `SemanticAnalyzer.Analyze` |

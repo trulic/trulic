@@ -162,6 +162,13 @@ public class ProofDischargeBenchmarks : IDisposable
 
     // ----- Source: one module covering all three encoding classes plus a
     // conjecture, so the dispatcher benchmarks exercise both claim kinds.
+    //
+    // `Sum`'s commutativity proof carries a `where` bound for the same reason
+    // `Double`'s does: `a + b` over the whole Decimal range can overflow, and
+    // a claim whose defect-freedom side cannot be discharged is `Refused`
+    // without reaching the encoding this benchmark exists to measure
+    // (ADR-0009). The bound states the domain; it does not weaken what the
+    // Decimal-as-Real path costs, which is what `Smt_Decimal` times.
 
     private const string ProofModuleSource = """
         module Bench.Proofs
@@ -177,7 +184,7 @@ public class ProofDischargeBenchmarks : IDisposable
         }
 
         pure Sum(a: Decimal, b: Decimal): Decimal
-          proof "addition commutes" forall (a, b) {
+          proof "addition commutes" forall (a, b) where a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0 {
             (a, b) == b + a
           }
           proof "zero is the additive identity" forall (a) {
