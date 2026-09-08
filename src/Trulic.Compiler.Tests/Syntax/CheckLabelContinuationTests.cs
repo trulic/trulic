@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Syntax;
@@ -30,6 +31,47 @@ public class CheckLabelContinuationTests
     /// </summary>
     private static readonly string[] HeldAgainstTheOwner = ["-"];
 
+    /// <summary>
+    /// A held-back token is one the owner REFUSES. The day the scalar table
+    /// defines the pair, the entry stops holding anything back and must be
+    /// deleted; nothing else in this class would notice, because the expected
+    /// side is a union and a member the owner already takes changes no cell.
+    /// </summary>
+    [Fact]
+    public void EveryHeldBackToken_IsStillOneTheOwnerRefuses()
+    {
+        foreach (var op in HeldAgainstTheOwner)
+        {
+            Assert.False(ExpressionTypes.StringTakesOperator(op),
+                $"The scalar table now defines `String {op} String`, so the parser's hold-back for "
+                + $"`{op}` is dead. Delete it from {nameof(HeldAgainstTheOwner)} and from "
+                + "Parser.StringContinuesAsCondition, and retire the probe the entry cites.");
+        }
+    }
+
+    /// <summary>
+    /// The question is asked of an OPERATOR, not of a token whose text happens
+    /// to spell one. A string literal carries content in the same field an
+    /// operator carries its spelling, so every operator text is crossed here as
+    /// a literal as well: the label must survive it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(OperatorTextsAsStringLiterals))]
+    public void AStringLiteralSpellingAnOperator_LeavesTheLabelAlone(string op)
+    {
+        var check = ParsedCheck(Source($"\"{op}\"", "== value"));
+        Assert.Equal("lbl", check.Label);
+        Assert.IsType<BinaryExpr>(check.Condition);
+    }
+
+    public static TheoryData<string> OperatorTextsAsStringLiterals()
+    {
+        var data = new TheoryData<string>();
+        foreach (var op in BinaryOperatorSpellings())
+            data.Add(op);
+        return data;
+    }
+
     [Fact]
     public void TheContinuationSet_IsTheOwnersAnswer_PlusTheHeldBackToken()
     {
@@ -57,22 +99,26 @@ public class CheckLabelContinuationTests
     /// (`check "lbl" &amp;&amp; (value &gt; 0)` emitted `("lbl" &amp;&amp; …)`, C# CS0019).
     /// </summary>
     [Theory]
-    [InlineData("&&")]
-    [InlineData("||")]
-    [InlineData("*")]
-    [InlineData("/")]
-    public void AnOperatorNoStringTakes_LeavesTheStringAsTheLabel_AndTheParseReportsIt(string op)
+    [InlineData("&&", 15)]
+    [InlineData("||", 15)]
+    [InlineData("*", 15)]
+    [InlineData("/", 15)]
+    public void AnOperatorNoStringTakes_LeavesTheStringAsTheLabel_AndTheParseReportsIt(
+        string op, int column)
     {
         var (module, diagnostics) = TrulicParser.TryParse(Source(op, "value"));
 
         Assert.Null(module);
-        var errors = diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
-        Assert.NotEmpty(errors);
-        Assert.Contains(
-            "expected an expression",
-            string.Join("\n", errors.Select(e => e.Message)),
-            StringComparison.Ordinal);
-        Assert.All(errors, e => Assert.True(e.Location.Line > 0 && e.Location.Column > 0));
+
+        // The whole diagnostic, not one of several: this change turns a host
+        // compiler failure into a parser one, so an extra or relocated
+        // diagnostic is the regression to catch.
+        var error = Assert.Single(diagnostics);
+        Assert.Equal(Compiler.Diagnostics.DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
+        Assert.Equal($"expected an expression, found `{op}`", error.Message);
+        Assert.Equal(4, error.Location.Line);
+        Assert.Equal(column, error.Location.Column);
     }
 
     [Theory]
@@ -89,6 +135,31 @@ public class CheckLabelContinuationTests
         Assert.Null(check.Label);
         var condition = Assert.IsType<BinaryExpr>(check.Condition);
         Assert.Equal(op, condition.Operator);
+    }
+
+    /// <summary>
+    /// <c>rejects</c> is not a continuation either: no expression continues a
+    /// <c>String</c> through a keyword, so the string is the label and the
+    /// clause has no condition. The parse reports that at the keyword, where
+    /// reading the string as the condition gave a guard over a <c>String</c>
+    /// (<c>probes/996-check-condition-is-never-boolean</c>).
+    /// </summary>
+    [Fact]
+    public void RejectsAfterTheLabel_LeavesTheStringAsTheLabel_AndTheParseReportsIt()
+    {
+        var (module, diagnostics) = TrulicParser.TryParse("""
+            module Test.Continuation
+
+            type Code: String
+              check "lbl" rejects CodeError.Bad
+            """);
+
+        Assert.Null(module);
+        var error = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
+        Assert.Equal("expected an expression, found `rejects`", error.Message);
+        Assert.Equal(4, error.Location.Line);
+        Assert.Equal(15, error.Location.Column);
     }
 
     [Fact]

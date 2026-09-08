@@ -695,9 +695,7 @@ public sealed partial class Parser
     /// pair added to the scalar table reaches this rule with no edit here. The
     /// postfix half is the two suffixes a <c>String</c> value takes, a member
     /// and an index; nothing is callable through a string literal, so <c>(</c>
-    /// opens the condition after a label. <c>rejects</c> keeps the string as the
-    /// condition, so the clause reports the missing condition rather than a
-    /// missing <c>rejects</c>.
+    /// opens the condition after a label.
     /// </para>
     /// <para>
     /// <c>-</c> is held against that answer while a <c>check</c> condition may
@@ -708,9 +706,24 @@ public sealed partial class Parser
     /// </para>
     /// </summary>
     private static bool StringContinuesAsCondition(Token afterString) =>
-        afterString.Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.Rejects
-        || afterString.Kind is TokenKind.Minus
-        || ExpressionTypes.StringTakesOperator(afterString.Value);
+        afterString.Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.Minus
+        || (SpellsItself(afterString) && ExpressionTypes.StringTakesOperator(afterString.Value));
+
+    /// <summary>
+    /// Whether a token's <see cref="Token.Value"/> is its own SPELLING rather
+    /// than captured content. A literal carries content, so a string literal
+    /// whose text is <c>+</c> has the same <c>Value</c> as a <c>Plus</c> token
+    /// and would answer the operator question above as if it were one. Lexing
+    /// the value settles it without a list of kinds: a spelling lexes back to
+    /// the kind it came from, and content does not.
+    /// </summary>
+    private static bool SpellsItself(Token token)
+    {
+        var lexed = Lexer.Tokenize(token.Value);
+        return lexed.Diagnostics.Count == 0
+            && lexed.Tokens.Count > 0
+            && lexed.Tokens[0].Kind == token.Kind;
+    }
 
     // -------------------------------------------------------------------------
     // Trait

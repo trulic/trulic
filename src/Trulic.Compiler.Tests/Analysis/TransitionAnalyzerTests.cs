@@ -913,11 +913,10 @@ public class TransitionAnalyzerTests
     }
 
     /// <summary>
-    /// A comparison pattern whose operand is a member path answers the same code
-    /// as one over a literal. The operand's node kind is what the exhaustiveness
-    /// owner reads through <c>ComparisonPatterns.IsLeadingOperatorPattern</c>,
-    /// and a mis-associated operand hid the pattern from it: the arm parsed as a
-    /// <c>MemberAccessExpr</c>, so the match answered TRULIC2102 instead.
+    /// The code a comparison-pattern match answers does not depend on the
+    /// operand's shape. <c>ComparisonPatterns.IsLeadingOperatorPattern</c> reads
+    /// the arm's node kind, so an operand that changes that kind changes which
+    /// rule reaches the match.
     /// </summary>
     [Theory]
     [InlineData("100.00")]

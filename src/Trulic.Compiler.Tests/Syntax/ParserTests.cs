@@ -2876,7 +2876,6 @@ pure Greet(user: User): String
         Assert.Null(check.Label);
     }
 
-
     [Fact]
     public void CheckLabel_ParenthesizedCondition_KeepsTheLabel()
     {

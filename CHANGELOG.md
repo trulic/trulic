@@ -204,8 +204,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     is refused at the same position rather than by TRULIC2117. The tokens a
     `String` genuinely continues through — `+`, the comparisons, `.` and `[` —
     keep the string as the condition, so `check "US" == country` and
-    `check "ABC"[0] == value` are unchanged. A `-` is held against the rule
-    while a `check` condition may hold a non-`Boolean`. §3.6.4 states both.
+    `check "x".length > 0` are unchanged, and the question is asked of an
+    OPERATOR rather than of a token whose text spells one, so a second string
+    literal after the label leaves it alone. A `rejects` straight after the
+    label is a parse error naming the missing condition, where before the
+    label became a `String` condition the emitted guard negated. A `-` is held
+    against the rule while a `check` condition may hold a non-`Boolean`.
+    §3.6.4 states all of it.
 - **`Decimal` overflow reached no verdict, in either tier (#979, #910).** A
   `Decimal` throws when a result leaves its range, and neither tier said so.
   - **A conjecture over an overflowing body ended the run.** The sampler caught

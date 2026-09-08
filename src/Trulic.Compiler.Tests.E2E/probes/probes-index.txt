@@ -305,3 +305,4 @@
 996-check-condition-is-never-boolean
 996-comparison-operand-reassociates-a-trailing-operator
 996-comparison-pattern-over-a-string-subject
+996-string-index-reaches-the-host
