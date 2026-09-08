@@ -77,7 +77,10 @@ internal sealed class SmtExprEncoder
     /// integer width for an ordinary integer, and the host timeline domain for a
     /// timeline result — an <c>Instant</c> holds far less than an
     /// <c>Int64</c>, and <c>checked</c> does not catch the difference.</summary>
-    public readonly record struct RuntimeRange(long Min, long Max, string Name);
+    /// <para>The bounds are <see cref="decimal"/> so one shape carries both
+    /// sorts: every <c>Int64</c> is a <c>Decimal</c> exactly, and the
+    /// <c>Decimal</c> range does not fit an <c>Int64</c>.</para>
+    public readonly record struct RuntimeRange(decimal Min, decimal Max, string Name);
 
     /// <summary>An arithmetic result that must stay within its runtime range
     /// (ADR-0009). <see cref="Term"/> is the Z3 term; <see cref="Range"/> is the
@@ -251,17 +254,54 @@ internal sealed class SmtExprEncoder
         return IntWidth.Unset;
     }
 
-    // Record `result`'s width and, when it is integer-sorted, an overflow
-    // obligation for it. Real (Decimal) arithmetic is not a checked-integer
-    // defect site, so it contributes no obligation.
+    // Record `result`'s width and an overflow obligation for it (ADR-0009).
+    // Both sorts the tier does arithmetic over throw when a result leaves the
+    // range the host can hold, so both carry one: an integer takes its runtime
+    // width, and a Real takes the Decimal value bound (#910).
     private Expr TrackArithmetic(Expr result, IntWidth width, string? temporalResult = null)
     {
-        if (result is not IntExpr intResult) return result;
-        _intWidth[result.Id] = width;
-        if (temporalResult is not null) _baseTypeName[result.Id] = temporalResult;
-        _overflowObligations.Add(
-            new OverflowObligation(intResult, RangeFor(width, temporalResult), CurrentPathGuard()));
+        if (result is IntExpr intResult)
+        {
+            _intWidth[result.Id] = width;
+            if (temporalResult is not null) _baseTypeName[result.Id] = temporalResult;
+            _overflowObligations.Add(
+                new OverflowObligation(intResult, RangeFor(width, temporalResult), CurrentPathGuard()));
+            return result;
+        }
+
+        if (result is ArithExpr realResult && realResult.IsReal)
+        {
+            // A timeline result is checked against ITS host domain, and no
+            // arithmetic row in `ClassifyTemporalArithmetic` produces one on
+            // the Real sort. So a Real term carrying a timeline name is a term
+            // this encoder has no range for, and it declines rather than
+            // checking a `Duration` against the Decimal range.
+            if (temporalResult is not null)
+            {
+                throw new EncoderRefusalException(
+                    $"a `{temporalResult}` result of Real arithmetic has no runtime range the "
+                    + "encoder can state, so defect-freedom cannot be established for it");
+            }
+            _overflowObligations.Add(
+                new OverflowObligation(realResult, DecimalRange, CurrentPathGuard()));
+        }
         return result;
+    }
+
+    /// <summary>The range a <c>Real</c> arithmetic result is checked against
+    /// (#910). One range serves every <c>Real</c>-encoded name: <c>Decimal</c>,
+    /// <c>Money</c> and any alias over them share the host representation.</summary>
+    public static RuntimeRange DecimalRange { get; } = BuildDecimalRange();
+
+    private RatNum RealNumeral(decimal bound) =>
+        _ctx.MkReal(bound.ToString("F0", CultureInfo.InvariantCulture));
+
+    private static RuntimeRange BuildDecimalRange()
+    {
+        var domain = SmtTypeMapping.DecimalDomain(SmtTypeMapping.RealRangeName)
+            ?? throw new InvalidOperationException(
+                $"`{SmtTypeMapping.RealRangeName}` must encode as a Real");
+        return new RuntimeRange(domain.Min, domain.Max, SmtTypeMapping.RealRangeName);
     }
 
     /// <summary>The range an arithmetic result is checked against. A timeline
@@ -1273,6 +1313,19 @@ internal sealed class SmtExprEncoder
         {
             _domainAxioms.Add(_ctx.MkGe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Min)));
             _domainAxioms.Add(_ctx.MkLe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Max)));
+        }
+
+        // A `Decimal` FIELD is as representable as a `Decimal` PARAMETER, so it
+        // carries the same value bound (#910). SmtEncoder bounds parameters and
+        // `forall` bindings; a projection is built here, and without the axiom
+        // scaling a field DOWN refuses on a magnitude no run can hold.
+        if (baseTypeName is not null
+            && SmtTypeMapping.DecimalDomain(baseTypeName) is not null
+            && app is ArithExpr realApp && realApp.IsReal
+            && _domainAxiomSeen.Add("decimal:" + app))
+        {
+            _domainAxioms.Add(_ctx.MkGe(realApp, RealNumeral(DecimalRange.Min)));
+            _domainAxioms.Add(_ctx.MkLe(realApp, RealNumeral(DecimalRange.Max)));
         }
 
         // A field of refined-alias type carries its alias chain's `check`

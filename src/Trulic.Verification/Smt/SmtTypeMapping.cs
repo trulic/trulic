@@ -80,6 +80,43 @@ internal static class SmtTypeMapping
         ctx.MkSeqSort(ctx.MkUninterpretedSort("ListElement"));
 
     /// <summary>
+    /// The closed range a value of a <c>Real</c>-encoded name occupies (#910).
+    /// A <c>Decimal</c> is <c>±c × 10⁻ˢ</c> with <c>c &lt; 2⁹⁶</c> and
+    /// <c>0 ≤ s ≤ 28</c>, so no value it holds passes the coefficient bound,
+    /// and an operation whose exact result does THROWS. Null for a name that
+    /// encodes as anything but a <see cref="RealSort"/>.
+    /// <para>
+    /// The name test is the sort family the policy beside this mapping gives,
+    /// not a list, so <c>Money</c> and every alias the caller has already
+    /// collapsed take the row the encoder actually gave them.
+    /// </para>
+    /// <para>
+    /// This is a VALUE bound, and the distinction is the day-one limit #910
+    /// records: the Real sort carries no scale, so the range says which
+    /// magnitudes a run can reach and nothing about the 28-digit granularity
+    /// between them. <c>ProofRefusalPredicate</c> is what keeps a
+    /// rounding-bearing operation away from the solver (§4.8.8).
+    /// </para>
+    /// <para>
+    /// <c>DecimalDomainTests</c> recomputes the bound from the host type, so
+    /// the row cannot drift, exactly as <c>TemporalDomainTests</c> does for
+    /// <see cref="TemporalDomain"/>.
+    /// </para>
+    /// </summary>
+    public static (decimal Min, decimal Max)? DecimalDomain(string typeName) =>
+        SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(typeName) switch
+        {
+            SmtEncodingPolicy.SmtSort.Variants.RealSort =>
+                ((decimal Min, decimal Max)?)(decimal.MinValue, decimal.MaxValue),
+            _ => null,
+        };
+
+    /// <summary>The name the <see cref="DecimalDomain"/> refusal hint prints.
+    /// Every <c>Real</c>-encoded name shares one range, and the reader is owed
+    /// the type whose contract states it (§3.1.4).</summary>
+    public const string RealRangeName = "Decimal";
+
+    /// <summary>
     /// The names ADR-0029 puts on the timeline. A value of one of these carries
     /// a meaning the encoder's consumers read by NAME, so two of them are
     /// interchangeable only when the names are equal.

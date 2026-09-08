@@ -172,6 +172,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`Decimal` overflow reached no verdict, in either tier (#979, #910).** A
+  `Decimal` throws when a result leaves its range, and neither tier said so.
+  - **A conjecture over an overflowing body ended the run.** The sampler caught
+    three exception types, and the host's `OverflowException` was not one, so
+    `compile verify` exited 255 with no table and no row. The seam is now
+    total: an exception in the closed defect set (ADR-0009) is a counter-example
+    and the row is `failed` with the defect named, and every other exception a
+    sample raises is a limit of the sampler, so the row is `unverified` and
+    carries the raised message. No sample takes the process down. The sampler
+    also raises the defect at the arithmetic itself, so a `Decimal` product
+    outside the range reads `defect (arithmetic overflow) … result exceeds the
+    Decimal range` beside the counter-example.
+  - **The proof twin of the same body reported `Verified`.** `TrackArithmetic`
+    recorded an overflow obligation for an integer result only, so `Real`
+    arithmetic was unbounded in the encoding while the host threw. Every `Real`
+    `+`, `-` and `*` result now carries the ADR-0009 obligation against the
+    `Decimal` value bound (`±(2⁹⁶ − 1)`, language reference §3.1.4). A
+    quantified `Decimal` input and a `Decimal` field projection are assumed
+    inside that range, as a timeline input is assumed inside its host domain, so
+    `a * 0.5` still discharges. An unbounded `a + b` is now **Refused** with
+    **TRULIC3016** and the bound-the-input hint, which is what the integer
+    sibling already reported. Where the tier can state no range for a term it
+    declines the claim rather than checking it against the wrong one.
+  - **The corpus moved by one claim.** `examples/PropertyVerification.trulic`'s
+    `Sum` proof "addition commutes" carried no `where` bound and is over a body
+    that overflows, so it takes the bound its `Integer` sibling already carries.
+    `stdlib/` and `patterns/` do not move.
+  - Language reference §3.1.4 now states `Decimal`'s precision, scale, range and
+    overflow rule as Trulic's own contract, and §4.8.8, §6.9.2, §6.9.3 and
+    §6.10 cite it. The rounding rule at the 29th digit is still unstated and
+    stays open under #910.
+
 - **Three legal programs the compiler turned away, on codes `trulic.json`
   cannot demote (#979).** Each drew a band-2 error no configuration can
   override.

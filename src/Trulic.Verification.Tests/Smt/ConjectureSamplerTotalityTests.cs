@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// The sampler seam is TOTAL: no exception a sample raises leaves the run
+/// (#979). A defect is a counter-example, so the row is <c>Failed</c> with the
+/// defect named; every other exception is an interpreter limit, so the row is
+/// <c>Unverified</c> carrying the exception's message.
+/// <para>
+/// The old seam was a DENYLIST of three exception types, and its verdict for a
+/// fourth was exit 255 with no table at all. A denylist cannot be total, so the
+/// grid here is derived from the defect set the runtime itself enumerates —
+/// <c>DefectKind</c>, ADR-0009's closed category — rather than from a list
+/// beside the one under test. The subject side is hand-written host exceptions,
+/// so the two sides do not share a source: a kind the map stops answering for
+/// leaves <see cref="EveryDefectKind_IsReachedByAHostException"/> red instead of
+/// shrinking both sides together.
+/// </para>
+/// <para>
+/// <c>AuditVerdictPinTests</c> holds the end-to-end half: it runs the fixture
+/// the audit reported through <c>VerifyRunner</c>, so this grid measures the
+/// seam and that pin measures the wiring.
+/// </para>
+/// <para>
+/// The rows below name a LABEL rather than a kind because <c>DefectKind</c> is
+/// internal to the discharge tier and a test signature cannot carry it. The
+/// label is what a reader of a <c>Failed</c> row sees, and
+/// <see cref="EveryDefectKind_CarriesItsOwnLabel"/> keeps the two one-to-one.
+/// </para>
+/// </summary>
+public class ConjectureSamplerTotalityTests
+{
+    /// <summary>
+    /// One host exception per defect the runtime raises, written out rather
+    /// than derived. These are the exceptions the EMITTED program throws:
+    /// <c>checked</c> arithmetic overflows with an
+    /// <see cref="OverflowException"/>, an integer divisor of zero with a
+    /// <see cref="DivideByZeroException"/>, and <c>Trulic.Runtime.TrulicList</c>
+    /// indexes out of range with an <see cref="ArgumentOutOfRangeException"/>.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "The grid measures the seam's answer for the exceptions the RUNTIME raises, and an out-of-bounds index is one of them; none of these is raised, each is handed to the classifier as data.")]
+    public static TheoryData<Exception, string> HostDefects() => new()
+    {
+        { new OverflowException("value is outside the Decimal range"), "arithmetic overflow" },
+        { new DivideByZeroException("divisor is zero"), "division by zero" },
+        { new IndexOutOfRangeException("index 3 of 2"), "out-of-bounds indexing" },
+        { new ArgumentOutOfRangeException("index", "index 3 of 2"), "out-of-bounds indexing" },
+    };
+
+    [Theory]
+    [MemberData(nameof(HostDefects))]
+    public void AHostDefect_IsAFailedRow_NamingTheDefect(Exception raised, string label)
+    {
+        var result = ConjectureSampler.EscapedSample(
+            raised, seed: 0x2A, casesRun: 7, counted: false, "at case 7", "; a = 3");
+
+        Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
+        Assert.Contains(label, result.Detail, StringComparison.Ordinal);
+        Assert.Contains(raised.Message, result.Detail, StringComparison.Ordinal);
+        Assert.Contains("a = 3", result.Detail, StringComparison.Ordinal);
+        // The counter-example case counts, exactly as the `!holds` path counts.
+        Assert.Equal(8, result.CasesRun);
+        Assert.Equal(0x2AUL, result.Seed);
+    }
+
+    /// <summary>
+    /// The derived side. Every defect the runtime enumerates must be reachable
+    /// from a host exception, or the seam would answer for the defects the
+    /// sampler raises itself and miss the same defect arriving from the host —
+    /// which is exactly how the <c>Decimal</c> overflow escaped.
+    /// </summary>
+    [Fact]
+    public void EveryDefectKind_IsReachedByAHostException()
+    {
+        var reached = HostDefects()
+            .Select(row => ConjectureSampler.EscapedSample(
+                (Exception)row[0], seed: 0, casesRun: 0, counted: true, "at case 0"))
+            .Select(r => r.Detail)
+            .ToList();
+
+        var everyLabel = Enum.GetValues<DefectKind>().Select(k => k.Label()).ToList();
+        Assert.All(everyLabel, label =>
+            Assert.Contains(reached, detail => detail.Contains(label, StringComparison.Ordinal)));
+        Assert.Equal(everyLabel.Count, reached.Select(LabelIn).Distinct().Count());
+    }
+
+    /// <summary>
+    /// The seam's own defect signal answers by its kind, so a site that already
+    /// knows which defect it reached is not re-derived from an exception type.
+    /// </summary>
+    [Fact]
+    public void ASamplerDefect_IsAFailedRow_NamingItsOwnKind()
+    {
+        foreach (var kind in Enum.GetValues<DefectKind>())
+        {
+            var result = ConjectureSampler.EscapedSample(
+                new DefectException(kind, "detail"),
+                seed: 1, casesRun: 2, counted: true, "at case 2");
+
+            Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
+            Assert.Contains(kind.Label(), result.Detail, StringComparison.Ordinal);
+            // Already counted, so the count does not move.
+            Assert.Equal(2, result.CasesRun);
+        }
+    }
+
+    /// <summary>
+    /// The other half of totality, and the half a denylist cannot have: an
+    /// exception that names NO defect is still a row. It is <c>Unverified</c> —
+    /// the claim is unmeasured, never disproven — and it carries the
+    /// exception's message so the reader learns what stopped it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ForeignExceptions))]
+    public void AForeignException_IsAnUnverifiedRow_CarryingItsMessage(Exception raised)
+    {
+        var result = ConjectureSampler.EscapedSample(
+            raised, seed: 3, casesRun: 5, counted: true, "at case 5", "; a = 3");
+
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, result.Outcome);
+        Assert.Contains(raised.Message, result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("defect", result.Detail, StringComparison.Ordinal);
+        // An unmeasured sample is not a case that ran.
+        Assert.Equal(5, result.CasesRun);
+    }
+
+    public static TheoryData<Exception> ForeignExceptions() => new()
+    {
+        new InvalidOperationException("no generator for Uuid"),
+        new KeyNotFoundException("the given key was not present"),
+        new FormatException("input string was not in a correct format"),
+        new NotSupportedException("specified method is not supported"),
+        // The BASE of two defect exceptions, and not a defect itself: the map
+        // names the exception the runtime raises, so a wider type is unmeasured
+        // rather than a counter-example.
+        new ArithmeticException("arithmetic went wrong somehow"),
+    };
+
+    /// <summary>
+    /// Every kind prints a label of its own, so a <c>Failed</c> row names the
+    /// defect rather than the enum's fallback, and the label the rows above
+    /// name identifies one kind.
+    /// </summary>
+    [Fact]
+    public void EveryDefectKind_CarriesItsOwnLabel()
+    {
+        var labels = Enum.GetValues<DefectKind>().Select(k => k.Label()).ToList();
+        Assert.DoesNotContain("defect", labels);
+        Assert.Equal(labels.Count, labels.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    private static string LabelIn(string detail) =>
+        Enum.GetValues<DefectKind>()
+            .Select(k => k.Label())
+            .First(label => detail.Contains(label, StringComparison.Ordinal));
+}

@@ -86,6 +86,80 @@ public sealed class ConjectureSampler
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(analysis);
 
+        // The seam is TOTAL. Every exception raised under this call classifies
+        // through `EscapedSample`, so a conjecture always produces a row: the
+        // sampler's own escape took a whole run down at exit 255 with no table
+        // (#979). The argument checks above stay outside it — a null argument
+        // is the caller's defect, not a sample's.
+        try
+        {
+            return SampleCore(conjecture, enclosingFunction, module, analysis, seed, caseCount);
+        }
+        catch (Exception escaped)
+        {
+            return EscapedSample(escaped, seed, casesRun: 0, counted: false, "before any sample was drawn");
+        }
+    }
+
+    /// <summary>
+    /// The ADR-0009 defect an exception denotes, or <c>null</c> where it
+    /// denotes none. This is the sampler's whole exception vocabulary: a
+    /// sample that reaches a defect is a counter-example, and a sample that
+    /// raises anything else is a limit of this interpreter rather than a
+    /// verdict about the claim.
+    /// <para>
+    /// The host exception named for each kind is the one the RUNTIME raises
+    /// for that defect, so the map states a fact about the emitted program and
+    /// not about this interpreter: <c>Trulic.Runtime.TrulicList</c> indexes out
+    /// of range with an <see cref="ArgumentOutOfRangeException"/>, and an
+    /// <c>Int64</c> array index with an <see cref="IndexOutOfRangeException"/>.
+    /// A site that already knows which defect it reached raises
+    /// <see cref="DefectException"/> and answers here by its own kind.
+    /// </para>
+    /// </summary>
+    internal static DefectKind? DefectOf(Exception escaped) => escaped switch
+    {
+        DefectException defect => defect.Kind,
+        OverflowException => DefectKind.ArithmeticOverflow,
+        DivideByZeroException => DefectKind.DivisionByZero,
+        IndexOutOfRangeException or ArgumentOutOfRangeException => DefectKind.OutOfBoundsIndex,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The verdict for an exception that escaped a sample's evaluation, and the
+    /// one place that decides it. A defect is a <c>Failed</c> row naming the
+    /// defect; every other exception is an <c>Unverified</c> row carrying the
+    /// exception's message. Neither leaves the run.
+    /// <para><paramref name="counted"/> says whether this sample already
+    /// reached <paramref name="casesRun"/>; a counter-example reports the count
+    /// including itself, as the <c>!holds</c> path does.</para>
+    /// </summary>
+    internal static Result EscapedSample(
+        Exception escaped,
+        ulong seed,
+        int casesRun,
+        bool counted,
+        string site,
+        string witness = "")
+    {
+        ArgumentNullException.ThrowIfNull(escaped);
+        return DefectOf(escaped) is { } kind
+            ? new Result(Outcome.Failed,
+                $"defect ({kind.Label()}) {site}: {escaped.Message}{witness}",
+                seed, counted ? casesRun : casesRun + 1)
+            : new Result(Outcome.Unverified,
+                $"interpreter could not evaluate {site}: {escaped.Message}", seed, casesRun);
+    }
+
+    private static Result SampleCore(
+        ConjectureBlock conjecture,
+        FunctionDecl enclosingFunction,
+        ModuleDecl module,
+        ModuleAnalysis analysis,
+        ulong seed,
+        int caseCount)
+    {
         // An extern has no Trulic body the interpreter can evaluate, and
         // sampling against the bundled C# implementation is not supported
         // yet. Refuse up front (a widenable "can't-yet") with an actionable
@@ -151,15 +225,15 @@ public sealed class ConjectureSampler
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
         {
             var assignment = new Dictionary<string, object>(StringComparer.Ordinal);
-            for (int bindingIdx = 0; bindingIdx < bindings.Count; bindingIdx++)
-            {
-                var (name, typeName, _) = bindings[bindingIdx];
-                assignment[name] = Sample(typeName, rng, caseIdx, bindingIdx);
-            }
-
             var counted = false;
             try
             {
+                for (int bindingIdx = 0; bindingIdx < bindings.Count; bindingIdx++)
+                {
+                    var (name, typeName, _) = bindings[bindingIdx];
+                    assignment[name] = Sample(typeName, rng, caseIdx, bindingIdx);
+                }
+
                 // Evaluating the DOMAIN FILTER (refined-alias checks + `where`).
                 // A defect raised here (an overflow inside the filter predicate,
                 // e.g. `where n == n + 1` at n = long.MaxValue) means the domain
@@ -183,7 +257,7 @@ public sealed class ConjectureSampler
                         if (w is not bool wb || !wb) continue;
                     }
                 }
-                catch (DefectException)
+                catch (Exception filterDefect) when (DefectOf(filterDefect) is not null)
                 {
                     continue;
                 }
@@ -231,22 +305,16 @@ public sealed class ConjectureSampler
                 if (counted) casesRun--;
                 continue;
             }
-            catch (DefectException dex)
+            catch (Exception escaped)
             {
-                // ADR-0009: a sampled input reached a defect (overflow, divide
-                // by zero, out-of-bounds). The generated code throws for it, so
-                // the conjecture has a concrete counter-example — Failed, with
-                // the defect named. Report the count including this case, as the
-                // `!holds` path does.
-                var counterCases = counted ? casesRun : casesRun + 1;
-                return new Result(Outcome.Failed,
-                    $"defect ({dex.Kind.Label()}) at case {caseIdx}: {dex.Message}; " + FormatAssignment(assignment),
-                    seed, counterCases);
-            }
-            catch (InterpreterUnknownException ex)
-            {
-                return new Result(Outcome.Unverified,
-                    $"interpreter could not evaluate: {ex.Message}", seed, casesRun);
+                // ADR-0009: a sampled input that reaches a defect (overflow,
+                // divide by zero, out-of-bounds indexing) is a concrete
+                // counter-example, because the generated code throws for it.
+                // Anything else the sample raises is this interpreter's limit.
+                // One owner decides which, and it decides for every exception.
+                return EscapedSample(
+                    escaped, seed, casesRun, counted,
+                    $"at case {caseIdx}", "; " + FormatAssignment(assignment));
             }
         }
 
@@ -577,13 +645,27 @@ public sealed class ConjectureSampler
             return Eval(block.TrailingExpr, local);
         }
 
-        private static object EvalLiteral(LiteralExpr lit) => lit.Kind switch
+        // A literal the host cannot read is a text this interpreter cannot
+        // evaluate, never a defect: no operation ran. The seam reads the
+        // exception TYPE, so the site that knows better says so here.
+        private static object EvalLiteral(LiteralExpr lit)
         {
-            LiteralKind.Integer => (object)BigInteger.Parse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture),
-            LiteralKind.Decimal => decimal.Parse(lit.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture),
-            LiteralKind.Boolean => lit.RawValue is "true",
-            _ => throw new InterpreterUnknownException($"literal kind {lit.Kind}"),
-        };
+            try
+            {
+                return lit.Kind switch
+                {
+                    LiteralKind.Integer => (object)BigInteger.Parse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture),
+                    LiteralKind.Decimal => decimal.Parse(lit.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture),
+                    LiteralKind.Boolean => lit.RawValue is "true",
+                    _ => throw new InterpreterUnknownException($"literal kind {lit.Kind}"),
+                };
+            }
+            catch (Exception ex) when (ex is FormatException or OverflowException)
+            {
+                throw new InterpreterUnknownException(
+                    $"literal `{lit.RawValue}` is not a value of its type");
+            }
+        }
 
         private object EvalBinary(BinaryExpr b, Dictionary<string, object> env)
         {
@@ -709,23 +791,23 @@ public sealed class ConjectureSampler
         private object Add(AstNode node, object a, object b)
         {
             if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba + bb);
-            return ToDecimal(a) + ToDecimal(b);
+            return GuardDecimal(ToDecimal(a), ToDecimal(b), static (x, y) => x + y);
         }
         [SuppressMessage("Performance", "CA1859",
             Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
         private object Sub(AstNode node, object a, object b)
         {
             if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba - bb);
-            return ToDecimal(a) - ToDecimal(b);
+            return GuardDecimal(ToDecimal(a), ToDecimal(b), static (x, y) => x - y);
         }
         [SuppressMessage("Performance", "CA1859",
             Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
         private object Mul(AstNode node, object a, object b)
         {
             if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba * bb);
-            return ToDecimal(a) * ToDecimal(b);
+            return GuardDecimal(ToDecimal(a), ToDecimal(b), static (x, y) => x * y);
         }
-        private static object Div(object a, object b)
+        private static decimal Div(object a, object b)
         {
             // Exact division in Trulic always yields a Decimal regardless of
             // operand kinds (language reference §4.8.7: `5 / 2 == 2.5`, not `2`).
@@ -733,15 +815,29 @@ public sealed class ConjectureSampler
             // DivideByZeroException, so the sampled input is a counter-example.
             var db = ToDecimal(b);
             if (db == 0) throw new DefectException(DefectKind.DivisionByZero, "divisor is zero");
-            return ToDecimal(a) / db;
+            return GuardDecimal(ToDecimal(a), db, static (x, y) => x / y);
         }
         [SuppressMessage("Performance", "CA1859",
             Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
         private object Neg(UnaryExpr node, object v)
         {
             if (v is BigInteger bi) return GuardOverflow(node, -bi);
-            if (v is decimal d) return -d;
+            if (v is decimal d) return -d;  // negation of a representable Decimal is representable
             throw new InterpreterUnknownException($"cannot negate {v.GetType().Name}");
+        }
+
+        // A `Decimal` is `±c × 10⁻ˢ` with `c < 2⁹⁶`, and an operation whose exact
+        // result leaves that range throws (#910). The generated code throws the
+        // same way, so the sampled input is a counter-example rather than a
+        // limit of this interpreter (ADR-0009).
+        private static decimal GuardDecimal(decimal a, decimal b, Func<decimal, decimal, decimal> op)
+        {
+            try { return op(a, b); }
+            catch (OverflowException)
+            {
+                throw new DefectException(DefectKind.ArithmeticOverflow,
+                    "result exceeds the Decimal range");
+            }
         }
 
         // Range-check an integer arithmetic result against the node's runtime

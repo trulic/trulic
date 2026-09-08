@@ -220,23 +220,35 @@ public class AuditVerdictPinTests : IDisposable
             run.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
+    /// <summary>The body both Decimal tiers answer for. An eleventh power of a
+    /// sampled magnitude above ~372 leaves the <c>Decimal</c> range, so the
+    /// runtime throws on it.</summary>
+    private const string DecimalOverflowBody =
+        "  return a * a * a * a * a * a * a * a * a * a * a;";
+
     /// <summary>
-    /// The sampler's <c>Decimal</c> draw always includes the type's MAX, so
-    /// the overflow here does not depend on which seed the run picks: the
-    /// escape reproduces on every seed, and this pin is not sampling-flaky.
-    /// The catch list names the sample-rejection, defect and
-    /// interpreter-unknown exceptions only, so the host's overflow escapes
-    /// the whole run instead of failing one row. The seed itself is the claim
-    /// key, which carries the Logic Hash, so Phase 7.6 of
-    /// <c>audit-2026-09-remediation-plan.md</c> — the Logic Hash ignoring
-    /// formatting-only properties — reshuffles the sample stream under this
-    /// pin without touching the sampler. Retire by asserting the conjecture
-    /// reports Failed with the defect named.
+    /// RETIRED, and kept as the fixed claim. The eleventh power leaves the
+    /// <c>Decimal</c> range, the host throws, and the sampler caught three
+    /// exception types of which <c>OverflowException</c> was not one — so the
+    /// whole run ended at exit 255 with no table and no row (#979).
+    ///
+    /// <para>The seam now classifies every exception a sample raises: a defect
+    /// (ADR-0009's closed set) is a counter-example, so this reports
+    /// <c>Failed</c> with the defect named. <c>ConjectureSamplerTotalityTests</c>
+    /// measures the seam over the whole defect set plus a foreign exception;
+    /// this pin measures the fixture the audit reported, through the runner.
+    /// The seed is the claim key, which carries the Logic Hash, so Phase 7.6 of
+    /// <c>audit-2026-09-remediation-plan.md</c> reshuffles the sample stream
+    /// under this pin without touching the sampler — the assertion therefore
+    /// names the defect rather than a case index or a witness value.</para>
+    ///
+    /// <para>This is one half of the tier agreement #910 asks for. The proof
+    /// twin below states the other half, over the same body.</para>
     /// </summary>
     [Fact]
-    public void ConjectureOverDecimal_ThatOverflows_EscapesTheRun()
+    public void ConjectureOverDecimal_ThatOverflows_ReportsFailed_WithTheDefectNamed()
     {
-        WriteSource("overflow.trulic", """
+        WriteSource("overflow.trulic", $$"""
             module Audit.DecimalOverflow
 
             pure Pow(a: Decimal): Decimal
@@ -245,36 +257,49 @@ public class AuditVerdictPinTests : IDisposable
                 (a) >= 0.0
               }
             {
-              return a * a * a * a * a * a * a * a * a * a * a;
+            {{DecimalOverflowBody}}
             }
             """);
 
-        Assert.Throws<OverflowException>(() => VerifyRunner.Run(_tempDir));
+        var run = VerifyRunner.Run(_tempDir);
+
+        var conjecture = Assert.Single(
+            run.Results, r => r.EntryName.StartsWith("conjecture_Pow_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Failed, conjecture.State);
+        Assert.Contains("arithmetic overflow", conjecture.Message, StringComparison.Ordinal);
+        Assert.Contains("Decimal range", conjecture.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// The false blessing beside the escape above: the same body, the same
-    /// bound, discharged by the proof tier reports Verified while the runtime
-    /// throws on it. The encoder records an overflow obligation for integer
-    /// arithmetic only, and this body is <c>Decimal</c> throughout, so no
-    /// obligation is raised and nothing constrains the product.
+    /// RETIRED, and kept as the fixed claim. The same body, discharged by the
+    /// proof tier, reported <c>Verified</c> while the runtime threw on it:
+    /// <c>TrackArithmetic</c> recorded an overflow obligation for integer
+    /// arithmetic only, so the <c>Real</c> product carried no bound at all
+    /// (#979).
+    ///
+    /// <para>The encoder now states the <c>Decimal</c> value bound for a
+    /// <c>Real</c> <c>+</c>, <c>-</c> and <c>*</c> (#910), and the bound is not
+    /// provable here — <c>a</c> ranges over the whole type — so the claim is
+    /// <c>Refused</c> with the bound-the-input hint ADR-0009 prescribes. It is
+    /// Refused rather than Failed because the proof tier answers a question the
+    /// sampler does not: it reports what it cannot establish, and the SAT model
+    /// behind that is a witness for the DEFECT, never for the claim.</para>
     ///
     /// <para>The proof twin needs its OWN module rather than a second block
-    /// beside the conjecture, and that is part of the finding: with both
-    /// blocks on one function the sampler's overflow escapes before any
-    /// result is recorded, so the run prints no table and the proof's verdict
-    /// cannot be observed at all. Retire by asserting the proof declines the
-    /// claim, or records the overflow obligation and reports Failed.</para>
+    /// beside the conjecture, which was part of the finding: with both blocks
+    /// on one function the sampler's escape took the run down before any
+    /// result was recorded. The escape is gone, and the two modules stay
+    /// separate so each verdict is read on its own row.</para>
     ///
     /// <para>The retirement is a VERDICT, so the verdict is what is asserted
-    /// exactly and the diagnostic set is left at "no error". Phases 2 and 3
-    /// add diagnostics to fixtures shaped like this one, and none of them is
-    /// this pin's answer.</para>
+    /// exactly. Phases 2 and 3 add diagnostics to fixtures shaped like this
+    /// one, and none of them is this pin's answer, so the diagnostic set is
+    /// asserted no wider than the refusal code this change raises.</para>
     /// </summary>
     [Fact]
-    public void ProofOverDecimal_ThatOverflowsAtRunTime_ReportsVerified()
+    public void ProofOverDecimal_ThatOverflowsAtRunTime_IsRefused_ForTheUnprovenDecimalBound()
     {
-        WriteSource("overflow-proof.trulic", """
+        WriteSource("overflow-proof.trulic", $$"""
             module Audit.DecimalOverflowProof
 
             pure Pow(a: Decimal): Decimal
@@ -283,7 +308,7 @@ public class AuditVerdictPinTests : IDisposable
                 (a) >= 0.0
               }
             {
-              return a * a * a * a * a * a * a * a * a * a * a;
+            {{DecimalOverflowBody}}
             }
             """);
 
@@ -291,7 +316,9 @@ public class AuditVerdictPinTests : IDisposable
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var proof = Assert.Single(run.Results, r => r.EntryName.StartsWith("proof_Pow_", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Equal(VerificationState.Refused, proof.State);
+        Assert.Contains("Decimal range", proof.Message, StringComparison.Ordinal);
+        Assert.Contains("where", proof.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

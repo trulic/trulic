@@ -232,7 +232,7 @@ internal sealed class SmtEncoder : IDisposable
             // only seeder of it, so the second is seeded beside the call.
             _exprEncoder.SeedBaseType(z3Const, _analysis.ResolveBaseTypeName(resolvedType.Name));
             AddInputWidthBound(z3Const, bindWidth);
-            AddTemporalDomainBound(z3Const, resolvedType);
+            AddRepresentableInputBound(z3Const, resolvedType);
             env.Bind(binding.Name, z3Const);
         }
 
@@ -248,7 +248,7 @@ internal sealed class SmtEncoder : IDisposable
             var paramWidth = BindIntoSlot(z3Const, param.Type, param.Name);
             _exprEncoder.SeedBaseType(z3Const, _analysis.ResolveBaseTypeName(param.Type.Name));
             AddInputWidthBound(z3Const, paramWidth);
-            AddTemporalDomainBound(z3Const, param.Type);
+            AddRepresentableInputBound(z3Const, param.Type);
             env.Bind(param.Name, z3Const);
         }
 
@@ -421,23 +421,39 @@ internal sealed class SmtEncoder : IDisposable
     private void AddInputWidthBound(Expr z3Const, SmtExprEncoder.IntWidth width)
     {
         if (z3Const is not IntExpr intConst) return;
-        var (min, max, _) = BoundsFor(SmtExprEncoder.RangeFor(width));
+        var (min, max, _) = BoundsFor(SmtExprEncoder.RangeFor(width), real: false);
         _inputWidthBounds.Add(_ctx.MkGe(intConst, min));
         _inputWidthBounds.Add(_ctx.MkLe(intConst, max));
     }
 
-    // Assume the timeline domain of a temporal input (ADR-0029). The discharge
-    // then models a `Date` as a real day number rather than an unbounded
-    // integer. Without it a difference of two dates reads as an overflow no run
-    // can reach, and a claim true of every `Date` fails on a day number ten
-    // thousand years before `DateOnly.MinValue`.
-    private void AddTemporalDomainBound(Expr z3Const, TypeRef typeRef)
+    // Assume an input holds a value its declared type can REPRESENT. A `Date`
+    // holds a day number between year 1 and year 9999 (ADR-0029) and a
+    // `Decimal` a magnitude under the coefficient bound (#910); no run can
+    // build either type outside its range, so the fact restricts the quantified
+    // domain on the goal side as well as the defect-freedom side. That is what
+    // separates it from the width bound above: an out-of-width `Integer` is a
+    // value a run reaches and throws on, and this is a value it never holds.
+    //
+    // Without it a difference of two dates reads as an overflow no run can
+    // reach, a claim true of every `Date` fails on a day number ten thousand
+    // years before `DateOnly.MinValue`, and halving a `Decimal` refuses on a
+    // magnitude the type cannot hold.
+    private void AddRepresentableInputBound(Expr z3Const, TypeRef typeRef)
     {
-        if (z3Const is not IntExpr intConst) return;
         var baseName = _analysis.ResolveBaseTypeName(typeRef.Name);
-        if (SmtTypeMapping.TemporalDomain(baseName) is not { } domain) return;
-        _temporalDomainBounds.Add(_ctx.MkGe(intConst, (IntExpr)_ctx.MkInt(domain.Min)));
-        _temporalDomainBounds.Add(_ctx.MkLe(intConst, (IntExpr)_ctx.MkInt(domain.Max)));
+        if (z3Const is IntExpr intConst && SmtTypeMapping.TemporalDomain(baseName) is { } domain)
+        {
+            _temporalDomainBounds.Add(_ctx.MkGe(intConst, (IntExpr)_ctx.MkInt(domain.Min)));
+            _temporalDomainBounds.Add(_ctx.MkLe(intConst, (IntExpr)_ctx.MkInt(domain.Max)));
+            return;
+        }
+        if (z3Const is ArithExpr realConst && realConst.IsReal
+            && SmtTypeMapping.DecimalDomain(baseName) is not null)
+        {
+            var (min, max, _) = BoundsFor(SmtExprEncoder.DecimalRange, real: true);
+            _temporalDomainBounds.Add(_ctx.MkGe(realConst, min));
+            _temporalDomainBounds.Add(_ctx.MkLe(realConst, max));
+        }
     }
 
     private DischargeResult? CheckOverflowSlice(
@@ -466,7 +482,7 @@ internal sealed class SmtEncoder : IDisposable
             var guardId = ob.PathGuard is null ? 0u : ob.PathGuard.Id;
             if (!seen.Add((ob.Range, ob.Term.Id, guardId))) continue;
 
-            var (min, max, rangeName) = BoundsFor(ob.Range);
+            var (min, max, rangeName) = BoundsFor(ob.Range, ob.Term.IsReal);
             var violation = _ctx.MkOr(_ctx.MkLt(ob.Term, min), _ctx.MkGt(ob.Term, max));
 
             solver.Push();
@@ -498,8 +514,19 @@ internal sealed class SmtEncoder : IDisposable
         return null;
     }
 
-    private (IntExpr Min, IntExpr Max, string Name) BoundsFor(SmtExprEncoder.RuntimeRange range) =>
-        ((IntExpr)_ctx.MkInt(range.Min), (IntExpr)_ctx.MkInt(range.Max), range.Name);
+    // The numeral has to share the term's sort: Z3 coerces an Int against a
+    // Real, but the Decimal bounds do not fit an Int64 and `MkInt` reads a
+    // string rather than a number for the same reason.
+    private (ArithExpr Min, ArithExpr Max, string Name) BoundsFor(
+        SmtExprEncoder.RuntimeRange range, bool real) =>
+        real
+            ? ((ArithExpr)_ctx.MkReal(Numeral(range.Min)), (ArithExpr)_ctx.MkReal(Numeral(range.Max)), range.Name)
+            : ((ArithExpr)_ctx.MkInt(Numeral(range.Min)), (ArithExpr)_ctx.MkInt(Numeral(range.Max)), range.Name);
+
+    // Every bound this tier states is a whole number, so the invariant-culture
+    // text of one is the numeral Z3 reads on either sort.
+    private static string Numeral(decimal bound) =>
+        bound.ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
 
     private static DischargeResult DefectRefusal(string detail) =>
         new(DischargeStatus.Refused,

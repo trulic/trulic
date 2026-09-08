@@ -41,9 +41,13 @@ the domain proves both the identity and that no defect is reachable.
 
 ### `pure Sum(a: Decimal, b: Decimal): Decimal`
 
-Decimal addition over the Real encoding is commutative, and zero
-is the additive identity. Both proofs are dispatched without a
-`where` clause because they hold over the entire domain.
+Decimal addition is commutative, and zero is the additive identity.
+The `where` bound on the first proof is required for `Verified` for
+the reason the Integer claim above needs one: `a + b` is a checked
+decimal add that overflows (throws) near `Decimal`'s extremes, so an
+unbounded claim is `Refused` under ADR-0009 defect-freedom. Adding
+zero cannot leave a range `a` is already inside, so the second proof
+holds over the entire domain.
 
 **Verified behaviors:**
 
@@ -52,7 +56,7 @@ is the additive identity. Both proofs are dispatched without a
 
 **Proofs:**
 
-- **addition commutes** _[verified]_ — `forall (a, b)`
+- **addition commutes** _[verified]_ — `forall (a, b) where a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0`
   - `(a, b)` == it(b, a)
 - **zero is the additive identity** _[verified]_ — `forall (a)`
   - `(a, 0.0)` == a

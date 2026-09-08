@@ -83,7 +83,7 @@ pure Scale(x: Decimal, factor: Decimal): Decimal
 module Test.Discharge
 
 pure Sum(a: Decimal, b: Decimal): Decimal
-  proof ""sum commutes"" forall (a, b) {
+  proof ""sum commutes"" forall (a, b) where a >= -1000.0 && a <= 1000.0 && b >= -1000.0 && b <= 1000.0 {
     (a, b) == b + a
   }
 {

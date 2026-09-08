@@ -83,6 +83,7 @@ remediation guidance below is where it is named.
 | `ProjectionDomainAxiomTests` | 2 | none | low | Pure-component contracts over the parsed shape |
 | `RecursiveEnvelopeDetectorTests` | 1 | none | low | Same |
 | `SmtDefectFreedomTests` | 1 | none | low | Same |
+| `DecimalDomainTests` | 1 | none | low | Same — the `Decimal` bound is recomputed from the host type, and the differential beside it takes the engine a built proof block |
 | `ProofDischargeEngineTests` | 1 | none | low | Same |
 | `DocClaimStatusMapTests` | 2 | named | low | Gates every fixture with `SemanticAnalyzer.Analyze` before folding rows; the gate refused three proof-only fixtures for having no happy-path verification when it was added |
 | `ProofRefusalPredicateTests` | 5 | none | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; its fixtures are ungated like the rows above |
