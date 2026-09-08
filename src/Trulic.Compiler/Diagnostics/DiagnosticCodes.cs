@@ -1524,6 +1524,42 @@ public static class DiagnosticCodes
     /// </summary>
     public const string BytesMemberReceiver = "TRULIC2118";
 
+    /// <summary>
+    /// A function calls a <c>contextual</c> function whose declared
+    /// capabilities its own scope does not cover (#655 last paragraph, #657).
+    /// <para>
+    /// <c>FunctionEmitter</c> appends one required parameter per declared
+    /// capability (ADR-0011), and a call site can fill those parameters only
+    /// from the capabilities the CALLER declares. A <c>pure</c> caller declares
+    /// none, and a <c>contextual</c> caller declares its own
+    /// <c>using [...]</c> list. Where the caller cannot supply one,
+    /// <c>ExpressionEmitter</c> declines to thread it — passing a name nothing
+    /// binds would turn a missing argument into an unresolved identifier — so
+    /// the emitted call reached Roslyn as CS7036 on a program
+    /// <c>compile check</c> accepted.
+    /// </para>
+    /// <para>
+    /// ONE code covers both quantifiers, because both are the same question
+    /// asked of one relation: does the caller's capability set cover the
+    /// callee's? The message names the caller, the callee and every capability
+    /// the caller cannot supply; the <c>help:</c> line names the remedy, which
+    /// is the caller's <c>using [...]</c> clause in both cases.
+    /// </para>
+    /// <para>
+    /// Which spellings and which calling scopes this reaches is stated by
+    /// <see cref="Analysis.CallCapabilityAnalyzer"/>, and what a call target
+    /// NAMES is <see cref="Analysis.ModuleAnalysis.CallCapabilities"/>'s
+    /// answer, not a name test of this rule's own.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable. A knob here would restore the
+    /// CS7036: the emitted call cannot be written at all, so demoting the
+    /// diagnostic demotes nothing — it only moves the failure to the host
+    /// compiler, which is the invariant this code exists to hold.
+    /// </para>
+    /// </summary>
+    public const string CallerLacksCalleeCapability = "TRULIC2119";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

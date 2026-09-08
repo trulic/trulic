@@ -151,6 +151,14 @@ internal sealed class ModuleAnalysis
     private readonly IReadOnlyDictionary<string, string> _callReturnTypes;
     private readonly IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> _callParameterSlots;
 
+    // The capabilities the function a callable spelling names DECLARES, keyed
+    // and admitted exactly as the slots above are, and built from the same
+    // walk so the two can never describe different scopes. A `pure` or
+    // `extern` function offers an empty list rather than no entry, so a local
+    // pure declaration SHADOWS an imported contextual one of the same name
+    // instead of leaving the imported answer standing.
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _callCapabilities;
+
     // The BUILT-IN type names this module's scope rebinds to a declaration of
     // its own (or one an import brings). A resolver that SYNTHESISES such a
     // name — a comparison's `Boolean`, a literal's `Integer`, arithmetic's
@@ -179,6 +187,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyCollection<string> declaredNonAggregates,
         IReadOnlyDictionary<string, string> callReturnTypes,
         IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> callParameterSlots,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> callCapabilities,
         IReadOnlyCollection<string> reboundBuiltInNames,
         IReadOnlyCollection<string> declarationClaimedBuiltInNames)
     {
@@ -198,6 +207,7 @@ internal sealed class ModuleAnalysis
         _declaredNonAggregates = declaredNonAggregates;
         _callReturnTypes = callReturnTypes;
         _callParameterSlots = callParameterSlots;
+        _callCapabilities = callCapabilities;
         _reboundBuiltInNames = reboundBuiltInNames;
         _declarationClaimedBuiltInNames = declarationClaimedBuiltInNames;
     }
@@ -705,6 +715,8 @@ internal sealed class ModuleAnalysis
                 allAliases[alias.Name] = alias;
             }
 
+        var callSignatures = BuildCallSignatures(module, byName);
+
         return new ModuleAnalysis(
             functions, aliases, fieldTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
             variantPositional, variantNamed, ownerPositional, ownerNamed,
@@ -712,7 +724,8 @@ internal sealed class ModuleAnalysis
             withCallReturnTypes
                 ? BuildCallReturnTypes(module, byName, allModules)
                 : new Dictionary<string, string>(StringComparer.Ordinal),
-            BuildCallParameterSlots(module, byName),
+            callSignatures.Slots,
+            callSignatures.Capabilities,
             VariantDomains.ReboundBuiltInNames(module, byName),
             VariantDomains.DeclarationClaimedBuiltInNames(module, byName));
     }
@@ -771,16 +784,58 @@ internal sealed class ModuleAnalysis
     };
 
     /// <summary>
+    /// The capabilities the <c>contextual</c> function a call target names
+    /// declares (ADR-0011), an EMPTY list when the target names a function that
+    /// declares none, or <see langword="null"/> when this module cannot resolve
+    /// the spelling to exactly one function. Declined, never guessed — the same
+    /// discipline as <see cref="CallParameterSlots"/>, from the same index walk.
+    /// <para>
+    /// The empty list and the null are different answers and a consumer must
+    /// keep them apart: empty says "this call needs nothing threaded", null says
+    /// "this module cannot say what this spelling names".
+    /// </para>
+    /// <para>
+    /// A MEMBER-ACCESS target answers here and does not in
+    /// <see cref="CallParameterSlots"/>, because the two consumers ask about
+    /// different halves of the emitted call. <c>ExpressionEmitter</c> coerces a
+    /// member-access call's written arguments one slot over (the receiver IS
+    /// params[0]), so the slot index would answer about the wrong parameter;
+    /// the capability arguments it appends are read from the callee's BARE
+    /// name, which is what this arm answers. An intrinsic member call is
+    /// declined outright: <see cref="IntrinsicMemberCalls"/> owns that
+    /// vocabulary and <c>UfcsRewriter</c> refuses to lower a user function
+    /// sharing one of those names, so a name in it never reaches the emitter as
+    /// a declared call.
+    /// </para>
+    /// </summary>
+    public IReadOnlyList<string>? CallCapabilities(AstNode target) => target switch
+    {
+        IdentifierExpr id =>
+            _callCapabilities.TryGetValue(id.Name, out var bare) ? bare : null,
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
+            _callCapabilities.TryGetValue(string.Join(".", q.Parts), out var qualified)
+                ? qualified : null,
+        MemberAccessExpr member when !IntrinsicMemberCalls.IsReserved(member.MemberName) =>
+            _callCapabilities.TryGetValue(member.MemberName, out var ufcs) ? ufcs : null,
+        _ => null,
+    };
+
+    /// <summary>
     /// Indexes the declared parameter list of every function this module can
     /// NAME, under every spelling it can write it — the same visibility and
     /// spelling discipline as <see cref="BuildCallReturnTypes"/>, read from the
-    /// same import owner so the two cannot disagree about what names an import.
+    /// same import owner so the two cannot disagree about what names an import
+    /// — plus the capabilities each of those functions declares, from the same
+    /// walk so the two indexes can never describe different scopes.
     /// </summary>
-    private static Dictionary<string, IReadOnlyList<ParamDecl?>> BuildCallParameterSlots(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    private static (Dictionary<string, IReadOnlyList<ParamDecl?>> Slots,
+                    Dictionary<string, IReadOnlyList<string>> Capabilities)
+        BuildCallSignatures(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
         var slots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
+        var capabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var poisonedCapabilities = new HashSet<string>(StringComparer.Ordinal);
 
         // Each parameter kept only if ITS OWN declared type name means the same
         // declaration in the consuming module as where the function was
@@ -822,6 +877,24 @@ internal sealed class ModuleAnalysis
             // A slot carries the whole `TypeRef`, arguments included, so a
             // consumer sees `List<String>` and answers about it correctly.
             var offered = PreservedSlots(fn, declaringModule);
+            // A capability list is a property of the DECLARATION, not of the
+            // consuming scope, so it needs no per-slot identity check: the
+            // vocabulary is closed (`Analysis.Capabilities`) and cannot mean a
+            // different thing in another module.
+            var offeredCapabilities = fn.Kind == FunctionKind.Contextual
+                ? fn.Capabilities
+                : Array.Empty<string>();
+
+            if (capabilities.TryGetValue(key, out var seenCapabilities))
+            {
+                if (!seenCapabilities.SequenceEqual(offeredCapabilities, StringComparer.Ordinal))
+                    poisonedCapabilities.Add(key);
+            }
+            else
+            {
+                capabilities[key] = offeredCapabilities;
+            }
+
             if (slots.TryGetValue(key, out var seen))
             {
                 if (!SameSignature(seen, offered))
@@ -878,7 +951,14 @@ internal sealed class ModuleAnalysis
 
         foreach (var key in poisoned)
             slots.Remove(key);
-        return slots;
+        // A spelling two visible functions claim with DIFFERENT capability
+        // lists is removed rather than resolved by order. Threading is what a
+        // consumer does with this answer, and threading the wrong list emits a
+        // call the host refuses; declining costs a missed diagnostic on a
+        // program that is already ambiguous (TRULIC2003).
+        foreach (var key in poisonedCapabilities)
+            capabilities.Remove(key);
+        return (slots, capabilities);
     }
 
     /// <summary>Whether two offers of one spelling declare the same slots. A
