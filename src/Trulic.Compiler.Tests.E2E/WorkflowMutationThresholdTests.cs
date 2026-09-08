@@ -42,7 +42,7 @@ public class WorkflowMutationThresholdTests
     /// not a list of forbidden flags: a threshold spelled in a way nobody
     /// predicted fails the same way <c>--break-at</c> does.
     /// </summary>
-    private static readonly string[] PermittedStrykerFlags = ["--mutate"];
+    private static readonly string[] PermittedStrykerFlags = ["--mutate", "--config-file"];
 
     /// <summary>A <c>${{ matrix.&lt;table&gt;.&lt;key&gt; }}</c> reference.</summary>
     private static readonly Regex MatrixReference = new(
@@ -130,6 +130,49 @@ public class WorkflowMutationThresholdTests
             + TestingDocuments.Taxonomy + " § 'May the mutation baseline fail' records that the run may "
             + "fail and the score may not. A command line can gate the score whatever the config says, so "
             + "read the new argument and either permit it here or move the decision.");
+
+        foreach (var configPath in ValuesOf(arguments, "--config-file"))
+        {
+            using var config = JsonDocument.Parse(File.ReadAllText(ConfigPath(configPath)));
+            Assert.Equal(0, config.RootElement.GetProperty("stryker-config")
+                .GetProperty("thresholds").GetProperty("break").GetInt32());
+        }
+    }
+
+    [Theory]
+    [InlineData("../outside.json")]
+    [InlineData("/tmp/outside.json")]
+    public void ConfigReader_RefusesPathsOutsideTheRepository(string path) =>
+        Assert.ThrowsAny<Exception>(() => ConfigPath(path));
+
+    private static string ConfigPath(string relative)
+    {
+        var root = Path.GetFullPath(GoldenFile.RepoRoot()) + Path.DirectorySeparatorChar;
+        var path = Path.GetFullPath(Path.Combine(root, relative));
+        Assert.True(
+            path.StartsWith(root, StringComparison.Ordinal),
+            "The mutation workflow names a Stryker config outside the repository: " + relative);
+        return path;
+    }
+
+    private static IEnumerable<string> ValuesOf(List<string> arguments, string flag)
+    {
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            if (arguments[index] != flag) continue;
+            Assert.True(index + 1 < arguments.Count, "The mutation workflow gives " + flag + " no value.");
+            yield return arguments[index + 1];
+        }
+    }
+
+    internal static List<string> ActiveConfigPaths(IEnumerable<string>? arguments = null)
+    {
+        var tokens = arguments?.ToList() ?? StrykerArguments();
+        return new[] { "stryker-config.json" }
+            .Concat(ValuesOf(tokens, "--config-file"))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToList();
     }
 
     /// <summary>

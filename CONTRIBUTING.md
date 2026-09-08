@@ -162,13 +162,14 @@ and the workflow carries the measurement beside each threshold.
 
 Coverage proves a line *ran*; it can't prove a test would *notice* if that line
 produced the wrong value. [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/)
-closes that gap — it changes the compiler source (e.g. `>` → `>=`, `+` → `-`,
-returning `null`) and fails when no test catches the change, directly measuring
-assertion quality rather than execution.
+closes that gap. It changes source (for example, `>` to `>=`) and measures
+which changes the tests distinguish. A surviving mutant identifies a test gap;
+the configured zero score thresholds do not fail the run for that survivor.
 
 Stryker is pinned as a local `dotnet tool`; restore it once, then run from the
-repo root (config lives in [`stryker-config.json`](stryker-config.json), scoped
-to `Trulic.Compiler` mutated by the fast unit suite):
+repo root. [`stryker-config.json`](stryker-config.json) covers `Trulic.Compiler`.
+[`stryker-runtime-config.json`](stryker-runtime-config.json) covers `Trulic.Runtime`.
+Both configurations use the fast unit suite:
 
 ```bash
 dotnet tool restore
@@ -181,6 +182,9 @@ dotnet stryker
 
 # Iterate on one area while writing assertions:
 dotnet stryker --mutate "**/Syntax/Parsing/**/*.cs"
+
+# Measure the complete Runtime project against its current judging suite:
+dotnet stryker --config-file stryker-runtime-config.json
 
 # Deep sweep: full project against every suite that exercises the compiler, so a
 # mutant must survive all of them. Exceeds CI's 6h runner limit, so run it here —
@@ -216,21 +220,9 @@ workflow's own header comment carries the decision behind that set and its
 reason. None of it is restated here. What follows for you is the changed-files
 sweep above: run it yourself (`dotnet stryker --since:origin/main`).
 
-An aggregation job runs on that schedule: the full project
-against the unit suite, but **sharded by source subtree** (a matrix), because a
-single full-project job does not fit GitHub's hard 6h job limit. It sums the
-per-shard reports into one project-wide baseline score and, when the run
-qualifies (below), refreshes the README badge and the per-shard table there with
-a `[skip ci]` commit (between the `<!-- mutation-score -->` / `<!-- mutation-shards -->`
-markers).
-
-The score gates nothing; the **run** does — a total outage, such as an Actions
-billing block that fails every shard in seconds, is a red run. What a run must do
-before its number reaches the badge, and what the badge does and does not claim
-once it is there, is stated once in
-[the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md), whose
-fault modes are derived from the workflow and whose publish rule is held by
-`WorkflowMutationHonestyTests`.
+The [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) owns the
+scheduled measurements, their publication surfaces, and their failure rules.
+Use it to interpret the reports produced by these commands.
 
 In that table, **targets are aspirational** — the `break` gate is `0` and the
 decision below is that it stays there, so they are not enforced; they mark where
@@ -243,17 +235,10 @@ mutant must survive all of them) is **not in CI** — it exceeds the 6h runner
 limit. Run it locally/overnight (the all-suites command above), ideally on a
 many-core machine.
 
-The `thresholds.break` gate is `0`, and the decision is that it stays there:
-the **run** may fail and does, the score may not, and there is no threshold.
+The compiler configuration sets `thresholds.break` to `0`.
 [The unfalsifiable-surface taxonomy](docs/testing/unfalsifiable-surface-taxonomy.md)
-records that answer and the reason, and holds it against this repository's
-Stryker command surfaces. What the full unit-suite sweep currently scores is the
-README badge, which the aggregation job re-takes. What that number does and
-does not claim is the sentence beside the badge, which the blind-spot map
-owns in its `derived:badge-sentence` block; `MutationBlindSpotMapTests` holds the
-README's copy identical to that block, and holds the names the sentence states —
-the mutated project and the suites judging it — as an exact set against
-`stryker-config.json`.
+records the policy and holds it against this repository's Stryker command
+surfaces. The map owns the meaning and publication rules for the README badge.
 
 This file holds none of it. The only things a gate reads out of this file are
 tokens it can resolve: cited `*Tests` type names, `probes/` paths, numbered `§`

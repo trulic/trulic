@@ -149,17 +149,20 @@ separately.
 
 **The run may fail. The score may not, and there is no threshold.**
 
-The scheduled baseline refuses to publish under a set of fault modes, each one
-failing the aggregate job, annotating the mode it raised, and leaving the badge
+The scheduled compiler baseline refuses to publish its badge and table under a
+set of fault modes, each one failing the aggregate job, annotating the mode it raised, and leaving the badge
 at its previous value. Which modes those are is derived from the aggregate's own
 script by
 `MutationBlindSpotMapTests.MapsStrykerFailModes_AreExactlyTheAggregatesOwn` and
 printed in the blind-spot map's `derived:stryker-fail-modes` block; naming them
 again here would be a second copy that no script re-takes.
 
+The separate Runtime job fails on an invalid report and uploads that report for
+inspection even when the job is red.
+
 The percentage gates nothing, deliberately, and a threshold can arrive from
-either of two places: `stryker-config.json`, and the scheduled run's own command
-line, which beats it.
+either of two source classes: a Stryker configuration file, or the scheduled
+run's own command line, which beats its selected configuration.
 `WorkflowMutationThresholdTests` holds the decision against both — the workflow
 half as an allowlist over the arguments the run passes, rather than a search for
 the flag whose name is known today. A threshold set by either route fails naming

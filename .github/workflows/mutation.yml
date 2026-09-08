@@ -1,16 +1,13 @@
 name: Mutation Testing
 
-# Mutation testing (Stryker.NET) gates *assertion quality* — it changes the
-# compiler source and fails if no test notices, catching the "executed but
-# never asserted" class of bug that line/branch coverage is blind to (#337).
+# Mutation testing (Stryker.NET) measures assertion quality by changing source
+# and recording which changes tests distinguish (#337).
 #
 # Cost shape: a full-project sweep mutates ~15k mutants across Trulic.Compiler,
 # and the cost is mutants × covering-suites. A single-job full sweep does NOT
 # fit GitHub's hard 6h job limit — a manual all-suites run was *killed at exactly
-# 6h with no report written*. So CI never runs a single full-project job; instead
-# the scheduled/manual baseline is SHARDED by source subtree (matrix) against the
-# unit suite only, so no shard can approach 6h, and an aggregation job sums the
-# per-shard reports into one project-wide score.
+# 6h with no report written*. The compiler baseline is therefore sharded by source
+# subtree. The smaller Runtime project runs in one job and publishes its own report.
 #
 # The `on:` keys below are the whole trigger set, and they are derived from this
 # file into docs/testing/mutation-blind-spot-map.md's derived:stryker-triggers
@@ -48,6 +45,62 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
+  runtime-mutation-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore tools
+        run: dotnet tool restore
+      - name: Restore dependencies
+        run: dotnet restore src/Trulic.sln
+      - name: Run the Runtime mutation baseline
+        run: dotnet stryker --config-file stryker-runtime-config.json
+      - name: Validate the Runtime mutation report
+        run: |
+          python3 <<'PY'
+          import glob, json, sys
+
+          reports = glob.glob("StrykerOutput/**/reports/mutation-report.json", recursive=True)
+          if len(reports) != 1:
+              sys.exit(f"Expected one Runtime mutation report, found {len(reports)}")
+          try:
+              with open(reports[0], encoding="utf-8") as stream:
+                  report = json.load(stream)
+              if not isinstance(report, dict) or not isinstance(report["files"], dict):
+                  raise TypeError("the report or files value is not an object")
+              statuses = []
+              for file in report["files"].values():
+                  if not isinstance(file, dict) or not isinstance(file["mutants"], list):
+                      raise TypeError("a file is not an object or its mutants value is not an array")
+                  for mutant in file["mutants"]:
+                      if not isinstance(mutant, dict) or not isinstance(mutant["status"], str):
+                          raise TypeError("a mutant is not an object or its status is not a string")
+                      statuses.append(mutant["status"])
+          except (OSError, json.JSONDecodeError, KeyError, TypeError, AttributeError) as error:
+              sys.exit(f"The Runtime mutation report is malformed: {error}")
+          complete = {"Killed", "Survived", "Timeout", "NoCoverage", "CompileError", "Ignored"}
+          incomplete = sorted(set(statuses) - complete)
+          if not statuses:
+              sys.exit("The Runtime mutation report contains no mutants")
+          if incomplete:
+              sys.exit(f"The Runtime mutation report contains incomplete statuses: {incomplete}")
+          scored = {"Killed", "Survived", "Timeout", "NoCoverage"}
+          if not any(status in scored for status in statuses):
+              sys.exit("The Runtime mutation report contains no scored mutants")
+          PY
+      - name: Upload the Runtime mutation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-stryker-report
+          path: StrykerOutput/**/reports/
+          if-no-files-found: error
+
   # Scheduled / manual: full-project baseline, sharded by source subtree so no
   # single shard approaches the 6h limit. Unit suite only (the config default).
   mutation-baseline:
