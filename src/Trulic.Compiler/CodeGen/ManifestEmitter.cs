@@ -1386,9 +1386,11 @@ public static class ManifestEmitter
 
     /// <summary>
     /// The payload fields a <c>rejects</c> form writes, paired with the value
-    /// written for each. A positional form pairs by position, a braced form by
-    /// name, and a named argument in a positional form pairs by name — the
-    /// three spellings the parser admits for one payload.
+    /// written for each. The parser admits TWO spellings for one payload: a
+    /// positional form, which pairs by position, and a braced form, which pairs
+    /// by name. A named argument inside a positional list is not a third —
+    /// <c>rejects Bad(X: 1)</c> does not parse (`TRULIC1001`), because only a
+    /// verify row's INPUT list has a <c>name:</c> production.
     /// <para>
     /// Returns null when the form writes no payload (the row states the member
     /// alone) and skips any item that names no declared field: the value is
@@ -1414,18 +1416,8 @@ public static class ManifestEmitter
                 items.Add((named, assignment.Value));
 
         var positional = form.PositionalPayload ?? [];
-        for (var i = 0; i < positional.Count; i++)
-        {
-            if (positional[i] is FieldAssignment assignment)
-            {
-                if (ByName(assignment.Path) is { } named)
-                    items.Add((named, assignment.Value));
-            }
-            else if (i < fields.Count)
-            {
-                items.Add((fields[i], positional[i]));
-            }
-        }
+        for (var i = 0; i < positional.Count && i < fields.Count; i++)
+            items.Add((fields[i], positional[i]));
 
         return items;
     }
