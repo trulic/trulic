@@ -182,29 +182,30 @@ internal sealed partial class DocBuilder
         ComparisonPatterns.AsLeadingOperatorPattern(pattern) is { } leading
             ? Doc.Concat(
                 T(leading.Operator + " "),
-                ParenIf(leading.Operand, NeedsParenthesesAsPrimaryAtom(leading.Operand)))
+                ParenIf(leading.Operand, NeedsParenthesesAsComparisonOperand(leading.Operand)))
             : Expr(pattern);
 
     /// <summary>
     /// A comparison pattern's operand that needs parentheses.
-    /// <c>ParseComparisonPattern</c> reads the operand with
-    /// <c>ParsePrimaryAtom</c>, which is TIGHTER than every level
-    /// <see cref="Prec"/> names. It reads a literal, a plain name, a type name
-    /// with the constructor and call forms after it. It also reads a
-    /// parenthesized expression. Nothing else. The grid's
-    /// comparison-pattern-operand position crosses each shape and atom here.
+    /// <c>ParseComparisonPattern</c> reads a POSTFIX CHAIN over the atoms
+    /// <c>ParsePrimaryAtom</c> admits, which is TIGHTER than every level
+    /// <see cref="Prec"/> names. The atom is a literal, a plain name, a type
+    /// name with the constructor and call forms after it, or a parenthesized
+    /// expression. Nothing else. A chain is thus spellable exactly when its own
+    /// HEAD is, and a head that is not takes the parentheses for the whole
+    /// chain. The grid's comparison-pattern-operand position crosses each shape
+    /// and atom here.
     /// </summary>
-    private static bool NeedsParenthesesAsPrimaryAtom(AstNode operand) => operand switch
+    private static bool NeedsParenthesesAsComparisonOperand(AstNode operand) => operand switch
     {
+        MemberAccessExpr m => NeedsParenthesesAsComparisonOperand(m.Object),
+        IndexExpr ix => NeedsParenthesesAsComparisonOperand(ix.Collection),
+        CallExpr c => NeedsParenthesesAsComparisonOperand(c.Target),
         // `None` prints as a word `ParsePrimaryAtom` has no case for.
         LiteralExpr l => l.Kind is LiteralKind.None,
         IdentifierExpr id => !ReadsAsAPlainOrTypeName(id.Name),
         QualifiedIdentifierExpr => false,
         ConstructExpr => false,
-        // The call form belongs to ParseTypeIdentExpr, thus a type-name head
-        // only. `ParsePrimaryAtom` answers a lower-case name with the name
-        // alone, and leaves the argument list unread.
-        CallExpr c => !AbsorbsAFollowingDot(c.Target),
         _ => true,
     };
 
