@@ -307,6 +307,17 @@ public sealed class StringSemanticsE2ETests
         Assert.Equal("", (string)slice.Invoke(null, ["abc", 1L, -1L])!);
         Assert.Equal("ab", (string)slice.Invoke(null, ["abc", -2L, 2L])!);
         Assert.Equal("", (string)slice.Invoke(null, ["", 0L, 2L])!);
+
+        var whole = LoadFunction("""
+            module Test.StrWhole
+
+            pure Whole(s: String): String
+              verify "whole range" { ("a😀bc") == "a😀bc" }
+            {
+              return s.slice(0, s.length);
+            }
+            """, "Test.StrWhole.StrWholeFunctions", "Whole");
+        Assert.Equal("a😀bc", (string)whole.Invoke(null, ["a😀bc"])!);
     }
 
     [Fact]

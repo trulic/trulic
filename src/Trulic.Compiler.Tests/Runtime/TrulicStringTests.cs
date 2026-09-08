@@ -1,5 +1,5 @@
-using Trulic.Runtime;
 using System.Globalization;
+using Trulic.Runtime;
 
 namespace Trulic.Compiler.Tests.Runtime;
 
@@ -61,6 +61,15 @@ public class TrulicStringTests
         {
             CultureInfo.CurrentCulture = original;
         }
+    }
+
+    [Fact]
+    public void StartsWithAndEndsWith_DoNotSplitASurrogatePair()
+    {
+        Assert.False(TrulicString.StartsWith(ThumbsUp, "\ud83d"));
+        Assert.False(TrulicString.EndsWith(ThumbsUp, "\udc4d"));
+        Assert.True(TrulicString.StartsWith(ThumbsUp, ThumbsUp));
+        Assert.True(TrulicString.EndsWith(ThumbsUp, ThumbsUp));
     }
 
     [Fact]

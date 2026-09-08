@@ -14,20 +14,8 @@ public static class IntrinsicCallAnalyzer
         var diagnostics = new List<Diagnostic>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            var sites = BoundSites.Collect(root, analysis, IsCandidate);
-            var callTargets = sites
-                .Where(site => site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr })
-                .Select(site => (Start: ((CallExpr)site.Node).Target.Location, ((CallExpr)site.Node).Target.End))
-                .ToList();
-
-            foreach (var site in sites)
+            foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
-                if (site.Node is MemberAccessExpr or QualifiedIdentifierExpr
-                    && callTargets.Contains((site.Node.Location, site.Node.End)))
-                {
-                    continue;
-                }
-
                 Check(site, analysis, symbols, diagnostics);
             }
         }
@@ -75,26 +63,30 @@ public static class IntrinsicCallAnalyzer
             return;
         }
 
-        if (receiver is not null && !IntrinsicCallSignatures.ReceiverMatches(signature, receiver, analysis))
+        var resolvedReceiver = receiver is null
+            ? null
+            : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis);
+        if (receiver is not null && resolvedReceiver is null)
         {
             Add($"`{signature.Name}` requires a `{signature.ReceiverType}` receiver, and "
                 + $"`{ExpressionTypes.DescribeInput(member.Object)}` has type `{receiver.Format()}`.");
             return;
         }
 
-        if (receiver is not null && signature.RequiresDeclaredEquality
-            && IntrinsicCallSignatures.ListElement(receiver) is { } element
+        if (resolvedReceiver is not null && signature.RequiresDeclaredEquality
+            && resolvedReceiver.Element is { } element
             && !HasDeclaredEquality(element, symbols))
         {
             Add($"`{signature.Name}` requires an element type with declared equality, and `{element.Format()}` has none.");
             return;
         }
 
+        var argumentSlots = IntrinsicCallSignatures.ArgumentSlots(signature, resolvedReceiver);
         for (var i = 0; i < signature.Arguments.Count; i++)
         {
-            var expected = ExpectedArgument(signature.Arguments[i], receiver);
+            var expected = argumentSlots[i];
             var argument = ExpressionTypes.ResolveDeclaredTypeRef(arguments[i], site.Scope, site.Types, analysis);
-            if (expected is null || argument is null || Matches(expected, argument, analysis)) continue;
+            if (expected is null || argument is null || analysis.ValueFitsSlot(argument, expected)) continue;
             var position = signature.Arguments.Count > 1 ? $" at position {i + 1}" : string.Empty;
             var requirement = signature.Arguments[i].Kind == IntrinsicArgumentKind.MapKey
                 ? $"a `{expected.Format()}` key"
@@ -118,21 +110,6 @@ public static class IntrinsicCallAnalyzer
             });
         }
     }
-
-    private static TypeRef? ExpectedArgument(IntrinsicArgument argument, TypeRef? receiver) => argument.Kind switch
-    {
-        IntrinsicArgumentKind.Exact => TypeRef.Simple(argument.Type!),
-        IntrinsicArgumentKind.MapKey when receiver is not null => IntrinsicCallSignatures.MapParts(receiver)?.Key,
-        _ => null,
-    };
-
-    private static bool Matches(TypeRef expected, TypeRef actual, ModuleAnalysis analysis) =>
-        TypeRef.StructurallyEquals(expected, actual)
-        || expected.TypeArgs.Count == 0 && actual.TypeArgs.Count == 0
-            && string.Equals(
-                analysis.ResolveBaseTypeName(expected.Name),
-                analysis.ResolveBaseTypeName(actual.Name),
-                StringComparison.Ordinal);
 
     private static bool HasDeclaredEquality(TypeRef type, SymbolTable symbols)
     {

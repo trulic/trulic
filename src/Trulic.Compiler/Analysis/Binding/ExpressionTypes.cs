@@ -44,9 +44,8 @@ internal static class ExpressionTypes
             if (signature is not null)
             {
                 var receiver = ResolveDeclaredTypeRef(calledMember.Object, scope, types, analysis);
-                return IntrinsicCallSignatures.ResultOf(
-                    signature,
-                    receiver is null ? null : analysis.ResolveBaseTypeRef(receiver),
+                return IntrinsicCallSignatures.ResultOf(signature,
+                    receiver is null ? null : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
                     call.Location);
             }
         }
@@ -58,12 +57,14 @@ internal static class ExpressionTypes
             if (signature is not null)
             {
                 var receiver = ResolveDeclaredTypeRef(propertyMember.Object, scope, types, analysis);
-                return IntrinsicCallSignatures.ResultOf(
-                    signature,
-                    receiver is null ? null : analysis.ResolveBaseTypeRef(receiver),
+                return IntrinsicCallSignatures.ResultOf(signature,
+                    receiver is null ? null : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
                     node.Location);
             }
         }
+
+        if (node is CallExpr regularCall && analysis.CallReturnTypeRef(regularCall.Target) is { } result)
+            return result with { Location = node.Location };
 
         return ResolveDeclaredType(node, scope, analysis) is { } declared
             ? TypeRef.Simple(declared, node.Location)

@@ -256,6 +256,15 @@ public static class CompletionProvider
         // Resolve shape fields
         if (receiverType is not null)
         {
+            var analysis = ModuleAnalysis.Build(module, workspace.GetAllModules());
+            foreach (var signature in IntrinsicCallSignatures.ForReceiver(receiverType, analysis))
+            {
+                var label = signature.Arity == 0 && signature.AllowsProperty
+                    ? signature.Name
+                    : signature.Name + "()";
+                completions.Add(new CompletionItem(label, CompletionItemKind.Function, signature.ReceiverType));
+            }
+
             var shapeEntry = symbolTable.ResolveType(receiverType.Name);
             if (shapeEntry?.Declaration is ShapeDecl shape)
             {

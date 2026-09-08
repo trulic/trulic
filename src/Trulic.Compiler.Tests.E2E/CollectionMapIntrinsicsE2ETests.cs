@@ -482,14 +482,22 @@ public class CollectionMapIntrinsicsE2ETests
             {
               return items.last;
             }
+
+            pure TakeHead(items: List<Int32>): Option<Int32>
+            {
+              return items.head;
+            }
             """);
 
         var method = GetFunction(asm, "Test.Coll", "TakeLast");
         var singleton = (Option<int>)method.Invoke(null, [TrulicList.Of(42)])!;
         var many = (Option<int>)method.Invoke(null, [TrulicList.Of(42, 7, 1)])!;
         var empty = (Option<int>)method.Invoke(null, [TrulicList.Empty<int>()])!;
+        var singletonHead = (Option<int>)GetFunction(asm, "Test.Coll", "TakeHead")
+            .Invoke(null, [TrulicList.Of(42)])!;
 
         Assert.Equal(Option.Some(42), singleton);
+        Assert.Equal(singletonHead, singleton);
         Assert.Equal(Option.Some(1), many);
         Assert.Equal(Option.None<int>(), empty);
     }
@@ -566,6 +574,100 @@ public class CollectionMapIntrinsicsE2ETests
             TrulicList.Empty<int>(),
             (TrulicList<int>)method.Invoke(null,
                 [TrulicList.Of(TrulicList.Empty<int>(), TrulicList.Empty<int>())])!);
+    }
+
+    [Fact]
+    public void CollectionAliases_CompileAndExecuteThroughIntrinsicLowering()
+    {
+        const string source = """
+            module Test.AliasCollections
+
+            type Numbers: List<Int32>
+            type Batches: List<Numbers>
+            type Index: Map<String, Int32>
+
+            pure Final(values: Numbers): Option<Int32>
+              verify "final" { ([1]) == Some(1) }
+            { return values.last; }
+
+            pure Unique(values: Numbers): List<Int32>
+              verify "unique" { ([1, 1]) == [1] }
+            { return values.distinct(); }
+
+            pure Flat(values: Batches): List<Int32>
+              verify "flat" { ([]) == [] }
+            { return values.flatten; }
+
+            pure Without(values: Index): Map<String, Int32>
+              verify "without" { (Map<String, Int32> { }) == Map<String, Int32> { } }
+            { return values.remove("x"); }
+            """;
+        var module = TrulicParser.Parse(source);
+        var errors = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.Empty(errors);
+
+        var asm = CompileToAssembly(source);
+        var numbersType = asm.GetType("Test.AliasCollections.Numbers")!;
+        var batchesType = asm.GetType("Test.AliasCollections.Batches")!;
+        var indexType = asm.GetType("Test.AliasCollections.Index")!;
+        var numbers = Activator.CreateInstance(numbersType, TrulicList.Of(3, 1, 3))!;
+        var second = Activator.CreateInstance(numbersType, TrulicList.Of(2, 4))!;
+        var batches = Activator.CreateInstance(
+            batchesType, TrulicListOf(numbersType, numbers, second))!;
+        var index = Activator.CreateInstance(
+            indexType, TrulicMap.Of(("x", 1), ("y", 2)))!;
+
+        Assert.Equal(Option.Some(3), GetFunction(asm, "Test.AliasCollections", "Final")
+            .Invoke(null, [numbers]));
+        Assert.Equal(TrulicList.Of(3, 1), GetFunction(asm, "Test.AliasCollections", "Unique")
+            .Invoke(null, [numbers]));
+        Assert.Equal(TrulicList.Of(3, 1, 3, 2, 4), GetFunction(asm, "Test.AliasCollections", "Flat")
+            .Invoke(null, [batches]));
+        Assert.Equal(TrulicMap.Of(("y", 2)), GetFunction(asm, "Test.AliasCollections", "Without")
+            .Invoke(null, [index]));
+    }
+
+    [Fact]
+    public void GenericCallResultsAndNumericSlots_CompileAndExecute()
+    {
+        var asm = CompileToAssembly("""
+            module Test.IntrinsicComposition
+
+            pure Items(): List<Int32>
+              verify "items" { () == [3, 1, 3] }
+            { return [3, 1, 3]; }
+
+            pure Index(): Map<String, Int32>
+              verify "index" { () == Map<String, Int32> { "x": 1 } }
+            { return Map<String, Int32> { "x": 1 }; }
+
+            pure Final(): Option<Int32>
+              verify "final" { () == Some(3) }
+            { return Items().last; }
+
+            pure Unique(): List<Int32>
+              verify "unique" { () == [3, 1] }
+            { return Items().distinct(); }
+
+            pure Without(): Map<String, Int32>
+              verify "without" { () == Map<String, Int32> { } }
+            { return Index().remove("x"); }
+
+            pure WideRemove(values: Map<Integer, String>, key: Int32): Map<Integer, String>
+              verify "wide key" { (Map<Integer, String> { 1: "x" }, 1) == Map<Integer, String> { } }
+            { return values.remove(key); }
+            """);
+
+        Assert.Equal(Option.Some(3), GetFunction(asm, "Test.IntrinsicComposition", "Final")
+            .Invoke(null, []));
+        Assert.Equal(TrulicList.Of(3, 1), GetFunction(asm, "Test.IntrinsicComposition", "Unique")
+            .Invoke(null, []));
+        Assert.Equal(TrulicMap.Empty<string, int>(), GetFunction(asm, "Test.IntrinsicComposition", "Without")
+            .Invoke(null, []));
+        Assert.Equal(TrulicMap.Empty<long, string>(), GetFunction(asm, "Test.IntrinsicComposition", "WideRemove")
+            .Invoke(null, [TrulicMap.Of((1L, "x")), 1]));
     }
 
     // -----------------------------------------------------------------

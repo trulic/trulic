@@ -46,7 +46,10 @@ public static class TrulicString
     {
         if (value is null) throw new ArgumentNullException(nameof(value));
         if (prefix is null) throw new ArgumentNullException(nameof(prefix));
-        return value.StartsWith(prefix, StringComparison.Ordinal);
+        if (!value.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        return prefix.Length == 0
+            || prefix.Length == value.Length
+            || !SplitsPair(value, prefix.Length);
     }
 
     /// <summary>Tests an ordinal suffix. An empty suffix matches.</summary>
@@ -54,7 +57,9 @@ public static class TrulicString
     {
         if (value is null) throw new ArgumentNullException(nameof(value));
         if (suffix is null) throw new ArgumentNullException(nameof(suffix));
-        return value.EndsWith(suffix, StringComparison.Ordinal);
+        if (!value.EndsWith(suffix, StringComparison.Ordinal)) return false;
+        var start = value.Length - suffix.Length;
+        return start == 0 || start == value.Length || !SplitsPair(value, start);
     }
 
     /// <summary>Returns at most <paramref name="count"/> Unicode code points
@@ -88,6 +93,10 @@ public static class TrulicString
         && char.IsLowSurrogate(value[index + 1])
             ? 2
             : 1;
+
+    private static bool SplitsPair(string value, int boundary) =>
+        char.IsHighSurrogate(value[boundary - 1])
+        && char.IsLowSurrogate(value[boundary]);
 
     /// <summary>The Trulic <c>.length</c> of a list: its element count. This
     /// overload lets one emitted call form dispatch by receiver type.</summary>

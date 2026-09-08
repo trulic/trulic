@@ -160,7 +160,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value under declared equality. `List.flatten` removes one list level.
   `Map.remove(key)` returns a new map and accepts an absent key. The binder
   reports `TRULIC2119` when a receiver, argument, call form, or equality
-  contract is invalid. Mutation analysis now perturbs each operation.
+  contract is invalid. Mutation analysis now perturbs each operation. The
+  mutation-run artifact schema is `0.3` because its operation enum adds
+  `IntrinsicCallReplacement`.
 - **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
   byte string answers `length`, `get`, `contains`, `take`, `drop` and
   `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,

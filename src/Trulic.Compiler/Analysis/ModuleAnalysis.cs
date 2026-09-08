@@ -56,6 +56,8 @@ internal sealed class AggregateEquality
         && IdentityFields.SequenceEqual(other.IdentityFields, StringComparer.Ordinal);
 }
 
+internal readonly record struct ResolvedTypeRef(TypeRef Base, int AliasHops);
+
 /// <summary>
 /// Cached per-module name/type resolution over the raw AST: functions and
 /// aliases by name, shape/entity/variant field types, alias chains and their
@@ -141,15 +143,15 @@ internal sealed class ModuleAnalysis
     private readonly IReadOnlyCollection<string> _declaredAggregates;
     private readonly IReadOnlyCollection<string> _declaredNonAggregates;
 
-    // Declared RETURN type name per callable spelling this module can write:
+    // Declared RETURN type per callable spelling this module can write:
     // its own functions by bare name, and each DIRECT import's functions by
     // bare name and by every qualifier form the import admits (the `as` alias,
     // the module path's last segment, the full module path — the same three
     // `QualifiedNameStripper` strips at emit). Poison-on-conflict: a spelling
-    // two visible functions claim with DIFFERENT declared return types, or one
-    // whose return type is GENERIC, is removed so the call un-types and every
+    // two visible functions claim with DIFFERENT declared return types is
+    // removed so the call un-types and every
     // consumer refuses honestly rather than reason over the wrong domain (#603).
-    private readonly IReadOnlyDictionary<string, string> _callReturnTypes;
+    private readonly IReadOnlyDictionary<string, TypeRef> _callReturnTypes;
     private readonly IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> _callParameterSlots;
 
     // The BUILT-IN type names this module's scope rebinds to a declaration of
@@ -179,7 +181,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyCollection<string> ambiguousAggregates,
         IReadOnlyCollection<string> declaredAggregates,
         IReadOnlyCollection<string> declaredNonAggregates,
-        IReadOnlyDictionary<string, string> callReturnTypes,
+        IReadOnlyDictionary<string, TypeRef> callReturnTypes,
         IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> callParameterSlots,
         IReadOnlyCollection<string> reboundBuiltInNames,
         IReadOnlyCollection<string> declarationClaimedBuiltInNames)
@@ -719,7 +721,7 @@ internal sealed class ModuleAnalysis
             equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
             withCallReturnTypes
                 ? BuildCallReturnTypes(module, byName, allModules)
-                : new Dictionary<string, string>(StringComparer.Ordinal),
+                : new Dictionary<string, TypeRef>(StringComparer.Ordinal),
             BuildCallParameterSlots(module, byName),
             VariantDomains.ReboundBuiltInNames(module, byName),
             VariantDomains.DeclarationClaimedBuiltInNames(module, byName));
@@ -924,26 +926,21 @@ internal sealed class ModuleAnalysis
     /// the poison-on-conflict discipline of the field / variant indices:
     /// a spelling claimed by two visible functions with DIFFERENT declared
     /// return types is REMOVED (the bare name cannot say which was meant), and a
-    /// GENERIC return type (<c>Result&lt;Doc, E&gt;</c>, <c>Option&lt;T&gt;</c>)
-    /// is never indexed at all — nor is a <c>rejects</c>-bearing or
-    /// <c>extern</c> function, whose call is Result-shaped at a handling
+    /// generic return type keeps its full <see cref="TypeRef"/> structure. A
+    /// <c>rejects</c>-bearing or <c>extern</c> function is not indexed because
+    /// its call is Result-shaped at a handling
     /// <c>match</c>, nor a directly or transitively <c>emit</c>-bearing one,
     /// whose call is DomainOutcome-shaped (see the poison note in
     /// <c>Offer</c>), nor one whose return type's SPELLING means a different
     /// declaration in this module than where the function was written — the
     /// index carries a bare name, so a name the two scopes bind differently
-    /// cannot preserve the type's identity. Dropping the type arguments the way the field
-    /// index does would hand consumers the bare constructor name — and a match
-    /// on an <c>Option</c>-returning call would then read as an OPEN domain
-    /// whose <c>Some</c>/<c>None</c> arms cannot close it, manufacturing a
-    /// non-overridable TRULIC2097 on a total match. A generic call therefore
-    /// un-types, exactly as it did before this index existed.
+    /// cannot preserve the type's identity.
     /// </para>
     /// </summary>
-    private static Dictionary<string, string> BuildCallReturnTypes(
+    private static Dictionary<string, TypeRef> BuildCallReturnTypes(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName, IReadOnlyList<ModuleDecl> allModules)
     {
-        var returns = new Dictionary<string, string>(StringComparer.Ordinal);
+        var returns = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
 
         // Whether the return type's SPELLING means the same declaration in the
@@ -959,14 +956,18 @@ internal sealed class ModuleAnalysis
         // imports and answers null for a built-in) rather than re-deriving
         // visibility here; null on both sides means both scopes mean the same
         // built-in, which agrees.
-        bool IdentityPreserved(FunctionDecl fn, ModuleDecl declaringModule)
+        bool IdentityPreserved(TypeRef type, ModuleDecl declaringModule)
         {
-            if (ReferenceEquals(declaringModule, module)) return true;
-            var declared = VariantDomains.TypeDeclaringModule(declaringModule, fn.ReturnType.Name, byName);
-            var used = VariantDomains.TypeDeclaringModule(module, fn.ReturnType.Name, byName);
-            return declared is null
-                ? used is null
-                : used is not null && string.Equals(declared.Name, used.Name, StringComparison.Ordinal);
+            if (!ReferenceEquals(declaringModule, module))
+            {
+                var declared = VariantDomains.TypeDeclaringModule(declaringModule, type.Name, byName);
+                var used = VariantDomains.TypeDeclaringModule(module, type.Name, byName);
+                if (!(declared is null
+                    ? used is null
+                    : used is not null && string.Equals(declared.Name, used.Name, StringComparison.Ordinal)))
+                    return false;
+            }
+            return type.TypeArgs.All(argument => IdentityPreserved(argument, declaringModule));
         }
 
         void Offer(
@@ -977,17 +978,14 @@ internal sealed class ModuleAnalysis
         {
             // A spelling whose return type does not mean the same declaration
             // here as where it was written poisons rather than answering.
-            if (!IdentityPreserved(fn, declaringModule))
+            if (!IdentityPreserved(fn.ReturnType, declaringModule))
             {
                 poisoned.Add(key);
                 return;
             }
-            // A generic return type poisons its spelling rather than being
-            // skipped: skipping would let a same-named non-generic sibling
-            // answer for a call that might have meant this one. A callee whose
-            // host value is Result-shaped — a `rejects` clause, or ANY extern
-            // (a bare-return extern rejects ExternFault) — poisons for the
-            // same reason with a sharper edge: its call denotes the unwrapped
+            // A callee whose host value is Result-shaped — a `rejects` clause,
+            // or ANY extern (a bare-return extern rejects ExternFault) — poisons
+            // for the same reason with a sharper edge: its call denotes the unwrapped
             // success type under rejection propagation but Result<T, E> at a
             // handling `match` (the sanctioned form, where `Ok`/`Error` arms
             // exhaust it), and a position-free resolver that answers the
@@ -999,8 +997,7 @@ internal sealed class ModuleAnalysis
             // verbatim — measured, `Send(n) switch` is a switch over
             // DomainOutcome<Status> (CS8121 per arm) — so the declared T is
             // not what any consumer position holds.
-            if (fn.ReturnType.TypeArgs.Count > 0
-                || ExternContracts.ReturnsResult(fn)
+            if (ExternContracts.ReturnsResult(fn)
                 || declaringModuleEmits.ContainsKey(fn.Name))
             {
                 poisoned.Add(key);
@@ -1008,11 +1005,11 @@ internal sealed class ModuleAnalysis
             }
             if (returns.TryGetValue(key, out var seen))
             {
-                if (!string.Equals(seen, fn.ReturnType.Name, StringComparison.Ordinal))
+                if (!SameDeclaredType(seen, fn.ReturnType))
                     poisoned.Add(key);
                 return;
             }
-            returns[key] = fn.ReturnType.Name;
+            returns[key] = fn.ReturnType;
         }
 
         // The per-declaring-module inferred-emits map — the SAME map CSharpEmitter
@@ -1077,11 +1074,11 @@ internal sealed class ModuleAnalysis
         string.Equals(RenderTypeRef(a), RenderTypeRef(b), StringComparison.Ordinal);
 
     /// <summary>
-    /// The declared return type name of the function a call target names, or
+    /// The declared return type of the function a call target names, or
     /// <see langword="null"/> when the target is not a function spelling this
     /// module can resolve to exactly one declared return type — an unknown or
-    /// ambiguity-poisoned name, a generic-returning function, a
-    /// <c>rejects</c>-bearing or <c>extern</c> function (its call's value is
+    /// ambiguity-poisoned name, a <c>rejects</c>-bearing or <c>extern</c>
+    /// function (its call's value is
     /// position-dependent: the unwrapped success type under propagation,
     /// <c>Result&lt;T, E&gt;</c> at a handling <c>match</c>), a directly or
     /// transitively emitting function (its call is
@@ -1090,15 +1087,10 @@ internal sealed class ModuleAnalysis
     /// constructor (<c>Status.Draft(1)</c>), an intrinsic, or a computed
     /// callee. Declined, never guessed: a consumer that cannot type a call
     /// refuses honestly.
-    /// <para>
-    /// This answers about the DECLARATION, so a function's kind is irrelevant —
-    /// an <c>extern</c> and a non-<c>pure</c> function declare their return type
-    /// exactly as a <c>pure</c> one does, and callers reasoning about
-    /// purity/effects (<c>ProofRefusalPredicate</c>) ask that question
-    /// separately.
-    /// </para>
+    /// A function's <c>pure</c> kind does not change this declared type.
+    /// Effect consumers ask <c>ProofRefusalPredicate</c> separately.
     /// </summary>
-    public string? CallReturnTypeName(AstNode target) => target switch
+    public TypeRef? CallReturnTypeRef(AstNode target) => target switch
     {
         IdentifierExpr id =>
             _callReturnTypes.TryGetValue(id.Name, out var bare) ? bare : null,
@@ -1106,6 +1098,25 @@ internal sealed class ModuleAnalysis
             _callReturnTypes.TryGetValue(string.Join(".", q.Parts), out var qualified) ? qualified : null,
         _ => null,
     };
+
+    /// <summary>The non-generic projection of <see cref="CallReturnTypeRef"/>.
+    /// Consumers that need type arguments use the full type.</summary>
+    public string? CallReturnTypeName(AstNode target) =>
+        CallReturnTypeRef(target) is { TypeArgs.Count: 0 } type ? type.Name : null;
+
+    public bool ValueFitsSlot(TypeRef value, TypeRef slot)
+    {
+        if (TypeRef.StructurallyEquals(value, slot)) return true;
+        if (value.TypeArgs.Count > 0 || slot.TypeArgs.Count > 0) return false;
+        if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(value.Name, slot.Name, this)) return false;
+        if (AliasChainContains(value.Name, slot.Name) || AliasChainContains(slot.Name, value.Name))
+            return true;
+        var valueBase = ResolveBaseTypeName(value.Name);
+        var slotBase = ResolveBaseTypeName(slot.Name);
+        return ScalarSlotFit.Governs(valueBase, slotBase)
+            ? ScalarSlotFit.Accepts(valueBase, slotBase)
+            : string.Equals(valueBase, slotBase, StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// The §3.7.5 declared-equality model of a visible shape or entity: which
@@ -1331,16 +1342,19 @@ internal sealed class ModuleAnalysis
     }
 
     public TypeRef? ResolveBaseTypeRef(TypeRef type, int maxDepth = 32)
+        => ResolveBaseTypeRefWithDepth(type, maxDepth)?.Base;
+
+    public ResolvedTypeRef? ResolveBaseTypeRefWithDepth(TypeRef type, int maxDepth = 32)
     {
         var current = type;
         for (var i = 0; i < maxDepth; i++)
         {
             if (_ambiguousFieldAliases.Contains(current.Name)) return null;
             var alias = LookupAlias(current.Name);
-            if (alias is null) return current;
+            if (alias is null) return new ResolvedTypeRef(current, i);
             current = alias.BaseType;
         }
-        return current;
+        return null;
     }
 
     /// <summary>Whether <paramref name="typeName"/> names a declared

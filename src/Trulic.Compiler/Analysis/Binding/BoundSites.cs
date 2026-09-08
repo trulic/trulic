@@ -99,6 +99,25 @@ internal static class BoundSites
         ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
         Collect(root.Node, root.Scope, analysis, Array.Empty<PathGuard>(), select, null, root.Types);
 
+    public static IReadOnlyList<BoundSite> CollectMemberOperations(
+        CodeRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
+        WithoutCallTargets(Collect(root, analysis, select));
+
+    public static IReadOnlyList<BoundSite> CollectMemberOperations(
+        ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
+        WithoutCallTargets(Collect(root, analysis, select));
+
+    private static List<BoundSite> WithoutCallTargets(IReadOnlyList<BoundSite> sites)
+    {
+        var targets = new HashSet<(SourceLocation, SourceLocation?)>(sites
+            .Where(site => site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr })
+            .Select(site => (((CallExpr)site.Node).Target.Location, ((CallExpr)site.Node).Target.End)));
+        return sites
+            .Where(site => site.Node is not MemberAccessExpr and not QualifiedIdentifierExpr
+                || !targets.Contains((site.Node.Location, site.Node.End)))
+            .ToList();
+    }
+
     /// <summary>
     /// Every name the walk BINDS under <paramref name="root"/> — <c>let</c>
     /// locals, lambda parameters, match-arm payload bindings, decision-table

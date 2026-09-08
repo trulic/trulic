@@ -2786,8 +2786,17 @@ each hangs off one time type rather than applying to every receiver.
 Two rows reach past collections. `length` also counts a `String` in code
 points, and `text` is the invariant rendering of **any** value; §3.1.2
 specifies both. They are listed here because this table is the whole intrinsic
-member vocabulary, not because they are collection operations. Every member
-accepts both spellings: `x.length` and `x.length()` name the same projection.
+member vocabulary, not because they are collection operations. A member with
+arguments requires parentheses. The zero-argument projections accept the
+property and call spellings, except `distinct`, which requires `x.distinct()`.
+
+The compiler reports `TRULIC2119` when `startsWith`, `endsWith`, `slice`,
+`last`, `distinct`, `flatten`, or `remove` has a wrong receiver, argument,
+arity, or call form. The diagnostic names the operation and the offending
+type. `slice` accepts numeric values that fill an `Integer` slot. `remove`
+accepts values that fill the map's declared key slot and keeps sibling aliases
+nominally distinct. `distinct` refuses an element type for which §3.7.5 does
+not declare equality.
 
 A `Zone` written as a `Zone.` path is the one receiver this table does not
 describe. `text` renders a zone. Every other member here is `TRULIC2110` on

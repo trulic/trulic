@@ -50,6 +50,16 @@ internal sealed record IntrinsicCallSignature(
     public int Arity => Arguments.Count;
 }
 
+internal sealed record ResolvedIntrinsicReceiver(
+    TypeRef Declared,
+    TypeRef Base,
+    int AliasHops,
+    TypeRef? Element = null,
+    TypeRef? NestedElement = null,
+    int ElementAliasHops = 0,
+    TypeRef? MapKey = null,
+    TypeRef? MapValue = null);
+
 internal static class IntrinsicCallSignatures
 {
     public static IReadOnlyList<IntrinsicCallSignature> Named(string name) =>
@@ -57,9 +67,16 @@ internal static class IntrinsicCallSignatures
             ? [FromPolicy(name, found.Value)]
             : [];
 
+    public static IReadOnlyList<IntrinsicCallSignature> ForReceiver(
+        TypeRef receiver, ModuleAnalysis analysis) =>
+        IntrinsicMemberCalls.All
+            .SelectMany(Named)
+            .Where(signature => ResolveReceiver(signature, receiver, analysis) is not null)
+            .ToList();
+
     public static TypeRef? ResultOf(
         IntrinsicCallSignature signature,
-        TypeRef? receiver,
+        ResolvedIntrinsicReceiver? receiver,
         SourceLocation location)
     {
         if (receiver is null) return null;
@@ -67,29 +84,65 @@ internal static class IntrinsicCallSignatures
         return signature.ResultKind switch
         {
             IntrinsicResultKind.Exact => TypeRef.Simple(signature.ResultType!, location),
-            IntrinsicResultKind.Receiver => receiver with { Location = location },
-            IntrinsicResultKind.OptionOfElement when ListElement(receiver) is { } element =>
+            IntrinsicResultKind.Receiver => receiver.Base with { Location = location },
+            IntrinsicResultKind.OptionOfElement when receiver.Element is { } element =>
                 new TypeRef("Option", [element], location),
-            IntrinsicResultKind.ListOfNestedElement when ListElement(receiver) is { } inner
-                && ListElement(inner) is { } element => new TypeRef("List", [element], location),
+            IntrinsicResultKind.ListOfNestedElement when receiver.NestedElement is { } element =>
+                new TypeRef("List", [element], location),
             _ => null,
         };
     }
 
-    public static bool ReceiverMatches(
+    public static ResolvedIntrinsicReceiver? ResolveReceiver(
         IntrinsicCallSignature signature,
         TypeRef receiver,
         ModuleAnalysis analysis)
     {
-        receiver = analysis.ResolveBaseTypeRef(receiver) ?? receiver;
+        var resolved = analysis.ResolveBaseTypeRefWithDepth(receiver);
+        if (resolved is null) return null;
+        return ResolveReceiver(
+            signature,
+            receiver,
+            _ => resolved.Value,
+            type => analysis.ResolveBaseTypeRefWithDepth(type));
+    }
+
+    public static ResolvedIntrinsicReceiver? ResolveReceiver(
+        IntrinsicCallSignature signature,
+        TypeRef receiver,
+        Func<TypeRef, TypeRef?> resolveBase)
+    {
+        ResolvedTypeRef? Resolve(TypeRef type) =>
+            resolveBase(type) is { } resolved ? new ResolvedTypeRef(resolved, 0) : null;
+        return ResolveReceiver(signature, receiver, Resolve, Resolve);
+    }
+
+    private static ResolvedIntrinsicReceiver? ResolveReceiver(
+        IntrinsicCallSignature signature,
+        TypeRef receiver,
+        Func<TypeRef, ResolvedTypeRef?> resolveReceiver,
+        Func<TypeRef, ResolvedTypeRef?> resolveNested)
+    {
+        var resolved = resolveReceiver(receiver);
+        if (resolved is null) return null;
+        var baseReceiver = resolved.Value.Base;
         return signature.ReceiverKind switch
         {
         IntrinsicReceiverKind.Exact =>
-            string.Equals(analysis.ResolveBaseTypeName(receiver.Name), signature.ReceiverType, StringComparison.Ordinal),
-        IntrinsicReceiverKind.List => ListElement(receiver) is not null,
-        IntrinsicReceiverKind.NestedList => ListElement(receiver) is { } inner && ListElement(inner) is not null,
-        IntrinsicReceiverKind.Map => MapParts(receiver) is not null,
-        _ => false,
+                string.Equals(baseReceiver.Name, signature.ReceiverType, StringComparison.Ordinal)
+                    ? new ResolvedIntrinsicReceiver(receiver, baseReceiver, resolved.Value.AliasHops)
+                    : null,
+            IntrinsicReceiverKind.List when ListElement(baseReceiver) is { } element =>
+                new ResolvedIntrinsicReceiver(receiver, baseReceiver, resolved.Value.AliasHops, element),
+            IntrinsicReceiverKind.NestedList when ListElement(baseReceiver) is { } inner
+                && resolveNested(inner) is { } innerResolved
+                && ListElement(innerResolved.Base) is { } nestedElement =>
+                new ResolvedIntrinsicReceiver(receiver, baseReceiver, resolved.Value.AliasHops,
+                    inner, nestedElement, innerResolved.AliasHops),
+            IntrinsicReceiverKind.Map when MapParts(baseReceiver) is { } map =>
+                new ResolvedIntrinsicReceiver(receiver, baseReceiver, resolved.Value.AliasHops,
+                    MapKey: map.Key, MapValue: map.Value),
+            _ => null,
         };
     }
 
@@ -98,6 +151,15 @@ internal static class IntrinsicCallSignatures
 
     public static (TypeRef Key, TypeRef Value)? MapParts(TypeRef type) =>
         type.Name == "Map" && type.TypeArgs.Count == 2 ? (type.TypeArgs[0], type.TypeArgs[1]) : null;
+
+    public static IReadOnlyList<TypeRef?> ArgumentSlots(
+        IntrinsicCallSignature signature, ResolvedIntrinsicReceiver? receiver) =>
+        signature.Arguments.Select(argument => argument.Kind switch
+        {
+            IntrinsicArgumentKind.Exact => TypeRef.Simple(argument.Type!),
+            IntrinsicArgumentKind.MapKey => receiver?.MapKey,
+            _ => null,
+        }).ToList();
 
     private static IntrinsicCallSignature FromPolicy(string name, Policy.IntrinsicSignature policy)
     {

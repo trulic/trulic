@@ -391,4 +391,31 @@ public class MutationDeclineTests
         Assert.Empty(variants);
         Assert.Equal(0, variants.Count(v => v.Op == MutationOp.IntrinsicCallReplacement));
     }
+
+    [Fact]
+    public void NestedIntrinsicOperations_EachProduceOneVariant()
+    {
+        var variants = Generate("""
+            module Probe.NestedIntrinsicOperations
+
+            pure FinalUnique(values: List<Integer>): Option<Integer>
+              verify "final unique" { ([1, 2, 1]) == Some(2) }
+            {
+              return values.distinct().last;
+            }
+            """);
+
+        Assert.Collection(
+            variants.Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement),
+            variant =>
+            {
+                Assert.Equal("values.distinct().last", variant.Original);
+                Assert.Equal("values.distinct().head", variant.Replacement);
+            },
+            variant =>
+            {
+                Assert.Equal("values.distinct()", variant.Original);
+                Assert.Equal("values", variant.Replacement);
+            });
+    }
 }

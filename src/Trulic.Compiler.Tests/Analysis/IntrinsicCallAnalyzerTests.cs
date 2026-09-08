@@ -192,6 +192,90 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(25, diagnostic.Length);
     }
 
+    [Fact]
+    public void GenericFunctionResults_ComposeWithCollectionIntrinsics()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            pure Items(): List<Integer> verify "items" { () == [1, 2, 1] } { return [1, 2, 1]; }
+            pure Index(): Map<String, Integer>
+              verify "index" { () == Map<String, Integer> { "x": 1 } }
+            { return Map<String, Integer> { "x": 1 }; }
+            pure Final(): Option<Integer> verify "final" { () == Some(1) } { return Items().last; }
+            pure Unique(): List<Integer> verify "unique" { () == [1, 2] } { return Items().distinct(); }
+            pure Without(): Map<String, Integer>
+              verify "without" { () == Map<String, Integer> { } }
+            { return Index().remove("x"); }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void Arguments_UseSlotCompatibilityAndKeepSiblingAliasesNominal()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            type CustomerId: String
+            type OrderId: String
+
+            pure WideSlice(value: String, start: Int32): String
+              verify "slice" { ("abc", 1) == "b" }
+            { return value.slice(start, 1); }
+            pure WideRemove(values: Map<Integer, String>, key: Int32): Map<Integer, String>
+              verify "remove" { (Map<Integer, String> { 1: "x" }, 1) == Map<Integer, String> { } }
+            {
+              return values.remove(key);
+            }
+            pure WrongAlias(values: Map<CustomerId, String>, key: OrderId): Map<CustomerId, String>
+              verify "sample" { (Map<CustomerId, String> { }, "x") == Map<CustomerId, String> { } }
+            {
+              return values.remove(key);
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", diagnostic.Code);
+        Assert.Equal("`remove` requires a `CustomerId` key, and `key` has type `OrderId`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(17, 10), diagnostic.Location);
+        Assert.Equal(18, diagnostic.Length);
+    }
+
+    [Fact]
+    public void CollectionAliases_KeepReceiverShapeAndDeclaredEquality()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            trait Auditable { Key: String }
+            type AuditRows: List<Auditable>
+            type Numbers: List<Integer>
+            type Batches: List<Numbers>
+            type Index: Map<String, Integer>
+
+            pure Final(values: Numbers): Option<Integer>
+              verify "final" { ([1]) == Some(1) }
+            { return values.last; }
+            pure Flat(values: Batches): List<Integer>
+              verify "flat" { ([]) == [] }
+            { return values.flatten; }
+            pure Without(values: Index): Map<String, Integer>
+              verify "without" { (Map<String, Integer> { }) == Map<String, Integer> { } }
+            { return values.remove("x"); }
+            pure Unique(values: AuditRows): List<Auditable>
+              verify "unique" { ([]) == [] }
+            { return values.distinct(); }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", diagnostic.Code);
+        Assert.Equal("`distinct` requires an element type with declared equality, and `Auditable` has none.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(20, 10), diagnostic.Location);
+        Assert.Equal(17, diagnostic.Length);
+    }
+
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(string source)
     {
         var module = TrulicParser.Parse(source);

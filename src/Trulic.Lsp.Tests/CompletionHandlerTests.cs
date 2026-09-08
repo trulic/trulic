@@ -142,6 +142,56 @@ public class CompletionHandlerTests
         Assert.Contains(completions, c => c.Label == "CalculateTotal" && c.Kind == CompKind.Function);
     }
 
+    [Theory]
+    [InlineData("String", "startsWith()", "endsWith()", "slice()")]
+    [InlineData("List<Integer>", "last", "distinct()", null)]
+    [InlineData("List<List<Integer>>", "last", "flatten", "distinct()")]
+    [InlineData("Map<String, Integer>", "remove()", null, null)]
+    public void Handle_AfterDot_ReturnsIntrinsicCompletions(
+        string receiverType, string first, string? second, string? third)
+    {
+        var source = $$"""
+            module Test.IntrinsicComplete
+
+            pure Use(value: {{receiverType}}): Boolean {
+              return value.text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///intrinsics.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///intrinsics.trulic", 4, 16);
+
+        Assert.Contains(completions, c => c.Label == first && c.Kind == CompKind.Function);
+        if (second is not null)
+            Assert.Contains(completions, c => c.Label == second && c.Kind == CompKind.Function);
+        if (third is not null)
+            Assert.Contains(completions, c => c.Label == third && c.Kind == CompKind.Function);
+    }
+
+    [Fact]
+    public void Handle_AfterDot_ReturnsIntrinsicCompletionsForAnAliasReceiver()
+    {
+        const string source = """
+            module Test.IntrinsicAliasComplete
+
+            type Numbers: List<Integer>
+
+            pure Use(value: Numbers): Boolean {
+              return value.text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///intrinsic-alias.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///intrinsic-alias.trulic", 6, 16);
+
+        Assert.Contains(completions, c => c.Label == "last" && c.Kind == CompKind.Function);
+        Assert.Contains(completions, c => c.Label == "distinct()" && c.Kind == CompKind.Function);
+    }
+
     [Fact]
     public void Handle_PartialIdentifier_FiltersResults()
     {

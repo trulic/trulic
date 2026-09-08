@@ -60,13 +60,13 @@ public class IntrinsicProofRefusalTests
 
         var expected = new[]
         {
-            (Function: "Starts", Member: "startsWith"),
-            (Function: "Ends", Member: "endsWith"),
-            (Function: "Window", Member: "slice"),
-            (Function: "Final", Member: "last"),
-            (Function: "Unique", Member: "distinct"),
-            (Function: "Joined", Member: "flatten"),
-            (Function: "Without", Member: "remove"),
+            (Function: "Starts", Member: "startsWith", Reason: "`startsWith` inspects `String` code points, but `String` encodes as an uninterpreted sort with no sequence structure (ADR-0028)"),
+            (Function: "Ends", Member: "endsWith", Reason: "`endsWith` inspects `String` code points, but `String` encodes as an uninterpreted sort with no sequence structure (ADR-0028)"),
+            (Function: "Window", Member: "slice", Reason: "`slice` selects `String` code points, but `String` encodes as an uninterpreted sort with no sequence structure (ADR-0028)"),
+            (Function: "Final", Member: "last", Reason: "`last` returns an `Option` from a `List`, and the encoder has no term that relates that option to the final sequence element (ADR-0028)"),
+            (Function: "Unique", Member: "distinct", Reason: "`distinct` applies Trulic declared equality while it traverses a `List`, which the sequence encoding cannot express (ADR-0028)"),
+            (Function: "Joined", Member: "flatten", Reason: "`flatten` concatenates a nested `List`, but the encoder does not retain nested sequence structure (ADR-0028)"),
+            (Function: "Without", Member: "remove", Reason: "`remove` changes a `Map`, but a `Map` encodes as an uninterpreted sort with no key or value structure (ADR-0028)"),
         };
         Assert.Equal(7, expected.Length);
         foreach (var row in expected)
@@ -77,7 +77,7 @@ public class IntrinsicProofRefusalTests
             var result = ProofDischargeEngine.Discharge(proof, function, module);
 
             Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
-            Assert.Contains($"`{row.Member}`", result.Detail, System.StringComparison.Ordinal);
+            Assert.Equal($"`{row.Member}` is refused: {row.Reason}", result.Detail);
         }
     }
 }

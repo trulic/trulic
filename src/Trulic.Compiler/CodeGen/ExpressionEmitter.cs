@@ -403,6 +403,21 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<Analysis.BytesMembers.Site, string>? shapesBySite) =>
         _bytesMembers = shapesBySite;
 
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.IntrinsicOperations.Site, Analysis.IntrinsicOperations.Found>?
+        _intrinsicOperations;
+
+    internal static void SetIntrinsicOperations(
+        IReadOnlyDictionary<Analysis.IntrinsicOperations.Site, Analysis.IntrinsicOperations.Found>? operations) =>
+        _intrinsicOperations = operations;
+
+    private static Analysis.IntrinsicOperations.Found? IntrinsicOperationOf(AstNode node) =>
+        _intrinsicOperations is { } operations
+        && operations.TryGetValue(
+            new Analysis.IntrinsicOperations.Site(node.Location, node.End), out var operation)
+            ? operation
+            : null;
+
     /// <summary>The C# shape this node lowers to as a member on a byte string,
     /// or null when it names none.</summary>
     private static string? BytesShapeOf(AstNode node) =>
@@ -642,6 +657,7 @@ public static class ExpressionEmitter
         _calleeParamsFromBuild = null;
         _aliasBases = null;
         _bytesMembers = null;
+        _intrinsicOperations = null;
         _liftableAliases = null;
     }
 
@@ -1301,6 +1317,10 @@ public static class ExpressionEmitter
             when BytesShapeOf(bytesQualified) is { } qualifiedShape
                  && BytesReceiverOf(bytesQualified) is { } qualifiedReceiver
             => FormatTemporal(qualifiedShape, Emit(qualifiedReceiver)),
+        QualifiedIdentifierExpr intrinsicQualified
+            when IntrinsicOperationOf(intrinsicQualified) is { } operation
+                 && IntrinsicReceiverOf(intrinsicQualified) is { } receiver
+            => EmitIntrinsicOperation(operation, receiver, []),
         QualifiedIdentifierExpr qid => EmitQualifiedIdentifier(qid),
         BinaryExpr bin => EmitBinary(bin),
         UnaryExpr un => EmitUnary(un),
@@ -2229,6 +2249,12 @@ public static class ExpressionEmitter
                 call.Arguments.Count == 1 ? Emit(call.Arguments[0]) : null);
         }
 
+        if (IntrinsicOperationOf(call) is { } operation
+            && IntrinsicReceiverOf(call.Target) is { } intrinsicReceiver)
+        {
+            return EmitIntrinsicOperation(operation, intrinsicReceiver, call.Arguments);
+        }
+
         // `at.in(zone)` — the one projection that takes a zone (#795,
         // ADR-0029). Lowered from the same table the parenless components come
         // from, so the type the analysis tier reads and the C# an author gets
@@ -2398,6 +2424,57 @@ public static class ExpressionEmitter
         return null;
     }
 
+    private static AstNode? IntrinsicReceiverOf(AstNode target) => target switch
+    {
+        MemberAccessExpr member => member.Object,
+        QualifiedIdentifierExpr { Parts.Count: 2 } path =>
+            new IdentifierExpr(path.Parts[0], path.Location),
+        QualifiedIdentifierExpr { Parts.Count: > 2 } path =>
+            new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+        _ => null,
+    };
+
+    private static string EmitIntrinsicOperation(
+        Analysis.IntrinsicOperations.Found operation,
+        AstNode receiver,
+        IReadOnlyList<AstNode> arguments)
+    {
+        var value = UnwrapAlias(Emit(receiver), operation.Receiver.AliasHops);
+        var args = arguments.Select((argument, index) =>
+            EmitCoerced(argument, operation.ArgumentSlots[index])).ToList();
+        return operation.Signature.Name switch
+        {
+            "startsWith" => $"TrulicString.StartsWith({value}, {args[0]})",
+            "endsWith" => $"TrulicString.EndsWith({value}, {args[0]})",
+            "slice" => $"TrulicString.Slice({value}, {args[0]}, {args[1]})",
+            "last" => EmitOptionWrapped(value, ".Last"),
+            "distinct" => $"{value}.Distinct()",
+            "remove" => $"{value}.Remove({args[0]})",
+            "flatten" => EmitFlatten(value, operation.Receiver.ElementAliasHops),
+            _ => throw new InvalidOperationException("Unknown intrinsic operation."),
+        };
+    }
+
+    private static string EmitOptionWrapped(string receiver, string method)
+    {
+        var sequence = NextSeqTemp();
+        return $"({receiver} is var {sequence} && {sequence}.Any() ? Option.Some({sequence}{method}()) : default)";
+    }
+
+    private static string EmitFlatten(string receiver, int elementAliasHops)
+    {
+        if (elementAliasHops == 0) return $"TrulicList.Flatten({receiver})";
+        var item = NextSeqTemp();
+        var inners = $"TrulicList.From(({receiver}).Select({item} => {UnwrapAlias(item, elementAliasHops)}))";
+        return $"TrulicList.Flatten({inners})";
+    }
+
+    private static string UnwrapAlias(string value, int hops)
+    {
+        for (var i = 0; i < hops; i++) value = $"({value}).Value";
+        return value;
+    }
+
     private static string EmitDeclaredCall(CallExpr call, string target, string args)
     {
         var calleeName = call.Target switch
@@ -2531,6 +2608,8 @@ public static class ExpressionEmitter
     /// </summary>
     private static string EmitZeroArgumentIntrinsic(MemberAccessExpr ma)
     {
+        if (IntrinsicOperationOf(ma) is { } operation)
+            return EmitIntrinsicOperation(operation, ma.Object, []);
         var target = $"{EmitReceiver(ma.Object)}.{ma.MemberName}";
         return TryEmitMemberIntrinsic(target, "", [], null) ?? target;
     }

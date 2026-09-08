@@ -59,7 +59,7 @@ internal static class MutationVariantGenerator
             if (root.Kind == CodeRootKind.RejectionPayload)
                 AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
 
-            var sites = BoundSites.Collect(root, ctx.Analysis, IsCandidate);
+            var sites = BoundSites.CollectMemberOperations(root, ctx.Analysis, IsCandidate);
             if (sites.Count == 0) continue;
             // BoundSites RECONSTRUCTS the tree for a root that mentions `self`
             // (SelfFieldNormalizer) — its sites then live in a parallel graph
@@ -67,17 +67,8 @@ internal static class MutationVariantGenerator
             // whole root rather than mutate a stale copy.
             if (!ReferenceEquals(sites[0].Root, root.Node)) continue;
 
-            var callTargets = sites
-                .Where(site => site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr })
-                .Select(site => (Start: ((CallExpr)site.Node).Target.Location, ((CallExpr)site.Node).Target.End))
-                .ToList();
             foreach (var site in sites)
             {
-                if (site.Node is MemberAccessExpr or QualifiedIdentifierExpr
-                    && callTargets.Contains((site.Node.Location, site.Node.End)))
-                {
-                    continue;
-                }
                 AddSiteVariants(ctx, site, root.TargetFqn);
             }
         }
@@ -145,7 +136,7 @@ internal static class MutationVariantGenerator
         if (signature is null || !called && !signature.AllowsProperty) return;
         var receiver = ExpressionTypes.ResolveDeclaredTypeRef(
             member.Object, site.Scope, site.Types, ctx.Analysis);
-        if (receiver is null || !IntrinsicCallSignatures.ReceiverMatches(signature, receiver, ctx.Analysis))
+        if (receiver is null || IntrinsicCallSignatures.ResolveReceiver(signature, receiver, ctx.Analysis) is null)
             return;
 
         AstNode? replacement = signature.MutationKind switch

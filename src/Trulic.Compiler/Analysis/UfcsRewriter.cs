@@ -2363,7 +2363,11 @@ internal static class UfcsRewriter
             .FirstOrDefault(candidate => candidate.Arity == call.Arguments.Count);
         if (signature is null) return null;
         var receiverType = TryResolveExprType(receiver, scope, functionsByName, typeFieldsByName);
-        return IntrinsicCallSignatures.ResultOf(signature, receiverType, call.Location);
+        return IntrinsicCallSignatures.ResultOf(
+            signature,
+            receiverType is null ? null : IntrinsicCallSignatures.ResolveReceiver(
+                signature, receiverType, ResolveIntrinsicBase),
+            call.Location);
     }
 
     private static TypeRef? IntrinsicPropertyResult(
@@ -2376,8 +2380,15 @@ internal static class UfcsRewriter
             .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
         if (signature is null) return null;
         var receiverType = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
-        return IntrinsicCallSignatures.ResultOf(signature, receiverType, member.Location);
+        return IntrinsicCallSignatures.ResultOf(
+            signature,
+            receiverType is null ? null : IntrinsicCallSignatures.ResolveReceiver(
+                signature, receiverType, ResolveIntrinsicBase),
+            member.Location);
     }
+
+    private static TypeRef? ResolveIntrinsicBase(TypeRef type) =>
+        AliasChainOf(type)?.UltimateBase ?? type;
 
     private static AstNode? IntrinsicReceiver(
         AstNode target,

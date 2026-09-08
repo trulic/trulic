@@ -140,20 +140,13 @@ public static class BytesMembers
         ModuleDecl module, ModuleAnalysis analysis)
     {
         var sites = new Dictionary<Site, Found>();
-        // A call's own target is visited too. `d.head()` would otherwise be
-        // two sites at one position — the call, and the parenless spelling
-        // inside it — and each consumer would answer twice.
-        var callTargets = new HashSet<Site>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+            foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
-                if (site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr } call)
-                    callTargets.Add(new Site(call.Target.Location, call.Target.End));
                 Record(site.Node, site.Scope, analysis, sites);
             }
         }
-        foreach (var target in callTargets) sites.Remove(target);
         return sites;
     }
 
