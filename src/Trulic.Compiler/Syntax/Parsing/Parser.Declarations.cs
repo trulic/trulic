@@ -657,6 +657,16 @@ public sealed partial class Parser
         if (Kind == TokenKind.StringLiteral && !StringContinuesAsCondition(Peek()))
             label = Advance().Value;
 
+        // A label with nothing after it reaches ParseExpr at `rejects`, whose
+        // generic help is about a function signature. The clause knows better.
+        if (label is not null && Kind == TokenKind.Rejects)
+        {
+            throw Error(
+                $"expected a condition after the check label `{label}`, found {DescribeActual(Current)}",
+                Current,
+                help: "a labelled check is written `check \"<label>\" <condition> rejects <error>`");
+        }
+
         var condition = ParseExpr();
         SkipNewlines();
 

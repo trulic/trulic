@@ -157,7 +157,7 @@ public class CheckLabelContinuationTests
         Assert.Null(module);
         var error = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
-        Assert.Equal("expected an expression, found `rejects`", error.Message);
+        Assert.Equal("expected a condition after the check label `lbl`, found `rejects`", error.Message);
         Assert.Equal(4, error.Location.Line);
         Assert.Equal(15, error.Location.Column);
     }
