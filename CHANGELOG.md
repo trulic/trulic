@@ -172,6 +172,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A comparison pattern's operand stopped at its head, and a labelled `check`
+  lost its label to a parenthesis (#979, #880).** Two productions read less than
+  the author wrote.
+  - **The operand of `> value` is a postfix expression.** The parser read the
+    operand at the atom alone, and the caller's postfix loop then attached the
+    suffixes to the COMPARISON: `(> limits.Heavy) => 100` became
+    `(_ > limits).Heavy`, which `compile check` accepted and the host compiler
+    refused. The operand now takes its own `.member`, `[index]` and `(args)`
+    suffixes, so `> limits.Heavy`, `> cap(zone)` and `> rows[0].Qty` each read
+    as one operand, and `compile format` writes them back without the
+    parentheses it needed before. The heads the operand admits do not move: a
+    literal, a name, a qualified name and a parenthesized expression, each with
+    the parse diagnostic it had for every other form. §4.7.2 states the
+    grammar. A non-constant operand still reaches the host compiler, which is
+    the wider pattern-constantness gap #880 owns.
+  - **`check "at-least-18" (value >= 18)` keeps its label.** A leading string is
+    the label only when the token after it cannot continue the condition, and a
+    `(` was on the continuation list — so the label became a call head over the
+    condition, and the emitted C# called a string. No value is callable through
+    a string literal, and TRULIC2117 refuses `String - Integer`, so `(` and `-`
+    both leave that list: a condition may now open with either after a label.
+    The tokens a `String` genuinely continues through — `+`, the comparisons,
+    `.` and `[` — keep the string as the condition, so `check "US" == country`
+    and `check "ABC"[0] == value` are unchanged. §3.6.4 states both readings.
 - **`Decimal` overflow reached no verdict, in either tier (#979, #910).** A
   `Decimal` throws when a result leaves its range, and neither tier said so.
   - **A conjecture over an overflowing body ended the run.** The sampler caught

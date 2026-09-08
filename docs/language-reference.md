@@ -2092,6 +2092,7 @@ Labels apply uniformly to all four check surfaces (type aliases, shape/entity in
 - **Optional everywhere.** Omitting a label is never a diagnostic; unlabelled checks fall back to a positional documentation anchor.
 - **Unique within the containing declaration** (a type alias, a shape/entity's invariants, a function's preconditions, or a transitions block as one scope). A duplicate is **`TRULIC2074`**.
 - **Format**: `[a-zA-Z][a-zA-Z0-9_-]*`, 1–48 characters, so a label works as an anchor fragment and a localization key. A malformed label is **`TRULIC2075`**.
+- **A condition may itself open with a string.** `check "US" == country …`, `check "x".length > 0 …` and `check "ABC"[0] == value …` each read the string as the condition's left operand, because a `String` joins with `+`, orders, compares with `==` and `!=`, and takes the `.` and `[` postfixes (§3.1.2). A leading string that a following token cannot continue is the **label**, and that includes a condition in parentheses (`check "at-least-18" (value >= 18) rejects InvalidAge`) and one that opens with `-` (`check "in-range" -value < 0 rejects InvalidAge`).
 
 ---
 
@@ -3271,6 +3272,8 @@ Tables support:
 - **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`, `== value`
 - **Literal Matches**: Exact value comparisons
 
+**The operand of a comparison predicate.** The parser reads a **postfix expression**: a literal, a name, a qualified name, or a parenthesized expression, followed by any number of `.member`, `[index]` and `(args)` suffixes. So `> limits.Heavy`, `> cap(zone)`, `> rows[0].Qty` and `> (base + margin)` are each one operand. An operand that opens with any other form — `-1`, a list literal, `None`, `Some(x)`, an `if`, a `match` or a `table` — is a parse error, and parentheses give it a spelling the parser reads: `> (-1)`. The emitted C# is a relational pattern, which the host compiler requires to be **constant**; a non-constant operand reaches the host unrefused ([#880](https://github.com/trulic/trulic/issues/880)).
+
 ### 4.7.3 Semantics & Tooling Guarantees
 
 Tooling enforces three critical properties across two tiers: `compile check` runs fast syntactic warnings (a fully-wildcard shadow row, the open-domain "add a wildcard" reminder), and `compile verify` discharges the exact guarantees below through the SMT solver — exactly as `match`-under-guards works (a structural warning in the compiler plus a verification condition in the verifier).
@@ -3370,7 +3373,7 @@ When to use `match`:
 Beyond union variants, `match` arms admit the same non-variant pattern grammar as `table` rows, so a single input can be classified by predicate without a degenerate one-column `table`:
 
 - **Wildcards**: `_` matches any value
-- **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`
+- **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value` — the operand grammar is the one §4.7.2 states
 - **Literal Matches**: exact value comparisons
 
 ```trulic
