@@ -189,7 +189,10 @@ public class MutationBlindSpotMapTests
     private static Dictionary<string, string[]> SummaryRows()
     {
         var map = File.ReadAllText(RepoFile(MapPath));
-        var summary = map[..map.IndexOf("The published number gates nothing.", StringComparison.Ordinal)];
+        var tableStart = map.IndexOf("| | Stryker.NET |", StringComparison.Ordinal);
+        var tableEnd = map.IndexOf("\n\n", tableStart, StringComparison.Ordinal);
+        Assert.True(tableStart >= 0 && tableEnd > tableStart, "The mutation summary table is absent or unterminated.");
+        var summary = map[tableStart..tableEnd];
         return summary.Split('\n')
             .Select(line => line.Trim())
             .Where(line => line.StartsWith('|') && !line.StartsWith("|---", StringComparison.Ordinal))
