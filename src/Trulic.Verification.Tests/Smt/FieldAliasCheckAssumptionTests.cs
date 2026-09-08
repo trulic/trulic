@@ -184,5 +184,11 @@ pure Unwrap(box: Box): Decimal
         var run = ConjectureSampler.Sample(
             fn.ConjectureBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 20);
         Assert.Equal(ConjectureSampler.Outcome.Refused, run.Outcome);
+        // `Refused` alone cannot say WHICH refusal: the sampler answers it for
+        // a filter that rejected every drawn sample too, and that is a state in
+        // which samples DO reach the projection. The claim here is that none
+        // was drawn at all, so the observable is the case count and the reason.
+        Assert.Equal(0, run.CasesRun);
+        Assert.Contains("no generator exists", run.Detail, StringComparison.Ordinal);
     }
 }

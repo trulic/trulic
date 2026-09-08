@@ -1527,6 +1527,16 @@ Trulic's own, and the row is here so a reader meets the hole in the table rather
 than four paragraphs below it. Until #910 states the rule, an author who reaches
 the 28th fractional digit gets whatever the host does.
 
+Rounding is also where the PROOF tier parts from the other two, at BOTH ends of
+the range, because that tier reasons over exact rationals and does not model the
+scale reduction. Near zero it proves an identity the run rounds away, so
+`a * 0.5` is `verified` while a row shows `Halve(1e-28) == 0.0`. At the far end
+it refuses an overflow the run rounds back inside: `a + 0.1` at the maximum
+needs a 29th digit, so the host drops the fractional scale and returns the
+maximum unchanged, while the tier sees an exact result past the bound and
+answers `refused`. Both are the safe direction — a claim declined, never a false
+`verified` — and both are pinned in `DecimalContractPinTests` against #910.
+
 Overflow is the line an author meets first, and it reads the same as the
 integer one: `Integer` throws when a `+`, `-` or `*` leaves its runtime width,
 and `Decimal` throws when one leaves the range above. Neither is a domain

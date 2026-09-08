@@ -138,12 +138,12 @@ public sealed class ConjectureSampler
     /// <c>radix^crossed</c>. Zero where there is nothing to cross.
     /// <para>ONE owner: <see cref="BoundaryIndex"/> ends the phase by asking
     /// this, so the length a row REPORTS and the length the schedule KEEPS
-    /// cannot drift apart. Both clamp the binding count the same way, because
-    /// they read the same line.</para></summary>
+    /// cannot drift apart — the cap on how many bindings are crossed is applied
+    /// here and nowhere else.</para></summary>
     private static int BoundaryPhaseLength(int radix, int crossedBindings)
     {
         if (radix <= 0 || crossedBindings <= 0) return 0;
-        var crossed = Math.Min(Math.Max(crossedBindings, 1), MaxCrossedBindings);
+        var crossed = Math.Min(crossedBindings, MaxCrossedBindings);
         return 1 + radix * Pow(radix, crossed - 1);
     }
 

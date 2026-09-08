@@ -83,7 +83,7 @@ internal static class SmtTypeMapping
     /// The coefficient bound a <c>Decimal</c> promises: <c>2⁹⁶ − 1</c>, written
     /// out (#910). A <c>Decimal</c> is <c>±c × 10⁻ˢ</c> with <c>c &lt; 2⁹⁶</c>
     /// and <c>0 ≤ s ≤ 28</c>, so no value it holds passes this magnitude, and
-    /// and an operation whose exact result passes it throws (language reference
+    /// an operation whose exact result passes it throws (language reference
     /// §3.1.4).
     /// <para>
     /// The number is TRULIC's, derived from the model, and not a reading of a

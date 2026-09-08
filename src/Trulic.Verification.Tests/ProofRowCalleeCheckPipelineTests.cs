@@ -1085,11 +1085,11 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     /// <c>n &lt; 10²⁰</c>.</para>
     ///
     /// <para>The check's arithmetic is the alias's own, so it is an antecedent
-    /// in the second of the two positions §6.9.3 names — the first is a
-    /// <c>where</c> clause, measured over both tiers in
-    /// <c>ConjectureSamplerTests</c>. A callee's <c>check</c> is neither: it
-    /// guards what the callee's body evaluates AFTER it, and the fixtures above
-    /// hold that line.</para>
+    /// in one of the positions language reference §6.9.3 names; the
+    /// <c>where</c> clause is another, measured over both tiers in
+    /// <c>ConjectureSamplerTests</c>. A callee's <c>check</c> is none of them:
+    /// it guards what the callee's body evaluates AFTER it, and the fixtures
+    /// above hold that line.</para>
     /// </summary>
     [Theory]
     [InlineData("Decimal", "value * value >= 0.0", "100000000000000000000.0", "2.0")]

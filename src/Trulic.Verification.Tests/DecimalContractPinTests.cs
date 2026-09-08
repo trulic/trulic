@@ -7,8 +7,8 @@ namespace Trulic.Verification.Tests;
 
 /// <summary>
 /// Turnstile pins for limits this tree does NOT hold yet: two halves of the
-/// <c>Decimal</c> contract (#910), one obligation no tier raises, and one value
-/// no input can carry (#979). Each records the CURRENT answer exactly, in both
+/// <c>Decimal</c> contract (#910) at each end of its range, one obligation no
+/// tier raises, and one value no input can carry (#979). Each records the CURRENT answer exactly, in both
 /// directions, as <c>probes/README.md</c> prescribes: a fix flips the pin red,
 /// and retiring it means asserting the corrected answer and re-citing.
 ///
@@ -304,5 +304,71 @@ public class DecimalContractPinTests : IDisposable
         var sampled = Assert.Single(
             run.Results, r => r.EntryName.StartsWith("conjecture_Id_", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, sampled.State);
+    }
+
+    /// <summary>
+    /// The rounding limit at the OTHER end. §3.1.4 marks Rounding inherited,
+    /// and the proof tier's exact-rational model misses it in both directions:
+    /// at the scale limit a <c>Decimal</c> rounds toward zero where the tier
+    /// proves an identity (the pin above), and at the range edge it rounds back
+    /// INSIDE the range where the tier refuses an overflow.
+    ///
+    /// <para><c>Decimal.MaxValue + 0.1</c> needs a 29th digit, so the host drops
+    /// the fractional scale and returns <c>Decimal.MaxValue</c> — no throw. The
+    /// encoder bounds the EXACT rational, which does pass the coefficient
+    /// bound, so the proof is <c>Refused</c> for a defect no run reaches while
+    /// the row and the conjecture both pass.</para>
+    ///
+    /// <para>The direction is the safe one — a refusal, never a false
+    /// <c>Verified</c> — and it is the refuse-don't-pretend posture ADR-0002
+    /// asks for rather than a soundness hole. Retiring it is an owner's choice
+    /// between two doors, and this pin reddens on either: the tier models the
+    /// scale reduction the host performs before it throws, which is the
+    /// fixed-scale arithmetic ADR-0007 §2 says collapses the decidable core; or
+    /// the emitted runtime enforces the exact-result bound the encoder states.
+    /// #910 owns the rounding rule; the pin cites it and #979 until the
+    /// decision has an issue of its own.</para>
+    /// </summary>
+    [Fact]
+    public void AResultThatRoundsBackIntoRange_IsRefused_ForAnOverflowNoRunReaches()
+    {
+        WriteSource("round-back.trulic", """
+            module Audit.RoundBack
+
+            pure Nudge(a: Decimal): Decimal
+              verify "at the maximum the tenth rounds away" {
+                (79228162514264337593543950335.0) == 79228162514264337593543950335.0
+              }
+              proof "adding a tenth does not decrease" forall (a) {
+                (a) >= a
+              }
+              conjecture "adding a tenth does not decrease, sampled" forall (a) {
+                (a) >= a
+              }
+            {
+              return a + 0.1;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        // The host rounds rather than throwing, so the row that names the
+        // maximum runs and passes.
+        var row = Assert.Single(
+            run.Results, r => r.EntryName.Contains("the_tenth_rounds_away", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, row.State);
+
+        // The sampler evaluates in the host decimal and draws that maximum, so
+        // it agrees with the row.
+        var sampled = Assert.Single(
+            run.Results, r => r.EntryName.StartsWith("conjecture_Nudge_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, sampled.State);
+
+        // The proof reasons over exact rationals and refuses the overflow the
+        // rounding removes.
+        var proved = Assert.Single(
+            run.Results, r => r.EntryName.StartsWith("proof_Nudge_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Refused, proved.State);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
     }
 }

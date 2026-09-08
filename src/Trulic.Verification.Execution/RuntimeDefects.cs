@@ -81,9 +81,9 @@ public static class RuntimeDefects
 
     /// <summary>The name a verdict prints for a defect. The DECISION lives in
     /// <c>VerificationPolicy.trulic</c>, where its verify rows run in CI, its
-    /// rendered documentation ships, and the mutation gate perturbs it; this is
-    /// the vocabulary bridge the toolchain's own dogfooding pattern asks for
-    /// (AGENTS.md, <c>VerificationStatePolicy</c>).</summary>
+    /// rendered documentation ships, and its rows join the module's mutation
+    /// oracle; this is the vocabulary bridge the toolchain's own dogfooding
+    /// pattern asks for (AGENTS.md, <c>VerificationStatePolicy</c>).</summary>
     public static string Label(this DefectKind kind) =>
         VerificationPolicy.VerificationPolicyFunctions.DefectLabel(ToPolicy(kind));
 

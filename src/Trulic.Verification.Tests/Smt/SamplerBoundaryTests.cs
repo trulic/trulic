@@ -452,9 +452,7 @@ pure Gap(p: Boolean, q: Boolean, r: Boolean, a: Integer, b: Integer): Integer
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("Decimal")]
-    [InlineData("Integer")]
-    [InlineData("Int32")]
+    [MemberData(nameof(NumericGeneratedTypes))]
     public void EveryPairOfABoundaryAndACoin_IsReached(string typeName)
     {
         var numeric = ConjectureSampler.BoundariesFor(typeName);
@@ -594,6 +592,22 @@ pure Id(a: Amount): Decimal
             "boundary sweep did not finish", complete.Detail, StringComparison.Ordinal);
     }
 
+    /// <summary>The numeric half of the generator's own population, taken the
+    /// same way <see cref="EveryNumericGeneratedType_IsPinnedAbove"/> takes it:
+    /// a type whose random arm draws a NUMBER. Derived rather than listed, so a
+    /// type added to the generator is crossed with a coin without an edit
+    /// here — an enumerated axis stops seeing the case it was written to
+    /// see.</summary>
+    public static TheoryData<string> NumericGeneratedTypes()
+    {
+        var data = new TheoryData<string>();
+        foreach (var typeName in ConjectureSampler.GeneratedTypeNames)
+        {
+            if (RandomDraw(typeName) is not bool) data.Add(typeName);
+        }
+        return data;
+    }
+
     /// <summary>Every ordered tuple over the non-zero boundaries, plus the
     /// all-zero smoke case — built by construction, so the expected side of the
     /// comparison shares no source with the index function.</summary>
@@ -698,9 +712,11 @@ pure Id(a: Amount): Decimal
     }
 
     /// <summary>Every name the generator declares is a name it can draw, past
-    /// the boundary phase as well as inside it. `Boolean` carries no boundary
-    /// set — both its values come from the random arm — so the two halves are
-    /// asserted apart rather than merged into one that cannot fail.</summary>
+    /// the boundary phase as well as inside it. The random arm is asserted on
+    /// its own rather than merged with the boundary set, because a merged
+    /// assertion cannot fail for either half; what each type's boundary set
+    /// holds is <see cref="ConjectureSampler.BoundariesFor"/>'s to say and is
+    /// asserted above.</summary>
     [Fact]
     public void EveryGeneratedTypeName_HasARandomArm()
     {

@@ -210,9 +210,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     because a truncated sweep otherwise reads like a completed one.
   - **The defect label is a dogfooded decision.** `DefectLabel` in
     `VerificationPolicy.trulic` names the phrase per ADR-0009 kind, so the
-    mapping runs its verify rows in CI, ships its rendered documentation, and is
-    perturbed by the mutation gate; `RuntimeDefects.Label` is the vocabulary
-    bridge, as `VerificationStatePolicy` is for the four-state model.
+    mapping runs its verify rows in CI and ships its rendered documentation, and
+    its three rows join the module's mutation ORACLE (74 verified rows to 77),
+    which strengthens the gate over every other declaration in it. The catalog
+    derives no variant from a `match` returning string literals, so the gate
+    does not perturb this function itself. `RuntimeDefects.Label` is the
+    vocabulary bridge, as `VerificationStatePolicy` is for the four-state
+    model.
+  - **The rounding limit is pinned at both ends of the range.** The proof tier
+    reasons over exact rationals and does not model the scale reduction, so near
+    zero it proves an identity the run rounds away and at the far end it refuses
+    an overflow the run rounds back inside — `a + 0.1` at the maximum returns
+    the maximum unchanged. Both decline rather than pass, and both are pinned
+    against #910's rounding row.
   - **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
     host exception to an ADR-0009 kind and a kind to the name a verdict prints,
     in the execution core rather than in the solver tier; the sampler and the
