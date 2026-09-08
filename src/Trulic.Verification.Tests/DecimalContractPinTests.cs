@@ -6,10 +6,11 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// Turnstile pins for the two halves of the <c>Decimal</c> contract (#910) this
-/// tree does NOT hold yet. Each records the CURRENT answer exactly, in both
-/// directions, as <c>probes/README.md</c> prescribes: a fix flips the pin red,
-/// and retiring it means asserting the corrected answer and re-citing.
+/// Turnstile pins for limits this tree does NOT hold yet: two halves of the
+/// <c>Decimal</c> contract (#910), and one obligation no tier raises (#979).
+/// Each records the CURRENT answer exactly, in both directions, as
+/// <c>probes/README.md</c> prescribes: a fix flips the pin red, and retiring it
+/// means asserting the corrected answer and re-citing.
 ///
 /// <para>Neither is a defect this change introduces. Both are limits the
 /// <c>Decimal</c> contract now names in the reference, and the reason they are
@@ -155,5 +156,76 @@ public class DecimalContractPinTests : IDisposable
         // substring is what says the row still carries host text.
         Assert.DoesNotContain("arithmetic overflow", row.Message, StringComparison.Ordinal);
         Assert.Contains("too large or too small", row.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A function whose declared RETURN is a refined alias can produce a value
+    /// the alias rejects, and no tier raises an obligation for it. Three
+    /// answers on one body, all asserted here as measured: the quantified proof
+    /// says <c>Verified</c>, the runtime rejects the return, and the same
+    /// bound written as a claim of its own is disproven.
+    ///
+    /// <para>The engine assumes a refined alias's `check` clauses for every
+    /// binding OF that type (#458b), so the inputs are constrained and the
+    /// result is not. `Sum` over two values the alias admits can leave the
+    /// range it declares, and the row that reaches that pair is rejected at the
+    /// alias boundary while the proof above it reads green.</para>
+    ///
+    /// <para>Pre-existing and reachable from every function returning a refined
+    /// alias; the corpus still declares the shape at
+    /// <c>examples/Orders.trulic</c> and <c>patterns/money.trulic</c>, where no
+    /// quantified claim reaches the pair. Retiring it is an owner's choice
+    /// between two doors — the tier records an obligation for the result's
+    /// alias check, or `compile check` requires such a function to declare the
+    /// alias's rejection — and this pin reddens on either, which is why it
+    /// prescribes neither. It cites #979 until the decision has an issue of its
+    /// own.</para>
+    /// </summary>
+    [Fact]
+    public void AResultLeavingItsAliasRange_IsProvedVerified_AndRejectedAtRunTime()
+    {
+        WriteSource("result-alias.trulic", """
+            module Audit.ResultAlias
+
+            error AmountError {
+              OutOfRange
+            }
+
+            type Amount: Decimal
+              check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
+
+            pure Sum(a: Amount, b: Amount): Amount
+              verify "ordinary" { (1.0, 2.0) == 3.0 }
+              verify "the sum leaves the Amount range" {
+                (1000000.0, 1000000.0) == 2000000.0
+              }
+              proof "addition commutes" forall (a, b) {
+                (a, b) == it(b, a)
+              }
+              proof "the result is inside Amount" forall (a, b) {
+                (a, b) <= 1000000.0
+              }
+            {
+              return a + b;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        // The quantified claim over a body whose result the alias rejects.
+        var commutes = Assert.Single(
+            run.Results, r => r.EntryName.Contains("addition_commutes", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, commutes.State);
+
+        // The runtime disagrees, at the alias boundary rather than in the body.
+        var row = Assert.Single(
+            run.Results, r => r.EntryName.Contains("leaves_the_Amount_range", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Unverified, row.State);
+        Assert.Contains("is not a valid Amount", row.Message, StringComparison.Ordinal);
+
+        // And the tier CAN state the bound; it is never asked to.
+        var bound = Assert.Single(
+            run.Results, r => r.EntryName.Contains("result_is_inside_Amount", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Failed, bound.State);
     }
 }

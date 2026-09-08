@@ -83,10 +83,9 @@ public sealed class ConjectureSampler
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(analysis);
 
-        // The seam is TOTAL: a conjecture always produces a row, because the
-        // sampler's own escape took a whole run down at exit 255 with no table
-        // (#979). The argument checks above stay outside it — a null argument
-        // is the caller's defect, not a sample's.
+        // The seam is TOTAL: a conjecture always produces a row (#979). The
+        // argument checks above stay outside it — a null argument is the
+        // caller's defect, not a sample's.
         return RunGuarded(
             seed, () => SampleCore(conjecture, enclosingFunction, module, analysis, seed, caseCount));
     }
@@ -97,10 +96,8 @@ public sealed class ConjectureSampler
     /// the DECLARATIONS and evaluates nothing of the author's program, so an
     /// exception here is a fault of the sampler and never a counter-example.
     /// The row is therefore <c>Unverified</c> unconditionally, with no case
-    /// counted: a <c>Failed</c> naming a defect no sample reached is the wrong
-    /// answer this change exists to remove, arriving from the other side.
-    /// <para>The exception TYPE is carried because the message alone leaves an
-    /// internal fault unattributable.</para>
+    /// counted, and it carries the exception TYPE: the message alone leaves an
+    /// internal fault unattributable.
     /// </summary>
     internal static Result RunGuarded(ulong seed, Func<Result> core)
     {
@@ -117,6 +114,12 @@ public sealed class ConjectureSampler
                 seed, 0);
         }
     }
+
+    /// <summary>The count of samples whose domain filter could not be
+    /// evaluated, rendered for a row's message. Silence would let a filter that
+    /// throws on every draw read as a clean run over a narrow domain.</summary>
+    private static string Excluded(int count) =>
+        count == 0 ? "" : $"; {count} sample(s) left out — the domain filter could not be evaluated on them";
 
     /// <summary>
     /// The ADR-0009 defect an exception raised by a SAMPLE denotes, or
@@ -229,7 +232,7 @@ public sealed class ConjectureSampler
                     $"binding `{b.Name}` is `String`; raw String is not in the day-one generator set (#279)",
                     seed, 0);
             }
-            if (baseName is not ("Integer" or "Int32" or "Int64" or "Decimal" or "Boolean"))
+            if (!Generators.ContainsKey(baseName))
             {
                 return new Result(Outcome.Refused,
                     $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
@@ -247,21 +250,31 @@ public sealed class ConjectureSampler
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
         var widthMap = SamplerWidthMap.Build(enclosingFunction, conjecture, bindings, functionsByName, analysis);
         var interpreter = new Interpreter(enclosingFunction, functionsByName, widthMap);
+        // A refined alias narrows the type, so the base type's extremes are all
+        // excluded and the alias's OWN bounds become the boundary. They are
+        // read off the `check` clauses the binding already carries.
+        var boundaries = bindings
+            .Select(b => BoundariesFor(b.TypeName, b.AliasChecks))
+            .ToList();
 
         var casesRun = 0;
+        var filterUnevaluated = 0;
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
         {
             // DRAWING the sample is the generator's work and not the author's
-            // program, so it sits outside the classifying `try` below. An
-            // exception here is a fault of this sampler; calling it a defect
-            // would name a counter-example against a claim nothing evaluated.
+            // program, so it sits outside the classifying `try` below: a fault
+            // here is the sampler's and never a counter-example. Unreachable
+            // from `Sample`, which refuses a binding whose base type has no
+            // generator before the loop starts, and no surface describes it as
+            // an outcome.
             var assignment = new Dictionary<string, object>(StringComparer.Ordinal);
             try
             {
                 for (int bindingIdx = 0; bindingIdx < bindings.Count; bindingIdx++)
                 {
                     var (name, typeName, _) = bindings[bindingIdx];
-                    assignment[name] = Draw(typeName, rng, caseIdx, bindingIdx, bindings.Count);
+                    assignment[name] = Draw(
+                        typeName, boundaries[bindingIdx], rng, caseIdx, bindingIdx, bindings.Count);
                 }
             }
             catch (Exception generatorFault)
@@ -275,20 +288,14 @@ public sealed class ConjectureSampler
             var counted = false;
             try
             {
-                // Evaluating the DOMAIN FILTER (refined-alias checks + `where`).
-                // A defect raised here is a defect of the CLAIM: the filter is
-                // part of what the claim states, so a sample on which its own
-                // domain predicate throws is one the emitted code cannot
-                // evaluate either. Reporting it as a counter-example is what
-                // keeps this tier's answer next to the proof tier's, which
-                // records the filter's arithmetic as an obligation like any
-                // other and refuses. Skipping it hid the disagreement instead:
-                // `where a * a >= 0.0` discarded every overflowing draw and
-                // reported Verified beside a Refused proof.
-                //
-                // A filter that merely evaluates FALSE still filters, and so
-                // does a `check … rejects` precondition — a rejection is a
-                // domain outcome, never a defect (ADR-0009).
+                // The DOMAIN FILTER — the binding's refined-alias checks and the
+                // `where` clause — is an ANTECEDENT. A sample it cannot be
+                // evaluated on is one the claim says nothing about, so it is
+                // excluded exactly as a false filter excludes it, and the proof
+                // tier reaches the same answer: a `where` clause is emitted
+                // nowhere, so its arithmetic raises no obligation there either.
+                // The exclusions are COUNTED and reported, so a filter that
+                // throws on every draw cannot be silent.
                 try
                 {
                     // #458(b) — a sampled value the binding's refined-alias
@@ -307,10 +314,8 @@ public sealed class ConjectureSampler
                 }
                 catch (Exception filterEscape) when (DefectOf(filterEscape) is not null)
                 {
-                    return EscapedSample(
-                        filterEscape, seed, casesRun, counted: false,
-                        $"at case {caseIdx}, in the claim's domain filter",
-                        "; " + FormatAssignment(assignment));
+                    filterUnevaluated++;
+                    continue;
                 }
 
                 casesRun++;
@@ -383,12 +388,12 @@ public sealed class ConjectureSampler
                 ? $"where clause / check constraints rejected all {caseCount} attempted samples"
                 : $"no samples were drawn (caseCount = {caseCount})";
             return new Result(Outcome.Refused,
-                $"{cause}, seed 0x{seed:X8}; no assertions were evaluated",
+                $"{cause}, seed 0x{seed:X8}; no assertions were evaluated{Excluded(filterUnevaluated)}",
                 seed, 0);
         }
 
         return new Result(Outcome.Verified,
-            $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example",
+            $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example{Excluded(filterUnevaluated)}",
             seed, casesRun);
     }
 
@@ -531,109 +536,168 @@ public sealed class ConjectureSampler
         width == SmtExprEncoder.IntWidth.Bits32 ? "Int32" : "Int64";
 
     /// <summary>
-    /// The runtime range each numeric type occupies, and the two magnitudes a
-    /// generator needs beside its ends. ONE table for every numeric type: the
-    /// boundary set below is DERIVED from it rather than listed beside it, so a
-    /// type added here cannot be silently clamped the way <c>Decimal</c> was.
+    /// What a generator needs to know about one sampled type: the range it
+    /// occupies, its unit step, the smallest magnitude it can hold, and how a
+    /// value outside the boundary phase is drawn. ONE row per type name, read
+    /// by every consumer — the accept check, the boundary derivation and the
+    /// random arm — so a type reaches all three or none.
     /// </summary>
-    /// <param name="One">The unit step — the smallest whole magnitude.</param>
-    /// <param name="Smallest">The smallest magnitude the type can hold at all.
-    /// Equal to <paramref name="One"/> for a whole-number type; for a
-    /// <c>Decimal</c> it is one unit at scale 28, where the type loses
-    /// information rather than throwing (language reference §3.1.4).</param>
+    /// <param name="Smallest">Equal to <paramref name="One"/> for a
+    /// whole-number type; for a <c>Decimal</c> it is one unit at the scale
+    /// limit, where the type loses information rather than throwing (language
+    /// reference §3.1.4).</param>
     private readonly record struct NumericDomain(
-        decimal Min, decimal Max, decimal One, decimal Smallest);
+        decimal Min, decimal Max, decimal One, decimal Smallest, bool Fractional);
 
-    private static NumericDomain? DomainOf(string typeName) => typeName switch
-    {
-        "Integer" or "Int64" => new NumericDomain(long.MinValue, long.MaxValue, 1m, 1m),
-        "Int32" => new NumericDomain(int.MinValue, int.MaxValue, 1m, 1m),
-        // The range is the CONTRACT's (#910), not the host's: §3.1.4 states the
-        // magnitude a `Decimal` holds, and the generator samples that statement.
-        "Decimal" => new NumericDomain(
-            -SmtTypeMapping.DecimalCoefficientBound,
-            SmtTypeMapping.DecimalCoefficientBound,
-            1m,
-            SmallestDecimal),
-        _ => null,
-    };
+    private sealed record Generator(NumericDomain? Domain, Func<Random, object> Random);
 
-    /// <summary>The smallest magnitude a <c>Decimal</c> can hold: one unit at
-    /// scale 28.</summary>
-    private const decimal SmallestDecimal = 0.0000000000000000000000000001m;
+    /// <summary>The scale limit a <c>Decimal</c> holds, from which its smallest
+    /// magnitude is computed (§3.1.4: <c>0 ≤ s ≤ 28</c>).</summary>
+    private const int DecimalScaleLimit = 28;
 
     /// <summary>
-    /// The deterministic boundary values a type's generator draws before it
+    /// Every type this sampler generates for, and the whole of what it knows
+    /// about each. A binding whose base type is absent is refused; a name
+    /// present here reaches the boundary derivation and the random arm alike.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, Generator> Generators =
+        new Dictionary<string, Generator>(StringComparer.Ordinal)
+        {
+            ["Integer"] = WholeNumber(long.MinValue, long.MaxValue),
+            ["Int64"] = WholeNumber(long.MinValue, long.MaxValue),
+            ["Int32"] = WholeNumber(int.MinValue, int.MaxValue),
+            // The range is the CONTRACT's (#910): §3.1.4 states the magnitude a
+            // `Decimal` holds, and the generator samples that statement rather
+            // than a host constant.
+            ["Decimal"] = new Generator(
+                new NumericDomain(
+                    -SmtTypeMapping.DecimalCoefficientBound,
+                    SmtTypeMapping.DecimalCoefficientBound,
+                    1m,
+                    UnitAtScale(DecimalScaleLimit),
+                    Fractional: true),
+                RandomDecimal),
+            ["Boolean"] = new Generator(null, RandomBoolean),
+        };
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+        Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
+    private static object RandomBoolean(Random rng) => rng.Next(0, 2) == 0;
+
+    private static Generator WholeNumber(decimal min, decimal max) =>
+        new(new NumericDomain(min, max, 1m, 1m, Fractional: false), RandomWholeNumber);
+
+    /// <summary>One unit at the given scale: <c>10⁻ˢ</c>, built rather than
+    /// typed, because a miscounted zero in a 28-digit literal is invisible.</summary>
+    private static decimal UnitAtScale(int scale)
+    {
+        var unit = 1m;
+        for (var i = 0; i < scale; i++) unit /= 10m;
+        return unit;
+    }
+
+    /// <summary>Every type name the generator answers for, derived from the one
+    /// table rather than listed beside it.</summary>
+    internal static IReadOnlyList<string> GeneratedTypeNames => Generators.Keys.ToList();
+
+    /// <summary>
+    /// The deterministic boundary values a binding's generator draws before it
     /// drifts into uniform random territory. Empty for a type whose whole
     /// domain is the random branch.
     /// <para>
-    /// The extremes are the FULL runtime range of the type (ADR-0009). The
-    /// earlier half-max clamps were engineered so even doubling a sample could
-    /// not overflow, which made the overflow defect UNWITNESSABLE: the tier
-    /// that exists to find a counter-example could not draw one. Every numeric
-    /// row therefore carries its type's MIN and MAX, and a magnitude whose
-    /// SQUARE leaves the range, so a two-operand body — the shape a rule author
-    /// actually writes — reaches the trap without needing eleven factors.
+    /// The extremes are the FULL runtime range of the type (ADR-0009): a
+    /// clamped generator cannot witness the overflow defect at all. Beside them
+    /// sits a magnitude whose SQUARE leaves the range, so a two-operand body
+    /// reaches the trap, and the SMALLEST magnitude, which is where a
+    /// <c>Decimal</c> rounds rather than throwing.
     /// </para>
     /// <para>
-    /// The last pair is the SMALLEST magnitude, which is a boundary for a
-    /// different reason: it is where a <c>Decimal</c> rounds rather than
-    /// throwing, so a claim false only near the scale limit is drawn rather
-    /// than missed. For a whole-number type it coincides with the unit and the
-    /// set is one pair shorter.
+    /// A refined alias narrows the type, so every base extreme is excluded and
+    /// the alias's own bounds become the boundary. The numeric literals its
+    /// <c>check</c> clauses carry are added, with their neighbours a unit step
+    /// away, so a claim false at the alias's own edge is drawn rather than
+    /// missed.
     /// </para>
     /// </summary>
-    internal static IReadOnlyList<object> BoundariesFor(string typeName)
+    internal static IReadOnlyList<object> BoundariesFor(
+        string typeName, IReadOnlyList<CheckClause>? aliasChecks = null)
     {
-        if (Boundaries.TryGetValue(typeName, out var cached)) return cached;
-        return System.Array.Empty<object>();
-    }
+        if (!Generators.TryGetValue(typeName, out var generator) || generator.Domain is not { } domain)
+            return System.Array.Empty<object>();
 
-    /// <summary>Every type name the generator answers for. The boundary sets and
-    /// the random branch both read it, so a name in one and not the other is a
-    /// gap <c>SamplerBoundaryTests</c> reddens on.</summary>
-    internal static readonly IReadOnlyList<string> GeneratedTypeNames =
-        ["Integer", "Int64", "Int32", "Decimal", "Boolean"];
-
-    private static readonly Dictionary<string, IReadOnlyList<object>> Boundaries =
-        BuildBoundaries();
-
-    private static Dictionary<string, IReadOnlyList<object>> BuildBoundaries()
-    {
-        var built = new Dictionary<string, IReadOnlyList<object>>(StringComparer.Ordinal);
-        foreach (var name in GeneratedTypeNames)
-        {
-            if (DomainOf(name) is not { } domain) continue;
-            built[name] = Derive(domain, name == "Decimal");
-        }
-        return built;
-    }
-
-    private static List<object> Derive(NumericDomain domain, bool fractional)
-    {
         var magnitudes = new List<decimal>
         {
             0m, domain.One, -domain.One,
             domain.Max, domain.Min,
             RootBelow(domain.Max), -RootBelow(domain.Max),
         };
-        if (fractional)
+        if (domain.Fractional)
         {
             magnitudes.AddRange([0.5m, -0.5m, domain.Smallest, -domain.Smallest]);
         }
-        return magnitudes
-            .Select(m => fractional ? m : (object)(BigInteger)m)
-            .ToList();
+        if (aliasChecks is { Count: > 0 })
+        {
+            foreach (var literal in AliasBoundLiterals(aliasChecks, domain))
+            {
+                magnitudes.Add(literal);
+                magnitudes.Add(literal + domain.One);
+                magnitudes.Add(literal - domain.One);
+            }
+        }
+
+        var seen = new HashSet<decimal>();
+        var drawn = new List<object>();
+        foreach (var magnitude in magnitudes)
+        {
+            if (magnitude < domain.Min || magnitude > domain.Max) continue;
+            if (!seen.Add(magnitude)) continue;
+            drawn.Add(domain.Fractional ? magnitude : (object)(BigInteger)magnitude);
+        }
+        return drawn;
     }
 
-    /// <summary>The largest power of ten whose SQUARE leaves the range. Derived
-    /// so every numeric type gets the magnitude that makes a two-operand
-    /// product overflow, instead of one type getting a hand-picked literal.</summary>
+    /// <summary>The numeric literals a refined alias's `check` clauses name.
+    /// They are the edges of the domain the alias declares, which is the only
+    /// place a narrowed type has extremes at all.</summary>
+    private static IEnumerable<decimal> AliasBoundLiterals(
+        IReadOnlyList<CheckClause> checks, NumericDomain domain)
+    {
+        foreach (var check in checks)
+        {
+            foreach (var node in Descendants(check.Condition))
+            {
+                if (node is not LiteralExpr literal) continue;
+                if (literal.Kind is not (LiteralKind.Integer or LiteralKind.Decimal)) continue;
+                if (!decimal.TryParse(
+                        literal.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+                {
+                    continue;
+                }
+                if (!domain.Fractional && value != decimal.Truncate(value)) continue;
+                yield return value;
+            }
+        }
+    }
+
+    /// <summary>Every node under one expression, on the shared walk so a new
+    /// node kind is visited without a case here.</summary>
+    private static IEnumerable<AstNode> Descendants(AstNode root)
+    {
+        foreach (var child in AstWalk.Children(root))
+        {
+            yield return child;
+            foreach (var deeper in Descendants(child)) yield return deeper;
+        }
+    }
+
+    /// <summary>The smallest power of ten whose SQUARE leaves the range, so a
+    /// two-operand product overflows. Derived, so every numeric type gets one
+    /// rather than one type getting a hand-picked literal.</summary>
     private static decimal RootBelow(decimal max)
     {
         // `magnitude > max / magnitude` rather than `magnitude * magnitude > max`:
         // the square is the value that must LEAVE the range, so computing it
-        // here would throw the very defect this magnitude exists to provoke.
+        // here would throw the defect this magnitude exists to provoke.
         var magnitude = 1m;
         while (magnitude <= max / magnitude) magnitude *= 10m;
         return magnitude;
@@ -642,22 +706,28 @@ public sealed class ConjectureSampler
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
     internal static object Draw(
-        string typeName, Random rng, int caseIdx, int bindingIdx, int bindingCount)
+        string typeName,
+        IReadOnlyList<object> boundaries,
+        Random rng,
+        int caseIdx,
+        int bindingIdx,
+        int bindingCount)
     {
-        var boundaries = BoundariesFor(typeName);
+        ArgumentNullException.ThrowIfNull(boundaries);
         if (BoundaryIndex(caseIdx, bindingIdx, bindingCount, boundaries.Count) is { } boundaryIdx)
         {
             return boundaries[boundaryIdx];
         }
-
-        return typeName switch
-        {
-            "Integer" or "Int64" or "Int32" => (BigInteger)(rng.Next(-1024, 1025)),
-            "Decimal" => RandomDecimal(rng),
-            "Boolean" => rng.Next(0, 2) == 0,
-            _ => throw new InvalidOperationException($"no generator for {typeName}"),
-        };
+        return Generators.TryGetValue(typeName, out var generator)
+            ? generator.Random(rng)
+            : throw new InvalidOperationException($"no generator for {typeName}");
     }
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+        Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
+    [SuppressMessage("Performance", "CA1859",
+        Justification = "One delegate shape per generator; object is the common return type the sampler's environment holds.")]
+    private static object RandomWholeNumber(Random rng) => (BigInteger)rng.Next(-1024, 1025);
 
     /// <summary>
     /// Which boundary a binding takes at a case, or null once the boundary
@@ -665,40 +735,58 @@ public sealed class ConjectureSampler
     /// <para>
     /// Boundary-first, so a failure is found deterministically before the
     /// random draws start. Case 0 is an all-zero smoke case across every
-    /// binding. After it the cases walk the non-zero boundaries in SWEEPS, and
-    /// the sweep number is the offset between neighbouring bindings: sweep 0
-    /// moves every binding in LOCKSTEP, so two bindings hold the same extreme
-    /// at once; sweep 1 offsets the second binding by one; and after
-    /// <c>Count - 1</c> sweeps every ordered pair of non-zero boundaries has
-    /// been drawn.
+    /// binding. After it the cases walk the non-zero boundaries in SWEEPS:
+    /// binding 0 takes the sweep's position, and each later binding takes that
+    /// position shifted by a DIGIT of the sweep number, read in base
+    /// <c>Count - 1</c>. Sweep 0 is every digit zero, so every binding moves in
+    /// lockstep and holds the same extreme at once; the digits then vary
+    /// independently, so the bindings' offsets are crossed rather than tied to
+    /// one another.
     /// </para>
     /// <para>
-    /// The lockstep sweep is the one this generator was missing, and the shape
-    /// it costs is the common one: a fixed offset can never put two bindings on
-    /// two same-sign extremes, so <c>a + b</c> over two bindings drew
-    /// <c>(Max, Min)</c> and never <c>(Max, Max)</c>, reported Verified, and
-    /// disagreed with a Refused proof. A single binding needs no sweeps and
-    /// takes one pass, which is the stream it had.
+    /// What that buys, and what it does not. One binding takes a single pass.
+    /// Two bindings reach every ordered PAIR of non-zero boundaries, and three
+    /// reach every ordered TRIPLE, in <c>(Count - 1)²</c> and
+    /// <c>(Count - 1)³</c> cases. Beyond three, binding <c>k</c> reads digit
+    /// <c>k</c> of a sweep number the phase never grows enough to fill, so
+    /// bindings past the third repeat binding 0's coordinate: the enumeration
+    /// covers the sub-cube over the first three bindings, and the random arm
+    /// draws small values for the rest. A run also stops at its own case count,
+    /// which is below the triple phase for the widest table.
     /// </para>
     /// </summary>
     internal static int? BoundaryIndex(int caseIdx, int bindingIdx, int bindingCount, int count)
     {
-        if (count <= 0 || caseIdx < 0) return null;
+        if (count <= 0 || caseIdx < 0 || bindingIdx < 0) return null;
         if (caseIdx == 0) return 0;
 
         var nonZero = count - 1;
-        var sweeps = bindingCount <= 1 ? 1 : nonZero;
+        var crossed = Math.Min(Math.Max(bindingCount, 1), MaxCrossedBindings);
+        var sweeps = Pow(nonZero, crossed - 1);
         if (caseIdx > nonZero * sweeps) return null;
 
         var step = caseIdx - 1;
         var sweep = step / nonZero;
         var position = step % nonZero;
-        return ((position + (bindingIdx * sweep)) % nonZero) + 1;
+        var offset = bindingIdx == 0 ? 0 : (sweep / Pow(nonZero, bindingIdx - 1)) % nonZero;
+        return ((position + offset) % nonZero) + 1;
+    }
+
+    /// <summary>How many bindings the boundary phase crosses exhaustively. The
+    /// phase costs <c>(Count - 1)ᵏ</c> cases, so a fourth binding would put the
+    /// widest table past ten thousand.</summary>
+    internal const int MaxCrossedBindings = 3;
+
+    private static int Pow(int radix, int exponent)
+    {
+        var value = 1;
+        for (var i = 0; i < exponent; i++) value *= radix;
+        return value;
     }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
-    private static decimal RandomDecimal(Random rng)
+    private static object RandomDecimal(Random rng)
     {
         // Build a fraction with a small denominator so the value is exactly
         // representable as a Decimal (avoids the precision-mismatch class

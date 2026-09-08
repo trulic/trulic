@@ -114,6 +114,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.Booking",
         "docs/language-reference.md#Docs.BookingNow",
         "docs/language-reference.md#Docs.ContextualVerification",
+        "docs/language-reference.md#Docs.DecimalDivision",
     ];
 
     [Fact]
@@ -310,6 +311,9 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.Booking", 3),
         ("docs/language-reference.md#Docs.BookingNow", 3),
         ("docs/language-reference.md#Docs.ContextualVerification", 3),
+        // §4.8.7's two measured division figures: the reference states them as
+        // rows a run produces rather than as prose nothing re-takes.
+        ("docs/language-reference.md#Docs.DecimalDivision", 2),
     ];
 
     [Fact]

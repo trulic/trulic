@@ -83,6 +83,12 @@ for reachable overflow (ADR-0009 defect-freedom), exactly as the
 unbounded `Integer` claim above would be. Adding zero cannot leave a
 range `a` is already inside, so the second proof needs nothing.
 
+The second row reads `== a + 0.0` rather than `== a` because the
+return is the base type and `a` is an `Amount`: comparing an alias
+with its base is `TRULIC2094`, since the base operand has not passed
+the alias's validation. The claim is the same identity written on
+one side of that boundary.
+
 **Verified behaviors:**
 
 - **concrete case** _[verified]_

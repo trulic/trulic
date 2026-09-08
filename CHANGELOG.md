@@ -180,12 +180,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     total: an exception in the closed defect set (ADR-0009) is a counter-example
     and the row is `failed` with the defect named, and every other exception a
     sample raises is a limit of the sampler, so the row is `unverified` and
-    carries the raised type, message and assignment. A defect raised by the
-    claim's own domain filter is a counter-example too, naming the site: the
-    filter is part of what the claim states, and discarding those samples
-    reported `verified` beside a `refused` proof. A fault in the GENERATOR is
-    neither — nothing of the program ran, so the row is `unverified` naming the
-    generator. No sample takes the process
+    carries the raised type, message and assignment. A sample the claim's own
+    DOMAIN cannot be evaluated on is neither: the `where` clause and a
+    binding's alias `check` clauses say which inputs the claim is about, so
+    such a sample is excluded as a false filter excludes it, and the row
+    reports how many were left out. No sample takes the process
     down. The sampler also raises the defect at the arithmetic itself, so a
     `Decimal` product outside the range reads `defect (arithmetic overflow) …
     result exceeds the Decimal range` beside the counter-example. A fault raised
@@ -204,11 +203,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     bindings reach every ordered pair. A single binding takes the pass it had.
   - **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
     host exception to an ADR-0009 kind and a kind to the name a verdict prints,
-    in the execution core rather than in the solver tier. A `verify` ROW still
-    does not read it: the emitted delegate catches first and reports
-    `unverified` carrying the host message, so a defect a row reaches is named
-    differently from one a conjecture reaches. That divergence is pinned and
-    belongs to #941.
+    in the execution core rather than in the solver tier; the sampler and the
+    proof tier both read it. A `verify` ROW still does not: the emitted delegate
+    catches first and reports `unverified` carrying the host message, so a
+    defect a row reaches is named differently from one a conjecture reaches.
+    That divergence is pinned and belongs to #941.
+  - **A `where` clause carries no defect obligation.** It states the quantified
+    domain at discharge time and is emitted nowhere, so no term inside it
+    reaches a `checked` operator. The proof tier dropped the obligations it was
+    recording for one, which is what lets both tiers answer a filter the same
+    way. The slot seam still declines inside a `where`: it reports what the
+    encoder cannot READ, which the position does not change.
   - **The proof twin of the same body reported `Verified`.** `TrackArithmetic`
     recorded an overflow obligation for an integer result only, so `Real`
     arithmetic was unbounded in the encoding while the host threw. Every `Real`

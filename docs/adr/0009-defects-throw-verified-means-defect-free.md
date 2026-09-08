@@ -94,16 +94,27 @@ decision above is unchanged.
   the conjecture Failed" was implemented as a list of three exception types, and
   a `Decimal` overflow was not one of them, so it ended the whole run instead of
   failing one row (#979). The rule reads as a classification of every exception
-  a sample raises: one in the closed defect set is a counter-example, and every
-  other one is a limit of the sampler, reported as `Unverified` carrying the
-  raised type and message. A fault raised before any sample is drawn is
-  `Unverified` whatever its type, because nothing of the program ran.
+  a sample raises while evaluating the CLAIM: one in the closed defect set is a
+  counter-example, and every other one is a limit of the sampler, reported as
+  `Unverified` carrying the raised type and message. A fault raised before any
+  sample is drawn is `Unverified` whatever its type, because nothing of the
+  program ran.
+- **A claim's DOMAIN is not a defect site.** The `where` clause and a binding's
+  refined-alias `check` clauses say which inputs the claim is about. A sample
+  one of them raises on is outside that domain, so it is excluded rather than
+  failed, and the row reports how many were left out. The proof tier reaches
+  the same answer from the same fact: a `where` clause is emitted nowhere, so
+  no term inside it reaches a `checked` operator and none carries an obligation
+  here. The slot seam still declines inside one — it reports what the encoder
+  cannot READ, which the position does not change.
 - **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
   host exception to a kind and a kind to the name a verdict prints, in the
   execution core rather than in the solver tier, because the set is a property
   of the language. The conjecture sampler and the proof tier both take the name
   a verdict prints from it. A `verify` ROW does not: the emitted delegate
   catches first and reports `unverified` carrying the host message, so a defect
-  a row reaches is named differently from one a conjecture reaches. That divergence, and the `Unverified` cause above — which this ADR
-  did not name and ADR-0002's verdict table does not list — belong to #941,
-  which owns one answer across the three surfaces.
+  a row reaches is named differently from one a conjecture reaches.
+
+  That divergence, and the `Unverified` cause above — which this ADR did not
+  name and ADR-0002's verdict table does not list — belong to #941, which owns
+  one answer across the three surfaces.

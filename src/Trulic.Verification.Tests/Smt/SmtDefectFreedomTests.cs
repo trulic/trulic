@@ -29,6 +29,27 @@ public class SmtDefectFreedomTests
     // `n * n` overflows Int64 — so it must Refuse, not Verify (#457).
     // ----------------------------------------------------------------------
 
+    /// <summary>The refusal names the defect from the one vocabulary
+    /// (ADR-0009), so a rename of the label reaches this tier rather than
+    /// leaving it printing the old phrase.</summary>
+    [Fact]
+    public void TheRefusalNamesTheDefect_FromTheSharedVocabulary()
+    {
+        var r = Discharge(@"
+module T
+
+pure Square(n: Integer): Integer
+  proof ""a square is never negative"" forall (n) {
+    (n) >= 0
+  }
+{
+  return n * n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Contains(DefectKind.ArithmeticOverflow.Label(), r.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void UnboundedSquare_IsRefused_ForReachableOverflow()
     {

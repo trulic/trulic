@@ -3570,7 +3570,7 @@ Like its pattern twin it fires only where **both sides pin positively**. The tar
 
 ## 4.8 Arithmetic Division (Safe & Decorated Strategies)
 
-Trulic's `/` is always **real division**: it carries the fractional result to `Decimal` precision and **never truncates it to a fixed scale**. It is not exact, and the difference is the type's own limit rather than the operator's: a quotient needing more than 28 fractional digits rounds there, as every `Decimal` operation does (§3.1.4). `1.0 / 3.0` is `0.3333333333333333333333333333`, and `(1.0 / 3.0) * 3.0` is `0.9999999999999999999999999999`. What `/` never does is drop the fraction to the operands' scale, or to an integer. Two rules keep it safe, and a decorated form gives explicit control over rounding:
+Trulic's `/` is always **real division**: it carries the fractional result to `Decimal` precision and **never truncates it to a fixed scale**. It is not exact, and the difference is the type's own limit rather than the operator's: a quotient needing more than 28 fractional digits rounds there, as every `Decimal` operation does — the rule §3.1.4 marks inherited and open under [#910](https://github.com/trulic/trulic/issues/910). §4.8.7 states both values as rows a run produces. What `/` never does is drop the fraction to the operands' scale, or to an integer. Two rules keep it safe, and a decorated form gives explicit control over rounding:
 
 1. A divisor must be **provably non-zero** — division by zero is a *defect*, not a domain outcome (§4.8.3).
 2. Narrowing a division result to an **integer** must be **explicit** (§4.8.4).
@@ -3743,7 +3743,29 @@ Trulic supports the following rounding modes for Decorated Division. Each maps t
 ### 4.8.7 Edge Cases & Gotchas
 
 **High precision, not exact.**
-`1.0 / 3.0` is `0.3333333333333333333333333333` — carried to `Decimal` precision, and rounded at the 28th digit like any other operation that reaches the scale limit (§3.1.4). It neither rejects nor collapses to a fixed scale, so `(1.0 / 3.0) * 3.0` is `0.9999999999999999999999999999` rather than `1.0`. When the result must sit on a fixed grid, use Decorated Division:
+A quotient is carried to `Decimal` precision and rounded at the 28th digit like any other operation that reaches the scale limit (§3.1.4), so it neither rejects nor collapses to a fixed scale. Both values below are `verify` rows rather than prose, so the reference states what a run produces:
+
+```trulic emit
+module Docs.DecimalDivision
+
+pure Third(a: Decimal): Decimal
+  verify "a third is carried to the scale limit and rounded there" {
+    (1.0) == 0.3333333333333333333333333333
+  }
+{
+  return a / 3.0;
+}
+
+pure ThreeThirds(a: Decimal): Decimal
+  verify "three thirds is not one" {
+    (1.0) == 0.9999999999999999999999999999
+  }
+{
+  return (a / 3.0) * 3.0;
+}
+```
+
+When the result must sit on a fixed grid, use Decorated Division:
 
 ```trulic ignore
 let ratio = 1.0 / 3.0                          // 0.333… to Decimal precision
@@ -4823,7 +4845,9 @@ pure Decode(data: Bytes): Bytes
 
 Conjectures discharge by randomised sampling within each binding's domain — the `forall` list is the whole of it. Unlike a `proof`, whose encoder universally quantifies every parameter the bindings did not claim (§6.9.1), a conjecture draws no sample for an enclosing parameter it never quantified: a row referencing one is reported **undischarged** (`TRULIC3007`, `unbound`), and `compile check` reads a conjecture's rows in the bindings' scope alone for the same reason. The sampler draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the conjecture **Failed** with the defect named as the counter-example — a conjecture is defect-checked exactly as a proof is. A `Decimal` product that leaves §3.1.4's range is one such counter-example.
 
-**A sample never ends the run.** The sampler classifies every exception a sample raises, and the closed defect set is the whole of its vocabulary. A defect is a counter-example, so the row is `failed` with the defect named. Anything else is a limit of the sampler rather than a verdict about the claim, so the row is `unverified` and carries the exception's type, its message and the drawn assignment. Both are rows in the table: no sample takes the process down, and no claim goes unreported. The text an `unverified` row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn is `unverified` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. That second cause joins the `unverified` row of §6.9.3's table. It is this document's own table, and it is corrected here; the SHARED verdict vocabulary — CONTEXT.md and [ADR-0002](adr/0002-unified-verification-runtime.md), which do not agree with each other on what `unverified` means — stays open under [#941](https://github.com/trulic/trulic/issues/941), and so does the question of whether a defect inside a row is `failed` or `unverified` across the three surfaces. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness.
+**A sample never ends the run.** The sampler classifies every exception a sample raises while evaluating the CLAIM, and the closed defect set is the whole of its vocabulary. A defect is a counter-example, so the row is `failed` with the defect named. Anything else is a limit of the sampler rather than a verdict about the claim, so the row is `unverified` and carries the exception's type, its message and the drawn assignment.
+
+**A sample the claim's domain cannot be evaluated on is excluded, not failed.** The `where` clause and a binding's refined-alias `check` clauses state the domain the claim is about, so a sample on which one of them raises is a sample the claim says nothing about — it is left out exactly as a false filter leaves it out. The row reports HOW MANY samples were left out that way, so a filter that raises on every draw cannot read as a clean run over a narrow domain; a filter that leaves nothing is the vacuity refusal above. The proof tier answers the same way and for the same reason: a `where` clause is emitted nowhere, so no term inside it reaches a `checked` operator and none carries a defect-freedom obligation (§6.9.3). Both are rows in the table: no sample takes the process down, and no claim goes unreported. The text an `unverified` row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn is `unverified` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. That second cause joins the `unverified` row of §6.9.3's table. It is this document's own table, and it is corrected here; the SHARED verdict vocabulary — CONTEXT.md and [ADR-0002](adr/0002-unified-verification-runtime.md), which do not agree with each other on what `unverified` means — stays open under [#941](https://github.com/trulic/trulic/issues/941), and so does the question of whether a defect inside a row is `failed` or `unverified` across the three surfaces. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness.
 
 A conjecture is **never** labelled "proven" — the outcome stays `verified` for unified reporting, but its message keeps the "sampled N cases" framing so the epistemic difference from a `proof` stays visible.
 

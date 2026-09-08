@@ -3031,7 +3031,7 @@
         },
         {
           "name": "Sum",
-          "docs": "Decimal addition is commutative, and zero is the additive identity.\nNeither proof carries a `where` bound, and it is the `Amount` type\nthat pays for the first one: `a + b` throws when the result leaves\nthe `Decimal` range, so over a raw `Decimal` the claim is `Refused`\nfor reachable overflow (ADR-0009 defect-freedom), exactly as the\nunbounded `Integer` claim above would be. Adding zero cannot leave a\nrange `a` is already inside, so the second proof needs nothing.",
+          "docs": "Decimal addition is commutative, and zero is the additive identity.\nNeither proof carries a `where` bound, and it is the `Amount` type\nthat pays for the first one: `a + b` throws when the result leaves\nthe `Decimal` range, so over a raw `Decimal` the claim is `Refused`\nfor reachable overflow (ADR-0009 defect-freedom), exactly as the\nunbounded `Integer` claim above would be. Adding zero cannot leave a\nrange `a` is already inside, so the second proof needs nothing.\n\nThe second row reads `== a + 0.0` rather than `== a` because the\nreturn is the base type and `a` is an `Amount`: comparing an alias\nwith its base is `TRULIC2094`, since the base operand has not passed\nthe alias's validation. The claim is the same identity written on\none side of that boundary.",
           "kind": "pure",
           "returns": "Decimal",
           "params": [

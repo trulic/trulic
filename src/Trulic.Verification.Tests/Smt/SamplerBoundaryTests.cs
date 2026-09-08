@@ -31,11 +31,12 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class SamplerBoundaryTests
 {
-    private static ConjectureSampler.Result Sample(string source, ulong seed = 0xC0FFEE)
+    private static ConjectureSampler.Result Sample(
+        string source, ulong seed = 0xC0FFEE, int caseCount = 50)
     {
         var module = TrulicParser.Parse(source);
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
-        return ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed, caseCount: 50);
+        return ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed, caseCount);
     }
 
     private static ProofDischargeEngine.Result Discharge(string source)
@@ -226,101 +227,233 @@ pure Compute(a: {typeName}, b: {typeName}): {typeName}
     }
 
     /// <summary>
-    /// The coordinate crossing, read off the index function rather than through
-    /// a fixture, so the property is stated once instead of sampled. Over a
-    /// table of <c>n</c> boundaries, two bindings reach every ordered pair of
-    /// the non-zero ones, the all-zero case included — and a single binding
-    /// takes one pass, which is the stream it had.
+    /// Three bindings, where the overflow needs coordinates on the FIRST and
+    /// the THIRD. A scheme that ties each binding's offset to its position
+    /// leaves those two on multiples of one stride, so <c>(Max, *, Min)</c> is
+    /// never drawn and this reports <c>Verified</c> beside a <c>Refused</c>
+    /// proof. The middle binding takes no part in the body, which is what makes
+    /// the pair non-adjacent.
     /// </summary>
     [Theory]
-    [InlineData(5)]
-    [InlineData(7)]
-    [InlineData(11)]
-    public void TwoBindings_ReachEveryOrderedPairOfBoundaries(int count)
+    [InlineData("Decimal", "a - c")]
+    [InlineData("Integer", "a - c")]
+    public void BothTiersDeclineAnOverflowingThreeBindingBody(string typeName, string body)
     {
-        var pairs = new HashSet<(int, int)>();
-        for (var caseIdx = 0; ; caseIdx++)
-        {
-            var first = ConjectureSampler.BoundaryIndex(caseIdx, 0, 2, count);
-            if (first is null) break;
-            var second = ConjectureSampler.BoundaryIndex(caseIdx, 1, 2, count);
-            pairs.Add((first.Value, second!.Value));
-        }
+        var source = $@"
+module T
 
-        var expected = new HashSet<(int, int)> { (0, 0) };
-        for (var i = 1; i < count; i++)
-            for (var j = 1; j < count; j++)
-                expected.Add((i, j));
+pure Compute(a: {typeName}, b: {typeName}, c: {typeName}): {typeName}
+  verify ""concrete"" {{ (0, 0, 0) == 0 }}
+  conjecture ""identity"" forall (a, b, c) {{
+    (a, b, c) == {body}
+  }}
+  proof ""identity"" forall (a, b, c) {{
+    (a, b, c) == {body}
+  }}
+{{
+  return {body};
+}}
+";
+        var sampled = Sample(source, caseCount: ConjectureSampler.DefaultCaseCount);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
+        Assert.Contains("arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
 
-        Assert.Equal(expected, pairs);
-    }
-
-    [Theory]
-    [InlineData(5)]
-    [InlineData(11)]
-    public void OneBinding_TakesOnePassOverTheTable(int count)
-    {
-        var drawn = new List<int>();
-        for (var caseIdx = 0; ; caseIdx++)
-        {
-            var index = ConjectureSampler.BoundaryIndex(caseIdx, 0, 1, count);
-            if (index is null) break;
-            drawn.Add(index.Value);
-        }
-
-        Assert.Equal(Enumerable.Range(0, count), drawn);
+        var proved = Discharge(source);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
     }
 
     /// <summary>
-    /// The boundary sets are DERIVED from each type's range model, so a numeric
-    /// type added to the generator cannot be silently clamped again — the
-    /// regression ADR-0009 exists to prevent. This asserts the derivation over
-    /// the population the generator itself declares, rather than over a list
-    /// beside it.
+    /// A refined alias narrows the type, so the base extremes are all excluded
+    /// and the alias's OWN bounds are the only edges left. Drawing them is what
+    /// keeps the tiers together on the shape the reference teaches as the
+    /// remedy: the proof tier states the alias's bound as an antecedent and
+    /// finds the counter-example at its edge, and the sampler must reach the
+    /// same edge to find it too.
     /// </summary>
     [Fact]
-    public void EveryGeneratedNumericType_CarriesItsOwnExtremes()
+    public void ARefinedAliasDrawsItsOwnExtremes()
     {
-        var extremes = new Dictionary<string, (object Min, object Max)>(StringComparer.Ordinal)
+        const string source = @"
+module T
+
+error AmountError {
+  OutOfRange
+}
+
+type Amount: Decimal
+  check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
+
+pure Sum(a: Amount, b: Amount): Decimal
+  verify ""concrete"" { (1.0, 2.0) == 3.0 }
+  conjecture ""the sum stays inside the alias"" forall (a, b) {
+    (a, b) <= 1000000.0
+  }
+  proof ""the sum stays inside the alias"" forall (a, b) {
+    (a, b) <= 1000000.0
+  }
+{
+  return a + b;
+}
+";
+        var sampled = Sample(source);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
+
+        var proved = Discharge(source);
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, proved.Outcome);
+    }
+
+    /// <summary>
+    /// The coordinate crossing, read off the index function rather than through
+    /// a fixture, so the property is stated once instead of sampled. Over a
+    /// table of <c>n</c> boundaries, <c>k</c> bindings reach every ordered
+    /// <c>k</c>-tuple of the non-zero ones for <c>k</c> up to
+    /// <see cref="ConjectureSampler.MaxCrossedBindings"/>, with the all-zero
+    /// case beside them.
+    /// <para>
+    /// The binding count is the axis, so it is crossed rather than measured at
+    /// one value: a scheme that ties the bindings' offsets to one another
+    /// passes at <c>k = 2</c> and fails here at <c>k = 3</c>, which is where
+    /// the previous one lost <c>(Max, *, Min)</c>.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData(1, 5)]
+    [InlineData(1, 11)]
+    [InlineData(2, 5)]
+    [InlineData(2, 7)]
+    [InlineData(2, 11)]
+    [InlineData(3, 5)]
+    [InlineData(3, 7)]
+    public void EveryTupleOfBoundaries_IsReached(int bindings, int count)
+    {
+        var drawn = new HashSet<string>(StringComparer.Ordinal);
+        for (var caseIdx = 0; ; caseIdx++)
         {
-            ["Integer"] = ((BigInteger)long.MinValue, (BigInteger)long.MaxValue),
-            ["Int64"] = ((BigInteger)long.MinValue, (BigInteger)long.MaxValue),
-            ["Int32"] = ((BigInteger)int.MinValue, (BigInteger)int.MaxValue),
-            ["Decimal"] = (-SmtTypeMapping.DecimalCoefficientBound, SmtTypeMapping.DecimalCoefficientBound),
+            var first = ConjectureSampler.BoundaryIndex(caseIdx, 0, bindings, count);
+            if (first is null) break;
+            drawn.Add(string.Join(
+                ",",
+                Enumerable.Range(0, bindings).Select(
+                    b => ConjectureSampler.BoundaryIndex(caseIdx, b, bindings, count)!.Value)));
+        }
+
+        Assert.Equal(Tuples(bindings, count), drawn);
+    }
+
+    /// <summary>Every ordered tuple over the non-zero boundaries, plus the
+    /// all-zero smoke case — built by construction, so the expected side of the
+    /// comparison shares no source with the index function.</summary>
+    private static HashSet<string> Tuples(int bindings, int count)
+    {
+        var expected = new HashSet<string>(StringComparer.Ordinal)
+        {
+            string.Join(",", Enumerable.Repeat("0", bindings)),
         };
-
-        foreach (var typeName in ConjectureSampler.GeneratedTypeNames)
+        var current = new int[bindings];
+        void Fill(int position)
         {
-            // `Boolean` has no range and needs none: both of its values are
-            // drawn on every case.
-            if (!extremes.TryGetValue(typeName, out var ends)) continue;
-
-            var drawn = DrawnBoundaries(typeName);
-            Assert.Contains(ends.Min, drawn);
-            Assert.Contains(ends.Max, drawn);
-            Assert.Contains(drawn, v => IsZero(v));
+            if (position == bindings)
+            {
+                expected.Add(string.Join(",", current));
+                return;
+            }
+            for (var value = 1; value < count; value++)
+            {
+                current[position] = value;
+                Fill(position + 1);
+            }
         }
+        Fill(0);
+        return expected;
     }
 
-    /// <summary>Every name the generator declares is a name it can draw. A name
-    /// in the declared population with no arm reaches the <c>InvalidOperationException</c>
-    /// the generator throws for an unknown type, and this is where that shows.</summary>
+    /// <summary>
+    /// Past <see cref="ConjectureSampler.MaxCrossedBindings"/> the enumeration
+    /// covers a SUB-CUBE, and the limit is stated here rather than left for a
+    /// reader to discover: a fourth binding repeats the first's coordinate, so
+    /// the phase does not grow to <c>(n-1)⁴</c> cases.
+    /// </summary>
     [Fact]
-    public void EveryGeneratedTypeName_HasAGenerator()
+    public void PastTheCrossedBindings_TheEnumerationRepeatsTheFirstCoordinate()
     {
-        foreach (var typeName in ConjectureSampler.GeneratedTypeNames)
+        const int count = 5;
+        for (var caseIdx = 1; ; caseIdx++)
         {
-            Assert.NotEmpty(DrawnBoundaries(typeName).Concat([RandomDraw(typeName)]));
+            var first = ConjectureSampler.BoundaryIndex(caseIdx, 0, 4, count);
+            if (first is null) break;
+            Assert.Equal(first, ConjectureSampler.BoundaryIndex(caseIdx, 3, 4, count));
         }
     }
 
-    private static IReadOnlyList<object> DrawnBoundaries(string typeName) =>
-        ConjectureSampler.BoundariesFor(typeName);
+    /// <summary>
+    /// The WHOLE derived set per numeric type, over the population the
+    /// generator itself declares rather than a list beside it. The sets are
+    /// DERIVED from each type's range model, so a numeric type added to the
+    /// generator cannot be silently clamped again — the regression ADR-0009
+    /// exists to prevent. Asserting only the ends would let the derivation lose
+    /// the square-overflow magnitude or the scale extreme — the two rows that
+    /// make a two-operand body and a rounding claim reachable — without
+    /// reddening anything.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(DerivedBoundaries))]
+    public void EveryGeneratedNumericType_DrawsItsDerivedSet(string typeName, object[] expected)
+    {
+        Assert.Equal(expected, ConjectureSampler.BoundariesFor(typeName));
+    }
+
+    public static TheoryData<string, object[]> DerivedBoundaries()
+    {
+        // Written out per type, so the expected side shares no source with the
+        // derivation: zero, the unit, the ends, the magnitude whose square
+        // leaves the range, and — for a fractional type — a half and the
+        // smallest magnitude the type can hold.
+        static object[] Whole(long min, long max, long root) =>
+        [
+            (BigInteger)0, (BigInteger)1, (BigInteger)(-1),
+            (BigInteger)max, (BigInteger)min, (BigInteger)root, (BigInteger)(-root),
+        ];
+
+        return new TheoryData<string, object[]>
+        {
+            { "Integer", Whole(long.MinValue, long.MaxValue, 10_000_000_000L) },
+            { "Int64", Whole(long.MinValue, long.MaxValue, 10_000_000_000L) },
+            { "Int32", Whole(int.MinValue, int.MaxValue, 100_000L) },
+            {
+                "Decimal",
+                [
+                    0m, 1m, -1m,
+                    SmtTypeMapping.DecimalCoefficientBound, -SmtTypeMapping.DecimalCoefficientBound,
+                    1000000000000000m, -1000000000000000m,
+                    0.5m, -0.5m,
+                    0.0000000000000000000000000001m, -0.0000000000000000000000000001m,
+                ]
+            },
+        };
+    }
+
+    /// <summary>Every name the generator declares is a name it can draw, past
+    /// the boundary phase as well as inside it. `Boolean` carries no boundary
+    /// set — both its values come from the random arm — so the two halves are
+    /// asserted apart rather than merged into one that cannot fail.</summary>
+    [Fact]
+    public void EveryGeneratedTypeName_HasARandomArm()
+    {
+        Assert.NotEmpty(ConjectureSampler.GeneratedTypeNames);
+        foreach (var typeName in ConjectureSampler.GeneratedTypeNames)
+        {
+            Assert.NotNull(RandomDraw(typeName));
+        }
+    }
 
     /// <summary>A draw past the boundary phase, which is the random arm.</summary>
     private static object RandomDraw(string typeName) =>
-        ConjectureSampler.Draw(typeName, new Random(1), caseIdx: 10_000, bindingIdx: 0, bindingCount: 1);
-
-    private static bool IsZero(object value) =>
-        value switch { BigInteger b => b.IsZero, decimal d => d == 0m, _ => false };
+        ConjectureSampler.Draw(
+            typeName,
+            ConjectureSampler.BoundariesFor(typeName),
+            new Random(1),
+            caseIdx: 100_000,
+            bindingIdx: 0,
+            bindingCount: 1);
 }

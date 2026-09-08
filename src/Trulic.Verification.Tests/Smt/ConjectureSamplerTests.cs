@@ -522,16 +522,15 @@ pure Apply(r: Rate): Rate
     [Fact]
     public void Refuses_WhenWhereFilterAlwaysFalse()
     {
-        // `n != n` is never true, so the where filter eliminates every case
-        // before the assertion is checked. The filter carries no arithmetic on
-        // purpose: a filter that OVERFLOWS on a sampled input is a defect of
-        // the claim's own domain and reports Failed, which
-        // `AWhereClauseThatOverflows_IsAFailedRow_NamingTheSite` measures.
+        // `n == n + 1` is never true for integers, so the where filter
+        // eliminates every case before the assertion is checked. It also
+        // overflows at the drawn extreme, which excludes that sample rather
+        // than failing the claim — the exclusion is reported beside the cause.
         var r = Sample(@"
 module T
 
 pure Echo(n: Integer): Integer
-  conjecture ""vacuous"" forall (n) where n != n {
+  conjecture ""vacuous"" forall (n) where n == n + 1 {
     (n) == n + 1
   }
 {
@@ -541,6 +540,7 @@ pure Echo(n: Integer): Integer
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
         Assert.Equal(0, r.CasesRun);
         Assert.Contains("no assertions were evaluated", r.Detail);
+        Assert.Contains("the domain filter could not be evaluated", r.Detail);
     }
 
     // ----------------------------------------------------------------------
@@ -828,6 +828,9 @@ module T
 
 pure Sum(a: Integer, b: Integer): Integer
   conjecture ""sum properties"" forall (a, b) where a >= -1000 && a <= 1000 && b >= -1000 && b <= 1000 {
+    // The bound keeps the subject the multi-binding row set: two bindings now
+    // reach their type's extreme in the same case, so an unbounded `a + b` is
+    // a real overflow counter-example (ADR-0009).
     (a, b) == b + a
     (a, b) >= a + b
     (a, b) <= a + b
@@ -1559,48 +1562,65 @@ pure Ratio(a: Decimal, b: Decimal): Decimal
     }
 
     /// <summary>
-    /// A defect raised by the claim's own DOMAIN FILTER is a defect of the
-    /// claim, not an exclusion. The filter is part of what the claim states, so
-    /// a sample on which the filter itself throws is one the emitted code
-    /// cannot evaluate either — and the proof tier records the filter's
-    /// arithmetic as an obligation like any other and refuses.
+    /// The claim's DOMAIN FILTER is an antecedent, so a sample it cannot be
+    /// evaluated on is outside the claim's domain: excluded, exactly as a false
+    /// filter excludes it, and never a counter-example. Both tiers answer that
+    /// way — a `where` clause is emitted nowhere, so the proof tier records no
+    /// obligation for its arithmetic either.
     /// <para>
-    /// Skipping the sample hid that disagreement: the sampler discarded every
-    /// draw the filter threw on and reported Verified beside a Refused proof,
-    /// which is the tier split this change exists to close, reappearing one
-    /// expression over.
+    /// The pair is what this asserts. Reporting the exclusion as a counter-example
+    /// puts a `Failed` row beside a `Verified` proof, which is the split this
+    /// change exists to close arriving from the other side; silently dropping
+    /// the samples hides how narrow the measured domain became, so the count is
+    /// carried in the row.
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("Integer", "n == n + 1")]
-    [InlineData("Integer", "n * n >= 0")]
-    [InlineData("Decimal", "n * n >= 0.0")]
-    [InlineData("Decimal", "n + n >= 0.0")]
-    public void AWhereClauseThatOverflows_IsAFailedRow_NamingTheSite(
-        string typeName, string filter)
+    [InlineData("Integer", "n == n + 1", true)]
+    [InlineData("Integer", "n * n >= 0", false)]
+    [InlineData("Integer", "n + n >= 0 && n >= 0", false)]
+    [InlineData("Decimal", "n * n >= 0.0", false)]
+    [InlineData("Decimal", "n + n >= 0.0", false)]
+    public void AFilterThatCannotBeEvaluated_ExcludesTheSample_AndBothTiersAgree(
+        string typeName, string filter, bool vacuous)
     {
         // The claim is the identity, so only the FILTER can produce a verdict.
-        var r = Sample($@"
+        var source = $@"
 module T
 
 pure Id(n: {typeName}): {typeName}
+  verify ""concrete"" {{ (0) == 0 }}
   conjecture ""filtered"" forall (n) where {filter} {{
+    (n) == n
+  }}
+  proof ""filtered"" forall (n) where {filter} {{
     (n) == n
   }}
 {{
   return n;
 }}
-");
-        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
-        Assert.Contains("arithmetic overflow", r.Detail, System.StringComparison.Ordinal);
-        Assert.Contains("in the claim's domain filter", r.Detail, System.StringComparison.Ordinal);
-        Assert.Contains("n =", r.Detail, System.StringComparison.Ordinal);
+";
+        var sampled = Sample(source);
+        // A vacuous filter admits nothing, so the sampler declines; otherwise it
+        // measures the samples the filter did admit. Neither is a Failed.
+        Assert.Equal(
+            vacuous ? ConjectureSampler.Outcome.Refused : ConjectureSampler.Outcome.Verified,
+            sampled.Outcome);
+        Assert.DoesNotContain("defect (", sampled.Detail, System.StringComparison.Ordinal);
+        Assert.Contains(
+            "the domain filter could not be evaluated", sampled.Detail, System.StringComparison.Ordinal);
+
+        var module = TrulicParser.Parse(source);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
+        Assert.Equal(
+            ProofDischargeEngine.Outcome.Verified,
+            ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module).Outcome);
     }
 
-    /// <summary>A filter that merely evaluates FALSE still filters, and so does
-    /// a rejecting `check` precondition. Only a DEFECT in the filter is a
-    /// counter-example — the control that keeps the rule above from turning
-    /// every narrow domain into a failure.</summary>
+    /// <summary>A filter that merely evaluates FALSE still filters, and it
+    /// carries no arithmetic — the control that keeps the exclusion rule above
+    /// from reading as "any narrow domain is excluded". The row carries no
+    /// exclusion count, because nothing was excluded for being unevaluable.</summary>
     [Fact]
     public void AFilterThatIsMerelyFalse_StillFilters()
     {
@@ -1617,5 +1637,7 @@ pure Id(n: Integer): Integer
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
         Assert.InRange(r.CasesRun, 1, 50);
+        Assert.DoesNotContain(
+            "the domain filter could not be evaluated", r.Detail, System.StringComparison.Ordinal);
     }
 }

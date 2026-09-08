@@ -228,16 +228,15 @@ public class AuditVerdictPinTests : IDisposable
 
     /// <summary>
     /// RETIRED, and kept as the fixed claim. The eleventh power leaves the
-    /// <c>Decimal</c> range, the host throws, and the sampler caught three
-    /// exception types of which <c>OverflowException</c> was not one — so the
-    /// whole run ended at exit 255 with no table and no row (#979).
+    /// <c>Decimal</c> range and the host throws; the sampler's exception list
+    /// did not hold that type, so the claim had no row at all (#979).
     ///
-    /// <para>The seam now classifies every exception a sample raises: a defect
+    /// <para>The seam classifies every exception a sample raises: a defect
     /// (ADR-0009's closed set) is a counter-example, so this reports
     /// <c>Failed</c> with the defect named. <c>ConjectureSamplerTotalityTests</c>
     /// measures the seam over the whole defect set plus a foreign exception;
-    /// this pin measures the fixture the audit reported, through the runner.
-    /// The seed is the claim key, which carries the Logic Hash, so Phase 7.6 of
+    /// this pin measures the same fixture through the runner. The seed is the
+    /// claim key, which carries the Logic Hash, so Phase 7.6 of
     /// <c>audit-2026-09-remediation-plan.md</c> reshuffles the sample stream
     /// under this pin without touching the sampler — the assertion therefore
     /// names the defect rather than a case index or a witness value.</para>
@@ -277,7 +276,7 @@ public class AuditVerdictPinTests : IDisposable
     /// arithmetic only, so the <c>Real</c> product carried no bound at all
     /// (#979).
     ///
-    /// <para>The encoder now states the <c>Decimal</c> value bound for a
+    /// <para>The encoder states the <c>Decimal</c> value bound for a
     /// <c>Real</c> <c>+</c>, <c>-</c> and <c>*</c> (#910), and the bound is not
     /// provable here — <c>a</c> ranges over the whole type — so the claim is
     /// <c>Refused</c> with the bound-the-input hint ADR-0009 prescribes. It is
@@ -285,11 +284,8 @@ public class AuditVerdictPinTests : IDisposable
     /// sampler does not: it reports what it cannot establish, and the SAT model
     /// behind that is a witness for the DEFECT, never for the claim.</para>
     ///
-    /// <para>The proof twin needs its OWN module rather than a second block
-    /// beside the conjecture, which was part of the finding: with both blocks
-    /// on one function the sampler's escape took the run down before any
-    /// result was recorded. The escape is gone, and the two modules stay
-    /// separate so each verdict is read on its own row.</para>
+    /// <para>The proof twin holds its OWN module rather than a second block
+    /// beside the conjecture, so each verdict is read on its own row.</para>
     ///
     /// <para>The retirement is a VERDICT, so the verdict is what is asserted
     /// exactly. Phases 2 and 3 add diagnostics to fixtures shaped like this

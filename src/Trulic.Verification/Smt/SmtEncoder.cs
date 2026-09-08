@@ -84,6 +84,7 @@ internal sealed class SmtEncoder : IDisposable
     // these constants are the only concrete anchors a timeline proof has.
     private readonly List<BoolExpr> _representableInputBounds = new();
 
+
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
         : this(function, module, ModuleAnalysis.Build(module)) { }
 
@@ -265,7 +266,17 @@ internal sealed class SmtEncoder : IDisposable
 
         if (proof.Where is not null)
         {
-            var encoded = Encode(proof.Where, env);
+            // A `where` clause states the quantified domain at discharge time
+            // and is emitted nowhere, so no term inside it reaches a `checked`
+            // operator and none can raise a defect the run meets. Its
+            // obligations are dropped for that reason; a term the body also
+            // evaluates records one again when the body is encoded. The slot
+            // seam still declines here — it reports what this encoder cannot
+            // READ, which the position does not change.
+            var whereMark = _exprEncoder.OverflowObligations.Count;
+            Expr encoded;
+            try { encoded = Encode(proof.Where, env); }
+            finally { _exprEncoder.DropObligationsSince(whereMark); }
             if (encoded is not BoolExpr w)
             {
                 throw new EncoderUnknownException("`where` clause did not encode as Boolean");
@@ -280,11 +291,11 @@ internal sealed class SmtEncoder : IDisposable
         // `q = -1` the type excludes.
         AssumeBindingAliasChecks(proof, env, assumptions);
 
-        // Overflow obligations generated so far (encoding `where` and the alias
-        // checks) are global-scope: they hold for every row, so they are
-        // discharged under the global antecedent. Everything a row's encoding
-        // adds beyond this mark is scoped to that row's preconditions (ADR-0009,
-        // avoiding cross-row precondition leakage).
+        // Overflow obligations generated so far — the alias checks, which the
+        // alias boundary DOES emit — are global-scope: they hold for every row,
+        // so they are discharged under the global antecedent. Everything a
+        // row's encoding adds beyond this mark is scoped to that row's
+        // preconditions (ADR-0009, avoiding cross-row precondition leakage).
         var globalObEnd = _exprEncoder.OverflowObligations.Count;
 
         // Conjoin all assertion goals; the proof holds iff every row holds

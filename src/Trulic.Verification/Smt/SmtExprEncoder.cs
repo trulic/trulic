@@ -95,6 +95,22 @@ internal sealed class SmtExprEncoder
     /// Empty until an integer <c>+ - *</c> (or unary <c>-</c>) is encoded.</summary>
     public IReadOnlyList<OverflowObligation> OverflowObligations => _overflowObligations;
 
+    /// <summary>
+    /// Drop every obligation recorded since <paramref name="mark"/>. The caller
+    /// uses it for an expression the runtime never evaluates: a `where` clause
+    /// restricts the quantified domain at discharge time and is emitted
+    /// nowhere, so its own arithmetic reaches no <c>checked</c> operator and
+    /// can raise no defect (ADR-0009). An obligation for it refuses a claim
+    /// over a hazard no run has.
+    /// <para>A term the body ALSO evaluates keeps its bound: the body's
+    /// encoding records the obligation again, hash-consed to the same term.</para>
+    /// </summary>
+    public void DropObligationsSince(int mark)
+    {
+        if (mark < 0 || mark > _overflowObligations.Count) return;
+        _overflowObligations.RemoveRange(mark, _overflowObligations.Count - mark);
+    }
+
     // Width tag per encoded Z3 term, keyed by the hash-consed AST id so
     // structurally identical terms share one entry. Seeded by SmtEncoder for
     // parameter / forall consts (whose Trulic type fixes the width) and by the

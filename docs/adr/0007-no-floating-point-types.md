@@ -93,7 +93,10 @@ which is the domain core Trulic claims.
 ## Consequences
 
 - Authors cannot model quantities as `double`; they use `Decimal` (or a quantity
-  type) and get exact, provable arithmetic. Division and `rounded` over `Decimal`
+  type) and get arithmetic a proof can reason about: exact between the bounds
+  the language reference states for the type, rounding at the scale limit
+  rather than drifting there, and throwing rather than saturating outside them.
+  A `double` gives none of the three. Division and `rounded` over `Decimal`
   remain `refused` in proof discharge (ADR-0002) — the same refuse-don't-pretend
   posture extends here by excluding the type rather than refusing every operation
   on it.
