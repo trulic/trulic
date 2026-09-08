@@ -46,8 +46,16 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         public bool NoCache { get; init; }
 
         [CommandOption("--fail-on <STATES>")]
-        [Description("Comma-separated states that fail the build: failed,unverified,refused (default: failed,unverified)")]
+        [Description("Comma-separated states that join the default failing set failed,unverified: failed,unverified,refused")]
         public string? FailOn { get; init; }
+
+        [CommandOption("--fail-on-only <STATES>")]
+        [Description("Comma-separated states that replace the default failing set: failed,unverified,refused, or none for the empty set. Cannot be combined with --fail-on")]
+        public string? FailOnOnly { get; init; }
+
+        [CommandOption("--allow-empty")]
+        [Description("Exit 0 when the input directory holds no .trulic file; --logger then writes an empty passing suite and --coverage a 0-line report (without it, an empty tree fails the run)")]
+        public bool AllowEmpty { get; init; }
 
         [CommandOption("--coverage <PATH>")]
         [Description("Write a Cobertura XML report of .trulic source coverage (lines and decision outcomes exercised by the executed verifications) to PATH")]
@@ -56,19 +64,38 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
-            return badInput;
-
         // Validate the logger selection before doing any expensive work. An
         // unknown --logger format (or --logger-file with no --logger) is a hard
         // error, not a silent no-op: a CI job that asked for a TRX/JUnit artifact
         // and got none — exit 0 — would report a green build with no evidence
         // (#481). This mirrors --fail-on and docs --format, which already reject
-        // unknown values.
+        // unknown values. It runs first so every abort below can write the
+        // artifact through a selection already known good.
         if (ValidateLoggerOptions(settings, out var loggerError))
         {
             AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(loggerError)}");
             return 1;
+        }
+
+        // Option validation completes before every workspace decision, so a
+        // malformed command line reports itself rather than a property of the
+        // tree it was pointed at — and writes no artifact, which is the
+        // exception WriteAbortLoggerOutput's own contract names.
+        var failOnError = ResolveFailOn(settings, out var failOn);
+        if (failOnError is not null)
+        {
+            AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(failOnError)}");
+            return 1;
+        }
+
+        if (CommandInput.IsInvalid(settings.InputDir, out var badInput, out var directoryMissing))
+        {
+            // A renamed or deleted directory is the other half of the accident
+            // the zero-input gate catches, so it writes the same failing suite
+            // the emptied half writes.
+            if (directoryMissing)
+                WriteAbortLoggerOutput(settings, "input directory not found", settings.InputDir, []);
+            return badInput;
         }
 
         // Discover or load trulic.json — same flow as `compile check` /
@@ -93,14 +120,36 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         }
         if (configHasError)
         {
+            var configFile = settings.ConfigPath
+                ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir)
+                ?? settings.InputDir;
+            // A config diagnostic that reached a token carries its position
+            // (TRULIC4001 names where the parse failed); one that failed
+            // before any token carries line 0. The entry takes the first
+            // error's location either way and lets the renderers decide
+            // whether that is a position worth naming.
+            var firstConfigError = configDiagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
+            WriteAbortLoggerOutput(
+                settings,
+                "invalid trulic.json",
+                configFile,
+                // Each config diagnostic's message already names the file it
+                // was read from, so a second copy on the line says nothing.
+                AbortLines(configDiagnostics.Select(d => (Diagnostic: d, SourceFile: (string?)null))),
+                firstConfigError.Location.Line,
+                firstConfigError.Location.Column);
             AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting verification.");
             return 1;
         }
 
-        var failOn = ParseFailOn(settings.FailOn, out var failOnError);
-        if (failOnError is not null)
+        // CommandInput.SourcesVerdict states the zero-input rule. An allowed
+        // empty tree runs on from here, so --logger and --coverage still
+        // produce the artifact CI asked for.
+        var sources = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
+        if (CommandInput.SourcesVerdict(sources.Length, settings.InputDir, settings.AllowEmpty)
+            is CliPolicy.EmptyInputDecision.Variants.RejectEmpty)
         {
-            AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(failOnError)}");
+            WriteAbortLoggerOutput(settings, "no .trulic files found", settings.InputDir, []);
             return 1;
         }
 
@@ -117,17 +166,20 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
 
         var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config);
 
-        var anyErrors = false;
-        foreach (var moduleDiag in effectiveDiagnostics)
-        {
-            var diag = moduleDiag.Diagnostic;
-            // ModuleFiles stores absolute source paths; render them relative to
-            // the input dir so diagnostics read like the other commands and stay
-            // distinguishable across same-leaf-name files (#481).
-            var sourceFile = moduleDiag.ModuleName is not null
-                && run.ModuleFiles.TryGetValue(moduleDiag.ModuleName, out var f)
+        // ModuleFiles stores absolute source paths; render them relative to the
+        // input dir so diagnostics read like the other commands and stay
+        // distinguishable across same-leaf-name files (#481).
+        var attributed = effectiveDiagnostics
+            .Select(m => (
+                m.Diagnostic,
+                SourceFile: m.ModuleName is not null && run.ModuleFiles.TryGetValue(m.ModuleName, out var f)
                     ? Path.GetRelativePath(settings.InputDir, f)
-                    : null;
+                    : null))
+            .ToList();
+
+        var anyErrors = false;
+        foreach (var (diag, sourceFile) in attributed)
+        {
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile);
             if (diag.Severity == DiagnosticSeverity.Error)
                 anyErrors = true;
@@ -135,6 +187,17 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
 
         if (anyErrors)
         {
+            // The abort entry keeps the module-to-file attribution resolved
+            // above: a publisher must be able to open the file each diagnostic
+            // names, and the entry itself points at the first offender.
+            var first = attributed.First(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
+            WriteAbortLoggerOutput(
+                settings,
+                "compilation errors",
+                first.SourceFile ?? settings.InputDir,
+                AbortLines(attributed),
+                first.Diagnostic.Location.Line,
+                first.Diagnostic.Location.Column);
             AnsiConsole.MarkupLine("[red]Verification aborted due to compilation errors.[/]");
             return 1;
         }
@@ -143,7 +206,7 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
 
         if (settings.Logger is not null)
         {
-            WriteLoggerOutput(settings, run);
+            WriteLoggerOutput(settings, run.Results);
         }
 
         if (settings.Coverage is not null)
@@ -182,44 +245,148 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             failOn.Contains(VerificationState.Unverified),
             failOn.Contains(VerificationState.Refused));
 
+        // A state present but outside the failing set does not flip the exit
+        // code. Both verdicts name every one of them, so neither "All
+        // verifications passed." nor "Verification failed." hides a state the
+        // selection dropped — a run can hold both at once.
+        var excluded = new List<string>();
+        if (failed > 0 && !failOn.Contains(VerificationState.Failed)) excluded.Add($"{failed} failed");
+        if (unverified > 0 && !failOn.Contains(VerificationState.Unverified)) excluded.Add($"{unverified} unverified");
+        if (refused > 0 && !failOn.Contains(VerificationState.Refused)) excluded.Add($"{refused} refused");
+
+        // A tree whose declarations carry no verification passes the
+        // zero-input gate and then evaluates nothing, so a bare `All
+        // verifications passed.` is a green over an unmeasured tree — the
+        // same shape as the empty directory, one layer in. The clause rides
+        // on both verdicts and, through VerificationRunNotes, into the logger
+        // artifact. The exit code is unchanged: a tree may legitimately hold
+        // only data declarations, and naming the run is what was missing.
+        var clauses = new List<string>();
+        if (run.Results.Count == 0)
+            clauses.Add(VerificationRunNotes.NoRowsEvaluated);
+        if (excluded.Count > 0)
+        {
+            clauses.Add($"{string.Join(", ", excluded)} excluded by "
+                + $"{(settings.FailOnOnly is not null ? "--fail-on-only" : "the default failing set")}"
+                + " — see the rows above");
+        }
+        var note = clauses.Count == 0 ? "" : $" [yellow]({string.Join("; ", clauses)})[/]";
+
         if (exitCode != 0)
         {
-            AnsiConsole.MarkupLine("[red]Verification failed.[/]");
+            AnsiConsole.MarkupLine($"[red]Verification failed[/]{note}.");
             return exitCode;
         }
 
-        // States present but excluded from --fail-on don't flip the exit code;
-        // the summary still flags them so an "all passed" line isn't misleading.
-        var notes = new List<string>();
-        if (refused > 0 && !failOn.Contains(VerificationState.Refused)) notes.Add($"{refused} refused");
-        if (notes.Count > 0)
-            AnsiConsole.MarkupLine($"[green]All verifications passed[/] [yellow]({string.Join(", ", notes)} — see warnings above)[/].");
-        else
-            AnsiConsole.MarkupLine("[green]All verifications passed.[/]");
+        AnsiConsole.MarkupLine($"[green]All verifications passed[/]{note}.");
         return exitCode;
     }
 
-    private static HashSet<VerificationState> ParseFailOn(string? spec, out string? error)
-    {
-        error = null;
-        if (string.IsNullOrWhiteSpace(spec))
-            return new HashSet<VerificationState> { VerificationState.Failed, VerificationState.Unverified };
+    /// <summary>
+    /// The states the default failing set holds. ADR-0002 states the rule and
+    /// <see cref="Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions.CountsAsFailure"/>
+    /// owns the membership; this method translates vocabulary onto it.
+    /// </summary>
+    private static bool InDefaultFailOnSet(VerificationState state) =>
+        VerificationPolicyFunctions.CountsAsFailure(state.ToPolicy());
 
-        var set = new HashSet<VerificationState>();
-        foreach (var token in spec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    /// <summary>
+    /// The states either <c>--fail-on</c> flag can name. Every
+    /// <see cref="VerificationState"/> except <see cref="VerificationState.Verified"/>
+    /// belongs here; <c>EverySelectableState_IsAcceptedByBothFlags</c> bounds
+    /// the population against the enum rather than against this list.
+    /// </summary>
+    private static readonly VerificationState[] SelectableStates =
+    [
+        VerificationState.Failed,
+        VerificationState.Unverified,
+        VerificationState.Refused,
+    ];
+
+    /// <summary>
+    /// Resolves the failing-state set from <c>--fail-on</c> (which adds to
+    /// the default set) and <c>--fail-on-only</c> (which replaces it).
+    /// <see cref="CliPolicy.CliPolicyFunctions.FailOnSelection"/> and
+    /// <see cref="CliPolicy.CliPolicyFunctions.StateFailsBuild"/> own the
+    /// mode selection and the per-state fold; this method parses the tokens
+    /// and translates vocabulary. Returns the error when the command line
+    /// names no set, and <see langword="null"/> when
+    /// <paramref name="failOn"/> is the answer.
+    /// </summary>
+    private static string? ResolveFailOn(Settings settings, out HashSet<VerificationState> failOn)
+    {
+        failOn = [];
+        var spec = settings.FailOn ?? settings.FailOnOnly;
+        var flag = settings.FailOnOnly is not null ? "--fail-on-only" : "--fail-on";
+        var tokens = Tokens(spec);
+        var namesNone = tokens.Any(t => string.Equals(t, "none", StringComparison.OrdinalIgnoreCase));
+
+        switch (CliPolicyFunctions.FailOnSelection(
+            hasAdditive: settings.FailOn is not null,
+            hasReplacing: settings.FailOnOnly is not null,
+            noneRequested: namesNone))
+        {
+            case CliPolicy.FailOnMode.Variants.RejectBothFlags:
+                return "--fail-on and --fail-on-only are mutually exclusive: "
+                    + "--fail-on adds to the default set, --fail-on-only replaces it.";
+            case CliPolicy.FailOnMode.Variants.RejectNoneOnAdditive:
+                return "--fail-on none contradicts --fail-on, which adds to the default set. "
+                    + "Use --fail-on-only none for the empty set.";
+            case CliPolicy.FailOnMode.Variants.Select select:
+                return SelectStates(select.Set, spec, flag, tokens, failOn);
+            default:
+                throw new NotSupportedException("unmapped --fail-on mode");
+        }
+    }
+
+    private static string? SelectStates(
+        CliPolicy.FailOnSet set,
+        string? spec,
+        string flag,
+        List<string> tokens,
+        HashSet<VerificationState> failOn)
+    {
+        // An empty value would otherwise resolve to the default set under
+        // --fail-on and to no gate at all under --fail-on-only, which is a
+        // silent answer to an explicit request.
+        if (spec is not null && tokens.Count == 0)
+            return $"{flag} needs at least one state. Use --fail-on-only none for the empty set.";
+
+        var mentioned = new HashSet<VerificationState>();
+        foreach (var token in tokens)
         {
             switch (token.ToLowerInvariant())
             {
-                case "failed": set.Add(VerificationState.Failed); break;
-                case "unverified": set.Add(VerificationState.Unverified); break;
-                case "refused": set.Add(VerificationState.Refused); break;
+                case "failed": mentioned.Add(VerificationState.Failed); break;
+                case "unverified": mentioned.Add(VerificationState.Unverified); break;
+                case "refused": mentioned.Add(VerificationState.Refused); break;
+                case "none":
+                    if (tokens.Count > 1)
+                        return $"{flag} none is the empty set; it takes no other state.";
+                    break;
                 default:
-                    error = $"Unknown --fail-on state '{token}'. Valid: failed, unverified, refused.";
-                    return set;
+                    // `none` empties the set, so only the replacing flag takes
+                    // it; the list a reader is offered must match the flag.
+                    var valid = flag == "--fail-on-only"
+                        ? "failed, unverified, refused, none"
+                        : "failed, unverified, refused";
+                    return $"Unknown {flag} state '{token}'. Valid: {valid}.";
             }
         }
-        return set;
+
+        foreach (var state in SelectableStates)
+        {
+            if (CliPolicyFunctions.StateFailsBuild(set, mentioned.Contains(state), InDefaultFailOnSet(state)))
+                failOn.Add(state);
+        }
+        return null;
     }
+
+    private static List<string> Tokens(string? spec) =>
+        string.IsNullOrWhiteSpace(spec)
+            ? []
+            : [.. spec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
 
     /// <summary>
     /// Validates the <c>--logger</c> / <c>--logger-file</c> pair. Returns
@@ -246,7 +413,7 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         return error.Length > 0;
     }
 
-    private static void WriteLoggerOutput(Settings settings, VerifyRun run)
+    private static void WriteLoggerOutput(Settings settings, IReadOnlyList<VerificationResult> results)
     {
         // Format is pre-validated in ValidateLoggerOptions; only the two known
         // values reach here.
@@ -256,19 +423,79 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             case "trx":
                 {
                     var path = settings.LoggerFile ?? "trulic-results.trx";
-                    File.WriteAllText(path, TrxExporter.ToTrx(run.Results), new System.Text.UTF8Encoding(false));
+                    File.WriteAllText(path, TrxExporter.ToTrx(results), new System.Text.UTF8Encoding(false));
                     AnsiConsole.MarkupLine($"[dim]TRX written:[/] {Markup.Escape(path)}");
                     break;
                 }
             case "junit":
                 {
                     var path = settings.LoggerFile ?? "trulic-results.xml";
-                    File.WriteAllText(path, JUnitExporter.ToJUnitXml(run.Results), new System.Text.UTF8Encoding(false));
+                    File.WriteAllText(path, JUnitExporter.ToJUnitXml(results), new System.Text.UTF8Encoding(false));
                     AnsiConsole.MarkupLine($"[dim]JUnit XML written:[/] {Markup.Escape(path)}");
                     break;
                 }
         }
     }
+
+    /// <summary>
+    /// The <c>--logger</c> artifact for a run that aborted before any
+    /// verification executed. A publisher that receives no file sees no
+    /// suite, which reads like a run that never started; it must see a
+    /// failing suite instead. The one entry names the file and the location
+    /// the abort points at, and carries every diagnostic that stopped the
+    /// run. Every abort that is a property of the WORKSPACE writes it — an
+    /// invalid config, a compilation error, an empty tree. An invalid
+    /// command line does not: it reports itself and the run never chose a
+    /// tree to report on.
+    /// <para>An abort that names no position leaves the entry's line and
+    /// column at zero, which both exporters read as "unknown" and omit —
+    /// the rule <see cref="DiagnosticOutput.Location"/> keeps for the console.
+    /// A compile abort does have a position and passes it.</para>
+    /// <para>The entry is <see cref="VerificationState.Unverified"/>, not
+    /// <see cref="VerificationState.Failed"/>: no claim was attempted, so
+    /// nothing was false (ADR-0002). Both exporters still fail the suite,
+    /// because
+    /// <see cref="Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions.CountsAsFailure"/>
+    /// counts an unverified row as a failure.</para>
+    /// </summary>
+    private static void WriteAbortLoggerOutput(
+        Settings settings,
+        string cause,
+        string sourceFile,
+        List<string> lines,
+        int line = 0,
+        int column = 0)
+    {
+        if (settings.Logger is null)
+            return;
+
+        var message = $"Verification aborted: {cause}.";
+        if (lines.Count > 0)
+            message += Environment.NewLine + string.Join(Environment.NewLine, lines);
+
+        WriteLoggerOutput(settings, [new VerificationResult(
+            EntryName: "compile verify (aborted)",
+            SourceFile: sourceFile,
+            Line: line,
+            Column: column,
+            State: VerificationState.Unverified,
+            Message: message)]);
+    }
+
+    private static List<string> AbortLines(
+        IEnumerable<(Diagnostic Diagnostic, string? SourceFile)> diagnostics) =>
+    [
+        .. diagnostics
+            .Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
+            // Where the diagnostic points is DiagnosticOutput.Location's
+            // decision, so the artifact and the console line answer it once:
+            // a host-compile diagnostic carries no module key and names its
+            // generated source in the message instead, and an unknown line
+            // yields no position rather than (0,0).
+            .Select(d =>
+                $"{d.Diagnostic.Code}: {d.Diagnostic.Message}"
+                + DiagnosticOutput.Location(d.Diagnostic, d.SourceFile)),
+    ];
 
     private static void RenderResult(VerificationResult result)
     {
@@ -281,8 +508,12 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             _ => ("blue", "?   "),
         };
 
-        var loc = $"{result.SourceFile}({result.Line},{result.Column})";
-        AnsiConsole.MarkupLine($"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(result.EntryName)}");
+        // Where a result points is DiagnosticOutput.Position's decision, the
+        // same one the artifact renderers read: a row whose line is unknown
+        // names its file alone rather than `(0,0)`.
+        var loc = DiagnosticOutput.Position(result.SourceFile, result.Line, result.Column);
+        AnsiConsole.MarkupLine(
+            $"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(result.EntryName)}");
         if (result.State == VerificationState.Failed && (result.Actual is not null || result.Expected is not null))
         {
             AnsiConsole.MarkupLine($"       expected [green]{Markup.Escape(result.Expected ?? "?")}[/]");

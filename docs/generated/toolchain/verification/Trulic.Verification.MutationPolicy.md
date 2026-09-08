@@ -78,6 +78,18 @@ candidate.
 - **`Disproved`** — The prover found a separating input — the variant is distinguishable in principle, just not by the current rows.
 - **`RefusedCheck`** — The encoder declined (unencodable types, defect-freedom unprovable, out-of-fragment construct). The variant stays indistinguishable and is marked equivalence-unassessed — never silently equivalent.
 
+### `MutationLoss`
+
+What a run lost, if anything. A property of the RUN, not of the gate:
+every output reads this one fact — the console line, the JSON artifact,
+the baseline write, the exit code — so no consumer re-derives it and
+none of them can disagree.
+
+- **`NoLoss`** — Every variant the run derived reached a verdict.
+- **`VariantsLost`** — The harness dropped at least one variant before it reached a verdict.
+- **`NothingAssessed`** — No variant entered the distinguishing-power denominator, and entanglement is part of why: the run assessed nothing.
+- **`NothingDerived`** — The catalog derived no variant at all, so the run measured its own reach rather than the verify surface (#755).
+
 ## Functions
 
 ### `pure SignalOf(state: RowState, reason: RowReason): RowSignal`
@@ -224,21 +236,65 @@ neither selected the run is informational and nothing gates.
   - `(3, 1, true, true)` == 3
   - `(3, 1, false, false)` == 0
 
-### `pure MutateExitCode(baselineRefused: Boolean, gateFindings: Integer): Integer`
+### `pure MutateMeasurementLoss(unassessed: Integer, noIndependentOracle: Integer, denominator: Integer, derived: Integer): MutationLoss`
 
-The `compile mutate` process exit code. A refused (non-green) baseline
-is its own failure mode with its own code — the run never measured
-anything, which must not read like a gate failure; gate findings exit
-with a third code so CI can tell the two apart. Option and input errors
-exit 1 before this decision is ever consulted.
+What the run lost. A run that derived nothing reports NothingDerived:
+the catalog, not the verify surface, is what it measured. A dropped
+variant reports VariantsLost: nothing judged it, so a count taken over
+the rest is silence about it. An empty denominator with at least one
+no-oracle variant reports NothingAssessed: entanglement emptied the rows
+entitled to judge, so reading that run as clean is the mirroring
+tautology passing itself. The denominator is the ASSESSED population,
+not the derived one, so one variant leaving by another door cannot hide
+the emptiness. The other two doors out of the denominator carry evidence
+rather than silence — an analysis-rejected variant is the type system
+doing the work, and a proved-equivalent variant carries a certificate —
+so a denominator only they empty is no loss. Which gate the caller
+selected plays no part: this is what the run measured, and every output
+reads it. MutateExitCode is where a gate turns a loss into an exit code.
+
+**Verified behaviors:**
+
+- **Measurement loss** _[verified]_
+  - `(0, 0, 0, 0)` == MutationLoss.NothingDerived
+  - `(0, 0, 1, 1)` == MutationLoss.NoLoss
+  - `(1, 0, 0, 1)` == MutationLoss.VariantsLost
+  - `(0, 1, 0, 1)` == MutationLoss.NothingAssessed
+  - `(0, 1, 1, 2)` == MutationLoss.NoLoss
+  - `(1, 1, 0, 2)` == MutationLoss.VariantsLost
+  - `(0, 0, 0, 1)` == MutationLoss.NoLoss
+
+### `pure MutateExitCode(baselineRefused: Boolean, loss: MutationLoss, gateSelected: Boolean, gateFindings: Integer): Integer`
+
+The `compile mutate` process exit code, and the one place a selected
+gate turns a run's loss into a verdict. A refusal is its own failure
+mode with its own code — the run never measured anything, which must not
+read like a gate failure. Two invocations refuse: one against a non-green
+baseline, and one that asks for a whole-tree baseline from a run scoped
+to a single declaration. A real finding takes
+the third code and outranks a loss, because a run that produced a
+finding did measure something and the finding is the actionable half. A
+dropped variant or an unassessed denominator takes a fourth code under a
+selected gate: zero findings over evidence nothing judged is not the
+same claim as a clean gate. A run that derived nothing exits 0 — it
+measured the catalog's reach, which #755 owns — and an informational run
+exits 0 whatever it lost, because it gates nothing. Option and input
+errors exit 1 before this decision is ever consulted.
 
 **Verified behaviors:**
 
 - **Mutate exit decision** _[verified]_
-  - `(true, 0)` == 2
-  - `(true, 3)` == 2
-  - `(false, 0)` == 0
-  - `(false, 2)` == 3
+  - `(true, MutationLoss.NoLoss, true, 0)` == 2
+  - `(true, MutationLoss.VariantsLost, true, 0)` == 2
+  - `(true, MutationLoss.NoLoss, true, 3)` == 2
+  - `(false, MutationLoss.NoLoss, true, 2)` == 3
+  - `(false, MutationLoss.VariantsLost, true, 2)` == 3
+  - `(false, MutationLoss.VariantsLost, true, 0)` == 4
+  - `(false, MutationLoss.NothingAssessed, true, 0)` == 4
+  - `(false, MutationLoss.NothingDerived, true, 0)` == 0
+  - `(false, MutationLoss.NoLoss, true, 0)` == 0
+  - `(false, MutationLoss.VariantsLost, false, 0)` == 0
+  - `(false, MutationLoss.NothingAssessed, false, 0)` == 0
 
 ### `pure SurfacesContractDiagnostic(outcome: MutationOutcome, isPublicDeclaration: Boolean): Boolean`
 

@@ -193,7 +193,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // carries only the artifact.
         Assert.Equal(out1, out2);
         using var doc = JsonDocument.Parse(out1);
-        Assert.Equal("0.1", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.2", doc.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(1, doc.RootElement.GetProperty("IndistinguishableCount").GetInt32());
         Assert.Equal(0, doc.RootElement.GetProperty("DistinguishedCount").GetInt32());
         var variant = doc.RootElement.GetProperty("Declarations").EnumerateArray().Single()
@@ -521,5 +521,346 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.Equal(
             weakVariant.GetProperty("Replacement").GetString(),
             strongVariant.GetProperty("Replacement").GetString());
+    }
+
+    // ---- The lost-tier gate and the zero-input gate ---------------------------
+
+    // Semantic analysis rejects every variant this declaration derives: the
+    // `*` -> `/` swap needs a division guard the source does not have. Those
+    // variants are Distinguished (by analysis) and stay out of the
+    // distinguishing-power denominator, so the run ends with an empty
+    // denominator while having lost nothing.
+    private const string AnalysisRejectedSource = """
+        module Probe.AllAnalysis
+
+        pure Product(a: Decimal, b: Decimal): Decimal
+          verify "multiplies" {
+            (2.00, 3.00) == 6.00
+          }
+        {
+          return a * b;
+        }
+        """;
+
+    [Fact]
+    public void Mutate_FailOn_EveryVariantRejectedByAnalysis_Passes()
+    {
+        WriteFixture("AllAnalysis.trulic", AnalysisRejectedSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        // An empty denominator is not a loss. The type system caught every
+        // variant, which is the strongest evidence a variant can produce, so
+        // the gate passes and says nothing about a lost variant.
+        Assert.Equal(0, exit);
+        Assert.Contains("analysis 1", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_FailOnNew_EveryVariantRejectedByAnalysis_Passes()
+    {
+        WriteFixture("AllAnalysis.trulic", AnalysisRejectedSource);
+        var baselinePath = Path.Combine(_dir, "mutation-baseline.json");
+        CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--write-baseline", baselinePath);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on-new", baselinePath);
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_FailOn_MeasuredRun_ReportsNoLoss()
+    {
+        // The healthy twin: one variant, one denominator entry, distinguished
+        // by a row. The lost-variant rule must stay silent here.
+        WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
+    }
+
+    // The mirroring tautology ADR-0019 names: the shape's check is judged only
+    // by a row that constructs the shape, so entanglement disqualifies the one
+    // candidate row and the variant reports no independent oracle.
+    private const string NoOracleSource = """
+        module Probe.Entangled
+
+        shape Wallet {
+          Balance: Decimal
+
+          check Balance >= 0.00 rejects InvalidWallet("Balance cannot be negative")
+        }
+
+        pure BalanceOf(w: Wallet): Decimal
+          verify "reads the balance back" {
+            (Wallet { Balance: 100.00 }) == 100.00
+          }
+        {
+          return w.Balance;
+        }
+        """;
+
+    [Fact]
+    public void Mutate_FailOn_EveryVariantHasNoIndependentOracle_ExitsFour()
+    {
+        WriteFixture("Entangled.trulic", NoOracleSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        // The gate assessed nothing: entanglement emptied every candidate row,
+        // so a green run would be the tautology passing itself.
+        Assert.Equal(4, exit);
+        Assert.Contains(
+            "Mutation run assessed nothing: 1 of 1 variant(s) report no independent oracle "
+            + "and none entered the denominator.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_FailOnNew_EveryVariantHasNoIndependentOracle_ExitsFour()
+    {
+        WriteFixture("Entangled.trulic", NoOracleSource);
+        // Seeded by hand rather than by `--write-baseline`, which declines
+        // over this tree: a run that assessed nothing must not seed a ratchet.
+        var baselinePath = WriteFixture(
+            "mutation-baseline.json", """{ "SchemaVersion": "0.1", "Declarations": { } }""");
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on-new", baselinePath);
+
+        Assert.Equal(4, exit);
+        Assert.Contains("assessed nothing", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_FailOn_OneVariantWithoutAnOracleBesideAnAssessedOne_Passes()
+    {
+        // A mix is not a loss: the run holds evidence from the assessed
+        // variant, so the no-oracle variant alone does not empty it.
+        WriteFixture("Entangled.trulic", NoOracleSource);
+        WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("assessed nothing", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
+        Assert.Contains("Context: 1/1 denominator", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_FailOn_NoOracleBesideAnAnalysisRejectedVariant_ExitsFour()
+    {
+        // The denominator is empty and a no-oracle variant is part of why, so
+        // one variant leaving by another door does not turn silence into
+        // evidence. The gate reads the assessed denominator, not the derived
+        // variant count.
+        WriteFixture("Entangled.trulic", NoOracleSource);
+        WriteFixture("AllAnalysis.trulic", AnalysisRejectedSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        Assert.Equal(4, exit);
+        Assert.Contains(
+            "Mutation run assessed nothing: 1 of 2 variant(s) report no independent oracle "
+            + "and none entered the denominator.",
+            output,
+            StringComparison.Ordinal);
+        // The ratio line is the run's most informative disclosure exactly when
+        // the denominator empties, so it must not be the thing that goes
+        // missing there.
+        Assert.Contains("Context: 0/0 denominator", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_WriteBaseline_IsSkippedWhenTheRunAssessedNothing()
+    {
+        // A ratchet baseline records "these hashes are accounted for". A run
+        // that assessed nothing accounts for nothing, so it must not move the
+        // stored side.
+        WriteFixture("Entangled.trulic", NoOracleSource);
+        var baselinePath = Path.Combine(_dir, "new-baseline.json");
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable",
+            "--write-baseline", baselinePath);
+
+        Assert.Equal(4, exit);
+        Assert.False(File.Exists(baselinePath), $"baseline written from a run that assessed nothing: {baselinePath}");
+        Assert.Contains(
+            $"Mutation baseline not written to {baselinePath}: this run assessed no variant, "
+            + "so its Logic Hashes would ratchet on no measurement.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_EmptyTree_AllowEmpty_NamesTheBaselineItDidNotWrite()
+    {
+        // A caller who scripted `mutate --allow-empty --write-baseline bl.json
+        // && git add bl.json` would otherwise stage a stale file with nothing
+        // in the output pointing at it.
+        var baselinePath = Path.Combine(_dir, "bl.json");
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--allow-empty", "--write-baseline", baselinePath);
+
+        Assert.Equal(0, exit);
+        Assert.False(File.Exists(baselinePath), $"empty run wrote a baseline: {baselinePath}");
+        // The message names the path, not only the reason: the scripted case
+        // above needs to know WHICH file is missing.
+        Assert.Contains(
+            $"Mutation baseline not written to {baselinePath}: this run derived no variant, "
+            + "so its Logic Hashes would ratchet on no measurement.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_WriteBaseline_IsSkippedWithNoGateSelected()
+    {
+        // `--write-baseline` is the invocation that carries no gate at all —
+        // the one the reference documents for creating a baseline — so the
+        // decision must not ask which gate the run selected.
+        WriteFixture("Entangled.trulic", NoOracleSource);
+        var baselinePath = Path.Combine(_dir, "new-baseline.json");
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--write-baseline", baselinePath);
+
+        Assert.Equal(0, exit);
+        Assert.False(File.Exists(baselinePath), $"baseline written from an unmeasured run: {baselinePath}");
+        Assert.Contains(
+            $"Mutation baseline not written to {baselinePath}: this run assessed no variant, "
+            + "so its Logic Hashes would ratchet on no measurement.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_WriteBaseline_StillRunsOnAnAssessedRun()
+    {
+        // The negative twin: an assessed run writes its baseline.
+        WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
+        var baselinePath = Path.Combine(_dir, "new-baseline.json");
+
+        var (exit, _) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable",
+            "--write-baseline", baselinePath);
+
+        Assert.Equal(0, exit);
+        Assert.True(File.Exists(baselinePath), $"no baseline written to {baselinePath}");
+    }
+
+    [Fact]
+    public void Mutate_NoGate_EveryVariantHasNoIndependentOracle_SaysSoAndExitsZero()
+    {
+        WriteFixture("Entangled.trulic", NoOracleSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir);
+
+        // What the run lost is a property of the run, so an informational run
+        // reports it in the same words. Only the exit code asks which gate the
+        // caller selected.
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            "Mutation run assessed nothing: 1 of 1 variant(s) report no independent oracle "
+            + "and none entered the denominator.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_WriteBaseline_WithTarget_IsRefused_AndLeavesTheGateRed()
+    {
+        // A baseline records every declaration the hasher covers, so a scoped
+        // run would file hashes for declarations it never mutated — and the
+        // ratchet would then read that under-constrained declaration as
+        // accounted-for debt. The full gate must stay red across the attempt.
+        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
+        WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
+        var baselinePath = Path.Combine(_dir, "bl.json");
+
+        var (beforeExit, _) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        var (refusedExit, refusedOutput) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir,
+            "--target", "Examples.MutationStrengthened.ParcelFee",
+            "--write-baseline", baselinePath);
+
+        var (afterExit, _) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        Assert.Equal(3, beforeExit);
+        // The refusal shares the non-green baseline's code: nothing was
+        // measured, which is not the same claim as a gate failure.
+        Assert.Equal(2, refusedExit);
+        Assert.Contains(
+            "Mutation analysis refused — --write-baseline records every declaration, "
+            + "so it needs a full run.",
+            refusedOutput,
+            StringComparison.Ordinal);
+        Assert.False(File.Exists(baselinePath), $"scoped run wrote a whole-tree baseline: {baselinePath}");
+        Assert.Equal(3, afterExit);
+    }
+
+    [Fact]
+    public void Mutate_EmptyTree_ExitsOne_AndNamesTheDirectory()
+    {
+        // The sibling gate commands refuse an empty tree; a mutation gate over
+        // a tree with no module derives no variant and would pass whatever the
+        // project says.
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+
+        Assert.Equal(1, exit);
+        Assert.Contains(
+            $"Error: no .trulic files found in {_dir}. Pass --allow-empty if an empty tree is expected.",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_EmptyTree_AllowEmpty_EndsTheRunAtZero()
+    {
+        // There is no baseline to mutate, so the allowed empty tree ends the
+        // run rather than reaching the baseline's own refusal (exit 2), which
+        // reads like a red baseline instead of an empty one.
+        var (exit, stdout, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--allow-empty", "--format", "json");
+
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            $"No .trulic files found in {_dir} (--allow-empty).", stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("refused", stderr, StringComparison.OrdinalIgnoreCase);
+        // The empty run reads the same loss fact every other run reads, so it
+        // names the branch it took rather than ending in silence.
+        Assert.Contains(
+            "Mutation run derived no variant: this measures the catalog's reach, "
+            + "not the verify surface.",
+            stderr,
+            StringComparison.Ordinal);
+
+        // --format json owns standard output, so the notice stays off it — and
+        // zero bytes is not an artifact: exit 0 beside an unparseable stdout
+        // would leave the two disagreeing about whether a run happened.
+        using var doc = JsonDocument.Parse(stdout);
+        Assert.Equal("0.2", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal(0, doc.RootElement.GetProperty("DenominatorSize").GetInt32());
+        Assert.Empty(doc.RootElement.GetProperty("Declarations").EnumerateArray());
     }
 }

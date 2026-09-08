@@ -149,6 +149,28 @@
               "docs": "The encoder declined (unencodable types, defect-freedom unprovable,\nout-of-fragment construct). The variant stays indistinguishable and\nis marked equivalence-unassessed — never silently equivalent."
             }
           ]
+        },
+        {
+          "name": "MutationLoss",
+          "docs": "What a run lost, if anything. A property of the RUN, not of the gate:\nevery output reads this one fact — the console line, the JSON artifact,\nthe baseline write, the exit code — so no consumer re-derives it and\nnone of them can disagree.",
+          "variants": [
+            {
+              "name": "NoLoss",
+              "docs": "Every variant the run derived reached a verdict."
+            },
+            {
+              "name": "VariantsLost",
+              "docs": "The harness dropped at least one variant before it reached a verdict."
+            },
+            {
+              "name": "NothingAssessed",
+              "docs": "No variant entered the distinguishing-power denominator, and\nentanglement is part of why: the run assessed nothing."
+            },
+            {
+              "name": "NothingDerived",
+              "docs": "The catalog derived no variant at all, so the run measured its own\nreach rather than the verify surface (#755)."
+            }
+          ]
         }
       ],
       "errors": [],
@@ -859,13 +881,137 @@
           ]
         },
         {
+          "name": "MutateMeasurementLoss",
+          "docs": "What the run lost. A run that derived nothing reports NothingDerived:\nthe catalog, not the verify surface, is what it measured. A dropped\nvariant reports VariantsLost: nothing judged it, so a count taken over\nthe rest is silence about it. An empty denominator with at least one\nno-oracle variant reports NothingAssessed: entanglement emptied the rows\nentitled to judge, so reading that run as clean is the mirroring\ntautology passing itself. The denominator is the ASSESSED population,\nnot the derived one, so one variant leaving by another door cannot hide\nthe emptiness. The other two doors out of the denominator carry evidence\nrather than silence — an analysis-rejected variant is the type system\ndoing the work, and a proved-equivalent variant carries a certificate —\nso a denominator only they empty is no loss. Which gate the caller\nselected plays no part: this is what the run measured, and every output\nreads it. MutateExitCode is where a gate turns a loss into an exit code.",
+          "kind": "pure",
+          "returns": "MutationLoss",
+          "params": [
+            {
+              "name": "unassessed",
+              "type": "Integer"
+            },
+            {
+              "name": "noIndependentOracle",
+              "type": "Integer"
+            },
+            {
+              "name": "denominator",
+              "type": "Integer"
+            },
+            {
+              "name": "derived",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Measurement loss",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0",
+                    "0",
+                    "0",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationLoss.NothingDerived"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "0",
+                    "1",
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationLoss.NoLoss"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1",
+                    "0",
+                    "0",
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationLoss.VariantsLost"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "1",
+                    "0",
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationLoss.NothingAssessed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "1",
+                    "1",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationLoss.NoLoss"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1",
+                    "1",
+                    "0",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationLoss.VariantsLost"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "0",
+                    "0",
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationLoss.NoLoss"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "MutateExitCode",
-          "docs": "The `compile mutate` process exit code. A refused (non-green) baseline\nis its own failure mode with its own code — the run never measured\nanything, which must not read like a gate failure; gate findings exit\nwith a third code so CI can tell the two apart. Option and input errors\nexit 1 before this decision is ever consulted.",
+          "docs": "The `compile mutate` process exit code, and the one place a selected\ngate turns a run's loss into a verdict. A refusal is its own failure\nmode with its own code — the run never measured anything, which must not\nread like a gate failure. Two invocations refuse: one against a non-green\nbaseline, and one that asks for a whole-tree baseline from a run scoped\nto a single declaration. A real finding takes\nthe third code and outranks a loss, because a run that produced a\nfinding did measure something and the finding is the actionable half. A\ndropped variant or an unassessed denominator takes a fourth code under a\nselected gate: zero findings over evidence nothing judged is not the\nsame claim as a clean gate. A run that derived nothing exits 0 — it\nmeasured the catalog's reach, which #755 owns — and an informational run\nexits 0 whatever it lost, because it gates nothing. Option and input\nerrors exit 1 before this decision is ever consulted.",
           "kind": "pure",
           "returns": "Integer",
           "params": [
             {
               "name": "baselineRefused",
+              "type": "Boolean"
+            },
+            {
+              "name": "loss",
+              "type": "MutationLoss"
+            },
+            {
+              "name": "gateSelected",
               "type": "Boolean"
             },
             {
@@ -881,6 +1027,8 @@
                 {
                   "inputs": [
                     "true",
+                    "MutationLoss.NoLoss",
+                    "true",
                     "0"
                   ],
                   "expected": {
@@ -890,6 +1038,20 @@
                 },
                 {
                   "inputs": [
+                    "true",
+                    "MutationLoss.VariantsLost",
+                    "true",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "MutationLoss.NoLoss",
                     "true",
                     "3"
                   ],
@@ -901,6 +1063,56 @@
                 {
                   "inputs": [
                     "false",
+                    "MutationLoss.NoLoss",
+                    "true",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "3"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "MutationLoss.VariantsLost",
+                    "true",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "3"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "MutationLoss.VariantsLost",
+                    "true",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "4"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "MutationLoss.NothingAssessed",
+                    "true",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "4"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "MutationLoss.NothingDerived",
+                    "true",
                     "0"
                   ],
                   "expected": {
@@ -911,11 +1123,37 @@
                 {
                   "inputs": [
                     "false",
-                    "2"
+                    "MutationLoss.NoLoss",
+                    "true",
+                    "0"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "3"
+                    "value": "0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "MutationLoss.VariantsLost",
+                    "false",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "MutationLoss.NothingAssessed",
+                    "false",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
                   }
                 }
               ]
