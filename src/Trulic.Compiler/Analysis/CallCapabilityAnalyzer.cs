@@ -63,7 +63,7 @@ namespace Trulic.Compiler.Analysis;
 /// pattern edges are what that walk excludes.
 /// </para>
 /// <para>
-/// What a call target NAMES is <see cref="ModuleAnalysis.CallCapabilities"/>'s
+/// What a call target NAMES is <see cref="ModuleAnalysis.CallCallee"/>'s
 /// answer, not a name test of this rule's own: that index admits a spelling
 /// only where the import discipline the emitters read admits it (ADR-0030), so
 /// a variant construction sharing a function's name declines there rather than
@@ -141,14 +141,15 @@ public static class CallCapabilityAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        // The name is read BEFORE the relation, so a target this rule cannot
-        // name declines instead of reaching a decided finding it then drops.
-        if (CalleeName(call.Target) is not { } callee)
+        if (NamesATransitionEntry(caller, call.Target, analysis))
             return;
-        if (analysis.CallCapabilities(call.Target) is not { Count: > 0 } required)
+        // One resolution answers both halves, so the name this message carries
+        // is the name the index resolved rather than a second reading of the
+        // same node.
+        if (analysis.CallCallee(call.Target) is not { Capabilities.Count: > 0 } callee)
             return;
 
-        var missing = required
+        var missing = callee.Capabilities
             .Where(capability => !held.Contains(capability, System.StringComparer.Ordinal))
             .ToList();
         if (missing.Count == 0)
@@ -156,7 +157,7 @@ public static class CallCapabilityAnalyzer
 
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.CallerLacksCalleeCapability,
-            $"Function '{caller.Name}' calls contextual function '{callee}', which requires "
+            $"Function '{caller.Name}' calls contextual function '{callee.Name}', which requires "
             + $"{(missing.Count == 1 ? "capability " : "capabilities ")}{Quoted(missing)}. "
             + HolderClause(caller),
             DiagnosticSeverity.Error,
@@ -166,19 +167,41 @@ public static class CallCapabilityAnalyzer
         });
     }
 
-    /// <summary>The name the emitted call uses, read from the target the same
-    /// way <c>ExpressionEmitter.EmitDeclaredCall</c> reads it.</summary>
-    private static string? CalleeName(AstNode target) => target switch
+    /// <summary>
+    /// Whether a member spelling names a <c>transitions</c> entry its own
+    /// receiver declares, which is a different construct from a function that
+    /// shares the word.
+    /// <para>
+    /// The question is asked of the RECEIVER, so it is asked only where the
+    /// receiver's declared type is known — a parameter of the calling function.
+    /// A receiver this rule cannot type is NOT declined: the rule holds the
+    /// check-versus-emit invariant, and a decline is the side that ships
+    /// CS7036, so an unknown receiver is judged on the call instead. A name
+    /// alone cannot answer it either, which is why the index is keyed by the
+    /// pair.
+    /// </para>
+    /// <para>
+    /// Both sides of the decline are recorded, as ADR-0030 asks:
+    /// <c>probes/979-a-member-call-a-transition-entry-owns</c> is the call this
+    /// declines, and
+    /// <c>probes/979-a-member-call-an-unrelated-entry-shadows</c> is the call it
+    /// must not.
+    /// </para>
+    /// </summary>
+    private static bool NamesATransitionEntry(
+        FunctionDecl caller, AstNode target, ModuleAnalysis analysis)
     {
-        IdentifierExpr id => id.Name,
-        QualifiedIdentifierExpr { Parts.Count: >= 1 } q => q.Parts[q.Parts.Count - 1],
-        MemberAccessExpr member => member.MemberName,
-        _ => null,
-    };
+        if (target is not MemberAccessExpr { Object: IdentifierExpr receiver } member)
+            return false;
 
-    /// <summary>Every capability the caller cannot supply, in the callee's
-    /// declared order. Naming one of two sends the author round the loop a
-    /// second time.</summary>
+        var declaredType = caller.Params
+            .FirstOrDefault(p => string.Equals(p.Name, receiver.Name, System.StringComparison.Ordinal))
+            ?.Type.Name;
+
+        return analysis.DeclaresTransitionEntry(declaredType, member.MemberName);
+    }
+
+    /// <summary>A quoted, comma-joined list, the last two joined by "and".</summary>
     private static string Quoted(IReadOnlyList<string> names)
     {
         var quoted = names.Select(name => $"'{name}'").ToList();

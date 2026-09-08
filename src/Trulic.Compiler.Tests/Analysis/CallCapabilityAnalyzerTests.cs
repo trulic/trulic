@@ -564,8 +564,11 @@ public class CallCapabilityAnalyzerTests
 
     /// <summary>
     /// A member spelling a transition entry owns names that entry, not a
-    /// top-level function that shares the word. The rule declines rather than
-    /// reporting a call to a function the program never names there.
+    /// top-level function that shares the word. The question is asked of the
+    /// RECEIVER's own type: `i.Go()` where `i: Item` and `Item` declares the
+    /// entry. `AGenuineMemberCall...` below is the other half — an unrelated
+    /// type's entry says nothing about this call, and declining on the bare
+    /// name silenced it.
     /// </summary>
     [Fact]
     public void AMemberCallNamingATransitionEntry_IsSilent()
@@ -598,6 +601,161 @@ public class CallCapabilityAnalyzerTests
             pure Advance(i: Item): Item
             {
               return i.Go();
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A genuine member call whose name an UNRELATED type's transition entry
+    /// also claims. The receiver's own type declares no such entry, so the call
+    /// is a call and the rule answers.
+    /// <para>
+    /// The direction matters more than the case. A decline here is the side
+    /// that ships CS7036 on a program `compile check` accepted, which is the
+    /// invariant this rule exists to hold — so the receiver must be resolved,
+    /// never the name alone.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AGenuineMemberCallWhoseNameAnUnrelatedEntryClaims_IsRefused()
+    {
+        var diagnostics = Analyze("""
+            module Probe
+
+            union Status {
+              Draft
+              Live
+            }
+
+            entity Ledger {
+              Id: Uuid
+              Status: Status
+
+              transitions on Status {
+                Read() {
+                  Draft => Live
+                }
+              }
+            }
+
+            shape Settings {
+              N: Integer
+            }
+
+            contextual Read(s: Settings): Boolean
+              using [Moment]
+            {
+              return s.N > 0;
+            }
+
+            pure Pick(s: Settings): Integer
+            {
+              return match s.Read() {
+                true => 1
+                false => 2
+              };
+            }
+            """);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", error.Code);
+        Assert.Contains("'Read'", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The same collision through a selective import that does not even admit
+    /// the entity. A module-wide name set reached across that boundary and
+    /// silenced the call; the entry is not a name this consumer can write.
+    /// </summary>
+    [Fact]
+    public void AGenuineMemberCallAcrossASelectiveImportThatHidesTheEntry_IsRefused()
+    {
+        var diagnostics = AnalyzeSecond(
+            """
+            module Probe.Lib
+
+            union Status {
+              Draft
+              Live
+            }
+
+            entity Ledger {
+              Id: Uuid
+              Status: Status
+
+              transitions on Status {
+                Read() {
+                  Draft => Live
+                }
+              }
+            }
+
+            shape Marker {
+              M: Integer
+            }
+            """,
+            """
+            module Probe.App
+
+            import Probe.Lib { Marker }
+
+            shape Settings {
+              N: Integer
+            }
+
+            contextual Read(s: Settings): Boolean
+              using [Moment]
+            {
+              return s.N > 0;
+            }
+
+            pure Pick(s: Settings): Integer
+            {
+              return match s.Read() {
+                true => 1
+                false => 2
+              };
+            }
+            """);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", error.Code);
+        Assert.Contains("'Read'", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A spelling two visible functions claim with the same capability list and
+    /// DIFFERENT signatures. The capability axis agrees, so only the signature
+    /// axis can decline it — and the accessor states that it answers for
+    /// exactly one function, which is false the moment one axis is dropped.
+    /// </summary>
+    [Fact]
+    public void ASpellingTwoVisibleFunctionsClaimAtDifferentSignatures_IsDeclined()
+    {
+        Assert.Empty(AnalyzeSecond(
+            """
+            module Probe.Lib
+
+            contextual Stamp(s: String): String
+              using [Moment]
+            {
+              return s;
+            }
+            """,
+            """
+            module Probe.App
+
+            import Probe.Lib
+
+            contextual Stamp(n: Integer): String
+              using [Moment]
+            {
+              return "x";
+            }
+
+            pure Caller(n: Integer): String
+            {
+              return Stamp(n);
             }
             """));
     }

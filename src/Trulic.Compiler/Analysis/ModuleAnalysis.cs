@@ -57,6 +57,13 @@ internal sealed class AggregateEquality
 }
 
 /// <summary>
+/// What a call target resolves to: the name the emitted call uses, and the
+/// capabilities that function declares. One value because one switch answers
+/// both — see <see cref="ModuleAnalysis.CallCallee"/>.
+/// </summary>
+public readonly record struct CalleeCapabilities(string Name, IReadOnlyList<string> Capabilities);
+
+/// <summary>
 /// Cached per-module name/type resolution over the raw AST: functions and
 /// aliases by name, shape/entity/variant field types, alias chains and their
 /// inherited <c>check</c> clauses, and union/error variant payload indices —
@@ -160,15 +167,12 @@ internal sealed class ModuleAnalysis
     // it is.
     private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _callCapabilities;
 
-    // The member spellings a TRANSITION ENTRY owns. `i.Go()` on an entity whose
-    // `transitions` block declares `Go()` names that entry, whatever else the
-    // scope calls `Go`, so the member arm below declines rather than answering
-    // about a same-named function. Over-approximate on purpose: the receiver is
-    // not typed here, so a genuine member call to a function whose name an
-    // unrelated entity's entry also claims goes unanswered rather than
-    // mis-answered. The BARE spelling is untouched, because it can never name
-    // an entry.
-    private readonly IReadOnlyCollection<string> _memberCallDeclines;
+    // Which TYPE declares which transition entry, over the shapes and entities
+    // this module can name. `i.Go()` names an entry only when the RECEIVER's own
+    // type declares one called `Go`; an unrelated type claiming the word says
+    // nothing about this call. Keyed by the pair for that reason, and kept as
+    // the concrete set so membership is a hash lookup rather than a scan.
+    private readonly HashSet<(string Owner, string Entry)> _transitionEntries;
 
     // The BUILT-IN type names this module's scope rebinds to a declaration of
     // its own (or one an import brings). A resolver that SYNTHESISES such a
@@ -199,7 +203,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, string> callReturnTypes,
         IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> callParameterSlots,
         IReadOnlyDictionary<string, IReadOnlyList<string>> callCapabilities,
-        IReadOnlyCollection<string> memberCallDeclines,
+        HashSet<(string Owner, string Entry)> transitionEntries,
         IReadOnlyCollection<string> reboundBuiltInNames,
         IReadOnlyCollection<string> declarationClaimedBuiltInNames)
     {
@@ -220,7 +224,7 @@ internal sealed class ModuleAnalysis
         _callReturnTypes = callReturnTypes;
         _callParameterSlots = callParameterSlots;
         _callCapabilities = callCapabilities;
-        _memberCallDeclines = memberCallDeclines;
+        _transitionEntries = transitionEntries;
         _reboundBuiltInNames = reboundBuiltInNames;
         _declarationClaimedBuiltInNames = declarationClaimedBuiltInNames;
     }
@@ -739,7 +743,7 @@ internal sealed class ModuleAnalysis
                 : new Dictionary<string, string>(StringComparer.Ordinal),
             callSignatures.Slots,
             callSignatures.Capabilities,
-            callSignatures.MemberCallDeclines,
+            callSignatures.TransitionEntries,
             VariantDomains.ReboundBuiltInNames(module, byName),
             VariantDomains.DeclarationClaimedBuiltInNames(module, byName));
     }
@@ -798,15 +802,22 @@ internal sealed class ModuleAnalysis
     };
 
     /// <summary>
-    /// The capabilities the <c>contextual</c> function a call target names
-    /// declares (ADR-0011), an EMPTY list when the target names a function that
-    /// declares none, or <see langword="null"/> when this module cannot resolve
-    /// the spelling to exactly one function. Declined, never guessed — the same
-    /// discipline as <see cref="CallParameterSlots"/>, from the same index walk.
+    /// The function a call target names: the NAME the emitted call uses, and the
+    /// capabilities that function declares (ADR-0011). <see langword="null"/>
+    /// when this module cannot resolve the spelling to exactly one function.
+    /// Declined, never guessed — the same discipline as
+    /// <see cref="CallParameterSlots"/>, from the same index walk.
     /// <para>
-    /// The empty list and the null are different answers and a consumer must
-    /// keep them apart: empty says "this call needs nothing threaded", null says
-    /// "this module cannot say what this spelling names".
+    /// The two travel together on purpose. A consumer that took the capabilities
+    /// here and read the name from a switch of its own would carry two
+    /// enumerations of the same node shapes, and the day they drift it either
+    /// drops a decided finding or reports one under a name this index never
+    /// answered for. One switch cannot drift from itself.
+    /// </para>
+    /// <para>
+    /// An EMPTY capability list is an answer, not a decline: it says "this call
+    /// needs nothing threaded". Null says "this module cannot say what this
+    /// spelling names".
     /// </para>
     /// <para>
     /// A MEMBER-ACCESS target answers here and does not in
@@ -822,19 +833,34 @@ internal sealed class ModuleAnalysis
     /// a declared call.
     /// </para>
     /// </summary>
-    public IReadOnlyList<string>? CallCapabilities(AstNode target) => target switch
+    public CalleeCapabilities? CallCallee(AstNode target) => target switch
     {
-        IdentifierExpr id =>
-            _callCapabilities.TryGetValue(id.Name, out var bare) ? bare : null,
-        QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
-            _callCapabilities.TryGetValue(string.Join(".", q.Parts), out var qualified)
-                ? qualified : null,
+        IdentifierExpr id when _callCapabilities.TryGetValue(id.Name, out var bare) =>
+            new CalleeCapabilities(id.Name, bare),
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2
+            && _callCapabilities.TryGetValue(string.Join(".", q.Parts), out var qualified) =>
+            new CalleeCapabilities(q.Parts[q.Parts.Count - 1], qualified),
         MemberAccessExpr member
             when !IntrinsicMemberCalls.IsReserved(member.MemberName)
-                 && !_memberCallDeclines.Contains(member.MemberName) =>
-            _callCapabilities.TryGetValue(member.MemberName, out var ufcs) ? ufcs : null,
+                 && _callCapabilities.TryGetValue(member.MemberName, out var ufcs) =>
+            new CalleeCapabilities(member.MemberName, ufcs),
         _ => null,
     };
+
+    /// <summary>
+    /// Whether <paramref name="typeName"/> declares a <c>transitions</c> entry
+    /// called <paramref name="entryName"/>. A member call on a receiver of that
+    /// type names the ENTRY, not a top-level function that shares the word.
+    /// <para>
+    /// The PAIR is the question. A name alone cannot answer it: an unrelated
+    /// type's entry says nothing about this receiver, and treating it as an
+    /// answer silences a genuine call. An unknown or unresolved
+    /// <paramref name="typeName"/> answers <see langword="false"/>, so the call
+    /// is judged on its own rather than declined.
+    /// </para>
+    /// </summary>
+    public bool DeclaresTransitionEntry(string? typeName, string entryName) =>
+        typeName is not null && _transitionEntries.Contains((typeName, entryName));
 
     /// <summary>
     /// Indexes the declared parameter list of every function this module can
@@ -846,14 +872,14 @@ internal sealed class ModuleAnalysis
     /// </summary>
     private static (Dictionary<string, IReadOnlyList<ParamDecl?>> Slots,
                     Dictionary<string, IReadOnlyList<string>> Capabilities,
-                    HashSet<string> MemberCallDeclines)
+                    HashSet<(string Owner, string Entry)> TransitionEntries)
         BuildCallSignatures(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
         var slots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
         var capabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var poisonedCapabilities = new HashSet<string>(StringComparer.Ordinal);
-        var memberCallDeclines = new HashSet<string>(StringComparer.Ordinal);
+        var transitionEntries = new HashSet<(string Owner, string Entry)>();
 
         // Each parameter kept only if ITS OWN declared type name means the same
         // declaration in the consuming module as where the function was
@@ -924,8 +950,8 @@ internal sealed class ModuleAnalysis
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
             Offer(fn.Name, fn, module);
-        foreach (var name in TransitionEntryNames(module))
-            memberCallDeclines.Add(name);
+        foreach (var entry in TransitionEntries(module, selected: null))
+            transitionEntries.Add(entry);
 
         foreach (var import in module.Imports)
         {
@@ -945,8 +971,8 @@ internal sealed class ModuleAnalysis
                 foreach (var qualifier in ImportBindings.QualifiersOf(import))
                     Offer(qualifier + "." + fn.Name, fn, source);
             }
-            foreach (var name in TransitionEntryNames(source))
-                memberCallDeclines.Add(name);
+            foreach (var entry in TransitionEntries(source, selected))
+                transitionEntries.Add(entry);
         }
 
         // NOTHING is poisoned here for sharing a spelling with a constructor
@@ -983,24 +1009,30 @@ internal sealed class ModuleAnalysis
             capabilities.Remove(key);
         foreach (var key in poisonedCapabilities)
             capabilities.Remove(key);
-        return (slots, capabilities, memberCallDeclines);
+        return (slots, capabilities, transitionEntries);
     }
 
-    /// <summary>The entry names one module's <c>transitions</c> blocks declare,
-    /// over shapes and entities alike.</summary>
-    private static IEnumerable<string> TransitionEntryNames(ModuleDecl module)
+    /// <summary>
+    /// The <c>(owner type, entry)</c> pairs one module's <c>transitions</c>
+    /// blocks declare, over shapes and entities alike.
+    /// <paramref name="selected"/> is an import's selective list, so a type the
+    /// consumer cannot name contributes nothing.
+    /// </summary>
+    private static IEnumerable<(string Owner, string Entry)> TransitionEntries(
+        ModuleDecl module, HashSet<string>? selected)
     {
         foreach (var decl in module.Declarations)
         {
-            var transitions = decl switch
+            var (owner, transitions) = decl switch
             {
-                ShapeDecl shape => shape.Transitions,
-                EntityDecl entity => entity.Transitions,
-                _ => null,
+                ShapeDecl shape => (shape.Name, shape.Transitions),
+                EntityDecl entity => (entity.Name, entity.Transitions),
+                _ => ((string?)null, (TransitionsBlock?)null),
             };
-            if (transitions is null) continue;
+            if (owner is null || transitions is null) continue;
+            if (selected is not null && !selected.Contains(owner)) continue;
             foreach (var entry in transitions.Entries)
-                yield return entry.Name;
+                yield return (owner, entry.Name);
         }
     }
 

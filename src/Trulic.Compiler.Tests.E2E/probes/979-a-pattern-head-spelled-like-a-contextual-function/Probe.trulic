@@ -1,10 +1,8 @@
 module Probe
 
-// A pattern head is a BINDER, not a call site: `Ready(a) =>` parses as a call
-// over `Ready` and resolves against nothing. `Analysis/CallCapabilityAnalyzer`
-// descends the evaluated walk so TRULIC2119 never reads one as a call. The
-// variant carries a payload, which is what makes the pattern parse as a call at
-// all — a payload-less one could not reproduce this.
+// A pattern head is a binder, not a call site, so TRULIC2119 stays silent on a
+// variant that shares a contextual function's name. The payload is what makes
+// the pattern parse as a call at all.
 
 contextual Ready(n: Integer): Boolean using [Moment]
   verify "ready" { (1, moment: "2026-01-01T00:00:00Z") == true }

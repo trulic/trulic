@@ -263,7 +263,137 @@ public class ContextualCapabilityThreadingTests
                 }
                 """),
             [], ["CS7036"], "probes/979-a-contextual-call-in-a-projection-handler"),
+
+        ["a shape's declaration check"] = new(
+            ReadyCaller("""
+                shape Item {
+                  N: Integer
+
+                  check Ready(N)
+                    rejects ItemError.NotReady
+
+                  example One {
+                    N: 1
+                  }
+                }
+                """),
+            [], ["CS7036"], "probes/979-a-contextual-call-in-a-shape-check"),
+
+        // The ENTITY twin of the cell above. §4.4 says "shape or entity", and a
+        // claim about entities that only shapes measure is a claim about a gate.
+        ["an entity's declaration check"] = new(
+            ReadyCaller("""
+                entity Item {
+                  Id: Uuid
+                  N: Integer
+
+                  check Ready(N)
+                    rejects ItemError.NotReady
+
+                  example One {
+                    Id: "11111111-1111-1111-1111-111111111111"
+                    N: 1
+                  }
+                }
+                """),
+            [], ["CS7036"], "the entity half of the shape-check row"),
+
+        ["a refined alias's check"] = new(
+            ReadyCaller("""
+                type Positive: Integer
+                  check Ready(value) rejects InvalidPositive("value must be ready")
+                """),
+            [], ["CS7036"], "probes/979-a-contextual-call-in-an-alias-check"),
+
+        ["a transition arrow's check"] = new(
+            TransitionCaller(""),
+            [], ["CS7036"], "probes/979-a-contextual-call-in-a-transition-arrow"),
+
+        // The block DECLARES the capability and the emitted entry method carries
+        // it. Nothing threads it, which is why this row's reason is not the
+        // other five's.
+        ["a transition arrow's check, block declaring the capability"] = new(
+            TransitionCaller("    using [Moment]\n"),
+            [], ["CS7036"],
+            "probes/979-a-contextual-call-in-a-transition-arrow-with-a-clause"),
     };
+
+    /// <summary>A capability-bearing predicate plus one declaration that calls
+    /// it from a scope that is not a function.</summary>
+    private static string ReadyCaller(string caller) => $$"""
+        module App
+
+        error ItemError {
+          NotReady
+        }
+
+        contextual Ready(n: Integer): Boolean
+          using [Moment]
+          verify "ready" {
+            (1, moment: "{{Moment}}") == true
+          }
+        {
+          return n > 0;
+        }
+
+        {{caller}}
+        """;
+
+    /// <summary>A transition arrow whose check calls a capability-bearing
+    /// function, with and without a clause on the block.</summary>
+    private static string TransitionCaller(string clause) => $$"""
+        module App
+
+        union Status {
+          Draft
+          Live
+        }
+
+        error GoError {
+          NotReady
+        }
+
+        contextual Ready(n: Integer): Boolean
+          using [Moment]
+          verify "ready" {
+            (1, moment: "{{Moment}}") == true
+            (0, moment: "{{Moment}}") == false
+          }
+        {
+          return n > 0;
+        }
+
+        entity Item {
+          Id: Uuid
+          N: Integer
+          Status: Status
+
+          transitions on Status {
+        {{clause}}    Go() {
+              Draft => Live
+                check Ready(N)
+                  rejects GoError.NotReady
+            }
+
+            verify "goes live" {
+              Go(Item.Start) is { Status: Status.Live }
+              Go(Item.Blocked) rejects GoError.NotReady
+            }
+          }
+
+          example Start {
+            Id: "11111111-1111-1111-1111-111111111111"
+            N: 1
+            Status: Status.Draft
+          }
+
+          example Blocked {
+            Id: "22222222-2222-2222-2222-222222222222"
+            N: 0
+            Status: Status.Draft
+          }
+        }
+        """;
 
     /// <summary>
     /// A pure caller over a contextual callee, which is #655's last paragraph.

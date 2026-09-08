@@ -1565,7 +1565,7 @@ public static class DiagnosticCodes
     /// callee's? Which spellings and which calling scopes this reaches is
     /// stated by <see cref="Analysis.CallCapabilityAnalyzer"/>, and what a call
     /// target NAMES is
-    /// <see cref="Analysis.ModuleAnalysis.CallCapabilities"/>'s answer.
+    /// <see cref="Analysis.ModuleAnalysis.CallCallee"/>'s answer.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable. A knob here would restore the
