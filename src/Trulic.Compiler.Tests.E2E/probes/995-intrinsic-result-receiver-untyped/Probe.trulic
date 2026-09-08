@@ -1,0 +1,13 @@
+module Probe
+
+// The receiver is an intrinsic's own result. `ExpressionTypes` types no
+// collection or string intrinsic result, so TRULIC2120 declines it and the
+// emitter's fallthrough answers. #810 comment 3 names this as the binder's
+// half of the same shape.
+
+pure F(m: Map<String, Integer>): Integer
+  verify "v" { (Map<String, Integer> { "a": 1 }) == 0 }
+{
+  let x = m.keys.containsKey("a");
+  return 0;
+}

@@ -302,3 +302,4 @@
 990-same-named-union-literal-refusal
 990-total-arm-after-a-relational-pair
 990-total-arm-after-an-exhaustive-pair
+995-intrinsic-result-receiver-untyped
