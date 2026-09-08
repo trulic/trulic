@@ -6,10 +6,12 @@ module App.Rebound
 // an Integer here. The receiver is then not determined to be a byte string and
 // TRULIC2118 declines.
 //
-// Since #810 the mis-resolution surfaces one tier earlier and one word wrong:
-// TRULIC2120 refuses `take` on the `Integer` the walk arrived at, so a legal
-// program is turned away with a message naming a type it does not have. The
-// defect is still the walk's, which is why this probe still cites #961.
+// The Trulic here is correct: a `Digest` IS a byte string and `take` is one of
+// its members. The walk's answer is not, so TRULIC2120 now ships a hard,
+// non-overridable error naming `Integer` — a type this value does not have.
+// The emitted C# never built (CS1061 at the merge-base), so no working program
+// is turned away; what changed is that the wrong answer is the toolchain's own
+// rather than the host's. Accepted, not fixed: #961 owns the walk.
 //
 // The same shape as probes/602-alias-chain-intermediate-collision, one level
 // down: that one pins the emitter's alias hops, this one pins what an

@@ -155,18 +155,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`TRULIC2120` refuses an intrinsic member the receiver's type does not
   carry (#810, #979).** Every intrinsic name was reserved for every receiver,
-  so `m.contains(k)` over a `Map` and `s.map(f)` over a `String` passed
-  `compile check` and reached the host — CS1929 for the first, and for the
-  second a list of a C# type Trulic cannot name. `IntrinsicReceivers` now owns
-  the receiver axis, composed from the three tables that state it, and the
-  refusal names the receiver's type, the member, and the members that type does
-  carry: `'contains' is not a member of 'Map'. 'Map' carries containsKey, get,
-  keys, length, set, values. Did you mean 'containsKey'?` A receiver the binder
-  does not type is not judged, and two neighbouring codes keep their cells — a
-  `Bytes` receiver stays `TRULIC2118` and a call-spelled time member stays
-  `TRULIC2111`. **Breaking:** a program that reached a member through the host's
-  own `IEnumerable` — `String` and `Map` bind the LINQ-shaped members there —
-  now names it on a receiver the language gives it to, or drops it. The
+  so `m.contains(k)` over a `Map` passed `compile check` and reached the host as
+  CS1929. `IntrinsicReceivers` now owns the receiver axis, composed from the
+  three tables that state it, and the refusal names the receiver's type, the
+  member, and what that type does carry: `'contains' is not a member of 'Map'.
+  'Map' carries all, any, containsKey, drop, every, exists and 16 more (§3.12
+  lists them). Did you mean 'containsKey'?` The pointer runs both ways, so
+  `xs.containsKey` on a list reaches `contains`. An alias is judged by the type
+  it refines and the message names both — `'keys' is not a member of 'Email', an
+  alias over 'String'`. A receiver the binder does not type is not judged, and two
+  neighbouring codes keep their cells: a `Bytes` receiver stays `TRULIC2118`,
+  and the CALL spelling of a time member stays `TRULIC2111` — its PARENLESS
+  spelling had no owner at all, so `xs.at` on a list passed check and named a
+  host member that does not exist, and this code now takes it. No program that
+  compiled before is refused: the sixteen sequence members bind over a `String`
+  and a `Map` through the host's own sequence type, so they stay legal, and
+  §3.12 records that their result is a host sequence no Trulic type names. The
   reference's Receiver column is generated from the table, so §3.12 can no
   longer document a member a receiver does not have; §3.9 said `Map.contains`
   and now says `containsKey`, and `add` is a `List` member (a map inserts with

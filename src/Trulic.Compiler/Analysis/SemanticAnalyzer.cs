@@ -500,9 +500,7 @@ public sealed class SemanticAnalyzer
 
         // Phase 17c: an intrinsic member the receiver's TYPE does not carry
         // (TRULIC2120, #810). `IntrinsicReceivers` owns the receiver axis and
-        // composes the two tables above it, so `map.contains` and `"abc".map`
-        // are refused in Trulic vocabulary instead of reaching the host. Runs
-        // after the Bytes rule, whose receivers it subtracts.
+        // subtracts the receivers and spellings the two rules above own.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 IntrinsicReceiverAnalyzer.Analyze(module, analyses.For(module)));

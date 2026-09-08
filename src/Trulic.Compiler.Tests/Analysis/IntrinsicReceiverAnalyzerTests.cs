@@ -47,20 +47,25 @@ public class IntrinsicReceiverAnalyzerTests
 
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
         Assert.Equal(
-            "'contains' is not a member of 'Map'. 'Map' carries containsKey, get, "
-            + "keys, length, set, values. Did you mean 'containsKey'?",
+            "'contains' is not a member of 'Map'. 'Map' carries all, any, containsKey, drop, "
+            + "every, exists and 16 more (§3.12 lists them). Did you mean 'containsKey'?",
             refusal.Message);
         Assert.Equal(4, refusal.Location.Line);
         Assert.Equal(10, refusal.Location.Column);
     }
 
-    /// <summary>#810's own spelling. A string is not a sequence a rule maps
-    /// over: the emitted LINQ binds against <c>IEnumerable&lt;char&gt;</c> and
-    /// yields a list of a type Trulic cannot name.</summary>
+    /// <summary>
+    /// The case this rule does NOT take. <c>"abc".map</c> is #810's acceptance
+    /// bullet 1, and bullet 2 of the same acceptance says every
+    /// currently-compiling pair still compiles: a string is an
+    /// <c>IEnumerable&lt;char&gt;</c> in the host, so the member binds and runs.
+    /// The table keeps what the host accepts; §3.12 records what such a result
+    /// is worth.
+    /// </summary>
     [Fact]
-    public void MapOnAString_IsRefused()
+    public void ASequenceMemberOnAString_IsNotRefused()
     {
-        var refusal = Assert.Single(Refusals("""
+        Assert.Empty(Refusals("""
             module Probe.StringMap
 
             pure F(s: String): Integer {
@@ -68,11 +73,68 @@ public class IntrinsicReceiverAnalyzerTests
               return 0;
             }
             """));
+    }
+
+    /// <summary>A member only a map carries. The key-shaped members are the
+    /// ones a string genuinely does not have.</summary>
+    [Fact]
+    public void AKeyMemberOnAString_IsRefused()
+    {
+        var refusal = Assert.Single(Refusals("""
+            module Probe.StringKeys
+
+            pure F(s: String): Integer {
+              let x = s.keys;
+              return 0;
+            }
+            """));
 
         Assert.Equal(
-            "'map' is not a member of 'String'. 'String' carries contains, length, "
-            + "split, toLower, toUpper.",
+            "'keys' is not a member of 'String'. 'String' carries all, any, contains, drop, "
+            + "every, exists and 15 more (§3.12 lists them).",
             refusal.Message);
+    }
+
+    /// <summary>
+    /// The pointer runs both ways. <c>m.contains</c> reaches <c>containsKey</c>
+    /// through the shared stem, and so must its mirror — a list carries no
+    /// <c>containsKey</c>, and edit distance alone offers nothing.
+    /// </summary>
+    [Fact]
+    public void ContainsKeyOnAList_PointsBackAtContains()
+    {
+        var refusal = Assert.Single(Refusals("""
+            module Probe.ListKey
+
+            pure F(xs: List<Integer>): Integer {
+              let x = xs.containsKey(1);
+              return 0;
+            }
+            """));
+
+        Assert.EndsWith("Did you mean 'contains'?", refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The parenless spelling of a time member had no owner at all:
+    /// <c>TemporalMemberAnalyzer</c> takes calls only, and this rule subtracted
+    /// the name whatever the spelling. `xs.at` passed check and named a host
+    /// member that does not exist.
+    /// </summary>
+    [Fact]
+    public void AParenlessTimeMemberOnACollection_IsRefusedHere()
+    {
+        var refusal = Assert.Single(Refusals("""
+            module Probe.ParenlessTime
+
+            pure F(xs: List<Integer>): Integer {
+              let x = xs.at;
+              return 0;
+            }
+            """));
+
+        Assert.StartsWith(
+            "'at' is not a member of 'List'.", refusal.Message, StringComparison.Ordinal);
     }
 
     /// <summary>One mistake, one report. A second error at the same position
@@ -105,12 +167,12 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.Parenless
 
             pure F(m: Map<String, Integer>): Integer {
-              let x = m.head;
+              let x = m.add;
               return 0;
             }
             """));
 
-        Assert.Contains("'head' is not a member of 'Map'", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("'add' is not a member of 'Map'", refusal.Message, StringComparison.Ordinal);
     }
 
     /// <summary>An alias resolves to the type it refines, so a domain name
@@ -125,12 +187,14 @@ public class IntrinsicReceiverAnalyzerTests
             type Label: String
 
             pure F(n: Label): Integer {
-              let x = n.head;
+              let x = n.keys;
               return 0;
             }
             """));
 
-        Assert.Contains("is not a member of 'String'", refusal.Message, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "'keys' is not a member of 'Label', an alias over 'String'.",
+            refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -139,6 +203,9 @@ public class IntrinsicReceiverAnalyzerTests
     [InlineData("xs: List<Integer>", "xs.head")]
     [InlineData("xs: List<Integer>", "xs.length")]
     [InlineData("m: Map<String, Integer>", "m.containsKey(\"a\")")]
+    [InlineData("m: Map<String, Integer>", "m.map(kv => kv)")]
+    [InlineData("s: String", "s.map(c => c)")]
+    [InlineData("s: String", "s.head")]
     [InlineData("m: Map<String, Integer>", "m.keys")]
     [InlineData("m: Map<String, Integer>", "m.values")]
     [InlineData("m: Map<String, Integer>", "m.length")]
@@ -208,23 +275,82 @@ public class IntrinsicReceiverAnalyzerTests
     }
 
     /// <summary>
-    /// The seven built-ins with no host mapping are declined, and the reference
-    /// and <c>examples/Governance.trulic</c> are why: both write
-    /// <c>email.split("@")</c> over an <c>Email</c>. What the name lowers to is
-    /// undecided, so what it carries cannot be stated, and a hard error over it
-    /// would turn away the tree's own shipped example.
+    /// A built-in with no host mapping is declined: every use of one is CS0246
+    /// whatever member is written, so refusing the MEMBER names the wrong
+    /// fault.
+    /// </summary>
+    [Theory]
+    [InlineData("Email")]
+    [InlineData("Sku")]
+    [InlineData("Money")]
+    [InlineData("Quantity")]
+    [InlineData("Weight")]
+    [InlineData("Length")]
+    [InlineData("Volume")]
+    public void AnUnmappedBuiltInReceiver_IsNotJudged(string declared)
+    {
+        Assert.Empty(Refusals($$"""
+            module Probe.Unmapped
+
+            pure F(r: {{declared}}): Integer {
+              let x = r.containsKey("a");
+              return 0;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// The domain names an author writes are aliases, not the built-ins. The
+    /// reference and <c>examples/Governance.trulic</c> both declare
+    /// <c>type Email: String</c> and import it, so the receiver resolves to
+    /// <c>String</c> and the built-in row is never reached — which is why the
+    /// decline above is not what keeps `email.split("@")` legal.
     /// </summary>
     [Fact]
-    public void AnUnmappedBuiltInReceiver_IsNotJudged()
+    public void AnImportedAliasOverAString_ResolvesThroughToTheString()
     {
-        Assert.Empty(Refusals("""
-            module Probe.Unmapped
+        var shared = TrulicParser.Parse("""
+            module Probe.Shared
+
+            type Email: String
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Probe.Consumer
+
+            import Probe.Shared { Email }
 
             pure Domain(email: Email): String {
               return email.split("@")[1];
             }
-            """));
+
+            pure Wrong(email: Email): Integer {
+              let x = email.containsKey("a");
+              return 0;
+            }
+            """);
+
+        var refusals = SemanticAnalyzer.Analyze([shared, consumer]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver)
+            .ToList();
+
+        var refusal = Assert.Single(refusals);
+        Assert.Equal(
+            "'containsKey' is not a member of 'Email', an alias over 'String'. 'String' carries all, any, "
+            + "contains, drop, every, exists and 15 more (§3.12 lists them). "
+            + "Did you mean 'contains'?",
+            refusal.Message);
     }
+
+    /// <summary>
+    /// The renumber is the edit that moves a code out of its band unnoticed, so
+    /// the band is pinned through the dogfooded policy function rather than left
+    /// as a sentence in the code's own doc comment.
+    /// </summary>
+    [Fact]
+    public void TheCode_IsBand2NonOverridable() =>
+        Assert.False(
+            Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(
+                2, DiagnosticCodes.IntrinsicMemberReceiver));
 
     /// <summary>
     /// A module may declare a type whose name is a built-in's. The declaration

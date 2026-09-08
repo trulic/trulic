@@ -2798,23 +2798,34 @@ so an intrinsic on one is `TRULIC2120`; a name this table does not hold is
 **The Receiver column is the rule, not a hint.** A member written on a receiver
 whose type this table does not give it to is **TRULIC2120**, at the call, naming
 the receiver's type and what that type does carry — so `m.contains(k)` over a
-`Map` and `s.map(f)` over a `String` are refused in Trulic vocabulary rather
-than reaching the host compiler. Two receivers have their own codes for the same
-mistake: a `Bytes` receiver is **TRULIC2118** (§3.1) and a call-spelled time
-member on any receiver is **TRULIC2111**, each naming what this code cannot. The
-column is generated from the compiler's own receiver table, so it cannot
-document a member a receiver does not have.
+`Map` is refused in Trulic vocabulary rather than reaching the host compiler as
+CS1929. Two receivers have their own codes for the same mistake: a `Bytes`
+receiver is **TRULIC2118** (§3.1), and the CALL spelling of a time member on any
+receiver is **TRULIC2111**, each naming what this code cannot. The column is
+generated from the compiler's own receiver table, so it cannot document a member
+a receiver does not have.
 
 A receiver the compiler cannot type is not judged: no refusal is reported where
-none is certain.
+none is certain. An alias is judged by the type it refines, and the refusal names
+both — `'keys' is not a member of 'Email', an alias over 'String'`.
+
+**The sixteen sequence members reach past `List`.** `map`, `filter`, `sort`,
+`fold`, `reduce`, the six quantifiers, `head`, `firstOrNone`, `take`, `drop` and
+`reverse` are documented on a `List` and also work on a `String` and a `Map`,
+because a string is a sequence of code units and a map a sequence of entries.
+What comes back on those two receivers is **a host sequence, not a Trulic
+value**: `s.map(f)` yields a sequence of code units and `m.filter(p)` a sequence
+of entries, and no Trulic type names either, so such a result can be bound with
+`let` and passed on but cannot be declared as a field, a parameter or a return
+type. Reach for them on a `List`, whose results this language can name.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 
 | Member | Receiver | Meaning |
 | :----- | :------- | :------ |
 | `add` | List | Append an element, returning a new list; a map inserts with `set` |
-| `all` | List | Every element matches a predicate → `Boolean` |
-| `any` | List | Some element matches a predicate → `Boolean` |
+| `all` | List / Map / String | Every element matches a predicate → `Boolean` |
+| `any` | List / Map / String | Some element matches a predicate → `Boolean` |
 | `at` | DateTime | The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
 | `atEarlier` | DateTime | The EARLIER instant a civil label could name in an explicit `Zone` → `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029) |
 | `atLater` | DateTime | The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
@@ -2822,28 +2833,28 @@ none is certain.
 | `contains` | Bytes / List / String | Membership test (List) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
-| `drop` | Bytes / List | Every element, or byte, after the first `n` → the receiver's own type; total — a count past the length keeps none, a non-positive one keeps all |
-| `every` | List | Alias of `all` |
-| `exists` | List | Alias of `any` |
-| `filter` | List | Keep elements matching a predicate → `List` |
-| `firstOrNone` | List | Alias of `head` |
-| `fold` | List | Left fold with a seed → scalar |
-| `forall` | List | Alias of `all` |
+| `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; total — a count past the length keeps none, a non-positive one keeps all |
+| `every` | List / Map / String | Alias of `all` |
+| `exists` | List / Map / String | Alias of `any` |
+| `filter` | List / Map / String | Keep elements matching a predicate → a sequence |
+| `firstOrNone` | List / Map / String | Alias of `head` |
+| `fold` | List / Map / String | Left fold with a seed → scalar |
+| `forall` | List / Map / String | Alias of `all` |
 | `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Byte>` |
-| `head` | List | First element → `Option<T>` |
+| `head` | List / Map / String | First element → `Option<T>` over a `List`, a host optional elsewhere |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
 | `length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.length` or `x.length()` |
-| `map` | List | Transform each element → `List` |
+| `map` | List / Map / String | Transform each element → a sequence of results |
 | `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
-| `reduce` | List | Left fold without a seed → scalar |
-| `reverse` | Bytes / List | Elements, or bytes, in the opposite order → the receiver's own type; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
+| `reduce` | List / Map / String | Left fold without a seed → scalar |
+| `reverse` | Bytes / List / Map / String | Elements, or bytes, in the opposite order → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
-| `some` | List | Alias of `any` |
-| `sort` | List | Stable ascending order by a key selector → `List`; string keys by code point (§3.1.2) |
-| `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
-| `take` | Bytes / List | First `n` elements, or bytes → the receiver's own type; total — a count past the length keeps all of it, a non-positive one keeps none |
+| `some` | List / Map / String | Alias of `any` |
+| `sort` | List / Map / String | Stable ascending order by a key selector → a sequence; string keys by code point (§3.1.2) |
+| `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it or index it (PR #995) |
+| `take` | Bytes / List / Map / String | First `n` elements, or bytes → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; total — a count past the length keeps all of it, a non-positive one keeps none |
 | `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
 | `toLower` | String | Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
 | `toUpper` | String | Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |

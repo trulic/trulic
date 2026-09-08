@@ -22,14 +22,20 @@ namespace Trulic.Compiler.Analysis;
 /// <see cref="TemporalMembers"/>'s. So a member added to any owner reaches the
 /// reference table and the convergence gate with no edit here.</para>
 ///
-/// <para>The MEMBER axis is gated against the emitter:
+/// <para>The MEMBER axis is gated by set-equality:
 /// <c>IntrinsicVocabularyConvergenceTests</c> crosses every name this table
-/// admits for some receiver against <c>ExpressionEmitter.LoweredMethodNames</c>
-/// and demands set-equality, so a name cannot be added to one side alone. The
-/// emitter's dispatch is keyed by the member name over the emitted TEXT and
-/// carries no receiver types, so it cannot derive the receiver axis; the oracle
-/// for that axis is emit → Roslyn, crossed in
-/// <c>IntrinsicReceiverGridTests</c>.</para>
+/// admits for some receiver against <c>ExpressionEmitter.LoweredMethodNames</c>,
+/// so a name cannot be added to one side alone. That gate says nothing about
+/// which receiver gets which member — the emitter's dispatch keys on the name
+/// over the emitted TEXT and carries no receiver types, so set-equality holds
+/// whatever the rows say.</para>
+///
+/// <para>The RECEIVER axis is gated by
+/// <c>IntrinsicReceiverGridTests.EveryCrossedKind_HasEveryMemberInOneHalf</c>
+/// and emit → Roslyn, and that is the load-bearing gate here: the sum test
+/// forces every row into a hand-written cell, and each carried cell must then
+/// emit host C# the compiler accepts. A row added to <see cref="Owned"/> keeps
+/// the member set equal and fails there.</para>
 /// </summary>
 public static class IntrinsicReceivers
 {
@@ -39,31 +45,48 @@ public static class IntrinsicReceivers
     public const string Bytes = "Bytes";
 
     /// <summary>
-    /// The rows this file owns. Each list is what the emitter's lowering
-    /// produces host C# for over that receiver, measured against Roslyn rather
-    /// than reasoned about — <c>Map</c> carries no <c>add</c> because
-    /// <c>TrulicMap</c> has no <c>Add</c>, and a map's insert is <c>set</c>.
+    /// The members that walk a sequence. A <c>List</c> is what the language
+    /// documents them on, and a <c>String</c> and a <c>Map</c> carry them too
+    /// because both satisfy <c>IEnumerable&lt;T&gt;</c> in the host, so the
+    /// same lowering binds and runs over a code unit or an entry.
     /// <para>
-    /// A <c>String</c> and a <c>Map</c> both satisfy <c>IEnumerable&lt;T&gt;</c>
-    /// in the host, so the LINQ-shaped members bind over them and give back a
-    /// list of <c>char</c> or of key-value pairs — neither of which Trulic
-    /// names. The vocabulary the reference documents is the language's, and it
-    /// is what this table states.
+    /// Named once and shared by the three rows, because a member is on this
+    /// list for one reason and admitting it on one receiver and not another
+    /// would be three lists to keep in step.
+    /// </para>
+    /// </summary>
+    private static readonly string[] SequenceMembers =
+    [
+        "map", "filter", "sort",
+        "fold", "reduce",
+        "any", "exists", "some", "all", "forall", "every",
+        "head", "firstOrNone",
+        "take", "drop", "reverse",
+    ];
+
+    /// <summary>
+    /// The rows this file owns. Each is what the emitter's lowering produces
+    /// host C# for over that receiver, measured with emit → Roslyn rather than
+    /// reasoned about: a <c>Map</c> carries no <c>add</c> because
+    /// <c>TrulicMap</c> has no <c>Add</c> and a map's insert is <c>set</c>, and
+    /// a <c>String</c> and a <c>Map</c> carry the sequence members because the
+    /// host binds them.
+    /// <para>
+    /// #810 asks for two things, and only one of them survives that
+    /// measurement. Its acceptance says <c>"abc".map</c> is refused AND that
+    /// every currently-compiling pair still compiles; when the issue was filed
+    /// <c>"abc".map</c> was Roslyn-red, so both held at once. It compiles today,
+    /// so the two have come apart, and this table keeps the second: what the
+    /// host accepts is not refused here. The reference records what such a
+    /// result is worth — a host sequence of code units or of entries, which no
+    /// Trulic type names, so it binds and passes on but cannot be declared.
     /// </para>
     /// </summary>
     private static readonly (string Receiver, string[] Members)[] Owned =
     [
-        ("String", ["contains", "length", "split", "toLower", "toUpper"]),
-        ("List",
-        [
-            "add", "contains", "get", "set",
-            "map", "filter", "sort",
-            "fold", "reduce",
-            "any", "exists", "some", "all", "forall", "every",
-            "head", "firstOrNone", "length",
-            "take", "drop", "reverse",
-        ]),
-        ("Map", ["containsKey", "get", "keys", "length", "set", "values"]),
+        ("String", ["contains", "length", "split", "toLower", "toUpper", .. SequenceMembers]),
+        ("List", ["add", "contains", "get", "set", "length", .. SequenceMembers]),
+        ("Map", ["containsKey", "get", "keys", "length", "set", "values", .. SequenceMembers]),
     ];
 
     private static readonly Dictionary<string, HashSet<string>> OwnedByReceiver =
@@ -98,12 +121,22 @@ public static class IntrinsicReceivers
     /// hard error over a type whose members nobody can name.
     /// <para>
     /// Seven of them have no host mapping at all. <c>CsType</c> has no row, so
-    /// each emits as its own spelling and every use is CS0246 — the state
-    /// <c>BuiltInScalarClassTests</c> records for the same seven, for the same
-    /// reason. What they carry cannot be measured while what they ARE is
-    /// undecided, and the reference and <c>examples/Governance.trulic</c> both
-    /// write <c>email.split("@")</c> today. That is #810's own question one
-    /// level up, and it belongs to whoever gives the seven a mapping.
+    /// each emits as its own spelling and every use of one is CS0246 whatever
+    /// member is written — the state <c>BuiltInScalarClassTests</c> records for
+    /// the same seven, crossed against that table by
+    /// <c>EveryUnmappedBuiltIn_IsDeclinedForTheReasonTheScalarTableGives</c>
+    /// rather than restated here. What they carry cannot be measured while what
+    /// they ARE is undecided, and refusing a member on a type that does not
+    /// exist is the wrong diagnostic for the fault. Whoever gives the seven a
+    /// mapping decides what they carry.
+    /// </para>
+    /// <para>
+    /// The domain names an author writes are NOT these seven. <c>Email</c> and
+    /// <c>Sku</c> in the reference and in <c>examples/</c> are module-declared
+    /// aliases — <c>type Email: String</c> — so those receivers resolve to
+    /// <c>String</c> and carry what a string carries. The built-in row is
+    /// reached only by a module that names the built-in and declares no alias
+    /// for it.
     /// </para>
     /// <para>
     /// The three error names are not value receivers: each is nameable only in
@@ -146,14 +179,42 @@ public static class IntrinsicReceivers
             || TemporalMembers.Of(receiver, member) is not null);
 
     /// <summary>
-    /// The members <paramref name="receiver"/> carries, in name order. The
-    /// universal projections are LEFT OUT: an author who wrote a member this
-    /// receiver has no answer for is helped by the operations it does have, and
-    /// <c>text</c> is on every receiver, so naming it in every list says
-    /// nothing about this one. The message states it where the list is empty,
-    /// which is the one place it is the whole answer.
+    /// Every member <paramref name="receiver"/> carries, in name order — the
+    /// sentence the refusal writes, so it is a claim about the LANGUAGE and not
+    /// about this rule's vocabulary.
+    /// <para>
+    /// The time types are why the two differ. A <c>Time</c> carries
+    /// <c>Hour</c>, <c>Minute</c> and <c>Second</c>, and none of the three is a
+    /// reserved intrinsic name — only the argument-taking time members are
+    /// (<see cref="TemporalMembers.CallNames"/> is <c>Arity &gt; 0</c> by
+    /// construction). Filtering this list to the reserved names told a
+    /// <c>Time</c> it carried nothing while <c>r.Hour</c> analysed clean.
+    /// </para>
+    /// <para>
+    /// The universal projections are LEFT OUT: an author who wrote a member
+    /// this receiver has no answer for is helped by the operations it does
+    /// have, and <c>text</c> is on every receiver, so naming it in every list
+    /// says nothing about this one. The message states it where the list is
+    /// empty, which is the one place it is the whole answer.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<string> MembersOf(string receiver) =>
+    [
+        .. AdmittedIntrinsicsOf(receiver)
+            .Concat(TemporalMembers.All
+                .Where(m => string.Equals(m.Receiver, receiver, StringComparison.Ordinal))
+                .Select(m => m.Name))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal),
+    ];
+
+    /// <summary>
+    /// The RESERVED intrinsic names <paramref name="receiver"/> carries — the
+    /// narrower of the two lists, and the one every gate reads. §3.12's table is
+    /// the intrinsic member vocabulary, so its Receiver column and the
+    /// convergence gate must not see a time component that no gate reserves.
+    /// </summary>
+    public static IReadOnlyList<string> AdmittedIntrinsicsOf(string receiver) =>
     [
         .. (OwnedByReceiver.TryGetValue(receiver, out var owned)
                 ? owned
@@ -165,6 +226,7 @@ public static class IntrinsicReceivers
                 .Where(m => string.Equals(m.Receiver, receiver, StringComparison.Ordinal))
                 .Where(m => IntrinsicMemberCalls.IsReserved(m.Name))
                 .Select(m => m.Name))
+            .Distinct(StringComparer.Ordinal)
             .OrderBy(name => name, StringComparer.Ordinal),
     ];
 
@@ -228,15 +290,15 @@ public static class IntrinsicReceivers
     /// </summary>
     public static IReadOnlyCollection<string> AdmittedMembers { get; } =
     [
-        .. Kinds.SelectMany(MembersOf)
+        .. Kinds.SelectMany(AdmittedIntrinsicsOf)
             .Concat(IntrinsicMemberCalls.UniversalProjectionNames)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(name => name, StringComparer.Ordinal),
     ];
 
-    /// <summary>One refused site: the member it names and the receiver kind it
-    /// names it on.</summary>
-    internal readonly record struct Refusal(string Member, string Receiver);
+    /// <summary>One refused site: the member it names, the receiver kind that
+    /// answers for it, and the type name the author wrote.</summary>
+    internal readonly record struct Refusal(string Member, string Receiver, string Declared);
 
     /// <summary>
     /// Every intrinsic member spelling in <paramref name="module"/> whose
@@ -289,6 +351,7 @@ public static class IntrinsicReceivers
         ModuleAnalysis analysis,
         Dictionary<BytesMembers.Site, Refusal> sites)
     {
+        var called = node is CallExpr;
         var spelled = node switch
         {
             CallExpr call => BytesMembers.AsMemberPath(call.Target, scope),
@@ -297,23 +360,51 @@ public static class IntrinsicReceivers
         if (spelled is null) return;
         if (!IntrinsicMemberCalls.IsReserved(spelled.MemberName)) return;
         if (IntrinsicMemberCalls.UniversalProjection(spelled.MemberName)) return;
-        if (TemporalMembers.CallNames.Contains(spelled.MemberName)) return;
+        // The time neighbour is subtracted by SPELLING, not by name.
+        // `TemporalMemberAnalyzer` takes calls only, so a parenless `xs.at` had
+        // no owner at all: it passed check and named a host member that does not
+        // exist. Only the call spelling is that rule's.
+        if (called && TemporalMembers.CallNames.Contains(spelled.MemberName)) return;
 
-        if (ReceiverKind(spelled.Object, scope, analysis) is not { } kind) return;
-        if (Carries(kind, spelled.MemberName)) return;
+        // A built-in written as a PATH — `Zone.Utc.in`, not a value of one — is
+        // TRULIC2110's, and §3.12 states that split. Its head names a type
+        // rather than a binding, which is what tells the two apart.
+        if (spelled.Object is QualifiedIdentifierExpr { Parts.Count: >= 1 } path
+            && !scope.ContainsKey(path.Parts[0]))
+        {
+            return;
+        }
+
+        if (ReceiverKind(spelled.Object, scope, analysis) is not { } receiver) return;
+        if (Carries(receiver.Kind, spelled.MemberName)) return;
 
         sites[new BytesMembers.Site(node.Location, node.End)] =
-            new Refusal(spelled.MemberName, kind);
+            new Refusal(spelled.MemberName, receiver.Kind, receiver.Declared);
     }
+
+    /// <summary>The receiver's kind and the type name the AUTHOR wrote. They
+    /// differ over an alias, and the message needs both: the rule answers for
+    /// the base and the author is reading their own vocabulary.</summary>
+    internal readonly record struct Receiver(string Kind, string Declared);
 
     /// <summary>
     /// The built-in receiver kind <paramref name="receiver"/> denotes, or null
     /// where the binder cannot say it is one. An alias resolves through to what
-    /// it refines, at the depth the emitter lowers against, and a generic's
-    /// arguments are dropped: <c>List&lt;Order&gt;</c> and
-    /// <c>List&lt;Integer&gt;</c> carry the same members.
+    /// it refines, and a generic's arguments are dropped:
+    /// <c>List&lt;Order&gt;</c> and <c>List&lt;Integer&gt;</c> carry the same
+    /// members.
+    /// <para>
+    /// Resolving through the alias answers what the receiver CARRIES, which is
+    /// this rule's question, and it is not a claim about what the emitter can
+    /// lower there. The general lowering peels no alias wrapper at all, so a
+    /// member the base carries still fails the host over an alias-typed
+    /// receiver — one hop for a member that lowers to a static helper, every
+    /// hop for the rest. That is #631, it is unchanged by this rule, and
+    /// <c>IntrinsicReceiverGridTests</c>' alias axis holds the measurement so
+    /// the day it is fixed the baseline moves.
+    /// </para>
     /// </summary>
-    private static string? ReceiverKind(
+    private static Receiver? ReceiverKind(
         AstNode receiver, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis);
@@ -322,7 +413,7 @@ public static class IntrinsicReceivers
         return name is not null
                && Judged.Contains(name)
                && !analysis.RebindsBuiltInName(name)
-            ? name
+            ? new Receiver(name, Bare(declared))
             : null;
     }
 

@@ -56,40 +56,69 @@ public static class IntrinsicReceiverAnalyzer
     }
 
     /// <summary>
-    /// What the receiver carries instead. The list is the whole help an author
-    /// needs, and the suggestion is the half that closes the reported case: a
-    /// map's key test is <c>containsKey</c>, one edit away from the
-    /// <c>contains</c> that was written.
+    /// The fault, the type the author WROTE, and what that type carries.
+    /// <para>
+    /// An alias is named beside its base. The rule answers for the base,
+    /// because that is where the member lives, but the author declared
+    /// <c>email: Email</c> and a refusal written only in terms of <c>String</c>
+    /// drops the domain's own vocabulary at the one moment it is being taught.
+    /// </para>
     /// </summary>
     private static string Message(IntrinsicReceivers.Refusal refusal)
     {
+        var subject = string.Equals(refusal.Declared, refusal.Receiver, StringComparison.Ordinal)
+            ? $"'{refusal.Receiver}'"
+            : $"'{refusal.Declared}', an alias over '{refusal.Receiver}'";
         var carried = IntrinsicReceivers.MembersOf(refusal.Receiver);
         if (carried.Count == 0)
         {
-            return $"'{refusal.Member}' is not a member of '{refusal.Receiver}'. "
+            return $"'{refusal.Member}' is not a member of {subject}. "
                 + $"'{refusal.Receiver}' carries no intrinsic member; every value carries 'text'.";
         }
 
         var suggestion = Suggestion(refusal.Member, carried);
-        return $"'{refusal.Member}' is not a member of '{refusal.Receiver}'. "
-            + $"'{refusal.Receiver}' carries {string.Join(", ", carried)}."
+        return $"'{refusal.Member}' is not a member of {subject}. "
+            + $"'{refusal.Receiver}' carries {Carried(carried)}."
             + (suggestion is null ? "" : $" Did you mean '{suggestion}'?");
     }
 
     /// <summary>
+    /// How many carried members a message names before it points at the
+    /// reference instead.
+    /// <para>
+    /// A <c>List</c> carries twenty-one, and naming all of them put two hundred
+    /// characters on one line — which is a vocabulary lesson, not a diagnostic.
+    /// The cap keeps the shape of the answer (these are the operations, and
+    /// there are more) while §3.12 stays the place that lists them.
+    /// </para>
+    /// </summary>
+    private const int NamedCarriers = 6;
+
+    private static string Carried(IReadOnlyList<string> carried) =>
+        carried.Count <= NamedCarriers
+            ? string.Join(", ", carried)
+            : string.Join(", ", carried.Take(NamedCarriers))
+                + $" and {carried.Count - NamedCarriers} more (§3.12 lists them)";
+
+    /// <summary>
     /// The member the author probably meant: a typo of the one they wrote, or
-    /// the one that EXTENDS it.
+    /// the one that is the same word at another length.
     /// <para>
     /// Edit distance alone misses the case this rule was filed for.
     /// <c>containsKey</c> is three edits from <c>contains</c>, past the distance
     /// a typo is allowed, and yet it is the exact operation the author asked for
-    /// on a map. A carried member the written name is a prefix of is not a
-    /// near-miss spelling; it is the same word, qualified.
+    /// on a map. The relation is not a near-miss spelling; it is the same word,
+    /// qualified — and it runs BOTH ways, because <c>xs.containsKey</c> on a
+    /// list is the same mistake mirrored and was getting no pointer at all.
     /// </para>
     /// </summary>
     private static string? Suggestion(string written, IReadOnlyList<string> carried) =>
         Suggestions.ClosestKeyword(written, [.. carried])
-        ?? carried.FirstOrDefault(name =>
-            name.Length > written.Length
-            && name.StartsWith(written, StringComparison.Ordinal));
+        ?? carried.FirstOrDefault(name => SharesAStem(written, name));
+
+    private static bool SharesAStem(string written, string carried) =>
+        written.Length != carried.Length
+        && (written.Length > carried.Length
+            ? written.StartsWith(carried, StringComparison.Ordinal)
+            : carried.StartsWith(written, StringComparison.Ordinal));
 }
