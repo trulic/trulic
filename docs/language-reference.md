@@ -3338,10 +3338,10 @@ A guard is a decision point in its own right: it adds to the function's complexi
 
 **Exhaustiveness.** A `match` must account for every input, and there are four shapes of the rule:
 
-- **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result.
+- **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result. Coverage is read across the **arms that name one variant**, and the two tables below state it per pattern shape and per closure form.
 - **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over an open numeric or string domain — must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. This is the same catch-all rule `table` uses (`TRULIC2014`), so authors don't learn two.
 - **Value matches** — unguarded literal arms over a scalar subject — must likewise be closed. `match n { 1 => …  2 => … }` over an `Integer` covers two values of an open domain, and every other input reaches the fallback codegen synthesises and throws `InvalidOperationException("Non-exhaustive match")`. That warns `TRULIC2102`, naming the subject and its domain. The rule is *"nothing closes this match"*, not *"the domain is open"*: a `Boolean` subject with only a `true` arm trips it too.
-- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Only three things close a match, all decidable: an unguarded `_`, an unguarded total arm for every variant of a closed union, or both Boolean literals on a Boolean subject.
+- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Both totality codes read the same coverage tables below, so the error and the warning cannot disagree about one program.
 
 ```trulic ignore
 match n {
@@ -3358,15 +3358,61 @@ match n {
 
 `TRULIC2102` is a **residual**: it reports only a match that **nothing else reported at all**, so one match is never described twice in two vocabularies. That is wider than the other totality rules (`TRULIC2030`, `TRULIC2077`, `TRULIC2097`, `TRULIC2101`) — the reachability and collision codes suppress it too, because an arm set with a dead arm (`TRULIC2049`), a duplicate variant (`TRULIC2086`) or colliding literals (`TRULIC2087`) is one you must edit anyway, and the edit may close the match. So `match s { "a" => 1  "a" => 2 }` over an open `String` domain reports `TRULIC2087` alone. It reads the same positively-typed subject `TRULIC2097` does (the two tables below), and declines on the same subjects.
 
+**What ONE arm covers, per pattern shape.** An arm covers a variant when it matches every value of it. A field carrying a literal narrows the arm to the values equal to that literal, so the rest of the variant stays open. The shapes, over `union Shape { Rect(Width: Integer, Height: Integer)  Circle(R: Integer) }`:
+
+| arm | covers its variant |
+| :--- | :--- |
+| `Rect` — the variant name alone | yes |
+| `Shape.Rect` — qualified by the union | yes |
+| `Rect { Width: w, Height: h }` — every field binds a name | yes |
+| `Rect { Width: _, Height: _ }` — every field discards | yes |
+| `Rect { Width: 1, Height: 1 }` — a field carries a literal | no |
+| `Rect { Width: 1, Height: h }` — one field carries a literal | no |
+| `Circle(r)` — positional, the field binds (arity one only, ADR-0013) | yes |
+| `Circle(3)` — positional, the field carries a literal | no |
+| `Rect { Width: > 0, Height: h }` — a field carries a comparison | no |
+| `Rect { Width: w, Height: h } when w > 0` — any guard | no |
+
+A named-record pattern must assign **every** field the variant declares; `Rect { Width: w }` and `Rect { }` are refused with `TRULIC2070` before coverage is asked. So "every field binds" above is a rule about what each named field carries, never about how many are named.
+
+**What a SET of arms covers.** Arms that name one variant and constrain **one** payload field between them cover it when they close that field's domain. The rule is a capability list, not a semantic criterion: **a payload field closes only where the compiler can enumerate its domain and lower every value of it as a host pattern — today a `Boolean` and an `Option`, and nothing else.** Each arm shape below writes one variant's payload, and each row says whether the SET covers it:
+
+| the arms | covers the variant |
+| :--- | :--- |
+| `{ V: true }` and `{ V: false }` over a `Boolean` field | yes |
+| `{ V: Some(v) }` and `{ V: None }` over an `Option` field, the `Some` binding | yes |
+| the same beside a second field every arm binds, `{ V: true, N: n }` | yes |
+| `{ V: Some(0) }` and `{ V: None }` — the `Some` constrains, so the payload stays open | no |
+| `{ V: Inner.X }` and `{ V: Inner.Y }` — every variant of a nested union, qualified | no |
+| `{ V: X }` and `{ V: Y }` — the same, spelled bare | **no, and worse — see below** |
+| `{ V: > 0 }` and `{ V: <= 0 }` — a relational pair over a numeric field | no |
+| two constrained fields, `{ L: true, R: true }` and its three siblings | no |
+| any of the above over a field declared through an **alias**, `type Yes: Boolean` | no |
+
+Each "no" is a decline the compiler states rather than approximates, and each has its own reason. A nested union's variants do not close a field because codegen lowers such a sub-pattern to a constant pattern the host refuses. A relational pair needs an interval solver. Two constrained fields need the **cross** of their domains, which the rule computes no product for. And an alias does not close a field **because a sub-pattern does not unwrap one** — the match SUBJECT unwraps its alias before the arms are read, and a field position does not, so a constant sub-pattern over an aliased field reaches the host as a constant of the wrapper type and is refused. The credit follows what codegen lowers, which is narrower than what the language means.
+
+> **A bare name in a field position always BINDS.** `A { P: X }` binds `X` to the payload, even when `X` names a variant of that field's union — so the arm matches every `A` and `A(Y)` takes it and returns the wrong arm's answer. ONE such arm draws nothing at all; write the pair and `TRULIC2086` reports arm 2 unreachable, which is the strongest signal the toolchain gives on this shape and says nothing about the binding. The qualified spelling `A { P: Inner.X }` is the one that means "constrain", and it does not compile today. There is therefore no working way to match on a nested union's variant inside a field, and a nested `match` on the bound payload is the shape to write instead.
+
+An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line says which of the two cases you are in — an arm that constrains a field, or no arm at all — and asks for an unguarded wildcard. It asks for nothing else. A total arm added beside constrained ones that already exhaust the field's host type is unreachable in the emitted C#, and **nothing reports it**: the redundant-arm rule records a subsumer only for an arm that is total on its own, which a constrained arm never is, so the host is the first to say so. `probes/990-total-arm-after-an-exhaustive-pair` records that shape. **No command prints the `help:` line today** — `compile check`, `compile verify` and `compile docs` all print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
+
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
+
+**The two coverage rules name the union the binder named.** Where a match's subject is a call or a `let` whose declared type reaches a union — through any number of alias hops, and through a selective import that hides the union itself — that union answers *which variants exist* and *whose payloads close a field*, and it is the name `TRULIC2077` and `TRULIC2097` print. A union's name is unique within its module and nowhere else, so the declaring module resolves it.
+
+**`TRULIC2101` does not.** A literal arm is typed against the subject **as declared in the consuming scope**, so where a selective import hides the union an alias renames, a payload field types as whatever that name means locally — or as nothing at all. The compiler does not read the declaring module here, and the reason is the emitter rather than the rule: a variant pattern is emitted under the union's *simple* name, so a program these arms were accepted for would fail in the host instead. See "What a match does not check" below.
+
+Only where the binder types **no** union at all — a subject the binder cannot type, such as a `let` bound from an `if` — does the compiler fall back to INFERRING one from the arm names. That inference is not sound and cannot be made sound: it cannot separate two unions that declare the same variants, and it accepts an unrelated union whose variants are a *superset* of the arms, which reports `does not cover variant 'Extra'` about a union the match never mentions. It is what the compiler had before a binder existed; where it is wrong, the fix is to give the subject a declared type. `TransitionAnalyzerTests.Match_Strategy3_SingleCandidateUnion_StillWarns` and `Match_Strategy3_AmbiguousUnion_NoFalseWarning` re-take both halves.
 
 `TRULIC2097` is checked only where the compiler can **positively type the subject**. What closes the match then depends on that type:
 
 | subject type | closed by |
 | :--- | :--- |
-| a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an injected `InvalidState` must be covered too) |
+| a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an injected `InvalidState` must be covered too), or arms that close one variant's payload field between them |
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
+| `Option<T>` (including an alias of it, `type Maybe: Option<Integer>`) | an unguarded `Some` whose payload binds, **and** a `None`. This pair needs no positive typing at all — a `Some`/`None` pattern can only stand over an `Option`, so seeing both unguarded IS the evidence, where the `Boolean` pair needs the subject typed |
 | any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
+
+A subject closes four ways in this table and a payload field closes two, and the two lists are not the same list. The wildcard is the fifth closer and it has no row of its own, because it closes every subject rather than one type — the last row carries it for the types nothing else closes, and `MatchArmSubsumption.ClosedByUnguardedArms` counts it and says five. The union-variant cover is the biggest subject closer and it is exactly what a field position declines; the alias hop is the other difference, and the `help:` note above says why.
 
 **Literal arms are typed against the subject.** A literal pattern whose scalar class the subject's cannot admit can never match, and is refused with `TRULIC2101` (error, non-overridable), naming the arm and both types:
 
@@ -3378,6 +3424,17 @@ match n {              // n: Integer
 ```
 
 Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind.
+
+**What a match does not check.** Each row is a program `compile check` accepts whose emitted C# the host refuses, or a refusal whose reason is not the one the message gives. All four are the same defect underneath — a **name** identifies a type here and a name is unique only within its module — and none is closed by this rule alone, because the emitter renders a variant pattern under the union's *simple* name (#644's own fork: qualify the emit, or refuse at analysis; #691 is the keystone, with #654 for the emitter half and #765 for the emitted static type references).
+
+| the program | what happens | the shape |
+| :--- | :--- | :--- |
+| a consumer declares its own union of the name an imported alias renames | `TRULIC2101` refuses arms that are legal for the library's field — a refusal that is right about the outcome and wrong about its reason: with the payload types AGREEING the same shape is check-clean and the emitted pattern is refused by the host | `probes/990-same-named-union-literal-refusal` |
+| the base union is hidden by a selective import, so a payload field types as nothing | the arm is accepted and the emitted C# does not build; the DIRECT twin, one module and a parameter of the union's own type, refuses the same arm | `probes/990-alias-bound-payload-literal` |
+| the payload field is declared through an alias (`type IntId: Integer`) | the same route asymmetry: accepted on the bound route, refused on the direct twin — a position's type is resolved in the scope that DECLARED it, and an alias the consumer cannot spell resolves to nothing (**#680**) | `LiteralPatternTypingGridTests.APositionsTypeIsResolvedInItsDeclaringScope` |
+| the payload field is declared `Option<T>` | typed by neither route: `On { V: true }` over an `Option<Integer>` field is accepted on both, and the host refuses it. No issue names it yet; it is filed here against this pull request | `probes/990-alias-bound-payload-literal` carries the sibling shape |
+
+The route deciding the verdict is the part to notice: it means giving a subject a different but equivalent declared type can change whether an arm is refused. Until #644 is settled, write the arm over a subject whose union the consuming module can spell.
 
 **The two numeric classes are separate, and compatibility between them runs ONE WAY.** An integer literal over a `Decimal` subject is accepted — `1` is a legal constant pattern for a decimal, and the value widens — but a decimal literal over an integral subject is **refused**, because it does not:
 
@@ -3423,7 +3480,9 @@ A subject's declared type propagates through the constructs that carry one, so a
 | a `let` binding (`let t = s;`) | its annotation, else its initializer's type — through as many hops as it takes |
 | a variant value or construction (`Status.Draft(1)`) | its union, when the head names exactly one visible union declaring that variant |
 
-A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a generic return type (`Option<T>`, `Result<T, E>`), a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), an imported callee whose return type's *name* means a different declaration here than where the function was written (a shadowed built-in, or two same-named unions), any computed value whose type the compiler *synthesises* as a built-in name — a comparison, a connective, `!`, arithmetic, a literal — in a module that rebinds that built-in's name to a declaration of its own (`union Boolean { Yes No }` is legal, and the synthesised name carries no declaration to pin it), a division, a lambda parameter, or a `let` whose initializer is itself untypeable. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
+A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a generic return type (`Option<T>`, `Result<T, E>`), a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), any computed value whose type the compiler *synthesises* as a built-in name — a comparison, a connective, `!`, arithmetic, a literal — in a module that rebinds that built-in's name to a declaration of its own (`union Boolean { Yes No }` is legal, and the synthesised name carries no declaration to pin it), a division, a lambda parameter, or a `let` whose initializer is itself untypeable. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
+
+A name meaning a different declaration in the two scopes is **not** in that list. An imported callee whose return type reaches a union — through a shadowed built-in name, or through a name a second module also declares — is typed by the union the binder named, resolved in the module that DECLARED it, so the match is checked against the variants the subject actually has. A union the consumer declares with a built-in's name is the consumer's own type and answers with its own variants.
 
 Reading the type is load-bearing, and *inferring* it is not an option. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
 

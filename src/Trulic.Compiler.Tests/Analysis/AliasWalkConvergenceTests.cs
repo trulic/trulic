@@ -219,13 +219,26 @@ public class AliasWalkConvergenceTests
                     + "declines) and two are the chain's ENDPOINTS — the direct union hit, and the "
                     + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (2, 6, "routes the union half of ResolveSubjectDomain through the owner; its two "
+                (2, 9, "routes the union half of ResolveSubjectDomain through the owner; its two "
                     + "remaining walks — the no-module-set exhaustiveness fallback and the "
                     + "TRULIC2065 message — now share ONE scope-validated hop (ScopedStep), which "
                     + "is why the traversal count fell from 3 to 2 in round 22. Round 21 had "
                     + "written that rule twice and the second copy was a bare `null`; sharing it "
                     + "makes the two agree by construction, and a mutation to the shared check "
-                    + "fails BOTH consumers' tests at once"),
+                    + "fails BOTH consumers' tests at once. The seventh domain lookup is "
+                    + "AliasedVariantDomain, which ResolveMatchSubject asks when the subject's "
+                    + "declared type is an alias: it takes the SAME two routes this file already "
+                    + "took — the scoped DomainThroughAliases when a module set is in hand, and "
+                    + "the scope-validated ScopedStep fallback otherwise — so TRULIC2077 reaches "
+                    + "an aliased subject on exactly the terms TRULIC2097 already did. The eighth "
+                    + "is BoundVariantDomain, which asks AliasedVariantDomain for the union the "
+                    + "BINDER named when the arm-name resolver declined; it adds a caller, not a "
+                    + "route. Nothing walks a PAYLOAD FIELD's alias: the credit rule reads the "
+                    + "declared name, because a sub-pattern does not unwrap an alias the way a "
+                    + "subject does (probes/679-alias-typed-subpattern). The ninth is "
+                    + "BoundVariantDomain's own last resort, which reads the union out of the "
+                    + "module that DECLARED it when a selective import hides it from the "
+                    + "consumer — one lookup in a module the caller already holds, not a walk"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
                 (5, 2, "two SEPARATE questions in one file, not one walk: the base-type family "
                     + "(ResolveBaseTypeName / AliasChainContains / inherited checks, all ending at a "

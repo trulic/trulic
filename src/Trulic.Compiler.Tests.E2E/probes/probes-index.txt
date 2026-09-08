@@ -297,3 +297,8 @@
 989-rejects-payload-at-a-refusing-alias
 989-rejects-value-naming-no-member
 989-union-named-as-a-rejection-owner
+990-alias-bound-payload-literal
+990-alias-subject-beside-a-decoy-union
+990-same-named-union-literal-refusal
+990-total-arm-after-a-relational-pair
+990-total-arm-after-an-exhaustive-pair

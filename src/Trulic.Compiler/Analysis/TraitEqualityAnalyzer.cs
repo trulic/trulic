@@ -348,16 +348,12 @@ public static class TraitEqualityAnalyzer
     /// <summary>
     /// The variant name a match-arm pattern selects — bare (<c>Holds</c>),
     /// qualified (<c>Box.Holds</c>), a constructor call, or a named-record
-    /// destructuring — mirroring <c>TransitionAnalyzer.ExtractPatternVariantName</c>.
+    /// destructuring. One owner
+    /// (<see cref="MatchArmSubsumption.VariantName"/>), because a second
+    /// spelling of one question is where the next disagreement starts.
     /// </summary>
-    private static string? ExtractVariantName(AstNode pattern) => pattern switch
-    {
-        IdentifierExpr id when id.Name != "_" => id.Name,
-        QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^1],
-        CallExpr call => ExtractVariantName(call.Target),
-        ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
-        _ => null
-    };
+    private static string? ExtractVariantName(AstNode pattern) =>
+        MatchArmSubsumption.VariantName(pattern);
 
     /// <summary>
     /// A <c>verify</c> / <c>proof</c> / <c>conjecture</c> row's whole-value

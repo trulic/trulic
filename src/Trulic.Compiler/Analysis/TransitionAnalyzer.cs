@@ -33,6 +33,17 @@ public static class TransitionAnalyzer
     private static string? _consumingModule;
 
     /// <summary>
+    /// The injection scope for <see cref="_moduleLookup"/>, built once per
+    /// analysis. <c>InjectionScope.Build</c> walks every visible module to
+    /// collect the functions and transition rejections an error union's
+    /// effective variants depend on, so building it per <c>match</c> would make
+    /// exhaustiveness O(matches × modules). Its input is the lookup, which is
+    /// fixed for the context's lifetime, so one build answers every caller.
+    /// </summary>
+    [ThreadStatic]
+    private static VariantDomains.InjectionScope? _injectionScope;
+
+    /// <summary>
     /// Establishes the alias walk's context for one analysis and restores
     /// whatever was there before. EVERY public entry point that can reach
     /// <see cref="ResolveSubjectDomain"/> opens one — the module overload with
@@ -45,19 +56,23 @@ public static class TransitionAnalyzer
     {
         private readonly IReadOnlyDictionary<string, ModuleDecl>? _previousLookup;
         private readonly string? _previousModule;
+        private readonly VariantDomains.InjectionScope? _previousScope;
 
         internal AliasContext(IReadOnlyDictionary<string, ModuleDecl>? lookup, string? consumingModule)
         {
             _previousLookup = _moduleLookup;
             _previousModule = _consumingModule;
+            _previousScope = _injectionScope;
             _moduleLookup = lookup;
             _consumingModule = consumingModule;
+            _injectionScope = null;
         }
 
         public void Dispose()
         {
             _moduleLookup = _previousLookup;
             _consumingModule = _previousModule;
+            _injectionScope = _previousScope;
         }
     }
 
@@ -1650,7 +1665,16 @@ public static class TransitionAnalyzer
         // shadowed — an owner in name only, with the real decision duplicated
         // here. The owner decides, and the wildcard guard below
         // governs only what it actually owns.
-        CheckGuardedArmTotality(match, Domain, diagnostics);
+        // The union this match is OVER, and the one answer both rules below
+        // read — TRULIC2097 through the payload closures, TRULIC2077 through
+        // the variant list and the name it prints. TRULIC2097 is an error and
+        // TRULIC2077 a warning, so two answers here refuse a program the
+        // coverage rule calls total, or report a variant of a union the match
+        // never mentions.
+        var matchedUnion = MatchedUnion(subject, Domain, symbols);
+        var payloadOf = PayloadDomains(matchedUnion);
+
+        CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics);
 
         // Runs on both sides of the wildcard return: the defect is the ARM's
         // type, which a catch-all does not repair.
@@ -1659,39 +1683,222 @@ public static class TransitionAnalyzer
         if (hasUnguardedWildcard)
             return Domain;
 
-        if (subject is null) return Domain;
+        if (matchedUnion() is not { } union) return Domain;
 
-        // A variant is structurally covered only when at least one arm
-        // names it AND that arm is unguarded. A guarded arm `Active when c`
-        // may fail to fire whenever `c` is false, so it cannot stand in for
-        // an exhaustive cover of `Active`. Two guarded arms for the same
-        // variant whose guards are jointly total still trip TRULIC2030 —
-        // the user adds an unguarded fallback or rewrites the guards into
-        // an `if`/match shape that exposes the full domain. This is the
-        // same trade-off the module-VC under-guards claim makes for
-        // primitive subjects (integer / decimal).
-        var coveredVariants = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var arm in match.Arms)
-        {
-            if (arm.Guard is not null) continue;
-            var name = ExtractPatternVariantName(arm.Pattern);
-            if (name is not null)
-                coveredVariants.Add(name);
-        }
+        // `VariantName` alone cannot separate a total pattern from a partial
+        // one, so reading it credits `Rect { Width: 1, Height: 1 }` with every
+        // `Rect` — coverage the emitted `switch` does not have. Coverage is
+        // MatchArmSubsumption.CoveredVariants' question, over the arm SET:
+        // arms that between them close one payload field cover the variant none
+        // of them covers alone.
+        var coveredVariants = MatchArmSubsumption.CoveredVariants(match, payloadOf);
 
-        foreach (var variant in subject.EffectiveVariants)
+        foreach (var variant in union.EffectiveVariants)
         {
             if (!coveredVariants.Contains(variant.Name))
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.NonExhaustiveVariantMatch,
-                    $"Match on '{subject.Name}' does not cover variant '{variant.Name}'",
+                    $"Match on '{union.Name}' does not cover variant '{variant.Name}'",
                     DiagnosticSeverity.Warning,
-                    match.Location));
+                    match.Location)
+                {
+                    Help = PartialCoverageHelp(match, variant.Name),
+                });
             }
         }
 
         return Domain;
+    }
+
+    /// <summary>
+    /// The union a match is over, resolved AT MOST ONCE: the one the BINDER
+    /// named, and <see cref="ResolveMatchSubject"/>'s answer only where the
+    /// binder named none — that one INFERS a union from the arm names, which
+    /// two declarations may share.
+    /// </summary>
+    /// <remarks>
+    /// The TWO coverage rules read this one answer, so neither can reason over a
+    /// union the other rejects. Literal typing (TRULIC2101) does NOT: it types a
+    /// payload field in the consuming scope, and moving it here would drop a
+    /// refusal the emitter still needs — §4.7.6's "does not fix" row and #644
+    /// state why. <c>PartialPatternCoverageTests</c>'
+    /// <c>AnAliasSubjectBesideADecoyUnion_NamesNoForeignVariant</c> and
+    /// <c>ANullGuessSubject_StillReportsThePartialArm</c> pin both directions.
+    /// </remarks>
+    private static Func<VariantDomain?> MatchedUnion(
+        VariantDomain? subject, Func<SubjectDomain?> resolveDomain, SymbolTable symbols)
+    {
+        VariantDomain? union = null;
+        var resolved = false;
+
+        return () =>
+        {
+            if (!resolved)
+            {
+                resolved = true;
+                var bound = resolveDomain();
+                union = bound?.UnionName is { Length: > 0 } named
+                    ? BoundVariantDomain(named, bound.UnionDeclaringModule, symbols)
+                    : subject;
+            }
+
+            return union;
+        };
+    }
+
+    /// <summary>
+    /// The payload fields of each variant, with the closure form each field's
+    /// declared type admits — the input
+    /// <see cref="MatchArmSubsumption.CoveredVariants"/> needs to decide whether
+    /// a set of arms closes a field between them.
+    /// <para>
+    /// POSITIVELY determined, never guessed: a field whose declared type is
+    /// neither <c>Boolean</c> nor <c>Option</c> is
+    /// <see cref="MatchArmSubsumption.PayloadFieldDomain.Undetermined"/>, and
+    /// nothing but a binding closes it.
+    /// </para>
+    /// </summary>
+    private static MatchArmSubsumption.PayloadResolver PayloadDomains(
+        Func<VariantDomain?> matchedUnion) =>
+        variant =>
+        {
+            var fields = matchedUnion()?.PayloadOf(variant);
+            if (fields is not { Count: > 0 }) return null;
+
+            var domains = new (string, MatchArmSubsumption.PayloadFieldDomain)[fields.Count];
+            for (var i = 0; i < fields.Count; i++)
+                domains[i] = (fields[i].Name, DomainOfFieldType(fields[i].Type));
+            return domains;
+        };
+
+    /// <summary>
+    /// The declared union of that name, with its payloads — the half
+    /// <see cref="SubjectDomain"/> drops, since it carries variant names only.
+    /// <para>
+    /// The DECLARING module answers FIRST. A name is unique only within a
+    /// module, so a consumer that declares its own <c>Status</c> beside a
+    /// selectively imported alias of another one would otherwise supply the
+    /// payload types of a different type than the binder named. A DECLARATION
+    /// always wins, local or imported. A BUILT-IN union has none to read, so it
+    /// answers only where the binder names the built-in sentinel or nothing
+    /// declares that name: resolving an imported <c>type Weekday: DayOfWeek</c>
+    /// by name would otherwise report a consumer's own <c>DayOfWeek</c>
+    /// variants, and intercepting on the name would answer that consumer's
+    /// declaration with the built-in's. The consumer's table answers where the
+    /// binder named no owner at all, and
+    /// probes/620-selective-alias-hidden-base states why a hidden declaration
+    /// still answers: an import filter says what a consumer may SPELL and has
+    /// no vote on how a visible type UNFOLDS. Declines when none reaches it.
+    /// </para>
+    /// </summary>
+    private static VariantDomain? BoundVariantDomain(
+        string name, string? declaringModule, SymbolTable symbols)
+    {
+        if (declaringModule is { Length: > 0 } owner
+            && _moduleLookup is not null
+            && _moduleLookup.TryGetValue(owner, out var module)
+            && module.Declarations.FirstOrDefault(d =>
+                (d is UnionDecl u && string.Equals(u.Name, name, StringComparison.Ordinal))
+                || (d is ErrorDecl e && string.Equals(e.Name, name, StringComparison.Ordinal)))
+                is { } declaration)
+        {
+            _injectionScope ??= VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
+            return VariantDomains.DomainOf(owner, declaration, _injectionScope);
+        }
+
+        // A BUILT-IN union has no module a declaration can be read out of, and
+        // the binder says which case this is by naming the sentinel. The name
+        // alone cannot: a consumer that DECLARES `union Locale` declares a
+        // different type, and answering it with the built-in's variants makes a
+        // partial match read as total.
+        if (string.Equals(declaringModule, VariantDomains.BuiltInModule, StringComparison.Ordinal))
+            return BuiltInDomain(name);
+
+        return VariantDomains.DomainOf(symbols.ResolveType(name, includeErrorTypes: true), symbols)
+            ?? AliasedVariantDomain(name, symbols)
+            ?? BuiltInDomain(name);
+    }
+
+    /// <summary>
+    /// The domain of the built-in union or error union of that name, or null.
+    /// <c>ExternFault</c> is absent from both lists because its variants depend
+    /// on the extern functions in scope.
+    /// </summary>
+    private static VariantDomain? BuiltInDomain(string name) =>
+        VariantDomains.BuiltInUnionDomains
+            .Concat(VariantDomains.BuiltInErrorDomains)
+            .FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.Ordinal));
+
+    /// <summary>
+    /// The closure form a payload field's DECLARED type admits, by name and
+    /// with no alias hop.
+    /// <para>
+    /// The credit follows what CODEGEN LOWERS, which is narrower than what the
+    /// language means. A subject unwraps its alias before the match; a
+    /// sub-pattern does not (probes/679-alias-typed-subpattern), so
+    /// <c>type Yes: Boolean</c> lowers to a wrapper record struct and
+    /// <c>{ V: true }</c> reaches Roslyn as CS9135. Crediting a closure the
+    /// host cannot express would make <c>compile check</c> silent over a
+    /// program that does not build — the same reason
+    /// <see cref="MatchArmSubsumption.CoveredVariants"/> declines a nested
+    /// union's variant set.
+    /// </para>
+    /// <para>
+    /// Reading the name alone also answers in the union OWNER's scope, because
+    /// the name comes from that module's own declaration. A walk through the
+    /// consumer's table would let an import filter vote on coverage, which
+    /// probes/620-selective-alias-hidden-base rules out.
+    /// </para>
+    /// </summary>
+    private static MatchArmSubsumption.PayloadFieldDomain DomainOfFieldType(TypeRef type) =>
+        type.Name switch
+        {
+            "Option" => MatchArmSubsumption.PayloadFieldDomain.Option,
+            "Boolean" => MatchArmSubsumption.PayloadFieldDomain.Boolean,
+            _ => MatchArmSubsumption.PayloadFieldDomain.Undetermined,
+        };
+
+    /// <summary>
+    /// TRULIC2077's remedy. The two ways a variant goes uncovered need
+    /// different advice, and the message alone cannot separate them: an author
+    /// who wrote <c>Rect { Width: 1, Height: 1 }</c> reads "does not cover
+    /// variant 'Rect'" beside an arm that plainly names <c>Rect</c>.
+    /// <para>
+    /// The gap comes from <see cref="MatchArmSubsumption.ArmCoverage"/> — the
+    /// owner — so a closure form added there cannot leave this saying "because
+    /// it constrains a field" about an arm uncovered for another reason.
+    /// </para>
+    /// <para>
+    /// A GUARDED arm reads as a plain miss here. The guard is TRULIC2097's
+    /// subject, and that code names the arm; describing it again would report
+    /// one defect twice in two vocabularies.
+    /// </para>
+    /// <para>
+    /// The WILDCARD is the only remedy offered for a constrained arm, and the
+    /// narrowness is measured. A total arm added beside one is unreachable in
+    /// the emitted C# whenever the constrained arms already exhaust the host
+    /// type — <c>{ V: true }</c>, <c>{ V: false }</c>, <c>{ V: v }</c> reaches
+    /// Roslyn as CS8510 — and the analyzer cannot see that, because the arm set
+    /// the emitter keeps is <see cref="MatchArmSubsumption.LiveArms(MatchExpr)"/>'s
+    /// per-arm reading. Advising an edit that breaks the build is worse than
+    /// advising one remedy; probes/990-total-arm-after-an-exhaustive-pair
+    /// records the shape.
+    /// </para>
+    /// </summary>
+    private static string PartialCoverageHelp(MatchExpr match, string variantName)
+    {
+        for (var i = 0; i < match.Arms.Count; i++)
+        {
+            var (variant, gap) = MatchArmSubsumption.ArmCoverage(match.Arms[i]);
+            if (gap != MatchArmSubsumption.CoverageGap.ConstrainedField) continue;
+            if (!string.Equals(variant, variantName, StringComparison.Ordinal)) continue;
+
+            return $"Arm {i + 1} matches only some '{variantName}' values because it constrains "
+                + "a field. Add an unguarded wildcard (_) arm.";
+        }
+
+        return $"Add an arm for '{variantName}', or an unguarded wildcard (_) arm.";
     }
 
     /// <summary>
@@ -1769,6 +1976,7 @@ public static class TransitionAnalyzer
     private static void CheckGuardedArmTotality(
         MatchExpr match,
         Func<SubjectDomain?> resolveDomain,
+        MatchArmSubsumption.PayloadResolver? payloadOf,
         List<Diagnostic> diagnostics)
     {
         // Every arm, not ReachablePrefix: the prefix boundary is an unguarded
@@ -1798,7 +2006,7 @@ public static class TransitionAnalyzer
             return;
 
         if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match, domain.VariantNames, domain.IsBoolean))
+                match, domain.VariantNames, domain.IsBoolean, payloadOf))
             return;
 
         var subjectText = DescribeSubject(match.Subject);
@@ -2651,10 +2859,31 @@ public static class TransitionAnalyzer
     };
 
     /// <summary>
+    /// The variant domain an alias chain ends at, or null when it does not end
+    /// at one. The scoped walk continues each hop in the module that DECLARED
+    /// the alias when a module set is in hand, exactly as
+    /// <see cref="DomainOfDeclaredType"/> does; the consumer's own table is the
+    /// whole scope otherwise.
+    /// </summary>
+    private static VariantDomain? AliasedVariantDomain(string declaredTypeName, SymbolTable symbols)
+    {
+        if (_moduleLookup is not null && _consumingModule is not null)
+            return VariantDomains.DomainThroughAliases(
+                declaredTypeName, symbols, _moduleLookup, _consumingModule);
+
+        var baseName = ResolveAliasChain(declaredTypeName, symbols);
+        return baseName is null || string.Equals(baseName, declaredTypeName, StringComparison.Ordinal)
+            ? null
+            : VariantDomains.DomainOf(
+                symbols.ResolveType(baseName, includeErrorTypes: true), symbols);
+    }
+
+    /// <summary>
     /// Resolves the union declaration being matched using three strategies:
     /// 1. Subject is a bare identifier whose type is a function parameter of union type.
     /// 2. Arm patterns are qualified identifiers (e.g. <c>Status.Draft</c>).
     /// 3. Arm patterns are bare identifiers that are all variants of the same known union.
+    /// An alias of a union resolves through strategy 1's own alias hop.
     /// </summary>
     private static VariantDomain? ResolveMatchSubject(
         MatchExpr match,
@@ -2674,6 +2903,14 @@ public static class TransitionAnalyzer
             var entry = symbols.ResolveType(declaredTypeName, includeErrorTypes: true);
             var subject = VariantDomains.DomainOf(entry, symbols);
             if (subject is not null) return subject;
+
+            // An ALIAS renames its union, so `type Doc: DocStatus` admits
+            // exactly `DocStatus`'s variants. `DomainOf` answers null for an
+            // alias declaration, so the chain is walked here — the same walk
+            // TRULIC2097 and TRULIC2102 take (§4.7.6's alias row).
+            var viaAlias = AliasedVariantDomain(declaredTypeName, symbols);
+            if (viaAlias is not null) return viaAlias;
+
             if (entry is not null) return null;
         }
 
@@ -2913,21 +3150,19 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Extracts a variant name from a match arm pattern, handling bare identifiers,
-    /// qualified identifiers, and constructor calls (variants with fields).
+    /// The variant name a match-arm pattern CONCERNS, from the one owner
+    /// (<see cref="MatchArmSubsumption.VariantName"/>). Subject resolution and
+    /// payload binding need it, and a partial pattern names its variant as well
+    /// as a total one does.
+    /// <para>
+    /// It is not an answer about COVERAGE. Ask
+    /// <see cref="MatchArmSubsumption.CoveredVariants"/> for that: reading this
+    /// name instead credits <c>Rect { Width: 1, Height: 1 }</c> with every
+    /// <c>Rect</c>.
+    /// </para>
     /// </summary>
-    private static string? ExtractPatternVariantName(AstNode pattern)
-    {
-        return pattern switch
-        {
-            IdentifierExpr id when id.Name != "_" => id.Name,
-            QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^1],
-            CallExpr call => ExtractPatternVariantName(call.Target),
-            // Named-record destructuring pattern `E.Variant { … }` (ADR-0013).
-            ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
-            _ => null
-        };
-    }
+    private static string? ExtractPatternVariantName(AstNode pattern) =>
+        MatchArmSubsumption.VariantName(pattern);
 
     /// <summary>
     /// Extracts the qualified union name from a match arm pattern (all segments
@@ -3053,7 +3288,7 @@ public static class TransitionAnalyzer
                     DiagnosticSeverity.Warning,
                     arm.Location));
             }
-            else if (arm.Guard is null && MatchArmSubsumption.IsTotalVariantPattern(arm.Pattern))
+            else if (MatchArmSubsumption.FullyCoveredVariant(arm) is not null)
             {
                 coveredBy[name] = i;
             }
