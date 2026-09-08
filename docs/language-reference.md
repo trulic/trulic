@@ -3295,7 +3295,7 @@ A guard is a decision point in its own right: it adds to the function's complexi
 
 **Exhaustiveness.** A `match` must account for every input, and there are four shapes of the rule:
 
-- **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result.
+- **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result. An arm covers a variant only when it matches **every** value of it — the table below states that per pattern shape.
 - **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over an open numeric or string domain — must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. This is the same catch-all rule `table` uses (`TRULIC2014`), so authors don't learn two.
 - **Value matches** — unguarded literal arms over a scalar subject — must likewise be closed. `match n { 1 => …  2 => … }` over an `Integer` covers two values of an open domain, and every other input reaches the fallback codegen synthesises and throws `InvalidOperationException("Non-exhaustive match")`. That warns `TRULIC2102`, naming the subject and its domain. The rule is *"nothing closes this match"*, not *"the domain is open"*: a `Boolean` subject with only a `true` arm trips it too.
 - **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Only three things close a match, all decidable: an unguarded `_`, an unguarded total arm for every variant of a closed union, or both Boolean literals on a Boolean subject.
@@ -3314,6 +3314,22 @@ match n {
 ```
 
 `TRULIC2102` is a **residual**: it reports only a match that **nothing else reported at all**, so one match is never described twice in two vocabularies. That is wider than the other totality rules (`TRULIC2030`, `TRULIC2077`, `TRULIC2097`, `TRULIC2101`) — the reachability and collision codes suppress it too, because an arm set with a dead arm (`TRULIC2049`), a duplicate variant (`TRULIC2086`) or colliding literals (`TRULIC2087`) is one you must edit anyway, and the edit may close the match. So `match s { "a" => 1  "a" => 2 }` over an open `String` domain reports `TRULIC2087` alone. It reads the same positively-typed subject `TRULIC2097` does (the two tables below), and declines on the same subjects.
+
+**What covers a variant, per pattern shape.** An arm covers a variant when it matches every value of it. A field that carries a literal narrows the arm to the values that equal that literal, so the rest of the variant stays open and both `TRULIC2077` and `TRULIC2097` read the arm as covering nothing. The shapes, over `union Shape { Rect(Width: Integer, Height: Integer)  Circle(R: Integer) }`:
+
+| arm | covers `Rect` |
+| :--- | :--- |
+| `Rect` — the variant name alone | yes |
+| `Shape.Rect` — qualified by the union | yes |
+| `Rect { Width: w, Height: h }` — every field binds a name | yes |
+| `Rect { Width: _, Height: _ }` — every field discards | yes |
+| `Rect { Width: 1, Height: 1 }` — a field carries a literal | no |
+| `Rect { Width: 1, Height: h }` — one field carries a literal | no |
+| `Circle(r)` — positional, the field binds (arity one only, ADR-0013) | yes, for `Circle` |
+| `Circle(3)` — positional, the field carries a literal | no |
+| `Rect { Width: w, Height: h } when w > 0` — any guard | no |
+
+An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The `help:` line says which of the two cases you are in — an arm that constrains a field, or no arm at all.
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 

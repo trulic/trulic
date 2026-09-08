@@ -76,11 +76,8 @@ internal static class MatchArmSubsumption
 
             live.Add((arm, i));
 
-            // Only an unguarded *total* variant pattern subsumes later arms;
-            // a partial destructuring (`Rect { Width: 1 }`) matches only its
-            // subset, so a later arm on the same variant stays reachable.
-            if (arm.Guard is null && variant is not null && IsTotalVariantPattern(arm.Pattern))
-                coveredVariants.Add(variant);
+            if (FullyCoveredVariant(arm) is { } covered)
+                coveredVariants.Add(covered);
         }
         return live;
     }
@@ -284,6 +281,33 @@ internal static class MatchArmSubsumption
     /// plain identifier or the <c>_</c> discard.</summary>
     private static bool IsBindingSubPattern(AstNode node) => node is IdentifierExpr;
 
+    /// <summary>
+    /// The variant this arm covers IN FULL, or null. An arm covers a variant
+    /// when it has no guard and its pattern is total for that variant, so this
+    /// is <see cref="VariantName"/> and <see cref="IsTotalVariantPattern"/>
+    /// asked together — the one place the two are combined.
+    /// <para>
+    /// It answers a DIFFERENT question from <see cref="VariantName"/> alone,
+    /// and the difference is the whole point. "Which variant does this arm
+    /// concern" resolves the subject's union and must read a partial pattern
+    /// too; "which variant does this arm cover" decides exhaustiveness and must
+    /// not. A consumer that asks the first question for the second answer
+    /// credits <c>Rect { Width: 1, Height: 1 }</c> with every <c>Rect</c>, so
+    /// <c>compile check</c> passes and the emitted <c>switch</c> throws
+    /// <c>InvalidOperationException("Non-exhaustive match")</c> on the rest of
+    /// the variant. Every coverage consumer asks HERE:
+    /// <see cref="LiveArms(MatchExpr)"/>, <see cref="ClosedByUnguardedArms"/>,
+    /// TRULIC2077 and TRULIC2086.
+    /// </para>
+    /// </summary>
+    public static string? FullyCoveredVariant(MatchArm arm)
+    {
+        if (arm is null) throw new System.ArgumentNullException(nameof(arm));
+        if (arm.Guard is not null || !IsTotalVariantPattern(arm.Pattern))
+            return null;
+        return VariantName(arm.Pattern);
+    }
+
     // -----------------------------------------------------------------------
     // Totality (#587)
     // -----------------------------------------------------------------------
@@ -314,10 +338,11 @@ internal static class MatchArmSubsumption
     /// </para>
     /// <para>
     /// This is the single owner of "what closes a match": TransitionAnalyzer's
-    /// TRULIC2097 asks it, and it deliberately reuses
-    /// <see cref="IsTotalVariantPattern"/> so a partial destructuring
-    /// (<c>Rect { Width: 1 }</c>) never counts as covering its variant — the same
-    /// predicate the emitter's dead-arm drop and TRULIC2086 already share.
+    /// TRULIC2097 asks it, and it credits a variant only through
+    /// <see cref="FullyCoveredVariant"/> so a partial destructuring
+    /// (<c>Rect { Width: 1, Height: 1 }</c>) never counts as covering its variant
+    /// — the same owner the emitter's dead-arm drop, TRULIC2077 and TRULIC2086
+    /// all ask.
     /// </para>
     /// </summary>
     public static bool ClosedByUnguardedArms(
@@ -372,12 +397,8 @@ internal static class MatchArmSubsumption
             // actually supplied that domain; they are independent because a
             // subject is never both a union and Boolean, and making them an
             // if/else would couple two unrelated answers.
-            if (wantVariants)
-            {
-                var variant = VariantName(arm.Pattern);
-                if (variant is not null && IsTotalVariantPattern(arm.Pattern))
-                    (covered ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(variant);
-            }
+            if (wantVariants && FullyCoveredVariant(arm) is { } variant)
+                (covered ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(variant);
 
             // Only a payload that matches EVERY payload covers `Some`. A
             // literal payload (`Some(0)`) leaves the rest of the domain open,

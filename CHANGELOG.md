@@ -86,6 +86,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A partial pattern no longer counts as covering its variant (#979).**
+  `match s { Rect { Width: 1, Height: 1 } => 1  Circle(r) => r * r }` passed
+  `compile check` with no diagnostic, and every `Rect` whose width is not 1
+  reached the fallback codegen synthesises and threw
+  `InvalidOperationException("Non-exhaustive match")` at run time. The rule
+  read the variant NAME the arm concerns, which resolves the subject's union
+  and says nothing about coverage. It now asks
+  `MatchArmSubsumption.FullyCoveredVariant`, the owner the redundant-arm
+  warning and the totality error already share, so **TRULIC2077** names `Rect`
+  at check time. The same defect reached the positional form, `Circle(3)`.
+  A new `help:` line separates an arm that constrains a field from a variant
+  no arm names, and reference §4.7.6 states what covers a variant per pattern
+  shape.
 - **Three legal programs the compiler turned away, on codes `trulic.json`
   cannot demote (#979).** Each drew a band-2 error no configuration can
   override.

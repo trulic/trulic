@@ -1661,22 +1661,21 @@ public static class TransitionAnalyzer
 
         if (subject is null) return Domain;
 
-        // A variant is structurally covered only when at least one arm
-        // names it AND that arm is unguarded. A guarded arm `Active when c`
-        // may fail to fire whenever `c` is false, so it cannot stand in for
-        // an exhaustive cover of `Active`. Two guarded arms for the same
-        // variant whose guards are jointly total still trip TRULIC2030 —
-        // the user adds an unguarded fallback or rewrites the guards into
-        // an `if`/match shape that exposes the full domain. This is the
-        // same trade-off the module-VC under-guards claim makes for
+        // Coverage is MatchArmSubsumption.FullyCoveredVariant's question, not
+        // this method's: a guarded arm `Active when c` may fail to fire, and a
+        // partial destructuring `Rect { Width: 1, Height: 1 }` matches one
+        // value of its variant. Reading the arm's variant NAME instead credits
+        // both, which is the coverage the emitted `switch` does not have. Two
+        // guarded arms for the same variant whose guards are jointly total
+        // still trip this — the user adds an unguarded fallback or rewrites the
+        // guards into an `if`/match shape that exposes the full domain. This is
+        // the same trade-off the module-VC under-guards claim makes for
         // primitive subjects (integer / decimal).
         var coveredVariants = new HashSet<string>(StringComparer.Ordinal);
         foreach (var arm in match.Arms)
         {
-            if (arm.Guard is not null) continue;
-            var name = ExtractPatternVariantName(arm.Pattern);
-            if (name is not null)
-                coveredVariants.Add(name);
+            if (MatchArmSubsumption.FullyCoveredVariant(arm) is { } covered)
+                coveredVariants.Add(covered);
         }
 
         foreach (var variant in subject.EffectiveVariants)
@@ -1687,11 +1686,42 @@ public static class TransitionAnalyzer
                     DiagnosticCodes.NonExhaustiveVariantMatch,
                     $"Match on '{subject.Name}' does not cover variant '{variant.Name}'",
                     DiagnosticSeverity.Warning,
-                    match.Location));
+                    match.Location)
+                {
+                    Help = PartialCoverageHelp(match, variant.Name),
+                });
             }
         }
 
         return Domain;
+    }
+
+    /// <summary>
+    /// TRULIC2077's remedy. The two ways a variant goes uncovered need
+    /// different advice, and the message alone cannot separate them: an author
+    /// who wrote <c>Rect { Width: 1, Height: 1 }</c> reads "does not cover
+    /// variant 'Rect'" beside an arm that plainly names <c>Rect</c>.
+    /// <para>
+    /// A GUARDED arm reads as a plain miss here. The guard is TRULIC2097's
+    /// subject, and it names the arm; describing it again in this code's help
+    /// would report one defect twice in two vocabularies.
+    /// </para>
+    /// </summary>
+    private static string PartialCoverageHelp(MatchExpr match, string variantName)
+    {
+        for (var i = 0; i < match.Arms.Count; i++)
+        {
+            var arm = match.Arms[i];
+            if (arm.Guard is not null) continue;
+            if (!string.Equals(MatchArmSubsumption.VariantName(arm.Pattern), variantName, StringComparison.Ordinal))
+                continue;
+            if (MatchArmSubsumption.IsTotalVariantPattern(arm.Pattern)) continue;
+
+            return $"Arm {i + 1} matches only some '{variantName}' values because it constrains "
+                + "a field. Add an arm that binds every field, or an unguarded wildcard (_) arm.";
+        }
+
+        return $"Add an arm for '{variantName}', or an unguarded wildcard (_) arm.";
     }
 
     /// <summary>
@@ -2915,6 +2945,12 @@ public static class TransitionAnalyzer
     /// <summary>
     /// Extracts a variant name from a match arm pattern, handling bare identifiers,
     /// qualified identifiers, and constructor calls (variants with fields).
+    /// <para>
+    /// It answers "which variant does this pattern CONCERN", which is what
+    /// resolving the subject's union needs — a partial pattern names its
+    /// variant as well as a total one does. It is not an answer about COVERAGE:
+    /// ask <see cref="MatchArmSubsumption.FullyCoveredVariant"/> for that.
+    /// </para>
     /// </summary>
     private static string? ExtractPatternVariantName(AstNode pattern)
     {
@@ -3053,7 +3089,7 @@ public static class TransitionAnalyzer
                     DiagnosticSeverity.Warning,
                     arm.Location));
             }
-            else if (arm.Guard is null && MatchArmSubsumption.IsTotalVariantPattern(arm.Pattern))
+            else if (MatchArmSubsumption.FullyCoveredVariant(arm) is not null)
             {
                 coveredBy[name] = i;
             }

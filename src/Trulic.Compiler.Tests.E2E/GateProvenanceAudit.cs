@@ -778,6 +778,16 @@ internal static class GateProvenanceAudit
             ["MatchArmDropExecutionTests"] = new(
                 NoClaim, "",
                 "both directions of one annotation's consequence, executed"),
+            ["MatchCoverageAgreementGridTests"] = new(
+                Closed, "EveryPatternKindTheCoverageOwnerReads_IsSpelledByACell",
+                "the cells are a cross product MatchCoverageGrid generates from three axes, and "
+                + "the head-form axis is crossed against the AST node kinds "
+                + "MatchArmSubsumption discriminates in a pattern position, read from its IL. "
+                + "The field and guard axes carry [AxisWithNoOwner] with the reason at the "
+                + "declaration. What no gate re-takes is the value population each cell is "
+                + "driven with: a variant with no uncovered witness would read as agreement",
+                Owner.Resolving(
+                    "Trulic.Compiler.Analysis.MatchArmSubsumption", "IsTotalVariantPattern")),
             ["MatchGuardSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "two guarantees, each on its own program"),
