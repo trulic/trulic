@@ -3354,6 +3354,8 @@ An arm that covers nothing still names its variant, so `TRULIC2077` says *"does 
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
+**Both name the union the binder named.** Where a match's subject is a call or a `let` whose declared type reaches a union — through any number of alias hops, and through a selective import that hides the union itself — that union answers *which variants exist* and *whose payloads close a field*, and it is the name the diagnostic prints. Only where the binder types no union at all does the compiler fall back to reading the arm names, which cannot separate two unions that declare the same ones. A union's name is unique within its module and nowhere else, so the declaring module resolves it: a consumer that declares its own `Status` beside an alias of another module's `Status` gets an answer about the one its subject actually has.
+
 `TRULIC2097` is checked only where the compiler can **positively type the subject**. What closes the match then depends on that type:
 
 | subject type | closed by |
@@ -3363,7 +3365,7 @@ An arm that covers nothing still names its variant, so `TRULIC2077` says *"does 
 | `Option<T>` (including an alias of it, `type Maybe: Option<Integer>`) | an unguarded `Some` whose payload binds, **and** a `None`. This pair needs no positive typing at all — a `Some`/`None` pattern can only stand over an `Option`, so seeing both unguarded IS the evidence, where the `Boolean` pair needs the subject typed |
 | any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
 
-A subject closes four ways in this table and a payload field closes two, and the two lists are not the same list. The wildcard is the fifth closer and is left out of the table because it belongs to no type — `MatchArmSubsumption.ClosedByUnguardedArms` counts it and says five. The union-variant cover is the biggest subject closer and it is exactly what a field position declines; the alias hop is the other difference, and the `help:` note above says why.
+A subject closes four ways in this table and a payload field closes two, and the two lists are not the same list. The wildcard is the fifth closer and it has no row of its own, because it closes every subject rather than one type — the last row carries it for the types nothing else closes, and `MatchArmSubsumption.ClosedByUnguardedArms` counts it and says five. The union-variant cover is the biggest subject closer and it is exactly what a field position declines; the alias hop is the other difference, and the `help:` note above says why.
 
 **Literal arms are typed against the subject.** A literal pattern whose scalar class the subject's cannot admit can never match, and is refused with `TRULIC2101` (error, non-overridable), naming the arm and both types:
 

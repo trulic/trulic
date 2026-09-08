@@ -118,6 +118,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the same defect the first entry fixes, one indirection away. Subject
   resolution now walks the alias chain, which is the walk `TRULIC2097` and
   `TRULIC2102` already took.
+- **The variant diagnostic names the union the binder named (#696).** Where a
+  subject reached the consumer only as an alias, the union was inferred from
+  the arm names instead: a consumer holding one unrelated union with those
+  names drew `Match on 'Other' does not cover variant 'Extra'` on a total
+  program, over a union the match never mentions and on a code no
+  configuration can demote — while **TRULIC2097**, which asks the binder, was
+  correctly silent. Where two such unions were visible the inference declined
+  and the check was skipped whole, so a partial arm passed and threw at run
+  time. The union the binder named now answers which variants exist, whose
+  payloads close a field, and what the message prints, and it is resolved in
+  the module that DECLARED it — so a consumer that declares its own `Status`
+  beside an alias of another one gets an answer about the union its subject
+  actually has.
 - **Three legal programs the compiler turned away, on codes `trulic.json`
   cannot demote (#979).** Each drew a band-2 error no configuration can
   override.

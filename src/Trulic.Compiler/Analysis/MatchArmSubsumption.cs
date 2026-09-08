@@ -591,7 +591,10 @@ internal static class MatchArmSubsumption
     /// TRULIC2097 asks it, and it credits a variant only through
     /// <see cref="CoveredVariants"/> so a partial destructuring
     /// (<c>Rect { Width: 1, Height: 1 }</c>) never counts as covering its variant
-    /// unless the arms beside it close the field. TRULIC2077 asks the same.
+    /// unless the arms beside it close the field. TRULIC2077 asks the same, over
+    /// the variants of the same union — <c>TransitionAnalyzer.MatchedUnion</c>
+    /// answers WHICH union for both, so the two cannot disagree about one
+    /// program in either half of the question.
     /// </para>
     /// <para>
     /// WHAT DOES NOT ASK IT, and the disagreement that follows.

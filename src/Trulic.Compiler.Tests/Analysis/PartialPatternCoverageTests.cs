@@ -516,9 +516,140 @@ public class PartialPatternCoverageTests
     }
 
     /// <summary>
+    /// The two rules named two different unions for one match: the totality
+    /// check asked the binder and saw the match closed, while the variant loop
+    /// asked the arm-name resolver and reported a variant of <c>Other</c> — a
+    /// union this match never mentions — on a band-2 code no configuration can
+    /// demote.
+    /// </summary>
+    [Fact]
+    public void AnAliasSubjectBesideADecoyUnion_NamesNoForeignVariant()
+    {
+        var diagnostics = Pipeline(PayloadLib, """
+            module Probe.App
+
+            import Probe.Lib { SA }
+
+            union Other {
+              On(V: Integer)
+              Off
+              Extra
+            }
+
+            pure Make(k: Integer): SA {
+              return SA.Off;
+            }
+
+            pure Read(k: Integer, p: Boolean): Integer {
+              let s = Make(k);
+              return match s {
+                On(v) => 1
+                Off => 0
+                _ when p => 9
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+    }
+
+    /// <summary>
+    /// TWO visible unions are supersets of the arm names, so the arm-name
+    /// resolver declines and the variant loop was skipped whole — this PR's own
+    /// defect class one indirection away, since the partial arm passed
+    /// <c>compile check</c> and <c>V(2)</c> reached the synthesised throw. The
+    /// binder names the union, so the loop runs.
+    /// </summary>
+    [Fact]
+    public void ANullGuessSubject_StillReportsThePartialArm()
+    {
+        var diagnostics = Pipeline("""
+            module Probe.Two
+
+            union Status {
+              V(N: Integer)
+              W
+            }
+
+            type SA: Status
+            """, """
+            module Probe.App
+
+            import Probe.Two { SA }
+
+            union First {
+              V(N: Integer)
+              W
+            }
+
+            union Second {
+              V(N: Integer)
+              W
+            }
+
+            pure Make(k: Integer): SA {
+              return SA.W;
+            }
+
+            pure Read(k: Integer): Integer {
+              let s = Make(k);
+              return match s {
+                V { N: 1 } => 1
+                W => 0
+              };
+            }
+            """);
+
+        var variant = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.Contains("'Status'", variant.Message, StringComparison.Ordinal);
+        Assert.Contains("'V'", variant.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The consumer declares its OWN union of the name the binder answered
+    /// with, and hides the library's behind a selective import. The payloads
+    /// must come from the module that DECLARED the union the binder named, not
+    /// from the consumer's same-named one, or a closed Boolean payload reads as
+    /// an <c>Integer</c> and the match is refused under TRULIC2097.
+    /// </summary>
+    [Fact]
+    public void ASameNamedConsumerUnion_DoesNotSupplyTheBoundPayloads()
+    {
+        var diagnostics = Pipeline(PayloadLib, """
+            module Probe.App
+
+            import Probe.Lib { SA }
+
+            union Status {
+              On(V: Integer)
+              Off
+            }
+
+            pure Make(k: Integer): SA {
+              return SA.Off;
+            }
+
+            pure Read(k: Integer, p: Boolean): Integer {
+              let s = Make(k);
+              return match s {
+                On { V: true } => 1
+                On { V: false } => 2
+                Off => 0
+                _ when p => 9
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+    }
+
+    /// <summary>
     /// The PIPELINE entry point, with a module set — the only path on which the
     /// binder types a <c>let</c> from a call's declared return type, which is
-    /// what these two rows are about.
+    /// what these rows are about.
     /// </summary>
     private static IReadOnlyList<Diagnostic> Pipeline(string library, string consumer) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(library), TrulicParser.Parse(consumer)])

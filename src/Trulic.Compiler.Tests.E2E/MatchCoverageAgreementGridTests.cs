@@ -103,7 +103,10 @@ public class MatchCoverageAgreementGridTests
     public static Cost CostOf(Verdict verdict) => verdict switch
     {
         Verdict.WrongAnswer or Verdict.SilentButThrows => Cost.Unsound,
-        _ => Cost.OverReports,
+        Verdict.Agree or Verdict.Refused or Verdict.WarnsButTotal or Verdict.EmitRefused =>
+            Cost.OverReports,
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(verdict), verdict, "A verdict with no cost cannot grade itself harmless."),
     };
 
     /// <summary>
@@ -243,7 +246,7 @@ public class MatchCoverageAgreementGridTests
     {
         var owner = typeof(MatchArmSubsumption);
 
-        // TRANSITIVE from the two entry points, not a list of helpers. A gate
+        // TRANSITIVE from the three entry points, not a list of helpers. A gate
         // that names the methods it reads defines its own population, and this
         // one already had a hole: `ClosingArmIndex` type-tests `LiteralExpr` in
         // a pattern position and was not on the list. `DispatchedAstTypeNamesFrom`

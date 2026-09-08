@@ -1650,11 +1650,14 @@ public static class TransitionAnalyzer
         // shadowed — an owner in name only, with the real decision duplicated
         // here. The owner decides, and the wildcard guard below
         // governs only what it actually owns.
-        // The payload types of the subject's variants, so both totality rules
-        // read one answer about what closes a payload field. TRULIC2097 is an
-        // error and TRULIC2077 a warning, so a disagreement refuses a program
-        // the coverage rule calls total.
-        var payloadOf = PayloadDomains(subject, Domain, symbols);
+        // The union this match is OVER, and the one answer both rules below
+        // read — TRULIC2097 through the payload closures, TRULIC2077 through
+        // the variant list and the name it prints. TRULIC2097 is an error and
+        // TRULIC2077 a warning, so two answers here refuse a program the
+        // coverage rule calls total, or report a variant of a union the match
+        // never mentions.
+        var matchedUnion = MatchedUnion(subject, Domain, symbols);
+        var payloadOf = PayloadDomains(matchedUnion);
 
         CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics);
 
@@ -1665,7 +1668,7 @@ public static class TransitionAnalyzer
         if (hasUnguardedWildcard)
             return Domain;
 
-        if (subject is null) return Domain;
+        if (matchedUnion() is not { } union) return Domain;
 
         // `VariantName` alone cannot separate a total pattern from a partial
         // one, so reading it credits `Rect { Width: 1, Height: 1 }` with every
@@ -1675,13 +1678,13 @@ public static class TransitionAnalyzer
         // of them covers alone.
         var coveredVariants = MatchArmSubsumption.CoveredVariants(match, payloadOf);
 
-        foreach (var variant in subject.EffectiveVariants)
+        foreach (var variant in union.EffectiveVariants)
         {
             if (!coveredVariants.Contains(variant.Name))
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.NonExhaustiveVariantMatch,
-                    $"Match on '{subject.Name}' does not cover variant '{variant.Name}'",
+                    $"Match on '{union.Name}' does not cover variant '{variant.Name}'",
                     DiagnosticSeverity.Warning,
                     match.Location)
                 {
@@ -1694,18 +1697,46 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// The union a match is over, resolved AT MOST ONCE: the one the BINDER
+    /// named, and <see cref="ResolveMatchSubject"/>'s arm-name answer only
+    /// where the binder named none.
+    /// <para>
+    /// That resolver's third strategy scans every visible type for a superset
+    /// of the arm names, so a consumer holding one unrelated union with those
+    /// names is handed it while the real subject sits in <c>AllTypes</c> as a
+    /// <c>TypeAliasDecl</c>, and it declines outright where two are supersets.
+    /// Every consumer reads this one answer, so TRULIC2097 and TRULIC2077
+    /// cannot name two unions for one match — the property
+    /// <c>PartialPatternCoverageTests.AnAliasSubjectBesideADecoyUnion_NamesNoForeignVariant</c>
+    /// pins.
+    /// </para>
+    /// </summary>
+    private static Func<VariantDomain?> MatchedUnion(
+        VariantDomain? subject, Func<SubjectDomain?> resolveDomain, SymbolTable symbols)
+    {
+        VariantDomain? union = null;
+        var resolved = false;
+
+        return () =>
+        {
+            if (!resolved)
+            {
+                resolved = true;
+                var bound = resolveDomain();
+                union = bound?.UnionName is { Length: > 0 } named
+                    ? BoundVariantDomain(named, bound.UnionDeclaringModule, symbols)
+                    : subject;
+            }
+
+            return union;
+        };
+    }
+
+    /// <summary>
     /// The payload fields of each variant, with the closure form each field's
     /// declared type admits — the input
     /// <see cref="MatchArmSubsumption.CoveredVariants"/> needs to decide whether
     /// a set of arms closes a field between them.
-    /// <para>
-    /// The BOUND subject is authoritative and the arm-name resolver is the
-    /// fallback, not the other way round. <see cref="ResolveMatchSubject"/>'s
-    /// third strategy declines when two unions are supersets of the arm names,
-    /// so it answers null for a subject the binder typed exactly — and then a
-    /// total arm set over a closed payload would draw the non-overridable
-    /// TRULIC2097.
-    /// </para>
     /// <para>
     /// POSITIVELY determined, never guessed: a field whose declared type is
     /// neither <c>Boolean</c> nor <c>Option</c> is
@@ -1714,74 +1745,49 @@ public static class TransitionAnalyzer
     /// </para>
     /// </summary>
     private static MatchArmSubsumption.PayloadResolver PayloadDomains(
-        VariantDomain? subject, Func<SubjectDomain?> resolveDomain, SymbolTable symbols)
-    {
-        VariantDomain? owner = null;
-        var resolved = false;
-
-        return variant =>
+        Func<VariantDomain?> matchedUnion) =>
+        variant =>
         {
-            if (!resolved)
-            {
-                resolved = true;
-
-                // The binder's answer WINS OUTRIGHT where it names a union, and
-                // declines rather than falling through: `ResolveMatchSubject`'s
-                // third strategy scans every visible type for a superset of the
-                // arm names, so a consumer holding one unrelated union with the
-                // same arm names is handed that union's payloads while the real
-                // subject sits in `AllTypes` as a `TypeAliasDecl`. Reading the
-                // closure from the wrong payload refuses a legal guarded match
-                // under the non-overridable TRULIC2097. The arm-name resolver
-                // fills in only where the binder named no union at all.
-                var bound = resolveDomain();
-                owner = bound?.UnionName is { Length: > 0 } named
-                    ? BoundVariantDomain(named, bound.UnionDeclaringModule, symbols)
-                    : subject;
-            }
-
-            var fields = owner?.PayloadOf(variant);
-            if (fields is null || fields.Count == 0) return null;
+            var fields = matchedUnion()?.PayloadOf(variant);
+            if (fields is not { Count: > 0 }) return null;
 
             var domains = new (string, MatchArmSubsumption.PayloadFieldDomain)[fields.Count];
             for (var i = 0; i < fields.Count; i++)
                 domains[i] = (fields[i].Name, DomainOfFieldType(fields[i].Type));
             return domains;
         };
-    }
 
     /// <summary>
     /// The declared union of that name, with its payloads — the half
     /// <see cref="SubjectDomain"/> drops, since it carries variant names only.
     /// <para>
-    /// The DECLARING module answers when the consumer's own table cannot. A
-    /// selective import hides the union an alias renames, and
-    /// probes/620-selective-alias-hidden-base states the rule that follows: an
-    /// import filter says what a consumer may SPELL and has no vote on how a
-    /// visible type UNFOLDS. Declines when no module declares it.
+    /// The DECLARING module answers FIRST. A name is unique only within a
+    /// module, so a consumer that declares its own <c>Status</c> beside a
+    /// selectively imported alias of another one would otherwise supply the
+    /// payload types of a different type than the binder named. The consumer's
+    /// table answers where the binder named no module, and
+    /// probes/620-selective-alias-hidden-base states why a hidden declaration
+    /// still answers: an import filter says what a consumer may SPELL and has
+    /// no vote on how a visible type UNFOLDS. Declines when neither reaches it.
     /// </para>
     /// </summary>
     private static VariantDomain? BoundVariantDomain(
         string name, string? declaringModule, SymbolTable symbols)
     {
-        if (VariantDomains.DomainOf(symbols.ResolveType(name, includeErrorTypes: true), symbols) is { } local)
-            return local;
-        if (AliasedVariantDomain(name, symbols) is { } viaAlias)
-            return viaAlias;
-
-        if (declaringModule is not { Length: > 0 } owner
-            || _moduleLookup is null
-            || !_moduleLookup.TryGetValue(owner, out var module))
-            return null;
-
-        var declaration = module.Declarations.FirstOrDefault(d =>
-            (d is UnionDecl u && string.Equals(u.Name, name, StringComparison.Ordinal))
-            || (d is ErrorDecl e && string.Equals(e.Name, name, StringComparison.Ordinal)));
-
-        return declaration is null
-            ? null
-            : VariantDomains.DomainOf(
+        if (declaringModule is { Length: > 0 } owner
+            && _moduleLookup is not null
+            && _moduleLookup.TryGetValue(owner, out var module)
+            && module.Declarations.FirstOrDefault(d =>
+                (d is UnionDecl u && string.Equals(u.Name, name, StringComparison.Ordinal))
+                || (d is ErrorDecl e && string.Equals(e.Name, name, StringComparison.Ordinal)))
+                is { } declaration)
+        {
+            return VariantDomains.DomainOf(
                 owner, declaration, VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]));
+        }
+
+        return VariantDomains.DomainOf(symbols.ResolveType(name, includeErrorTypes: true), symbols)
+            ?? AliasedVariantDomain(name, symbols);
     }
 
     /// <summary>
