@@ -164,12 +164,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   supply, and the `help:` line names the remedy. The rule reads one relation, so
   the bare, qualified and member-call spellings are one call site, and a
   `contextual` callee that declares no capability stays callable from anywhere.
-  `docs/language-reference.md` §4.4 states the rule. **Breaking:** a program that
-  wrote such a call no longer passes `compile check` — it did not emit before
-  either. The rule reaches a call in a FUNCTION; a call in a `verify` row, an
-  `example` value, a shape or alias check, a projection handler or a transition
-  arrow still reaches the host, and `probes/979-a-contextual-call-outside-a-function`
-  records that.
+  A pattern head is a binder, so a variant that shares a callee's name stays
+  legal. `docs/language-reference.md` §4.4 states the rule and where it stops.
+  **Breaking:** a program that wrote such a call no longer passes
+  `compile check` — it did not emit before either.
 - **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
   byte string answers `length`, `get`, `contains`, `take`, `drop` and
   `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,

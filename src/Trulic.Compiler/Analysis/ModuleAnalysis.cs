@@ -160,6 +160,16 @@ internal sealed class ModuleAnalysis
     // it is.
     private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _callCapabilities;
 
+    // The member spellings a TRANSITION ENTRY owns. `i.Go()` on an entity whose
+    // `transitions` block declares `Go()` names that entry, whatever else the
+    // scope calls `Go`, so the member arm below declines rather than answering
+    // about a same-named function. Over-approximate on purpose: the receiver is
+    // not typed here, so a genuine member call to a function whose name an
+    // unrelated entity's entry also claims goes unanswered rather than
+    // mis-answered. The BARE spelling is untouched, because it can never name
+    // an entry.
+    private readonly IReadOnlyCollection<string> _memberCallDeclines;
+
     // The BUILT-IN type names this module's scope rebinds to a declaration of
     // its own (or one an import brings). A resolver that SYNTHESISES such a
     // name — a comparison's `Boolean`, a literal's `Integer`, arithmetic's
@@ -189,6 +199,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, string> callReturnTypes,
         IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> callParameterSlots,
         IReadOnlyDictionary<string, IReadOnlyList<string>> callCapabilities,
+        IReadOnlyCollection<string> memberCallDeclines,
         IReadOnlyCollection<string> reboundBuiltInNames,
         IReadOnlyCollection<string> declarationClaimedBuiltInNames)
     {
@@ -209,6 +220,7 @@ internal sealed class ModuleAnalysis
         _callReturnTypes = callReturnTypes;
         _callParameterSlots = callParameterSlots;
         _callCapabilities = callCapabilities;
+        _memberCallDeclines = memberCallDeclines;
         _reboundBuiltInNames = reboundBuiltInNames;
         _declarationClaimedBuiltInNames = declarationClaimedBuiltInNames;
     }
@@ -727,6 +739,7 @@ internal sealed class ModuleAnalysis
                 : new Dictionary<string, string>(StringComparer.Ordinal),
             callSignatures.Slots,
             callSignatures.Capabilities,
+            callSignatures.MemberCallDeclines,
             VariantDomains.ReboundBuiltInNames(module, byName),
             VariantDomains.DeclarationClaimedBuiltInNames(module, byName));
     }
@@ -816,7 +829,9 @@ internal sealed class ModuleAnalysis
         QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
             _callCapabilities.TryGetValue(string.Join(".", q.Parts), out var qualified)
                 ? qualified : null,
-        MemberAccessExpr member when !IntrinsicMemberCalls.IsReserved(member.MemberName) =>
+        MemberAccessExpr member
+            when !IntrinsicMemberCalls.IsReserved(member.MemberName)
+                 && !_memberCallDeclines.Contains(member.MemberName) =>
             _callCapabilities.TryGetValue(member.MemberName, out var ufcs) ? ufcs : null,
         _ => null,
     };
@@ -830,13 +845,15 @@ internal sealed class ModuleAnalysis
     /// walk so the two indexes can never describe different scopes.
     /// </summary>
     private static (Dictionary<string, IReadOnlyList<ParamDecl?>> Slots,
-                    Dictionary<string, IReadOnlyList<string>> Capabilities)
+                    Dictionary<string, IReadOnlyList<string>> Capabilities,
+                    HashSet<string> MemberCallDeclines)
         BuildCallSignatures(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
         var slots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
         var capabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var poisonedCapabilities = new HashSet<string>(StringComparer.Ordinal);
+        var memberCallDeclines = new HashSet<string>(StringComparer.Ordinal);
 
         // Each parameter kept only if ITS OWN declared type name means the same
         // declaration in the consuming module as where the function was
@@ -907,6 +924,8 @@ internal sealed class ModuleAnalysis
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
             Offer(fn.Name, fn, module);
+        foreach (var name in TransitionEntryNames(module))
+            memberCallDeclines.Add(name);
 
         foreach (var import in module.Imports)
         {
@@ -926,6 +945,8 @@ internal sealed class ModuleAnalysis
                 foreach (var qualifier in ImportBindings.QualifiersOf(import))
                     Offer(qualifier + "." + fn.Name, fn, source);
             }
+            foreach (var name in TransitionEntryNames(source))
+                memberCallDeclines.Add(name);
         }
 
         // NOTHING is poisoned here for sharing a spelling with a constructor
@@ -952,14 +973,35 @@ internal sealed class ModuleAnalysis
 
         foreach (var key in poisoned)
             slots.Remove(key);
-        // A spelling two visible functions claim with DIFFERENT capability
-        // lists is removed rather than resolved by order. Threading is what a
-        // consumer does with this answer, and threading the wrong list emits a
-        // call the host refuses; declining costs a missed diagnostic on a
-        // program that is already ambiguous (TRULIC2003).
+        // A spelling two visible functions claim is removed rather than
+        // resolved by order, and EITHER disagreement removes it: both indexes
+        // state "this spelling names exactly one function", so a spelling whose
+        // signature is ambiguous cannot answer here either. Declining costs a
+        // missed diagnostic on a program that is already ambiguous
+        // (TRULIC2003).
+        foreach (var key in poisoned)
+            capabilities.Remove(key);
         foreach (var key in poisonedCapabilities)
             capabilities.Remove(key);
-        return (slots, capabilities);
+        return (slots, capabilities, memberCallDeclines);
+    }
+
+    /// <summary>The entry names one module's <c>transitions</c> blocks declare,
+    /// over shapes and entities alike.</summary>
+    private static IEnumerable<string> TransitionEntryNames(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var transitions = decl switch
+            {
+                ShapeDecl shape => shape.Transitions,
+                EntityDecl entity => entity.Transitions,
+                _ => null,
+            };
+            if (transitions is null) continue;
+            foreach (var entry in transitions.Entries)
+                yield return entry.Name;
+        }
     }
 
     /// <summary>Whether two offers of one spelling declare the same slots. A

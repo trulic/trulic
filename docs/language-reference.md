@@ -3086,7 +3086,31 @@ anywhere: it takes no capability parameter, so there is nothing to supply.
 
 The rule is over the capability relation, not over where the text sits, so the
 call spelling does not change it: a bare call, a qualified call through an
-import and the member-call spelling `s.Stamp()` are one call site.
+import and the member-call spelling `s.Stamp()` are one call site. A **pattern**
+is not a call site. `Ready(a) =>` in a `match` arm or a `table` row binds a
+payload, so a variant that shares a `contextual` function's name is legal.
+
+#### Where the rule stops
+
+TRULIC2119 reads the capability set of the calling **function**. Six other
+places can also call a function, and the rule says nothing about them:
+
+| Place | What happens today |
+| :--- | :--- |
+| A `verify` row's expected value | The host compiler reports the missing argument. |
+| An `example` value | The host compiler reports the missing argument. |
+| A `shape` or `entity` declaration `check` | The host compiler reports the missing argument. |
+| A refined `type` alias `check` | The host compiler reports the missing argument. |
+| A `projection` handler | The host compiler reports the missing argument. |
+| A `transitions` arrow's `check` | The host compiler reports the missing argument, even when the block declares `using [...]`. |
+
+Do not call a `contextual` function from those places. The first five hold no
+`using [...]` clause, so nothing can supply the capability. The last one holds a
+clause and the generated code does not yet read it.
+
+A `proof` or a `conjecture` row is different again. Neither becomes host code,
+so a `contextual` call in one runs on the frozen capability values §6.5
+describes.
 
 ## 4.6 Implicit Input Binding (The Facade)
 

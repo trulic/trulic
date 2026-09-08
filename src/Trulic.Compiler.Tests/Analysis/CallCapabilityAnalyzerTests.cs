@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
@@ -523,6 +524,203 @@ public class CallCapabilityAnalyzerTests
     }
 
     /// <summary>
+    /// A <c>contextual</c> caller may declare no capability at all, and it has
+    /// no <c>using [...]</c> clause to name when it does not. The holder clause
+    /// says what it holds instead of printing an empty list the source never
+    /// wrote.
+    /// </summary>
+    [Fact]
+    public void AContextualCallerDeclaringNoCapability_IsNamedByWhatItHolds()
+    {
+        var diagnostics = Analyze("""
+            module Probe
+
+            contextual Read(n: Integer): Boolean
+              using [Moment]
+            {
+              return n > 0;
+            }
+
+            contextual Pick(n: Integer): Integer
+            {
+              return match Read(n) {
+                true => 1
+                false => 2
+              };
+            }
+            """);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal(
+            "Function 'Pick' calls contextual function 'Read', which requires capability "
+            + "'Moment'. 'Pick' is contextual and declares no capability.",
+            error.Message);
+        Assert.DoesNotContain("using []", error.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Add 'Moment' to the `using [...]` clause of 'Pick', or call a function that "
+            + "requires no capability.",
+            error.Help);
+    }
+
+    /// <summary>
+    /// A member spelling a transition entry owns names that entry, not a
+    /// top-level function that shares the word. The rule declines rather than
+    /// reporting a call to a function the program never names there.
+    /// </summary>
+    [Fact]
+    public void AMemberCallNamingATransitionEntry_IsSilent()
+    {
+        Assert.Empty(Analyze("""
+            module Probe
+
+            union Status {
+              Draft
+              Live
+            }
+
+            contextual Go(n: Integer): Boolean
+              using [Moment]
+            {
+              return n > 0;
+            }
+
+            entity Item {
+              Id: Uuid
+              Status: Status
+
+              transitions on Status {
+                Go() {
+                  Draft => Live
+                }
+              }
+            }
+
+            pure Advance(i: Item): Item
+            {
+              return i.Go();
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A pattern head is a BINDER, not a call site, whatever construct carries
+    /// it. `Ready(v) =&gt;` parses as a <see cref="CallExpr"/> identical to a
+    /// call, so a rule that reasons about EVALUATED code rides
+    /// <see cref="AstWalk.EvaluatedChildren"/>; asking about the pattern head
+    /// resolves it against whatever function shares the variant's name.
+    /// <para>
+    /// The payload matters. A payload-LESS variant never parses as a
+    /// <see cref="CallExpr"/> at all, so a silence cell written with one cannot
+    /// see this and cannot go red.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PatternPositions))]
+    public void APatternHeadSpelledLikeAContextualFunction_IsSilent(string _, string body)
+    {
+        Assert.Empty(Analyze($$"""
+            module Probe
+
+            union Signal {
+              Ready(Amount: Integer)
+              Idle
+            }
+
+            contextual Ready(n: Integer): Boolean
+              using [Moment]
+            {
+              return n > 0;
+            }
+
+            pure Fold(s: Signal, flag: Boolean): Integer
+            {
+            {{body}}
+            }
+            """));
+    }
+
+    public static TheoryData<string, string> PatternPositions()
+    {
+        var data = new TheoryData<string, string>();
+
+        data.Add("a match arm", """
+              return match s {
+                Ready(a) => a
+                Idle => 0
+              };
+            """);
+
+        data.Add("a nested match pattern", """
+              return match s {
+                Ready(Ready(a)) => a
+                Ready(a) => a
+                Idle => 0
+              };
+            """);
+
+        data.Add("a table row", """
+              return table (s, flag) {
+                (Ready(a), true) => a
+                (Ready(a), _) => a
+                (Idle, _) => 0
+              };
+            """);
+
+        return data;
+    }
+
+    /// <summary>
+    /// The other side of the same walk: an arm's BODY and a row's RESULT are
+    /// evaluated, so a call there is a call. Without this the pattern fix could
+    /// be a blanket "skip everything under a match".
+    /// </summary>
+    [Theory]
+    [InlineData("a match arm body", """
+          return match s {
+            Ready(a) => Ready(a)
+            Idle => false
+          };
+        """)]
+    [InlineData("a match guard", """
+          return match s {
+            Ready(a) when Ready(a) => true
+            _ => false
+          };
+        """)]
+    [InlineData("a table row result", """
+          return table (s, flag) {
+            (Ready(a), true) => Ready(a)
+            (Ready(a), _) => false
+            (Idle, _) => false
+          };
+        """)]
+    public void ACallInAnEvaluatedPositionUnderAPattern_IsRefused(string _, string body)
+    {
+        var diagnostics = Analyze($$"""
+            module Probe
+
+            union Signal {
+              Ready(Amount: Integer)
+              Idle
+            }
+
+            contextual Ready(n: Integer): Boolean
+              using [Moment]
+            {
+              return n > 0;
+            }
+
+            pure Fold(s: Signal, flag: Boolean): Boolean
+            {
+            {{body}}
+            }
+            """);
+
+        Assert.NotEmpty(diagnostics);
+        Assert.All(diagnostics, d => Assert.Equal("TRULIC2119", d.Code));
+    }
+
+    /// <summary>
     /// A <c>proof</c> or <c>conjecture</c> row is not lowered to C#: a proof is
     /// encoded for the SMT solver and a conjecture is evaluated by the sampler,
     /// neither through <c>ExpressionEmitter</c>. This rule holds the
@@ -553,12 +751,9 @@ public class CallCapabilityAnalyzerTests
 
     /// <summary>
     /// The scopes this rule does NOT reach, pinned so the boundary is a
-    /// measured claim rather than an omission. Each one still emits CS7036
-    /// today, and each is recorded as a probe under
-    /// <c>probes/979-a-contextual-call-outside-a-function</c>. The rule reaches
-    /// a FUNCTION's capability scope, which is the relation #655 and #657 name;
-    /// every scope below holds no <c>using [...]</c> clause a remedy could
-    /// extend, so refusing there is a language decision this rule does not take.
+    /// measured claim rather than an omission.
+    /// <see cref="CallCapabilityAnalyzer"/> states which scopes those are and
+    /// why; each one keeps its own probe, named on its row below.
     /// </summary>
     [Theory]
     [MemberData(nameof(ScopesOutsideTheRule))]
@@ -579,6 +774,7 @@ public class CallCapabilityAnalyzerTests
 
         var data = new TheoryData<string, string>();
 
+        // probes/979-a-contextual-call-in-a-verify-row
         data.Add("a verify row's expectation", $$"""
             module Probe
 
@@ -593,6 +789,7 @@ public class CallCapabilityAnalyzerTests
             }
             """);
 
+        // probes/979-a-contextual-call-in-an-example-value
         data.Add("an example value", $$"""
             module Probe
 
@@ -607,6 +804,7 @@ public class CallCapabilityAnalyzerTests
             }
             """);
 
+        // probes/979-a-contextual-call-in-a-shape-check
         data.Add("a shape's declaration check", $$"""
             module Probe
 
@@ -628,6 +826,7 @@ public class CallCapabilityAnalyzerTests
             }
             """);
 
+        // probes/979-a-contextual-call-in-an-alias-check
         data.Add("a refined alias's check", """
             module Probe
 
@@ -641,6 +840,7 @@ public class CallCapabilityAnalyzerTests
               check Ready(value) rejects InvalidPositive("value must be ready")
             """);
 
+        // probes/979-a-contextual-call-in-a-projection-handler
         data.Add("a projection handler", $$"""
             module Probe
 
@@ -667,6 +867,7 @@ public class CallCapabilityAnalyzerTests
             }
             """);
 
+        // probes/979-a-contextual-call-in-a-transition-arrow
         data.Add("a transition arrow's check", """
             module Probe
 
@@ -691,6 +892,44 @@ public class CallCapabilityAnalyzerTests
               Status: Status
 
               transitions on Status {
+                Go() {
+                  Draft => Live
+                    check Ready(N)
+                      rejects GoError.NotReady
+                }
+              }
+            }
+            """);
+
+        // The `using` variant is its own row, not a note about the one above:
+        // this block DOES hold a clause, and the rule is silent all the same.
+        // probes/979-a-contextual-call-in-a-transition-arrow-with-a-clause
+        data.Add("a transition arrow's check, block declaring the capability", """
+            module Probe
+
+            union Status {
+              Draft
+              Live
+            }
+
+            error GoError {
+              NotReady
+            }
+
+            contextual Ready(n: Integer): Boolean
+              using [Moment]
+            {
+              return n > 0;
+            }
+
+            entity Item {
+              Id: Uuid
+              N: Integer
+              Status: Status
+
+              transitions on Status {
+                using [Moment]
+
                 Go() {
                   Draft => Live
                     check Ready(N)
@@ -747,12 +986,34 @@ public class CallCapabilityAnalyzerTests
     /// (<c>ConfigSeverityPolicy.trulic</c>), and this code must stay in it: a
     /// project that switched the rule off would get the CS7036 back, which is
     /// the failure the code exists to replace.
+    /// <para>
+    /// Asked through the LOADER, which derives the band from the code itself.
+    /// A hard-coded band would keep answering "false" after a renumber out of
+    /// 2xxx, which is exactly the edit the pin exists to notice.
+    /// </para>
     /// </summary>
     [Fact]
     public void TheCodeIsNonOverridable()
     {
-        Assert.False(
-            Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(
-                2, DiagnosticCodes.CallerLacksCalleeCapability));
+        var json = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".json");
+        File.WriteAllText(json, $$"""
+            {
+              "diagnostics": {
+                "{{DiagnosticCodes.CallerLacksCalleeCapability}}": "none"
+              }
+            }
+            """);
+        try
+        {
+            var (config, diagnostics) = Trulic.Compiler.Config.TrulicProjectConfigLoader.Load(json);
+
+            var refusal = Assert.Single(diagnostics);
+            Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, refusal.Code);
+            Assert.Empty(config.Diagnostics);
+        }
+        finally
+        {
+            File.Delete(json);
+        }
     }
 }

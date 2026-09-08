@@ -1562,15 +1562,10 @@ public static class DiagnosticCodes
     /// <para>
     /// ONE code covers both quantifiers, because both are the same question
     /// asked of one relation: does the caller's capability set cover the
-    /// callee's? The message names the caller, the callee and every capability
-    /// the caller cannot supply; the <c>help:</c> line names the remedy, which
-    /// is the caller's <c>using [...]</c> clause in both cases.
-    /// </para>
-    /// <para>
-    /// Which spellings and which calling scopes this reaches is stated by
-    /// <see cref="Analysis.CallCapabilityAnalyzer"/>, and what a call target
-    /// NAMES is <see cref="Analysis.ModuleAnalysis.CallCapabilities"/>'s
-    /// answer, not a name test of this rule's own.
+    /// callee's? Which spellings and which calling scopes this reaches is
+    /// stated by <see cref="Analysis.CallCapabilityAnalyzer"/>, and what a call
+    /// target NAMES is
+    /// <see cref="Analysis.ModuleAnalysis.CallCapabilities"/>'s answer.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable. A knob here would restore the

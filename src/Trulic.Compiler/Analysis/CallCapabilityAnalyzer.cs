@@ -25,22 +25,42 @@ namespace Trulic.Compiler.Analysis;
 /// issues name are the same question asked of those two sets.
 /// </para>
 /// <para>
-/// SCOPE. The rule reaches a call in a FUNCTION — its body and its
-/// <c>check</c> clauses, which <c>FunctionEmitter</c> lowers into one emitted
-/// method under one capability scope. It does not reach a call in a scope that
-/// holds no <c>using [...]</c> clause at all: a <c>verify</c> row, an
-/// <c>example</c> value, a shape or alias check, a projection handler, or a
-/// transition arrow. Those still emit CS7036, and
-/// <c>probes/979-a-contextual-call-outside-a-function</c> records each one; a
-/// rule there would refuse a program whose author has no remedy to apply, which
-/// is a language decision this rule does not take.
+/// SCOPE, and this is the surface that states it. The rule reaches a call in a
+/// FUNCTION — its body and its <c>check</c> clauses, which
+/// <c>FunctionEmitter</c> lowers into one emitted method under one capability
+/// scope, because that emitter is the only site that calls
+/// <c>ExpressionEmitter.SetCapabilityContext</c>. Six other scopes lower a call
+/// and are outside, each with its own probe, and they are outside for TWO
+/// different reasons:
+/// <list type="bullet">
+///   <item>A <c>verify</c> row's expectation, an <c>example</c> value, a shape
+///   declaration check, a refined alias check and a projection handler hold no
+///   <c>using [...]</c> clause at all. Refusing there would refuse a program
+///   whose author has no clause to extend, which is a language decision this
+///   rule does not take.</item>
+///   <item>A transition arrow is NOT that case, and saying it is would be
+///   false: a <c>transitions</c> block does declare <c>using [...]</c>, and
+///   <c>TransitionEmitter</c> puts those capability parameters on the emitted
+///   entry method. It never establishes the capability context, so that scope
+///   gets neither the threading nor this rule. That is a mechanism gap in the
+///   emitter — #655's titled half one scope over — not a language question,
+///   and closing it belongs to the emitter rather than here.</item>
+/// </list>
+/// Every one of the six still emits CS7036, measured in both directions by
+/// <c>ContextualCapabilityThreadingTests</c> and by a probe per scope.
 /// </para>
 /// <para>
-/// A <c>proof</c> or <c>conjecture</c> row is outside for a different reason
-/// and stays outside even if the scope above widens: no emitter lowers one. A
-/// proof is encoded for the SMT solver and a conjecture is evaluated by
+/// A <c>proof</c> or <c>conjecture</c> row is outside for a third reason and
+/// stays outside even if the scopes above are taken in: no emitter lowers one.
+/// A proof is encoded for the SMT solver and a conjecture is evaluated by
 /// <c>ConjectureSampler</c>'s interpreter, so a contextual call there emits and
 /// runs today.
+/// </para>
+/// <para>
+/// A PATTERN head is not a call site. <c>Ready(v) =&gt;</c> parses as a
+/// <see cref="Ast.CallExpr"/> identical to a call, so this rule descends
+/// <see cref="AstWalk.EvaluatedChildren"/>: it is an EDGE consumer, and the
+/// pattern edges are what that walk excludes.
 /// </para>
 /// <para>
 /// What a call target NAMES is <see cref="ModuleAnalysis.CallCapabilities"/>'s
@@ -80,8 +100,7 @@ public static class CallCapabilityAnalyzer
     /// The expressions <c>FunctionEmitter</c> lowers into the emitted method,
     /// which is the extent of one capability scope: the body, and each
     /// <c>check</c> clause's condition and rejection payload. The verify /
-    /// proof / conjecture rows a function also carries are NOT here — see the
-    /// scope paragraphs on this class.
+    /// proof / conjecture rows a function also carries are NOT here.
     /// </summary>
     private static IEnumerable<AstNode> LoweredRoots(FunctionDecl function)
     {
@@ -101,10 +120,16 @@ public static class CallCapabilityAnalyzer
                 yield return call;
     }
 
+    /// <summary>
+    /// The evaluated walk. This rule is an EDGE consumer — does this code reach
+    /// a capability-bearing callee — so a pattern position is not a call
+    /// position, and <see cref="AstWalk.EvaluatedChildren"/> is what excludes
+    /// them. An arm's body, an arm's guard and a table row's result stay in.
+    /// </summary>
     private static IEnumerable<AstNode> Descendants(AstNode node)
     {
         yield return node;
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in AstWalk.EvaluatedChildren(node))
             foreach (var descendant in Descendants(child))
                 yield return descendant;
     }
@@ -116,6 +141,10 @@ public static class CallCapabilityAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
+        // The name is read BEFORE the relation, so a target this rule cannot
+        // name declines instead of reaching a decided finding it then drops.
+        if (CalleeName(call.Target) is not { } callee)
+            return;
         if (analysis.CallCapabilities(call.Target) is not { Count: > 0 } required)
             return;
 
@@ -125,14 +154,11 @@ public static class CallCapabilityAnalyzer
         if (missing.Count == 0)
             return;
 
-        var callee = CalleeName(call.Target);
-        if (callee is null)
-            return;
-
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.CallerLacksCalleeCapability,
             $"Function '{caller.Name}' calls contextual function '{callee}', which requires "
-            + $"{Capabilities(missing)}. {HolderClause(caller)}",
+            + $"{(missing.Count == 1 ? "capability " : "capabilities ")}{Quoted(missing)}. "
+            + HolderClause(caller),
             DiagnosticSeverity.Error,
             call.Location)
         {
@@ -153,32 +179,30 @@ public static class CallCapabilityAnalyzer
     /// <summary>Every capability the caller cannot supply, in the callee's
     /// declared order. Naming one of two sends the author round the loop a
     /// second time.</summary>
-    private static string Capabilities(IReadOnlyList<string> missing)
+    private static string Quoted(IReadOnlyList<string> names)
     {
-        var quoted = missing.Select(capability => $"'{capability}'").ToList();
-        var names = quoted.Count == 1
-            ? quoted[0]
-            : string.Join(", ", quoted.Take(quoted.Count - 1)) + " and " + quoted[quoted.Count - 1];
-        return (quoted.Count == 1 ? "capability " : "capabilities ") + names;
-    }
-
-    private static string HolderClause(FunctionDecl caller) =>
-        caller.Kind == FunctionKind.Contextual
-            ? $"'{caller.Name}' declares `using [{string.Join(", ", caller.Capabilities)}]`."
-            : "A pure function holds no capability.";
-
-    private static string Remedy(FunctionDecl caller, IReadOnlyList<string> missing) =>
-        caller.Kind == FunctionKind.Contextual
-            ? $"Add {Names(missing)} to the `using [...]` clause of '{caller.Name}', or call a "
-              + "function that requires no capability."
-            : $"Declare '{caller.Name}' as `contextual` with `using [{string.Join(", ", missing)}]`, "
-              + "or call a function that requires no capability.";
-
-    private static string Names(IReadOnlyList<string> missing)
-    {
-        var quoted = missing.Select(capability => $"'{capability}'").ToList();
+        var quoted = names.Select(name => $"'{name}'").ToList();
         return quoted.Count == 1
             ? quoted[0]
             : string.Join(", ", quoted.Take(quoted.Count - 1)) + " and " + quoted[quoted.Count - 1];
     }
+
+    /// <summary>
+    /// What the caller holds, in the caller's own spelling. A
+    /// <c>contextual</c> function may declare no capability at all, and it has
+    /// no <c>using [...]</c> clause to name when it does not.
+    /// </summary>
+    private static string HolderClause(FunctionDecl caller) =>
+        caller.Kind != FunctionKind.Contextual
+            ? "A pure function holds no capability."
+            : caller.Capabilities.Count == 0
+                ? $"'{caller.Name}' is contextual and declares no capability."
+                : $"'{caller.Name}' declares `using [{string.Join(", ", caller.Capabilities)}]`.";
+
+    private static string Remedy(FunctionDecl caller, IReadOnlyList<string> missing) =>
+        caller.Kind == FunctionKind.Contextual
+            ? $"Add {Quoted(missing)} to the `using [...]` clause of '{caller.Name}', or call a "
+              + "function that requires no capability."
+            : $"Declare '{caller.Name}' as `contextual` with `using [{string.Join(", ", missing)}]`, "
+              + "or call a function that requires no capability.";
 }

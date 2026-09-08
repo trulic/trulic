@@ -27,9 +27,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// reports, and the exact Roslyn codes the emit produces. Clean on both is the
 /// default. A cell with a Trulic code is REFUSED, so it never reaches the
 /// emitter and its Roslyn set is empty by construction; a cell with a Roslyn
-/// code is a program analysis accepts and the host rejects. One field could
-/// not hold both states, which is why the refusal of #657's cell widened the
-/// observable rather than moving that cell to another class.
+/// code is a program analysis accepts and the host rejects.
+/// <see cref="Trulic.Compiler.Analysis.CallCapabilityAnalyzer"/> states which
+/// relations TRULIC2119 refuses and which scopes it leaves to the host.
 /// </para>
 /// <para>
 /// Every non-clean cell names the issue that explains it, asserted in BOTH
@@ -183,14 +183,33 @@ public class ContextualCapabilityThreadingTests
                 "n.Read()"),
             [], [], "lowered to a plain static call; nothing to thread"),
 
-        // BROKEN, deliberately, and each for one reason: the call sits in a
-        // scope that holds no `using [...]` clause, so the emitter threads
-        // nothing and the host refuses the call. TRULIC2119 reaches a call in a
-        // FUNCTION, which is the relation #655 and #657 name; a rule over these
-        // scopes would refuse a program whose author has no clause to extend,
-        // and that is a language decision this change does not take.
-        // `probes/979-a-contextual-call-outside-a-function` carries the same
-        // measurement in the probe corpus.
+        // A pattern head is a binder, not a call site, so a variant that shares
+        // a capability-bearing function's name is legal on both sides. The
+        // payload is what makes the cell able to fail: a payload-less variant
+        // never parses as a call.
+        ["a match arm pattern spelled like the callee"] = new(
+            PatternHead("""
+                  return match s {
+                    Ready(a) => a
+                    Idle => 0
+                  };
+                """),
+            [], [], "probes/979-a-pattern-head-spelled-like-a-contextual-function"),
+
+        ["a table row pattern spelled like the callee"] = new(
+            PatternHead("""
+                  return table (s, flag) {
+                    (Ready(a), true) => a
+                    (Ready(a), _) => a
+                    (Idle, _) => 0
+                  };
+                """),
+            [], [], "probes/979-a-pattern-head-spelled-like-a-contextual-function"),
+
+        // BROKEN, deliberately: the call sits in a scope TRULIC2119 does not
+        // reach, so the emitter threads nothing and the host refuses the call.
+        // `CallCapabilityAnalyzer` states which scopes those are and why. Each
+        // one keeps its own probe, named on its cell.
         ["a verify row's expectation"] = new(
             OutsideAFunction("""
                 pure Id(n: Integer): Integer
@@ -201,7 +220,7 @@ public class ContextualCapabilityThreadingTests
                   return n;
                 }
                 """),
-            [], ["CS7036"], "no diagnostic reaches a call in a verify row"),
+            [], ["CS7036"], "probes/979-a-contextual-call-in-a-verify-row"),
 
         ["an example value"] = new(
             OutsideAFunction("""
@@ -213,7 +232,7 @@ public class ContextualCapabilityThreadingTests
                   }
                 }
                 """),
-            [], ["CS7036"], "no diagnostic reaches a call in an example value"),
+            [], ["CS7036"], "probes/979-a-contextual-call-in-an-example-value"),
 
         ["a projection handler"] = new(
             OutsideAFunction("""
@@ -243,7 +262,7 @@ public class ContextualCapabilityThreadingTests
                   }
                 }
                 """),
-            [], ["CS7036"], "no diagnostic reaches a call in a projection handler"),
+            [], ["CS7036"], "probes/979-a-contextual-call-in-a-projection-handler"),
     };
 
     /// <summary>
@@ -276,6 +295,38 @@ public class ContextualCapabilityThreadingTests
             }
             """;
     }
+
+    /// <summary>
+    /// A pure fold whose pattern head is spelled like a capability-bearing
+    /// <c>contextual</c> function. The variant CARRIES a payload, which is what
+    /// makes the pattern parse as a call in the first place.
+    /// </summary>
+    private static string PatternHead(string body) => $$"""
+        module App
+
+        union Signal {
+          Ready(Amount: Integer)
+          Idle
+        }
+
+        contextual Ready(n: Integer): Boolean
+          using [Moment]
+          verify "ready" {
+            (1, moment: "{{Moment}}") == true
+          }
+        {
+          return n > 0;
+        }
+
+        pure Fold(s: Signal, flag: Boolean): Integer
+          verify "folds" {
+            (Signal.Ready(2), true) == 2
+            (Signal.Idle, false) == 0
+          }
+        {
+        {{body}}
+        }
+        """;
 
     /// <summary>
     /// One capability-bearing callee, plus a declaration that calls it from a

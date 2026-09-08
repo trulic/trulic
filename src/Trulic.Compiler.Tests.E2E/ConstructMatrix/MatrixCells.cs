@@ -80,15 +80,17 @@ internal static class MatrixCells
     // than assumed. The callee that declares NO capability is the row that
     // keeps the rule off `contextual` itself.
     //
-    // Excluded, with reasons: a call in a scope that is not a function — a
-    // verify row, an example value, a shape or alias check, a projection
-    // handler, a transition arrow — is outside this rule, so a cell there
-    // would classify as an invariant violation rather than say anything about
-    // this family; `ContextualCapabilityThreadingTests` and
-    // `probes/979-a-contextual-call-outside-a-function` carry that
-    // measurement. A `proof` or `conjecture` row is outside for a different
-    // reason (no emitter lowers one) and is pinned by
-    // `CallCapabilityAnalyzerTests.ACallInAConjectureRow_IsSilent`.
+    // The POSITION axis carries the third value the relation can be written
+    // in: a pattern head, which is a binder and not a call. Both its cells are
+    // legal, and the variant carries a payload — a payload-less one never
+    // parses as a call, so a cell built from one could not fail.
+    //
+    // Excluded, with reasons: a call in a scope that is not a function is
+    // outside this rule (`CallCapabilityAnalyzer` states which scopes and
+    // why), so a cell there would classify as an invariant violation rather
+    // than say anything about this family;
+    // `ContextualCapabilityThreadingTests` and a probe per scope carry that
+    // measurement.
     // ---------------------------------------------------------------------
     private static IEnumerable<MatrixCell> CapabilityScopes()
     {
@@ -171,6 +173,50 @@ internal static class MatrixCells
                 ],
                 ExpectLegal: legal,
                 RequiredCode: legal ? null : "TRULIC2119");
+        }
+
+        foreach (var (position, body) in new[]
+        {
+            ("match-arm", """
+                  return match s {
+                    Ready(a) => a
+                    Idle => 0
+                  };
+                """),
+            ("table-row", """
+                  return table (s, flag) {
+                    (Ready(a), true) => a
+                    (Ready(a), _) => a
+                    (Idle, _) => 0
+                  };
+                """),
+        })
+        {
+            yield return new MatrixCell($"capability-scope/pattern-head/{position}", $$"""
+                module Matrix.Cell
+
+                union Signal {
+                  Ready(Amount: Integer)
+                  Idle
+                }
+
+                contextual Ready(n: Integer): Boolean using [Moment]
+                  verify "ready" {
+                    (1) == true
+                  }
+                {
+                  return n > 0;
+                }
+
+                pure Fold(s: Signal, flag: Boolean): Integer
+                  verify "folds" {
+                    (Signal.Ready(2), true) == 2
+                    (Signal.Idle, false) == 0
+                  }
+                {
+                {{body}}
+                }
+                """, expectLegal: true);
         }
     }
 

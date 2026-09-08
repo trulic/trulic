@@ -159,9 +159,6 @@ public class DocsSnippetsCompilationTests
         // accepted all three programs. Their blocks are now checked as CLEAN
         // in the same file, which is the stronger claim: the section states a
         // fix that this gate re-measures, rather than a refusal nothing reads.
-        // The audit's pure-calls-contextual finding goes the other way: the
-        // program it recorded as accepted is now refused, so its block states
-        // the fix as the refusal this gate re-measures.
         "docs/planning/unknown-unknowns-audit-2026-09.md#Probe.PureCallsContextual",
     ];
 
