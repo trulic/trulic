@@ -161,8 +161,8 @@ The separate Runtime job fails on an invalid report and uploads that report for
 inspection even when the job is red.
 
 The percentage gates nothing, deliberately, and a threshold can arrive from
-either of two places: `stryker-config.json`, and the scheduled run's own command
-line, which beats it.
+either of two source classes: a Stryker configuration file, or the scheduled
+run's own command line, which beats its selected configuration.
 `WorkflowMutationThresholdTests` holds the decision against both — the workflow
 half as an allowlist over the arguments the run passes, rather than a search for
 the flag whose name is known today. A threshold set by either route fails naming

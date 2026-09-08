@@ -48,6 +48,21 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class MutationBlindSpotMapTests
 {
+    [Fact]
+    public void MapOwnershipSummary_NamesBothStrykerConfigs()
+    {
+        var map = File.ReadAllText(RepoFile(MapPath));
+        var start = map.IndexOf("**Gated.**", StringComparison.Ordinal);
+        var paragraph = map[start..];
+        var end = Regex.Match(paragraph, @"\r?\n\r?\n").Index;
+        var configs = Regex.Matches(paragraph[..end], @"`(?<path>[^`]*stryker[^`]*-config\.json)`")
+            .Select(match => match.Groups["path"].Value)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(["stryker-config.json", "stryker-runtime-config.json"], configs);
+    }
+
     private const string MapPath = "docs/testing/mutation-blind-spot-map.md";
     private const string StrykerConfigPath = "stryker-config.json";
     private const string MutationWorkflowPath = ".github/workflows/mutation.yml";

@@ -294,7 +294,8 @@ The distinction is the point of the file, so it is stated rather than implied.
 **Gated.** Every marker block above is re-derived from its owner by
 `MutationBlindSpotMapTests` and compared as an exact set: the operator list
 against `MutationOp` by reflection; `project`, `test-projects`,
-`mutation-level`, `thresholds.break` and `mutate` against `stryker-config.json`;
+`mutation-level`, `thresholds.break` and `mutate` against
+`stryker-config.json` and `stryker-runtime-config.json`;
 the trigger set, the schedule's cron expressions, the subtree list and the
 aggregate's fault modes — each mode against the condition guarding it — against
 `mutation.yml`; the gate's own triggers, its two modes and their projects
