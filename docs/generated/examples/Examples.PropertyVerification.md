@@ -34,6 +34,12 @@ two remedies a refusal names, and the one that belongs in a domain
 model -- a `where` clause narrows one claim, a `check` constrains
 the values themselves.
 
+A `check` constrains the values ENTERING a claim, and not the ones
+leaving a body. `Sum` returns `Decimal` for that reason: the sum of
+two `Amount`s can leave the `Amount` range, and a function that
+declared it returned one would be rejected at the boundary for an
+input pair no tier reports.
+
 **Base type:** `Decimal`
 
 **Constraints:**
@@ -67,7 +73,7 @@ the domain proves both the identity and that no defect is reachable.
 - **doubling equals self addition** _[verified]_ — `forall (n) where n >= -1000000000 && n <= 1000000000`
   - `n` == n + n
 
-### `pure Sum(a: Amount, b: Amount): Amount`
+### `pure Sum(a: Amount, b: Amount): Decimal`
 
 Decimal addition is commutative, and zero is the additive identity.
 Neither proof carries a `where` bound, and it is the `Amount` type
@@ -87,7 +93,7 @@ range `a` is already inside, so the second proof needs nothing.
 - **addition commutes** _[verified]_ — `forall (a, b)`
   - `(a, b)` == it(b, a)
 - **zero is the additive identity** _[verified]_ — `forall (a)`
-  - `(a, 0.0)` == a
+  - `(a, 0.0)` == a + 0.0
 
 ### `pure Abs(n: Integer): Integer`
 

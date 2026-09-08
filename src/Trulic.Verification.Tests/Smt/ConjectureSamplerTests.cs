@@ -522,13 +522,16 @@ pure Apply(r: Rate): Rate
     [Fact]
     public void Refuses_WhenWhereFilterAlwaysFalse()
     {
-        // `n == n + 1` is never true for integers, so the where filter
-        // eliminates every case before the assertion is checked.
+        // `n != n` is never true, so the where filter eliminates every case
+        // before the assertion is checked. The filter carries no arithmetic on
+        // purpose: a filter that OVERFLOWS on a sampled input is a defect of
+        // the claim's own domain and reports Failed, which
+        // `AWhereClauseThatOverflows_IsAFailedRow_NamingTheSite` measures.
         var r = Sample(@"
 module T
 
 pure Echo(n: Integer): Integer
-  conjecture ""vacuous"" forall (n) where n == n + 1 {
+  conjecture ""vacuous"" forall (n) where n != n {
     (n) == n + 1
   }
 {
@@ -824,7 +827,7 @@ pure Bad(n: Integer): Integer
 module T
 
 pure Sum(a: Integer, b: Integer): Integer
-  conjecture ""sum properties"" forall (a, b) {
+  conjecture ""sum properties"" forall (a, b) where a >= -1000 && a <= 1000 && b >= -1000 && b <= 1000 {
     (a, b) == b + a
     (a, b) >= a + b
     (a, b) <= a + b
@@ -1173,11 +1176,14 @@ pure Double(n: Integer): Integer
         // come back as `long` from EvalLiteral, Decimal as `decimal`. The
         // `Add` short-circuit `if (a is long && b is long)` fails on the
         // mixed pair, falling through to `ToDecimal(a) + ToDecimal(b)`.
+        // The `where` bound keeps the subject that mixed pair: both bindings
+        // now reach their type's extreme in the same case, so an unbounded
+        // `n + x` is a real overflow counter-example (#910).
         var r = Sample(@"
 module T
 
 pure Sum(n: Integer, x: Decimal): Decimal
-  conjecture ""mixed sum is commutative"" forall (n, x) {
+  conjecture ""mixed sum is commutative"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == x + n
   }
 {
@@ -1550,5 +1556,66 @@ pure Ratio(a: Decimal, b: Decimal): Decimal
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
         Assert.Contains("division by zero", r.Detail, System.StringComparison.Ordinal);
         Assert.Contains("divisor is zero", r.Detail, System.StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A defect raised by the claim's own DOMAIN FILTER is a defect of the
+    /// claim, not an exclusion. The filter is part of what the claim states, so
+    /// a sample on which the filter itself throws is one the emitted code
+    /// cannot evaluate either — and the proof tier records the filter's
+    /// arithmetic as an obligation like any other and refuses.
+    /// <para>
+    /// Skipping the sample hid that disagreement: the sampler discarded every
+    /// draw the filter threw on and reported Verified beside a Refused proof,
+    /// which is the tier split this change exists to close, reappearing one
+    /// expression over.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("Integer", "n == n + 1")]
+    [InlineData("Integer", "n * n >= 0")]
+    [InlineData("Decimal", "n * n >= 0.0")]
+    [InlineData("Decimal", "n + n >= 0.0")]
+    public void AWhereClauseThatOverflows_IsAFailedRow_NamingTheSite(
+        string typeName, string filter)
+    {
+        // The claim is the identity, so only the FILTER can produce a verdict.
+        var r = Sample($@"
+module T
+
+pure Id(n: {typeName}): {typeName}
+  conjecture ""filtered"" forall (n) where {filter} {{
+    (n) == n
+  }}
+{{
+  return n;
+}}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("arithmetic overflow", r.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("in the claim's domain filter", r.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("n =", r.Detail, System.StringComparison.Ordinal);
+    }
+
+    /// <summary>A filter that merely evaluates FALSE still filters, and so does
+    /// a rejecting `check` precondition. Only a DEFECT in the filter is a
+    /// counter-example — the control that keeps the rule above from turning
+    /// every narrow domain into a failure.</summary>
+    [Fact]
+    public void AFilterThatIsMerelyFalse_StillFilters()
+    {
+        var r = Sample(@"
+module T
+
+pure Id(n: Integer): Integer
+  conjecture ""narrow"" forall (n) where n >= 0 && n <= 1 {
+    (n) >= 0
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.InRange(r.CasesRun, 1, 50);
     }
 }

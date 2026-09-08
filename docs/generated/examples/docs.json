@@ -2951,7 +2951,7 @@
       "types": [
         {
           "name": "Amount",
-          "docs": "A ledger amount. The bound the proofs below need lives HERE, on the\ntype, and not in each claim: the engine assumes a refined alias's\n`check` clauses for every binding of that type, so one statement of\nthe domain answers every claim over it. That is the second of the\ntwo remedies a refusal names, and the one that belongs in a domain\nmodel -- a `where` clause narrows one claim, a `check` constrains\nthe values themselves.",
+          "docs": "A ledger amount. The bound the proofs below need lives HERE, on the\ntype, and not in each claim: the engine assumes a refined alias's\n`check` clauses for every binding of that type, so one statement of\nthe domain answers every claim over it. That is the second of the\ntwo remedies a refusal names, and the one that belongs in a domain\nmodel -- a `where` clause narrows one claim, a `check` constrains\nthe values themselves.\n\nA `check` constrains the values ENTERING a claim, and not the ones\nleaving a body. `Sum` returns `Decimal` for that reason: the sum of\ntwo `Amount`s can leave the `Amount` range, and a function that\ndeclared it returned one would be rejected at the boundary for an\ninput pair no tier reports.",
           "baseType": "Decimal",
           "checks": [
             {
@@ -3033,7 +3033,7 @@
           "name": "Sum",
           "docs": "Decimal addition is commutative, and zero is the additive identity.\nNeither proof carries a `where` bound, and it is the `Amount` type\nthat pays for the first one: `a + b` throws when the result leaves\nthe `Decimal` range, so over a raw `Decimal` the claim is `Refused`\nfor reachable overflow (ADR-0009 defect-freedom), exactly as the\nunbounded `Integer` claim above would be. Adding zero cannot leave a\nrange `a` is already inside, so the second proof needs nothing.",
           "kind": "pure",
-          "returns": "Amount",
+          "returns": "Decimal",
           "params": [
             {
               "name": "a",
@@ -3103,7 +3103,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "a"
+                    "value": "a + 0.0"
                   }
                 }
               ]

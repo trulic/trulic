@@ -25,9 +25,11 @@ public enum DefectKind
 /// LANGUAGE, and every tier that observes a raised exception asks the same
 /// question of it.
 /// <para>
-/// One tier reads it today: the conjecture sampler, whose interpreter raises
-/// its own signal at each site it owns and asks this only for what it did not
-/// raise. A <c>verify</c> ROW does not, and cannot from here — the emitted
+/// Two tiers read it today. The conjecture sampler's interpreter raises its own
+/// signal at each site it owns and asks <see cref="KindOf"/> only for what it
+/// did not raise; the proof tier asks no exception at all and takes the NAME its
+/// refusal prints from <see cref="Label"/>, so one rename reaches both.
+/// A <c>verify</c> ROW does not, and cannot from here — the emitted
 /// delegate catches first and hands the executor a STRING, so the exception the
 /// classification needs is gone before this project sees it. A row therefore
 /// reports <c>unverified</c> carrying the host message where a conjecture

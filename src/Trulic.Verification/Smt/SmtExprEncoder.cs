@@ -274,9 +274,8 @@ internal sealed class SmtExprEncoder
             // No arithmetic row in `ClassifyTemporalArithmetic` yields a
             // timeline result over Real operands, so `temporalResult` is null
             // here by construction and this range is the only one a Real term
-            // takes. The day a row does yield one, checking a `Duration`
-            // against the Decimal range would be a bound 34 times too loose, so
-            // this seam declines instead — it is unreachable, and no surface
+            // takes. The seam declines rather than checking a `Duration`
+            // against a range 2³³ times its own. Unreachable, and no surface
             // describes it as behaviour.
             _overflowObligations.Add(temporalResult is null
                 ? new OverflowObligation(realResult, DecimalRange, CurrentPathGuard())
@@ -289,7 +288,8 @@ internal sealed class SmtExprEncoder
 
     /// <summary>The range a <c>Real</c> arithmetic result is checked against
     /// (#910). One range serves every <c>Real</c>-encoded name: <c>Decimal</c>,
-    /// <c>Money</c> and any alias over them share the host representation.</summary>
+    /// <c>Money</c> and any alias over them denote one type, whose magnitude
+    /// §3.1.4 states as <c>2⁹⁶ − 1</c>.</summary>
     public static RuntimeRange DecimalRange { get; } = BuildDecimalRange();
 
     private RatNum RealNumeral(decimal bound) => _ctx.MkReal(Numeral(bound));

@@ -89,7 +89,7 @@ remediation guidance below is where it is named.
 | `DocClaimStatusMapTests` | 2 | named | low | Gates every fixture with `SemanticAnalyzer.Analyze` before folding rows; the gate refused three proof-only fixtures for having no happy-path verification when it was added |
 | `ProofRefusalPredicateTests` | 5 | none | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; its fixtures are ungated like the rows above |
 | `SmtEncoderTests` | 3 | none | low | Unit-tests the component itself — the encoder takes built VCs |
-| `ConjectureSamplerTests` | 3 | none | low | Same |
+| `ConjectureSamplerTests` | 3 | none | high | Asserts sampler outcomes and their messages per fixture, on fixtures no gate admits — the same shape as the three rows above |
 | `Z3ContextGateConcurrencyTests` | 1 | none | low | Same |
 | `TableSiteCoverageConvergenceTests` | 4 | none | low | Same |
 | `ExecutionStageTests` | 1 | named | low | Drives the stages through `VerifyRunner` and gates its fixture with `SemanticAnalyzer.Analyze` |

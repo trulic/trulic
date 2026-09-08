@@ -44,27 +44,25 @@ public class DecimalContractPinTests : IDisposable
 
     /// <summary>
     /// A `Decimal` ROUNDS at the 28th fractional digit rather than throwing, and
-    /// neither quantified tier models that: both encode and evaluate over exact
-    /// values. So a claim that is false only where the rounding bites is
-    /// `Verified` by both, beside a `verify` row that demonstrates the rounding
-    /// in the same file.
+    /// the PROOF tier does not model that: it encodes `Decimal` as an exact
+    /// real, where halving a positive is positive. The runtime rounds
+    /// <c>Halve(1e-28)</c> to <c>0</c>, so the claim is false for the smallest
+    /// positive `Decimal` and the proof reports `Verified` anyway.
     ///
-    /// <para><c>Halve(1e-28)</c> needs scale 29 and the host rounds it to
-    /// <c>0</c>, so `Halve(a) &gt; 0` is false for the smallest positive
-    /// `Decimal`. The proof tier reasons over the reals, where halving a
-    /// positive is positive; the sampler evaluates over `decimal`, and the row
-    /// it draws that value for compares `0 &gt; 0` — which is why the sampler
-    /// answers `Failed` here and the proof does not. THAT disagreement is the
-    /// observable: it is the divergence #910's rounding half would close, and
-    /// this pin holds it until the rule is stated.</para>
+    /// <para>The other two surfaces see it. The sampler evaluates in the host
+    /// decimal AND now draws the scale extreme, so it reports `Failed` with
+    /// that value as the counter-example; a `verify` row states the rounding
+    /// directly and passes. So the three surfaces answer three ways on one
+    /// body, and the PROOF is the one that is wrong.</para>
     ///
-    /// <para>Retire by stating the rounding rule as Trulic's own (§3.1.4's open
-    /// row) and making both tiers answer for it: the proof either models the
-    /// scale limit or refuses a `*` that adds scale. This is #910's, not #979's
-    /// — the pin cites the issue whose fix retires it.</para>
+    /// <para>THAT is the #910 rounding gap, and this asserts all three as
+    /// measured. Retire by stating the rounding rule as Trulic's own (§3.1.4's
+    /// open row) and making the proof tier answer for it: it either models the
+    /// scale limit or refuses a `*` that adds scale. This is #910's, not
+    /// #979's — the pin cites the issue whose fix retires it.</para>
     /// </summary>
     [Fact]
-    public void HalvingAtTheScaleLimit_IsProvedTrue_AndFalsifiedByARow()
+    public void HalvingAtTheScaleLimit_IsProvedTrue_AndFalsifiedByTheOtherTwoTiers()
     {
         WriteSource("halve.trulic", """
             module Audit.DecimalPrecision
@@ -75,6 +73,9 @@ public class DecimalContractPinTests : IDisposable
                 (0.0000000000000000000000000001) == 0.0
               }
               proof "a positive input stays positive" forall (a) where a > 0.0 {
+                (a) > 0.0
+              }
+              conjecture "a positive input stays positive" forall (a) where a > 0.0 {
                 (a) > 0.0
               }
             {
@@ -90,11 +91,19 @@ public class DecimalContractPinTests : IDisposable
             run.Results, r => r.EntryName.Contains("halves_to_zero", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, row.State);
 
-        // And the proof, one line above it, says every positive input stays
-        // positive. The reals have no scale limit, so nothing contradicts it.
+        // The proof says every positive input stays positive, over the reals,
+        // where it is true.
         var proof = Assert.Single(
             run.Results, r => r.EntryName.StartsWith("proof_Halve_", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, proof.State);
+
+        // And the sampler falsifies the proof with the value the row states,
+        // because it evaluates where the host rounds.
+        var conjecture = Assert.Single(
+            run.Results, r => r.EntryName.StartsWith("conjecture_Halve_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Failed, conjecture.State);
+        Assert.Contains(
+            "0.0000000000000000000000000001", conjecture.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -114,8 +123,10 @@ public class DecimalContractPinTests : IDisposable
     ///
     /// <para>The host sentence is asserted as a SUBSTRING of the row's message
     /// and nothing else about it, because the text belongs to the host and this
-    /// language promises nothing about it. What must go red is the row ceasing
-    /// to be `unverified`, or ceasing to carry host text at all.</para>
+    /// language promises nothing about its wording. What must go red is the row
+    /// ceasing to be `unverified`, or ceasing to carry host text at all — so
+    /// the assertion names a phrase only the host writes, and not merely the
+    /// absence of the defect's name.</para>
     /// </summary>
     [Fact]
     public void ADefectInAVerifyRow_IsUnverified_CarryingTheHostsOwnSentence()
@@ -138,7 +149,11 @@ public class DecimalContractPinTests : IDisposable
         var row = Assert.Single(
             run.Results, r => r.EntryName.Contains("overflows_at_run_time", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Unverified, row.State);
+        // The language's own sentence for this defect is "result exceeds the
+        // Decimal range", so asserting the DEFECT NAME's absence is not enough
+        // — a row that gained Trulic's wording would still satisfy it. The host
+        // substring is what says the row still carries host text.
         Assert.DoesNotContain("arithmetic overflow", row.Message, StringComparison.Ordinal);
-        Assert.Contains("Decimal", row.Message, StringComparison.Ordinal);
+        Assert.Contains("too large or too small", row.Message, StringComparison.Ordinal);
     }
 }

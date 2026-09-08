@@ -75,11 +75,13 @@ decision above is unchanged.
   quantified `Decimal` input and a `Decimal` field projection are assumed inside
   it, the way ADR-0029 assumes a timeline input inside its host domain.
 - **The bound is on the value, and the precision half stays open.** The `Real`
-  sort carries no scale, and the sampler evaluates in the host decimal, so
-  neither tier models the 28-digit granularity where a `Decimal` rounds rather
-  than throwing. The refusal predicate (§4.8.8) keeps `/` and `rounded` away
-  from the solver and does not reach a `*` by a literal that adds scale. §3.1.4
-  states that limit and #910 owns closing it; `Verified` therefore promises
+  sort carries no scale, so the PROOF tier does not model the 28-digit
+  granularity where a `Decimal` rounds rather than throwing; the refusal
+  predicate (§4.8.8) keeps `/` and `rounded` away from the solver and does not
+  reach a `*` by a literal that adds scale. The sampler evaluates in the host
+  decimal and draws the scale extreme, so it DOES reach it: on `a * 0.5` the
+  proof reports Verified and the conjecture reports Failed at `10⁻²⁸`. §3.1.4
+  states the limit and #910 owns closing it; `Verified` therefore promises
   freedom from the defects this ADR names and not exactness at the scale limit.
 - **The sampler draws the full range of every numeric type, not only the
   integers.** "The conjecture sampler samples the full runtime width" was
@@ -99,9 +101,9 @@ decision above is unchanged.
 - **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
   host exception to a kind and a kind to the name a verdict prints, in the
   execution core rather than in the solver tier, because the set is a property
-  of the language. Two of the three surfaces read it. A `verify` ROW does not:
-  the emitted delegate catches first and reports `unverified` carrying the host
-  message, so a defect a row reaches is named differently from one a conjecture
-  reaches. That divergence, and the `Unverified` cause above — which this ADR
+  of the language. The conjecture sampler and the proof tier both take the name
+  a verdict prints from it. A `verify` ROW does not: the emitted delegate
+  catches first and reports `unverified` carrying the host message, so a defect
+  a row reaches is named differently from one a conjecture reaches. That divergence, and the `Unverified` cause above — which this ADR
   did not name and ADR-0002's verdict table does not list — belong to #941,
   which owns one answer across the three surfaces.

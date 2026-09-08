@@ -504,8 +504,11 @@ internal sealed class SmtEncoder : IDisposable
 
             if (s == Status.SATISFIABLE)
             {
+                // The defect's NAME comes from the one vocabulary (ADR-0009),
+                // so a rename reaches every tier that reports a defect rather
+                // than leaving this literal printing the old phrase.
                 return DefectRefusal(
-                    $"arithmetic overflow is reachable — a `+`/`-`/`*` intermediate can exceed the {rangeName} range over the quantified domain");
+                    $"{DefectKind.ArithmeticOverflow.Label()} is reachable — a `+`/`-`/`*` intermediate can exceed the {rangeName} range over the quantified domain");
             }
             if (s != Status.UNSATISFIABLE)
             {

@@ -180,20 +180,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     total: an exception in the closed defect set (ADR-0009) is a counter-example
     and the row is `failed` with the defect named, and every other exception a
     sample raises is a limit of the sampler, so the row is `unverified` and
-    carries the raised type, message and assignment. No sample takes the process
+    carries the raised type, message and assignment. A defect raised by the
+    claim's own domain filter is a counter-example too, naming the site: the
+    filter is part of what the claim states, and discarding those samples
+    reported `verified` beside a `refused` proof. A fault in the GENERATOR is
+    neither — nothing of the program ran, so the row is `unverified` naming the
+    generator. No sample takes the process
     down. The sampler also raises the defect at the arithmetic itself, so a
     `Decimal` product outside the range reads `defect (arithmetic overflow) …
     result exceeds the Decimal range` beside the counter-example. A fault raised
     before any sample is drawn is `unverified` whatever its type: nothing of the
     program ran, so nothing can be a counter-example to it.
-  - **A conjecture could not witness a `Decimal` overflow at all.** The
-    generator's widest `Decimal` draw was a magnitude of 1024 against a range
-    near `7.9 × 10²⁸` — the same clamp ADR-0009 removed for `Integer`, which
-    made the defect unwitnessable. `a * a` and `a + b` were `refused` in the
-    proof tier and `verified` in this one. The `Decimal` draw now carries the
-    type's extremes, a magnitude whose square leaves the range, and the scale
-    extreme, so a two-operand body reaches the defect. The `Integer` and
-    `Int32` streams are unchanged.
+  - **A conjecture could not witness an overflow that needed two large
+    operands.** The `Decimal` generator's widest draw was a magnitude of 1024
+    against a range near `7.9 × 10²⁸` — the same clamp ADR-0009 removed for
+    `Integer` — and the boundary interleave gave each binding a fixed offset, so
+    two bindings could never hold two same-sign extremes at once. `a * a` and
+    `a + b` were `refused` in the proof tier and `verified` in this one, for
+    `Integer` as well as `Decimal`. Every numeric boundary set is now DERIVED
+    from the type's range model, carrying its extremes, a magnitude whose square
+    leaves the range, and (for `Decimal`) the scale extreme; and the cases walk
+    the boundaries in sweeps whose number is the offset between bindings, so two
+    bindings reach every ordered pair. A single binding takes the pass it had.
   - **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
     host exception to an ADR-0009 kind and a kind to the name a verdict prints,
     in the execution core rather than in the solver tier. A `verify` ROW still
@@ -210,14 +218,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     inside that range, as a timeline input is assumed inside its host domain, so
     `a * 0.5` still discharges. An unbounded `a + b` is now **Refused** with
     **TRULIC3016** and the bound-the-input hint, which is what the integer
-    sibling already reported. Where the tier can state no range for a term it
-    declines the claim rather than checking it against the wrong one.
+    sibling already reported.
   - **The corpus moved by one claim.** `examples/PropertyVerification.trulic`'s
     `Sum` proof "addition commutes" carried no `where` bound and is over a body
     that overflows. Its parameters take a refined alias that states the domain
     once, so the example teaches the remedy that belongs in a domain model
-    beside the `where` clause its `Integer` sibling carries. `stdlib/` and
-    `patterns/` declare no `proof` or `conjecture`, so neither could move.
+    beside the `where` clause its `Integer` sibling carries. That alias adds one
+    check VC of its own, so `examples/` reports 98 Verified where it reported 97
+    — one moved claim and one added obligation, not two moved claims. `stdlib/`
+    and `patterns/` declare no `proof` or `conjecture`, so neither could move.
   - Language reference §3.1.4 now states `Decimal`'s precision, scale, range and
     overflow rule as Trulic's own contract, with the rounding rule marked
     inherited and open under #910; §4.8.8, §6.9.2, §6.9.3 and §6.10 cite it.

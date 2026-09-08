@@ -1534,7 +1534,9 @@ rejection, neither carries an error variant, and both make a quantified
 `Verified` claim assert that no input reaches them.
 
 **What the quantified tiers do with the range.** Both read it as one rule, so a
-claim written as a `proof` and as a `conjecture` gets one answer:
+claim written as a `proof` and as a `conjecture` gets one answer about the
+RANGE. (The precision limit below is a different question, and there the two
+tiers do part.)
 
 - A `conjecture` samples the full range, extremes included. A sampled input that
   overflows renders the claim **Failed** with `arithmetic overflow` named as the
@@ -1559,17 +1561,29 @@ over it — including the ones nobody has written yet. A money author states the
 range once on the type; `examples/PropertyVerification.trulic` shows both
 routes side by side.
 
-**The limit this bound does not reach.** The obligation is on the VALUE and not
-on the precision. The `Real` sort carries no scale, so the proof tier reasons
-about exact rationals between the bounds and the sampler evaluates in `decimal`;
-neither models the 28-digit granularity, where a `Decimal` rounds rather than
+A `check` constrains the values ENTERING a claim, and not the ones leaving a
+body: the sum of two values of a bounded alias can leave that alias's range, and
+no tier raises an obligation for a RESULT's alias check today. Declare such a
+function's return as the base type, or bound the body so the result stays
+inside.
+
+**The limit this bound does not reach, and which surface misses it.** The
+obligation is on the VALUE and not on the precision. The `Real` sort carries no
+scale, so the PROOF tier reasons about exact rationals between the bounds and
+does not model the 28-digit granularity where a `Decimal` rounds rather than
 throwing. §4.8.8's refusal predicate covers `/` and `rounded` and does not reach
-a `*` by a literal that adds scale, so a discharged claim is exact only where
-the operands' scales leave room. `a * 0.5` is the shape to know: it discharges,
-and at the smallest positive `Decimal` the run rounds the result to zero. A
-claim that is false only there is `Verified` today —
-`DecimalContractPinTests.HalvingAtTheScaleLimit_IsProvedTrue_AndFalsifiedByARow`
-holds that answer until #910's rounding row above is stated.
+a `*` by a literal that adds scale, so a proof is exact only where the operands'
+scales leave room.
+
+`a * 0.5` is the shape to know. It discharges, and at the smallest positive
+`Decimal` the run rounds the result to zero, so `Halve(a) > 0` is false there
+and the proof says `Verified` anyway. The other two surfaces do NOT miss it: a
+`conjecture` evaluates in the host decimal and draws the scale extreme, so it
+reports `Failed` with that value, and a `verify` row states the rounding
+directly. The proof tier is the one to distrust at the scale limit, and that is
+the gap #910's rounding row above closes.
+`DecimalContractPinTests.HalvingAtTheScaleLimit_IsProvedTrue_AndFalsifiedByTheOtherTwoTiers`
+asserts all three answers as measured.
 
 ## 3.2 Physical Quantities (Constrained Aliases)
 
@@ -3556,7 +3570,7 @@ Like its pattern twin it fires only where **both sides pin positively**. The tar
 
 ## 4.8 Arithmetic Division (Safe & Decorated Strategies)
 
-Trulic's `/` is always **real division**: it computes the exact fractional result to `Decimal` precision and **never silently truncates or rounds**. Two rules keep it safe, and a decorated form gives explicit control over rounding:
+Trulic's `/` is always **real division**: it carries the fractional result to `Decimal` precision and **never truncates it to a fixed scale**. It is not exact, and the difference is the type's own limit rather than the operator's: a quotient needing more than 28 fractional digits rounds there, as every `Decimal` operation does (§3.1.4). `1.0 / 3.0` is `0.3333333333333333333333333333`, and `(1.0 / 3.0) * 3.0` is `0.9999999999999999999999999999`. What `/` never does is drop the fraction to the operands' scale, or to an integer. Two rules keep it safe, and a decorated form gives explicit control over rounding:
 
 1. A divisor must be **provably non-zero** — division by zero is a *defect*, not a domain outcome (§4.8.3).
 2. Narrowing a division result to an **integer** must be **explicit** (§4.8.4).
@@ -3729,7 +3743,7 @@ Trulic supports the following rounding modes for Decorated Division. Each maps t
 ### 4.8.7 Edge Cases & Gotchas
 
 **High precision, not exact.**
-`1.0 / 3.0` is `0.3333…` carried to `Decimal` precision — it neither rejects nor collapses to a fixed scale. When the result must sit on a fixed grid, use Decorated Division:
+`1.0 / 3.0` is `0.3333333333333333333333333333` — carried to `Decimal` precision, and rounded at the 28th digit like any other operation that reaches the scale limit (§3.1.4). It neither rejects nor collapses to a fixed scale, so `(1.0 / 3.0) * 3.0` is `0.9999999999999999999999999999` rather than `1.0`. When the result must sit on a fixed grid, use Decorated Division:
 
 ```trulic ignore
 let ratio = 1.0 / 3.0                          // 0.333… to Decimal precision

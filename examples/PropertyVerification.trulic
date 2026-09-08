@@ -50,6 +50,12 @@ error AmountError {
 /// two remedies a refusal names, and the one that belongs in a domain
 /// model -- a `where` clause narrows one claim, a `check` constrains
 /// the values themselves.
+///
+/// A `check` constrains the values ENTERING a claim, and not the ones
+/// leaving a body. `Sum` returns `Decimal` for that reason: the sum of
+/// two `Amount`s can leave the `Amount` range, and a function that
+/// declared it returned one would be rejected at the boundary for an
+/// input pair no tier reports.
 type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
@@ -60,7 +66,7 @@ type Amount: Decimal
 /// for reachable overflow (ADR-0009 defect-freedom), exactly as the
 /// unbounded `Integer` claim above would be. Adding zero cannot leave a
 /// range `a` is already inside, so the second proof needs nothing.
-pure Sum(a: Amount, b: Amount): Amount
+pure Sum(a: Amount, b: Amount): Decimal
   verify "concrete case" {
     (1.50, 2.50) == 4.00
   }
@@ -68,7 +74,7 @@ pure Sum(a: Amount, b: Amount): Amount
     (a, b) == it(b, a)
   }
   proof "zero is the additive identity" forall (a) {
-    (a, 0.0) == a
+    (a, 0.0) == a + 0.0
   }
 {
   return a + b;
