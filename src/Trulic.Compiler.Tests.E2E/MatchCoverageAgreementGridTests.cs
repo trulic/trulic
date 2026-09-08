@@ -80,11 +80,9 @@ public class MatchCoverageAgreementGridTests
     ];
 
     /// <summary>
-    /// What a disagreement COSTS. The two verdicts are not peers: one is the
-    /// compiler saying too much, the other is the compiler blessing an answer
-    /// the language does not give — a wrong <c>Verified</c>. A dictionary of
-    /// eight rows separated only by a comment cannot report that, and comments
-    /// do not fail.
+    /// What a disagreement COSTS. The verdicts are not peers: some are the
+    /// compiler saying too much, and some are the compiler blessing an answer
+    /// the language does not give — a wrong <c>Verified</c>.
     /// </summary>
     public enum Cost
     {
@@ -96,14 +94,27 @@ public class MatchCoverageAgreementGridTests
     }
 
     /// <summary>
+    /// The cost is a FUNCTION of the verdict, not a column beside it. Carried as
+    /// data it would need a biconditional to bite: a row written
+    /// <c>(WrongAnswer, OverReports)</c> satisfies an implication in either
+    /// direction and still vanishes from the unsound set, which is the state
+    /// this axis exists to name.
+    /// </summary>
+    public static Cost CostOf(Verdict verdict) => verdict switch
+    {
+        Verdict.WrongAnswer or Verdict.SilentButThrows => Cost.Unsound,
+        _ => Cost.OverReports,
+    };
+
+    /// <summary>
     /// Every cell whose verdict is not <see cref="Verdict.Agree"/> or
-    /// <see cref="Verdict.Refused"/>, with what it costs and the issue that
+    /// <see cref="Verdict.Refused"/>, with the issue that
     /// explains it. A cell absent from here must agree — see
     /// <see cref="EveryKnownDisagreement_NamesACellTheGridGenerates"/> for what
     /// bounds that claim, and <see cref="TheUnsoundCells_AreExactlyThese"/> for
     /// which of them is a wrong answer rather than a spurious one.
     /// </summary>
-    private static readonly Dictionary<string, (Verdict Verdict, Cost Cost, int Issue)> KnownDisagreements =
+    private static readonly Dictionary<string, (Verdict Verdict, int Issue)> KnownDisagreements =
         new(StringComparer.Ordinal)
         {
             // A property pattern with no constraining sub-pattern matches every
@@ -112,46 +123,46 @@ public class MatchCoverageAgreementGridTests
             // representative of that class: `Date { Year: y }`, `Time`,
             // `DateTime`, `Integer`, `Decimal` and `Boolean` behave the same,
             // and #688's own table measures all nine names.
-            ["scalar/Uuid/total-member"] = (Verdict.EmitRefused, Cost.OverReports, 688),
+            ["scalar/Uuid/total-member"] = (Verdict.EmitRefused, 688),
 
             // The same claim reached from the other route: unguarded literal
             // arms that cover a finite domain completely. Roslyn treats 256
             // constant `byte` patterns as exhaustive, so the fallback is
             // unreachable and the program does not compile.
-            ["scalar/Byte/complete-cover"] = (Verdict.EmitRefused, Cost.OverReports, 688),
+            ["scalar/Byte/complete-cover"] = (Verdict.EmitRefused, 688),
 
             // The same total member pattern over a REFERENCE host. A property
             // pattern does not match null, so Roslyn keeps the fallback and the
             // emitted code compiles — but no Trulic value is null, so nothing
             // the language can express reaches the throw TRULIC2102 promises.
             // The advised `_` arm is dead code for every Trulic caller.
-            ["scalar/String/total-member"] = (Verdict.WarnsButTotal, Cost.OverReports, 688),
+            ["scalar/String/total-member"] = (Verdict.WarnsButTotal, 688),
 
             // A nested union's variant set is declined, and the QUALIFIED
             // spelling says why: it lowers to a constant pattern Roslyn refuses
             // (CS9135), so crediting it would make check silent over a program
             // that does not build.
-            ["closure/NestedUnionQualified/Direct/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 688),
-            ["closure/NestedUnionQualified/Direct/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 688),
+            ["closure/NestedUnionQualified/Direct/Closed"] = (Verdict.EmitRefused, 688),
+            ["closure/NestedUnionQualified/Direct/OneValueMissing"] = (Verdict.EmitRefused, 688),
 
             // The BARE spelling lowers to `{ V: var X }`, which rebinds the
             // variant name as a C# local, so `Payload(Y)` takes the `X` arm and
             // `compile verify` reports Verified for the wrong answer. These are
             // the two UNSOUND cells, and the fork that owns them is this pull
             // request until an issue exists (probes/README.md's rule).
-            ["closure/NestedUnionBare/Direct/Closed"] = (Verdict.WrongAnswer, Cost.Unsound, 990),
-            ["closure/NestedUnionBare/Direct/OneValueMissing"] = (Verdict.WrongAnswer, Cost.Unsound, 990),
+            ["closure/NestedUnionBare/Direct/Closed"] = (Verdict.WrongAnswer, 990),
+            ["closure/NestedUnionBare/Direct/OneValueMissing"] = (Verdict.WrongAnswer, 990),
 
             // A relational pair partitions the field, but deciding that needs an
             // interval solver rather than a closure form, so the owner declines
             // and TRULIC2077 over-fires. The near-miss twin agrees, which shows
             // the decline is the whole of the gap.
-            ["closure/Relational/Direct/Closed"] = (Verdict.WarnsButTotal, Cost.OverReports, 696),
+            ["closure/Relational/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // The CROSS of two closed fields. The owner credits ONE varying
             // field, because two need the product of their domains, and it
             // computes no product. Same cost as the relational decline.
-            ["closure/Cross/Direct/Closed"] = (Verdict.WarnsButTotal, Cost.OverReports, 696),
+            ["closure/Cross/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // EVERY closure form over an ALIAS-typed field. A subject unwraps
             // its alias before the match and a sub-pattern does not, so the
@@ -161,21 +172,21 @@ public class MatchCoverageAgreementGridTests
             // credits nothing through an alias — the credit follows what
             // codegen lowers — and the whole route is one recorded gap that
             // flips when #679 unwraps an alias at sub-pattern position.
-            ["closure/Boolean/ViaAlias/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 679),
-            ["closure/Boolean/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 679),
-            ["closure/Option/ViaAlias/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 679),
-            ["closure/Option/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 679),
-            ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 679),
-            ["closure/NestedUnionQualified/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 679),
+            ["closure/Boolean/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
+            ["closure/Boolean/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
+            ["closure/Option/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
+            ["closure/Option/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
+            ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
+            ["closure/NestedUnionQualified/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
             // The BARE nested spelling is the one route an alias does NOT
             // refuse: `{ V: var X }` binds whatever the wrapper holds, so it
             // compiles and answers wrongly exactly as the direct spelling does.
-            ["closure/NestedUnionBare/ViaAlias/Closed"] = (Verdict.WrongAnswer, Cost.Unsound, 990),
-            ["closure/NestedUnionBare/ViaAlias/OneValueMissing"] = (Verdict.WrongAnswer, Cost.Unsound, 990),
-            ["closure/Relational/ViaAlias/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 679),
-            ["closure/Relational/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 679),
-            ["closure/Cross/ViaAlias/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 679),
-            ["closure/Cross/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 679),
+            ["closure/NestedUnionBare/ViaAlias/Closed"] = (Verdict.WrongAnswer, 990),
+            ["closure/NestedUnionBare/ViaAlias/OneValueMissing"] = (Verdict.WrongAnswer, 990),
+            ["closure/Relational/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
+            ["closure/Relational/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
+            ["closure/Cross/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
+            ["closure/Cross/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
         };
 
     /// <summary>
@@ -231,31 +242,22 @@ public class MatchCoverageAgreementGridTests
     public void EveryPatternKindTheCoverageOwnerReads_IsSpelledByACell()
     {
         var owner = typeof(MatchArmSubsumption);
-        var read = new HashSet<string>(StringComparer.Ordinal);
-        // The methods that DISPATCH on a pattern's node kind, public and
-        // private. `IlProbe.DispatchedAstTypes` reads one method's IL and is
-        // not transitive, so naming only the public entry points would leave
-        // the closure decision — where every node kind this rule newly
-        // discriminates lives — outside the axis the attribute claims to close.
-        foreach (var name in new[]
-                 {
-                     "IsTotalVariantPattern", "VariantName", "ArmCoverage",
-                     "ClosesEveryValue", "SubPatternAt", "IsBindingSubPattern",
-                 })
-        {
-            var method = owner.GetMethod(
-                    name,
-                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-                ?? throw new InvalidOperationException($"MatchArmSubsumption.{name} not found.");
-            read.UnionWith(IlProbe.DispatchedAstTypes(method).Select(t => t.Name));
-        }
 
-        // The closure evidence is a nested type, so its dispatch is its own IL.
-        var evidence = owner.GetNestedType("ClosureEvidence", BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("MatchArmSubsumption.ClosureEvidence not found.");
-        var add = evidence.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance)
-            ?? throw new InvalidOperationException("ClosureEvidence.Add not found.");
-        read.UnionWith(IlProbe.DispatchedAstTypes(add).Select(t => t.Name));
+        // TRANSITIVE from the two entry points, not a list of helpers. A gate
+        // that names the methods it reads defines its own population, and this
+        // one already had a hole: `ClosingArmIndex` type-tests `LiteralExpr` in
+        // a pattern position and was not on the list. `DispatchedAstTypeNamesFrom`
+        // walks every call edge that stays inside the owner, nested types
+        // included, so a helper added tomorrow is reached the day it is called.
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in new[] { "CoveredVariants", "ClosedByUnguardedArms", "LiveArms" })
+        {
+            foreach (var method in owner.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                         .Where(m => m.Name == entry))
+            {
+                read.UnionWith(IlProbe.DispatchedAstTypeNamesFrom(method, owner));
+            }
+        }
 
         var spelled = MatchCoverageGrid.Cells
             .Select(c => TrulicParser.Parse(MatchCoverageGrid.Source(c)))
@@ -475,14 +477,20 @@ public class MatchCoverageAgreementGridTests
              "closure/NestedUnionBare/Direct/OneValueMissing",
              "closure/NestedUnionBare/ViaAlias/Closed",
              "closure/NestedUnionBare/ViaAlias/OneValueMissing"],
-            KnownDisagreements.Where(e => e.Value.Cost == Cost.Unsound)
+            KnownDisagreements.Where(e => CostOf(e.Value.Verdict) == Cost.Unsound)
                 .Select(e => e.Key).OrderBy(k => k, StringComparer.Ordinal));
 
-        // An unsound cell is one where the compiler is silent or agrees over a
-        // wrong program, so it can only carry a verdict of that shape.
-        Assert.All(
-            KnownDisagreements.Where(e => e.Value.Cost == Cost.Unsound),
-            e => Assert.Contains(e.Value.Verdict, new[] { Verdict.WrongAnswer, Verdict.SilentButThrows }));
+        // The WHOLE mapping, verdict by verdict, so the function cannot drift
+        // under the set above. Written out rather than read from the enum's
+        // member set: `Enum.GetValues<Verdict>()` would make this type an axis
+        // site, and `EnumAxisOwnershipTests` groups sites by enum NAME, which
+        // another test class in this assembly also uses for a `Verdict`.
+        Assert.Equal(Cost.Unsound, CostOf(Verdict.WrongAnswer));
+        Assert.Equal(Cost.Unsound, CostOf(Verdict.SilentButThrows));
+        Assert.Equal(Cost.OverReports, CostOf(Verdict.WarnsButTotal));
+        Assert.Equal(Cost.OverReports, CostOf(Verdict.EmitRefused));
+        Assert.Equal(Cost.OverReports, CostOf(Verdict.Agree));
+        Assert.Equal(Cost.OverReports, CostOf(Verdict.Refused));
     }
 
     /// <summary>

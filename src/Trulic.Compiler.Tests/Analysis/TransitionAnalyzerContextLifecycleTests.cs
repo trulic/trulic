@@ -329,8 +329,8 @@ public class TransitionAnalyzerContextLifecycleTests
         // contrast with the empty standalone arm would stop being about the
         // module set at all.
         Assert.Equal(
-            [DiagnosticCodes.GuardedArmCannotCloseMatch, DiagnosticCodes.NonExhaustiveVariantMatch],
-            fromModule);
+            [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.GuardedArmCannotCloseMatch],
+            fromModule.OrderBy(c => c, StringComparer.Ordinal));
         Assert.Empty(fromStandalone);
     }
 
@@ -348,8 +348,8 @@ public class TransitionAnalyzerContextLifecycleTests
 
         Assert.Equal(first, second);
         Assert.Equal(
-            [DiagnosticCodes.GuardedArmCannotCloseMatch, DiagnosticCodes.NonExhaustiveVariantMatch],
-            first);
+            [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.GuardedArmCannotCloseMatch],
+            first.OrderBy(c => c, StringComparer.Ordinal));
         // No module set: the same module overload declines, and having run WITH
         // one first must not change that.
         Assert.Empty(withoutModules);

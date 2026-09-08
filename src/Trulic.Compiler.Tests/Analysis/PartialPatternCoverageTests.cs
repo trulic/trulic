@@ -426,6 +426,105 @@ public class PartialPatternCoverageTests
     }
 
     // -----------------------------------------------------------------------
+    // The closure reads the BOUND subject's payloads, not a guessed union
+    // -----------------------------------------------------------------------
+
+    private const string PayloadLib = """
+        module Probe.Lib
+
+        union Status {
+          On(V: Boolean)
+          Off
+        }
+
+        type SA: Status
+        """;
+
+    /// <summary>
+    /// The consumer holds ONE unrelated union whose arm names are a superset of
+    /// this match's, and the real subject reaches its table only as a
+    /// <c>TypeAliasDecl</c>. The arm-name resolver therefore answers with the
+    /// unrelated union, whose <c>On</c> carries an <c>Integer</c>, and reading
+    /// the closure from that payload refuses a legal match under the
+    /// non-overridable TRULIC2097. The binder names the real union, so it wins.
+    /// </summary>
+    [Fact]
+    public void ABoundSubject_ReadsItsOwnPayloads_NotAGuessedUnions()
+    {
+        var diagnostics = Pipeline(PayloadLib, """
+            module Probe.App
+
+            import Probe.Lib { SA }
+
+            union Other {
+              On(V: Integer)
+              Off
+            }
+
+            pure Make(k: Integer): SA {
+              return SA.Off;
+            }
+
+            pure Read(k: Integer, p: Boolean): Integer {
+              let s = Make(k);
+              return match s {
+                On { V: true } => 1
+                On { V: false } => 2
+                Off => 0
+                _ when p => 9
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+    }
+
+    /// <summary>
+    /// The other direction, so the fix above cannot buy silence by declining:
+    /// drop the <c>false</c> arm and the same match is refused, because the
+    /// unguarded arms no longer close the subject the binder named.
+    /// </summary>
+    [Fact]
+    public void ABoundSubject_StillRefusesAnUnclosedGuardedMatch()
+    {
+        var diagnostics = Pipeline(PayloadLib, """
+            module Probe.App
+
+            import Probe.Lib { SA }
+
+            union Other {
+              On(V: Integer)
+              Off
+            }
+
+            pure Make(k: Integer): SA {
+              return SA.Off;
+            }
+
+            pure Read(k: Integer, p: Boolean): Integer {
+              let s = Make(k);
+              return match s {
+                On { V: true } => 1
+                Off => 0
+                _ when p => 9
+              };
+            }
+            """);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+    }
+
+    /// <summary>
+    /// The PIPELINE entry point, with a module set — the only path on which the
+    /// binder types a <c>let</c> from a call's declared return type, which is
+    /// what these two rows are about.
+    /// </summary>
+    private static IReadOnlyList<Diagnostic> Pipeline(string library, string consumer) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(library), TrulicParser.Parse(consumer)])
+            .Diagnostics;
+
+    // -----------------------------------------------------------------------
     // The subject axis: a union reached through an alias (#696)
     // -----------------------------------------------------------------------
 

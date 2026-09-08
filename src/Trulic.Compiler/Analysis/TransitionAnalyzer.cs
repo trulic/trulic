@@ -1724,7 +1724,20 @@ public static class TransitionAnalyzer
             if (!resolved)
             {
                 resolved = true;
-                owner = subject ?? BoundVariantDomain(resolveDomain(), symbols);
+
+                // The binder's answer WINS OUTRIGHT where it names a union, and
+                // declines rather than falling through: `ResolveMatchSubject`'s
+                // third strategy scans every visible type for a superset of the
+                // arm names, so a consumer holding one unrelated union with the
+                // same arm names is handed that union's payloads while the real
+                // subject sits in `AllTypes` as a `TypeAliasDecl`. Reading the
+                // closure from the wrong payload refuses a legal guarded match
+                // under the non-overridable TRULIC2097. The arm-name resolver
+                // fills in only where the binder named no union at all.
+                var bound = resolveDomain();
+                owner = bound?.UnionName is { Length: > 0 } named
+                    ? BoundVariantDomain(named, bound.UnionDeclaringModule, symbols)
+                    : subject;
             }
 
             var fields = owner?.PayloadOf(variant);
@@ -1738,16 +1751,37 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// The declared union the binder's answer names, with its payloads — the
-    /// half <see cref="SubjectDomain"/> drops, since it carries variant names
-    /// only. Declines when the consumer's table cannot reach the declaration.
+    /// The declared union of that name, with its payloads — the half
+    /// <see cref="SubjectDomain"/> drops, since it carries variant names only.
+    /// <para>
+    /// The DECLARING module answers when the consumer's own table cannot. A
+    /// selective import hides the union an alias renames, and
+    /// probes/620-selective-alias-hidden-base states the rule that follows: an
+    /// import filter says what a consumer may SPELL and has no vote on how a
+    /// visible type UNFOLDS. Declines when no module declares it.
+    /// </para>
     /// </summary>
-    private static VariantDomain? BoundVariantDomain(SubjectDomain? domain, SymbolTable symbols)
+    private static VariantDomain? BoundVariantDomain(
+        string name, string? declaringModule, SymbolTable symbols)
     {
-        if (domain?.UnionName is not { Length: > 0 } name) return null;
-        return VariantDomains.DomainOf(
-                   symbols.ResolveType(name, includeErrorTypes: true), symbols)
-               ?? AliasedVariantDomain(name, symbols);
+        if (VariantDomains.DomainOf(symbols.ResolveType(name, includeErrorTypes: true), symbols) is { } local)
+            return local;
+        if (AliasedVariantDomain(name, symbols) is { } viaAlias)
+            return viaAlias;
+
+        if (declaringModule is not { Length: > 0 } owner
+            || _moduleLookup is null
+            || !_moduleLookup.TryGetValue(owner, out var module))
+            return null;
+
+        var declaration = module.Declarations.FirstOrDefault(d =>
+            (d is UnionDecl u && string.Equals(u.Name, name, StringComparison.Ordinal))
+            || (d is ErrorDecl e && string.Equals(e.Name, name, StringComparison.Ordinal)));
+
+        return declaration is null
+            ? null
+            : VariantDomains.DomainOf(
+                owner, declaration, VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]));
     }
 
     /// <summary>

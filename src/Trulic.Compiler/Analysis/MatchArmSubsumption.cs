@@ -121,6 +121,15 @@ internal static class MatchArmSubsumption
     public static int ClosingArmIndex(MatchExpr match) =>
         ClosingArmIndex(match, match.SubjectIsBoolean);
 
+    /// <remarks>
+    /// The Boolean pair is recognised here rather than through
+    /// <see cref="ClosureEvidence"/>, and the two are not interchangeable: this
+    /// asks WHERE a prefix completes and returns an index, while the evidence
+    /// asks WHETHER a set closes a domain and returns a Boolean. A closure form
+    /// added to the evidence therefore does not move this boundary, which is
+    /// the conservative direction — a wider emission closer drops arms the
+    /// analyzer has not flagged.
+    /// </remarks>
     private static int ClosingArmIndex(MatchExpr match, bool subjectIsBoolean)
     {
         var sawTrue = false;
@@ -438,42 +447,18 @@ internal static class MatchArmSubsumption
     internal delegate IReadOnlyList<(string Field, PayloadFieldDomain Domain)>? PayloadResolver(string variant);
 
     /// <summary>
-    /// The variants the arm SET covers — <see cref="FullyCoveredVariant"/>
-    /// widened from one arm to the arms that name one variant together.
-    /// <para>
-    /// A variant is covered when one unguarded arm is total for it, or when the
-    /// unguarded arms naming it close one payload field between them while
-    /// binding every other field. The closure forms are the ones this type
-    /// already credits for a SUBJECT — an unguarded <c>true</c>/<c>false</c>
-    /// pair over a <c>Boolean</c>, a total <c>Some</c> beside a <c>None</c> over
-    /// an <c>Option</c> — and both positions ask one owner,
-    /// <c>ClosureEvidence</c>, so neither can credit a form the other declines.
-    /// </para>
-    /// <para>
-    /// The credit follows what CODEGEN LOWERS. A caller determines a field's
-    /// domain from its DECLARED type with no alias hop, because a subject
-    /// unwraps its alias and a sub-pattern does not
-    /// (probes/679-alias-typed-subpattern).
-    /// </para>
-    /// <para>
-    /// ONE field varies per candidate set, deliberately. Two constrained fields
-    /// need the CROSS of their domains — <c>Rect { Width: 1, Height: 1 }</c>
-    /// beside <c>Rect { Width: 2, Height: 2 }</c> leaves <c>Rect(1, 2)</c>
-    /// uncovered — and this owner computes no product and must not approximate one.
-    /// </para>
-    /// <para>
-    /// WHAT IS DELIBERATELY NOT CREDITED, because crediting it would move the
-    /// defect rather than fix it. A nested union's variant set: the emitter
-    /// lowers <c>A { P: Inner.X }</c> to a constant pattern Roslyn refuses
-    /// (CS9135), and the bare spelling <c>A { P: X }</c> to <c>{ P: var X }</c>,
-    /// which rebinds the variant name so <c>A(Y)</c> takes the <c>X</c> arm.
-    /// Crediting either makes <c>compile check</c> silent over a program that
-    /// does not build, or one that answers wrongly. A relational pair
-    /// (<c>{ W: &gt; 0 }</c> beside <c>{ W: &lt;= 0 }</c>) is not credited
-    /// either: deciding it needs an interval solver, not a closure form. All
-    /// three are measured as cells of <c>MatchCoverageAgreementGridTests</c>.
-    /// </para>
+    /// The variants the arm SET covers: one unguarded total arm, or unguarded
+    /// arms that close ONE payload field between them while binding every other
+    /// — never a product of two, which this owner does not compute.
+    /// <see cref="ClosureEvidence"/> decides what closes a domain, for a subject
+    /// and for a field alike.
     /// </summary>
+    /// <remarks>
+    /// The credit follows what CODEGEN LOWERS, so a caller reads a field's
+    /// domain from its DECLARED type with no alias hop. Reference §4.7.6 states
+    /// the rule per form, and each declined form is a cell of
+    /// <c>MatchCoverageAgreementGridTests</c> with the issue that explains it.
+    /// </remarks>
     public static HashSet<string> CoveredVariants(MatchExpr match, PayloadResolver? payloadOf = null)
     {
         if (match is null) throw new System.ArgumentNullException(nameof(match));
