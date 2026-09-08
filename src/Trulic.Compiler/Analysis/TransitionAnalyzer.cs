@@ -1654,7 +1654,7 @@ public static class TransitionAnalyzer
         // read one answer about what closes a payload field. TRULIC2097 is an
         // error and TRULIC2077 a warning, so a disagreement refuses a program
         // the coverage rule calls total.
-        var payloadOf = PayloadDomains(subject, symbols);
+        var payloadOf = PayloadDomains(subject, Domain, symbols);
 
         CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics);
 
@@ -1697,42 +1697,87 @@ public static class TransitionAnalyzer
     /// The payload fields of each variant, with the closure form each field's
     /// declared type admits — the input
     /// <see cref="MatchArmSubsumption.CoveredVariants"/> needs to decide whether
-    /// a set of arms closes a field between them. Null when no union resolved.
+    /// a set of arms closes a field between them.
     /// <para>
-    /// POSITIVELY determined, never guessed: a field whose type this cannot
-    /// walk to <c>Boolean</c> or <c>Option</c> is
+    /// The BOUND subject is authoritative and the arm-name resolver is the
+    /// fallback, not the other way round. <see cref="ResolveMatchSubject"/>'s
+    /// third strategy declines when two unions are supersets of the arm names,
+    /// so it answers null for a subject the binder typed exactly — and then a
+    /// total arm set over a closed payload would draw the non-overridable
+    /// TRULIC2097.
+    /// </para>
+    /// <para>
+    /// POSITIVELY determined, never guessed: a field whose declared type is
+    /// neither <c>Boolean</c> nor <c>Option</c> is
     /// <see cref="MatchArmSubsumption.PayloadFieldDomain.Undetermined"/>, and
     /// nothing but a binding closes it.
     /// </para>
     /// </summary>
-    private static MatchArmSubsumption.PayloadResolver? PayloadDomains(
-        VariantDomain? subject, SymbolTable symbols)
+    private static MatchArmSubsumption.PayloadResolver PayloadDomains(
+        VariantDomain? subject, Func<SubjectDomain?> resolveDomain, SymbolTable symbols)
     {
-        if (subject is null) return null;
+        VariantDomain? owner = null;
+        var resolved = false;
 
         return variant =>
         {
-            var fields = subject.PayloadOf(variant);
+            if (!resolved)
+            {
+                resolved = true;
+                owner = subject ?? BoundVariantDomain(resolveDomain(), symbols);
+            }
+
+            var fields = owner?.PayloadOf(variant);
             if (fields is null || fields.Count == 0) return null;
 
             var domains = new (string, MatchArmSubsumption.PayloadFieldDomain)[fields.Count];
             for (var i = 0; i < fields.Count; i++)
-                domains[i] = (fields[i].Name, DomainOfFieldType(fields[i].Type, symbols));
+                domains[i] = (fields[i].Name, DomainOfFieldType(fields[i].Type));
             return domains;
         };
     }
 
-    private static MatchArmSubsumption.PayloadFieldDomain DomainOfFieldType(
-        TypeRef type, SymbolTable symbols)
+    /// <summary>
+    /// The declared union the binder's answer names, with its payloads — the
+    /// half <see cref="SubjectDomain"/> drops, since it carries variant names
+    /// only. Declines when the consumer's table cannot reach the declaration.
+    /// </summary>
+    private static VariantDomain? BoundVariantDomain(SubjectDomain? domain, SymbolTable symbols)
     {
-        if (string.Equals(type.Name, "Option", StringComparison.Ordinal))
-            return MatchArmSubsumption.PayloadFieldDomain.Option;
-
-        var terminal = ResolveAliasChain(type.Name, symbols) ?? type.Name;
-        return string.Equals(terminal, "Boolean", StringComparison.Ordinal)
-            ? MatchArmSubsumption.PayloadFieldDomain.Boolean
-            : MatchArmSubsumption.PayloadFieldDomain.Undetermined;
+        if (domain?.UnionName is not { Length: > 0 } name) return null;
+        return VariantDomains.DomainOf(
+                   symbols.ResolveType(name, includeErrorTypes: true), symbols)
+               ?? AliasedVariantDomain(name, symbols);
     }
+
+    /// <summary>
+    /// The closure form a payload field's DECLARED type admits, by name and
+    /// with no alias hop.
+    /// <para>
+    /// The credit follows what CODEGEN LOWERS, which is narrower than what the
+    /// language means. A subject unwraps its alias before the match; a
+    /// sub-pattern does not (probes/679-alias-typed-subpattern), so
+    /// <c>type Yes: Boolean</c> lowers to a wrapper record struct and
+    /// <c>{ V: true }</c> reaches Roslyn as CS9135. Crediting a closure the
+    /// host cannot express would make <c>compile check</c> silent over a
+    /// program that does not build — the same reason
+    /// <see cref="MatchArmSubsumption.CoveredVariants"/> declines a nested
+    /// union's variant set.
+    /// </para>
+    /// <para>
+    /// Reading the name alone also answers in the union OWNER's scope, because
+    /// the name comes from that module's own declaration. A walk through the
+    /// consumer's table would let an import filter vote on coverage, which
+    /// probes/620-selective-alias-hidden-base rules out.
+    /// </para>
+    /// </summary>
+    private static MatchArmSubsumption.PayloadFieldDomain DomainOfFieldType(TypeRef type) =>
+        type.Name switch
+        {
+            "Option" => MatchArmSubsumption.PayloadFieldDomain.Option,
+            "Boolean" => MatchArmSubsumption.PayloadFieldDomain.Boolean,
+            _ => MatchArmSubsumption.PayloadFieldDomain.Undetermined,
+        };
 
     /// <summary>
     /// TRULIC2077's remedy. The two ways a variant goes uncovered need
@@ -1750,9 +1795,15 @@ public static class TransitionAnalyzer
     /// one defect twice in two vocabularies.
     /// </para>
     /// <para>
-    /// The wildcard leads. Adding a total arm is the other remedy and it must go
-    /// AFTER the constrained one — placed first it makes the author's own arm
-    /// dead (TRULIC2049), trading one diagnostic for another.
+    /// The WILDCARD is the only remedy offered for a constrained arm, and the
+    /// narrowness is measured. A total arm added beside one is unreachable in
+    /// the emitted C# whenever the constrained arms already exhaust the host
+    /// type — <c>{ V: true }</c>, <c>{ V: false }</c>, <c>{ V: v }</c> reaches
+    /// Roslyn as CS8510 — and the analyzer cannot see that, because the arm set
+    /// the emitter keeps is <see cref="MatchArmSubsumption.LiveArms(MatchExpr)"/>'s
+    /// per-arm reading. Advising an edit that breaks the build is worse than
+    /// advising one remedy; probes/990-total-arm-after-an-exhaustive-pair
+    /// records the shape.
     /// </para>
     /// </summary>
     private static string PartialCoverageHelp(MatchExpr match, string variantName)
@@ -1764,8 +1815,7 @@ public static class TransitionAnalyzer
             if (!string.Equals(variant, variantName, StringComparison.Ordinal)) continue;
 
             return $"Arm {i + 1} matches only some '{variantName}' values because it constrains "
-                + "a field. Add an unguarded wildcard (_) arm, or an arm that binds every field "
-                + "after it.";
+                + "a field. Add an unguarded wildcard (_) arm.";
         }
 
         return $"Add an arm for '{variantName}', or an unguarded wildcard (_) arm.";
@@ -2775,12 +2825,9 @@ public static class TransitionAnalyzer
             if (subject is not null) return subject;
 
             // An ALIAS renames its union, so `type Doc: DocStatus` admits
-            // exactly `DocStatus`'s variants. `DomainOf` reads the declaration
-            // it is handed and has no alias case, so without this hop every
-            // alias-typed subject came back unresolved and the variant loop was
-            // dropped whole: `match s { Draft => 0 }` over `type StatusAlias:
-            // Status` passed check and threw at run time. This is the same walk
-            // TRULIC2097 and TRULIC2102 already take (§4.7.6's alias row).
+            // exactly `DocStatus`'s variants. `DomainOf` answers null for an
+            // alias declaration, so the chain is walked here — the same walk
+            // TRULIC2097 and TRULIC2102 take (§4.7.6's alias row).
             var viaAlias = AliasedVariantDomain(declaredTypeName, symbols);
             if (viaAlias is not null) return viaAlias;
 

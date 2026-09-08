@@ -80,13 +80,30 @@ public class MatchCoverageAgreementGridTests
     ];
 
     /// <summary>
-    /// Every cell whose verdict is not <see cref="Verdict.Agree"/> or
-    /// <see cref="Verdict.Refused"/>, with the issue that explains it. A cell
-    /// absent from here must agree — see
-    /// <see cref="EveryKnownDisagreement_NamesACellTheGridGenerates"/> for what
-    /// bounds that claim.
+    /// What a disagreement COSTS. The two verdicts are not peers: one is the
+    /// compiler saying too much, the other is the compiler blessing an answer
+    /// the language does not give — a wrong <c>Verified</c>. A dictionary of
+    /// eight rows separated only by a comment cannot report that, and comments
+    /// do not fail.
     /// </summary>
-    private static readonly Dictionary<string, (Verdict Verdict, int Issue)> KnownDisagreements =
+    public enum Cost
+    {
+        /// <summary>The compiler reports a defect that is not there, or refuses a program.</summary>
+        OverReports,
+
+        /// <summary>The compiler is silent, or agrees, over a program that is wrong.</summary>
+        Unsound,
+    }
+
+    /// <summary>
+    /// Every cell whose verdict is not <see cref="Verdict.Agree"/> or
+    /// <see cref="Verdict.Refused"/>, with what it costs and the issue that
+    /// explains it. A cell absent from here must agree — see
+    /// <see cref="EveryKnownDisagreement_NamesACellTheGridGenerates"/> for what
+    /// bounds that claim, and <see cref="TheUnsoundCells_AreExactlyThese"/> for
+    /// which of them is a wrong answer rather than a spurious one.
+    /// </summary>
+    private static readonly Dictionary<string, (Verdict Verdict, Cost Cost, int Issue)> KnownDisagreements =
         new(StringComparer.Ordinal)
         {
             // A property pattern with no constraining sub-pattern matches every
@@ -95,48 +112,80 @@ public class MatchCoverageAgreementGridTests
             // representative of that class: `Date { Year: y }`, `Time`,
             // `DateTime`, `Integer`, `Decimal` and `Boolean` behave the same,
             // and #688's own table measures all nine names.
-            ["scalar/Uuid/total-member"] = (Verdict.EmitRefused, 688),
+            ["scalar/Uuid/total-member"] = (Verdict.EmitRefused, Cost.OverReports, 688),
 
             // The same claim reached from the other route: unguarded literal
             // arms that cover a finite domain completely. Roslyn treats 256
             // constant `byte` patterns as exhaustive, so the fallback is
             // unreachable and the program does not compile.
-            ["scalar/Byte/complete-cover"] = (Verdict.EmitRefused, 688),
+            ["scalar/Byte/complete-cover"] = (Verdict.EmitRefused, Cost.OverReports, 688),
 
             // The same total member pattern over a REFERENCE host. A property
             // pattern does not match null, so Roslyn keeps the fallback and the
             // emitted code compiles — but no Trulic value is null, so nothing
             // the language can express reaches the throw TRULIC2102 promises.
             // The advised `_` arm is dead code for every Trulic caller.
-            ["scalar/String/total-member"] = (Verdict.WarnsButTotal, 688),
+            ["scalar/String/total-member"] = (Verdict.WarnsButTotal, Cost.OverReports, 688),
 
-            // The owner declines a nested union's variant set, and both
-            // spellings say why. The QUALIFIED one lowers to a constant pattern
-            // Roslyn refuses (CS9135), so crediting it would make check silent
-            // over a program that does not build.
-            ["closure/NestedUnionQualified/Closed"] = (Verdict.EmitRefused, 688),
-            ["closure/NestedUnionQualified/OneValueMissing"] = (Verdict.EmitRefused, 688),
+            // A nested union's variant set is declined, and the QUALIFIED
+            // spelling says why: it lowers to a constant pattern Roslyn refuses
+            // (CS9135), so crediting it would make check silent over a program
+            // that does not build.
+            ["closure/NestedUnionQualified/Direct/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 688),
+            ["closure/NestedUnionQualified/Direct/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 688),
 
-            // The BARE one lowers to `{ V: var X }`, which rebinds the variant
-            // name as a C# local, so `Payload(Y)` takes the `X` arm and the
-            // program answers wrongly. This is the shape the check is silent on
-            // and the agreement invariant alone cannot see.
-            ["closure/NestedUnionBare/Closed"] = (Verdict.WrongAnswer, 696),
-            ["closure/NestedUnionBare/OneValueMissing"] = (Verdict.WrongAnswer, 696),
+            // The BARE spelling lowers to `{ V: var X }`, which rebinds the
+            // variant name as a C# local, so `Payload(Y)` takes the `X` arm and
+            // `compile verify` reports Verified for the wrong answer. These are
+            // the two UNSOUND cells, and the fork that owns them is this pull
+            // request until an issue exists (probes/README.md's rule).
+            ["closure/NestedUnionBare/Direct/Closed"] = (Verdict.WrongAnswer, Cost.Unsound, 990),
+            ["closure/NestedUnionBare/Direct/OneValueMissing"] = (Verdict.WrongAnswer, Cost.Unsound, 990),
 
             // A relational pair partitions the field, but deciding that needs an
             // interval solver rather than a closure form, so the owner declines
-            // and TRULIC2077 over-fires. The near-miss twin agrees, which is
-            // what shows the decline is the whole of the gap.
-            ["closure/Relational/Closed"] = (Verdict.WarnsButTotal, 696),
+            // and TRULIC2077 over-fires. The near-miss twin agrees, which shows
+            // the decline is the whole of the gap.
+            ["closure/Relational/Direct/Closed"] = (Verdict.WarnsButTotal, Cost.OverReports, 696),
+
+            // The CROSS of two closed fields. The owner credits ONE varying
+            // field, because two need the product of their domains, and it
+            // computes no product. Same cost as the relational decline.
+            ["closure/Cross/Direct/Closed"] = (Verdict.WarnsButTotal, Cost.OverReports, 696),
+
+            // EVERY closure form over an ALIAS-typed field. A subject unwraps
+            // its alias before the match and a sub-pattern does not, so the
+            // emitter lowers the alias as a wrapper record struct and the
+            // sub-pattern reaches Roslyn as CS9135 (or CS0117 for `Option`,
+            // whose `IsSome` the wrapper does not carry). The owner therefore
+            // credits nothing through an alias — the credit follows what
+            // codegen lowers — and the whole route is one recorded gap that
+            // flips when #679 unwraps an alias at sub-pattern position.
+            ["closure/Boolean/ViaAlias/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 679),
+            ["closure/Boolean/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 679),
+            ["closure/Option/ViaAlias/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 679),
+            ["closure/Option/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 679),
+            ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 679),
+            ["closure/NestedUnionQualified/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 679),
+            // The BARE nested spelling is the one route an alias does NOT
+            // refuse: `{ V: var X }` binds whatever the wrapper holds, so it
+            // compiles and answers wrongly exactly as the direct spelling does.
+            ["closure/NestedUnionBare/ViaAlias/Closed"] = (Verdict.WrongAnswer, Cost.Unsound, 990),
+            ["closure/NestedUnionBare/ViaAlias/OneValueMissing"] = (Verdict.WrongAnswer, Cost.Unsound, 990),
+            ["closure/Relational/ViaAlias/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 679),
+            ["closure/Relational/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 679),
+            ["closure/Cross/ViaAlias/Closed"] = (Verdict.EmitRefused, Cost.OverReports, 679),
+            ["closure/Cross/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, Cost.OverReports, 679),
         };
 
     /// <summary>
     /// The issues a disagreement may cite. Written down rather than reflected
     /// because no accessor in this tree lists open issues; what the gate can
-    /// take is that a cell never cites a number nobody chose.
+    /// take is that a cell never cites a number nobody chose. #990 is the pull
+    /// request that measured the nullary-variant fork and filed no issue for
+    /// it, which is the citation `probes/README.md` prescribes until one exists.
     /// </summary>
-    private static readonly int[] CitableIssues = [688, 696];
+    private static readonly int[] CitableIssues = [679, 688, 696, 990];
 
     // -----------------------------------------------------------------------
     // The population, and what bounds it
@@ -163,8 +212,8 @@ public class MatchCoverageAgreementGridTests
         Assert.Equal((2 * 1 + 1 * 3) * 3, byArity[2]);
         Assert.Equal(45, MatchCoverageGrid.Cells.Count);
 
-        // Five closure forms in both directions.
-        Assert.Equal(10, MatchCoverageGrid.ClosureCells.Count);
+        // Six closure forms, two declared-type routes, both directions.
+        Assert.Equal(6 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
 
         // The scalar family is hand-listed, so its size is the only thing that
         // reports a cell deleted rather than fixed.
@@ -183,12 +232,30 @@ public class MatchCoverageAgreementGridTests
     {
         var owner = typeof(MatchArmSubsumption);
         var read = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var name in new[] { "IsTotalVariantPattern", "VariantName", "ArmCoverage" })
+        // The methods that DISPATCH on a pattern's node kind, public and
+        // private. `IlProbe.DispatchedAstTypes` reads one method's IL and is
+        // not transitive, so naming only the public entry points would leave
+        // the closure decision — where every node kind this rule newly
+        // discriminates lives — outside the axis the attribute claims to close.
+        foreach (var name in new[]
+                 {
+                     "IsTotalVariantPattern", "VariantName", "ArmCoverage",
+                     "ClosesEveryValue", "SubPatternAt", "IsBindingSubPattern",
+                 })
         {
-            var method = owner.GetMethod(name, BindingFlags.Public | BindingFlags.Static)
+            var method = owner.GetMethod(
+                    name,
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
                 ?? throw new InvalidOperationException($"MatchArmSubsumption.{name} not found.");
             read.UnionWith(IlProbe.DispatchedAstTypes(method).Select(t => t.Name));
         }
+
+        // The closure evidence is a nested type, so its dispatch is its own IL.
+        var evidence = owner.GetNestedType("ClosureEvidence", BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("MatchArmSubsumption.ClosureEvidence not found.");
+        var add = evidence.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("ClosureEvidence.Add not found.");
+        read.UnionWith(IlProbe.DispatchedAstTypes(add).Select(t => t.Name));
 
         var spelled = MatchCoverageGrid.Cells
             .Select(c => TrulicParser.Parse(MatchCoverageGrid.Source(c)))
@@ -200,12 +267,19 @@ public class MatchCoverageAgreementGridTests
         Assert.Empty(read.Except(spelled).OrderBy(n => n, StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// Every node under every arm pattern, SUB-PATTERNS INCLUDED. The closure
+    /// rule discriminates one level down — a `true` literal, a `Some`, a `None`
+    /// — so reading the arm's top node alone would leave those kinds outside
+    /// the axis while the attribute claims to close it.
+    /// </summary>
     private static IEnumerable<AstNode> PatternsOf(ModuleDecl module) =>
         module.Declarations
             .OfType<FunctionDecl>()
             .SelectMany(f => Descend(f.Body))
             .OfType<MatchExpr>()
-            .SelectMany(m => m.Arms.Select(a => a.Pattern));
+            .SelectMany(m => m.Arms)
+            .SelectMany(a => Descend(a.Pattern));
 
     private static IEnumerable<AstNode> Descend(AstNode? node)
     {
@@ -384,7 +458,69 @@ public class MatchCoverageAgreementGridTests
             .OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(KnownDisagreements,
             entry => Assert.Contains(entry.Value.Issue, CitableIssues));
-        Assert.Equal(8, KnownDisagreements.Count);
+        Assert.Equal(21, KnownDisagreements.Count);
+    }
+
+    /// <summary>
+    /// Which cells are UNSOUND, named rather than counted. A wrong
+    /// <c>Verified</c> is not the same kind of thing as a spurious warning, and
+    /// a dictionary sorted by key cannot say so — this asserts the unsound set
+    /// exactly, so a new one is a decision somebody makes on purpose.
+    /// </summary>
+    [Fact]
+    public void TheUnsoundCells_AreExactlyThese()
+    {
+        Assert.Equal(
+            ["closure/NestedUnionBare/Direct/Closed",
+             "closure/NestedUnionBare/Direct/OneValueMissing",
+             "closure/NestedUnionBare/ViaAlias/Closed",
+             "closure/NestedUnionBare/ViaAlias/OneValueMissing"],
+            KnownDisagreements.Where(e => e.Value.Cost == Cost.Unsound)
+                .Select(e => e.Key).OrderBy(k => k, StringComparer.Ordinal));
+
+        // An unsound cell is one where the compiler is silent or agrees over a
+        // wrong program, so it can only carry a verdict of that shape.
+        Assert.All(
+            KnownDisagreements.Where(e => e.Value.Cost == Cost.Unsound),
+            e => Assert.Contains(e.Value.Verdict, new[] { Verdict.WrongAnswer, Verdict.SilentButThrows }));
+    }
+
+    /// <summary>
+    /// The credited closure forms are exactly the domains the owner names, each
+    /// with one decision predicate and cells in every direction. The grid's
+    /// completeness claim is otherwise prose: a domain added to
+    /// <c>MatchArmSubsumption.PayloadFieldDomain</c> would be credited by the
+    /// compiler and measured by nothing.
+    /// </summary>
+    [Fact]
+    public void EveryClosureFormThisTypeNames_HasAPredicateAndCells()
+    {
+        var domains = Enum.GetNames<MatchArmSubsumption.PayloadFieldDomain>()
+            .Where(n => n != nameof(MatchArmSubsumption.PayloadFieldDomain.Undetermined))
+            .ToHashSet(StringComparer.Ordinal);
+
+        // One `ClosureEvidence.Closes*` predicate per domain, so the owner
+        // cannot name a domain it has no way to decide.
+        var predicates = typeof(MatchArmSubsumption)
+            .GetNestedType("ClosureEvidence", BindingFlags.NonPublic)!
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Select(x => x.Name)
+            .Where(n => n.StartsWith("Closes", StringComparison.Ordinal))
+            .Select(n => n["Closes".Length..])
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(
+            domains.OrderBy(n => n, StringComparer.Ordinal),
+            predicates.OrderBy(n => n, StringComparer.Ordinal));
+
+        // And one closure form per domain, crossed against both routes and both
+        // directions.
+        var forms = MatchCoverageGrid.ClosureCells
+            .Select(c => c.Form.ToString()).ToHashSet(StringComparer.Ordinal);
+        Assert.Empty(domains.Except(forms));
+        Assert.All(domains, d => Assert.Equal(
+            Enum.GetValues<MatchCoverageGrid.FieldRoute>().Length
+                * Enum.GetValues<MatchCoverageGrid.Completeness>().Length,
+            MatchCoverageGrid.ClosureCells.Count(c => c.Form.ToString() == d)));
     }
 
     // -----------------------------------------------------------------------
@@ -521,19 +657,35 @@ public class MatchCoverageAgreementGridTests
     private static object ClosurePayload(Assembly assembly, MatchCoverageGrid.ClosureInput input)
     {
         var variantType = assembly.GetTypes().Single(t => t.Name == input.VariantName);
-        if (input.Payload.Length == 0) return Singleton(variantType);
-
-        object payload = input.Payload switch
-        {
-            "true" => true,
-            "false" => false,
-            "some" => Trulic.Runtime.Option.Some(5L),
-            "none" => Trulic.Runtime.Option.None<long>(),
-            "X" or "Y" => Singleton(assembly.GetTypes().Single(t => t.Name == input.Payload)),
-            _ => long.Parse(input.Payload, System.Globalization.CultureInfo.InvariantCulture),
-        };
-        return Activator.CreateInstance(variantType, payload)!;
+        if (input.First.Length == 0) return Singleton(variantType);
+        var parameters = variantType.GetConstructors()[0].GetParameters();
+        return Activator.CreateInstance(
+            variantType,
+            Fit(assembly, input.First, parameters[0].ParameterType),
+            Fit(assembly, input.Second, parameters[1].ParameterType))!;
     }
+
+    /// <summary>
+    /// One payload value, wrapped when the declared field is an ALIAS. A refined
+    /// alias lowers to its own record struct, so the value the field takes is
+    /// not the value the closure form is about — which is the whole of why a
+    /// sub-pattern over an alias does not compile.
+    /// </summary>
+    private static object Fit(Assembly assembly, string spelling, Type declared)
+    {
+        var raw = PayloadValue(assembly, spelling);
+        return declared.IsInstanceOfType(raw) ? raw : Activator.CreateInstance(declared, raw)!;
+    }
+
+    private static object PayloadValue(Assembly assembly, string spelling) => spelling switch
+    {
+        "true" => true,
+        "false" => false,
+        "some" => Trulic.Runtime.Option.Some(5L),
+        "none" => Trulic.Runtime.Option.None<long>(),
+        "X" or "Y" => Singleton(assembly.GetTypes().Single(t => t.Name == spelling)),
+        _ => long.Parse(spelling, System.Globalization.CultureInfo.InvariantCulture),
+    };
 
     /// <summary>The instance of a payload-free variant: a singleton, never a
     /// constructor — the emitter gives such a variant no parameterless one.</summary>

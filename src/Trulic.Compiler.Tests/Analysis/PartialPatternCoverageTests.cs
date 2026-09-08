@@ -71,7 +71,7 @@ public class PartialPatternCoverageTests
             diagnostic.Message);
         Assert.Equal(
             "Arm 1 matches only some 'Rect' values because it constrains a field. "
-            + "Add an unguarded wildcard (_) arm, or an arm that binds every field after it.",
+            + "Add an unguarded wildcard (_) arm.",
             diagnostic.Help);
         // The `match` keyword, line 9 of the assembled module: the diagnostic
         // points at the match, not at the union or the function.
@@ -109,7 +109,7 @@ public class PartialPatternCoverageTests
         Assert.Equal("Match on 'Shape' does not cover variant 'Circle'", diagnostic.Message);
         Assert.Equal(
             "Arm 2 matches only some 'Circle' values because it constrains a field. "
-            + "Add an unguarded wildcard (_) arm, or an arm that binds every field after it.",
+            + "Add an unguarded wildcard (_) arm.",
             diagnostic.Help);
     }
 
@@ -162,7 +162,7 @@ public class PartialPatternCoverageTests
     [InlineData("braced discard", "    Rect { Width: _, Height: _ } => 1\n    Circle { R: _ } => 9")]
     [InlineData("positional binding", "    Rect { Width: w, Height: h } => w * h\n    Circle(r) => r")]
     [InlineData("positional discard", "    Rect { Width: w, Height: h } => w * h\n    Circle(_) => 9")]
-    [InlineData("braced arity one", "    Rect { Width: w, Height: h } => w * h\n    Circle { R: r } => r")]
+    [InlineData("mixed braced and positional", "    Rect { Width: _, Height: h } => h\n    Circle(r) => r")]
     [InlineData("wildcard", "    _ => 0")]
     [InlineData("partial then total", "    Rect { Width: 1, Height: 1 } => 1\n    Rect { Width: w, Height: h } => w * h\n    Circle(r) => r")]
     [InlineData("partial then wildcard", "    Rect { Width: 1, Height: 1 } => 1\n    _ => 0")]
@@ -244,6 +244,18 @@ public class PartialPatternCoverageTests
           Neither
         }
 
+        type Yes: Boolean
+
+        union Renamed {
+          On(V: Yes)
+          Elsewhere
+        }
+
+        union Tagged {
+          Marked(V: Boolean, N: Integer)
+          Plain
+        }
+
 
         """;
 
@@ -308,51 +320,86 @@ public class PartialPatternCoverageTests
     }
 
     /// <summary>
-    /// TWO constrained fields need the CROSS of their domains: these four arms
-    /// close each field alone and leave nothing uncovered, but the rule credits
-    /// one varying field only, so it declines. Declining is the sound
-    /// direction — the alternative is a product this owner does not compute.
+    /// The four closure forms the owner declines, each for its own reason and
+    /// each measured by <c>MatchCoverageAgreementGridTests</c>: a nested
+    /// union's variant set (the emitter lowers it to a constant pattern Roslyn
+    /// refuses, or to a binder that rebinds the variant name); a relational
+    /// pair (deciding it needs an interval solver); two constrained fields (the
+    /// CROSS of their domains, which the owner computes no product for); and any
+    /// field declared through an ALIAS, because a sub-pattern does not unwrap
+    /// one and the emitted constant pattern is refused.
     /// </summary>
-    [Fact]
-    public void TwoConstrainedFields_AreNotCredited()
+    [Theory]
+    [InlineData("Wraps", "A", "    A { P: Inner.X } => 1\n    A { P: Inner.Y } => 2\n    B => 0")]
+    [InlineData("Ranged", "Span", "    Span { W: > 0 } => 1\n    Span { W: <= 0 } => 2\n    Nothing => 0")]
+    [InlineData("Pair", "Both", "    Both { L: true, R: true } => 1\n    Both { L: true, R: false } => 2\n    Both { L: false, R: true } => 3\n    Both { L: false, R: false } => 4\n    Neither => 0")]
+    [InlineData("Renamed", "On", "    On { V: true } => 1\n    On { V: false } => 2\n    Elsewhere => 0")]
+    public void AnUncreditedClosureForm_LeavesTheVariantUncovered(
+        string subjectType, string variant, string arms)
     {
-        var diagnostic = Assert.Single(Field("Pair", """
-                Both { L: true, R: true } => 1
-                Both { L: true, R: false } => 2
-                Both { L: false, R: true } => 3
-                Both { L: false, R: false } => 4
-                Neither => 0
-            """));
-        Assert.Equal("Match on 'Pair' does not cover variant 'Both'", diagnostic.Message);
+        var diagnostic = Assert.Single(Field(subjectType, arms));
+        Assert.Equal($"Match on '{subjectType}' does not cover variant '{variant}'", diagnostic.Message);
     }
 
     /// <summary>
-    /// A nested union's variant set is NOT credited, and the reason is the
-    /// emitter: it lowers the qualified spelling to a constant pattern Roslyn
-    /// refuses, and the bare spelling to a binder that rebinds the variant name.
-    /// Crediting either would make check silent over a program that does not
-    /// build, or one that answers wrongly.
-    /// <c>MatchCoverageAgreementGridTests</c> measures both.
+    /// The closure credit survives a SECOND payload field, as long as every arm
+    /// binds it. Without this the multi-field path is unmeasured: switching
+    /// field-level closure off for every variant of arity two and above leaves
+    /// the rest of this class green.
     /// </summary>
-    [Theory]
-    [InlineData("qualified", "    A { P: Inner.X } => 1\n    A { P: Inner.Y } => 2\n    B => 0")]
-    [InlineData("relational", "")]
-    public void AnUncreditedClosureForm_LeavesTheVariantUncovered(string form, string arms)
+    [Fact]
+    public void AClosedFieldBesideABoundOne_CoversTheVariant()
     {
-        var diagnostics = form == "relational"
-            ? Field("Ranged", """
-                    Span { W: > 0 } => 1
-                    Span { W: <= 0 } => 2
-                    Nothing => 0
-                """)
-            : Field("Wraps", arms);
+        Assert.Empty(Field("Tagged", """
+                Marked { V: true, N: n } => n
+                Marked { V: false, N: n } => 0
+                Plain => 9
+            """));
+    }
 
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(
-            form == "relational"
-                ? "Match on 'Ranged' does not cover variant 'Span'"
-                : "Match on 'Wraps' does not cover variant 'A'",
-            diagnostic.Message);
+    /// <summary>
+    /// The same arms with the second field CONSTRAINED cover nothing: two
+    /// constrained fields need the cross of their domains.
+    /// </summary>
+    [Fact]
+    public void AClosedFieldBesideAConstrainedOne_CoversNothing()
+    {
+        var diagnostic = Assert.Single(Field("Tagged", """
+                Marked { V: true, N: 1 } => 1
+                Marked { V: false, N: 1 } => 0
+                Plain => 9
+            """));
+        Assert.Equal("Match on 'Tagged' does not cover variant 'Marked'", diagnostic.Message);
+    }
+
+    /// <summary>
+    /// A payload field named <c>Boolean</c> that the module RENAMES is refused
+    /// by TRULIC2101 before coverage is asked, so reading the declared name
+    /// alone cannot credit a shadowed built-in on a program that emits.
+    /// </summary>
+    [Fact]
+    public void AShadowedBooleanPayload_IsRefusedBeforeCoverageIsAsked()
+    {
+        var source = """
+            module Test.Shadowed
+
+            type Boolean: Integer
+
+            union Flag {
+              On(V: Boolean)
+              Off
+            }
+
+            pure F(f: Flag): Integer {
+              return match f {
+                On { V: true } => 1
+                On { V: false } => 2
+                Off => 0
+              };
+            }
+            """;
+
+        Assert.NotEmpty(Of(source, DiagnosticCodes.LiteralPatternTypeMismatch));
     }
 
     /// <summary>

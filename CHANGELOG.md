@@ -93,12 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `InvalidOperationException("Non-exhaustive match")` at run time. The rule
   read the variant NAME the arm concerns, which resolves the subject's union
   and says nothing about coverage. It now asks
-  `MatchArmSubsumption.CoveredVariants`, one owner that the redundant-arm
-  warning, the totality error and the emitter's dead-arm drop all share, so
-  **TRULIC2077** names `Rect` at check time. The same defect reached the
-  positional form, `Circle(3)`. A `help:` line separates an arm that constrains
-  a field from a variant no arm names, and reference §4.7.6 states what covers
-  a variant per pattern shape.
+  `MatchArmSubsumption.CoveredVariants`, which **TRULIC2097** asks as well, so
+  the error and the warning give one answer; the redundant-arm warning and the
+  emitter's dead-arm drop keep the per-arm reading, because the emitter holds
+  no declared types. **TRULIC2077** names `Rect` at check time. The same defect
+  reached the positional form, `Circle(3)`. A `help:` line separates an arm
+  that constrains a field from a variant no arm names, and reference §4.7.6
+  states what covers a variant per pattern shape and per closure form.
 - **Arms that close a payload field between them cover the variant (#696).**
   `match f { On { V: true } => 1  On { V: false } => 2  Off => 0 }` drew
   **TRULIC2077** although no input can reach the fallback: coverage was read
@@ -106,10 +107,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   literals exhaust a `Boolean`" depending on whether the value was the subject
   or a payload field. Coverage is now read across the arms that name one
   variant, over the closure forms that already close a subject — an unguarded
-  `true`/`false` pair, and a total `Some` beside a `None`. **TRULIC2097** reads
-  the same rule, so the error and the warning cannot disagree. A nested union's
-  variants, a relational pair and two constrained fields stay uncredited;
-  §4.7.6 lists each decline with its reason.
+  `true`/`false` pair, and a total `Some` beside a `None`. A nested union's
+  variants, a relational pair, two constrained fields and any field declared
+  through an alias stay uncredited — the credit follows what codegen lowers, so
+  a closure the host cannot express is not one `compile check` may go silent
+  over. §4.7.6 lists each decline with its reason.
 - **A `match` on an alias of a union is checked (#696).** `type StatusAlias:
   Status` made the subject unresolvable, so the whole variant loop was dropped
   and `match s { Draft => 0 }` passed `compile check` and threw at run time —

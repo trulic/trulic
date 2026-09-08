@@ -3317,7 +3317,7 @@ match n {
 
 **What ONE arm covers, per pattern shape.** An arm covers a variant when it matches every value of it. A field carrying a literal narrows the arm to the values equal to that literal, so the rest of the variant stays open. The shapes, over `union Shape { Rect(Width: Integer, Height: Integer)  Circle(R: Integer) }`:
 
-| arm | covers `Rect` |
+| arm | covers its variant |
 | :--- | :--- |
 | `Rect` — the variant name alone | yes |
 | `Shape.Rect` — qualified by the union | yes |
@@ -3325,26 +3325,32 @@ match n {
 | `Rect { Width: _, Height: _ }` — every field discards | yes |
 | `Rect { Width: 1, Height: 1 }` — a field carries a literal | no |
 | `Rect { Width: 1, Height: h }` — one field carries a literal | no |
-| `Circle(r)` — positional, the field binds (arity one only, ADR-0013) | yes, for `Circle` |
+| `Circle(r)` — positional, the field binds (arity one only, ADR-0013) | yes |
 | `Circle(3)` — positional, the field carries a literal | no |
+| `Rect { Width: > 0, Height: h }` — a field carries a comparison | no |
 | `Rect { Width: w, Height: h } when w > 0` — any guard | no |
 
 A named-record pattern must assign **every** field the variant declares; `Rect { Width: w }` and `Rect { }` are refused with `TRULIC2070` before coverage is asked. So "every field binds" above is a rule about what each named field carries, never about how many are named.
 
-**What a SET of arms covers.** Arms that name one variant and constrain **one** payload field between them cover it when they close that field's domain. The closure forms are the ones that close a subject, read one level down:
+**What a SET of arms covers.** Arms that name one variant and constrain **one** payload field between them cover it when they close that field's domain. The rule is a capability list, not a semantic criterion: **a payload field closes only where the compiler can enumerate its domain and lower every value of it as a host pattern — today a `Boolean` and an `Option`, and nothing else.** Each arm shape below writes one variant's payload, and each row says whether the SET covers it:
 
-| the arms, over `union Flag { On(V: Boolean)  Off }`-shaped payloads | covers `On` |
+| the arms | covers the variant |
 | :--- | :--- |
-| `On { V: true }` and `On { V: false }` — a `Boolean` field | yes |
-| `On { V: Some(v) }` and `On { V: None }` — an `Option` field, the `Some` binding | yes |
-| `On { V: Some(0) }` and `On { V: None }` — the `Some` constrains, so the payload stays open | no |
-| `On { V: Inner.X }` and `On { V: Inner.Y }` — every variant of a nested union | no |
-| `On { V: > 0 }` and `On { V: <= 0 }` — a relational pair | no |
-| two constrained fields, `Both { L: true, R: true }` and its three siblings | no |
+| `{ V: true }` and `{ V: false }` over a `Boolean` field | yes |
+| `{ V: Some(v) }` and `{ V: None }` over an `Option` field, the `Some` binding | yes |
+| the same beside a second field every arm binds, `{ V: true, N: n }` | yes |
+| `{ V: Some(0) }` and `{ V: None }` — the `Some` constrains, so the payload stays open | no |
+| `{ V: Inner.X }` and `{ V: Inner.Y }` — every variant of a nested union, qualified | no |
+| `{ V: X }` and `{ V: Y }` — the same, spelled bare | **no, and worse — see below** |
+| `{ V: > 0 }` and `{ V: <= 0 }` — a relational pair over a numeric field | no |
+| two constrained fields, `{ L: true, R: true }` and its three siblings | no |
+| any of the above over a field declared through an **alias**, `type Yes: Boolean` | no |
 
-The last three are declines the compiler states rather than approximates. A nested union's variants do not close a field because codegen lowers such a sub-pattern to a binder or to a constant pattern the host refuses; a relational pair needs an interval solver; and two constrained fields need the **cross** of their domains, which the rule does not compute.
+Each "no" is a decline the compiler states rather than approximates, and each has its own reason. A nested union's variants do not close a field because codegen lowers such a sub-pattern to a constant pattern the host refuses. A relational pair needs an interval solver. Two constrained fields need the **cross** of their domains, which the rule computes no product for. And an alias does not close a field **because a sub-pattern does not unwrap one** — the match SUBJECT unwraps its alias before the arms are read, and a field position does not, so a constant sub-pattern over an aliased field reaches the host as a constant of the wrapper type and is refused. The credit follows what codegen lowers, which is narrower than what the language means.
 
-An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line says which of the two cases you are in — an arm that constrains a field, or no arm at all — and asks for the wildcard first. A total arm is the other remedy and it goes **after** the constrained one: written first it makes the author's own arm dead (`TRULIC2049`). `compile check` prints the message alone today, so the `help:` line reaches you through the rendered form (`compile docs`, the message snapshots) rather than through the terminal.
+> **A bare name in a field position always BINDS.** `A { P: X }` binds `X` to the payload, even when `X` names a variant of that field's union — so the arm matches every `A`, `compile check` is silent, and `A(Y)` takes it and returns the wrong arm's answer. The qualified spelling `A { P: Inner.X }` is the one that means "constrain", and it does not compile today. There is therefore no working way to match on a nested union's variant inside a field, and a nested `match` on the bound payload is the shape to write instead.
+
+An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line says which of the two cases you are in — an arm that constrains a field, or no arm at all — and asks for an unguarded wildcard. It asks for nothing else. A total arm added beside constrained ones that already exhaust the field's host type is unreachable in the emitted C#; `TRULIC2086` warns about it where the analyzer can see it, and the host rejects the emitted arm where it cannot. **No command prints the `help:` line today** — `compile check`, `compile verify` and `compile docs` all print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
@@ -3352,9 +3358,12 @@ An arm that covers nothing still names its variant, so `TRULIC2077` says *"does 
 
 | subject type | closed by |
 | :--- | :--- |
-| a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an injected `InvalidState` must be covered too) |
+| a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an injected `InvalidState` must be covered too), or arms that close one variant's payload field between them |
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
+| `Option<T>` | an unguarded `Some` whose payload binds, **and** a `None` |
 | any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
+
+A subject closes four ways and a payload field closes two, and the two lists are not the same list. The union-variant cover is the biggest subject closer and it is exactly what a field position declines; the alias hop is the other difference, and the `help:` note above says why.
 
 **Literal arms are typed against the subject.** A literal pattern whose scalar class the subject's cannot admit can never match, and is refused with `TRULIC2101` (error, non-overridable), naming the arm and both types:
 

@@ -283,6 +283,7 @@ internal static class MatchCoverageGrid
                 ($"{v.Name}(other)", v.Name, v.Fields.Select(_ => OtherFor(v)).ToArray()),
             }).ToArray();
 
+
     // -----------------------------------------------------------------------
     // The closure family: what a SET of arms does to one payload field
     // -----------------------------------------------------------------------
@@ -291,17 +292,14 @@ internal static class MatchCoverageGrid
     /// <remarks>
     /// The MEMBERSHIP is what <c>MatchArmSubsumption</c> can close: its two
     /// credited forms (<see cref="Boolean"/>, <see cref="Option"/>) plus the
-    /// three it declines, each spelled so the decline is measured rather than
-    /// assumed. A form added to the owner and not here leaves the grid claiming
-    /// a completeness it does not have, which is why the owner's own summary
-    /// names this type.
+    /// four it declines, each spelled so the decline is measured rather than
+    /// assumed. The credited half is crossed against
+    /// <c>MatchArmSubsumption.PayloadFieldDomain</c>, so a domain added to the
+    /// owner with no cell here fails.
     /// </remarks>
-    [AxisWithNoOwner(
-        "no owner enumerates closure forms. MatchArmSubsumption.ClosesEveryValue is private "
-        + "and its arms are what this grid is measuring, so reading them would put the same "
-        + "author on both sides. The five values are the two forms the owner credits plus the "
-        + "three it declines with a stated reason, and the declines are spelled here so a "
-        + "decline that silently starts crediting shows up as a moved cell")]
+    [AxisClosedAgainst(
+        "Trulic.Compiler.Analysis.MatchArmSubsumption.PayloadFieldDomain",
+        nameof(MatchCoverageAgreementGridTests.EveryClosureFormThisTypeNames_HasAPredicateAndCells))]
     internal enum ClosureForm
     {
         /// <summary>An unguarded <c>true</c> beside an unguarded <c>false</c>.</summary>
@@ -318,6 +316,31 @@ internal static class MatchCoverageGrid
 
         /// <summary>A relational pair that partitions a numeric field: <c>&gt; 0</c> and <c>&lt;= 0</c>.</summary>
         Relational,
+
+        /// <summary>The CROSS of two closed fields: four arms over two Booleans.</summary>
+        Cross,
+    }
+
+    /// <summary>How the constrained field's declared type reaches its domain.</summary>
+    /// <remarks>
+    /// The route is load-bearing because the two positions differ: a subject
+    /// unwraps its alias before the match and a sub-pattern does not, so a
+    /// closure the language admits through an alias is one codegen cannot
+    /// lower. A fix that turns the route on must cross it against every closure
+    /// form, which is what this axis buys.
+    /// </remarks>
+    [AxisWithNoOwner(
+        "no owner enumerates the routes a declared type takes to its domain. The two values "
+        + "are the distinction MatchArmSubsumption's credit rule is keyed on — the declared "
+        + "name, with no alias hop — so a third route would be a change to that rule rather "
+        + "than a value discovered here")]
+    internal enum FieldRoute
+    {
+        /// <summary>The field's declared type IS the closable type.</summary>
+        Direct,
+
+        /// <summary>The field's declared type is an alias that renames it.</summary>
+        ViaAlias,
     }
 
     /// <summary>Whether the arm set closes the field or misses one value.</summary>
@@ -334,47 +357,74 @@ internal static class MatchCoverageGrid
         OneValueMissing,
     }
 
-    internal sealed record ClosureCell(ClosureForm Form, Completeness Completeness)
+    internal sealed record ClosureCell(ClosureForm Form, FieldRoute Route, Completeness Completeness)
     {
-        public string Id => $"{Form}/{Completeness}";
+        public string Id => $"{Form}/{Route}/{Completeness}";
     }
 
     public static IReadOnlyList<ClosureCell> ClosureCells { get; } =
         (from form in Enum.GetValues<ClosureForm>()
+         from route in Enum.GetValues<FieldRoute>()
          from completeness in Enum.GetValues<Completeness>()
-         select new ClosureCell(form, completeness)).ToArray();
+         select new ClosureCell(form, route, completeness)).ToArray();
 
-    private static string FieldTypeOf(ClosureForm form) => form switch
+    /// <summary>The type the constrained field's domain comes from.</summary>
+    private static string ClosableTypeOf(ClosureForm form) => form switch
     {
-        ClosureForm.Boolean => "Boolean",
+        ClosureForm.Boolean or ClosureForm.Cross => "Boolean",
         ClosureForm.Option => "Option<Integer>",
         ClosureForm.Relational => "Integer",
         _ => "Inner",
     };
 
-    /// <summary>The two sub-patterns a closure form writes, in arm order.</summary>
-    private static (string First, string Second) SubPatternsOf(ClosureForm form) => form switch
-    {
-        ClosureForm.Boolean => ("true", "false"),
-        ClosureForm.Option => ("Some(v)", "None"),
-        ClosureForm.NestedUnionQualified => ("Inner.X", "Inner.Y"),
-        ClosureForm.NestedUnionBare => ("X", "Y"),
-        _ => ("> 0", "<= 0"),
-    };
+    /// <summary>The DECLARED type of the constrained field, per route.</summary>
+    private static string FieldTypeOf(ClosureCell cell) =>
+        cell.Route == FieldRoute.Direct ? ClosableTypeOf(cell.Form) : "Renamed";
+
+    /// <summary>
+    /// The SECOND payload field. Every non-cross form BINDS it, so every cell
+    /// exercises the "one field varies, the rest bind" condition rather than
+    /// leaving that path to a single test. The cross form CONSTRAINS it, which
+    /// is what makes it a cross.
+    /// </summary>
+    private static string SecondFieldTypeOf(ClosureForm form) =>
+        form == ClosureForm.Cross ? "Boolean" : "Integer";
+
+    /// <summary>The two sub-patterns each arm writes, in arm order.</summary>
+    private static IReadOnlyList<(string Constrained, string Other)> ArmSubPatternsOf(ClosureForm form) =>
+        form switch
+        {
+            ClosureForm.Boolean => [("true", "n"), ("false", "n")],
+            ClosureForm.Option => [("Some(v)", "n"), ("None", "n")],
+            ClosureForm.NestedUnionQualified => [("Inner.X", "n"), ("Inner.Y", "n")],
+            ClosureForm.NestedUnionBare => [("X", "n"), ("Y", "n")],
+            ClosureForm.Relational => [("> 0", "n"), ("<= 0", "n")],
+            _ => [("true", "true"), ("true", "false"), ("false", "true"), ("false", "false")],
+        };
+
+    private static int ArmsKept(ClosureCell cell) =>
+        cell.Completeness == Completeness.Closed
+            ? ArmSubPatternsOf(cell.Form).Count
+            : ArmSubPatternsOf(cell.Form).Count - 1;
 
     /// <summary>The module for one closure cell.</summary>
     public static string Source(ClosureCell cell)
     {
-        var (first, second) = SubPatternsOf(cell.Form);
-        var arms = new List<string> { $"    Payload {{ V: {first} }} => 1" };
-        if (cell.Completeness == Completeness.Closed)
-            arms.Add($"    Payload {{ V: {second} }} => 2");
+        var subPatterns = ArmSubPatternsOf(cell.Form);
+        var arms = new List<string>();
+        for (var i = 0; i < ArmsKept(cell); i++)
+            arms.Add($"    Payload {{ V: {subPatterns[i].Constrained}, N: {subPatterns[i].Other} }} => {i + 1}");
         arms.Add("    Other => 0");
+
+        var alias = cell.Route == FieldRoute.ViaAlias
+            ? $"type Renamed: {ClosableTypeOf(cell.Form)}\n\n"
+            : string.Empty;
 
         return "module Test.CoverageClosure\n\n"
             + "union Inner {\n  X\n  Y\n}\n\n"
+            + alias
             + "union Subject {\n"
-            + $"  Payload(V: {FieldTypeOf(cell.Form)})\n"
+            + $"  Payload(V: {FieldTypeOf(cell)}, N: {SecondFieldTypeOf(cell.Form)})\n"
             + "  Other\n}\n\n"
             + "pure Pick(s: Subject): Integer {\n"
             + "  return match s {\n"
@@ -385,33 +435,40 @@ internal static class MatchCoverageGrid
 
     /// <summary>
     /// One input to a closure cell: how to build the payload, and the answer the
-    /// LANGUAGE gives for it. <c>null</c> means the match has no arm for this
+    /// LANGUAGE gives for it. <c>null</c> means the arm set has nothing for this
     /// value, so the emitted <c>switch</c> must throw.
     /// </summary>
-    internal sealed record ClosureInput(string Description, string VariantName, string Payload, long? Answer);
+    internal sealed record ClosureInput(
+        string Description, string VariantName, string First, string Second, long? Answer);
 
     /// <summary>
-    /// The inputs each closure cell is driven with. The first value takes arm
-    /// one, the second takes arm two when the set is closed and reaches the
-    /// fallback when it is not, and <c>Other</c> takes the closing arm — so
-    /// every cell has a witness on both sides of its own boundary.
+    /// The inputs each closure cell is driven with: one per arm the form
+    /// writes, plus <c>Other</c>. The arm the completeness axis drops turns its
+    /// input's answer into "the fallback must throw", so every cell carries a
+    /// witness on both sides of its own boundary.
     /// </summary>
     public static IReadOnlyList<ClosureInput> InputsFor(ClosureCell cell)
     {
-        var missing = cell.Completeness == Completeness.OneValueMissing;
-        var (firstValue, secondValue) = cell.Form switch
+        (string First, string Second)[] values = cell.Form switch
         {
-            ClosureForm.Boolean => ("true", "false"),
-            ClosureForm.Option => ("some", "none"),
-            ClosureForm.Relational => ("1", "0"),
-            _ => ("X", "Y"),
+            ClosureForm.Boolean => [("true", "0"), ("false", "0")],
+            ClosureForm.Option => [("some", "0"), ("none", "0")],
+            ClosureForm.Relational => [("1", "0"), ("0", "0")],
+            ClosureForm.Cross =>
+                [("true", "true"), ("true", "false"), ("false", "true"), ("false", "false")],
+            _ => [("X", "0"), ("Y", "0")],
         };
 
-        return
-        [
-            new($"Payload({firstValue})", "Payload", firstValue, 1),
-            new($"Payload({secondValue})", "Payload", secondValue, missing ? null : 2),
-            new("Other", "Other", string.Empty, 0),
-        ];
+        var kept = ArmsKept(cell);
+        var inputs = new List<ClosureInput>();
+        for (var i = 0; i < values.Length; i++)
+        {
+            inputs.Add(new ClosureInput(
+                $"Payload({values[i].First}, {values[i].Second})", "Payload",
+                values[i].First, values[i].Second,
+                i < kept ? i + 1 : null));
+        }
+        inputs.Add(new ClosureInput("Other", "Other", string.Empty, string.Empty, 0));
+        return inputs;
     }
 }

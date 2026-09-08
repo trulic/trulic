@@ -142,31 +142,14 @@ public class AuditVerdictPinTests : IDisposable
     }
 
     /// <summary>
-    /// RETIRED, and kept as the fixed claim. A literal-payload pattern covers
-    /// one <c>Rect</c>, not every one, and the arm set has no wildcard. The
-    /// exhaustiveness rule read the variant NAME the arm concerns and credited
-    /// the whole variant for it, so <c>compile check</c> was clean and the
-    /// third row reached the emitted fallback at run time (#979).
-    ///
-    /// <para>The rule now asks
-    /// <c>MatchArmSubsumption.CoveredVariants</c>, which credits an unguarded
-    /// TOTAL arm, or a SET of arms that closes a payload field between them, so
-    /// TRULIC2077 names <c>Rect</c> here. That is what this asserts, with the
-    /// help text that separates a partial arm from a missing one. The code
-    /// stays a WARNING, so the run still proceeds and the "big rect" row still
-    /// reports <c>Unverified</c> carrying the host's message — a warned program
-    /// is a legal program, and the author now reads the reason before the throw
-    /// instead of after it. Reference §4.7.6 states the rule per pattern shape
-    /// and <c>MatchCoverageAgreementGridTests</c> crosses the shape and closure
-    /// axes against what the emitted <c>switch</c> does.</para>
-    ///
-    /// <para>The <c>help:</c> text is asserted here and rendered by
-    /// <c>MessageSnapshotTests</c>; <c>compile check</c> itself prints
-    /// <c>Message</c> alone today, which is a routing gap this pin does not
-    /// claim to close.</para>
-    ///
+    /// A literal-payload arm covers one <c>Rect</c>, not every one, and no
+    /// sibling arm closes the field, so TRULIC2077 names <c>Rect</c> at check
+    /// time (#979). The code is a WARNING, so the run proceeds and the "big
+    /// rect" row still reports <c>Unverified</c> carrying the host's message.
     /// <para><see cref="NonExhaustiveVariantMatch_IsRaised_WhenAVariantIsTrulyUncovered"/>
-    /// stays as the positive control.</para>
+    /// is the positive control. Reference §4.7.6 states the rule; no command
+    /// prints the <c>help:</c> line today, and
+    /// <c>MessageSnapshotTests</c> renders it.</para>
     /// </summary>
     [Fact]
     public void PartialDestructuringPattern_DrawsTheVariantDiagnostic_AndTheRowStaysUnverified()
@@ -199,7 +182,7 @@ public class AuditVerdictPinTests : IDisposable
         Assert.Equal("Match on 'Shape' does not cover variant 'Rect'", diagnostic.Message);
         Assert.Equal(
             "Arm 1 matches only some 'Rect' values because it constrains a field. "
-            + "Add an unguarded wildcard (_) arm, or an arm that binds every field after it.",
+            + "Add an unguarded wildcard (_) arm.",
             diagnostic.Help);
 
         // A warning does not stop the run, so the row the author has not fixed
