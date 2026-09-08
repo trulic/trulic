@@ -115,6 +115,8 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.BookingNow",
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
+        "docs/language-reference.md#Docs.RejectsRows",
+        "docs/language-reference.md#Docs.SynthesizedChannel",
     ];
 
     [Fact]
@@ -314,6 +316,8 @@ public class DocsSnippetsCompilationTests
         // §4.8.7's two measured division figures: the reference states them as
         // rows a run produces rather than as prose nothing re-takes.
         ("docs/language-reference.md#Docs.DecimalDivision", 2),
+        ("docs/language-reference.md#Docs.RejectsRows", 7),
+        ("docs/language-reference.md#Docs.SynthesizedChannel", 2),
     ];
 
     [Fact]
@@ -488,8 +492,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(2, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(3, claims.Count);
+        Assert.Equal(3, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(4, claims.Count);
     }
 
     [Fact]

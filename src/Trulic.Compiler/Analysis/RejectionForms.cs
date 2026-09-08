@@ -1,0 +1,408 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// One rejection form the author wrote, resolved into the parts every consumer
+/// needs: the error member it names, the owner spelled before that member (null
+/// when the member was written bare), and the payload the form carries.
+/// <para>
+/// <see cref="Owner"/> is the SPELLING, not a resolved declaration — it may be
+/// an import qualifier followed by the error type. A consumer that turns it
+/// into a type resolves it in its own scope.
+/// </para>
+/// </summary>
+internal readonly record struct RejectionForm(
+    string Variant,
+    string? Owner,
+    IReadOnlyList<AstNode>? PositionalPayload,
+    IReadOnlyList<FieldAssignment>? NamedPayload)
+{
+    /// <summary>Whether the form writes a payload at all. A form without one
+    /// names the member and says nothing about its fields.</summary>
+    public bool HasPayload => PositionalPayload is not null || NamedPayload is not null;
+
+    /// <summary>
+    /// The error TYPE the form spells, or null when the member is bare. An
+    /// import qualifier may sit in front of the type — <c>L.E.Alpha</c> gives
+    /// an <see cref="Owner"/> of <c>"L.E"</c> — so the type is the owner's last
+    /// segment. Stated here once, rather than at each consumer that needs a
+    /// type where the record carries a spelling.
+    /// </summary>
+    public string? OwnerType => Owner is null ? null : RejectionForms.LastSegment(Owner);
+
+    /// <summary>
+    /// The MODULE prefix written in front of the error type, or null when the
+    /// owner is the type alone. The other half of <see cref="OwnerType"/>: a
+    /// qualified owner is a module reference followed by a type, and the two
+    /// halves only mean anything together.
+    /// </summary>
+    public string? OwnerPrefix
+    {
+        get
+        {
+            if (Owner is null)
+                return null;
+            var dot = Owner.LastIndexOf('.');
+            return dot < 0 ? null : Owner.Substring(0, dot);
+        }
+    }
+
+    /// <summary>The member as the author wrote it, qualifier included.</summary>
+    public string Spelling => Owner is null ? Variant : $"{Owner}.{Variant}";
+}
+
+/// <summary>How far a rejection spelling resolves against a declared error
+/// channel.</summary>
+internal enum RejectionTargetKind
+{
+    /// <summary>The expression names no error member.</summary>
+    NoForm,
+
+    /// <summary>The subject's own error channel resolves to no domain, so
+    /// nothing here is determined. A channel that names no error declaration is
+    /// already refused where it is written — TRULIC2004 on a function's clause,
+    /// TRULIC2103 on a transitions block's, TRULIC2056 when a block rejects two
+    /// unions — so saying it again at the row would report one defect
+    /// twice.</summary>
+    UnknownChannel,
+
+    /// <summary>An owner is written and no visible type declares it.</summary>
+    UnknownOwner,
+
+    /// <summary>The owner is known and declares no such member — or the
+    /// spelling is bare and the declared channel declares no such member.</summary>
+    UnknownMember,
+
+    /// <summary>The member resolves in a type OTHER than the declared channel.
+    /// The claim can never hold, and it is a false claim rather than a
+    /// malformed program.</summary>
+    ForeignOwner,
+
+    /// <summary>The member resolves in the declared channel.</summary>
+    Resolved,
+}
+
+/// <summary>
+/// A rejection spelling resolved against a channel: what it names, and the
+/// declaration it names.
+/// </summary>
+internal readonly record struct RejectionTarget(
+    RejectionTargetKind Kind,
+    RejectionForm Form,
+    VariantDomain? Domain,
+    UnionVariant? Member)
+{
+    /// <summary>Whether the spelling names a member of the declared channel.</summary>
+    public bool IsResolved => Kind == RejectionTargetKind.Resolved;
+}
+
+/// <summary>
+/// The scope one module resolves a rejection spelling in: the variant domains
+/// it can see, and the module prefixes it binds.
+/// <para>
+/// The two travel together because the two halves of a qualified owner must be
+/// answered about the SAME scope. A prefix validated as a string and a type
+/// resolved by name independently can name different modules — the failure
+/// <see cref="ImportBindings"/> exists to stop — and a consumer handed only an
+/// index has no way to notice.
+/// </para>
+/// </summary>
+internal readonly record struct RejectionScope(
+    VariantDomainIndex Domains, ImportBindings Bindings)
+{
+    /// <summary>
+    /// The scope <paramref name="module"/> resolves in: its own declarations,
+    /// then the ones its IMPORTS bring in. Both halves are built from one module
+    /// list and one lookup, so they cannot be built over different sets.
+    /// <para>
+    /// The index is the import-aware one, not the flat sweep of every module
+    /// handed in. A caller may pass the whole project — <c>EmitProject</c> does
+    /// — and a flat index would then let a module this one never imports supply
+    /// a domain by name, so a row could resolve against a declaration the module
+    /// cannot see. The filtered overload applies the same import edges and
+    /// selective lists <see cref="ImportBindings"/> applies, which is what makes
+    /// the two halves answer about one scope.
+    /// </para>
+    /// </summary>
+    public static RejectionScope For(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        var scope = new List<ModuleDecl>(importedModules.Count + 1) { module };
+        scope.AddRange(importedModules);
+        var lookup = UfcsRewriter.BuildModuleLookup(scope);
+        return new RejectionScope(
+            VariantDomains.BuildIndex(module, scope, lookup),
+            ImportBindings.For(module, lookup));
+    }
+}
+
+/// <summary>
+/// The single owner of "which error member does this rejection spell, and which
+/// declaration does it name". One syntax spells a rejection four ways — a bare
+/// member (<c>Forbidden</c>), a qualified member (<c>Error.Forbidden</c>), a
+/// positional payload (<c>Forbidden(x)</c>) and a braced payload
+/// (<c>Forbidden { Field: x }</c>) — and each of the four appears in a
+/// <c>reject</c> statement, a <c>check … rejects</c> clause and a
+/// <c>verify</c> row alike.
+/// <para>
+/// The list comes from the parser: a rejection expression is
+/// <c>ParseExpr</c>, and the name-headed forms it produces are
+/// <see cref="IdentifierExpr"/>, <see cref="QualifiedIdentifierExpr"/>,
+/// <see cref="CallExpr"/> over either, and <see cref="ConstructExpr"/>.
+/// Anything else names no member and this owner declines.
+/// </para>
+/// <para>
+/// <see cref="Resolve"/> answers the SPELLING and <see cref="ResolveTarget"/>
+/// the DECLARATION. A consumer that needs the declaration asks for it here
+/// rather than finishing the job with its own dotted-string surgery, so
+/// <see cref="RejectionRowAnalyzer"/> (which reports what a row names wrongly)
+/// and <c>ManifestEmitter</c> (which emits the row's check) can never disagree
+/// about which member a row addresses.
+/// </para>
+/// <para>
+/// <see cref="ContractValidator"/> counts the members a module verifies through
+/// <see cref="VariantOf"/>, and <c>RejectionWitnessIndex</c> credits a passing
+/// row to the member it names through the same call.
+/// </para>
+/// <para>
+/// WHAT IT DOES NOT OWN. Four other sites answer a question of the same shape
+/// against a different obligation, and none reads this:
+/// <c>RejectionProducibility</c> and <c>RejectionCompletenessGenerator</c> in
+/// the verification tier, <see cref="TransitionRejections"/>, and
+/// <c>Mutation.MutationVariantGenerator</c>. Each carries a scope or an owner
+/// pair this owner has no parameter for. So the claim here is the narrow one:
+/// the four consumers named above, and nothing wider.
+/// </para>
+/// </summary>
+internal static class RejectionForms
+{
+    /// <summary>The form <paramref name="node"/> spells, or null when it names
+    /// no member.</summary>
+    public static RejectionForm? Resolve(AstNode node)
+    {
+        switch (node)
+        {
+            case IdentifierExpr id:
+                return new RejectionForm(id.Name, null, null, null);
+
+            case QualifiedIdentifierExpr qualified:
+                return new RejectionForm(
+                    qualified.Parts[qualified.Parts.Count - 1],
+                    OwnerOf(qualified.Parts),
+                    null,
+                    null);
+
+            // A member application takes a NAME, so the head is not itself an
+            // application: a chained `Boom(1)(2)` states two payloads for one
+            // member and names no form. `IsMalformedApplication` tells it apart
+            // from a value that names no member at all.
+            case CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
+                when Resolve(call.Target) is { } target:
+                return target with { PositionalPayload = call.Arguments };
+
+            case ConstructExpr construct:
+                {
+                    var parts = construct.Type.Name.Split('.');
+                    return new RejectionForm(
+                        parts[parts.Length - 1],
+                        OwnerOf(parts),
+                        null,
+                        construct.Assignments);
+                }
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The member name <paramref name="node"/> spells, or null. The
+    /// short answer for a consumer that needs no payload.</summary>
+    public static string? VariantOf(AstNode node) => Resolve(node)?.Variant;
+
+    /// <summary>
+    /// The member name a spelling that CARRIES ITS OWNER names: a qualified
+    /// name, a call over one, or a braced construction. A BARE spelling —
+    /// <c>A</c>, <c>A(1)</c> — answers null.
+    /// <para>
+    /// The narrower question exists because a bare head is only decidable where
+    /// a SLOT decides it (ADR-0030), and a consumer that has no slot must not
+    /// guess. <c>ContractValidator</c>'s projection event tally is such a
+    /// consumer: a bare head there could equally name a module function, and
+    /// crediting the handler that shares its spelling silences the handler's
+    /// own coverage obligation over a row that never ran it.
+    /// </para>
+    /// <para>
+    /// The line is the OWNER's, not each consumer's: a spelling that names its
+    /// type is one no scope can re-root, which is the property both the tally
+    /// and the emitter need. Widening it means typing an event list in the
+    /// consuming scope, and lowering the bare spelling with it (#600, #689).
+    /// </para>
+    /// </summary>
+    public static string? QualifiedVariantOf(AstNode node) =>
+        node is ConstructExpr || Resolve(node)?.Owner is not null
+            ? VariantOf(node)
+            : null;
+
+    /// <summary>
+    /// The member a name-headed expression NAMES, however many argument lists
+    /// follow it. <see cref="Resolve"/> declines a chained application because
+    /// it states two payloads for one member and neither can be believed; this
+    /// answers the narrower question a PRODUCER asks — which union does this
+    /// name — for which the chaining is beside the point.
+    /// <para>
+    /// The closed-set rule is the consumer: <c>reject Other.Boom(1)(2)</c> in a
+    /// function declaring <c>rejects Mine</c> names a member of another union
+    /// whether or not the application is well formed, and that is the defect
+    /// worth reporting first.
+    /// </para>
+    /// <para>
+    /// It returns the INNERMOST form with its own payload, so no argument list
+    /// silently replaces another.
+    /// </para>
+    /// </summary>
+    public static RejectionForm? ResolveNamed(AstNode node) =>
+        Resolve(node) ?? (node is CallExpr call ? ResolveNamed(call.Target) : null);
+
+    /// <summary>
+    /// Whether <paramref name="node"/> is a NAME-HEADED application that
+    /// <see cref="Resolve"/> nonetheless declines — today exactly a CHAINED one
+    /// (<c>Boom(1)(2)</c>). It LOOKS like a member with a payload and is
+    /// neither of the two spellings the language defines, so it is refused
+    /// where it is written rather than declined in silence — a silent decline
+    /// at the manifest reports <c>Unverified</c> on a spelling whose author
+    /// plainly meant a member, and says nothing about the payload it states
+    /// twice.
+    /// <para>
+    /// A value that was never a member — a literal, an <c>if</c> expression —
+    /// is not this: it names nothing, and the row declines at the manifest.
+    /// </para>
+    /// </summary>
+    public static bool IsMalformedApplication(AstNode node) =>
+        node is CallExpr call && Resolve(call) is null && NamesAMember(call.Target);
+
+    private static bool NamesAMember(AstNode node) => node switch
+    {
+        IdentifierExpr or QualifiedIdentifierExpr => true,
+        CallExpr call => NamesAMember(call.Target),
+        _ => false,
+    };
+
+    /// <summary>
+    /// The declaration <paramref name="node"/> names, against the error channel
+    /// <paramref name="declaredChannel"/> the subject returns.
+    /// <para>
+    /// A BARE member is a member of the declared channel and of nothing else.
+    /// That is what the language reference states, and it is what makes the
+    /// spelling total: a second visible error type sharing the member's name
+    /// changes no answer, so no spelling is ever ambiguous and no candidate list
+    /// is ever reported. A bare member the channel does not carry is
+    /// <see cref="RejectionTargetKind.UnknownMember"/>, never a search of the
+    /// other domains in scope.
+    /// </para>
+    /// <para>
+    /// A WRITTEN owner may carry a module qualifier in front of the type
+    /// (<c>L.E.Alpha</c>), and then the prefix and the type resolve as a PAIR
+    /// through <see cref="ImportBindings"/> — see <see cref="WrittenOwner"/>.
+    /// </para>
+    /// </summary>
+    public static RejectionTarget ResolveTarget(
+        AstNode node, string? declaredChannel, RejectionScope scope)
+    {
+        if (Resolve(node) is not { } form)
+            return new RejectionTarget(RejectionTargetKind.NoForm, default, null, null);
+
+        var channel = declaredChannel is null
+            ? null
+            : ErrorDomainFor(declaredChannel, scope.Domains);
+        if (channel is null)
+            return new RejectionTarget(RejectionTargetKind.UnknownChannel, form, null, null);
+
+        if (form.Owner is null)
+        {
+            return channel.Variant(form.Variant) is { } inChannel
+                ? new RejectionTarget(RejectionTargetKind.Resolved, form, channel, inChannel)
+                : new RejectionTarget(RejectionTargetKind.UnknownMember, form, channel, null);
+        }
+
+        var written = WrittenOwner(form, scope);
+        if (written is null)
+            return new RejectionTarget(RejectionTargetKind.UnknownOwner, form, null, null);
+        if (written.Variant(form.Variant) is not { } member)
+            return new RejectionTarget(RejectionTargetKind.UnknownMember, form, written, null);
+        var kind = written.SameAs(channel)
+            ? RejectionTargetKind.Resolved
+            : RejectionTargetKind.ForeignOwner;
+        return new RejectionTarget(kind, form, written, member);
+    }
+
+    /// <summary>
+    /// The domain the owner a rejection WROTE denotes.
+    /// <para>
+    /// A bare owner (<c>E.Alpha</c>) is a type name, resolved in the module's
+    /// visible scope, where its own declaration shadows a same-named import.
+    /// </para>
+    /// <para>
+    /// A QUALIFIED owner (<c>L.E.Alpha</c>) is a module reference followed by a
+    /// type, and the pair resolves through <see cref="ImportBindings"/>: the
+    /// prefix says which module, and the domain is that module's declaration of
+    /// the name. A prefix the module binds to nothing, and one whose selective
+    /// import leaves the type out, both name no owner —
+    /// <c>probes/967-rejection-owner-behind-a-qualifier</c> holds the
+    /// selective-import face.
+    /// </para>
+    /// </summary>
+    private static VariantDomain? WrittenOwner(RejectionForm form, RejectionScope scope)
+    {
+        if (form.OwnerPrefix is not { } prefix)
+            return ErrorDomainFor(form.OwnerType!, scope.Domains);
+
+        if (scope.Bindings.Bind(prefix, form.OwnerType!) is not { } declaringModule)
+            return null;
+
+        foreach (var domain in scope.Domains.Domains)
+        {
+            if (string.Equals(domain.Name, form.OwnerType, StringComparison.Ordinal)
+                && string.Equals(domain.DeclaringModule, declaringModule, StringComparison.Ordinal))
+            {
+                return domain;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The domain a rejection channel's NAME denotes: a declared error the
+    /// module can see, a built-in error union, or the synthesized
+    /// <c>InvalidStateError</c> a <c>transitions</c> block returns when no arrow
+    /// rejects a domain error. The last two carry no AST declaration, so the
+    /// name-keyed index cannot hold them and asking it alone would call every
+    /// built-in channel unknown.
+    /// </summary>
+    private static VariantDomain? ErrorDomainFor(string name, VariantDomainIndex index)
+    {
+        if (index.DomainOf(name) is { } declared)
+            return declared;
+        foreach (var builtIn in VariantDomains.BuiltInErrorDomains)
+            if (string.Equals(builtIn.Name, name, StringComparison.Ordinal))
+                return builtIn;
+        return string.Equals(name, TransitionRejections.FallbackErrorType, StringComparison.Ordinal)
+            ? VariantDomains.InvalidStateErrorDomain()
+            : null;
+    }
+
+    /// <summary>The last dotted segment of a spelling — one statement of the
+    /// rule that a qualifier sits in FRONT of the name it qualifies.</summary>
+    public static string LastSegment(string dotted)
+    {
+        var index = dotted.LastIndexOf('.');
+        return index < 0 ? dotted : dotted.Substring(index + 1);
+    }
+
+    private static string? OwnerOf(IReadOnlyList<string> parts) =>
+        parts.Count < 2 ? null : string.Join(".", parts.Take(parts.Count - 1));
+}

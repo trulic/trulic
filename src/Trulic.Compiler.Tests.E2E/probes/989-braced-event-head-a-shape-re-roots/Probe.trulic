@@ -1,0 +1,32 @@
+module Probe.BracedEventCollision
+
+union Ev {
+  A(N: Integer)
+  B(N: Integer)
+}
+
+shape A {
+  N: Integer
+}
+
+shape Ledger {
+  Total: Integer
+}
+
+projection Ledger handles Ev {
+  init {
+    Total: 0,
+  }
+
+  when A(evt) {
+    return state with { Total: state.Total + evt.N };
+  }
+
+  when B(evt) {
+    return state with { Total: state.Total - evt.N };
+  }
+
+  verify "a braced event head a same-module shape re-roots" {
+    [ A { N: 3 }, Ev.B(1) ] is { Total: 2 }
+  }
+}

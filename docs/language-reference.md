@@ -1745,6 +1745,19 @@ fields-bind-by-colon surface. Reject sites (`reject E.Kind { … }`) carry the m
 ceremony deliberately: that payload feeds structured error data and generated
 docs, where field names are the point.
 
+**A construction is total; an expectation is not.** A construction and a `with`
+update build a value, so every declared field must end up set: a named record
+that omits one is `TRULIC2070`, because the emitted code fills the payload by
+declared field order and a gap would misalign it. An EXPECTATION builds nothing.
+It states which fields must match, so it names the ones it compares and says
+nothing about the rest — the rule a `rejects` payload (§6.1.3) and an `emits`
+event (§7.5) both follow. What being partial does NOT license, on either
+surface: a field the variant does not declare, a field named twice, and a path
+through a field (`Info.Code: 7`). All three are `TRULIC2070`, in the same words,
+because the run pairs each written field with one declared field — a condition
+it cannot pair would be dropped in silence while the row still reported a
+verdict.
+
 ## 3.6 Shapes (Domain Records)
 
 Shapes define invariants via `check` statements that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
@@ -1832,9 +1845,39 @@ shape Order {
 5. **Unified Capabilities**: The `using [...]` clause allows transitions to access capabilities (like `Moment` or `CauseId`) without polluting the function signature with infrastructure arguments, keeping the domain API clean.
 6. **Immutable Updates**: The `with { ... }` clause specifies additional field updates that occur during the transition.
 7. **Validation**: Use `check ... rejects` clauses to add business rule validation to transitions. The rejection type must be a declared `error` union. A block's entries share one typed channel `Result<Self, E>`. The compiler injects the `InvalidState` fallback variant only into an `error`. Any other declaration in that position is a compile-time error (`TRULIC2103`). An `error` cannot declare type parameters, so this also keeps the channel free of them.
-8. **Reserved Names**: The generated entry method reads members off two types. It reaches the state machine through the target field's declared type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
-9. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
-10. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and `map`/`filter` lambda parameters — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute (for example an element of a `map` result, whose element type is not modeled) is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
+8. **The Synthesized Channel**: A block whose arrows declare no `check ... rejects` has no author-supplied `E`, and the compiler supplies one: **`InvalidStateError`**, with the single member `InvalidState`. It is the channel every arrow in such a block returns, and a verify row asserts it by that member name:
+
+    ```trulic emit
+    module Docs.SynthesizedChannel
+
+    union DoorState {
+      Open
+      Shut
+    }
+
+    shape Door {
+      Status: DoorState
+
+      example Opened { Status: DoorState.Open }
+      example Closed { Status: DoorState.Shut }
+
+      transitions on Status {
+        Close() {
+          Open => Shut
+        }
+
+        verify "closing twice is refused" {
+          Close(Door.Opened) is { Status: DoorState.Shut }
+          Close(Door.Closed) rejects InvalidState
+        }
+      }
+    }
+    ```
+
+    Two consequences follow. You cannot declare an `error` purely to receive the injected member: an `error` with no variants is refused, and `InvalidState` is injected only into an error a `rejects` clause selects. And an `error` declared elsewhere in the module, which no arrow in the block rejects with, is not this block's channel — a row naming one of its members is `TRULIC3004`.
+9. **Reserved Names**: The generated entry method reads members off two types. It reaches the state machine through the target field's declared type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
+10. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
+11. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and `map`/`filter` lambda parameters — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute (for example an element of a `map` result, whose element type is not modeled) is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
 
 **Tooling Behavior:**
 
@@ -2612,7 +2655,7 @@ pure ProcessOrder(order: Order): Receipt
 // Implicit unwrapping in verifications
 verify "Process Order" {
   (Order.Valid) == Receipt.Standard  // Implicitly unwraps success
-  (Order.Empty) rejects OrderError.EmptyOrder  // Matches rejection
+  (Order.Empty) rejects OrderError.EmptyOrder  // Matches that rejection member (§6.1.3)
 }
 ```
 
@@ -2915,7 +2958,7 @@ projection PaymentLedger handles OrderEvent rejects LedgerError {
 
 **Total `init`**: the `init` block is the fold's identity element. It takes no event, so it stays total under either regime; a reject-capable operation there is `TRULIC2095` even when a contract is declared.
 
-**Verification obligations**: unchanged for the happy path — every non-trivial handler must be exercised by at least one verify event sequence, with no TCC scaling (a single-event reducer step is structurally bounded). A contract adds the function-shaped rejection obligations: each variant a handler can produce owes a verify row expecting it (`TRULIC3002`), and a declared variant no handler produces is a dead contract member (`TRULIC3003`). A rejection row is written with the `rejects` expectation, legal only when the contract is declared:
+**Verification obligations**: unchanged for the happy path — every non-trivial handler must be exercised by at least one verify event sequence, with no TCC scaling (a single-event reducer step is structurally bounded). A contract adds the function-shaped rejection obligations: each variant a handler can produce owes a verify row expecting it (`TRULIC3002`), and a declared variant no handler produces is a dead contract member (`TRULIC3003`). A rejection row is written with the `rejects` expectation, legal only when the contract is declared. It names a member and compares a payload by the rule §6.1.3 states:
 
 ```trulic ignore
 verify "a capture before submission aborts the replay" {
@@ -4308,7 +4351,7 @@ Trulic uses **Attached Verification Blocks** bound to functions either inline on
 The `verify` block is attached to functions and proves the function fulfills its contract (both success and failure cases).
 
 - **Default Behavior**: Implicitly asserts `Ok(Value)` and unwraps the value
-- **`rejects` Operator**: Implicitly asserts `Error(E)` and unwraps the error
+- **`rejects` Operator**: Asserts `Error(E)` with the member the row names, and the payload the row writes (§6.1.3)
 - **Optional Description**: Provide a descriptive name for the verification block
 
 ```trulic ignore
@@ -4387,6 +4430,128 @@ pure Sum(a: Integer, b: Integer): Integer
 Here the row-leading `(a, b)` is the first application and `it(b, a)` the second,
 so the row claims `Sum(a, b) == Sum(b, a)` rather than restating the body. `it`
 resolves to the subject for LSP hover, references, and signature help.
+
+### 6.1.3 Rejection Expectations
+
+A `rejects` row asserts two things: the call rejects, and it rejects with the
+member the row names. Four spellings name a member, and each one is compared.
+
+| Spelling | Example | What the row asserts |
+| --- | --- | --- |
+| Bare member | `(11) rejects TooBig` | the call rejects with `TooBig` |
+| Qualified member | `(11) rejects LimitError.TooBig` | the same claim, with the error type written out |
+| Positional payload | `(11) rejects TooBig(10)` | `TooBig`, and its payload field equals `10` |
+| Braced payload | `(11) rejects TooBig { Max: 10 }` | `TooBig`, and its `Max` field equals `10` |
+
+A bare member is a member of the error channel its subject RETURNS, and of
+nothing else. That makes the bare spelling total: a second visible error type
+that declares the same member name changes no answer, so a bare member is never
+ambiguous. Each subject has exactly one channel — a function's `rejects` clause,
+a projection's contract, and for a `transitions` block the union its arrows
+reject or the synthesized `InvalidStateError` (§3.6.1 item 8). A positional
+payload names one field, because a variant of two or more fields takes the
+braced form only (ADR-0013).
+
+A qualified member may carry an import qualifier in front of the error type —
+`L.LimitError.TooBig`. The qualifier and the type resolve together: the
+qualifier names a module, and the type is that module's declaration of that
+name. So a local `LimitError` and an imported one are two owners rather than
+one, and a qualifier reaches only the names its import brings in.
+
+**What is compared.** The member always. A payload field only where the row
+writes one: each field the row names is compared with the field the rejection
+carries, under that field's declared equality (§3.7.5). A row that writes no
+payload says nothing about the payload, and a braced row that names some fields
+says nothing about the rest — the same partial rule an `emits` event follows
+(§7.5). An expectation is not a construction (§3.5.1): it states which fields
+must match, so it owes no field it does not name. A braced payload that names
+NO field — `rejects TooBig { }` — states the member alone, and a field named
+twice is refused, because an expectation states one value per field.
+
+Declared equality is the whole rule, so an ENTITY payload compares by identity
+(§3.7.5, ADR-0021). A row that names one example passes against a different
+example with the same identity, and says nothing about the other fields. The
+example below shows it.
+
+**What a failing row reports.** A call that rejects with another member reports
+the member it produced against the member the row named. A payload mismatch
+reports the two values, with `<Member>.<Field>` as the site.
+
+**What `compile check` refuses.** The member is resolved against the channel the
+subject returns, so these rows are refused before the run:
+
+| Refused row | Code |
+| --- | --- |
+| An owner no visible declaration names, or one behind a qualifier the module does not bind | **TRULIC2001** |
+| A member the channel does not carry | **TRULIC3004** |
+| A payload field the member does not declare, names twice, or reaches through by a path | **TRULIC2070** |
+| A member applied to more than one argument list — `TooBig(9)(10)` | **TRULIC2070** |
+| A positional payload over a member of two or more fields | **TRULIC2067** |
+| A positional payload of the wrong length | **TRULIC2096** |
+| A payload value at a governed scalar slot the same rule refuses for a construction | **TRULIC2115** |
+| A row whose subject declares no channel, so it can only succeed | **TRULIC2007** |
+
+Four spellings name a member (the table at the top of this section). A FIFTH
+shape parses and names none of them: a member applied twice. It states two
+payloads for one member, so it is refused rather than resolved to either.
+
+A member of ANOTHER visible error type is a claim the call can never meet
+rather than a malformed program, so it compiles and the row reports `Failed`,
+naming both members.
+
+**A payload field is a target-typed position.** The value the row writes is
+lowered into the field's DECLARED type, the same way a field of a body
+construction is, and compared under that type — so the conversions a slot takes
+are the ones the language already gives it, and a value the slot cannot hold is
+refused wherever a construction at that slot would be refused. A slot whose
+conversion refuses the value at run time — a `type` alias whose `check` rejects
+it — leaves the row `Unverified` naming the field, because nothing was
+compared.
+
+```trulic emit
+module Docs.RejectsRows
+
+entity Account {
+  Id: Uuid
+  Label: String
+
+  example Main {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Label: "main"
+  }
+
+  example Renamed {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Label: "renamed"
+  }
+}
+
+error LimitError {
+  TooBig(Max: Integer, Holder: Account)
+}
+
+pure Clamp(n: Integer): Integer
+  rejects LimitError
+  verify "every spelling names the same member" {
+    (5) == 5
+    (9) == 9
+    (11) rejects TooBig
+    (11) rejects LimitError.TooBig
+    (11) rejects LimitError.TooBig { Max: 10 }
+    // The payload is partial: `Holder` is not named, so the row says
+    // nothing about it.
+    (11) rejects TooBig { Max: 10 }
+    // `Renamed` differs from the rejected `Main` in `Label` only, and an
+    // entity compares by identity — so this row holds.
+    (11) rejects TooBig { Holder: Account.Renamed }
+  }
+{
+  if (n > 10) {
+    reject LimitError.TooBig { Max: 10, Holder: Account.Main };
+  }
+  return n;
+}
+```
 
 ## 6.2 Implicit Unwrapping
 
@@ -5248,7 +5413,16 @@ verify "Order Submission" {
 - **Strict Ordering**: Assertions check the exact sequence of events
 - **Type Matching**: `emits [EventType]` matches event type, ignoring payload
 - **Named Properties**: `emits [EventType { Field: Value }]` readable property assertions
-- **Partial Matching**: Omit properties you don't need to verify
+- **Partial Matching**: Omit properties you don't need to verify. An expectation
+  states which fields must match, so it owes no field it does not name — the
+  rule §3.5.1 states and a `rejects` payload follows too (§6.1.3). Each field it
+  does name is compared under that field's declared equality (§3.7.5)
+- **What it may still not do**: name a field the event does not declare, name one
+  field twice, or reach through a field by a path (`Info.Code: 7`). An
+  expectation states one value per declared field; a condition the run cannot
+  pair with one field would be dropped in silence while the row still reported a
+  verdict. All three are **TRULIC2070**, in the same words a `rejects` payload
+  draws them (§6.1.3)
 - **Empty Events**: `emits []` asserts no events were emitted
 - **Combined Assertions**: Test both return value and events in a single assertion
 
