@@ -25,14 +25,21 @@ public enum DefectKind
 /// LANGUAGE, and every tier that observes a raised exception asks the same
 /// question of it.
 /// <para>
-/// Two tiers read it today: the conjecture sampler, whose interpreter raises
+/// One tier reads it today: the conjecture sampler, whose interpreter raises
 /// its own signal at each site it owns and asks this only for what it did not
-/// raise, and this project's executor, for an exception an entry's own handler
-/// did not take. A <c>verify</c> row is the third tier and does NOT reach it —
-/// the emitted delegate catches first and reports <c>unverified</c> carrying
-/// the host message. That divergence is pinned in
-/// <c>DecimalPrecisionPinTests</c> and belongs to #941, which owns one answer
-/// for a defect inside a row across all three tiers.
+/// raise. A <c>verify</c> ROW does not, and cannot from here — the emitted
+/// delegate catches first and hands the executor a STRING, so the exception the
+/// classification needs is gone before this project sees it. A row therefore
+/// reports <c>unverified</c> carrying the host message where a conjecture
+/// reports <c>failed</c> naming the defect. That divergence is pinned in
+/// <c>DecimalContractPinTests</c> and belongs to #941, which owns one answer
+/// for a defect inside a row across all three surfaces; closing it moves the
+/// catch in <c>ManifestEmitter</c>, not this map.
+/// </para>
+/// <para>
+/// It lives here rather than in the solver tier so that the move is a rewiring
+/// and not a relocation: this project is the one both the emitted manifest's
+/// executor and the solver tier already depend on.
 /// </para>
 /// </summary>
 public static class RuntimeDefects

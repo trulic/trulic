@@ -130,7 +130,7 @@ public sealed class ConjectureSampler
     /// carries the kind the SITE chose, which is the answer whenever there is
     /// one. <see cref="RuntimeDefects.KindOf"/> answers for what no site
     /// claimed, and it is a backstop rather than the classification:
-    /// <c>InterpreterDefectSiteTests</c> holds the line that every site raises
+    /// <c>ConjectureSamplerTests</c> holds the line that every site raises
     /// its own signal, so the day the backstop starts deciding a real verdict
     /// that test goes red first.
     /// </para>
