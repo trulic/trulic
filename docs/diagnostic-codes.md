@@ -35,7 +35,7 @@
 | TRULIC2004 | TypeMismatch |
 | TRULIC2005 | TraitNotSatisfied |
 | TRULIC2006 | InvalidTransitionState |
-| TRULIC2007 | UndeclaredRejection _(reserved — no emit site yet)_ |
+| TRULIC2007 | UndeclaredRejection |
 | TRULIC2008 | InvalidCapability |
 | TRULIC2009 | UnresolvedImport |
 | TRULIC2010 | InvalidFieldAccess |

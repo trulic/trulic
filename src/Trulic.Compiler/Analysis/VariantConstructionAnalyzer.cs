@@ -26,14 +26,14 @@ public static class VariantConstructionAnalyzer
     public static IEnumerable<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null)
     {
+        var (expectationHeads, rejectionHeads) = ExpectationHeads(module);
         foreach (var site in CollectSites(module, importedModules))
         {
-            var fieldList = string.Join(", ", site.Variant.Fields.Select(f => $"{f.Name}: …"));
+            if (rejectionHeads.Contains(site.Call))
+                continue;
             yield return new Diagnostic(
                 DiagnosticCodes.PositionalVariantConstruction,
-                $"Variant '{site.OwnerName}.{site.Variant.Name}' has {site.Variant.Fields.Count} payload fields "
-                + $"and must be constructed by name: '{site.Variant.Name} {{ {fieldList} }}', not positionally. "
-                + "Positional construction can silently swap two same-typed fields (ADR-0013).",
+                PositionalConstructionMessage(site.OwnerName, site.Variant),
                 DiagnosticSeverity.Error,
                 site.Call.Location);
         }
@@ -51,21 +51,16 @@ public static class VariantConstructionAnalyzer
             foreach (var node in Descendants(root))
             {
                 if (node is not CallExpr call
+                    || rejectionHeads.Contains(call)
                     || Resolve(call.Target, variants, shadowing) is not { } target
                     || target.Variant.Fields.Count >= 2
                     || target.Variant.Fields.Count == call.Arguments.Count)
                 {
                     continue;
                 }
-                var payload = target.Variant.Fields.Count == 0
-                    ? "no payload"
-                    : $"1 payload field ({target.Variant.Fields[0].Name}: "
-                      + $"{target.Variant.Fields[0].Type.Name})";
                 yield return new Diagnostic(
                     DiagnosticCodes.PositionalVariantArity,
-                    $"Variant '{target.Owner}.{target.Variant.Name}' has {payload} "
-                    + $"but is applied to {call.Arguments.Count} "
-                    + $"{(call.Arguments.Count == 1 ? "argument" : "arguments")}.",
+                    PositionalArityMessage(target.Owner, target.Variant, call.Arguments.Count),
                     DiagnosticSeverity.Error,
                     call.Location);
             }
@@ -77,6 +72,7 @@ public static class VariantConstructionAnalyzer
             foreach (var node in Descendants(root))
             {
                 if (node is not ConstructExpr ctor
+                    || rejectionHeads.Contains(ctor)
                     || Resolve(ctor.Type.Name, variants) is not { } vr)
                     continue;
                 // A bare name shared with a shape/entity/type builds that type,
@@ -86,18 +82,49 @@ public static class VariantConstructionAnalyzer
                     continue;
                 var declared = new HashSet<string>(vr.Variant.Fields.Select(f => f.Name), System.StringComparer.Ordinal);
                 var assigned = new HashSet<string>(System.StringComparer.Ordinal);
+                var isExpectation = expectationHeads.Contains(ctor);
                 foreach (var a in ctor.Assignments)
                 {
                     var name = a.Path.Count == 1 ? a.Path[0] : null;
-                    if (name is not null) assigned.Add(name);
+                    // AN EXPECTATION MAY NOT ADMIT WHAT NO ANALYZER READS. The
+                    // totality exemption below lets a partial payload through,
+                    // and a multi-segment path or a field written twice would
+                    // then travel to the emitter, which pairs a payload item
+                    // with ONE declared field and silently drops the rest — so
+                    // a row could report a verdict over a condition nothing
+                    // compared. Both are refused here, with the wording the
+                    // `rejects` side uses.
+                    if (isExpectation && name is null)
+                    {
+                        yield return new Diagnostic(
+                            DiagnosticCodes.InvalidVariantConstructionField,
+                            PayloadPathMessage(vr.Owner, vr.Variant, a.Path),
+                            DiagnosticSeverity.Error,
+                            a.Location);
+                        continue;
+                    }
+                    if (name is not null && !assigned.Add(name) && isExpectation)
+                    {
+                        yield return new Diagnostic(
+                            DiagnosticCodes.InvalidVariantConstructionField,
+                            DuplicateFieldMessage(vr.Owner, vr.Variant, name),
+                            DiagnosticSeverity.Error,
+                            a.Location);
+                        continue;
+                    }
                     if (name is not null && !declared.Contains(name))
                         yield return new Diagnostic(
                             DiagnosticCodes.InvalidVariantConstructionField,
-                            $"Variant '{vr.Owner}.{vr.Variant.Name}' has no field '{name}'. "
-                            + $"Declared fields: {string.Join(", ", vr.Variant.Fields.Select(f => f.Name))}.",
+                            UnknownFieldMessage(vr.Owner, vr.Variant, name),
                             DiagnosticSeverity.Error,
                             a.Location);
                 }
+                // An EXPECTATION names the fields it compares and builds no
+                // value, so an omitted field is not a missing one (§6.1.3,
+                // §7.5). Every other position constructs, and a field left
+                // unset there would be misaligned by codegen (ADR-0013).
+                if (isExpectation)
+                    continue;
                 foreach (var f in vr.Variant.Fields)
                     if (!assigned.Contains(f.Name))
                         yield return new Diagnostic(
@@ -106,6 +133,72 @@ public static class VariantConstructionAnalyzer
                             DiagnosticSeverity.Error,
                             ctor.Location);
             }
+    }
+
+    /// <summary>
+    /// The three payload messages, stated once. <see cref="RejectionRowAnalyzer"/>
+    /// raises the same three codes over an expectation, which it must resolve
+    /// against the channel rather than by name — so it reads the wording here
+    /// and one code never speaks two ways.
+    /// <para>
+    /// The wording says WRITTEN rather than CONSTRUCTED, because one of the two
+    /// positions builds no value: a <c>rejects</c> row states which fields must
+    /// match. The defect the rule guards is the same in both — a positional
+    /// payload of two or more fields depends on an order the author cannot see.
+    /// </para>
+    /// </summary>
+    internal static string PositionalConstructionMessage(string owner, UnionVariant variant)
+    {
+        var fieldList = string.Join(", ", variant.Fields.Select(f => $"{f.Name}: …"));
+        return $"Variant '{owner}.{variant.Name}' has {variant.Fields.Count} payload fields "
+            + $"and must be written by name: '{variant.Name} {{ {fieldList} }}', not positionally. "
+            + "A positional payload can silently swap two same-typed fields (ADR-0013).";
+    }
+
+    /// <inheritdoc cref="PositionalConstructionMessage"/>
+    internal static string PositionalArityMessage(string owner, UnionVariant variant, int written)
+    {
+        var payload = variant.Fields.Count == 0
+            ? "no payload"
+            : $"1 payload field ({variant.Fields[0].Name}: {variant.Fields[0].Type.Name})";
+        return $"Variant '{owner}.{variant.Name}' has {payload} "
+            + $"but is applied to {written} {(written == 1 ? "argument" : "arguments")}.";
+    }
+
+    /// <inheritdoc cref="PositionalConstructionMessage"/>
+    internal static string UnknownFieldMessage(string owner, UnionVariant variant, string field) =>
+        $"Variant '{owner}.{variant.Name}' has no field '{field}'. "
+        + $"Declared fields: {string.Join(", ", variant.Fields.Select(f => f.Name))}.";
+
+    /// <summary>
+    /// The two rules an EXPECTATION payload owes on top of the field-name rule
+    /// above. Both exist because an expectation is admitted partially: a
+    /// condition the emitter cannot pair with one declared field would
+    /// otherwise be dropped in silence while the row still reported a verdict.
+    /// Stated here so a <c>rejects</c> payload and an <c>emits</c> payload are
+    /// refused in the same words.
+    /// </summary>
+    internal static string PayloadPathMessage(
+        string owner, UnionVariant variant, IReadOnlyList<string> path) =>
+        $"Variant '{owner}.{variant.Name}' expectation names the path "
+        + $"'{string.Join(".", path)}'. A payload expectation names one declared "
+        + "field of the member, not a path through it.";
+
+    /// <inheritdoc cref="PayloadPathMessage"/>
+    internal static string DuplicateFieldMessage(
+        string owner, UnionVariant variant, string field) =>
+        $"Variant '{owner}.{variant.Name}' expectation names field '{field}' twice. "
+        + "An expectation states one value per field.";
+
+    /// <summary>Every verify / proof / conjecture assertion one function
+    /// carries, in declaration order. Shared with
+    /// <see cref="RejectionRowAnalyzer"/> so the set this analyzer WITHHOLDS a
+    /// rejection head from and the set that rule answers for cannot drift.</summary>
+    internal static IEnumerable<VerifyAssertion> AssertionsOf(FunctionDecl fn)
+    {
+        foreach (var a in fn.VerifyBlocks.SelectMany(b => b.Assertions)) yield return a;
+        foreach (var a in fn.ProofBlocks.SelectMany(b => b.Assertions)) yield return a;
+        foreach (var a in fn.ConjectureBlocks.SelectMany(b => b.Assertions)) yield return a;
     }
 
     /// <summary>Resolves a construct type name (qualified or bare) to a variant,
@@ -370,6 +463,66 @@ public static class VariantConstructionAnalyzer
                 if (item.Field is not null) yield return item.Field;
                 if (item.Predicate is not null) yield return item.Predicate;
             }
+    }
+
+    /// <summary>
+    /// The EXPECTATION heads a module writes: a <c>rejects</c> value, and each
+    /// <c>emits</c> event. An expectation states which fields must match; it
+    /// builds no value, so it owes no field the row does not name (§6.1.3,
+    /// §7.5). Its DESCENDANTS are ordinary constructions and stay total, so the
+    /// set holds the head node alone.
+    /// <para>
+    /// A <c>rejects</c> head is withheld from this analyzer altogether:
+    /// <see cref="RejectionRowAnalyzer"/> answers it against the channel's
+    /// EFFECTIVE variants, which the raw index here cannot see, and resolves a
+    /// bare member in that channel rather than by unambiguous name.
+    /// </para>
+    /// </summary>
+    private static (HashSet<AstNode> Expectations, HashSet<AstNode> Rejections)
+        ExpectationHeads(ModuleDecl module)
+    {
+        var expectations = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        var rejections = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        foreach (var assertion in Assertions(module))
+        {
+            var expected = assertion.Expected;
+            if (expected.RejectsValue is { } rejects)
+            {
+                expectations.Add(rejects);
+                rejections.Add(rejects);
+            }
+            if (expected.EmitsValues is not null)
+                foreach (var emitted in expected.EmitsValues)
+                    expectations.Add(emitted);
+        }
+        return (expectations, rejections);
+    }
+
+    /// <summary>Every verify / proof / conjecture assertion a module carries, in
+    /// the same declaration order <see cref="RootNodes"/> walks.</summary>
+    private static IEnumerable<VerifyAssertion> Assertions(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case FunctionDecl fn:
+                    foreach (var a in AssertionsOf(fn)) yield return a;
+                    break;
+                case ShapeDecl { Transitions: { } shapeTransitions }:
+                    foreach (var a in shapeTransitions.VerifyBlocks.SelectMany(b => b.Assertions))
+                        yield return a;
+                    break;
+                case EntityDecl { Transitions: { } entityTransitions }:
+                    foreach (var a in entityTransitions.VerifyBlocks.SelectMany(b => b.Assertions))
+                        yield return a;
+                    break;
+                case ProjectionDecl projection:
+                    foreach (var a in projection.VerifyBlocks.SelectMany(b => b.Assertions))
+                        yield return a;
+                    break;
+            }
+        }
     }
 
     private static IEnumerable<AstNode> Descendants(AstNode root)

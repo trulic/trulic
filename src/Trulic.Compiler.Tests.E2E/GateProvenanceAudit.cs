@@ -910,6 +910,19 @@ internal static class GateProvenanceAudit
             ["ReadmeExampleTests"] = new(
                 NoClaim, "",
                 "four quotations in one README, each compared with the surface it quotes"),
+            ["RejectionHeadResolutionE2ETests"] = new(
+                StatedUnowned, "AHeadWhoseNameAnImportedFunctionShares_ResolvesAsTheMember",
+                "one program, chosen rather than swept: the three stages that rewrite calls "
+                + "are named in the class, and a head is exempt at each by POSITION. The "
+                + "differential is what makes the cell answer — the right member passes AND a "
+                + "sibling member fails naming both — so a rule that stopped resolving heads "
+                + "could not satisfy it. Nothing enumerates the stages"),
+            ["RejectsRowSpellingE2ETests"] = new(
+                StatedUnowned, "RightMember_Passes_AndWrongMember_Fails",
+                "the spelling axis is hand-kept: it is read off the parser's name-headed "
+                + "expression forms and nothing enumerates them. The class says so beside the "
+                + "grid, and says what another spelling costs — RejectionForms declines it, "
+                + "so the row reports Unverified rather than a pass"),
             ["RowInputTextGateTests"] = new(
                 Derived, "EveryRowKindAFunctionCarries_IsGated",
                 "the row kinds are reflected off the function declaration rather than named, and "

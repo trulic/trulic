@@ -1,0 +1,7 @@
+module Probe.HidingLib
+
+type Integer: String
+
+shape Other {
+  N: String
+}

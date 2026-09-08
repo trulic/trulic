@@ -145,6 +145,16 @@ public static class ManifestEmitter
         // construct-field registry that coerces verify-input construct fields to
         // their declared types (#502).
         ExpressionEmitter.ResetSeqCounter();
+        // One variant-domain index per module, which is the granularity
+        // `VariantDomains` states for a name-keyed build. Every position that
+        // resolves a union or error member here reads it: an emitted event's
+        // field types, a rejection's member, a rejection payload's field types.
+        _names = RejectionScope.For(module, importedModules);
+        // The alias resolver a slot type is read through. It has to reach the
+        // IMPORT CLOSURE: an error declared here can carry a field whose alias
+        // another module declares, and a chain read from the emitter's own
+        // registry stops at the module boundary.
+        _aliases = ModuleAnalysis.Build(module, [module, .. importedModules]);
         var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
         foreach (var m in importedModules.Prepend(module))
         {
@@ -600,7 +610,12 @@ public static class ManifestEmitter
             // The DomainOutcome wrapping lives inside the Result's success arm
             // (Result<DomainOutcome<T>, E>), so the error channel a rejects row
             // inspects is unchanged whether or not the function emits.
-            EmitRejectsCheck(sb, call, expected.RejectsValue);
+            EmitRejectsCheck(
+                sb, call, expected.RejectsValue,
+                ExternContracts.GetEffectiveRejects(func) is { } rejects
+                    ? CommonEmitter.ResolveType(rejects)
+                    : null,
+                module, importedModules);
         }
         else if (expected.EmitsValues is not null)
         {
@@ -609,7 +624,7 @@ public static class ManifestEmitter
             // payload alongside events), and the call returns DomainOutcome<T>
             // (or Result<DomainOutcome<T>, E>) — we need to unwrap before
             // checking equality. Match XUnitTestEmitter's dispatch order.
-            EmitEmitsCheck(sb, call, expected, func, returnsResult, module);
+            EmitEmitsCheck(sb, call, expected, func, returnsResult, module, importedModules);
         }
         else if (expected.EqualityValue is not null)
         {
@@ -668,7 +683,8 @@ public static class ManifestEmitter
     /// </summary>
     private static void EmitEmitsCheck(
         StringBuilder sb, string callExpr, VerifyExpectation expected,
-        FunctionDecl func, bool returnsResult, ModuleDecl module)
+        FunctionDecl func, bool returnsResult, ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules)
     {
         sb.AppendLine($"                    var __outcome = {callExpr};");
         if (returnsResult)
@@ -751,65 +767,38 @@ public static class ManifestEmitter
                 continue;
             }
 
+            // Both slots name the MEMBER. The actual side reads a runtime type
+            // name, so an expected side carrying the generated C# path would
+            // spell one mismatch two ways — and the C# path is a name the author
+            // never wrote.
             sb.AppendLine($"                    if (__events[{i}] is not {variantType} __evt{i})");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        ctx.Fail(__events[{i}].GetType().Name, \"{Escape(variantType)}\");");
+            sb.AppendLine(
+                $"                        ctx.Fail(__events[{i}].GetType().Name, "
+                + $"\"{Escape(RejectionForms.LastSegment(variantType))}\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
 
             if (constructExpr is not null)
             {
+                // An event's owner is the segment BEFORE its member. A module
+                // qualifier sits in FRONT of the type, so `Probe.Lib.Ev.Started`
+                // names `Ev`; `QualifiedVariantReferenceE2ETests` holds every
+                // qualifier spelling to one emission.
                 var parts = CommonEmitter.ResolveType(constructExpr.Type).Split('.');
                 for (var f = 0; f < constructExpr.Assignments.Count; f++)
                 {
                     var field = constructExpr.Assignments[f];
-                    var fieldAccess = AccessPath($"__evt{i}", field.Path);
-                    var fieldLabel = string.Join(".", field.Path);
                     var fieldType = parts.Length >= 2 && field.Path.Count == 1
-                        ? ResolveVariantFieldType(module, parts[0], parts[^1], field.Path[0])
+                        ? ResolveVariantFieldType(parts[^2], parts[^1], field.Path[0])
                         : null;
-                    var expectation = ExpectationOf(field.Value, fieldType);
-                    var expectedFieldCode = expectation.Raw;
-                    string? fieldRefused = null;
-                    if (expectation.Lifts)
-                    {
-                        expectedFieldCode = $"__evtExp{i}_{f}";
-                        fieldRefused = EmitExpectationLocal(sb, expectedFieldCode, expectation);
-                    }
-                    var castType = LiteralCastType(field.Value, fieldType);
-                    string actualCast, expectedCast;
-                    if (castType is not null)
-                    {
-                        actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(fieldAccess, fieldType)})";
-                        expectedCast = OrRaw(
-                            fieldRefused,
-                            $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedFieldCode, fieldType)})",
-                            $"({castType})({expectedFieldCode}Raw)");
-                    }
-                    else
-                    {
-                        actualCast = $"(object?){fieldAccess}";
-                        expectedCast = OrRaw(
-                            fieldRefused,
-                            $"(object?){expectedFieldCode}",
-                            $"(object?){expectedFieldCode}Raw");
-                    }
-                    var expectedFieldRender = OrRaw(
-                        fieldRefused,
-                        $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode})",
-                        $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode}Raw)");
-                    var cmpType = castType ?? "object?";
-                    // Render the expected value in the `expected` slot (mirroring
-                    // the top-level result equality check); the field path is the
-                    // location, carried in the message arg, so a failing row shows
-                    // the value the row asked for rather than `expected=events[0].Id`.
-                    // `expectedFieldCode` is a value expression, so it
-                    // renders through the same TrulicRender.Describe path as actual.
-                    sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
-                    sb.AppendLine("                    {");
-                    sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {expectedFieldRender} ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
-                    sb.AppendLine("                        return;");
-                    sb.AppendLine("                    }");
+                    EmitPayloadFieldCheck(
+                        sb,
+                        AccessPath($"__evt{i}", field.Path),
+                        BindPayloadValue(field.Value, fieldType, module),
+                        fieldType,
+                        $"__evtExp{i}_{f}",
+                        $"events[{i}].{string.Join(".", field.Path)}");
                 }
             }
         }
@@ -817,18 +806,172 @@ public static class ManifestEmitter
         sb.AppendLine("                    ctx.Pass();");
     }
 
+    /// <summary>
+    /// A payload value's BARE HEAD, resolved FROM THE SLOT (ADR-0030). One
+    /// syntax spells three constructs here, and the slot separates them, so
+    /// neither a name set nor a suppression predicate has to:
+    /// <list type="bullet">
+    ///   <item>a variant of the field's declared type carrying a payload —
+    ///   <c>Wrap { Inner: Bump(7) }</c> where <c>Inner: Code</c> and
+    ///   <c>Code</c> declares <c>Bump(By: Integer)</c>;</item>
+    ///   <item>a FIELDLESS variant of that type, which is written as a bare
+    ///   name and not as a call — <c>Wrap { Inner: Flat }</c>;</item>
+    ///   <item>a call to a module function — <c>Bad(Bump(-2))</c> where the
+    ///   slot is an <c>Integer</c> and <c>Bump</c> is a sibling.</item>
+    /// </list>
+    /// <para>
+    /// A variant head takes its type as the qualifier, which is the spelling the
+    /// expression emitter lowers; a function head takes the emitted functions
+    /// class, which is where the manifest resolves it. The function fallback
+    /// applies to a CALL only: a bare name is not a call, so a name the slot's
+    /// type does not declare is left exactly as written.
+    /// </para>
+    /// </summary>
+    private static AstNode BindPayloadValue(
+        AstNode value, TypeRef? fieldType, ModuleDecl module)
+    {
+        var head = value switch
+        {
+            CallExpr { Target: IdentifierExpr callHead } => callHead,
+            IdentifierExpr bare => bare,
+            _ => null,
+        };
+        if (head is null)
+            return value;
+
+        AstNode Qualified(string qualifier)
+        {
+            var target = new QualifiedIdentifierExpr([qualifier, head.Name], head.Location);
+            return value is CallExpr call ? call with { Target = target } : target;
+        }
+
+        // The slot is read at the END of its alias chain, over the module and
+        // its import closure: a slot declared `type Kind: Code` IS the union
+        // `Code`, whether `Kind` is declared here or in a module this one
+        // imports.
+        var slot = fieldType is null ? null : SlotBaseName(fieldType);
+        if (slot is not null
+            && Domains().DomainOf(slot) is { } slotDomain
+            && slotDomain.Declares(head.Name))
+        {
+            return Qualified(slot);
+        }
+
+        return value is CallExpr
+            && module.Declarations.OfType<FunctionDecl>().Any(f => f.Name == head.Name)
+            ? Qualified(EmittedTypeNames.FunctionsClass(module.Name))
+            : value;
+    }
+
+    /// <summary>
+    /// One payload-field equality: compares <paramref name="fieldAccess"/>
+    /// against the value the row wrote, and fails the row with the two rendered
+    /// values plus <paramref name="label"/> as the site. Shared by the
+    /// <c>emits</c> event check and the <c>rejects</c> payload check, so an
+    /// event field and an error-variant field compare under one rule.
+    /// <para>
+    /// A PAYLOAD FIELD IS A TARGET-TYPED POSITION. The expectation local is
+    /// declared at the field's DECLARED type and the written value is lowered
+    /// into it by <see cref="ExpressionEmitter.EmitCoerced"/> — the same owner,
+    /// at the same slot, that types a field of a body construction. So the
+    /// conversions a slot takes (an alias's checking conversion, a temporal
+    /// literal, a widening) are the language's, written once, rather than a
+    /// cast this emitter chooses for the pair in front of it.
+    /// </para>
+    /// <para>
+    /// The comparison is then <c>TrulicEquality.AreEqual&lt;T&gt;</c> over that
+    /// same declared type — the runtime's own equality, which is where §3.7.5
+    /// is implemented (<c>Bytes</c> by content, an entity by identity) — rather
+    /// than a second statement of it over whatever type a cast happened to
+    /// pick.
+    /// </para>
+    /// <para>
+    /// A slot whose conversion THROWS — an alias whose <c>check</c> refuses the
+    /// value — is caught, and the row declines: nothing was compared, so a
+    /// verdict would be a claim. The guard is unconditional because WHICH slots
+    /// can refuse is a property of the alias chain, and a chain resolved over
+    /// the consuming module's names re-binds an imported alias's internal link
+    /// (probes/602-alias-chain-intermediate-collision) — so this emitter cannot
+    /// determine it, and guarding every slot is the answer that is never wrong.
+    /// A slot the coercion owner cannot lower at all is a host error, and it is
+    /// that owner's to widen (#969, #970).
+    /// </para>
+    /// </summary>
+    private static void EmitPayloadFieldCheck(
+        StringBuilder sb, string fieldAccess, AstNode value, TypeRef? fieldType,
+        string expectationLocal, string label)
+    {
+        var slot = fieldType is null ? "object?" : CommonEmitter.ResolveType(fieldType);
+        var coerced = ExpressionEmitter.EmitCoerced(value, fieldType, typeUntypedNone: true);
+
+        sb.AppendLine($"                    {slot} {expectationLocal} = default!;");
+        sb.AppendLine("                    try");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        {expectationLocal} = {coerced};");
+        sb.AppendLine("                    }");
+        sb.AppendLine("                    catch (System.Exception __refusal) "
+            + "when (__refusal is not System.OperationCanceledException)");
+        sb.AppendLine("                    {");
+        sb.AppendLine(
+            $"                        ctx.Unverified(\"{Escape(label)} states a value the slot "
+            + "refused: \" + __refusal.Message);");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+
+        sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{slot}>({fieldAccess}, {expectationLocal}))");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe({expectationLocal}) ?? \"null\", \"{Escape(label)}\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+    }
+
     /// <summary>Variants emit as records under a nested <c>Variants</c> holder
     /// (#402); a type pattern names <c>Union.Variants.Name</c>.</summary>
     private static string VariantRecordType(string variantTypeName) =>
         CommonEmitter.VariantBackingType(variantTypeName);
 
-    /// <summary>Resolves a union/error variant field's declared type within the
-    /// module, via the variant-domain owner (#613) so effective error variants
-    /// (extern faults) resolve their payload fields too.</summary>
+    /// <summary>
+    /// The variant domains visible to the module being emitted, built once at
+    /// <see cref="Emit(ModuleDecl, IReadOnlyList{ModuleDecl}, string, TrulicProjectConfig, IReadOnlyDictionary{string, ulong}, IReadOnlyDictionary{ValueTuple{string, string}, bool})"/>.
+    /// Thread-static for the same reason <c>ExpressionEmitter</c>'s registries
+    /// are: the manifest is its own emission entry point.
+    /// </summary>
+    [System.ThreadStatic]
+    private static RejectionScope? _names;
+
+    /// <summary>The scope this emit established. Every emit helper is private
+    /// and every path into one starts at <c>Emit</c>, which sets it, so a null
+    /// here is a programming error rather than a scope to rebuild from — and a
+    /// rebuild-on-null would hand a stale module's index to whatever reached
+    /// past <c>Emit</c>.</summary>
+    private static RejectionScope Names() =>
+        _names ?? throw new InvalidOperationException(
+            "the manifest emitter's name scope is established by Emit");
+
+    /// <summary>The domain half of that scope, for the lookups that need no
+    /// qualifier.</summary>
+    private static VariantDomainIndex Domains() => Names().Domains;
+
+    /// <summary>The alias resolver this emit established, over the module and
+    /// its import closure.</summary>
+    [System.ThreadStatic]
+    private static ModuleAnalysis? _aliases;
+
+    /// <summary>The type at the END of a slot's alias chain, resolved over the
+    /// IMPORT CLOSURE — a local alias wins a name clash, which is the scoping
+    /// the compiler's own name resolution uses.</summary>
+    private static string SlotBaseName(TypeRef fieldType) =>
+        _aliases is null
+            ? fieldType.Name
+            : _aliases.ResolveBaseTypeName(fieldType.Name);
+
+    /// <summary>Resolves a union/error variant field's declared type through the
+    /// variant-domain owner (#613), so effective error variants (extern faults)
+    /// and IMPORTED unions resolve their payload fields too.</summary>
     private static TypeRef? ResolveVariantFieldType(
-        ModuleDecl module, string unionName, string variantName, string fieldName)
+        string unionName, string variantName, string fieldName)
     {
-        var domain = VariantDomains.BuildIndex([module]).DomainOf(unionName);
+        var domain = Domains().DomainOf(unionName);
         return domain?.PayloadOf(variantName)?.FirstOrDefault(f => f.Name == fieldName)?.Type;
     }
 
@@ -882,7 +1025,10 @@ public static class ManifestEmitter
         var expected = assertion.Expected;
         if (expected.RejectsValue is not null)
         {
-            EmitRejectsCheck(sb, callExpr, expected.RejectsValue);
+            EmitRejectsCheck(
+                sb, callExpr, expected.RejectsValue,
+                TransitionRejections.BlockErrorType(transitions),
+                module, importedModules);
         }
         else if (expected.PatternItems is not null)
         {
@@ -1122,7 +1268,28 @@ public static class ManifestEmitter
         };
     }
 
-    private static void EmitRejectsCheck(StringBuilder sb, string callExpr, AstNode rejectsValue)
+    /// <summary>
+    /// A <c>rejects</c> row: the call must reject, with the member the row
+    /// names, carrying the payload the row writes.
+    /// <para>
+    /// <see cref="RejectionForms.ResolveTarget"/> decides which DECLARATION the
+    /// row names, so every spelling a row admits — bare, qualified, positional,
+    /// braced — resolves here exactly as <see cref="RejectionRowAnalyzer"/>
+    /// resolved it. A row that writes no payload states the member alone.
+    /// </para>
+    /// <para>
+    /// Only a member of the DECLARED channel takes a type test. A member of
+    /// another error type, or one the channel does not declare, is a claim the
+    /// call can never meet, and a type test for it would be over a C# type the
+    /// rejection's static type can never hold (CS8121) or that does not exist
+    /// (CS0246). Analysis reports the unknown ones; a member of another visible
+    /// error type is a false claim it allows, and a false claim fails the row
+    /// rather than the build.
+    /// </para>
+    /// </summary>
+    private static void EmitRejectsCheck(
+        StringBuilder sb, string callExpr, AstNode rejectsValue,
+        string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         sb.AppendLine($"                    var __result = {callExpr};");
         sb.AppendLine("                    if (!__result.IsError)");
@@ -1131,17 +1298,128 @@ public static class ManifestEmitter
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
 
-        var variantTypeName = ExtractVariantTypeName(rejectsValue);
-        if (variantTypeName is null)
+        var target = RejectionForms.ResolveTarget(
+            rejectsValue, declaredErrorType, Names());
+
+        // Two declines, and both return nothing: the row names no member, or
+        // the subject's channel resolves to no domain, so which member arrived
+        // is not a question this emitter can answer. A pass here would be a
+        // claim.
+        if (target.Kind is RejectionTargetKind.NoForm or RejectionTargetKind.UnknownChannel)
         {
-            sb.AppendLine("                    ctx.Pass();");
+            var reason = target.Kind == RejectionTargetKind.NoForm
+                ? "the `rejects` expectation names no error member"
+                : "the error this call rejects with names no declared type";
+            sb.AppendLine($"                    ctx.Unverified(\"{Escape(reason)}\");");
             return;
         }
 
-        sb.AppendLine($"                    if (__result.Error is {variantTypeName})");
-        sb.AppendLine("                        ctx.Pass();");
-        sb.AppendLine("                    else");
-        sb.AppendLine($"                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", \"{Escape(variantTypeName)}\");");
+        if (!target.IsResolved)
+        {
+            EmitRejectsMemberFailure(sb, target, declaredErrorType);
+            return;
+        }
+
+        var form = target.Form;
+        var qualifiedVariant = ExpressionEmitter.StripImportQualifier(
+            $"{target.Domain!.Name}.{form.Variant}");
+        var payload = PayloadItems(form, target.Domain);
+        var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
+        EmitRejectsMemberTest(sb, qualifiedVariant, form.Variant, binding);
+
+        if (payload is not null)
+        {
+            for (var i = 0; i < payload.Count; i++)
+            {
+                var (field, value) = payload[i];
+                EmitPayloadFieldCheck(
+                    sb,
+                    $"__rejected.{field.Name}",
+                    BindPayloadValue(value, field.Type, module),
+                    field.Type,
+                    $"__rejExp{i}",
+                    $"{form.Variant}.{field.Name}");
+            }
+        }
+
+        sb.AppendLine("                    ctx.Pass();");
+    }
+
+    /// <summary>The member check: the rejection is of the named member, or the
+    /// row fails naming the member it got against the member it wanted. Both
+    /// slots carry a MEMBER, never the generated C# path.</summary>
+    private static void EmitRejectsMemberTest(
+        StringBuilder sb, string qualifiedVariant, string variant, string binding)
+    {
+        sb.AppendLine($"                    if (__result.Error is not {VariantRecordType(qualifiedVariant)}{binding})");
+        sb.AppendLine("                    {");
+        sb.AppendLine(
+            "                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", "
+            + $"\"{Escape(variant)}\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+    }
+
+    /// <summary>
+    /// A row whose member the declared channel cannot produce. It is a located
+    /// failure rather than a type test: the row states what it looked for, and
+    /// the message names the channel the call rejects with.
+    /// </summary>
+    private static void EmitRejectsMemberFailure(
+        StringBuilder sb, RejectionTarget target, string? declaredErrorType)
+    {
+        var spelled = target.Form.Owner is null
+            ? target.Form.Variant
+            : $"{target.Form.Owner}.{target.Form.Variant}";
+        var message = declaredErrorType is null
+            ? $"{spelled} is not a member of the error this call rejects with"
+            : $"{spelled} is not a member of {declaredErrorType}, the error this call rejects with";
+        // Both slots carry a QUALIFIED member. The row exists for the case where
+        // two error types share a member's name, so two bare names would read
+        // identically and the report would say nothing.
+        var actual = declaredErrorType is null
+            ? "(__result.Error?.GetType().Name ?? \"<null>\")"
+            : $"\"{Escape(declaredErrorType)}.\" + (__result.Error?.GetType().Name ?? \"<null>\")";
+        sb.AppendLine(
+            $"                    ctx.Fail({actual}, \"{Escape(spelled)}\", \"{Escape(message)}\");");
+    }
+
+    /// <summary>
+    /// The payload fields a <c>rejects</c> form writes, paired with the value
+    /// written for each. The parser admits TWO spellings for one payload: a
+    /// positional form, which pairs by position, and a braced form, which pairs
+    /// by name. A named argument inside a positional list is not a third —
+    /// <c>rejects Bad(X: 1)</c> does not parse (`TRULIC1001`), because only a
+    /// verify row's INPUT list has a <c>name:</c> production.
+    /// <para>
+    /// Returns null when the form writes no payload (the row states the member
+    /// alone) and skips any item that names no declared field: the value is
+    /// then unpairable, and this emitter is not the owner that reports it.
+    /// </para>
+    /// </summary>
+    private static List<(FieldDecl Field, AstNode Value)>? PayloadItems(
+        RejectionForm form, VariantDomain domain)
+    {
+        if (!form.HasPayload)
+            return null;
+
+        var fields = domain.PayloadOf(form.Variant) ?? [];
+        var items = new List<(FieldDecl Field, AstNode Value)>();
+
+        FieldDecl? ByName(IReadOnlyList<string> path) =>
+            path.Count == 1
+                ? fields.FirstOrDefault(f => string.Equals(f.Name, path[0], StringComparison.Ordinal))
+                : null;
+
+        foreach (var assignment in form.NamedPayload ?? [])
+            if (ByName(assignment.Path) is { } named)
+                items.Add((named, assignment.Value));
+
+        var positional = form.PositionalPayload ?? [];
+        for (var i = 0; i < positional.Count && i < fields.Count; i++)
+            items.Add((fields[i], positional[i]));
+
+        return items;
     }
 
     private static void EmitPatternCheck(
@@ -1507,26 +1785,6 @@ public static class ManifestEmitter
         return new HashSet<string>(set.Where(n => !shadowed.Contains(n)), StringComparer.Ordinal);
     }
 
-    private static string? ExtractVariantTypeName(AstNode node)
-    {
-        // OrderError.NotFound → OrderError.Variants.NotFound  (nested backing record, #402)
-        // A leading import qualifier is stripped first (#593) — it names a
-        // Trulic module, so `L.OrderError.NotFound` would otherwise emit an
-        // `is L.OrderError.Variants.NotFound` type test over a name that does
-        // not exist in C#.
-        switch (node)
-        {
-            case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                return CommonEmitter.VariantBackingType(
-                    string.Join(".", ExpressionEmitter.StripImportQualifier(qid.Parts)));
-            case CallExpr { Target: QualifiedIdentifierExpr cqid } when cqid.Parts.Count >= 2:
-                return CommonEmitter.VariantBackingType(
-                    string.Join(".", ExpressionEmitter.StripImportQualifier(cqid.Parts)));
-            default:
-                return null;
-        }
-    }
-
     /// <summary>
     /// Value emission for verify-block inputs and expectations. Delegates
     /// to <see cref="ExpressionEmitter.EmitCoerced"/> — the same code path
@@ -1763,7 +2021,10 @@ public static class ManifestEmitter
             var replay = $"{reducer}.Replay(new {eventType}[] {{ {string.Join(", ", emittedEvents)} }})";
             if (assertion.Expected.RejectsValue is not null)
             {
-                EmitRejectsCheck(sb, replay, assertion.Expected.RejectsValue);
+                EmitRejectsCheck(
+                    sb, replay, assertion.Expected.RejectsValue,
+                    CommonEmitter.ResolveType(projection.Rejects),
+                    module, importedModules);
                 return;
             }
 
