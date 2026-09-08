@@ -1560,12 +1560,14 @@ public static class DiagnosticCodes
     /// <c>compile check</c> accepted.
     /// </para>
     /// <para>
-    /// ONE code covers both quantifiers, because both are the same question
+    /// ONE code covers three callers, because all three are the same question
     /// asked of one relation: does the caller's capability set cover the
-    /// callee's? Which spellings and which calling scopes this reaches is
-    /// stated by <see cref="Analysis.CallCapabilityAnalyzer"/>, and what a call
-    /// target NAMES is
-    /// <see cref="Analysis.ModuleAnalysis.CallCallee"/>'s answer.
+    /// callee's? A <c>pure</c> and an <c>extern</c> function hold none, and an
+    /// <c>extern</c> takes its own remedy — declaring a capability would stop it
+    /// being host-implemented (ADR-0005). Which spellings and which calling
+    /// scopes this reaches is stated by
+    /// <see cref="Analysis.CallCapabilityAnalyzer"/>, and what a call target
+    /// NAMES is <see cref="Analysis.ModuleAnalysis.CallCallee"/>'s answer.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable. A knob here would restore the

@@ -317,10 +317,10 @@ public class ContextualCapabilityThreadingTests
             [], ["CS7036"],
             "probes/979-a-contextual-call-in-a-transition-arrow-with-a-clause"),
 
-        // The RECEIVER SHAPE axis. The rule answers a member spelling by the
-        // receiver's TYPE, so the shape that carries the type must not change
-        // the answer — and where the binder types no receiver the rule declines,
-        // which `UfcsRewriter` does with the same receivers.
+        // The RECEIVER SHAPE axis, kept because it is the axis four review
+        // rounds turned on. The answer does not depend on it: the emitter keys
+        // its capability map by the member's BARE name, so every row here reads
+        // the same.
         ["a receiver bound by a parameter"] = new(
             Receiver("  return s.Read();"),
             ["TRULIC2119"], [], "the shape every other receiver row is compared against"),
@@ -329,9 +329,9 @@ public class ContextualCapabilityThreadingTests
             Receiver("  let t = s;\n  return t.Read();"),
             ["TRULIC2119"], [], "an inferred binding carries the type the binder gave it"),
 
-        ["a receiver the binder does not type"] = new(
+        ["a receiver bound by a call result"] = new(
             Receiver("  return Echo(s).Read();"),
-            [], ["CS7036"], "probes/979-a-member-call-a-receiver-the-binder-cannot-type"),
+            ["TRULIC2119"], [], "probes/979-a-member-call-a-receiver-a-rule-cannot-type"),
 
         ["a receiver whose type the callee does not take"] = new(
             $$"""
@@ -367,15 +367,16 @@ public class ContextualCapabilityThreadingTests
                     (Widget.One) == false
                   }
                 {
-                  return false;
+                  return other.Read();
                 }
                 """,
-            [], [], "the spelling names no call, so nothing is refused and nothing breaks"),
+            ["TRULIC2119"], [],
+            "the emitter binds the spelling before it looks at any receiver, so the rule does too"),
     };
 
     /// <summary>
     /// One capability-bearing callee over a shape receiver, plus a pure caller
-    /// whose body the row supplies. The receiver's SHAPE is the axis.
+    /// whose body the row supplies. The receiver's shape is the axis.
     /// </summary>
     private static string Receiver(string body) => $$"""
         module App

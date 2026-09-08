@@ -1,8 +1,8 @@
 module Probe
 
-// TRULIC2119 declines a member spelling whose receiver the binder does not
-// type, as `UfcsRewriter` declines the same receivers. A lambda parameter and
-// a call result are the two shapes; each still reaches the host.
+// A lambda parameter and a call result are the receiver shapes a rule cannot
+// type. TRULIC2119 reports both, because the emitter binds a member spelling
+// by bare name and never looks at the receiver.
 
 shape Settings {
   N: Integer

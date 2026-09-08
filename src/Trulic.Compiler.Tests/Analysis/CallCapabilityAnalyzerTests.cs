@@ -563,17 +563,22 @@ public class CallCapabilityAnalyzerTests
     }
 
     /// <summary>
-    /// A member spelling a transition entry owns names that entry, not a
-    /// top-level function that shares the word. The question is asked of the
-    /// RECEIVER's own type: `i.Go()` where `i: Item` and `Item` declares the
-    /// entry. `AGenuineMemberCall...` below is the other half — an unrelated
-    /// type's entry says nothing about this call, and declining on the bare
-    /// name silenced it.
+    /// A member spelling that a transition entry also claims is reported as the
+    /// CALL, because the emitter binds it as one: the capability map is keyed by
+    /// bare name and carries no receiver test.
+    /// <para>
+    /// This is a TRADE, not a fix. The message names a contextual function where
+    /// the author wrote an entry — but the program does not compile either way
+    /// (CS1061 at base, since a transition entry emits as
+    /// <c>ItemTransitions.Go(Item self)</c> and no extension method exists), and
+    /// every rule that made this case silent also silenced a call the emitter
+    /// lowers. `probes/979-a-member-call-a-transition-entry-owns` records it.
+    /// </para>
     /// </summary>
     [Fact]
-    public void AMemberCallNamingATransitionEntry_IsSilent()
+    public void AMemberCallATransitionEntryAlsoClaims_IsReportedAsTheCall()
     {
-        Assert.Empty(Analyze("""
+        var diagnostics = Analyze("""
             module Probe
 
             union Status {
@@ -602,7 +607,11 @@ public class CallCapabilityAnalyzerTests
             {
               return i.Go();
             }
-            """));
+            """);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", error.Code);
+        Assert.Contains("'Go'", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -761,10 +770,9 @@ public class CallCapabilityAnalyzerTests
     }
 
     /// <summary>
-    /// The entry's owner IS the receiver's type, and a visible function takes
-    /// that type in its first slot. The member spelling then names the FUNCTION
-    /// — the emitter lowers it that way — so declining silenced a call it goes
-    /// on to emit without the capability.
+    /// A same-named entry on the receiver's own type does not change the answer:
+    /// the emitter binds the member spelling by bare name and threads the
+    /// capability, so the rule reports it.
     /// </summary>
     [Fact]
     public void AMemberCallTheEmitterLowersDespiteASameNamedEntry_IsRefused()
@@ -810,12 +818,11 @@ public class CallCapabilityAnalyzerTests
     }
 
     /// <summary>
-    /// The receiver's SHAPE is an axis, so the answer must not turn on it. A
-    /// `let`-bound receiver carries the type the binder inferred, and the rule
-    /// reads the same relation it reads through a parameter.
+    /// A `let`-bound receiver reads the same as a parameter. Nothing about the
+    /// binding reaches the answer, which is the point.
     /// </summary>
     [Fact]
-    public void AReceiverBoundByALet_IsTypedByTheBinder()
+    public void AReceiverBoundByALet_IsReported()
     {
         var diagnostics = Analyze("""
             module Probe
@@ -845,13 +852,12 @@ public class CallCapabilityAnalyzerTests
     }
 
     /// <summary>
-    /// A receiver whose name an inner binding SHADOWS is typed by the binding in
-    /// scope at the call, not by the enclosing parameter. Reading
-    /// <c>caller.Params</c> by name answered `Item` for the inner `s` and
-    /// suppressed the call.
+    /// A receiver whose name an inner binding shadows is reported like any
+    /// other. Shadowing was an axis only while the rule typed the receiver;
+    /// the emitter never did.
     /// </summary>
     [Fact]
-    public void AReceiverShadowedByAMatchBinding_IsTypedByTheInnerBinding()
+    public void AReceiverShadowedByAMatchBinding_IsReported()
     {
         var diagnostics = Analyze("""
             module Probe
@@ -888,15 +894,20 @@ public class CallCapabilityAnalyzerTests
     }
 
     /// <summary>
-    /// A member spelling whose receiver the callee does NOT take in its first
-    /// slot names something else. <c>UfcsRewriter.TryRewriteUfcsCall</c> applies
-    /// the same test, so the rule and the lowering agree about what the spelling
-    /// names.
+    /// A member spelling whose receiver the callee does not take in its first
+    /// slot is still reported, because the emitter still binds it: for a
+    /// <c>contextual</c> callee <c>TryRewriteUfcsCall</c> returns at its KIND
+    /// gate, before it looks at any receiver, and the emitted call carries the
+    /// capability arguments regardless.
+    /// <para>
+    /// A rule that declined here would be more precise than the emitter, and
+    /// the program would reach the host with the capability argument missing.
+    /// </para>
     /// </summary>
     [Fact]
-    public void AMemberCallTheCalleeCannotTakeAsAReceiver_IsDeclined()
+    public void AMemberCallWhoseReceiverTheCalleeCannotTake_IsStillReported()
     {
-        Assert.Empty(Analyze("""
+        var diagnostics = Analyze("""
             module Probe
 
             shape Settings {
@@ -920,7 +931,10 @@ public class CallCapabilityAnalyzerTests
                 false => 2
               };
             }
-            """));
+            """);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", error.Code);
     }
 
     /// <summary>
@@ -928,26 +942,39 @@ public class CallCapabilityAnalyzerTests
     /// function: the remedy that turns a caller <c>contextual</c> would take its
     /// host-implementation contract away (ADR-0005), so the message names what
     /// it is and the remedy stops at the call.
+    /// <para>
+    /// The fixture is one the whole pipeline accepts — an extern module that
+    /// imports its callee, and a <c>Result</c> return its <c>check</c> clause
+    /// can reject into. A fixture refused for two other reasons would let this
+    /// pin pass on a program `compile check` never judges;
+    /// <c>ExternCallerPipelineTests</c> is the altitude that holds that.
+    /// </para>
     /// </summary>
     [Fact]
     public void AnExternCaller_IsNamedByWhatItIs()
     {
-        var diagnostics = Analyze("""
-            extern module Probe
-
-            error ReadError {
-              NotReady
-            }
+        var diagnostics = AnalyzeSecond(
+            """
+            module Probe.Lib
 
             contextual Ready(n: Integer): Boolean
               using [Moment]
             {
               return n > 0;
             }
+            """,
+            """
+            extern module Probe.Host impl "Host.impl.cs"
 
-            extern Hash(n: Integer): Bytes
+            import Probe.Lib
+
+            error HostError {
+              NotReady
+            }
+
+            public extern Hash(n: Integer): Result<Bytes, HostError>
               check Ready(n)
-                rejects ReadError.NotReady
+                rejects HostError.NotReady
             """);
 
         var error = Assert.Single(diagnostics);
@@ -963,12 +990,11 @@ public class CallCapabilityAnalyzerTests
     }
 
     /// <summary>
-    /// The receiver shapes the binder does not type. The rule declines, exactly
-    /// as <c>UfcsRewriter</c> declines the same receivers, so it says nothing
-    /// about a spelling the emitted code has not resolved either. Each still
-    /// emits CS7036, unchanged from before this rule existed, and
-    /// <c>probes/979-a-member-call-a-receiver-the-binder-cannot-type</c> records
-    /// it.
+    /// The receiver's SHAPE is not an axis of the answer, because it is not an
+    /// axis of the emitted call: the capability map is keyed by the member's
+    /// bare name. A lambda parameter and a call result read the same as a
+    /// parameter, and each used to reach the host with the capability argument
+    /// missing.
     /// </summary>
     [Theory]
     [InlineData("a lambda parameter", """
@@ -977,9 +1003,9 @@ public class CallCapabilityAnalyzerTests
     [InlineData("a call result", """
           return [Echo(one).Read()];
         """)]
-    public void AReceiverShapeTheBinderDoesNotType_IsDeclined(string _, string body)
+    public void AnyReceiverShape_IsReported(string _, string body)
     {
-        Assert.Empty(Analyze($$"""
+        var diagnostics = Analyze($$"""
             module Probe
 
             shape Settings {
@@ -1001,7 +1027,10 @@ public class CallCapabilityAnalyzerTests
             {
             {{body}}
             }
-            """));
+            """);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", error.Code);
     }
 
     /// <summary>

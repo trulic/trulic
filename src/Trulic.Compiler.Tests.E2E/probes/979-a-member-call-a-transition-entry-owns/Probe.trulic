@@ -1,8 +1,8 @@
 module Probe
 
-// `i.Go()` names `Item`'s entry, not the function that shares the word: no
-// function takes an `Item` first, so TRULIC2119 declines (ADR-0030 asks a
-// decline site to record which side of the invariant it lands on).
+// `i.Go()` is reported as a call to the function that shares `Item`'s entry
+// name. The message names the wrong construct and the program does not compile
+// either way; every rule that made it silent silenced a call the emitter binds.
 
 union Status {
   Draft

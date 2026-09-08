@@ -3054,11 +3054,15 @@ gives one rule with two halves:
   function that declares one.
 - A `contextual` function may call only a `contextual` function whose `using`
   set its own `using` set covers.
+- An `extern` function declares no capability either, and it cannot take one:
+  its `check` clauses must call only functions that require none. An `extern`
+  that became `contextual` would stop being host-implemented ([ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md)).
 
-`compile check` refuses both as the error **TRULIC2119**, which names the
-caller, the callee and every capability the caller cannot supply. The remedy is
-the caller's own `using [...]` clause: declare the caller `contextual` with the
-capability, or call a function that requires none.
+`compile check` refuses all three as the error **TRULIC2119**, which names the
+caller, the callee and every capability the caller cannot supply. For a `pure`
+or a `contextual` caller the remedy is that caller's own `using [...]` clause:
+declare the caller `contextual` with the capability, or call a function that
+requires none. For an `extern` caller only the second remedy applies.
 
 ```trulic fails TRULIC2119
 module Docs.CapabilityScope

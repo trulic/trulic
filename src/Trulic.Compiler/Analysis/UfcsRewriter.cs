@@ -3282,6 +3282,45 @@ internal static class UfcsRewriter
     /// <see cref="VariantDomains.BuildIndex"/>.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// The capabilities each <c>contextual</c> callee this module can SEE
+    /// declares (ADR-0011), by BARE name, first declaration wins.
+    /// <para>
+    /// This is the map <c>ExpressionEmitter</c> threads capability arguments
+    /// from, so it is the answer to "does this spelling name a capability-bearing
+    /// callee" — and both the emitter and
+    /// <see cref="ModuleAnalysis.CallCallee"/> read it FROM HERE. Two builders
+    /// over one fact is what #648 names and what TRULIC2119 spent four review
+    /// rounds re-deriving: every rule more precise than this one refused a
+    /// spelling the emitter still lowered, and ADR-0030 says a decline on a
+    /// shared spelling is the bug, not the caution.
+    /// </para>
+    /// <para>
+    /// The key is the bare name and nothing else, because that is the key the
+    /// emitter uses. A member spelling carries no receiver test here for the
+    /// same reason: <see cref="TryRewriteUfcsCall"/> never reaches its receiver
+    /// check for a <c>contextual</c> callee — the kind gate above it returns
+    /// first — so the emitted call binds the spelling whatever the receiver is.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> VisibleCalleeCapabilities(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        var capabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var (decl, _) in VisibleDeclarations(module, allModules, moduleLookup))
+        {
+            if (decl is FunctionDecl { Kind: FunctionKind.Contextual } contextual
+                && contextual.Capabilities.Count > 0
+                && !capabilities.ContainsKey(contextual.Name))
+            {
+                capabilities[contextual.Name] = contextual.Capabilities;
+            }
+        }
+        return capabilities;
+    }
+
     internal static IEnumerable<(AstNode Decl, ModuleDecl Owner)> VisibleDeclarations(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,

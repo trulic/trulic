@@ -59,9 +59,11 @@ internal sealed class AggregateEquality
 /// <summary>
 /// What a call target resolves to: the name the emitted call uses, and the
 /// capabilities that function declares. One value because one switch answers
-/// both — see <see cref="ModuleAnalysis.CallCallee"/>.
+/// both — see <see cref="ModuleAnalysis.CallCallee"/>. Internal, like the type
+/// that returns it: a public shape nothing outside the assembly can obtain is a
+/// wider contract than the code keeps.
 /// </summary>
-public readonly record struct CalleeCapabilities(string Name, IReadOnlyList<string> Capabilities);
+internal readonly record struct CalleeCapabilities(string Name, IReadOnlyList<string> Capabilities);
 
 /// <summary>
 /// Cached per-module name/type resolution over the raw AST: functions and
@@ -167,6 +169,12 @@ internal sealed class ModuleAnalysis
     // it is.
     private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _callCapabilities;
 
+    // The map `ExpressionEmitter` threads capability arguments from, built by
+    // `UfcsRewriter.VisibleCalleeCapabilities` — the one builder the emitter
+    // reads too. The MEMBER arm below answers from this and nothing else,
+    // because the emitted call binds a member spelling by bare name.
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _emittedCalleeCapabilities;
+
     // The BUILT-IN type names this module's scope rebinds to a declaration of
     // its own (or one an import brings). A resolver that SYNTHESISES such a
     // name — a comparison's `Boolean`, a literal's `Integer`, arithmetic's
@@ -196,6 +204,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, string> callReturnTypes,
         IReadOnlyDictionary<string, IReadOnlyList<ParamDecl?>> callParameterSlots,
         IReadOnlyDictionary<string, IReadOnlyList<string>> callCapabilities,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> emittedCalleeCapabilities,
         IReadOnlyCollection<string> reboundBuiltInNames,
         IReadOnlyCollection<string> declarationClaimedBuiltInNames)
     {
@@ -216,6 +225,7 @@ internal sealed class ModuleAnalysis
         _callReturnTypes = callReturnTypes;
         _callParameterSlots = callParameterSlots;
         _callCapabilities = callCapabilities;
+        _emittedCalleeCapabilities = emittedCalleeCapabilities;
         _reboundBuiltInNames = reboundBuiltInNames;
         _declarationClaimedBuiltInNames = declarationClaimedBuiltInNames;
     }
@@ -734,6 +744,7 @@ internal sealed class ModuleAnalysis
                 : new Dictionary<string, string>(StringComparer.Ordinal),
             callSignatures.Slots,
             callSignatures.Capabilities,
+            UfcsRewriter.VisibleCalleeCapabilities(module, allModules: null, moduleLookup: byName),
             VariantDomains.ReboundBuiltInNames(module, byName),
             VariantDomains.DeclarationClaimedBuiltInNames(module, byName));
     }
@@ -815,17 +826,20 @@ internal sealed class ModuleAnalysis
     /// different halves of the emitted call. <c>ExpressionEmitter</c> coerces a
     /// member-access call's written arguments one slot over (the receiver IS
     /// params[0]), so the slot index would answer about the wrong parameter;
-    /// the capability arguments it appends are read from the callee's bare
-    /// name. That arm needs <paramref name="receiverType"/> and answers only
-    /// where <see cref="TakesReceiverInFirstSlot"/> does — one member spelling
-    /// covers several constructs, and the first slot is what says which. An
-    /// intrinsic member call is declined outright:
-    /// <see cref="IntrinsicMemberCalls"/> owns that vocabulary and
-    /// <c>UfcsRewriter</c> refuses to lower a user function sharing one of
-    /// those names.
+    /// the capability arguments it appends are read from the callee's BARE
+    /// name, and that map — <c>UfcsRewriter.VisibleCalleeCapabilities</c> — is
+    /// what this arm reads. It applies NO receiver test, because the emitter
+    /// applies none: <c>TryRewriteUfcsCall</c>'s kind gate returns before its
+    /// receiver check for a <c>contextual</c> callee, so the emitted call binds
+    /// the spelling whatever the receiver is. A rule more precise than the
+    /// emitter's declines a spelling the emitter still lowers, which ADR-0030
+    /// calls the bug rather than the caution. An intrinsic member call is
+    /// declined outright: <see cref="IntrinsicMemberCalls"/> owns that
+    /// vocabulary and <c>UfcsRewriter</c> refuses to lower a user function
+    /// sharing one of those names.
     /// </para>
     /// </summary>
-    public CalleeCapabilities? CallCallee(AstNode target, TypeRef? receiverType = null) => target switch
+    public CalleeCapabilities? CallCallee(AstNode target) => target switch
     {
         IdentifierExpr id when _callCapabilities.TryGetValue(id.Name, out var bare) =>
             new CalleeCapabilities(id.Name, bare),
@@ -834,38 +848,10 @@ internal sealed class ModuleAnalysis
             new CalleeCapabilities(q.Parts[q.Parts.Count - 1], qualified),
         MemberAccessExpr member
             when !IntrinsicMemberCalls.IsReserved(member.MemberName)
-                 && TakesReceiverInFirstSlot(member.MemberName, receiverType)
-                 && _callCapabilities.TryGetValue(member.MemberName, out var ufcs) =>
+                 && _emittedCalleeCapabilities.TryGetValue(member.MemberName, out var ufcs) =>
             new CalleeCapabilities(member.MemberName, ufcs),
         _ => null,
     };
-
-    /// <summary>
-    /// Whether a member spelling <c>receiver.Name(…)</c> names the function
-    /// <paramref name="calleeName"/> — which it does exactly when that function
-    /// takes the receiver in its FIRST slot.
-    /// <para>
-    /// This is <c>UfcsRewriter.TryRewriteUfcsCall</c>'s own test, asked here
-    /// rather than approximated. A member spelling is one syntax over several
-    /// constructs — a transitions entry, a field, a call — and the first slot is
-    /// what separates the call from the rest: a <c>transitions</c> entry emits
-    /// as <c>ItemTransitions.Go(Item self)</c>, so no function's slot matches
-    /// and the spelling declines; a function whose slot DOES take the receiver
-    /// is the call the emitter lowers, whatever else claims the word.
-    /// </para>
-    /// <para>
-    /// An unresolved <paramref name="receiverType"/> answers
-    /// <see langword="false"/>. The rewriter declines an untypeable receiver
-    /// too, so this matches what the emitted code does rather than guessing
-    /// past it.
-    /// </para>
-    /// </summary>
-    private bool TakesReceiverInFirstSlot(string calleeName, TypeRef? receiverType) =>
-        receiverType is not null
-        && _callParameterSlots.TryGetValue(calleeName, out var slots)
-        && slots.Count > 0
-        && slots[0] is { } first
-        && TypeRef.StructurallyEquals(receiverType, first.Type);
 
     /// <summary>
     /// Indexes the declared parameter list of every function this module can
@@ -998,12 +984,18 @@ internal sealed class ModuleAnalysis
 
         foreach (var key in poisoned)
             slots.Remove(key);
-        // A spelling two visible functions claim is removed rather than
-        // resolved by order, and EITHER disagreement removes it: both indexes
-        // state "this spelling names exactly one function", so a spelling whose
-        // signature is ambiguous cannot answer here either. Declining costs a
+        // A spelling two visible functions claim is removed from the CAPABILITY
+        // index rather than resolved by order, and either disagreement removes
+        // it: threading is what a consumer does with this answer, and threading
+        // one of two lists emits a call the host refuses. Declining costs a
         // missed diagnostic on a program that is already ambiguous
         // (TRULIC2003).
+        //
+        // The SLOT index keeps a key the capability axis poisons, and that
+        // asymmetry is deliberate. A slot answers "what type does this position
+        // declare", which two offers of one signature answer identically
+        // whatever they declare beside it, and a decline there is a false
+        // negative on a position the emitter has already committed to.
         foreach (var key in poisoned)
             capabilities.Remove(key);
         foreach (var key in poisonedCapabilities)

@@ -349,24 +349,15 @@ public static class CSharpEmitter
         }
 
         // Capabilities each contextual callee this module can SEE declares
-        // (ADR-0011). Through the same visibility walk the analysis-side indexes
-        // use, so "which Read does this module resolve" has one answer; the
-        // module's own functions go in first, and first-wins keeps them ahead of
-        // an imported same-named one.
+        // (ADR-0011). `UfcsRewriter.VisibleCalleeCapabilities` owns it, and
+        // `ModuleAnalysis.CallCallee` reads the same builder, so what this
+        // emitter threads and what TRULIC2119 refuses cannot disagree.
         // The walk is handed `lookupForNamespaces` — the lookup this method
         // already computed and every other index here reads. Passing `null`
         // instead makes the walk rebuild it, which is a whole-project build run
         // once per module.
-        var calleeCapabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        foreach (var (decl, _) in UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces))
-        {
-            if (decl is FunctionDecl { Kind: FunctionKind.Contextual } contextual
-                && contextual.Capabilities.Count > 0
-                && !calleeCapabilities.ContainsKey(contextual.Name))
-            {
-                calleeCapabilities[contextual.Name] = contextual.Capabilities;
-            }
-        }
+        var calleeCapabilities =
+            UfcsRewriter.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
 
         // Emit functions as a static class per module
         if (functions.Count > 0)
