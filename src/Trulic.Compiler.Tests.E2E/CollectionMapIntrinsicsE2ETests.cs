@@ -1,7 +1,9 @@
 using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 
@@ -105,6 +107,29 @@ public class CollectionMapIntrinsicsE2ETests
 
         Assert.True((bool)method.Invoke(null, [input, "a"])!);
         Assert.False((bool)method.Invoke(null, [input, "missing"])!);
+    }
+
+    /// <summary>
+    /// The twin of <see cref="ContainsKey_ReturnsTrueWhenKeyPresent"/>, on the
+    /// spelling an author reaches for first (#810,
+    /// <c>probes/979-map-contains-passes-check</c>). A map carries no
+    /// <c>contains</c>; the same program passed <c>compile check</c> and reached
+    /// Roslyn as CS1929 until the intrinsic table gained its receiver axis.
+    /// </summary>
+    [Fact]
+    public void Contains_OnAMap_IsRefusedBeforeItReachesTheHost()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.Coll
+            pure Has(m: Map<String, Int32>, k: String): Boolean
+            {
+              return m.contains(k);
+            }
+            """)]).Diagnostics;
+
+        var refusal = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
+        Assert.Contains("Did you mean 'containsKey'?", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

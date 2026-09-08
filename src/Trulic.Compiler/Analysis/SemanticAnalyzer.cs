@@ -498,6 +498,15 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 BytesReceiverAnalyzer.Analyze(module, analyses.For(module)));
 
+        // Phase 17c: an intrinsic member the receiver's TYPE does not carry
+        // (TRULIC2119, #810). `IntrinsicReceivers` owns the receiver axis and
+        // composes the two tables above it, so `map.contains` and `"abc".map`
+        // are refused in Trulic vocabulary instead of reaching the host. Runs
+        // after the Bytes rule, whose receivers it subtracts.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                IntrinsicReceiverAnalyzer.Analyze(module, analyses.For(module)));
+
         // Phase 18: refuse a Decimal division result flowing into an integer
         // position (#531). `/` always yields Decimal and never truncates, so
         // `return a / b` in an Integer function (or an integer let/field) must

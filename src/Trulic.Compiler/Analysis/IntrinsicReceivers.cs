@@ -1,0 +1,359 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// Which receiver TYPE carries which intrinsic member (#810). The receiver axis
+/// of the intrinsic vocabulary, and the single place that answers "does this
+/// value have this member".
+///
+/// <para><see cref="IntrinsicMemberCalls"/> answers a narrower question — does
+/// the emitter special-case this NAME for some receiver. Answering that where
+/// the receiver's own question was asked is the defect this table closes:
+/// <c>map.contains(k)</c> and <c>"abc".map(f)</c> both pass a name-only check
+/// and reach the host, which is the first thing to object.</para>
+///
+/// <para>The table is composed from three owners and restates none of them.
+/// The collection and string rows are this file's; the <c>Bytes</c> rows are
+/// <see cref="BytesMembers"/>'s; the call-spelled time rows are
+/// <see cref="TemporalMembers"/>'s. So a member added to any owner reaches the
+/// reference table and the convergence gate with no edit here.</para>
+///
+/// <para>The MEMBER axis is gated against the emitter:
+/// <c>IntrinsicVocabularyConvergenceTests</c> crosses every name this table
+/// admits for some receiver against <c>ExpressionEmitter.LoweredMethodNames</c>
+/// and demands set-equality, so a name cannot be added to one side alone. The
+/// emitter's dispatch is keyed by the member name over the emitted TEXT and
+/// carries no receiver types, so it cannot derive the receiver axis; the oracle
+/// for that axis is emit → Roslyn, crossed in
+/// <c>IntrinsicReceiverGridTests</c>.</para>
+/// </summary>
+public static class IntrinsicReceivers
+{
+    /// <summary>The receiver kind of a byte string. Named because two rules
+    /// subtract it: <see cref="BytesMembers"/> owns its rows and
+    /// <c>TRULIC2118</c> owns its refusals.</summary>
+    public const string Bytes = "Bytes";
+
+    /// <summary>
+    /// The rows this file owns. Each list is what the emitter's lowering
+    /// produces host C# for over that receiver, measured against Roslyn rather
+    /// than reasoned about — <c>Map</c> carries no <c>add</c> because
+    /// <c>TrulicMap</c> has no <c>Add</c>, and a map's insert is <c>set</c>.
+    /// <para>
+    /// A <c>String</c> and a <c>Map</c> both satisfy <c>IEnumerable&lt;T&gt;</c>
+    /// in the host, so the LINQ-shaped members bind over them and give back a
+    /// list of <c>char</c> or of key-value pairs — neither of which Trulic
+    /// names. The vocabulary the reference documents is the language's, and it
+    /// is what this table states.
+    /// </para>
+    /// </summary>
+    private static readonly (string Receiver, string[] Members)[] Owned =
+    [
+        ("String", ["contains", "length", "split", "toLower", "toUpper"]),
+        ("List",
+        [
+            "add", "contains", "get", "set",
+            "map", "filter", "sort",
+            "fold", "reduce",
+            "any", "exists", "some", "all", "forall", "every",
+            "head", "firstOrNone", "length",
+            "take", "drop", "reverse",
+        ]),
+        ("Map", ["containsKey", "get", "keys", "length", "set", "values"]),
+    ];
+
+    private static readonly Dictionary<string, HashSet<string>> OwnedByReceiver =
+        Owned.ToDictionary(
+            row => row.Receiver,
+            row => new HashSet<string>(row.Members, StringComparer.Ordinal),
+            StringComparer.Ordinal);
+
+    /// <summary>
+    /// The built-in types that carry NO intrinsic member beyond the projections
+    /// every value has. Rows, not a fall-through: "this type has none" is a
+    /// decision, and a built-in that reached the rule by falling past every
+    /// other row would be refused by nobody's decision.
+    /// <para>
+    /// A generic container is here for the same reason a scalar is.
+    /// <c>Option</c> and <c>Result</c> are consumed by <c>match</c>, never by a
+    /// member — a mapped <c>Option</c> lowers to a host member that does not
+    /// exist (CS1061).
+    /// </para>
+    /// </summary>
+    private static readonly string[] CarriesNothing =
+    [
+        "Boolean", "Byte", "CalendarDuration", "DayOfWeek", "Decimal",
+        "Int32", "Int64", "Integer", "Locale", "Option", "Result", "Uuid",
+        "Duration", "Zone",
+    ];
+
+    /// <summary>
+    /// The built-in names this table states NOTHING about, each with the reason
+    /// it cannot. A receiver of one draws no refusal — declining is what
+    /// "determine positively, or decline" requires, and the alternative is a
+    /// hard error over a type whose members nobody can name.
+    /// <para>
+    /// Seven of them have no host mapping at all. <c>CsType</c> has no row, so
+    /// each emits as its own spelling and every use is CS0246 — the state
+    /// <c>BuiltInScalarClassTests</c> records for the same seven, for the same
+    /// reason. What they carry cannot be measured while what they ARE is
+    /// undecided, and the reference and <c>examples/Governance.trulic</c> both
+    /// write <c>email.split("@")</c> today. That is #810's own question one
+    /// level up, and it belongs to whoever gives the seven a mapping.
+    /// </para>
+    /// <para>
+    /// The three error names are not value receivers: each is nameable only in
+    /// a <c>rejects</c> clause, so no expression has one.
+    /// </para>
+    /// </summary>
+    private static readonly Dictionary<string, string> NotJudged =
+        new(StringComparer.Ordinal)
+        {
+            ["Email"] = "no CsType row: what it lowers to is undecided",
+            ["Sku"] = "no CsType row: what it lowers to is undecided",
+            ["Money"] = "no CsType row: what it lowers to is undecided",
+            ["Quantity"] = "no CsType row: what it lowers to is undecided",
+            ["Weight"] = "no CsType row: what it lowers to is undecided",
+            ["Length"] = "no CsType row: what it lowers to is undecided",
+            ["Volume"] = "no CsType row: what it lowers to is undecided",
+            ["ExternFault"] = "an error name, nameable only in a `rejects` clause",
+            ["DaylightSavingFault"] = "an error name, nameable only in a `rejects` clause",
+            ["CalendarShiftFault"] = "an error name, nameable only in a `rejects` clause",
+            [Bytes] = "TRULIC2118 owns every member on a byte string",
+        };
+
+    /// <summary>Why <paramref name="name"/> is stated about by nobody, or null
+    /// when this table does judge it. Published so the completeness gate reads
+    /// the reasons rather than a bare set.</summary>
+    public static string? NotJudgedBecause(string name) =>
+        NotJudged.TryGetValue(name, out var reason) ? reason : null;
+
+    /// <summary>
+    /// Whether <paramref name="receiver"/> carries <paramref name="member"/>.
+    /// Composed across the three owners, plus the projections the language
+    /// gives every value.
+    /// </summary>
+    public static bool Carries(string receiver, string member) =>
+        IntrinsicMemberCalls.IsReserved(member)
+        && (IntrinsicMemberCalls.UniversalProjection(member)
+            || (OwnedByReceiver.TryGetValue(receiver, out var owned) && owned.Contains(member))
+            || (string.Equals(receiver, Bytes, StringComparison.Ordinal)
+                && BytesMembers.Of(member) is not null)
+            || TemporalMembers.Of(receiver, member) is not null);
+
+    /// <summary>
+    /// The members <paramref name="receiver"/> carries, in name order. The
+    /// universal projections are LEFT OUT: an author who wrote a member this
+    /// receiver has no answer for is helped by the operations it does have, and
+    /// <c>text</c> is on every receiver, so naming it in every list says
+    /// nothing about this one. The message states it where the list is empty,
+    /// which is the one place it is the whole answer.
+    /// </summary>
+    public static IReadOnlyList<string> MembersOf(string receiver) =>
+    [
+        .. (OwnedByReceiver.TryGetValue(receiver, out var owned)
+                ? owned
+                : Enumerable.Empty<string>())
+            .Concat(string.Equals(receiver, Bytes, StringComparison.Ordinal)
+                ? BytesMembers.Names
+                : [])
+            .Concat(TemporalMembers.All
+                .Where(m => string.Equals(m.Receiver, receiver, StringComparison.Ordinal))
+                .Where(m => IntrinsicMemberCalls.IsReserved(m.Name))
+                .Select(m => m.Name))
+            .OrderBy(name => name, StringComparer.Ordinal),
+    ];
+
+    /// <summary>
+    /// The receiver types that carry <paramref name="member"/>, in name order,
+    /// or the universal marker for a projection every value has. Read by the
+    /// reference table's generator, so the Receiver column of §3.12 is DERIVED
+    /// from the compiler rather than written beside it — a column written by
+    /// hand documented <c>Map.contains</c>, which is the bug this table closes.
+    /// </summary>
+    public static IReadOnlyList<string> CarriersOf(string member) =>
+        IntrinsicMemberCalls.UniversalProjection(member)
+            ? [UniversalCarrier]
+            : [.. Kinds.Where(kind => Carries(kind, member))
+                .OrderBy(kind => kind, StringComparer.Ordinal)];
+
+    /// <summary>What the reference calls the receiver of a projection every
+    /// value has.</summary>
+    public const string UniversalCarrier = "Any value";
+
+    /// <summary>
+    /// Every receiver kind some intrinsic hangs off. Derived from the three
+    /// owners, so a kind gaining its first member joins the reference table and
+    /// the grid with no edit here.
+    /// </summary>
+    public static IReadOnlyList<string> Kinds { get; } =
+    [
+        .. OwnedByReceiver.Keys
+            .Concat([Bytes])
+            .Concat(TemporalMembers.ReceiverTypes)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(kind => kind, StringComparer.Ordinal),
+    ];
+
+    /// <summary>
+    /// Every receiver kind this table JUDGES. Wider than <see cref="Kinds"/>,
+    /// which holds only the kinds that carry something: a scalar carrying no
+    /// intrinsic at all is an answer, not a decline.
+    /// <para>
+    /// <c>EveryBuiltInName_IsJudgedOrDeclinedWithAReason</c> crosses this
+    /// against <see cref="SymbolTable.AllBuiltInTypeNames"/>, so a built-in
+    /// added later lands in a row or in <see cref="NotJudgedBecause"/> with a
+    /// reason, rather than falling through into silence.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<string> JudgedKinds { get; } =
+    [
+        .. OwnedByReceiver.Keys
+            .Concat(CarriesNothing)
+            .Concat(TemporalMembers.ReceiverTypes)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal),
+    ];
+
+    private static readonly HashSet<string> Judged =
+        new(JudgedKinds, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every member name this table admits for SOME receiver, so the
+    /// convergence gate can cross it against what the emitter lowers.
+    /// </summary>
+    public static IReadOnlyCollection<string> AdmittedMembers { get; } =
+    [
+        .. Kinds.SelectMany(MembersOf)
+            .Concat(IntrinsicMemberCalls.UniversalProjectionNames)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal),
+    ];
+
+    /// <summary>One refused site: the member it names and the receiver kind it
+    /// names it on.</summary>
+    internal readonly record struct Refusal(string Member, string Receiver);
+
+    /// <summary>
+    /// Every intrinsic member spelling in <paramref name="module"/> whose
+    /// receiver is DETERMINED to be a built-in type that does not carry it,
+    /// keyed by the span of the whole spelling.
+    /// <para>
+    /// Determined, or absent. The receiver's type comes from the binder; a
+    /// receiver nothing types yields no entry, because a false refusal is a
+    /// legal program turned away and that is the expensive failure for a hard
+    /// error. A type a module DECLARES is not judged either, even where its
+    /// name is a built-in's: the declaration wins (#908).
+    /// </para>
+    /// <para>
+    /// Two neighbouring owners are subtracted so one mistake earns one report.
+    /// A call-spelled time member is <c>TemporalMemberAnalyzer</c>'s on every
+    /// receiver, and it names the types the member DOES live on. A
+    /// <c>Bytes</c> receiver is <c>BytesReceiverAnalyzer</c>'s, and it says why
+    /// a binary value is not a sequence.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyDictionary<BytesMembers.Site, Refusal> Collect(
+        ModuleDecl module, ModuleAnalysis analysis)
+    {
+        var sites = new Dictionary<BytesMembers.Site, Refusal>();
+        // A call's own target is visited too; without this `m.head()` is two
+        // sites at one position — the call, and the parenless spelling inside
+        // it — and one mistake earns two reports.
+        var callTargets = new HashSet<BytesMembers.Site>();
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+            {
+                if (site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr } call)
+                    callTargets.Add(new BytesMembers.Site(call.Target.Location, call.Target.End));
+                Record(site.Node, site.Scope, analysis, sites);
+            }
+        }
+        foreach (var target in callTargets) sites.Remove(target);
+        return sites;
+    }
+
+    private static bool IsCandidate(AstNode node) =>
+        node is MemberAccessExpr
+            or QualifiedIdentifierExpr { Parts.Count: 2 }
+            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: 2 } };
+
+    private static void Record(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis,
+        Dictionary<BytesMembers.Site, Refusal> sites)
+    {
+        var spelled = node switch
+        {
+            CallExpr call => BytesMembers.AsMemberPath(call.Target, scope),
+            _ => BytesMembers.AsMemberPath(node, scope),
+        };
+        if (spelled is null) return;
+        if (!IntrinsicMemberCalls.IsReserved(spelled.MemberName)) return;
+        if (IntrinsicMemberCalls.UniversalProjection(spelled.MemberName)) return;
+        if (TemporalMembers.CallNames.Contains(spelled.MemberName)) return;
+
+        if (ReceiverKind(spelled.Object, scope, analysis) is not { } kind) return;
+        if (Carries(kind, spelled.MemberName)) return;
+
+        sites[new BytesMembers.Site(node.Location, node.End)] =
+            new Refusal(spelled.MemberName, kind);
+    }
+
+    /// <summary>
+    /// The built-in receiver kind <paramref name="receiver"/> denotes, or null
+    /// where the binder cannot say it is one. An alias resolves through to what
+    /// it refines, at the depth the emitter lowers against, and a generic's
+    /// arguments are dropped: <c>List&lt;Order&gt;</c> and
+    /// <c>List&lt;Integer&gt;</c> carry the same members.
+    /// </summary>
+    private static string? ReceiverKind(
+        AstNode receiver, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis);
+        if (declared is null) return null;
+        var name = BaseName(declared, analysis);
+        return name is not null
+               && Judged.Contains(name)
+               && !analysis.RebindsBuiltInName(name)
+            ? name
+            : null;
+    }
+
+    /// <summary>
+    /// The type name at the bottom of <paramref name="declared"/>'s alias
+    /// chain, with any type arguments dropped, or null when the chain has no
+    /// bottom.
+    /// <para>
+    /// The walk records the names it reaches rather than taking a depth cap. A
+    /// cap would give null a second meaning — <em>the walk stopped</em> — and a
+    /// built-in below it would then be judged by nothing. A chain that returns
+    /// to a name it already holds is a malformed <c>type A: B; type B: A</c>,
+    /// which no rule refuses, so it has no bottom and this declines.
+    /// </para>
+    /// </summary>
+    private static string? BaseName(string declared, ModuleAnalysis analysis)
+    {
+        var current = Bare(declared);
+        var seen = new HashSet<string>(StringComparer.Ordinal) { current };
+        while (true)
+        {
+            var next = Bare(analysis.ResolveBaseTypeName(current, maxDepth: 1));
+            if (string.Equals(next, current, StringComparison.Ordinal)) return current;
+            if (!seen.Add(next)) return null;
+            current = next;
+        }
+    }
+
+    private static string Bare(string typeName)
+    {
+        var open = typeName.IndexOf('<');
+        return open < 0 ? typeName : typeName[..open];
+    }
+}

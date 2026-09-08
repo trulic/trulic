@@ -153,6 +153,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`TRULIC2119` refuses an intrinsic member the receiver's type does not
+  carry (#810, #979).** Every intrinsic name was reserved for every receiver,
+  so `m.contains(k)` over a `Map` and `s.map(f)` over a `String` passed
+  `compile check` and reached the host — CS1929 for the first, and for the
+  second a list of a C# type Trulic cannot name. `IntrinsicReceivers` now owns
+  the receiver axis, composed from the three tables that state it, and the
+  refusal names the receiver's type, the member, and the members that type does
+  carry: `'contains' is not a member of 'Map'. 'Map' carries containsKey, get,
+  keys, length, set, values. Did you mean 'containsKey'?` A receiver the binder
+  does not type is not judged, and two neighbouring codes keep their cells — a
+  `Bytes` receiver stays `TRULIC2118` and a call-spelled time member stays
+  `TRULIC2111`. **Breaking:** a program that reached a member through the host's
+  own `IEnumerable` — `String` and `Map` bind the LINQ-shaped members there —
+  now names it on a receiver the language gives it to, or drops it. The
+  reference's Receiver column is generated from the table, so §3.12 can no
+  longer document a member a receiver does not have; §3.9 said `Map.contains`
+  and now says `containsKey`, and `add` is a `List` member (a map inserts with
+  `set`).
 - **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
   byte string answers `length`, `get`, `contains`, `take`, `drop` and
   `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,

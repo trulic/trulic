@@ -3,8 +3,13 @@ module App.Rebound
 // `Digest` unfolds in Lib.Digests' scope, where `Inner` is a byte string. The
 // consumer imports only `Digest` and declares its own `Inner`, and the shared
 // alias walk resolves each hop in the CONSUMER's scope — so `Digest` reads as
-// an Integer here. The receiver is then not determined to be a byte string,
-// TRULIC2118 declines, no peel is written, and the general lowering runs.
+// an Integer here. The receiver is then not determined to be a byte string and
+// TRULIC2118 declines.
+//
+// Since #810 the mis-resolution surfaces one tier earlier and one word wrong:
+// TRULIC2119 refuses `take` on the `Integer` the walk arrived at, so a legal
+// program is turned away with a message naming a type it does not have. The
+// defect is still the walk's, which is why this probe still cites #961.
 //
 // The same shape as probes/602-alias-chain-intermediate-collision, one level
 // down: that one pins the emitter's alias hops, this one pins what an

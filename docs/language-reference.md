@@ -2356,7 +2356,7 @@ The following generic types are provided as **language intrinsics**:
 | `Option<T>`    | Represents optional values (no `null`) | `Some(T)`, `None`                        |
 | `Result<T, E>` | Represents operations that may fail    | `Ok(T)`, `Error(E)`                      |
 | `List<T>`      | Immutable sequence of values           | `.get()`, `.map()`, `.filter()`, `.fold()`, etc. |
-| `Map<K, V>`    | Immutable key-value dictionary         | `.get()`, `.contains()`, `.containsKey()` |
+| `Map<K, V>`    | Immutable key-value dictionary         | `.get()`, `.containsKey()`, `.set()`, `.keys()`, `.values()` |
 
 **Type Parameter Constraints:**
 
@@ -2558,16 +2558,20 @@ range.
 
 **Map<K, V> (Dictionaries):** a map arrives from the host boundary or is
 written in source as a literal, `Map<K, V> { "a": 1 }`. The empty literal
-`Map<K, V> { }` seeds a `fold`. `get`/`contains`/`containsKey` read a map,
-`set` returns a copy with one key replaced or inserted, and `keys`/`values`
-read it back as a `List` each, in ascending key order (§3.12). `keys` and
-`values` share one order, so a key and its value stay aligned when read as two
-projections.
+`Map<K, V> { }` seeds a `fold`. `get`/`containsKey` read a map, `set` returns a
+copy with one key replaced or inserted, and `keys`/`values` read it back as a
+`List` each, in ascending key order (§3.12). `keys` and `values` share one
+order, so a key and its value stay aligned when read as two projections.
+
+A map's key test is `containsKey`, and `contains` is a `List` and `String`
+member the map does not carry (**TRULIC2119**). The two are apart because a map
+holds pairs: `contains` would have to say whether it means the key or the
+entry, and `containsKey` says which.
 
 ```trulic ignore
 // `inventory` is a Map<Sku, Integer> parameter supplied by the host
-let widgetStock = inventory.get("WIDGET-001")   // Returns Option<Integer>
-let hasGadget = inventory.contains("GADGET-999") // Returns Boolean
+let widgetStock = inventory.get("WIDGET-001")        // Returns Option<Integer>
+let hasGadget = inventory.containsKey("GADGET-999")  // Returns Boolean
 ```
 
 ### 3.9.7 Migration from Non-Generic Code
@@ -2662,45 +2666,59 @@ accepts both spellings: `x.length` and `x.length()` name the same projection.
 
 A `Zone` written as a `Zone.` path is the one receiver this table does not
 describe. `text` renders a zone. Every other member here is `TRULIC2110` on
-that spelling. A `Zone`-typed value receiver is #739's open route instead.
-§3.1 states both.
+that spelling. A `Zone`-typed VALUE receiver carries `text` and nothing else,
+so an intrinsic on one is `TRULIC2119`; a name this table does not hold is
+#739's open route. §3.1 states both.
+
+**The Receiver column is the rule, not a hint.** A member written on a receiver
+whose type this table does not give it to is **TRULIC2119**, at the call, naming
+the receiver's type and what that type does carry — so `m.contains(k)` over a
+`Map` and `s.map(f)` over a `String` are refused in Trulic vocabulary rather
+than reaching the host compiler. Two receivers have their own codes for the same
+mistake: a `Bytes` receiver is **TRULIC2118** (§3.1) and a call-spelled time
+member on any receiver is **TRULIC2111**, each naming what this code cannot. The
+column is generated from the compiler's own receiver table, so it cannot
+document a member a receiver does not have.
+
+A receiver the compiler cannot type is not judged: no refusal is reported where
+none is certain.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 
 | Member | Receiver | Meaning |
 | :----- | :------- | :------ |
-| `add` | List / Map | Append an element / insert an entry, returning a new collection |
+| `add` | List | Append an element, returning a new list; a map inserts with `set` |
 | `all` | List | Every element matches a predicate → `Boolean` |
 | `any` | List | Some element matches a predicate → `Boolean` |
 | `at` | DateTime | The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
 | `atEarlier` | DateTime | The EARLIER instant a civil label could name in an explicit `Zone` → `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029) |
 | `atLater` | DateTime | The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
 | `calendarDurationUntil` | Date / DateTime | The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by — a span carries no time of day, so a `DateTime` round trip keeps the receiver's clock (ADR-0029) |
-| `contains` | List / String | Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean` |
+| `contains` | Bytes / List / String | Membership test (List) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
-| `drop` | List | Every element after the first `n` → `List`; total — a count past the length keeps none, a non-positive one keeps all |
+| `drop` | Bytes / List | Every element, or byte, after the first `n` → the receiver's own type; total — a count past the length keeps none, a non-positive one keeps all |
 | `every` | List | Alias of `all` |
 | `exists` | List | Alias of `any` |
 | `filter` | List | Keep elements matching a predicate → `List` |
 | `firstOrNone` | List | Alias of `head` |
 | `fold` | List | Left fold with a seed → scalar |
 | `forall` | List | Alias of `all` |
-| `get` | List / Map | Look up an index / key → `Option<T>` / `Option<V>` |
+| `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Byte>` |
 | `head` | List | First element → `Option<T>` |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
-| `length` | String / List / Map | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()` |
+| `length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.length` or `x.length()` |
 | `map` | List | Transform each element → `List` |
 | `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List | Left fold without a seed → scalar |
-| `reverse` | List | Elements in the opposite order → `List`; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
+| `reverse` | Bytes / List | Elements, or bytes, in the opposite order → the receiver's own type; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `some` | List | Alias of `any` |
 | `sort` | List | Stable ascending order by a key selector → `List`; string keys by code point (§3.1.2) |
 | `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
-| `take` | List | First `n` elements → `List`; total — a count past the length keeps the whole list, a non-positive one keeps none |
+| `take` | Bytes / List | First `n` elements, or bytes → the receiver's own type; total — a count past the length keeps all of it, a non-positive one keeps none |
 | `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
 | `toLower` | String | Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
 | `toUpper` | String | Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
@@ -2725,8 +2743,8 @@ function provably terminates (§4).
 `take` and `drop` are **total**: a count past the length keeps the whole list or
 none of it, and a non-positive count keeps none or all. Neither can produce a
 defect, so both fit the termination argument above with no new proof obligation.
-They take a `List` receiver only — a `String` carries neither, and widening
-§3.1.2 to hold them is its own decision.
+They take a `List` or a `Bytes` receiver — a `String` carries neither, and
+widening §3.1.2 to hold them is its own decision.
 
 ## 3.14 Projections (Verified Read Models)
 

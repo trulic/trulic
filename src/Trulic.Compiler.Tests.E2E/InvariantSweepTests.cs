@@ -83,8 +83,21 @@ public class InvariantSweepTests
     /// </summary>
     private static readonly string[] BaselineNotes =
     [
-        "The 6 member/{take,drop}/* rows are red because this grid writes every member",
-        "parenless. #810 lists both as compiling, and they do — with an argument.",
+        "TRULIC2119 (#810) retired 39 rows: a member the receiver's type does not carry",
+        "is refused in Trulic vocabulary now. What is left under #810 is one axis and",
+        "one spelling. The axis is member/*/constructor-path — a path rooted in a",
+        "declaration name, which the binder does not type, so the rule declines and the",
+        "emitter's fallthrough answers (#810's own second comment names that root as the",
+        "discriminator). The spelling is the parenless form of an argument-taking member",
+        "on a receiver that DOES carry it, which is #834's; the rows below say which.",
+        "",
+        "The 2 member/{take,drop}/constructor-path rows are red because this grid writes",
+        "every member parenless. #810 lists both as compiling, and they do — with an",
+        "argument.",
+        "",
+        "The member/{contains,split,toLower,toUpper}/* rows are a String receiver's own",
+        "members, red in the parenless spelling only (#834): each takes an argument, so",
+        "parenless it names no complete operation and reaches the emitter's fallthrough.",
         "",
         "The 3 member/daysUntil/* rows are red in the parenless spelling only.",
         "TRULIC2111 refuses the call spelling on a String receiver. So only the",

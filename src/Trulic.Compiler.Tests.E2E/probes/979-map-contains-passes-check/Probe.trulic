@@ -1,8 +1,9 @@
 module Probe
 
-// The reference §3.9 documents `Map.contains`; the pinned intrinsic table gives
-// `contains` to `List` and `String` only, and `TrulicMap` has `ContainsKey`.
-// Analysis accepts the spelling; the host compiler is the first to object.
+// A map's key test is `containsKey`; `contains` is a `List` and `String`
+// member. The spelling passed `compile check` and reached Roslyn as CS1929
+// until the intrinsic table gained its receiver axis, and TRULIC2119 now names
+// the receiver, the member, and what a map does carry.
 
 pure Has(m: Map<String, Integer>, k: String): Boolean
   verify "has" { (Map<String, Integer> { "a": 1 }, "a") == true }

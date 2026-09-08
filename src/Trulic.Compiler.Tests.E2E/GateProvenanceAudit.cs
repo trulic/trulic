@@ -578,6 +578,19 @@ internal static class GateProvenanceAudit
                 + "byte string carries and the refusals derived from the remainder, and the "
                 + "closure test asserts the three sets sum to the vocabulary",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["IntrinsicReceiverGridTests"] = new(
+                Derived, "TheGrid_CoversEveryJudgedReceiverKind",
+                "both axes come from their owners — the member axis is IntrinsicMemberCalls.All "
+                + "and the receiver axis is IntrinsicReceivers.JudgedKinds — and the closure "
+                + "test fails on a receiver kind the rule judges and no cell declares",
+                Owner.Crossing(
+                    "Trulic.Compiler.Analysis.IntrinsicReceivers", "JudgedKinds",
+                    typeof(IntrinsicReceiverGridTests), "CrossedKinds",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["Result"] = "an explicit `Result` slot is extern-only (TRULIC2044), so "
+                            + "no function can take one as a parameter",
+                    })),
             ["BytesValueSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over named fixtures; each mutates a host array after "

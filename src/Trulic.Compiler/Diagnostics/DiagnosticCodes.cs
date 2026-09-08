@@ -1545,6 +1545,34 @@ public static class DiagnosticCodes
     /// </summary>
     public const string BytesMemberReceiver = "TRULIC2118";
 
+    /// <summary>
+    /// An intrinsic member written on a receiver whose TYPE does not carry it —
+    /// <c>contains</c> on a <c>Map</c>, <c>map</c> on a <c>String</c>, any
+    /// collection member on a scalar (#810).
+    /// <para>
+    /// <see cref="Analysis.IntrinsicReceivers"/> owns the receiver axis of the
+    /// intrinsic vocabulary, composed from the three tables that state it: the
+    /// collection and string rows, <see cref="Analysis.BytesMembers"/>'s rows,
+    /// and <see cref="Analysis.TemporalMembers"/>'s. Every name is reserved for
+    /// every receiver, so without this rule the member reaches the host and the
+    /// author gets CS1929 or a C# type the source never spells.
+    /// </para>
+    /// <para>
+    /// Two neighbouring codes keep their cells. A call-spelled time member is
+    /// <see cref="TemporalMemberReceiver"/>'s on every receiver, and a member on
+    /// a <c>Bytes</c> receiver is <see cref="BytesMemberReceiver"/>'s; each says
+    /// what this one cannot, and one mistake earns one report. Which receivers
+    /// this code reaches, and which it declines to judge, is stated by
+    /// <see cref="Analysis.IntrinsicReceiverAnalyzer"/>.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable. A knob would leave the author a host
+    /// error naming a C# type the source never spells, which is the failure the
+    /// rule exists to replace.
+    /// </para>
+    /// </summary>
+    public const string IntrinsicMemberReceiver = "TRULIC2119";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
