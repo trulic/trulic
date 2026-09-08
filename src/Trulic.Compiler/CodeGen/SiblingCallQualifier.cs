@@ -114,9 +114,9 @@ internal static class SiblingCallQualifier
     /// bare local calls) and are not touched here.
     /// <para>
     /// A <c>rejects</c> payload is a value position like any other, so a sibling
-    /// call written in one (<c>rejects Err.Bad(Bump(-2))</c>) needs the same
-    /// qualifier. Its HEAD is a member, and <see cref="RewriteRejection"/> keeps
-    /// the rewrite off it by POSITION.
+    /// call written in one (<c>rejects Err.Bad(Bump(-2))</c>) takes the same
+    /// qualifier this pass gives a value anywhere else. Its HEAD is a member,
+    /// and <see cref="RewriteRejection"/> keeps the rewrite off it by POSITION.
     /// </para>
     /// </summary>
     private static VerifyExpectation RewriteExpectation(VerifyExpectation expected, in Context ctx)
@@ -171,21 +171,52 @@ internal static class SiblingCallQualifier
     /// is an ordinary value position. Both facts are decided BY POSITION.
     /// <para>
     /// The head is left alone because of where it sits, so a member is safe here
-    /// whatever else shares its spelling. The payload is left alone too, and by
-    /// a different owner: a bare name there is resolved against the FIELD's
-    /// declared type by <c>ManifestEmitter.BindPayloadValue</c>, which is the
-    /// only place the slot is known — a name that is both a variant of the
-    /// slot's type and a module function is the variant, and a name that is
-    /// only a function is the call (ADR-0030, resolved from the slot rather
-    /// than by a name set).
+    /// whatever else shares its spelling. Everything UNDER it is a value, and
+    /// takes the same walk a value in a body construction takes — a sibling call
+    /// nested at any depth (<c>Bad { Max: Bump(-2) + 1 }</c>) is qualified here,
+    /// not by a second rule.
+    /// </para>
+    /// <para>
+    /// That walk declines a bare head whose name a variant also spells. The
+    /// declined ones are answered from the SLOT, at the payload item's own root,
+    /// by <c>ManifestEmitter.BindPayloadValue</c> — a name that is both a
+    /// variant of the field's declared type and a module function is the variant
+    /// (ADR-0030). A declined name nested DEEPER than that root has no slot to
+    /// resolve against and is left as written (#600).
     /// </para>
     /// </summary>
     private static AstNode RewriteRejection(AstNode value, in Context ctx)
     {
         switch (value)
         {
-            // A rejection's head and its payload are both owned elsewhere, so
-            // this walk touches neither.
+            // The four rejection spellings, head-first. Only the payload travels
+            // into the ordinary walk.
+            case IdentifierExpr or QualifiedIdentifierExpr:
+                return value;
+
+            case CallExpr call:
+            {
+                var arguments = RewriteAll(call.Arguments, ctx, EmptyShadow);
+                return ReferenceEquals(arguments, call.Arguments)
+                    ? value
+                    : call with { Arguments = arguments };
+            }
+
+            case ConstructExpr construct:
+            {
+                List<FieldAssignment>? rewritten = null;
+                for (var i = 0; i < construct.Assignments.Count; i++)
+                {
+                    var assignment = construct.Assignments[i];
+                    var rewrite = Rewrite(assignment.Value, ctx, EmptyShadow);
+                    if (ReferenceEquals(rewrite, assignment.Value))
+                        continue;
+                    rewritten ??= new List<FieldAssignment>(construct.Assignments);
+                    rewritten[i] = assignment with { Value = rewrite };
+                }
+                return rewritten is null ? value : construct with { Assignments = rewritten };
+            }
+
             default:
                 return value;
         }

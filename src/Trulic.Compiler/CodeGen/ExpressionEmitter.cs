@@ -319,12 +319,6 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>>? fieldsByTypeName) =>
         _constructFieldTypes = fieldsByTypeName;
 
-    /// <summary>Whether the registry above knows <paramref name="typeName"/> as
-    /// a shape or entity — a positive answer that it is a record with fields
-    /// rather than a scalar or an alias over one.</summary>
-    public static bool HasConstructFields(string typeName) =>
-        _constructFieldTypes?.ContainsKey(typeName) == true;
-
     /// <summary>
     /// The string literals a comparison target-types against its other operand,
     /// keyed by source location (#794).
@@ -574,15 +568,6 @@ public static class ExpressionEmitter
     /// set.</summary>
     private static IReadOnlyList<TypeRef> AliasChain(TypeRef target) =>
         _aliasBases is null ? [target] : AliasChain(target, _aliasBases);
-
-    /// <summary>
-    /// The type at the END of <paramref name="target"/>'s alias chain — the one
-    /// a value must be, after <see cref="EmitAliasHopsDown"/> has cast every hop
-    /// away. <paramref name="target"/> itself when no chain is registered or it
-    /// names no alias, so a consumer reads a NAME rather than a resolution and
-    /// must treat an unregistered chain as undetermined.
-    /// </summary>
-    public static TypeRef ResolvedBaseType(TypeRef target) => AliasChain(target)[^1];
 
     /// <summary>
     /// The names an emitted value may be LIFTED into: the one-hop aliases

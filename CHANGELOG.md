@@ -104,6 +104,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     equality, the rule §3.7.5 states for `==`. A row that writes no payload
     states the member alone, and a braced row states nothing about the fields
     it omits — the partial rule an `emits` event already follows.
+  - A payload field is a TARGET-TYPED position: the expectation is declared at
+    the field's declared type and lowered into it by the same coercion owner
+    that types a field of a body construction, then compared with
+    `EqualityComparer<T>.Default` over that type. So the conversions a slot
+    takes are the language's, and a value the slot cannot hold is refused
+    exactly where a construction at that slot is refused — the manifest holds
+    no separate rule deciding which pairs it will compare. An alias whose
+    `check` refuses the value at run time leaves the row `Unverified` naming
+    the field, which is the answer a construct expectation's alias-typed field
+    already gave.
   - A failing row reports the member the call produced against the member the
     row named. A payload mismatch reports the two values with
     `<Member>.<Field>` as the site. The expected slot previously carried the
@@ -133,7 +143,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (**TRULIC3004**), a payload field the member does not declare or names twice
   (**TRULIC2070**), a positional payload over a member of two or more fields
   (**TRULIC2067**), a positional payload of the wrong length (**TRULIC2096**),
-  a payload value the field's declared type cannot hold (**TRULIC2115**), and a
+  a payload value at a governed scalar slot the slot rule already refuses for a
+  construction (**TRULIC2115**), and a
   row whose subject declares no channel (**TRULIC2007**). A qualified owner
   resolves as a PAIR through `ImportBindings` — the qualifier names a module,
   and the type is that module's declaration of the name — rather than by taking

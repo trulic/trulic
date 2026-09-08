@@ -180,15 +180,30 @@ public class RejectsRowSpellingE2ETests
     }
 
     /// <summary>
-    /// A payload value the field's declared type cannot hold has no comparison
-    /// this emitter can write. The row declines — and the MODULE still builds,
-    /// so every other row keeps its verdict. Nothing in `compile check` reaches
-    /// an `Option` slot, so this is the arm that holds the line there.
+    /// A payload field is a TARGET-TYPED position, so a value the slot cannot
+    /// hold is refused where a construction at that slot is refused — and by
+    /// the same owner, with the same message. The emitter holds no separate
+    /// oracle deciding which pairs it will compare.
+    /// <para>
+    /// The pair is measured here rather than asserted: the ROW and a BODY
+    /// construction over the identical value and slot both fail to lower, so
+    /// the row is not special-cased in either direction. Making the pair LOWER
+    /// is the coercion owner's (#970 for <c>Option</c>, #969 for an alias
+    /// chain); making <c>compile check</c> refuse it first is #842. This test
+    /// fails the day either lands, which is when the pair should be revisited.
+    /// </para>
+    /// <para>
+    /// It replaces a pin asserting that the row declined and the module still
+    /// built. That decline was the emitter answering a typing question it did
+    /// not own: it read <c>Unverified</c> on legal rows the language would have
+    /// lowered, because the oracle deciding "can I compare this" was narrower
+    /// than the coercion owner it stood in for.
+    /// </para>
     /// </summary>
     [Fact]
-    public void APayloadValueTheSlotCannotHold_DeclinesTheRow_AndBuildsTheModule()
+    public void APayloadValueTheSlotCannotLower_IsRefusedWhereAConstructionIs()
     {
-        var entries = CompileManifest("""
+        const string row = """
             module Probe.UnholdableSlot
 
             error E {
@@ -205,18 +220,36 @@ public class RejectsRowSpellingE2ETests
               }
               return n;
             }
-            """);
+            """;
+        const string construction = """
+            module Probe.UnholdableSlotCtor
 
-        Assert.Equal(2, entries.Count);
-        var ctx = new RecordingRunContext();
-        entries[1].Run(ctx);
+            error E {
+              Boom(Note: Option<String>)
+            }
 
-        Assert.Equal(VerifyOutcome.Unverified, ctx.Outcome);
-        Assert.Equal("Boom.Note states a value its declared type cannot hold", ctx.Message);
+            pure F(n: Integer): Integer
+              rejects E
+              verify "happy" { (5) == 5 }
+              verify "row" { (11) rejects Boom }
+            {
+              if (n > 10) {
+                reject E.Boom { Note: "why" };
+              }
+              return n;
+            }
+            """;
 
-        var happy = new RecordingRunContext();
-        entries[0].Run(happy);
-        Assert.Equal(VerifyOutcome.Pass, happy.Outcome);
+        var rowFailure = Assert.Throws<Xunit.Sdk.TrueException>(() => CompileManifest(row));
+        var constructionFailure =
+            Assert.Throws<Xunit.Sdk.TrueException>(() => CompileManifest(construction));
+
+        Assert.Contains(
+            "Cannot implicitly convert type 'string' to 'Trulic.Runtime.Option<string>'",
+            rowFailure.Message);
+        Assert.Contains(
+            "cannot convert from 'string' to 'Trulic.Runtime.Option<string>'",
+            constructionFailure.Message);
     }
 
     /// <summary>

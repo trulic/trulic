@@ -228,18 +228,33 @@ public static class RejectionRowAnalyzer
 
     /// <summary>
     /// Whether a written value fills the field it is compared against. The
-    /// question, the table and the wording are all
+    /// question, the table, the predicates and the wording are all
     /// <see cref="NumericNarrowingAnalyzer"/>'s — the rule that answers it for
     /// a shape construction at the same slot — so a payload field and a
-    /// construction field cannot disagree about one value.
+    /// construction field cannot disagree about one value. Measured: this and
+    /// <c>S { Name: 5 }</c> produce the same diagnostic, byte for byte.
     /// <para>
-    /// The rule reaches a CONSTANT and a governed built-in slot: a constant
-    /// target-types to its slot, so <c>"2026-01-20"</c> at a <c>Date</c> and
-    /// <c>9</c> at an <c>Int32</c> are the slot's own value rather than a
-    /// <c>String</c> and an <c>Integer</c>. An ALIAS-typed slot declines here as
-    /// it declines there: unfolding one reads the consuming module's names, and
-    /// a chain whose intermediate link a same-named alias shadows resolves to
-    /// the wrong primitive (probes/602-alias-chain-intermediate-collision).
+    /// It exists here because the owner cannot SEE this position. A verify row
+    /// is not a code root, so nothing walks an expectation as a typed landing
+    /// site (#600, #689). This rule hands the owner the pair the row wrote and
+    /// takes its answer; it decides nothing of its own.
+    /// </para>
+    /// <para>
+    /// WHAT IT REACHES, exactly: a CONSTANT at a governed built-in scalar slot.
+    /// A constant target-types to its slot, so <c>"2026-01-20"</c> at a
+    /// <c>Date</c> and <c>9</c> at an <c>Int32</c> are the slot's own value
+    /// rather than a <c>String</c> and an <c>Integer</c>. An ALIAS-typed slot
+    /// declines here as it declines there: unfolding one reads the consuming
+    /// module's names, and a chain whose intermediate link a same-named alias
+    /// shadows resolves to the wrong primitive
+    /// (probes/602-alias-chain-intermediate-collision).
+    /// </para>
+    /// <para>
+    /// Everything WIDER — a non-constant value, a generic slot, an entity, an
+    /// alias chain — is admissibility at an exotic slot, which no rule answers
+    /// for a construction either (#842, #680, #696). Those pairs reach the
+    /// emitter, where the payload is a target-typed position and the coercion
+    /// owner decides, exactly as it decides for a body construction.
     /// </para>
     /// </summary>
     private static IEnumerable<Diagnostic> SlotDiagnostics(

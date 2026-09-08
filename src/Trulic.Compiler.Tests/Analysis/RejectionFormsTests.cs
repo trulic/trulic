@@ -117,12 +117,19 @@ public class RejectionFormsTests
             new LiteralExpr(LiteralKind.Integer, "5", new SourceLocation(1, 1))));
     }
 
+
     /// <summary>
-    /// Two modules: the consumer declares its own <c>Err</c> and imports a
-    /// same-named one. <paramref name="importClause"/> is written verbatim, so
-    /// a selective list can hide the imported type.
+    /// A consumer and the library it imports, each declaring its own error type.
+    /// <paramref name="importClause"/> is written verbatim, so a selective list
+    /// can hide the imported type.
+    /// <para>
+    /// The two types are deliberately NOT same-named: a local declaration and an
+    /// import that share a name is a module <c>TRULIC2003</c> refuses, so a
+    /// fixture built on one would measure the mechanism on a program the
+    /// compiler never accepts.
+    /// </para>
     /// </summary>
-    private static (AstNode Row, string Channel, RejectionScope Scope) Collision(
+    private static (AstNode Row, string Channel, RejectionScope Scope) Scoped(
         string spelling, string importClause = "import Probe.Lib as L")
     {
         var consumer = TrulicParser.Parse($$"""
@@ -130,22 +137,26 @@ public class RejectionFormsTests
 
             {{importClause}}
 
-            error Err {
+            error Mine {
               Boom
             }
 
             pure F(n: Integer): Integer
-              rejects Err
+              rejects Mine
               verify "row" { (1) rejects {{spelling}} }
             {
-              if (n == 1) { reject Err.Boom; }
+              if (n == 1) { reject Mine.Boom; }
               return n;
             }
             """);
         var lib = TrulicParser.Parse("""
             module Probe.Lib
 
-            error Err {
+            shape Other {
+              N: Integer
+            }
+
+            error Hidden {
               Boom
             }
             """);
@@ -153,21 +164,19 @@ public class RejectionFormsTests
         var function = consumer.Declarations.OfType<FunctionDecl>().Single();
         var value = function.VerifyBlocks[0].Assertions[0].Expected.RejectsValue;
         Assert.NotNull(value);
-        return (value!, "Err", RejectionScope.For(consumer, [lib]));
+        return (value!, "Mine", RejectionScope.For(consumer, [lib]));
     }
 
     /// <summary>
     /// A QUALIFIED owner resolves as a pair: the prefix names a module and the
-    /// type is looked up in THAT module. Taking the owner's last segment and
-    /// resolving it by name alone re-roots the spelling onto whichever
-    /// same-named type the scope happens to list first — here the consumer's
-    /// own — so a claim about the imported error silently became a claim about
-    /// the local one.
+    /// type is looked up in THAT module. The domain that comes back carries the
+    /// module that declared it, so the answer is checkable rather than a name
+    /// that two modules could both have supplied.
     /// </summary>
     [Fact]
-    public void AnImportedOwner_ResolvesInTheModuleThePrefixNames_NotTheFirstSameNamedType()
+    public void AnImportedOwner_ResolvesInTheModuleThePrefixNames()
     {
-        var (row, channel, scope) = Collision("L.Err.Boom");
+        var (row, channel, scope) = Scoped("L.Hidden.Boom");
 
         var target = RejectionForms.ResolveTarget(row, channel, scope);
 
@@ -176,11 +185,11 @@ public class RejectionFormsTests
     }
 
     /// <summary>The consumer's own module name is a prefix too, and it names the
-    /// consumer's declaration rather than the import that shares its name.</summary>
+    /// consumer's declaration.</summary>
     [Fact]
     public void TheConsumersOwnModuleName_QualifiesItsOwnDeclaration()
     {
-        var (row, channel, scope) = Collision("Probe.Consumer.Err.Boom");
+        var (row, channel, scope) = Scoped("Probe.Consumer.Mine.Boom");
 
         var target = RejectionForms.ResolveTarget(row, channel, scope);
 
@@ -188,13 +197,12 @@ public class RejectionFormsTests
         Assert.Equal("Probe.Consumer", target.Domain!.DeclaringModule);
     }
 
-    /// <summary>A prefix the module binds to nothing names no owner. Resolving
-    /// the type half alone accepts it, because a real same-named type is
-    /// visible unqualified.</summary>
+    /// <summary>A prefix the module binds to nothing names no owner, even when
+    /// the type half alone is a name the module can see.</summary>
     [Fact]
     public void APrefixTheModuleNeverBound_NamesNoOwner()
     {
-        var (row, channel, scope) = Collision("Nowhere.Err.Boom");
+        var (row, channel, scope) = Scoped("Nowhere.Mine.Boom");
 
         Assert.Equal(
             RejectionTargetKind.UnknownOwner,
@@ -202,12 +210,14 @@ public class RejectionFormsTests
     }
 
     /// <summary>A selective import binds only the names it lists, so a type it
-    /// leaves out is not reachable through the import's qualifier.</summary>
+    /// leaves out is not reachable through the import's qualifier — the face
+    /// <c>probes/967-rejection-owner-behind-a-qualifier</c> holds end to
+    /// end.</summary>
     [Fact]
     public void ATypeASelectiveImportLeavesOut_IsNotReachableThroughItsQualifier()
     {
-        var (row, channel, scope) = Collision(
-            "L.Err.Boom", "import Probe.Lib as L { Nothing }");
+        var (row, channel, scope) = Scoped(
+            "L.Hidden.Boom", "import Probe.Lib as L { Other }");
 
         Assert.Equal(
             RejectionTargetKind.UnknownOwner,

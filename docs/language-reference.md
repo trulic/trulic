@@ -4252,13 +4252,21 @@ subject returns, so these rows are refused before the run:
 | A payload field the member does not declare, or names twice | **TRULIC2070** |
 | A positional payload over a member of two or more fields | **TRULIC2067** |
 | A positional payload of the wrong length | **TRULIC2096** |
-| A payload value the field's declared type cannot hold | **TRULIC2115** |
+| A payload value at a governed scalar slot the same rule refuses for a construction | **TRULIC2115** |
 | A row whose subject declares no channel, so it can only succeed | **TRULIC2007** |
 
 A member of ANOTHER visible error type is a claim the call can never meet
 rather than a malformed program, so it compiles and the row reports `Failed`,
-naming both members. A payload value whose type this rule cannot decide leaves
-the row `Unverified` rather than a comparison the host cannot build.
+naming both members.
+
+**A payload field is a target-typed position.** The value the row writes is
+lowered into the field's DECLARED type, the same way a field of a body
+construction is, and compared under that type — so the conversions a slot takes
+are the ones the language already gives it, and a value the slot cannot hold is
+refused wherever a construction at that slot would be refused. A slot whose
+conversion refuses the value at run time — a `type` alias whose `check` rejects
+it — leaves the row `Unverified` naming the field, because nothing was
+compared.
 
 ```trulic emit
 module Docs.RejectsRows

@@ -114,17 +114,29 @@ internal readonly record struct RejectionTarget(
 internal readonly record struct RejectionScope(
     VariantDomainIndex Domains, ImportBindings Bindings)
 {
-    /// <summary>The scope <paramref name="module"/> resolves in: itself first,
-    /// then the modules it imports. Both halves are built from that one list,
-    /// so they cannot be built over different sets.</summary>
+    /// <summary>
+    /// The scope <paramref name="module"/> resolves in: its own declarations,
+    /// then the ones its IMPORTS bring in. Both halves are built from one module
+    /// list and one lookup, so they cannot be built over different sets.
+    /// <para>
+    /// The index is the import-aware one, not the flat sweep of every module
+    /// handed in. A caller may pass the whole project — <c>EmitProject</c> does
+    /// — and a flat index would then let a module this one never imports supply
+    /// a domain by name, so a row could resolve against a declaration the module
+    /// cannot see. The filtered overload applies the same import edges and
+    /// selective lists <see cref="ImportBindings"/> applies, which is what makes
+    /// the two halves answer about one scope.
+    /// </para>
+    /// </summary>
     public static RejectionScope For(
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var scope = new List<ModuleDecl>(importedModules.Count + 1) { module };
         scope.AddRange(importedModules);
+        var lookup = UfcsRewriter.BuildModuleLookup(scope);
         return new RejectionScope(
-            VariantDomains.BuildIndex(scope),
-            ImportBindings.For(module, UfcsRewriter.BuildModuleLookup(scope)));
+            VariantDomains.BuildIndex(module, scope, lookup),
+            ImportBindings.For(module, lookup));
     }
 }
 
@@ -265,11 +277,11 @@ internal static class RejectionForms
     /// type, and the pair resolves through <see cref="ImportBindings"/>: the
     /// prefix says which module, and the domain is that module's declaration of
     /// the name. Resolving the type half alone re-roots the spelling onto
-    /// whichever same-named domain the scope lists first — with a local
-    /// <c>Err</c> and an imported one, <c>L.Err.Boom</c> quietly became a claim
-    /// about the LOCAL error, which the channel then accepted. A prefix the
-    /// module binds to nothing, or that a selective import leaves out, names no
-    /// owner rather than falling back to the name.
+    /// whichever same-named domain the scope lists first, so a prefix the module
+    /// binds to nothing, or one whose selective import leaves the type out,
+    /// would silently name a type the module cannot see under that spelling.
+    /// Both name no owner here — <c>probes/967-rejection-owner-behind-a-qualifier</c>
+    /// holds the selective-import face.
     /// </para>
     /// </summary>
     private static VariantDomain? WrittenOwner(RejectionForm form, RejectionScope scope)

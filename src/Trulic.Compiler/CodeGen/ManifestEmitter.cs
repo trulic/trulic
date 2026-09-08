@@ -776,12 +776,18 @@ public static class ManifestEmitter
 
             if (constructExpr is not null)
             {
+                // An event's owner is the segment BEFORE its member, never the
+                // first: an import qualifier sits in front of the type, so
+                // `Probe.Lib.Ev.Started` names `Ev`, and reading the front
+                // resolved no field type at all — the slot became `object?`
+                // and one spelling of the same event compared differently from
+                // another (`QualifiedVariantReferenceE2ETests`).
                 var parts = CommonEmitter.ResolveType(constructExpr.Type).Split('.');
                 for (var f = 0; f < constructExpr.Assignments.Count; f++)
                 {
                     var field = constructExpr.Assignments[f];
                     var fieldType = parts.Length >= 2 && field.Path.Count == 1
-                        ? ResolveVariantFieldType(parts[0], parts[^1], field.Path[0])
+                        ? ResolveVariantFieldType(parts[^2], parts[^1], field.Path[0])
                         : null;
                     EmitPayloadFieldCheck(
                         sb,
@@ -854,64 +860,58 @@ public static class ManifestEmitter
     /// against the value the row wrote, and fails the row with the two rendered
     /// values plus <paramref name="label"/> as the site. Shared by the
     /// <c>emits</c> event check and the <c>rejects</c> payload check, so an
-    /// event field and an error-variant field compare under one rule — the
-    /// declared-equality rule the language states for <c>==</c>.
+    /// event field and an error-variant field compare under one rule.
     /// <para>
-    /// The expected value is rendered in the <c>expected</c> slot and the field
-    /// path travels in the message, so a failing row shows the value the row
-    /// asked for rather than the path it asked at.
+    /// A PAYLOAD FIELD IS A TARGET-TYPED POSITION. The expectation local is
+    /// declared at the field's DECLARED type and the written value is lowered
+    /// into it by <see cref="ExpressionEmitter.EmitCoerced"/> — the same owner,
+    /// at the same slot, that types a field of a body construction. So the
+    /// conversions a slot takes (an alias's checking conversion, a temporal
+    /// literal, a widening) are the language's, written once, rather than a
+    /// cast this emitter chooses for the pair in front of it.
+    /// </para>
+    /// <para>
+    /// The comparison is then <c>EqualityComparer&lt;T&gt;.Default</c> over that
+    /// same declared type, which IS the declared equality §3.7.5 states —
+    /// <c>Bytes</c> by content, an entity by identity — rather than a second
+    /// statement of it over whatever type a cast happened to pick.
+    /// </para>
+    /// <para>
+    /// A slot whose conversion THROWS — an alias whose <c>check</c> refuses the
+    /// value — is caught, and the row declines: nothing was compared, so a
+    /// verdict would be a claim. The guard is unconditional because WHICH slots
+    /// can refuse is a property of the alias chain, and a chain resolved over
+    /// the consuming module's names re-binds an imported alias's internal link
+    /// (probes/602-alias-chain-intermediate-collision) — so this emitter cannot
+    /// determine it, and guarding every slot is the answer that is never wrong.
+    /// A slot the coercion owner cannot lower at all is a host error, and it is
+    /// that owner's to widen (#969, #970).
     /// </para>
     /// </summary>
     private static void EmitPayloadFieldCheck(
         StringBuilder sb, string fieldAccess, AstNode value, TypeRef? fieldType,
         string expectationLocal, string label)
     {
-        // Determine positively, or decline. A value the slot cannot hold has no
-        // comparison this emitter can write, so the row states nothing rather
-        // than costing the whole module its verdicts.
-        if (!LiteralFillsSlot(value, fieldType))
-        {
-            sb.AppendLine(
-                $"                    ctx.Unverified(\"{Escape(label)} states a value its "
-                + $"declared type cannot hold\");");
-            sb.AppendLine("                    return;");
-            return;
-        }
+        var slot = fieldType is null ? "object?" : CommonEmitter.ResolveType(fieldType);
+        var coerced = ExpressionEmitter.EmitCoerced(value, fieldType, typeUntypedNone: true);
 
-        var expectation = ExpectationOf(value, fieldType);
-        var expectedFieldCode = expectation.Raw;
-        string? fieldRefused = null;
-        if (expectation.Lifts)
-        {
-            expectedFieldCode = expectationLocal;
-            fieldRefused = EmitExpectationLocal(sb, expectedFieldCode, expectation);
-        }
-        var castType = LiteralCastType(value, fieldType);
-        string actualCast, expectedCast;
-        if (castType is not null)
-        {
-            actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(fieldAccess, fieldType)})";
-            expectedCast = OrRaw(
-                fieldRefused,
-                $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedFieldCode, fieldType)})",
-                $"({castType})({expectedFieldCode}Raw)");
-        }
-        else
-        {
-            actualCast = $"(object?){fieldAccess}";
-            expectedCast = OrRaw(
-                fieldRefused,
-                $"(object?){expectedFieldCode}",
-                $"(object?){expectedFieldCode}Raw");
-        }
-        var expectedFieldRender = OrRaw(
-            fieldRefused,
-            $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode})",
-            $"{CommonEmitter.RuntimeRender}.Describe({expectedFieldCode}Raw)");
-        var cmpType = castType ?? "object?";
-        sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast}))");
+        sb.AppendLine($"                    {slot} {expectationLocal} = default!;");
+        sb.AppendLine("                    try");
         sb.AppendLine("                    {");
-        sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {expectedFieldRender} ?? \"null\", \"{Escape(label)}\");");
+        sb.AppendLine($"                        {expectationLocal} = {coerced};");
+        sb.AppendLine("                    }");
+        sb.AppendLine("                    catch (System.Exception __refusal) "
+            + "when (__refusal is not System.OperationCanceledException)");
+        sb.AppendLine("                    {");
+        sb.AppendLine(
+            $"                        ctx.Unverified(\"{Escape(label)} states a value the slot "
+            + "refused: \" + __refusal.Message);");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+
+        sb.AppendLine($"                    if (!{CommonEmitter.RuntimeEquality}.AreEqual<{slot}>({fieldAccess}, {expectationLocal}))");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({fieldAccess}) ?? \"null\", {CommonEmitter.RuntimeRender}.Describe({expectationLocal}) ?? \"null\", \"{Escape(label)}\");");
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
     }
@@ -1245,49 +1245,6 @@ public static class ManifestEmitter
             _ => null,
         };
     }
-
-    /// <summary>
-    /// Whether a written value can be COMPARED against a slot of
-    /// <paramref name="fieldType"/>. A non-constant is compared boxed, which
-    /// always builds. A constant is cast to the slot's type on both sides, so
-    /// the cast must exist — otherwise it is a build error over C# the author
-    /// never wrote, and a whole module loses its verdicts.
-    /// <para>
-    /// DETERMINE POSITIVELY, OR COMPARE. A slot only declines when it is
-    /// positively a type no scalar cast reaches: a generic application
-    /// (<c>Option&lt;String&gt;</c>, <c>List&lt;…&gt;</c>) or a declaration
-    /// visible in this emit — a union, an error, a shape, an entity. Every other
-    /// name compares, which is what an unresolved IMPORTED alias must do: its
-    /// chain cannot be resolved here (a chain read over the consuming module's
-    /// names re-binds an imported alias's internal link,
-    /// probes/602-alias-chain-intermediate-collision), and the alias struct
-    /// carries the conversion the cast needs.
-    /// </para>
-    /// <para>
-    /// The governed built-ins are answered by the rule that owns them, so this
-    /// and <see cref="Analysis.RejectionRowAnalyzer"/> cannot disagree about one
-    /// value: a constant `compile check` accepts is one this emitter compares.
-    /// </para>
-    /// </summary>
-    private static bool LiteralFillsSlot(AstNode value, TypeRef? fieldType)
-    {
-        if (fieldType is null || !NumericNarrowingAnalyzer.IsConstant(value))
-            return true;
-
-        var slot = ExpressionEmitter.ResolvedBaseType(fieldType).Name;
-        if (ScalarSlotFit.Governs(slot, slot))
-            return NumericNarrowingAnalyzer.ConstantSpellsSlot(value, slot);
-        return !SlotTakesNoScalar(fieldType, slot);
-    }
-
-    /// <summary>A slot no cast from a scalar constant can reach: a generic
-    /// application, or a declaration this emit can see that is not a scalar
-    /// alias.</summary>
-    private static bool SlotTakesNoScalar(TypeRef fieldType, string slot) =>
-        fieldType.TypeArgs.Count > 0
-        || slot.IndexOf('<') >= 0
-        || Domains().DomainOf(slot) is not null
-        || ExpressionEmitter.HasConstructFields(slot);
 
     /// <summary>
     /// A <c>rejects</c> row: the call must reject, with the member the row
