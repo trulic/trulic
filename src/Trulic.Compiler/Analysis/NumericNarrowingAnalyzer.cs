@@ -115,6 +115,7 @@ public static class NumericNarrowingAnalyzer
             Scopes = scopes,
             LetValues = letValues,
             InferredLetValues = UnannotatedLetValues(module),
+            VisibleAliases = VisibleAliases.For(module, modules),
         };
 
         // A transition verify row's single input is a synthesized `CallExpr`
@@ -303,6 +304,11 @@ public static class NumericNarrowingAnalyzer
         List<Diagnostic> Diagnostics)
     {
         public Surface Surface { get; init; } = Surface.Executable;
+
+        /// <summary>The alias names the module being walked can spell. Held
+        /// once: it is a property of the module and its imports, not of a
+        /// node.</summary>
+        public VisibleAliases VisibleAliases { get; init; }
 
         /// <summary>The two-scope question every door that reads a slot type
         /// off a DECLARATION has to ask, held once: <c>PatternScope</c>
@@ -880,14 +886,72 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>
     /// Whether <paramref name="typeName"/> names a governed built-in scalar AND
-    /// is that scalar rather than an alias standing for one — the alias
-    /// resolves to a different name, which is what tells the two apart without
-    /// asking a resolver whose cross-module answer cannot be trusted here.
+    /// is that scalar rather than an alias standing for one.
     /// </summary>
     private static bool IsTheBuiltInItself(string typeName, Context ctx) =>
-        ScalarSlotFit.Governs(typeName, typeName)
-        && string.Equals(
-            ctx.Analysis!.ResolveBaseTypeName(typeName), typeName, System.StringComparison.Ordinal);
+        IsTheBuiltInItself(typeName, ctx.VisibleAliases);
+
+    /// <summary>
+    /// The same question, for a consumer that holds the visible-alias set but
+    /// not this analyzer's walk context — <see cref="RejectionRowAnalyzer"/>,
+    /// which asks it at a rejection payload's slot. Both surfaces read ONE
+    /// answer: a construction and a row at the same slot cannot disagree about
+    /// whether that slot is the built-in.
+    /// </summary>
+    public static bool IsTheBuiltInItself(string typeName, VisibleAliases aliases) =>
+        ScalarSlotFit.Governs(typeName, typeName) && !aliases.Shadows(typeName);
+
+    /// <summary>
+    /// The alias names a module can SPELL: its own, plus the ones each import
+    /// brings in, honouring a selective <c>{ … }</c> list.
+    /// <para>
+    /// Visibility is the question, not reachability. A name resolved over the
+    /// transitive closure answers about aliases the module cannot see — an
+    /// alias a selective import EXCLUDES then shadows the built-in whose name
+    /// it happens to share, and the rule declines on a program where it
+    /// applies. Reading the import list is what keeps the answer about the
+    /// module doing the writing.
+    /// </para>
+    /// </summary>
+    public readonly struct VisibleAliases
+    {
+        private readonly HashSet<string>? _names;
+
+        private VisibleAliases(HashSet<string> names) => _names = names;
+
+        public static VisibleAliases For(
+            ModuleDecl module, IReadOnlyList<ModuleDecl>? scope)
+        {
+            var names = new HashSet<string>(System.StringComparer.Ordinal);
+            foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+                names.Add(alias.Name);
+
+            if (scope is null)
+                return new VisibleAliases(names);
+
+            var byPath = new Dictionary<string, ModuleDecl>(System.StringComparer.Ordinal);
+            foreach (var other in scope)
+                if (!ReferenceEquals(other, module) && !byPath.ContainsKey(other.Name))
+                    byPath[other.Name] = other;
+
+            foreach (var import in module.Imports)
+            {
+                if (!byPath.TryGetValue(import.ModulePath, out var imported))
+                    continue;
+                var selective = import.TypeList.Count > 0
+                    ? new HashSet<string>(import.TypeList, System.StringComparer.Ordinal)
+                    : null;
+                foreach (var alias in imported.Declarations.OfType<TypeAliasDecl>())
+                    if (selective is null || selective.Contains(alias.Name))
+                        names.Add(alias.Name);
+            }
+
+            return new VisibleAliases(names);
+        }
+
+        /// <summary>Whether a visible alias carries this name.</summary>
+        public bool Shadows(string typeName) => _names?.Contains(typeName) == true;
+    }
 
     /// <summary>
     /// Whether a CONSTANT expression reads as the slot's scalar rather than as
@@ -911,6 +975,21 @@ public static class NumericNarrowingAnalyzer
     /// all.
     /// </para>
     /// </summary>
+    public static bool ConstantSpellsSlot(AstNode value, string slotBase) =>
+        TargetTypesToItsSlot(value, slotBase);
+
+    /// <summary>Whether <paramref name="value"/> is a CONSTANT at all — the
+    /// shape <see cref="ConstantSpellsSlot"/> answers for. Anything else takes
+    /// its own declared type and is not target-typed by its slot.</summary>
+    public static bool IsConstant(AstNode value) =>
+        Unwrap(value) switch
+        {
+            LiteralExpr => true,
+            UnaryExpr { Operator: "-" } neg => IsConstant(neg.Operand),
+            BinaryExpr { Operator: "+" or "-" or "*" } b => IsConstant(b.Left) && IsConstant(b.Right),
+            _ => false,
+        };
+
     private static bool TargetTypesToItsSlot(AstNode value, string slotBase) =>
         Unwrap(value) switch
         {

@@ -1,0 +1,10 @@
+module G6.CodeLib
+
+union Code {
+  Bump(By: Integer)
+  Flat
+}
+
+type Kind: Code
+
+type Deep: Kind

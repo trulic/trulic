@@ -1,0 +1,396 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.CodeGen;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// Validates what a <c>rejects</c> EXPECTATION names, against the error channel
+/// its subject returns. A verify, proof or conjecture row is not a construction,
+/// so <see cref="VariantConstructionAnalyzer"/> declines the position and this
+/// rule answers it instead — with two differences that matter:
+/// <list type="bullet">
+///   <item>It reads the channel's EFFECTIVE variants, so an extern's injected
+///   <c>Unexpected</c>, a transition union's injected <c>InvalidState</c> and
+///   the built-in error unions all resolve.</item>
+///   <item>It resolves a bare member in the DECLARED channel, so a second
+///   visible error type sharing that member's name changes no answer.</item>
+/// </list>
+/// A braced expectation compares the fields it writes, so a field the member
+/// does not declare is reported and an omitted field is not (§6.1.3, §7.5).
+/// <para>
+/// Every code here is one an existing rule already owns, and the two positional
+/// rules share <see cref="VariantConstructionAnalyzer"/>'s own wording so one
+/// code never speaks two ways: an owner naming no visible type is
+/// <see cref="DiagnosticCodes.UndefinedType"/>, a member outside the channel is
+/// <see cref="DiagnosticCodes.ClosedRejectionSetViolation"/> — the same
+/// violation a <c>reject</c> statement draws one position over — a row on a
+/// subject that rejects nothing is
+/// <see cref="DiagnosticCodes.UndeclaredRejection"/>, a payload writes its
+/// fields under the two codes ADR-0013 states, and a value the field's declared
+/// type cannot hold is <see cref="DiagnosticCodes.ScalarSlotTypeMismatch"/>,
+/// through <see cref="ScalarSlotFit"/>.
+/// </para>
+/// </summary>
+public static class RejectionRowAnalyzer
+{
+    /// <summary>One rejection expectation: the value the row wrote, the error
+    /// channel its subject returns (null when the subject rejects nothing), and
+    /// the subject named in a message.</summary>
+    private readonly record struct Row(AstNode Value, string? Channel, string Subject);
+
+    /// <summary>
+    /// <paramref name="scopeModules"/> is the module set the analysis runs
+    /// over — the whole project where the caller has it. Every reader inside
+    /// walks <c>module.Imports</c> to decide what this module may SPELL, so a
+    /// wider set never widens visibility; it only completes the facts a domain's
+    /// EFFECTIVE members depend on, which are project-wide (an error another
+    /// module uses as a transitions channel carries <c>InvalidState</c>).
+    /// </summary>
+    public static IEnumerable<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules)
+    {
+        var names = RejectionScope.For(module, scopeModules);
+        var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, scopeModules);
+
+        foreach (var row in Rows(module))
+        {
+            // A spelling that LOOKS like a member application and is neither
+            // of the two the language defines states a payload nothing reads.
+            // Refused wherever it is written, channel or no channel.
+            if (RejectionForms.IsMalformedApplication(row.Value))
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidVariantConstructionField,
+                    "A `rejects` expectation applies an error member to one argument "
+                    + "list, written positionally or by name. "
+                    + $"{TrulicExpressionFormatter.Format(row.Value)} is neither.",
+                    DiagnosticSeverity.Error,
+                    row.Value.Location);
+                continue;
+            }
+
+            if (row.Channel is null)
+            {
+                if (RejectionForms.Resolve(row.Value) is { } spelled)
+                {
+                    yield return new Diagnostic(
+                        DiagnosticCodes.UndeclaredRejection,
+                        $"Verify row rejects '{spelled.Spelling}', but {row.Subject} declares no "
+                        + "`rejects` clause, so it can only succeed.",
+                        DiagnosticSeverity.Error,
+                        row.Value.Location);
+                }
+                continue;
+            }
+
+            var target = RejectionForms.ResolveTarget(row.Value, row.Channel, names);
+            switch (target.Kind)
+            {
+                // The owner is named as WRITTEN, qualifier included. A prefix
+                // that binds nothing and a type nothing declares are one
+                // defect from the author's side — the owner they wrote names
+                // no visible error type — and naming only the type half of a
+                // qualified spelling points at a name that may well exist.
+                case RejectionTargetKind.UnknownOwner:
+                    yield return new Diagnostic(
+                        DiagnosticCodes.UndefinedType,
+                        $"Verify row rejects '{target.Form.Spelling}', but "
+                        + $"'{target.Form.Owner}' is not a declared error type; "
+                        + $"{row.Subject} rejects '{row.Channel}'.",
+                        DiagnosticSeverity.Error,
+                        row.Value.Location)
+                    {
+                        Help = target.Form.OwnerPrefix is { } prefix
+                            ? $"'{prefix}' does not bring '{target.Form.OwnerType}' into scope. "
+                              + "A qualifier reaches only the names its import brings in."
+                            : null,
+                    };
+                    break;
+
+                case RejectionTargetKind.UnknownMember:
+                    yield return new Diagnostic(
+                        DiagnosticCodes.ClosedRejectionSetViolation,
+                        $"Rejection '{target.Form.Variant}' is not a variant of "
+                        + $"'{target.Domain?.Name ?? row.Channel}' in {row.Subject}.",
+                        DiagnosticSeverity.Error,
+                        row.Value.Location)
+                    {
+                        Help = DeclaredMembersHelp(target.Domain, row.Channel),
+                    };
+                    break;
+
+                // A member of another error type is a claim the call can never
+                // meet, which the manifest fails and names. Refusing it here
+                // would refuse a false claim rather than a malformed program.
+                case RejectionTargetKind.ForeignOwner:
+                case RejectionTargetKind.Resolved:
+                    foreach (var diagnostic in PayloadDiagnostics(target, row.Value.Location, slots))
+                        yield return diagnostic;
+                    break;
+            }
+        }
+    }
+
+    /// <summary>The members the channel does carry, so the author can pick one.
+    /// Null when the channel resolved to nothing, where there is no list to
+    /// offer.</summary>
+    private static string? DeclaredMembersHelp(VariantDomain? domain, string channel) =>
+        domain is null
+            ? null
+            : $"'{channel}' declares: "
+              + string.Join(", ", domain.EffectiveVariants.Select(v => v.Name)) + ".";
+
+    private static IEnumerable<Diagnostic> PayloadDiagnostics(
+        RejectionTarget target, SourceLocation rowLocation, NumericNarrowingAnalyzer.VisibleAliases slots)
+    {
+        var member = target.Member!;
+        var owner = target.Domain!.Name;
+
+        foreach (var diagnostic in NamedPayloadDiagnostics(target, owner, member, slots))
+            yield return diagnostic;
+
+        if (target.Form.PositionalPayload is not { } positional)
+            yield break;
+
+        // ADR-0013: two or more payload fields are spelled by name, so a
+        // positional expectation past arity 1 states what the construction rule
+        // refuses. Both rules read one wording, so one code never says two
+        // things.
+        if (member.Fields.Count >= 2)
+        {
+            yield return new Diagnostic(
+                DiagnosticCodes.PositionalVariantConstruction,
+                VariantConstructionAnalyzer.PositionalConstructionMessage(owner, member),
+                DiagnosticSeverity.Error,
+                rowLocation);
+            yield break;
+        }
+
+        if (positional.Count == member.Fields.Count)
+        {
+            for (var i = 0; i < positional.Count; i++)
+                foreach (var diagnostic in SlotDiagnostics(
+                    positional[i], member.Fields[i], owner, member.Name, slots))
+                {
+                    yield return diagnostic;
+                }
+            yield break;
+        }
+
+        yield return new Diagnostic(
+            DiagnosticCodes.PositionalVariantArity,
+            VariantConstructionAnalyzer.PositionalArityMessage(owner, member, positional.Count),
+            DiagnosticSeverity.Error,
+            rowLocation);
+    }
+
+    /// <summary>
+    /// A braced payload's fields: each must be one the member declares, each may
+    /// be written once — a field written twice states two values for one slot,
+    /// which no rejection can meet — and each value must fit the field's
+    /// declared type. An omitted field is not reported: an expectation states
+    /// which fields must match.
+    /// </summary>
+    private static IEnumerable<Diagnostic> NamedPayloadDiagnostics(
+        RejectionTarget target, string owner, UnionVariant member, NumericNarrowingAnalyzer.VisibleAliases slots)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var assignment in target.Form.NamedPayload ?? [])
+        {
+            // A nested path names a field OF a field, which no expectation
+            // compares: the emitter pairs a payload item with one declared
+            // field. Discarding it would drop a stated condition, so it is
+            // refused rather than skipped.
+            if (assignment.Path.Count != 1)
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidVariantConstructionField,
+                    VariantConstructionAnalyzer.PayloadPathMessage(
+                        owner, member, assignment.Path),
+                    DiagnosticSeverity.Error,
+                    assignment.Location);
+                continue;
+            }
+            var name = assignment.Path[0];
+
+            var field = member.Fields.FirstOrDefault(f => f.Name == name);
+            if (field is null)
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidVariantConstructionField,
+                    VariantConstructionAnalyzer.UnknownFieldMessage(owner, member, name),
+                    DiagnosticSeverity.Error,
+                    assignment.Location);
+                continue;
+            }
+
+            if (!seen.Add(name))
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidVariantConstructionField,
+                    VariantConstructionAnalyzer.DuplicateFieldMessage(owner, member, name),
+                    DiagnosticSeverity.Error,
+                    assignment.Location);
+                continue;
+            }
+
+            foreach (var diagnostic in SlotDiagnostics(
+                assignment.Value, field, owner, member.Name, slots))
+            {
+                yield return diagnostic;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a written value fills the field it is compared against. The
+    /// question, the table, the predicates and the wording are all
+    /// <see cref="NumericNarrowingAnalyzer"/>'s — the rule that answers it for
+    /// a shape construction at the same slot — so a payload field and a
+    /// construction field cannot disagree about one value. The two messages
+    /// differ only in the SITE they name, which is what each position is;
+    /// <c>RejectionRowAnalyzerTests.TheSlotMessage_IsTheConstructionRulesOwn</c>
+    /// asserts the rest against the construction rule's own output rather than
+    /// against a copy of its wording.
+    /// <para>
+    /// It exists here because the owner cannot SEE this position. A verify row
+    /// is not a code root, so nothing walks an expectation as a typed landing
+    /// site (#600, #689). This rule hands the owner the pair the row wrote and
+    /// takes its answer; it decides nothing of its own.
+    /// </para>
+    /// <para>
+    /// WHAT IT REACHES, exactly: a CONSTANT at a governed built-in scalar slot.
+    /// A constant target-types to its slot, so <c>"2026-01-20"</c> at a
+    /// <c>Date</c> and <c>9</c> at an <c>Int32</c> are the slot's own value
+    /// rather than a <c>String</c> and an <c>Integer</c>. An ALIAS-typed slot
+    /// declines here as it declines there: unfolding one reads the consuming
+    /// module's names, and a chain whose intermediate link a same-named alias
+    /// shadows resolves to the wrong primitive
+    /// (probes/602-alias-chain-intermediate-collision).
+    /// </para>
+    /// <para>
+    /// Everything WIDER — a non-constant value, a generic slot, an entity, an
+    /// alias chain — is admissibility at an exotic slot, which no rule answers
+    /// for a construction either (#842, #680, #696). Those pairs reach the
+    /// emitter, where the payload is a target-typed position and the coercion
+    /// owner decides, exactly as it decides for a body construction.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<Diagnostic> SlotDiagnostics(
+        AstNode value, FieldDecl field, string owner, string member, NumericNarrowingAnalyzer.VisibleAliases aliases)
+    {
+        var slot = field.Type.Name;
+        if (!NumericNarrowingAnalyzer.IsTheBuiltInItself(slot, aliases)
+            || !NumericNarrowingAnalyzer.IsConstant(value)
+            || NumericNarrowingAnalyzer.ConstantSpellsSlot(value, slot))
+        {
+            yield break;
+        }
+
+        // The value's own class, read off the AST rather than re-derived. A
+        // constant that does not target-type to its slot is read as the scalar
+        // its literal kind names, and only the MESSAGE depends on it — the
+        // refusal was decided above, by the owner.
+        if (WrittenClass(value) is not { } written
+            || !ScalarSlotFit.Governs(written, slot)
+            || ScalarSlotFit.Accepts(written, slot))
+        {
+            yield break;
+        }
+
+        yield return new Diagnostic(
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            $"{ScalarSlotFit.Describe(written)} cannot fill the `{slot}` slot required here by "
+            + $"field '{field.Name}' of '{owner}.{member}': "
+            + ScalarSlotFit.Remedy(written, slot) + ".",
+            DiagnosticSeverity.Error,
+            value.Location);
+    }
+
+    /// <summary>
+    /// The scalar class a written CONSTANT reads as. ARITHMETIC is not one:
+    /// the owner declines a <c>+</c>, <c>-</c> or <c>*</c> value at this rule
+    /// because the class of a composed expression is a widening question its
+    /// operands answer together, and reading one operand makes the answer
+    /// depend on which side it was written. So arithmetic declines here too,
+    /// which is what "the same rule" means.
+    /// </summary>
+    private static string? WrittenClass(AstNode value) => value switch
+    {
+        UnaryExpr { Operator: "-" } negated => WrittenClass(negated.Operand),
+        LiteralExpr { Kind: LiteralKind.String } => "String",
+        LiteralExpr { Kind: LiteralKind.Boolean } => "Boolean",
+        LiteralExpr { Kind: LiteralKind.Integer } => "Integer",
+        LiteralExpr { Kind: LiteralKind.Decimal } => "Decimal",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Every rejection expectation a module writes, paired with the channel its
+    /// subject returns: a function's <c>rejects</c> clause (its EFFECTIVE one,
+    /// so an extern's <c>ExternFault</c> resolves), a transitions block's error
+    /// type, and a projection's contract. A function that declares none yields
+    /// its rows with a null channel, because a row there is refused rather than
+    /// skipped.
+    /// <para>
+    /// A function's PROOF and CONJECTURE blocks carry rejection rows too, and
+    /// they are read here for the same reason the verify blocks are:
+    /// <see cref="VariantConstructionAnalyzer"/> withholds every rejection head
+    /// it finds, over all three block kinds.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<Row> Rows(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case FunctionDecl fn:
+                {
+                    var channel = ExternContracts.GetEffectiveRejects(fn)?.Name;
+                    var subject = $"function '{fn.Name}'";
+                    foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
+                        if (assertion.Expected.RejectsValue is { } value)
+                            yield return new Row(value, channel, subject);
+                    break;
+                }
+
+                case ShapeDecl { Transitions: { } shapeTransitions } shape:
+                    foreach (var row in TransitionRows(shapeTransitions, shape.Name))
+                        yield return row;
+                    break;
+
+                case EntityDecl { Transitions: { } entityTransitions } entity:
+                    foreach (var row in TransitionRows(entityTransitions, entity.Name))
+                        yield return row;
+                    break;
+
+                case ProjectionDecl projection:
+                    foreach (var row in RowsIn(
+                        projection.VerifyBlocks,
+                        projection.Rejects?.Name,
+                        $"projection '{projection.Name}'"))
+                    {
+                        yield return row;
+                    }
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<Row> TransitionRows(TransitionsBlock block, string ownerName) =>
+        RowsIn(block.VerifyBlocks, TransitionRejections.BlockErrorType(block), $"'{ownerName}' transitions");
+
+    private static IEnumerable<Row> RowsIn(
+        IReadOnlyList<VerifyBlock> blocks, string? channel, string subject)
+    {
+        foreach (var block in blocks)
+            foreach (var assertion in block.Assertions)
+                if (assertion.Expected.RejectsValue is { } value)
+                    yield return new Row(value, channel, subject);
+    }
+}

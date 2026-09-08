@@ -1,0 +1,18 @@
+module Probe.InjectedLib
+
+error E {
+  Nope
+}
+
+pure Uses(n: Integer): Integer
+  rejects E
+  verify "the injected member, named in the declaring module" {
+    (0) == 0
+    (9) == 9
+    (1) rejects Nope
+    (2) rejects InvalidState
+  }
+{
+  if (n == 1) { reject E.Nope; }
+  return n;
+}

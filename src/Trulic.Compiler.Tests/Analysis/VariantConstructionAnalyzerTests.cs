@@ -621,4 +621,61 @@ public class VariantConstructionAnalyzerTests
 
         Assert.False(resolver.IsVariantConstruction(null));
     }
+
+    /// <summary>
+    /// The totality exemption may not admit what nothing reads. An `emits`
+    /// payload that reaches through a field by a PATH states a condition the
+    /// run cannot pair with one declared field, so it is refused — in the same
+    /// words a `rejects` payload draws it.
+    /// </summary>
+    [Fact]
+    public void AnEmitsPayloadNamingAPath_IsReported()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Test.EmitsPath
+            shape Details { Code: Integer }
+            union Ev { Done(Info: Details) }
+            contextual F(n: Integer): Integer
+              verify "v" {
+                (7) == 7 emits [ Ev.Done { Info.Code: 7 } ]
+              }
+            {
+              emit Ev.Done { Info: Details { Code: n } };
+              return n;
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, diagnostic.Code);
+        Assert.Equal(
+            "Variant 'Ev.Done' expectation names the path 'Info.Code'. A payload "
+            + "expectation names one declared field of the member, not a path through it.",
+            diagnostic.Message);
+        Assert.Equal(6, diagnostic.Location.Line);
+    }
+
+    /// <summary>An expectation states one value per field, on the `emits`
+    /// surface as on the `rejects` one.</summary>
+    [Fact]
+    public void AnEmitsPayloadNamingAFieldTwice_IsReported()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Test.EmitsTwice
+            union Ev { Done(N: Integer) }
+            contextual F(n: Integer): Integer
+              verify "v" {
+                (7) == 7 emits [ Ev.Done { N: 7, N: 8 } ]
+              }
+            {
+              emit Ev.Done { N: n };
+              return n;
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, diagnostic.Code);
+        Assert.Equal(
+            "Variant 'Ev.Done' expectation names field 'N' twice. "
+            + "An expectation states one value per field.",
+            diagnostic.Message);
+        Assert.Equal(5, diagnostic.Location.Line);
+    }
 }
