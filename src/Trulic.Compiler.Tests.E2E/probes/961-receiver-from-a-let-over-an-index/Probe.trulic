@@ -1,9 +1,7 @@
 module Probe.LetOverIndex
 
-// Typedness is INHERITED. A `let` is typed where its value is, so a `let` over
-// an indexed element is untyped and the refusal does not reach the member
-// spelled on it — `sort` is a name a byte string does not carry. #810 owns the
-// lowering that answers the site instead.
+// A `let` inherits the indexed element type. The Bytes owner therefore refuses
+// the sequence-only `sort` operation on the bound byte string.
 
 pure Count(xs: List<Bytes>): Integer
   verify "a byte string is not a sequence" {

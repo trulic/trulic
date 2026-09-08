@@ -8,15 +8,14 @@ public static class IntrinsicCallAnalyzer
 {
     internal static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module,
-        ModuleAnalysis analysis,
-        SymbolTable symbols)
+        ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
-                Check(site, analysis, symbols, diagnostics);
+                Check(site, analysis, diagnostics);
             }
         }
         return diagnostics;
@@ -30,7 +29,6 @@ public static class IntrinsicCallAnalyzer
     private static void Check(
         BoundSite site,
         ModuleAnalysis analysis,
-        SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
         var (node, arguments, called) = site.Node switch
@@ -45,7 +43,7 @@ public static class IntrinsicCallAnalyzer
 
         var receiver = ExpressionTypes.ResolveDeclaredTypeRef(member.Object, site.Scope, site.Types, analysis);
         if (receiver is not null
-            && string.Equals(analysis.ResolveBaseTypeName(receiver.Name), "Bytes", StringComparison.Ordinal))
+            && string.Equals(analysis.ResolveBaseTypeRef(receiver)?.Name, "Bytes", StringComparison.Ordinal))
         {
             return;
         }
@@ -75,7 +73,7 @@ public static class IntrinsicCallAnalyzer
 
         if (resolvedReceiver is not null && signature.RequiresDeclaredEquality
             && resolvedReceiver.Element is { } element
-            && !HasDeclaredEquality(element, symbols))
+            && !analysis.HasDeclaredEquality(element))
         {
             Add($"`{signature.Name}` requires an element type with declared equality, and `{element.Format()}` has none.");
             return;
@@ -109,14 +107,6 @@ public static class IntrinsicCallAnalyzer
                     : 1,
             });
         }
-    }
-
-    private static bool HasDeclaredEquality(TypeRef type, SymbolTable symbols)
-    {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        while (seen.Add(type.Name) && symbols.ResolveType(type.Name)?.Declaration is TypeAliasDecl alias)
-            type = alias.BaseType;
-        return symbols.ResolveType(type.Name)?.Declaration is not TraitDecl;
     }
 
     private static string Arguments(int count) => count == 1 ? "argument" : "arguments";

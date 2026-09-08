@@ -26,7 +26,8 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// <see cref="Types"/> is the declared <see cref="TypeRef"/> of each name in
 /// <see cref="Scope"/> the root's enumerator carried one for — a parameter or
 /// field written with a type — narrowed by the same binders: a <c>let</c>
-/// keeps only a written annotation, a lambda parameter is removed, and an arm
+/// keeps only a written annotation, a collection lambda parameter takes its
+/// receiver element type while an unowned lambda parameter is removed, and an arm
 /// or row payload takes the type the pattern reaches by walking the subject's
 /// declared type (<see cref="ExpressionTypes.ArmBindingTypeRefs"/>). It answers
 /// what <see cref="Scope"/> cannot: the argument of a generic the scope records
@@ -127,8 +128,9 @@ internal static class BoundSites
     /// <para>
     /// Reports the binder SYNTACTICALLY, which is why this is not
     /// <c>Collect(...).SelectMany(s =&gt; s.Scope.Keys)</c>. A site's
-    /// <see cref="BoundSite.Scope"/> is the TYPED scope: a lambda parameter is
-    /// deliberately un-typed out of it, and
+    /// <see cref="BoundSite.Scope"/> is the TYPED scope: a collection lambda
+    /// parameter takes its receiver element type, an unowned lambda parameter
+    /// is deliberately untyped, and
     /// <see cref="ExpressionTypes.ExtendWithArmBindings"/> REMOVES an arm
     /// binding whose payload type will not resolve — both correct for a
     /// consumer reasoning over declared domains, both a wrong "not bound" for a
@@ -530,9 +532,19 @@ internal static class BoundSites
                 break;
             case UnaryExpr u: Visit(u.Operand, scope, types, lets, sites, analysis, guards, select, binders, inScope); break;
             case CallExpr c:
+            {
                 Visit(c.Target, scope, types, lets, sites, analysis, guards, select, binders, inScope);
-                foreach (var a in c.Arguments) Visit(a, scope, types, lets, sites, analysis, guards, select, binders, inScope);
+                var elementType = ExpressionTypes.CollectionLambdaParameterType(c, scope, types, analysis);
+                foreach (var argument in c.Arguments)
+                {
+                    if (argument is LambdaExpr lambda)
+                        VisitLambda(lambda, elementType, scope, types, lets, sites, analysis,
+                            guards, select, binders, inScope);
+                    else
+                        Visit(argument, scope, types, lets, sites, analysis, guards, select, binders, inScope);
+                }
                 break;
+            }
             case MemberAccessExpr ma: Visit(ma.Object, scope, types, lets, sites, analysis, guards, select, binders, inScope); break;
             case IndexExpr ix:
                 Visit(ix.Collection, scope, types, lets, sites, analysis, guards, select, binders, inScope);
@@ -564,22 +576,8 @@ internal static class BoundSites
                 break;
             case LambdaExpr la:
             {
-                // The lambda parameter binds a fresh value inside the body; if
-                // it reuses an outer name, that name must NOT keep the outer
-                // (possibly refined) type — a nested site would reason over the
-                // wrong domain. Un-type it in a copied scope so a consumer
-                // refuses honestly. A path guard referencing the param is
-                // dropped for the body too.
-                var inner = new Dictionary<string, string>(scope, StringComparer.Ordinal);
-                // Removed from the TYPED scope (an outer type would be wrong for
-                // the fresh binding) but still a binder — the sink records it.
-                binders?.Add(la.Parameter);
-                inner.Remove(la.Parameter);
-                var innerTypes = new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
-                innerTypes.Remove(la.Parameter);
-                Visit(la.Body, inner, innerTypes, DropLet(lets, la.Parameter), sites, analysis,
-                    DropShadowed(guards, la.Parameter), select, binders,
-                    Extend(inScope, new[] { la.Parameter }));
+                VisitLambda(la, null, scope, types, lets, sites, analysis,
+                    guards, select, binders, inScope);
                 break;
             }
             case RoundedDivisionExpr rde:
@@ -593,6 +591,37 @@ internal static class BoundSites
                     Visit(rde.Increment, scope, types, lets, sites, analysis, guards, select, binders, inScope);
                 break;
         }
+    }
+
+    private static void VisitLambda(
+        LambdaExpr lambda,
+        TypeRef? parameterType,
+        Dictionary<string, string> scope,
+        Dictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, AstNode> lets,
+        List<BoundSite> sites,
+        ModuleAnalysis analysis,
+        IReadOnlyList<PathGuard> guards,
+        Func<AstNode, bool> select,
+        ISet<string>? binders,
+        ISet<string> inScope)
+    {
+        var inner = new Dictionary<string, string>(scope, StringComparer.Ordinal);
+        var innerTypes = new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
+        binders?.Add(lambda.Parameter);
+        if (parameterType is null)
+        {
+            inner.Remove(lambda.Parameter);
+            innerTypes.Remove(lambda.Parameter);
+        }
+        else
+        {
+            inner[lambda.Parameter] = parameterType.Name;
+            innerTypes[lambda.Parameter] = parameterType;
+        }
+        Visit(lambda.Body, inner, innerTypes, DropLet(lets, lambda.Parameter), sites, analysis,
+            DropShadowed(guards, lambda.Parameter), select, binders,
+            Extend(inScope, new[] { lambda.Parameter }));
     }
 
     // The declared-TypeRef map under a pattern: every name the pattern binds

@@ -168,6 +168,66 @@ public class CompletionHandlerTests
             Assert.Contains(completions, c => c.Label == second && c.Kind == CompKind.Function);
         if (third is not null)
             Assert.Contains(completions, c => c.Label == third && c.Kind == CompKind.Function);
+
+        IReadOnlyList<CompletionItem> expected = receiverType switch
+        {
+            "String" =>
+            [
+                new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("slice()", CompKind.Function, "String"),
+                new CompletionItem("startsWith()", CompKind.Function, "String"),
+            ],
+            "List<Integer>" =>
+            [
+                new CompletionItem("distinct()", CompKind.Function, "List<T>"),
+                new CompletionItem("last", CompKind.Function, "List<T>"),
+            ],
+            "List<List<Integer>>" =>
+            [
+                new CompletionItem("distinct()", CompKind.Function, "List<T>"),
+                new CompletionItem("flatten", CompKind.Function, "List<List<T>>"),
+                new CompletionItem("last", CompKind.Function, "List<T>"),
+            ],
+            "Map<String, Integer>" =>
+            [new CompletionItem("remove()", CompKind.Function, "Map<K, V>")],
+            _ => throw new InvalidOperationException(receiverType),
+        };
+        var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+        };
+        Assert.Equal(
+            expected,
+            completions.Where(c => intrinsicLabels.Contains(c.Label))
+                .OrderBy(c => c.Label, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    [Fact]
+    public void Handle_AfterDotInsideCollectionLambda_UsesTheElementType()
+    {
+        const string source = """
+            module Test.IntrinsicLambdaComplete
+
+            pure Use(values: List<String>): List<String> {
+              return values.map(value => value.slice(0, 1));
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///intrinsic-lambda.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///intrinsic-lambda.trulic", 4, 36);
+
+        Assert.Equal(
+            [
+                new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("slice()", CompKind.Function, "String"),
+                new CompletionItem("startsWith()", CompKind.Function, "String"),
+            ],
+            completions.Where(c => c.Detail == "String")
+                .OrderBy(c => c.Label, StringComparer.Ordinal)
+                .ToList());
     }
 
     [Fact]

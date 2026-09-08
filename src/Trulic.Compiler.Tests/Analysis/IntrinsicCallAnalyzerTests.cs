@@ -276,10 +276,105 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(17, diagnostic.Length);
     }
 
-    private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(string source)
+    [Fact]
+    public void IndexedAndCollectionLambdaReceivers_UseTheirElementTypes()
     {
-        var module = TrulicParser.Parse(source);
-        return SemanticAnalyzer.Analyze([module]).Diagnostics
+        var diagnostics = Errors("""
+            module Test.IntrinsicElements
+
+            pure Indexed(rows: List<Integer>): Option<Integer>
+              verify "sample" { ([1]) == Some(1) }
+            {
+              return rows[0].last;
+            }
+
+            pure Lambda(values: List<Bytes>): List<String>
+              verify "sample" { ([Bytes.Empty]) == [""] }
+            {
+              return values.map(value => value.slice(0, 1));
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            lambda =>
+            {
+                Assert.Equal("TRULIC2118", lambda.Code);
+                Assert.Equal("'slice' is not a member of 'Bytes'. A byte string is a binary value, not a sequence to work through; it carries contains, drop, get, length, reverse, take.", lambda.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 30), lambda.Location);
+                Assert.Equal(1, lambda.Length);
+            },
+            indexed =>
+            {
+                Assert.Equal("TRULIC2119", indexed.Code);
+                Assert.Equal("`last` requires a `List<T>` receiver, and `rows[0]` has type `Integer`.", indexed.Message);
+                Assert.Equal(new Ast.SourceLocation(6, 10), indexed.Location);
+                Assert.Equal(12, indexed.Length);
+            });
+    }
+
+    [Fact]
+    public void ImportedAliasParts_KeepDeclaredEqualityAndNominalIdentity()
+    {
+        var diagnostics = Errors(
+            """
+            module Test.Equality
+
+            trait Auditable { Key: String }
+            """,
+            """
+            module Test.Library
+            import Test.Equality { Auditable }
+
+            type AuditRows: List<Auditable>
+            type Key: String
+            type Store: Map<Key, Integer>
+
+            pure Empty(): Store
+              verify "empty" { () == Map<Key, Integer> { } }
+            { return Map<Key, Integer> { }; }
+            """,
+            """
+            module Test.Consumer
+            import Test.Library { AuditRows, Store, Empty }
+
+            type Key: Integer
+
+            pure Unique(rows: AuditRows): AuditRows
+              verify "empty" { ([]) == [] }
+            {
+              return rows.distinct();
+            }
+
+            pure Remove(values: Store, key: Key): Store
+              verify "empty" { (Empty(), 1) == Empty() }
+            {
+              return values.remove(key);
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            equality =>
+            {
+                Assert.Equal("TRULIC2119", equality.Code);
+                Assert.Equal("`distinct` requires an element type with declared equality, and `Auditable` has none.", equality.Message);
+                Assert.Equal(new Ast.SourceLocation(9, 10), equality.Location);
+                Assert.Equal(15, equality.Length);
+            },
+            identity =>
+            {
+                Assert.Equal("TRULIC2119", identity.Code);
+                Assert.Equal("`remove` requires a `Key` key, and `key` has type `Key`.", identity.Message);
+                Assert.Equal(new Ast.SourceLocation(15, 10), identity.Location);
+                Assert.Equal(18, identity.Length);
+            });
+    }
+
+    private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(params string[] sources)
+    {
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        return SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .ToList();
     }

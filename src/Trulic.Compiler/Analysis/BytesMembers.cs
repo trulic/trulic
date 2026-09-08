@@ -144,7 +144,7 @@ public static class BytesMembers
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
-                Record(site.Node, site.Scope, analysis, sites);
+                Record(site.Node, site.Scope, site.Types, analysis, sites);
             }
         }
         return sites;
@@ -211,10 +211,10 @@ public static class BytesMembers
     /// (<c>BoundSite.Scope</c>), not the binder. Only the ACCEPT direction is
     /// read: a name that scope carries is bound, which is what keeps
     /// <c>Bytes.FromHex("…")</c> out — its head names a type, so the spelling
-    /// is a constructor rather than a member of anything. The heads that scope
-    /// DROPS are a lambda's parameter and an arm binding whose payload type
-    /// does not resolve, and both are declined roots already baselined against
-    /// #810, so reading it claims no site and loses none.
+    /// is a constructor rather than a member of anything. A collection lambda
+    /// parameter carries the receiver's element type. An unowned lambda
+    /// parameter or an arm binding whose payload type does not resolve is
+    /// absent, so this rule declines that root.
     /// </para>
     /// <para>
     /// The path is ONE member deep, because that is what the emitter can key a
@@ -242,16 +242,17 @@ public static class BytesMembers
     private static void Record(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
         Dictionary<Site, Found> sites)
     {
         switch (node)
         {
             case CallExpr call when AsMemberPath(call.Target, scope) is { } callPath:
-                Add(call, callPath, call.Arguments.Count, scope, analysis, sites);
+                Add(call, callPath, call.Arguments.Count, scope, types, analysis, sites);
                 return;
             case QualifiedIdentifierExpr qualified when AsMemberPath(qualified, scope) is { } path:
-                Add(qualified, path, 0, scope, analysis, sites);
+                Add(qualified, path, 0, scope, types, analysis, sites);
                 return;
             case MemberAccessExpr access:
                 // Every parenless spelling is a site at zero arguments, and the
@@ -260,7 +261,7 @@ public static class BytesMembers
                 // carry is refused whether or not it is spelled as a call. The
                 // receiver decides which sites exist at all — `Add` records
                 // nothing above a type that is not a byte string.
-                Add(access, access, 0, scope, analysis, sites);
+                Add(access, access, 0, scope, types, analysis, sites);
                 return;
         }
     }
@@ -270,15 +271,16 @@ public static class BytesMembers
         MemberAccessExpr access,
         int arguments,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
         Dictionary<Site, Found> sites)
     {
         if (!IntrinsicMemberCalls.IsReserved(access.MemberName)) return;
         if (IntrinsicMemberCalls.UniversalProjection(access.MemberName)) return;
         if (TemporalMembers.CallNames.Contains(access.MemberName)) return;
-        var declared = ExpressionTypes.ResolveDeclaredType(access.Object, scope, analysis);
+        var declared = ExpressionTypes.ResolveDeclaredTypeRef(access.Object, scope, types, analysis);
         if (declared is null) return;
-        var hops = AliasHops(declared, analysis);
+        var hops = AliasHops(declared.Name, analysis);
         if (hops < 0) return;
         var member = Of(access.MemberName);
         sites[new Site(site.Location, site.End)] = new Found(

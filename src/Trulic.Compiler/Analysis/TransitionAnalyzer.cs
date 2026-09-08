@@ -1220,29 +1220,16 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Intrinsic member calls whose unary lambda argument ranges over the
-    /// receiver's ELEMENT — <c>map</c>/<c>filter</c>/<c>sort</c> and the
-    /// predicate quantifiers. <c>fold</c>/<c>reduce</c> take a curried
-    /// accumulator lambda, which the caller already excludes (a curried
-    /// lambda's body is itself a lambda).
-    /// </summary>
-    private static readonly HashSet<string> ElementLambdaIntrinsics =
-        new(StringComparer.Ordinal)
-        {
-            "map", "filter", "sort", "any", "exists", "some", "all", "forall", "every",
-        };
-
-    /// <summary>
     /// The element type a unary lambda parameter binds to when passed to a
     /// collection element method — the receiver's <c>List&lt;T&gt;</c> element
     /// (or <c>Map&lt;K, V&gt;</c> value) for an
-    /// <see cref="ElementLambdaIntrinsics"/> call; null for any other method
+    /// <see cref="IntrinsicMemberCalls.TakesElementLambda"/> call; null for any other method
     /// or an unresolvable receiver.
     /// </summary>
     private static TypeRef? LambdaElementType(
         MemberAccessExpr member, Dictionary<string, TypeRef> scope, SymbolTable symbols)
     {
-        if (!ElementLambdaIntrinsics.Contains(member.MemberName))
+        if (!IntrinsicMemberCalls.TakesElementLambda(member.MemberName))
             return null;
         var receiver = ResolveValueType(member.Object, scope, symbols);
         return receiver is null ? null : ElementTypeRef(receiver);
@@ -1934,7 +1921,7 @@ public static class TransitionAnalyzer
     /// <see cref="Binding.BoundSites"/> threaded from its initializer. What
     /// remains skipped is what genuinely has no declared type to read: an
     /// unresolvable or ambiguity-poisoned callee, a generic return type, a
-    /// division, an un-typeable <c>let</c> initializer, a lambda parameter.
+    /// division, an un-typeable <c>let</c> initializer, or an unowned lambda parameter.
     /// </para>
     /// <para>
     /// The restriction that did NOT move is the one that matters: the type is
@@ -1961,7 +1948,7 @@ public static class TransitionAnalyzer
     /// <para>
     /// The residual gap is narrower but real: a genuinely non-total match whose
     /// subject STILL will not type — a generic-returning call, a division, a
-    /// lambda parameter — goes undiagnosed and throws at run time. It stays
+    /// unowned lambda parameter — goes undiagnosed and throws at run time. It stays
     /// skipped rather than guessed at.
     /// </para>
     /// <para>

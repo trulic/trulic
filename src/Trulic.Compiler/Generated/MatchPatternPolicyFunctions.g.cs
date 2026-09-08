@@ -87,22 +87,22 @@ public static class MatchPatternPolicyFunctions
         #line 121 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return name switch
         {
-            "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, ScalarClass.Bool),
-            "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 1, ScalarClass.Integral),
-            "Int64" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 2, ScalarClass.Integral),
-            "Int32" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 3, ScalarClass.Integral),
-            "Byte" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 4, ScalarClass.Integral),
-            "Decimal" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 5, ScalarClass.Fractional),
-            "String" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 6, ScalarClass.Text),
-            "Date" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 7, ScalarClass.Opaque),
-            "Time" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 8, ScalarClass.Opaque),
-            "Instant" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 9, ScalarClass.Opaque),
-            "DateTime" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 10, ScalarClass.Opaque),
-            "Uuid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 11, ScalarClass.Opaque),
-            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 12, ScalarClass.Opaque),
-            "Duration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 13, ScalarClass.Opaque),
-            "CalendarDuration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 14, ScalarClass.Opaque),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 15, ScalarClass.Unclassified),
+            "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 0, ScalarClass.Bool),
+            "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 1, ScalarClass.Integral),
+            "Int64" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 2, ScalarClass.Integral),
+            "Int32" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 3, ScalarClass.Integral),
+            "Byte" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 4, ScalarClass.Integral),
+            "Decimal" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 5, ScalarClass.Fractional),
+            "String" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 6, ScalarClass.Text),
+            "Date" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 7, ScalarClass.Opaque),
+            "Time" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 8, ScalarClass.Opaque),
+            "Instant" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 9, ScalarClass.Opaque),
+            "DateTime" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 10, ScalarClass.Opaque),
+            "Uuid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 11, ScalarClass.Opaque),
+            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 12, ScalarClass.Opaque),
+            "Duration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 13, ScalarClass.Opaque),
+            "CalendarDuration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 14, ScalarClass.Opaque),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 15, ScalarClass.Unclassified),
         };
         #line default
     }
@@ -132,12 +132,12 @@ public static class MatchPatternPolicyFunctions
         #line 155 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return kind switch
         {
-            "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 0, ScalarClass.Bool),
-            "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 1, ScalarClass.Integral),
-            "HexByte" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 2, ScalarClass.Integral),
-            "Decimal" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 3, ScalarClass.Fractional),
-            "String" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 4, ScalarClass.Text),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 5, ScalarClass.Unclassified),
+            "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 0, ScalarClass.Bool),
+            "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 1, ScalarClass.Integral),
+            "HexByte" => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 2, ScalarClass.Integral),
+            "Decimal" => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 3, ScalarClass.Fractional),
+            "String" => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 4, ScalarClass.Text),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 5, ScalarClass.Unclassified),
         };
         #line default
     }
@@ -213,14 +213,14 @@ public static class MatchPatternPolicyFunctions
         #line 223 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return (literal, subject) switch
         {
-            (ScalarClass.Variants.Unclassified, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 0, LiteralPatternFit.Undetermined),
-            (_, ScalarClass.Variants.Unclassified) => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 1, LiteralPatternFit.Undetermined),
-            (ScalarClass.Variants.Bool, ScalarClass.Variants.Bool) => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 2, LiteralPatternFit.Compatible),
-            (ScalarClass.Variants.Integral, ScalarClass.Variants.Integral) => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 3, LiteralPatternFit.Compatible),
-            (ScalarClass.Variants.Integral, ScalarClass.Variants.Fractional) => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 4, LiteralPatternFit.Compatible),
-            (ScalarClass.Variants.Fractional, ScalarClass.Variants.Fractional) => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 5, LiteralPatternFit.Compatible),
-            (ScalarClass.Variants.Text, ScalarClass.Variants.Text) => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 6, LiteralPatternFit.Compatible),
-            (_, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 7, LiteralPatternFit.Incompatible),
+            (ScalarClass.Variants.Unclassified, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 0, LiteralPatternFit.Undetermined),
+            (_, ScalarClass.Variants.Unclassified) => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 1, LiteralPatternFit.Undetermined),
+            (ScalarClass.Variants.Bool, ScalarClass.Variants.Bool) => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 2, LiteralPatternFit.Compatible),
+            (ScalarClass.Variants.Integral, ScalarClass.Variants.Integral) => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 3, LiteralPatternFit.Compatible),
+            (ScalarClass.Variants.Integral, ScalarClass.Variants.Fractional) => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 4, LiteralPatternFit.Compatible),
+            (ScalarClass.Variants.Fractional, ScalarClass.Variants.Fractional) => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 5, LiteralPatternFit.Compatible),
+            (ScalarClass.Variants.Text, ScalarClass.Variants.Text) => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 6, LiteralPatternFit.Compatible),
+            (_, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 7, LiteralPatternFit.Incompatible),
         };
         #line default
     }
@@ -260,8 +260,8 @@ public static class MatchPatternPolicyFunctions
         #line 259 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
-            ScalarClass.Variants.Unclassified => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 0, false),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 1, true),
+            ScalarClass.Variants.Unclassified => Trulic.Runtime.Verification.VerificationContext.WithBranch(8, 0, false),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(8, 1, true),
         };
         #line default
     }
@@ -309,11 +309,11 @@ public static class MatchPatternPolicyFunctions
         #line 297 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
-            ScalarClass.Variants.Integral => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 0, LiteralRemedy.LiteralOrComparison),
-            ScalarClass.Variants.Fractional => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 1, LiteralRemedy.LiteralOrComparison),
-            ScalarClass.Variants.Bool => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 2, LiteralRemedy.LiteralOnly),
-            ScalarClass.Variants.Text => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 3, LiteralRemedy.LiteralOnly),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 4, LiteralRemedy.NoLiteral),
+            ScalarClass.Variants.Integral => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 0, LiteralRemedy.LiteralOrComparison),
+            ScalarClass.Variants.Fractional => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 1, LiteralRemedy.LiteralOrComparison),
+            ScalarClass.Variants.Bool => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 2, LiteralRemedy.LiteralOnly),
+            ScalarClass.Variants.Text => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 3, LiteralRemedy.LiteralOnly),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 4, LiteralRemedy.NoLiteral),
         };
         #line default
     }

@@ -168,4 +168,7 @@ public static class IntrinsicMemberCalls
     /// for the unknown-member-call diagnostic (#391).
     /// </summary>
     public static IReadOnlyCollection<string> All => NamesView;
+
+    internal static bool TakesElementLambda(string name) =>
+        IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.BindsElementLambda(name);
 }

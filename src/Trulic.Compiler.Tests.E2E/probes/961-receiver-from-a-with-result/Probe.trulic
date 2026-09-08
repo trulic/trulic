@@ -1,7 +1,6 @@
 module Probe.WithReceiver
 
-// The receiver is a field of a `with` result. Same provenance axis as
-// probes/961-receiver-from-a-lambda-parameter: the binder does not type a
+// The receiver is a field of a `with` result. The binder does not type a
 // `with` result, so the field hop off it is untyped too, no site is recorded
 // and the emitter writes the member name into C# unchanged. #810 owns that
 // fallthrough.

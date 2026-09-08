@@ -528,9 +528,8 @@ public sealed class BytesReceiverGridTests
         new(StringComparer.Ordinal)
         {
             ["IdentifierExpr"] = new("typed",
-                "a bound name — a parameter or a `let`. Typed where the value beneath it is: "
-                + "the same kind over an indexed element is untyped, which is why the ROOT axis "
-                + "below exists beside this one.",
+                "a bound name — a parameter or a `let`. The declared type follows a typed "
+                + "initializer, including an indexed element.",
                 """
                 module Probe.KindIdentifier
 
@@ -576,9 +575,9 @@ public sealed class BytesReceiverGridTests
                   return H(d).take(1);
                 }
                 """),
-            ["IndexExpr"] = new("untyped",
-                "an indexed element. The binder does not type the element, so no site is "
-                + "recorded (probes/961-receiver-from-an-index).",
+            ["IndexExpr"] = new("typed",
+                "an index into a declared List. The binder carries the collection's "
+                + "element type (probes/961-receiver-from-an-index).",
                 """
                 module Probe.KindIndex
 
@@ -1004,12 +1003,14 @@ public sealed class BytesReceiverGridTests
     /// language arrives here unclassified rather than unnoticed. The lists
     /// below are the ROOT of a receiver's provenance, which the kind cannot
     /// answer: typedness is INHERITED, so a `let` or a field hop is typed only
-    /// where the value beneath it is, and the same `IdentifierExpr` is typed
-    /// over a parameter and untyped over an indexed element.
+    /// where the value beneath it is.
     /// </para>
     /// </summary>
     public static readonly string[] TypedProvenances =
-        ["parameter", "let", "field", "call-result", "alias-chain", "check-clause"];
+    [
+        "parameter", "let", "field", "call-result", "alias-chain", "check-clause",
+        "lambda-parameter", "index", "let-over-index", "field-over-index",
+    ];
 
     /// <summary>The provenance roots the binder does not type. Baselined, not
     /// accepted: each cell asserts the emitted C# does NOT compile, so closing
@@ -1017,10 +1018,8 @@ public sealed class BytesReceiverGridTests
     /// </summary>
     public static readonly string[] UntypedProvenances =
     [
-        "lambda-parameter", "index", "arm-binding",
-        "with-result", "if-result", "qualified-name",
+        "arm-binding", "with-result", "if-result", "qualified-name",
         "match-result", "table-result",
-        "let-over-untyped", "field-over-untyped",
     ];
 
     /// <summary>The issue that owns the lowering a declined site falls to.
@@ -1054,8 +1053,8 @@ public sealed class BytesReceiverGridTests
         var all = TypedProvenances.Concat(UntypedProvenances).ToList();
 
         Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(6, TypedProvenances.Length);
-        Assert.Equal(10, UntypedProvenances.Length);
+        Assert.Equal(10, TypedProvenances.Length);
+        Assert.Equal(6, UntypedProvenances.Length);
         foreach (var provenance in all) Assert.NotNull(ProvenanceFixture(provenance));
     }
 
@@ -1223,15 +1222,14 @@ public sealed class BytesReceiverGridTests
               return Bytes.Empty.take(1);
             }
             """,
-        "let-over-untyped" => """
-            module Probe.ProvLetOverUntyped
+        "let-over-index" => """
+            module Probe.ProvLetOverIndex
 
-            pure F(xs: List<Bytes>): Integer
-              verify "v" { ([Bytes.FromHex("0102")]) == 0 }
+            pure F(xs: List<Bytes>): Bytes
+              verify "v" { ([Bytes.FromHex("0102")]) == Bytes.FromHex("01") }
             {
               let e = xs[0];
-              let y = e.sort();
-              return 0;
+              return e.take(1);
             }
             """,
         // A shape's own `check` reads its field by BARE NAME, which parses as a
@@ -1276,8 +1274,8 @@ public sealed class BytesReceiverGridTests
               }).take(1);
             }
             """,
-        "field-over-untyped" => """
-            module Probe.ProvFieldOverUntyped
+        "field-over-index" => """
+            module Probe.ProvFieldOverIndex
 
             shape Holder {
               Data: Bytes
@@ -1285,11 +1283,10 @@ public sealed class BytesReceiverGridTests
               example E { Data: Bytes.FromHex("0102") }
             }
 
-            pure F(hs: List<Holder>): Integer
-              verify "v" { ([Holder.E]) == 0 }
+            pure F(hs: List<Holder>): Bytes
+              verify "v" { ([Holder.E]) == Bytes.FromHex("01") }
             {
-              let y = hs[0].Data.sort();
-              return 0;
+              return hs[0].Data.take(1);
             }
             """,
         _ => throw new ArgumentOutOfRangeException(

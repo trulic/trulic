@@ -78,7 +78,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
     }
 
     [Fact]
-    public void ShadowingLambdaParameter_ProducesNoProof()
+    public void ShadowingCollectionLambdaParameter_UsesTheElementTypeInProof()
     {
         // The subject is the lambda's `n: Decimal`, not the function's
         // `n: Integer`; 0.5 satisfies neither guard, and the row that executes
@@ -105,11 +105,14 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // No obligation at all: the shadowed subject has no positive typing.
-        Assert.DoesNotContain(run.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        var matchVc = run.Results.Single(
+            r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+        Assert.Equal(
+            "match in `Keep` has uncovered input under guards (subject: Decimal)",
+            matchVc.Message);
 
-        // And the executed row still surfaces the real behaviour, so nothing
-        // about the decline hides the defect from the user.
         var row = run.Results.Single(r => r.EntryName.Contains("fractional", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Unverified, row.State);
         Assert.Contains("Non-exhaustive match", row.Message ?? "", StringComparison.Ordinal);

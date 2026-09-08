@@ -39,11 +39,8 @@ public class MutationDeclineTests
     }
 
     [Fact]
-    public void UnresolvableOperandType_GeneratesNoArithmeticVariant()
+    public void CollectionLambdaOperand_UsesTheElementType()
     {
-        // A lambda parameter is deliberately un-typed by the binder (the
-        // honest-refuse rule), so `x + 1` cannot be positively typed and the
-        // arithmetic swap declines. Nothing else in the fixture is a site.
         var variants = Generate("""
             module Probe.LambdaOperand
 
@@ -55,7 +52,10 @@ public class MutationDeclineTests
               return xs.map(x => x + 1);
             }
             """);
-        Assert.Empty(variants);
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.ArithmeticSwap, variant.Op);
+        Assert.Equal("+", variant.Original);
+        Assert.Equal("-", variant.Replacement);
     }
 
     [Fact]
@@ -376,20 +376,30 @@ public class MutationDeclineTests
     }
 
     [Fact]
-    public void UnresolvedIntrinsicReceiver_DeclinesExactlyOnce()
+    public void CollectionLambdaReceiver_ProducesNestedIntrinsicVariants()
     {
         var variants = Generate("""
-            module Probe.UnresolvedIntrinsicReceiver
+            module Probe.CollectionLambdaReceiver
 
-            pure Keep(values: List<String>): List<String>
-              verify "kept" { (["a"]) == ["a"] }
+            pure Keep(values: List<String>): List<Boolean>
+              verify "kept" { (["ab"]) == [true] }
             {
-              return values.map(value => value.slice(0, 1));
+              return values.map(value => value.slice(0, 1).endsWith("a"));
             }
             """);
 
-        Assert.Empty(variants);
-        Assert.Equal(0, variants.Count(v => v.Op == MutationOp.IntrinsicCallReplacement));
+        Assert.Collection(
+            variants.Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement),
+            variant =>
+            {
+                Assert.Equal("value.slice(0, 1).endsWith(\"a\")", variant.Original);
+                Assert.Equal("value.slice(0, 1).startsWith(\"a\")", variant.Replacement);
+            },
+            variant =>
+            {
+                Assert.Equal("value.slice(0, 1)", variant.Original);
+                Assert.Equal("value", variant.Replacement);
+            });
     }
 
     [Fact]

@@ -181,7 +181,7 @@
     {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
       "isExtern": false,
-      "rationale": "One policy owns each intrinsic member's receiver shape, argument roles,\nresult shape, call form, and equality requirement. The C# seam translates\nthese domain rows to TypeRef operations and diagnostics. The compiler uses\nthe checked-in bootstrap snapshot from ADR-0018.",
+      "rationale": "One policy owns each intrinsic member's receiver shape, argument roles,\nresult shape, call form, equality requirement, and collection-lambda binding.\nThe C# seam translates these domain rows to TypeRef operations and diagnostics.\nThe compiler uses the checked-in bootstrap snapshot from ADR-0018.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -284,6 +284,29 @@
                   "type": "IntrinsicSignature"
                 }
               ]
+            },
+            {
+              "name": "Unknown"
+            }
+          ]
+        },
+        {
+          "name": "CollectionResultContract",
+          "variants": [
+            {
+              "name": "SameList"
+            },
+            {
+              "name": "LambdaList"
+            },
+            {
+              "name": "StringList"
+            },
+            {
+              "name": "MapKeys"
+            },
+            {
+              "name": "MapValues"
             },
             {
               "name": "Unknown"
@@ -412,6 +435,260 @@
                   "expected": {
                     "kind": "equality",
                     "value": "SignatureLookup.Unknown"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "BindsElementLambda",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "collection lambda bindings",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"map\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"filter\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"sort\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"any\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"exists\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"some\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"all\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"forall\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"every\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"fold\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"slice\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "CollectionResultOf",
+          "kind": "pure",
+          "returns": "CollectionResultContract",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "collection result contracts",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.SameList"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"set\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.SameList"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"filter\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.SameList"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"sort\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.SameList"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"take\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.SameList"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"drop\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.SameList"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"reverse\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.SameList"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"distinct\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.SameList"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"map\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.LambdaList"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"split\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.StringList"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"keys\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.MapKeys"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"values\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.MapValues"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"last\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionResultContract.Unknown"
                   }
                 }
               ]

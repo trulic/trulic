@@ -3626,9 +3626,10 @@ A subject's declared type propagates through the constructs that carry one, so a
 | a call result (`StatusOf(n)`) | the callee's declared return type, local or imported |
 | a comparison or connective (`x > 0`, `a && b`, `!a`) | `Boolean`, whatever the operands are |
 | a `let` binding (`let t = s;`) | its annotation, else its initializer's type — through as many hops as it takes |
+| a collection lambda parameter (`items.map(item => match item { ... })`) | the receiver's declared element type |
 | a variant value or construction (`Status.Draft(1)`) | its union, when the head names exactly one visible union declaring that variant |
 
-A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a generic return type (`Option<T>`, `Result<T, E>`), a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), any computed value whose type the compiler *synthesises* as a built-in name — a comparison, a connective, `!`, arithmetic, a literal — in a module that rebinds that built-in's name to a declaration of its own (`union Boolean { Yes No }` is legal, and the synthesised name carries no declaration to pin it), a division, a lambda parameter, or a `let` whose initializer is itself untypeable. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
+A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a generic return type (`Option<T>`, `Result<T, E>`), a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), any computed value whose type the compiler *synthesises* as a built-in name — a comparison, a connective, `!`, arithmetic, a literal — in a module that rebinds that built-in's name to a declaration of its own (`union Boolean { Yes No }` is legal, and the synthesised name carries no declaration to pin it), a division, a lambda parameter without a declared collection element type, or a `let` whose initializer is itself untypeable. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
 
 A name meaning a different declaration in the two scopes is **not** in that list. An imported callee whose return type reaches a union — through a shadowed built-in name, or through a name a second module also declares — is typed by the union the binder named, resolved in the module that DECLARED it, so the match is checked against the variants the subject actually has. A union the consumer declares with a built-in's name is the consumer's own type and answers with its own variants.
 
@@ -5826,23 +5827,20 @@ lowering on: `Data.take(1).reverse()` is three nodes with three spans, and
 all. The narrowing rule does not read a member's argument slot there either.
 Each edge is a probe: `probes/961-parenless-hop-in-a-check-chain` for the
 segment boundary, whose mechanism is **#810**, and
-`probes/961-check-clause-argument-narrowing` for the unread slot, which is a
-decision about the narrowing rule's site set. Both manifests key to this pull
-request. A `let` and a field hop are typed where the value beneath them is, and
-untyped where it is not: `let e = xs[0]; e.sort()` and `hs[0].Data.sort()` both
-draw nothing. A
-call result is the one inheriting form that survives an untyped subject,
-because the callee's declared return type answers whatever the argument was —
-`H(xs[0]).sort()` is refused.
+`probes/961-check-clause-argument-narrowing` for the unread slot. Both manifests
+key to this pull request. An index into a declared `List<T>` or `Map<K, V>`
+carries `T` or `V`. A collection lambda carries the same element type. A `let`
+or field hop inherits that type, so `let e = xs[0]; e.sort()` and
+`hs[0].Data.sort()` are refused when the declared element reaches `Bytes`. A
+call result takes the callee's declared return type, whatever its argument was,
+so `H(xs[0]).sort()` is also refused when `H` returns `Bytes`.
 
-The roots the binder does not type are an indexed element, a lambda's
-parameter, a match arm's payload binding over an untyped subject, a `with`
-result, an `if` result, a `match` result, a decision-table result and a
-qualified name such as `Bytes.Empty`. On one of those, no site is recorded and
-the rule says nothing — it determines positively
-or declines. What answers such a site instead is the emitter, which writes the
-member name into C# unchanged; that fallthrough is the mechanism issue **#810**
-owns, and closing it is what extends this rule to every provenance.
+The roots the binder does not type include an unowned lambda parameter, a
+match arm payload over an untyped subject, a `with` result, an `if` result, a
+`match` result, a decision-table result and a qualified name such as
+`Bytes.Empty`. On one of those, no site is recorded and the rule says nothing:
+it determines positively or declines. The emitter writes that member name into
+C# unchanged. Issue **#810** owns that remaining fallthrough.
 
 ```trulic ignore
 pure Prefix(digest: Bytes): Bytes {

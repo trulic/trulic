@@ -1,3 +1,5 @@
+using Trulic.Compiler.Analysis.Binding;
+
 namespace Trulic.Lsp.Handlers;
 
 /// <summary>A single completion suggestion.</summary>
@@ -211,6 +213,8 @@ public static class CompletionProvider
         if (module is null)
             return;
 
+        var analysis = ModuleAnalysis.Build(module, workspace.GetAllModules());
+
         TypeRef? receiverType = null;
 
         var enclosingFunc = DeclarationFinder.FindEnclosingFunction(module, line, column);
@@ -244,6 +248,8 @@ public static class CompletionProvider
             }
         }
 
+        receiverType ??= ReceiverTypeAt(module, analysis, identBeforeDot, line, column);
+
         // Also check if it's a union (for variant access like Status.Draft)
         var typeEntry = symbolTable.ResolveType(identBeforeDot.Value);
         if (typeEntry?.Declaration is UnionDecl union)
@@ -256,7 +262,6 @@ public static class CompletionProvider
         // Resolve shape fields
         if (receiverType is not null)
         {
-            var analysis = ModuleAnalysis.Build(module, workspace.GetAllModules());
             foreach (var signature in IntrinsicCallSignatures.ForReceiver(receiverType, analysis))
             {
                 var label = signature.Arity == 0 && signature.AllowsProperty
@@ -290,6 +295,36 @@ public static class CompletionProvider
                 }
             }
         }
+    }
+
+    private static TypeRef? ReceiverTypeAt(
+        ModuleDecl module,
+        ModuleAnalysis analysis,
+        Token receiver,
+        int line,
+        int column)
+    {
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            foreach (var site in BoundSites.Collect(root, analysis, node =>
+                node.Location.Line == receiver.Line
+                && node.Location.Column == receiver.Column
+                && node switch
+                {
+                    IdentifierExpr id => id.Name == receiver.Value,
+                    QualifiedIdentifierExpr { Parts.Count: > 0 } path => path.Parts[0] == receiver.Value,
+                    _ => false,
+                }))
+            {
+                if (site.Types.TryGetValue(receiver.Value, out var type)
+                    && site.Node.Location.Line <= line
+                    && site.Node.Location.Column < column)
+                {
+                    return type;
+                }
+            }
+        }
+        return null;
     }
 
     private enum CompletionContext

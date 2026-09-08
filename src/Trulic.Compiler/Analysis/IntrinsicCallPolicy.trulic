@@ -2,9 +2,9 @@ module Trulic.Compiler.Analysis.IntrinsicCallPolicy
 
 rationale {
   One policy owns each intrinsic member's receiver shape, argument roles,
-  result shape, call form, and equality requirement. The C# seam translates
-  these domain rows to TypeRef operations and diagnostics. The compiler uses
-  the checked-in bootstrap snapshot from ADR-0018.
+  result shape, call form, equality requirement, and collection-lambda binding.
+  The C# seam translates these domain rows to TypeRef operations and diagnostics.
+  The compiler uses the checked-in bootstrap snapshot from ADR-0018.
 }
 
 union ReceiverContract {
@@ -166,5 +166,77 @@ pure Lookup(name: String): SignatureLookup
       Mutation: MutationContract.ReplaceWithReceiver,
     })
     _ => SignatureLookup.Unknown
+  };
+}
+
+pure BindsElementLambda(name: String): Boolean
+  verify "collection lambda bindings" {
+    ("map") == true
+    ("filter") == true
+    ("sort") == true
+    ("any") == true
+    ("exists") == true
+    ("some") == true
+    ("all") == true
+    ("forall") == true
+    ("every") == true
+    ("fold") == false
+    ("slice") == false
+  }
+{
+  return match name {
+    "map" => true
+    "filter" => true
+    "sort" => true
+    "any" => true
+    "exists" => true
+    "some" => true
+    "all" => true
+    "forall" => true
+    "every" => true
+    _ => false
+  };
+}
+
+union CollectionResultContract {
+  SameList
+  LambdaList
+  StringList
+  MapKeys
+  MapValues
+  Unknown
+}
+
+pure CollectionResultOf(name: String): CollectionResultContract
+  verify "collection result contracts" {
+    ("add") == CollectionResultContract.SameList
+    ("set") == CollectionResultContract.SameList
+    ("filter") == CollectionResultContract.SameList
+    ("sort") == CollectionResultContract.SameList
+    ("take") == CollectionResultContract.SameList
+    ("drop") == CollectionResultContract.SameList
+    ("reverse") == CollectionResultContract.SameList
+    ("distinct") == CollectionResultContract.SameList
+    ("map") == CollectionResultContract.LambdaList
+    ("split") == CollectionResultContract.StringList
+    ("keys") == CollectionResultContract.MapKeys
+    ("values") == CollectionResultContract.MapValues
+    ("last") == CollectionResultContract.Unknown
+  }
+{
+  return match name {
+    "add" => CollectionResultContract.SameList
+    "set" => CollectionResultContract.SameList
+    "filter" => CollectionResultContract.SameList
+    "sort" => CollectionResultContract.SameList
+    "take" => CollectionResultContract.SameList
+    "drop" => CollectionResultContract.SameList
+    "reverse" => CollectionResultContract.SameList
+    "distinct" => CollectionResultContract.SameList
+    "map" => CollectionResultContract.LambdaList
+    "split" => CollectionResultContract.StringList
+    "keys" => CollectionResultContract.MapKeys
+    "values" => CollectionResultContract.MapValues
+    _ => CollectionResultContract.Unknown
   };
 }

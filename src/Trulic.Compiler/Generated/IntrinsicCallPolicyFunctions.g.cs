@@ -44,4 +44,85 @@ public static class IntrinsicCallPolicyFunctions
         #line default
     }
 
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>collection lambda bindings: &quot;map&quot; == true</description></item>
+    ///   <item><description>collection lambda bindings: &quot;filter&quot; == true</description></item>
+    ///   <item><description>collection lambda bindings: &quot;sort&quot; == true</description></item>
+    ///   <item><description>collection lambda bindings: &quot;any&quot; == true</description></item>
+    ///   <item><description>collection lambda bindings: &quot;exists&quot; == true</description></item>
+    ///   <item><description>collection lambda bindings: &quot;some&quot; == true</description></item>
+    ///   <item><description>collection lambda bindings: &quot;all&quot; == true</description></item>
+    ///   <item><description>collection lambda bindings: &quot;forall&quot; == true</description></item>
+    ///   <item><description>collection lambda bindings: &quot;every&quot; == true</description></item>
+    ///   <item><description>collection lambda bindings: &quot;fold&quot; == false</description></item>
+    ///   <item><description>collection lambda bindings: &quot;slice&quot; == false</description></item>
+    /// </list>
+    /// </remarks>
+    public static bool BindsElementLambda(string name)
+    {
+        #line default
+        #line default
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
+        #line 187 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        return name switch
+        {
+            "map" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, true),
+            "filter" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 1, true),
+            "sort" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 2, true),
+            "any" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 3, true),
+            "exists" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 4, true),
+            "some" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 5, true),
+            "all" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 6, true),
+            "forall" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 7, true),
+            "every" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 8, true),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 9, false),
+        };
+        #line default
+    }
+
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>collection result contracts: &quot;add&quot; == CollectionResultContract.SameList</description></item>
+    ///   <item><description>collection result contracts: &quot;set&quot; == CollectionResultContract.SameList</description></item>
+    ///   <item><description>collection result contracts: &quot;filter&quot; == CollectionResultContract.SameList</description></item>
+    ///   <item><description>collection result contracts: &quot;sort&quot; == CollectionResultContract.SameList</description></item>
+    ///   <item><description>collection result contracts: &quot;take&quot; == CollectionResultContract.SameList</description></item>
+    ///   <item><description>collection result contracts: &quot;drop&quot; == CollectionResultContract.SameList</description></item>
+    ///   <item><description>collection result contracts: &quot;reverse&quot; == CollectionResultContract.SameList</description></item>
+    ///   <item><description>collection result contracts: &quot;distinct&quot; == CollectionResultContract.SameList</description></item>
+    ///   <item><description>collection result contracts: &quot;map&quot; == CollectionResultContract.LambdaList</description></item>
+    ///   <item><description>collection result contracts: &quot;split&quot; == CollectionResultContract.StringList</description></item>
+    ///   <item><description>collection result contracts: &quot;keys&quot; == CollectionResultContract.MapKeys</description></item>
+    ///   <item><description>collection result contracts: &quot;values&quot; == CollectionResultContract.MapValues</description></item>
+    ///   <item><description>collection result contracts: &quot;last&quot; == CollectionResultContract.Unknown</description></item>
+    /// </list>
+    /// </remarks>
+    public static CollectionResultContract CollectionResultOf(string name)
+    {
+        #line default
+        #line default
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
+        #line 227 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        return name switch
+        {
+            "add" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 0, CollectionResultContract.SameList),
+            "set" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 1, CollectionResultContract.SameList),
+            "filter" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 2, CollectionResultContract.SameList),
+            "sort" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 3, CollectionResultContract.SameList),
+            "take" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 4, CollectionResultContract.SameList),
+            "drop" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 5, CollectionResultContract.SameList),
+            "reverse" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 6, CollectionResultContract.SameList),
+            "distinct" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 7, CollectionResultContract.SameList),
+            "map" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 8, CollectionResultContract.LambdaList),
+            "split" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 9, CollectionResultContract.StringList),
+            "keys" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 10, CollectionResultContract.MapKeys),
+            "values" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 11, CollectionResultContract.MapValues),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 12, CollectionResultContract.Unknown),
+        };
+        #line default
+    }
+
 }

@@ -2288,6 +2288,9 @@ public static class ExpressionEmitter
                 : Emit(call.Target);
         var args = string.Join(", ", call.Arguments.Select(Emit));
 
+        if (TypedIntrinsicName(call.Target) is not null)
+            return EmitDeclaredCall(call, target, args);
+
         if (TryEmitMemberIntrinsic(target, args, call.Arguments, foldSeedWidth) is { } memberIntrinsic)
             return memberIntrinsic;
 
@@ -2611,7 +2614,22 @@ public static class ExpressionEmitter
         if (IntrinsicOperationOf(ma) is { } operation)
             return EmitIntrinsicOperation(operation, ma.Object, []);
         var target = $"{EmitReceiver(ma.Object)}.{ma.MemberName}";
+        if (Analysis.IntrinsicCallSignatures.Named(ma.MemberName).Count > 0)
+            return target;
         return TryEmitMemberIntrinsic(target, "", [], null) ?? target;
+    }
+
+    private static string? TypedIntrinsicName(AstNode target)
+    {
+        var name = target switch
+        {
+            MemberAccessExpr member => member.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified => qualified.Parts[^1],
+            _ => null,
+        };
+        return name is not null && Analysis.IntrinsicCallSignatures.Named(name).Count > 0
+            ? name
+            : null;
     }
 
     /// <summary>

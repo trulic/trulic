@@ -27,6 +27,29 @@ internal static class ExpressionTypes
         if (node is IdentifierExpr id && types.TryGetValue(id.Name, out var typed))
             return typed;
 
+        if (node is ListExpr { Elements.Count: > 0 } list
+            && !analysis.RebindsBuiltInName("List"))
+        {
+            var element = ResolveDeclaredTypeRef(list.Elements[0], scope, types, analysis);
+            if (element is not null && list.Elements.Skip(1).All(item =>
+                    ResolveDeclaredTypeRef(item, scope, types, analysis) is { } candidate
+                    && analysis.ValueFitsSlot(candidate, element)))
+            {
+                return new TypeRef("List", [element], list.Location);
+            }
+        }
+
+        if (node is IndexExpr index)
+        {
+            var collection = ResolveDeclaredTypeRef(index.Collection, scope, types, analysis);
+            var resolved = collection is null ? null : analysis.ResolveBaseTypeRef(collection);
+            return resolved switch
+            {
+                { Name: "List", TypeArgs.Count: 1 } => resolved.TypeArgs[0],
+                _ => null,
+            };
+        }
+
         if (node is MemberAccessExpr member)
         {
             var objectType = ResolveDeclaredTypeRef(member.Object, scope, types, analysis);
@@ -44,10 +67,14 @@ internal static class ExpressionTypes
             if (signature is not null)
             {
                 var receiver = ResolveDeclaredTypeRef(calledMember.Object, scope, types, analysis);
-                return IntrinsicCallSignatures.ResultOf(signature,
+                var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
                     receiver is null ? null : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
                     call.Location);
+                if (intrinsicResult is not null) return intrinsicResult;
             }
+
+            if (CollectionIntrinsicResult(call, calledMember, scope, types, analysis) is { } collectionResult)
+                return collectionResult;
         }
 
         if (BytesMembers.AsMemberPath(node, scope) is { } propertyMember)
@@ -69,6 +96,73 @@ internal static class ExpressionTypes
         return ResolveDeclaredType(node, scope, analysis) is { } declared
             ? TypeRef.Simple(declared, node.Location)
             : null;
+    }
+
+    private static TypeRef? CollectionIntrinsicResult(
+        CallExpr call,
+        MemberAccessExpr member,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis)
+    {
+        var receiver = ResolveDeclaredTypeRef(member.Object, scope, types, analysis);
+        var resolved = receiver is null ? null : analysis.ResolveBaseTypeRef(receiver);
+        var contract = IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionResultOf(
+            member.MemberName);
+        return contract switch
+        {
+            IntrinsicCallPolicy.CollectionResultContract.Variants.SameList
+                when resolved is { Name: "List", TypeArgs.Count: 1 } =>
+                resolved with { Location = call.Location },
+            IntrinsicCallPolicy.CollectionResultContract.Variants.LambdaList
+                when resolved is { Name: "List", TypeArgs.Count: 1 }
+                      && call.Arguments is [LambdaExpr lambda]
+                      && LambdaResult(lambda, resolved.TypeArgs[0], scope, types, analysis) is { } result =>
+                new TypeRef("List", [result], call.Location),
+            IntrinsicCallPolicy.CollectionResultContract.Variants.StringList
+                when resolved is { Name: "String" } =>
+                new TypeRef("List", [TypeRef.Simple("String", call.Location)], call.Location),
+            IntrinsicCallPolicy.CollectionResultContract.Variants.MapKeys
+                when resolved is { Name: "Map", TypeArgs.Count: 2 } =>
+                new TypeRef("List", [resolved.TypeArgs[0]], call.Location),
+            IntrinsicCallPolicy.CollectionResultContract.Variants.MapValues
+                when resolved is { Name: "Map", TypeArgs.Count: 2 } =>
+                new TypeRef("List", [resolved.TypeArgs[1]], call.Location),
+            _ => null,
+        };
+    }
+
+    private static TypeRef? LambdaResult(
+        LambdaExpr lambda,
+        TypeRef parameterType,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis)
+    {
+        var lambdaScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        lambdaScope[lambda.Parameter] = parameterType.Name;
+        var lambdaTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        lambdaTypes[lambda.Parameter] = parameterType;
+        return ResolveDeclaredTypeRef(lambda.Body, lambdaScope, lambdaTypes, analysis);
+    }
+
+    public static TypeRef? CollectionLambdaParameterType(
+        CallExpr call,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis)
+    {
+        var member = ResolveMemberPath(call.Target, scope, types, analysis);
+        if (member is null || !IntrinsicMemberCalls.TakesElementLambda(member.MemberName))
+            return null;
+        var receiver = ResolveDeclaredTypeRef(member.Object, scope, types, analysis);
+        var resolved = receiver is null ? null : analysis.ResolveBaseTypeRef(receiver);
+        return resolved switch
+        {
+            { Name: "List", TypeArgs.Count: 1 } => resolved.TypeArgs[0],
+            { Name: "Map", TypeArgs.Count: 2 } => resolved.TypeArgs[1],
+            _ => null,
+        };
     }
 
     public static MemberAccessExpr? ResolveMemberPath(
@@ -162,8 +256,8 @@ internal static class ExpressionTypes
                 // (`Channel.RowFailure`), which denotes a value of the UNION.
                 // NOTE: the scope is this resolver's binding authority, and a
                 // caller whose scope under-reports binders (BoundSite.Scope
-                // drops lambda params and unresolvable arm bindings — see the
-                // binder notes) inherits that gap here: a dropped binder named
+                // drops unowned lambda params and unresolvable arm bindings —
+                // see the binder notes) inherits that gap here: a dropped binder named
                 // like a union reads as "not a value" and resolves as the
                 // union. Callers owning such scopes must decline upstream.
                 if (q.Parts[q.Parts.Count - 1] == "text")
@@ -908,6 +1002,7 @@ internal static class ExpressionTypes
         IdentifierExpr id => id.Name,
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
         MemberAccessExpr m => $"{DescribeInput(m.Object)}.{m.MemberName}",
+        IndexExpr i => $"{DescribeInput(i.Collection)}[{CodeGen.TrulicExpressionFormatter.Format(i.Index)}]",
         _ => "column",
     };
 

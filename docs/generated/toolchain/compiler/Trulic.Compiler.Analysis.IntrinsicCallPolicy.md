@@ -3,9 +3,9 @@
 ## Rationale
 
 > One policy owns each intrinsic member's receiver shape, argument roles,
-> result shape, call form, and equality requirement. The C# seam translates
-> these domain rows to TypeRef operations and diagnostics. The compiler uses
-> the checked-in bootstrap snapshot from ADR-0018.
+> result shape, call form, equality requirement, and collection-lambda binding.
+> The C# seam translates these domain rows to TypeRef operations and diagnostics.
+> The compiler uses the checked-in bootstrap snapshot from ADR-0018.
 
 ## Unions
 
@@ -40,6 +40,15 @@
 - **`Found`(Value: IntrinsicSignature)**
 - **`Unknown`**
 
+### `CollectionResultContract`
+
+- **`SameList`**
+- **`LambdaList`**
+- **`StringList`**
+- **`MapKeys`**
+- **`MapValues`**
+- **`Unknown`**
+
 ## Shapes
 
 ### `IntrinsicSignature`
@@ -68,4 +77,40 @@
   - `"flatten"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NestedListReceiver, Arguments: [], Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult })
   - `"remove"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver, Arguments: [ArgumentContract.MapKey], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
   - `"sort"` == SignatureLookup.Unknown
+
+### `pure BindsElementLambda(name: String): Boolean`
+
+**Verified behaviors:**
+
+- **collection lambda bindings** _[verified]_
+  - `"map"` == true
+  - `"filter"` == true
+  - `"sort"` == true
+  - `"any"` == true
+  - `"exists"` == true
+  - `"some"` == true
+  - `"all"` == true
+  - `"forall"` == true
+  - `"every"` == true
+  - `"fold"` == false
+  - `"slice"` == false
+
+### `pure CollectionResultOf(name: String): CollectionResultContract`
+
+**Verified behaviors:**
+
+- **collection result contracts** _[verified]_
+  - `"add"` == CollectionResultContract.SameList
+  - `"set"` == CollectionResultContract.SameList
+  - `"filter"` == CollectionResultContract.SameList
+  - `"sort"` == CollectionResultContract.SameList
+  - `"take"` == CollectionResultContract.SameList
+  - `"drop"` == CollectionResultContract.SameList
+  - `"reverse"` == CollectionResultContract.SameList
+  - `"distinct"` == CollectionResultContract.SameList
+  - `"map"` == CollectionResultContract.LambdaList
+  - `"split"` == CollectionResultContract.StringList
+  - `"keys"` == CollectionResultContract.MapKeys
+  - `"values"` == CollectionResultContract.MapValues
+  - `"last"` == CollectionResultContract.Unknown
 

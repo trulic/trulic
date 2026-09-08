@@ -240,9 +240,9 @@ public class AliasWalkConvergenceTests
                     + "module that DECLARED it when a selective import hides it from the "
                     + "consumer — one lookup in a module the caller already holds, not a walk"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (6, 2, "two SEPARATE questions in one file, not one walk: the type-resolution family "
-                    + "(ResolveBaseTypeRef / ResolveBaseTypeName / AliasChainContains / inherited checks, all ending at a "
-                    + "primitive) and VisibleUnions, which enumerates domains without walking aliases"),
+                (10, 2, "two SEPARATE questions in one file, not one walk: the type-resolution family "
+                    + "(base resolution, declared identity, slot compatibility and equality, all retaining each TypeRef's "
+                    + "declaring module) and VisibleUnions, which enumerates domains without walking aliases"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
                     + "the domain lookup is a single DomainOf per declaration, with no chain"),

@@ -79,15 +79,11 @@ internal static class MatchExhaustivenessGenerator
     {
         // Day-1 subject shape: a bare identifier. Its declared type comes from
         // the BINDER's scope at this site, never from a re-derived parameter
-        // lookup. That difference is load-bearing, not stylistic: a lambda
-        // parameter shadowing an outer name (`xs.filter(n => match n { … })`)
-        // is a DIFFERENT value of a DIFFERENT type, and BoundSites deliberately
-        // UN-TYPES a shadowing lambda parameter so a consumer declines instead
-        // of reasoning over the outer type. Reading `fn.Params` here would type
-        // such a subject `Integer` while the real subject is a `Decimal`, over
-        // which the same guards are not total — a FALSE `Verified` on a match
-        // that throws at run time. No entry in scope means no positive typing,
-        // so the site is skipped.
+        // lookup. That difference is load-bearing: a collection lambda
+        // parameter takes the receiver's element type, while an unowned lambda
+        // parameter stays untyped. Reading `fn.Params` here could instead reuse
+        // a shadowed outer declaration and verify a match over the wrong domain.
+        // No entry in scope means no positive typing, so the site is skipped.
         if (match.Subject is not IdentifierExpr subjectId) return;
         if (!site.Scope.TryGetValue(subjectId.Name, out var declaredTypeName)) return;
         var subjectType = analysis.ResolveBaseTypeName(declaredTypeName);
