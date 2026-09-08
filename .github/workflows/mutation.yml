@@ -79,7 +79,9 @@ jobs:
                   for file in report["files"].values()
                   for mutant in file["mutants"]
               ]
-          except (OSError, json.JSONDecodeError, KeyError, TypeError) as error:
+              if not all(isinstance(mutant, dict) for mutant in mutants):
+                  raise TypeError("a mutant entry is not an object")
+          except (OSError, json.JSONDecodeError, KeyError, TypeError, AttributeError) as error:
               sys.exit(f"The Runtime mutation report is malformed: {error}")
           complete = {"Killed", "Survived", "Timeout", "NoCoverage", "CompileError", "Ignored"}
           incomplete = sorted({mutant.get("status") for mutant in mutants} - complete, key=str)

@@ -12,11 +12,11 @@ question of every entry below; AGENTS.md § Testing guidelines states it.
 
 | | Stryker.NET | `compile mutate` |
 |---|---|---|
-| Mutates | C# source of `Trulic.Compiler` | dogfooded `.trulic` modules |
+| Mutates | C# source of `Trulic.Compiler` and `Trulic.Runtime` | dogfooded `.trulic` modules |
 | Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, on the triggers derived below |
 | Can fail the build | not on the score (`thresholds.break` below); the scheduled run refuses to publish under the fault modes derived below | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
 | Catalog | Stryker's, at `"mutation-level": "Standard"` | `MutationOp`, a closed union (ADR-0019) |
-| Published as | the README badge and per-shard table | per-declaration diagnostics; no badge |
+| Published as | the README badge and per-shard table; separate Runtime report artifact | per-declaration diagnostics; no badge |
 
 The published number gates nothing. The gate publishes no number.
 
