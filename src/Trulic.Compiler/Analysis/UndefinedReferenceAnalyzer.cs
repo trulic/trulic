@@ -367,8 +367,11 @@ public static class UndefinedReferenceAnalyzer
 
         foreach (var entry in transitions.Entries)
         {
-            // Arrow checks and with-updates see the host's fields, the
-            // transition's parameters, and the block's capabilities.
+            // Every arrow position sees the host's fields, the transition's
+            // parameters, and the block's capabilities. `self` is the
+            // rewriter's vocabulary rather than the author's, so it is not a
+            // name an arrow binds — `AnnotatedLetRootReachabilityTests` owns
+            // that line, in `SelfIsNotAWritableIdentifier_InATransitionArrow`.
             var scope = Scope(fieldScope);
             scope.UnionWith(entry.Params.Select(p => p.Name));
             scope.UnionWith(transitions.Capabilities);
@@ -379,10 +382,40 @@ public static class UndefinedReferenceAnalyzer
                     WalkCheck(check, scope, context);
                 foreach (var update in arrow.WithUpdates)
                     Walk(update.Value, scope, context);
-                // The arrow's target variant is a state name, not a value
-                // reference — #463's TRULIC2006 validates it.
+                WalkTransitionTarget(arrow.TargetVariant, scope, context);
             }
         }
+    }
+
+    /// <summary>
+    /// A transition arrow's target. The target NAMES a state, and that name has
+    /// its own owners — #463's TRULIC2006 for an unknown variant and
+    /// <see cref="TransitionGraphAnalyzer"/>'s TRULIC2066 for a form the graph
+    /// cannot place — so the head is never validated here; validating it too
+    /// would report one typo twice, in two vocabularies.
+    /// <para>
+    /// The payload ARGUMENTS are ordinary value references.
+    /// <see cref="Binding.CodeRootEnumerator"/> roots them as
+    /// <c>CodeRootKind.TransitionTarget</c>, and the emitter lowers them into
+    /// the entry method beside the guards and the <c>with</c> updates. An
+    /// argument this walk does not read is a name nothing resolves, and it
+    /// reaches the host compiler as a raw CS0103
+    /// (<c>probes/979-transition-target-payload-unresolved</c>).
+    /// </para>
+    /// <para>
+    /// Only the call form carries a payload. TRULIC2066 refuses every other
+    /// shape a target can parse as, and
+    /// <c>TransitionTargetPayloadScopeTests.BracedTargetPayload_IsRefusedByTheGraphOwner</c>
+    /// holds that line — so this walk follows the target grammar rather than
+    /// re-deriving it.
+    /// </para>
+    /// </summary>
+    private static void WalkTransitionTarget(AstNode target, HashSet<string> scope, Context context)
+    {
+        if (target is not CallExpr call)
+            return;
+        foreach (var argument in call.Arguments)
+            Walk(argument, scope, context);
     }
 
     private static void AnalyzeProjection(ProjectionDecl projection, Context context)
@@ -493,6 +526,17 @@ public static class UndefinedReferenceAnalyzer
 
             case Block block:
                 WalkBlock(block, scope, context);
+                break;
+
+            // A match arm's body is a block OR a statement: `ParseMatchArmBody`
+            // wraps a plain expression arm (`Point => zzz`) in an ExprStatement.
+            // A statement that reaches this walk with no case is every name
+            // under it unchecked, at every position the analyzer reads — a
+            // nested `match` in a transition target payload included
+            // (#594, `probes/594-expression-shaped-arm-body`).
+            case ExprStatement or ReturnStatement or LetStatement
+                or RejectStatement or EmitStatement or IfStatement:
+                WalkStatement(node, scope, context);
                 break;
 
             case LambdaExpr lambda:

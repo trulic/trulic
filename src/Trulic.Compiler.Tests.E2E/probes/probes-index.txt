@@ -265,6 +265,7 @@
 979-pattern-head-spelled-like-the-function
 979-pure-calls-contextual
 979-short-circuit-guard-not-threaded
+979-transition-target-payload-bare-field
 979-transition-target-payload-unresolved
 979-verify-row-edge-closes-a-cycle
 990-alias-bound-payload-literal

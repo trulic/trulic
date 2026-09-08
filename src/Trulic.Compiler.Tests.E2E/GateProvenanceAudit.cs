@@ -1006,6 +1006,11 @@ internal static class GateProvenanceAudit
                 "Positions is the axis the fix turns on — where a field path appears — and it is "
                 + "hand-kept. The positions a transition body can hold belong to the self "
                 + "rewrite's own walk, which nothing here asks"),
+            ["TransitionTargetPayloadScopeTests"] = new(
+                StatedUnowned, "UnresolvablePayload_IsRefusedInTrulic",
+                "the three payload-shape grids are hand-kept, and the class says so: the target "
+                + "grammar is ParsePostfixExpr and no owner enumerates the expression forms "
+                + "under it, so a shape missing from the grids is one this gate does not judge"),
             ["UfcsEmitTargetE2ETests"] = new(
                 NoClaim, "",
                 "four emit sites, each pinned by emitted text and by execution"),

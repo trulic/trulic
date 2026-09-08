@@ -411,6 +411,146 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     // =========================================================================
+    // Transition target payloads (#979)
+    // =========================================================================
+
+    /// <summary>The transition scope, spelled once for every target-payload case
+    /// below. The block carries a capability, the entry a parameter, and the host
+    /// a field, so one module crosses every source the arrow binds.</summary>
+    private static string TargetModule(string target) => $$"""
+        module Test.Undef
+        union St {
+          Draft
+          Cancelled(Reason: String)
+        }
+        error Bad { Nope }
+        pure Describe(text: String): String { return text; }
+        shape Order {
+          Status: St
+          Note: String
+          transitions on Status {
+            using [Moment]
+            Cancel(reason: String) {
+              Draft => {{target}}
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void TransitionTargetPayload_UndefinedValue_ProducesTRULIC2002()
+    {
+        var diags = Analyze(TargetModule("Cancelled(reasn)"));
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal("Value 'reasn' is not defined; did you mean 'reason'?", error.Message);
+        Assert.Equal(14, error.Location.Line);
+        Assert.Equal(26, error.Location.Column);
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_UndefinedFunction_ProducesTRULIC2002()
+    {
+        var diags = Analyze(TargetModule("Cancelled(Describ(reason))"));
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Function 'Describ' is not defined; did you mean 'Describe'?", error.Message);
+        Assert.Equal(14, error.Location.Line);
+        Assert.Equal(26, error.Location.Column);
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_UndefinedQualifiedHead_ProducesTRULIC2002()
+    {
+        var diags = Analyze(TargetModule("Cancelled(Nonsense.Label)"));
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("Qualified name 'Nonsense.Label' is not defined", error.Message);
+        Assert.Equal(14, error.Location.Line);
+        Assert.Equal(26, error.Location.Column);
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_UndefinedValueUnderANestedBinder_ProducesTRULIC2002()
+    {
+        var diags = Analyze(TargetModule("""
+            Cancelled(match Status {
+                    Draft => reasn
+                    Cancelled(r) => r
+                  })
+            """));
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'reasn' is not defined; did you mean 'reason'?", error.Message);
+        Assert.Equal(15, error.Location.Line);
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_QualifiedVariantCall_IsWalked()
+    {
+        var diags = Analyze(TargetModule("St.Cancelled(reasn)"));
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'reasn' is not defined; did you mean 'reason'?", error.Message);
+        Assert.Equal(14, error.Location.Line);
+        Assert.Equal(29, error.Location.Column);
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_FieldParameterCapabilityAndCall_NoDiagnostic()
+    {
+        foreach (var payload in new[] { "reason", "Note", "Describe(reason)", "Moment", "\"fixed\"" })
+        {
+            var diags = Analyze(TargetModule($"Cancelled({payload})"));
+            Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        }
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_NestedBinderBindsItsPayload_NoDiagnostic()
+    {
+        var diags = Analyze(TargetModule("""
+            Cancelled(match Status {
+                    Draft => reason
+                    Cancelled(r) => r
+                  })
+            """));
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    /// <summary>
+    /// The target's HEAD names a state, and TRULIC2006 / TRULIC2066 own it. A
+    /// walk that validated the head too would report one typo twice, in two
+    /// vocabularies.
+    /// </summary>
+    [Fact]
+    public void TransitionTargetHead_UnknownVariant_IsNotAValueReference()
+    {
+        var diags = Analyze(TargetModule("Cancelld(reason)"));
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    /// <summary>
+    /// <c>self</c> is the rewriter's vocabulary, not the author's
+    /// (<c>AnnotatedLetRootReachabilityTests.SelfIsNotAWritableIdentifier_InATransitionArrow</c>).
+    /// The new position answers the same way as the guard beside it, so one
+    /// spelling does not get two verdicts inside one arrow.
+    /// </summary>
+    [Fact]
+    public void TransitionTargetPayload_Self_IsRefusedAsTheGuardRefusesIt()
+    {
+        var target = Assert.Single(
+            Analyze(TargetModule("Cancelled(self.Note)")),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'self' is not defined", target.Message);
+
+        var guard = Assert.Single(
+            Analyze(TargetModule("""
+                Cancelled(reason)
+                        check self.Note == reason rejects Bad.Nope
+                """)),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'self' is not defined", guard.Message);
+    }
+
+
+    // =========================================================================
     // Projection scopes
     // =========================================================================
 

@@ -1,0 +1,28 @@
+module Probe
+
+// `UfcsRewriter.RewriteTransitionArrow` rewrites an arrow's `check` clauses and
+// its `with` updates, and skips `arrow.TargetVariant`. A name the rewrite would
+// have supplied therefore emits verbatim into the transitions class, which has
+// no such name. A field is one instance — only the rewrite turns `Note` into
+// `self.Note` — and a call to a function of the module is the other.
+//
+// `UndefinedReferenceAnalyzer` walks the payload and admits `Note`, because a
+// field IS the author's vocabulary for this position everywhere else in the
+// arrow. The refusal would have to come from the rewrite owner instead.
+
+union St {
+  Draft
+  Cancelled(Reason: String)
+}
+
+entity Order {
+  Id: Uuid
+  Note: String
+  Status: St
+
+  transitions on Status {
+    Cancel() {
+      Draft => Cancelled(Note)
+    }
+  }
+}

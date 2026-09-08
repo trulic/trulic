@@ -172,6 +172,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A transition target's payload is checked (#979).** `Draft => Cancelled(reasn)`
+  passed `compile check` and reached the host compiler as a raw CS0103, because
+  `UndefinedReferenceAnalyzer` walked an arrow's guards and its `with` updates
+  and skipped the target. `Binding.CodeRootEnumerator` already roots the target
+  payload as executable code, and the emitter lowers it into the entry method
+  beside the other two. The walk now reads the payload arguments in the same
+  scope, so an argument that names nothing is **TRULIC2002** at the argument —
+  the same error the name gets in any other position. The target's NAME stays
+  the state owner's: **TRULIC2006** and **TRULIC2066** answer for it, so one
+  typo is not reported twice.
+- **An expression-shaped match arm body is checked (#594).**
+  `match s { Point => zzzUndefined  _ => 0 }` passed `compile check` while the
+  block-bodied spelling of the same arm was refused. `ParseMatchArmBody` wraps a
+  plain expression arm in an `ExprStatement`, a node kind the undefined-reference
+  walk had no case for, so every name under such an arm went unchecked at every
+  position the analyzer reads. The walk now dispatches a statement-shaped arm
+  body, which is also what makes a `match` inside a transition target payload
+  reachable.
 - **A partial pattern no longer counts as covering its variant (#979).**
   `match s { Rect { Width: 1, Height: 1 } => 1  Circle(r) => r * r }` passed
   `compile check` with no diagnostic, and every `Rect` whose width is not 1
