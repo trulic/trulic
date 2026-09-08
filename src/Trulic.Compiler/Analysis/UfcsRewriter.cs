@@ -3282,6 +3282,33 @@ internal static class UfcsRewriter
     /// <see cref="VariantDomains.BuildIndex"/>.
     /// </para>
     /// </summary>
+    internal static IEnumerable<(AstNode Decl, ModuleDecl Owner)> VisibleDeclarations(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        foreach (var decl in module.Declarations)
+            yield return (decl, module);
+
+        var lookup = moduleLookup
+            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
+        if (lookup is null)
+            yield break;
+
+        foreach (var import in module.Imports)
+        {
+            if (!lookup.TryGetValue(import.ModulePath, out var imported)
+                || ReferenceEquals(imported, module))
+                continue;
+            var filter = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var decl in imported.Declarations)
+                if (filter is null || filter.Contains(DeclaredName(decl) ?? string.Empty))
+                    yield return (decl, imported);
+        }
+    }
+
     /// <summary>
     /// The capabilities each <c>contextual</c> callee this module can SEE
     /// declares (ADR-0011), by BARE name, first declaration wins.
@@ -3319,33 +3346,6 @@ internal static class UfcsRewriter
             }
         }
         return capabilities;
-    }
-
-    internal static IEnumerable<(AstNode Decl, ModuleDecl Owner)> VisibleDeclarations(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
-    {
-        foreach (var decl in module.Declarations)
-            yield return (decl, module);
-
-        var lookup = moduleLookup
-            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
-        if (lookup is null)
-            yield break;
-
-        foreach (var import in module.Imports)
-        {
-            if (!lookup.TryGetValue(import.ModulePath, out var imported)
-                || ReferenceEquals(imported, module))
-                continue;
-            var filter = import.TypeList.Count > 0
-                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                : null;
-            foreach (var decl in imported.Declarations)
-                if (filter is null || filter.Contains(DeclaredName(decl) ?? string.Empty))
-                    yield return (decl, imported);
-        }
     }
 
     /// <summary>

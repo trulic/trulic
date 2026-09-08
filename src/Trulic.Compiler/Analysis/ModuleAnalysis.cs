@@ -744,7 +744,7 @@ internal sealed class ModuleAnalysis
                 : new Dictionary<string, string>(StringComparer.Ordinal),
             callSignatures.Slots,
             callSignatures.Capabilities,
-            UfcsRewriter.VisibleCalleeCapabilities(module, allModules: null, moduleLookup: byName),
+            UfcsRewriter.VisibleCalleeCapabilities(module, allModules, byName),
             VariantDomains.ReboundBuiltInNames(module, byName),
             VariantDomains.DeclarationClaimedBuiltInNames(module, byName));
     }
