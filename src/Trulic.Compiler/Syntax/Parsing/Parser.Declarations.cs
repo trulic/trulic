@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -652,16 +653,8 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // check
 
-        // Optional label (#210): a leading string literal between `check` and
-        // the condition names the check. But a condition can itself begin with a
-        // string literal — `check "US" == country …`, `check "x".length > 0 …`,
-        // `check "x".contains(v) …` — where the string is the left operand. So a
-        // leading string is the label only when the token after it cannot
-        // continue an expression; an infix operator, a `.`/`[` postfix, or a
-        // `rejects` (an empty-looking condition) means the string starts the
-        // condition instead.
         string? label = null;
-        if (Kind == TokenKind.StringLiteral && !StringContinuesAsCondition(Peek().Kind))
+        if (Kind == TokenKind.StringLiteral && !StringContinuesAsCondition(Peek()))
             label = Advance().Value;
 
         var condition = ParseExpr();
@@ -692,36 +685,32 @@ public sealed partial class Parser
     }
 
     /// <summary>
-    /// True when a token immediately following a leading string literal in a
-    /// <c>check</c> clause makes that string the start of the <em>condition</em>
-    /// (its left operand or an empty-looking condition), not a label (#210): an
-    /// infix operator, a <c>.</c>/<c>[</c> postfix continuation, or the
-    /// <c>rejects</c> keyword. Any other following token (an identifier, literal,
-    /// etc.) begins a fresh condition, so the string is the label.
+    /// True when the token after a leading string literal in a <c>check</c>
+    /// clause makes that string the start of the <em>condition</em> rather than
+    /// the clause's label (#210).
     /// <para>
-    /// The list answers TWO questions, and a token leaves it only when both
-    /// answers move. The first is whether a <c>String</c> left operand can
-    /// continue through the token at all: TRULIC2117 states that it joins with
-    /// <c>+</c>, orders, compares with <c>==</c>/<c>!=</c>, and takes the
-    /// <c>.</c> and <c>[</c> postfixes, so <c>(</c> (no value is callable
-    /// through a string literal) and <c>-</c> have no program behind the
-    /// condition reading. The second is whether a condition can OPEN with the
-    /// token: <c>&amp;&amp;</c>, <c>||</c>, <c>*</c> and <c>/</c> cannot, so
-    /// they stay and the reader gets the message that names the operator.
-    /// <c>(</c> and <c>-</c> answer yes to the second and no to the first, so
-    /// <c>check "at-least-18" (value &gt;= 18)</c> is a labelled check over a
-    /// parenthesized condition
-    /// (<c>probes/979-labelled-check-with-parenthesised-condition</c>).
+    /// One question decides it: does the language define an expression that
+    /// CONTINUES from a <c>String</c> through this token? The binary half is
+    /// <see cref="ExpressionTypes.StringTakesOperator"/>, so a <c>String</c>
+    /// pair added to the scalar table reaches this rule with no edit here. The
+    /// postfix half is the two suffixes a <c>String</c> value takes, a member
+    /// and an index; nothing is callable through a string literal, so <c>(</c>
+    /// opens the condition after a label. <c>rejects</c> keeps the string as the
+    /// condition, so the clause reports the missing condition rather than a
+    /// missing <c>rejects</c>.
+    /// </para>
+    /// <para>
+    /// <c>-</c> is held against that answer while a <c>check</c> condition may
+    /// hold a non-<c>Boolean</c>
+    /// (<c>probes/996-check-condition-is-never-boolean</c>), which is what would
+    /// accept <c>check "high" - 1</c>. <c>CheckLabelContinuationTests</c> crosses
+    /// this rule against the owner and names the hold-back.
     /// </para>
     /// </summary>
-    private static bool StringContinuesAsCondition(TokenKind afterString) => afterString is
-        TokenKind.OrOr or TokenKind.AndAnd
-        or TokenKind.EqualEqual or TokenKind.NotEqual
-        or TokenKind.LessThan or TokenKind.GreaterThan
-        or TokenKind.LessEqual or TokenKind.GreaterEqual
-        or TokenKind.Plus or TokenKind.Star or TokenKind.Slash
-        or TokenKind.Dot or TokenKind.LBracket
-        or TokenKind.Rejects;
+    private static bool StringContinuesAsCondition(Token afterString) =>
+        afterString.Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.Rejects
+        || afterString.Kind is TokenKind.Minus
+        || ExpressionTypes.StringTakesOperator(afterString.Value);
 
     // -------------------------------------------------------------------------
     // Trait

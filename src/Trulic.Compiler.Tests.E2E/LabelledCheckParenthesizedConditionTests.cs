@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
@@ -17,8 +18,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A label is not a runtime value — no emitted message carries it — so the
 /// observable is the pair the label really feeds: the condition GUARDS the
 /// alias at run time, and the label ANCHORS the check in the generated
-/// documentation. A parse that dropped the label lost both at once, and neither
-/// half alone would have said so.
+/// documentation. A parse that dropped the label lost both at once.
 /// </para>
 /// </summary>
 public class LabelledCheckParenthesizedConditionTests
@@ -44,6 +44,13 @@ public class LabelledCheckParenthesizedConditionTests
         Assert.False((bool)validate.Invoke(null, [17L])!);
     }
 
+    /// <summary>
+    /// The whole check object, read out of the artifact rather than matched in
+    /// its text. Every field is asserted, so the label reaching the anchor is
+    /// stated beside the condition it labels — and the positional anchor an
+    /// unlabelled check falls back to (<c>#/types/Age/check/0</c>) cannot be
+    /// present alongside it, because there is exactly one object to read.
+    /// </summary>
     [Fact]
     public void TheLabel_AnchorsTheCheck_InTheGeneratedDocumentation()
     {
@@ -51,13 +58,20 @@ public class LabelledCheckParenthesizedConditionTests
         var analysis = SemanticAnalyzer.Analyze([module]);
         AssertAnalysisClean(analysis);
 
-        var json = DocumentationJsonEmitter.Emit([module], analysis, omitTimestamp: true);
+        using var artifact = JsonDocument.Parse(
+            DocumentationJsonEmitter.Emit([module], analysis, omitTimestamp: true));
 
-        Assert.Contains("\"label\": \"at-least-18\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"anchor\": \"#/types/Age/check/at-least-18\"", json, StringComparison.Ordinal);
-        // The positional fallback is what an unlabelled check anchors on, so its
-        // absence is the half that says the label reached the anchor.
-        Assert.DoesNotContain("\"anchor\": \"#/types/Age/check/0\"", json, StringComparison.Ordinal);
+        var alias = Assert.Single(
+            artifact.RootElement.GetProperty("modules").EnumerateArray()
+                .SelectMany(m => m.GetProperty("types").EnumerateArray()),
+            t => t.GetProperty("name").GetString() == "Age");
+
+        var check = Assert.Single(alias.GetProperty("checks").EnumerateArray());
+        Assert.Equal("at-least-18", check.GetProperty("label").GetString());
+        Assert.Equal("#/types/Age/check/at-least-18", check.GetProperty("anchor").GetString());
+        Assert.Equal("value >= 18", check.GetProperty("condition").GetString());
+        Assert.Equal("AgeError.InvalidAge", check.GetProperty("rejects").GetString());
+        Assert.False(check.TryGetProperty("because", out _));
     }
 
     private static Type CompileAlias()

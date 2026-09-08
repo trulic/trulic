@@ -912,6 +912,36 @@ public class TransitionAnalyzerTests
         Assert.Contains("wildcard", warning.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// A comparison pattern whose operand is a member path answers the same code
+    /// as one over a literal. The operand's node kind is what the exhaustiveness
+    /// owner reads through <c>ComparisonPatterns.IsLeadingOperatorPattern</c>,
+    /// and a mis-associated operand hid the pattern from it: the arm parsed as a
+    /// <c>MemberAccessExpr</c>, so the match answered TRULIC2102 instead.
+    /// </summary>
+    [Theory]
+    [InlineData("100.00")]
+    [InlineData("limits.Heavy")]
+    [InlineData("cap(1)")]
+    [InlineData("rows[0]")]
+    public void Match_ComparisonPatterns_AnswerTheSameCode_WhateverTheOperand(string operand)
+    {
+        var (func, symbols) = ParseFunctionWithSymbols($$"""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                > {{operand}} => "high"
+                <= {{operand}} => "low"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.NotNull(warning);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("wildcard", warning.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void Match_ComparisonPatterns_GuardedWildcard_DoesNotSuppressWarning()
     {

@@ -235,12 +235,10 @@ public sealed partial class Parser
     private AstNode ParsePostfixExpr() => ParsePostfixSuffixes(ParseAtom());
 
     /// <summary>
-    /// Reads the postfix suffixes — <c>.member</c>, <c>[index]</c>,
-    /// <c>(args)</c> — that follow <paramref name="expr"/>. The atom is a
-    /// parameter because two productions admit different atoms and the same
-    /// suffixes: <see cref="ParsePostfixExpr"/> reads any atom, and
-    /// <c>ParseComparisonPattern</c> reads the narrower set
-    /// <see cref="ParsePrimaryAtom"/> admits.
+    /// The postfix suffixes — <c>.member</c>, <c>[index]</c>, <c>(args)</c> —
+    /// over <paramref name="expr"/>. The atom is a parameter because two
+    /// productions admit different atoms and the same suffixes:
+    /// <see cref="ParseAtom"/> and <see cref="ParsePrimaryAtom"/>.
     /// </summary>
     private AstNode ParsePostfixSuffixes(AstNode expr)
     {
@@ -456,15 +454,10 @@ public sealed partial class Parser
     /// <summary>
     /// A leading-operator comparison pattern (<c>&gt;= 100.00</c>,
     /// <c>&gt; limits.Heavy</c>), read as <c>_ &lt;op&gt; &lt;operand&gt;</c>.
-    /// <para>
-    /// The operand takes the postfix suffixes, because the caller's own postfix
-    /// loop would otherwise read them as suffixes of the COMPARISON —
-    /// <c>&gt; limits.Heavy</c> became <c>(_ &gt; limits).Heavy</c>, which
-    /// analysis accepted and Roslyn refused
-    /// (<c>probes/979-comparison-pattern-swallows-member-access</c>). The atom
-    /// stays <see cref="ParsePrimaryAtom"/>, so the operand admits the same
-    /// heads it always did.
-    /// </para>
+    /// The operand consumes its own postfix suffixes, which the caller's loop
+    /// would otherwise read as suffixes of the COMPARISON. The atom stays
+    /// <see cref="ParsePrimaryAtom"/>, so the heads the operand admits are the
+    /// narrower set. <c>ComparisonPatternOperandTests</c> holds both halves.
     /// </summary>
     private BinaryExpr ParseComparisonPattern()
     {
