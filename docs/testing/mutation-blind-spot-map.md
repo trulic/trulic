@@ -53,6 +53,9 @@ badge with only a run-summary annotation to say why.
 The Runtime job applies a different publication rule. Its validator fails the
 job on an invalid report, and the artifact upload uses `if: always()` so the
 rejected report remains available for inspection.
+`WorkflowMutationHonestyTests.RuntimeMutationJob_UsesItsOwnHonestReportPath`
+holds the producer, validator, and upload order and the upload settings against
+the workflow.
 
 What they do share is the shape of their limits. Both derive edits from source
 that exists, so neither can mutate an absent arm or a paragraph, and the section
@@ -131,7 +134,7 @@ Mutant 859 changed the prefix result from `-1` to `+1`.
 against that exact edit and passed after the source was restored.
 
 `CompareText` contains 36 mutants: 28 killed, two timed out, three survived,
-and three covered block removals were ignored by Stryker's baseline exclusion.
+and three covered block removals were ignored by Stryker's already-covered filter.
 The survivors are 844 at line 69, 858 at line 75, and 874 at line 94. For 844,
 both minimum arms return the same value when their inputs are equal. For 858,
 equality has already returned before the changed branch is reached. For 874,

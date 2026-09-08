@@ -193,6 +193,57 @@ public class WorkflowMutationHonestyTests
         var jobs = Child(WorkflowRoot(), "jobs");
         var runtime = Child(jobs, RuntimeJob);
         Assert.NotNull(runtime);
+        AssertRuntimePublicationContract(Assert.IsType<YamlMappingNode>(runtime));
+
+        var aggregate = Child(jobs, AggregateJob);
+        Assert.Equal(ShardJob, Scalar(aggregate, "needs"));
+    }
+
+    [Theory]
+    [InlineData(null, "", null)]
+    [InlineData("false", "", "always()")]
+    [InlineData(null, "    if: false\n", "always()")]
+    [InlineData(null, "", "success()")]
+    [InlineData(null, "", "always()")]
+    public void RuntimePublicationContract_RejectsGuardsThatCanHideTheReport(
+        string? jobGuard,
+        string validatorGuard,
+        string? uploadGuard)
+    {
+        var lines = new List<string>
+        {
+            "steps:",
+            "  - name: Run the Runtime mutation baseline",
+            "    run: dotnet stryker --config-file stryker-runtime-config.json",
+            "  - name: Validate the Runtime mutation report",
+        };
+        if (jobGuard is not null) lines.Insert(0, "if: " + jobGuard);
+        if (validatorGuard.Length > 0) lines.Add(validatorGuard.TrimEnd());
+        lines.AddRange([
+            "    run: validate",
+            "  - name: Upload the Runtime mutation report",
+        ]);
+        if (uploadGuard is not null) lines.Add("    if: " + uploadGuard);
+        lines.AddRange([
+            "    uses: actions/upload-artifact@v4",
+            "    with:",
+            "      name: runtime-stryker-report",
+            "      path: StrykerOutput/**/reports/",
+            "      if-no-files-found: error",
+        ]);
+        var stream = new YamlStream();
+        stream.Load(new StringReader(string.Join("\n", lines)));
+        var runtime = (YamlMappingNode)stream.Documents[0].RootNode;
+
+        if (jobGuard is null && validatorGuard.Length == 0 && uploadGuard == "always()")
+            AssertRuntimePublicationContract(runtime);
+        else
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertRuntimePublicationContract(runtime));
+    }
+
+    private static void AssertRuntimePublicationContract(YamlMappingNode runtime)
+    {
+        Assert.Null(Child(runtime, "if"));
         Assert.Null(Child(runtime, "continue-on-error"));
 
         var steps = (Child(runtime, "steps") as YamlSequenceNode)!.Children
@@ -202,7 +253,13 @@ public class WorkflowMutationHonestyTests
             steps,
             step => Scalar(step, "run")?.Contains("dotnet stryker", StringComparison.Ordinal) == true);
         Assert.Equal("dotnet stryker --config-file " + RuntimeConfig, Scalar(run, "run"));
+        Assert.Null(Child(run, "if"));
         Assert.Null(Child(run, "continue-on-error"));
+
+        var validator = Assert.Single(
+            steps,
+            step => Scalar(step, "name") == "Validate the Runtime mutation report");
+        Assert.Null(Child(validator, "if"));
 
         var upload = Assert.Single(
             steps,
@@ -213,9 +270,10 @@ public class WorkflowMutationHonestyTests
             artifact!.StartsWith("mutation-report-", StringComparison.Ordinal),
             "The Runtime report must stay outside the compiler aggregate artifact namespace.");
         Assert.Equal("error", Scalar(Child(upload, "with"), "if-no-files-found"));
-
-        var aggregate = Child(jobs, AggregateJob);
-        Assert.Equal(ShardJob, Scalar(aggregate, "needs"));
+        Assert.Equal("StrykerOutput/**/reports/", Scalar(Child(upload, "with"), "path"));
+        Assert.Equal("always()", Scalar(upload, "if"));
+        Assert.True(steps.IndexOf(run) < steps.IndexOf(validator));
+        Assert.True(steps.IndexOf(validator) < steps.IndexOf(upload));
     }
 
     [Fact]

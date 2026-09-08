@@ -1,8 +1,7 @@
 name: Mutation Testing
 
-# Mutation testing (Stryker.NET) gates *assertion quality* — it changes the
-# compiler and Runtime sources and fails if no test notices, catching the "executed but
-# never asserted" class of bug that line/branch coverage is blind to (#337).
+# Mutation testing (Stryker.NET) measures assertion quality by changing source
+# and recording which changes tests distinguish (#337).
 #
 # Cost shape: a full-project sweep mutates ~15k mutants across Trulic.Compiler,
 # and the cost is mutants × covering-suites. A single-job full sweep does NOT
