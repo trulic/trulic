@@ -254,9 +254,20 @@ public class WorkflowMutationHonestyTests
     [InlineData("missing", false)]
     [InlineData("malformed", false)]
     [InlineData("malformed-shape", false)]
+    [InlineData("report-array", false)]
+    [InlineData("files-array", false)]
+    [InlineData("file-array", false)]
+    [InlineData("mutants-object-plus-valid", false)]
+    [InlineData("mutants-string-plus-valid", false)]
+    [InlineData("status-list", false)]
+    [InlineData("status-object", false)]
+    [InlineData("status-null", false)]
+    [InlineData("status-number", false)]
+    [InlineData("status-boolean", false)]
     [InlineData("empty", false)]
     [InlineData("unscored", false)]
     [InlineData("incomplete", false)]
+    [InlineData("valid-completed", true)]
     public async Task RuntimeReportValidator_RejectsEveryUnmeasuredRun(string reportKind, bool succeeds)
     {
         var work = Directory.CreateTempSubdirectory("trulic-runtime-mutation");
@@ -281,7 +292,7 @@ public class WorkflowMutationHonestyTests
             if (!succeeds)
             {
                 Assert.DoesNotContain("Traceback", errorText, StringComparison.Ordinal);
-                Assert.NotEmpty(errorText);
+                Assert.StartsWith(ExpectedRuntimeError(reportKind), errorText, StringComparison.Ordinal);
             }
         }
         finally
@@ -932,14 +943,34 @@ public class WorkflowMutationHonestyTests
         {
             "malformed" => "{",
             "malformed-shape" => """{"files":{"Runtime.cs":{"mutants":[null]}}}""",
+            "report-array" => "[]",
+            "files-array" => """{"files":[]}""",
+            "file-array" => """{"files":{"Runtime.cs":[]}}""",
+            "mutants-object-plus-valid" => """{"files":{"Bad.cs":{"mutants":{}},"Good.cs":{"mutants":[{"status":"Survived"}]}}}""",
+            "mutants-string-plus-valid" => """{"files":{"Bad.cs":{"mutants":""},"Good.cs":{"mutants":[{"status":"Survived"}]}}}""",
+            "status-list" => """{"files":{"Runtime.cs":{"mutants":[{"status":[]}]}}}""",
+            "status-object" => """{"files":{"Runtime.cs":{"mutants":[{"status":{}}]}}}""",
+            "status-null" => """{"files":{"Runtime.cs":{"mutants":[{"status":null}]}}}""",
+            "status-number" => """{"files":{"Runtime.cs":{"mutants":[{"status":5}]}}}""",
+            "status-boolean" => """{"files":{"Runtime.cs":{"mutants":[{"status":true}]}}}""",
             "empty" => """{"files":{"Runtime.cs":{"mutants":[]}}}""",
             "unscored" => """{"files":{"Runtime.cs":{"mutants":[{"status":"CompileError"},{"status":"Ignored"}]}}}""",
             "incomplete" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Pending"}]}}}""",
             "valid-low" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Survived"}]}}}""",
+            "valid-completed" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Killed"},{"status":"Survived"},{"status":"Timeout"},{"status":"NoCoverage"},{"status":"CompileError"},{"status":"Ignored"}]}}}""",
             _ => throw new ArgumentOutOfRangeException(nameof(reportKind)),
         };
         File.WriteAllText(Path.Combine(reports, "mutation-report.json"), content);
     }
+
+    private static string ExpectedRuntimeError(string reportKind) => reportKind switch
+    {
+        "missing" => "Expected one Runtime mutation report",
+        "empty" => "The Runtime mutation report contains no mutants",
+        "unscored" => "The Runtime mutation report contains no scored mutants",
+        "incomplete" => "The Runtime mutation report contains incomplete statuses",
+        _ => "The Runtime mutation report is malformed",
+    };
 
     private static bool ExcludesSource(string pattern, string path)
     {

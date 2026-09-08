@@ -180,6 +180,10 @@ public class MutationBlindSpotMapTests
         Assert.Equal(
             "the README badge and per-shard table; separate Runtime report artifact",
             rows["Published as"][0]);
+        Assert.Equal(
+            "the compiler badge and table are withheld when the aggregate raises a derived fault; "
+            + "the Runtime job fails on an invalid report and uploads it for inspection",
+            rows["Can fail the build"][0]);
     }
 
     private static Dictionary<string, string[]> SummaryRows()
