@@ -1673,7 +1673,7 @@ While Trulic supports Sum Types (Unions) to model states, developers traditional
 The `transitions on <StateField>` block uses a concise arrow syntax (`From => To`) to define valid state transition paths declaratively:
 
 ```trulic ignore
-union OrderStatus { Draft, Submitted, Paid, Shipped, Cancelled }
+union OrderStatus { Draft, Submitted, Paid, Shipped, Cancelled(Reason: String) }
 
 shape Order {
   // Data Fields
@@ -1705,9 +1705,9 @@ shape Order {
       Paid => Shipped
     }
 
-    // Transition: Cancel order (multiple source states)
+    // Transition: Cancel order (the target carries a payload)
     Cancel(reason: String) {
-      [Draft, Submitted, Paid] => Cancelled
+      [Draft, Submitted, Paid] => Cancelled(reason)
     }
   }
 }
@@ -1755,7 +1755,7 @@ shape Order {
 9. **Reserved Names**: The generated entry method reads members off two types. It reaches the state machine through the target field's declared type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
 10. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
 11. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and `map`/`filter` lambda parameters — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute (for example an element of a `map` result, whose element type is not modeled) is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
-12. **Target Payload**: A target may carry a payload: `[Draft, Paid] => Cancelled(reason)`. Its arguments are ordinary expressions in the arrow's scope — the transition's parameters, the host's fields, and the block's capabilities — so an argument that names nothing is a compile-time error (`TRULIC2002`), the same error the name gets in any other position. Only the call form carries a payload. Any other shape in the target position is a compile-time error (`TRULIC2066`), and a variant with two or more payload fields therefore has no arrow spelling today: ADR-0013 requires the named form for those, and the named form is not a target shape.
+12. **Target Payload**: A target may carry a payload: `[Draft, Paid] => Cancelled(reason)`. Its arguments are ordinary expressions in the arrow's scope — the transition's parameters, the host's fields (bare, or written out as `self.Field`), the block's capabilities, and the module's functions — so an argument that names nothing is a compile-time error (`TRULIC2002`), the same error the name gets in any other position. Only the call form carries a payload; a target that is not a call enters its variant with none. A variant with two or more payload fields therefore has no arrow spelling today: ADR-0013 requires the named form for those (`TRULIC2067` refuses the positional one), and the named form is not a shape the transition graph can place (`TRULIC2066`).
 
 **Tooling Behavior:**
 

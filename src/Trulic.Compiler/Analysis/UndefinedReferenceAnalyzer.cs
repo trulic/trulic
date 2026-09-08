@@ -32,7 +32,16 @@ namespace Trulic.Compiler.Analysis;
 ///   — but their qualified heads are, through
 ///   <see cref="Binding.ExpressionRootEnumerator.NonExecutableValueRoots"/>,
 ///   because every one of those positions is lowered through the same
-///   <c>ExpressionEmitter</c> as a function body (#616).</item>
+///   <c>ExpressionEmitter</c> as a function body (#616). A transitions block's
+///   verify rows take that rule too, and a bare name in one still reaches the
+///   host compiler (<c>probes/994-transition-verify-row-unresolved</c>).</item>
+///   <item>A transition arrow's target payload is walked in the arrow's scope,
+///   beside the guards and the <c>with</c> updates; the target's NAME belongs
+///   to the state owners (#979, see <see cref="WalkTransitionTarget"/>).</item>
+///   <item>A statement reaching the expression walk — the shape
+///   <c>ParseMatchArmBody</c> gives a plain expression arm — routes to the
+///   statement walk, so an expression-shaped arm body is checked like a
+///   block-bodied one (#594).</item>
 /// </list>
 /// </summary>
 public static class UndefinedReferenceAnalyzer
@@ -368,13 +377,16 @@ public static class UndefinedReferenceAnalyzer
         foreach (var entry in transitions.Entries)
         {
             // Every arrow position sees the host's fields, the transition's
-            // parameters, and the block's capabilities. `self` is the
-            // rewriter's vocabulary rather than the author's, so it is not a
-            // name an arrow binds — `AnnotatedLetRootReachabilityTests` owns
-            // that line, in `SelfIsNotAWritableIdentifier_InATransitionArrow`.
+            // parameters, the block's capabilities, and the host itself. The
+            // emitted entry method takes the host as a parameter named `self`
+            // (`TransitionEmitter`), so `self.<field>` is a READ that lowers
+            // and compiles. `self` remains unwritable — a `with` update names
+            // a field, never a path off `self` — and
+            // `AnnotatedLetRootReachabilityTests` owns that line.
             var scope = Scope(fieldScope);
             scope.UnionWith(entry.Params.Select(p => p.Name));
             scope.UnionWith(transitions.Capabilities);
+            scope.Add("self");
 
             foreach (var arrow in entry.Arrows)
             {
@@ -403,8 +415,11 @@ public static class UndefinedReferenceAnalyzer
     /// (<c>probes/979-transition-target-payload-unresolved</c>).
     /// </para>
     /// <para>
-    /// Only the call form carries a payload. TRULIC2066 refuses every other
-    /// shape a target can parse as, and
+    /// Only the call form carries arguments, which is why a target that is not
+    /// a <see cref="CallExpr"/> returns nothing to walk. A bare name and a
+    /// dotted name enter their variant with no payload, and every remaining
+    /// shape is one <see cref="TransitionGraphAnalyzer"/> cannot place, so
+    /// TRULIC2066 refuses it before the emitter sees it.
     /// <c>TransitionTargetPayloadScopeTests.BracedTargetPayload_IsRefusedByTheGraphOwner</c>
     /// holds that line — so this walk follows the target grammar rather than
     /// re-deriving it.
@@ -528,17 +543,6 @@ public static class UndefinedReferenceAnalyzer
                 WalkBlock(block, scope, context);
                 break;
 
-            // A match arm's body is a block OR a statement: `ParseMatchArmBody`
-            // wraps a plain expression arm (`Point => zzz`) in an ExprStatement.
-            // A statement that reaches this walk with no case is every name
-            // under it unchecked, at every position the analyzer reads — a
-            // nested `match` in a transition target payload included
-            // (#594, `probes/594-expression-shaped-arm-body`).
-            case ExprStatement or ReturnStatement or LetStatement
-                or RejectStatement or EmitStatement or IfStatement:
-                WalkStatement(node, scope, context);
-                break;
-
             case LambdaExpr lambda:
             {
                 var lambdaScope = Scope(scope);
@@ -625,6 +629,20 @@ public static class UndefinedReferenceAnalyzer
             case RoundedDivisionExpr rounded:
                 Walk(rounded.Left, scope, context);
                 Walk(rounded.Right, scope, context);
+                break;
+
+            // A match arm's body is a block OR a statement: `ParseMatchArmBody`
+            // wraps a plain expression arm (`Point => zzz`) in an ExprStatement.
+            // The fall-through goes to the statement owner rather than to a list
+            // of statement kinds, so a kind `WalkStatement` learns is walked
+            // here the same day; a node that is neither an expression this
+            // switch names nor a statement still does nothing
+            // (#594, `probes/594-expression-shaped-arm-body`).
+            //
+            // The scope is copied because `WalkStatement` adds a `let`'s name to
+            // the set it is given, and an arrow's positions share the caller's.
+            default:
+                WalkStatement(node, Scope(scope), context);
                 break;
         }
     }

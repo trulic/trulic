@@ -193,11 +193,14 @@ public class AnnotatedLetRootReachabilityTests
     }
 
     [Fact]
-    public void SelfIsNotAWritableIdentifier_InATransitionArrow()
+    public void SelfReadInATransitionArrow_IsLegalAndStillHoldsNoBlock()
     {
-        // Why function bodies stay unnormalized: `self` is the rewriter's
-        // vocabulary, not the author's, so a root the author can put a block in
-        // never references it.
+        // Why function bodies stay unnormalized: the roots that reference
+        // `self` are expression positions, so an author who writes the receiver
+        // out reaches the same positions the rewrite does — and no block.
+        // `TransitionEmitter` names the entry method's first parameter `self`,
+        // and `TransitionTargetPayloadScopeTests` runs the read in all three
+        // arrow positions.
         var source = Preamble + """
 
             shape Doc {
@@ -215,12 +218,19 @@ public class AnnotatedLetRootReachabilityTests
 
         Assert.Equal(
             [
-                "TRULIC2002@20:27 [Error]",
                 "TRULIC2011@17:3 [Warning]",
                 "TRULIC3001@18:5 [Error]",
             ],
             Rendered(source));
 
-        Assert.Equal("Value 'self' is not defined", MessageOf(source, DiagnosticCodes.UndefinedSymbol));
+        // The same root with a `let` in it is a parse failure, which is the
+        // half this file exists to hold. `IfExpressionBranch_CannotContainAStatement`
+        // pins the message; here the point is that the `self` spelling does not
+        // open a block position the bare spelling closes.
+        Assert.Equal(
+            "expected an expression, found `let`",
+            ParseFailure(source.Replace(
+                "if (self.Level == Lvl.Low) { Lvl.High }",
+                "if (self.Level == Lvl.Low) { let s: Lvl = Lvl.High; s; }")).Message);
     }
 }

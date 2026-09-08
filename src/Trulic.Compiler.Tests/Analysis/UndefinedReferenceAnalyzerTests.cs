@@ -191,15 +191,13 @@ public class UndefinedReferenceAnalyzerTests
         // named form's bindings were invisible and every use raised a false
         // TRULIC2002 (#586).
         //
-        // Both halves are load-bearing, which took care to arrange. The GUARD
-        // half always was: a two-field variant CANNOT be destructured
-        // positionally (TRULIC2067), so the named form is the only way to guard
-        // over its payload. The BODY half was NOT — an expression-shaped arm
-        // body is never walked (#594, reproduced by
-        // probes/594-expression-shaped-arm-body), so a binding used there would
-        // have produced no diagnostic either way and the assertion passed
-        // vacuously. The bodies below are therefore BLOCKS, which do route
-        // through WalkStatement and would report an unbound `w` / `h` / `r`.
+        // Both halves are load-bearing. The GUARD half always was: a two-field
+        // variant CANNOT be destructured positionally (TRULIC2067), so the
+        // named form is the only way to guard over its payload. The BODY half
+        // reaches the walk through `WalkStatement` whichever shape it takes —
+        // a block, or an expression the parser wraps in an ExprStatement
+        // (#594, probes/594-expression-shaped-arm-body). The bodies below stay
+        // BLOCKS, and either shape reports an unbound `w` / `h` / `r`.
         var diags = Analyze("""
             module Test.Undef
             union Shape { Circle(Radius: Integer), Rect(Width: Integer, Height: Integer) }
@@ -493,9 +491,10 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Fact]
-    public void TransitionTargetPayload_FieldParameterCapabilityAndCall_NoDiagnostic()
+    public void TransitionTargetPayload_EveryNameTheArrowBinds_NoDiagnostic()
     {
-        foreach (var payload in new[] { "reason", "Note", "Describe(reason)", "Moment", "\"fixed\"" })
+        foreach (var payload in new[]
+                 { "reason", "Note", "self.Note", "Describe(reason)", "Moment", "\"fixed\"" })
         {
             var diags = Analyze(TargetModule($"Cancelled({payload})"));
             Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -527,28 +526,89 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     /// <summary>
-    /// <c>self</c> is the rewriter's vocabulary, not the author's
-    /// (<c>AnnotatedLetRootReachabilityTests.SelfIsNotAWritableIdentifier_InATransitionArrow</c>).
-    /// The new position answers the same way as the guard beside it, so one
-    /// spelling does not get two verdicts inside one arrow.
+    /// The emitted entry method takes the host as a parameter named <c>self</c>,
+    /// so <c>self.&lt;field&gt;</c> is a READ that lowers in every arrow
+    /// position. The scope carried the bare field names only, which made the
+    /// written-out receiver a false refusal — in the guard as well as in the
+    /// payload. Both answer the same way now, so one spelling does not get two
+    /// verdicts inside one arrow.
     /// </summary>
     [Fact]
-    public void TransitionTargetPayload_Self_IsRefusedAsTheGuardRefusesIt()
+    public void TransitionArrow_SelfQualifiedField_IsAdmittedInEveryPosition()
     {
-        var target = Assert.Single(
+        Assert.DoesNotContain(
             Analyze(TargetModule("Cancelled(self.Note)")),
             d => d.Code == DiagnosticCodes.UndefinedSymbol);
-        Assert.Equal("Value 'self' is not defined", target.Message);
 
-        var guard = Assert.Single(
+        Assert.DoesNotContain(
             Analyze(TargetModule("""
                 Cancelled(reason)
                         check self.Note == reason rejects Bad.Nope
+                        with { Note: self.Note }
                 """)),
             d => d.Code == DiagnosticCodes.UndefinedSymbol);
-        Assert.Equal("Value 'self' is not defined", guard.Message);
     }
 
+    // =========================================================================
+    // Statement-shaped match arm bodies (#594)
+    // =========================================================================
+
+    /// <summary>
+    /// #594's own position, which no transition reaches: a function body whose
+    /// <c>match</c> arms are expressions. <c>ParseMatchArmBody</c> wraps each in
+    /// an <c>ExprStatement</c>, so the walk reads them through
+    /// <c>WalkStatement</c>.
+    /// </summary>
+    [Fact]
+    public void ExpressionShapedArmBody_UndefinedValue_ProducesTRULIC2002()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Point }
+            pure A(s: Shape): Integer {
+              return match s {
+                Point => zzzUndefinedInArmBody
+                Circle(r) => r
+              };
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'zzzUndefinedInArmBody' is not defined", error.Message);
+        Assert.Equal(5, error.Location.Line);
+        Assert.Equal(14, error.Location.Column);
+    }
+
+    /// <summary>
+    /// The silence corpus for the same widening. Undefined-reference checking is
+    /// now ON for an expression-shaped arm at every position the analyzer reads,
+    /// so each binder form that can stand over such an arm needs a cell: a
+    /// payload binding, an enclosing <c>let</c>, a lambda parameter, a table-row
+    /// binding, and a guard. A scope this walk fails to thread reports a false
+    /// TRULIC2002 on legal code, which is the direction that costs the author.
+    /// </summary>
+    [Theory]
+    [InlineData("an arm payload binding", "match s {\n    Point => 0\n    Circle(r) => r\n  }")]
+    [InlineData("an enclosing let", "match s {\n    Point => n\n    Circle(r) => r\n  }")]
+    [InlineData(
+        "a lambda parameter",
+        "[1].map(x => match s {\n    Point => x\n    Circle(r) => r\n  }).head()")]
+    [InlineData(
+        "a guard over a binding",
+        "match s {\n    Circle(r) when r > n => r\n    _ => n\n  }")]
+    [InlineData("a table row binding", "table (s) {\n    (Circle(r)) => r\n    (_) => n\n  }")]
+    public void ExpressionShapedArmBody_UnderEveryBinder_NoDiagnostic(string form, string body)
+    {
+        Assert.NotEmpty(form);
+        var diags = Analyze($$"""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Point }
+            pure A(s: Shape): Integer {
+              let n: Integer = 1;
+              return {{body}};
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
 
     // =========================================================================
     // Projection scopes

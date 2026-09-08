@@ -1106,7 +1106,25 @@ internal static class UfcsRewriter
             .Select(w => (FieldAssignment)RewriteExpr(w, CopyScope(scope), functionsByName, typeFieldsByName))
             .ToList();
 
-        return arrow with { Checks = checks, WithUpdates = withUpdates };
+        // The target's payload is executable code the entry method lowers, so
+        // its arguments take the same rewrite as a guard and a `with` value: a
+        // bare field becomes `self.<field>`, and a call to a module function
+        // qualifies. Without it a field reaches Roslyn as a name the
+        // transitions class does not have (#979).
+        //
+        // The HEAD is a variant spelling rather than a value, and
+        // `TransitionEmitter.QualifyTargetVariant` reads it BY SHAPE, so a
+        // rewrite of the head would change which qualification it applies.
+        var target = arrow.TargetVariant is CallExpr call
+            ? call with
+            {
+                Arguments = call.Arguments
+                    .Select(a => RewriteExpr(a, CopyScope(scope), functionsByName, typeFieldsByName))
+                    .ToList(),
+            }
+            : arrow.TargetVariant;
+
+        return arrow with { TargetVariant = target, Checks = checks, WithUpdates = withUpdates };
     }
 
     private static ProjectionDecl RewriteProjectionDecl(

@@ -16,22 +16,21 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A transition arrow's target payload is executable code. The emitter lowers it
 /// into the entry method beside the guards and the <c>with</c> updates, and
 /// <c>Binding.CodeRootEnumerator</c> roots it as
-/// <c>CodeRootKind.TransitionTarget</c>, but
-/// <c>UndefinedReferenceAnalyzer.AnalyzeStructure</c> walked every arrow position
-/// EXCEPT that one, so an argument naming nothing passed <c>compile check</c> and
-/// reached the host compiler as a raw CS0103
-/// (<c>probes/979-transition-target-payload-unresolved</c>).
+/// <c>CodeRootKind.TransitionTarget</c>. Two owners walked every arrow position
+/// EXCEPT that one: <c>UndefinedReferenceAnalyzer.AnalyzeStructure</c>, so an
+/// argument naming nothing reached the host compiler as a raw CS0103
+/// (<c>probes/979-transition-target-payload-unresolved</c>), and
+/// <c>UfcsRewriter.RewriteTransitionArrow</c>, so a field or a function reached
+/// it the same way (<c>probes/994-transition-target-payload-bare-field</c>).
 /// <para>
-/// The grid crosses the SHAPES a payload carries rather than the one reported
+/// The grids cross the SHAPES a payload carries rather than the one reported
 /// name. A refused cell reports the same TRULIC2002 the analyzer reports for
-/// that name anywhere else; an admitted cell passes the check AND compiles.
-/// A third grid holds what crossing the mechanism found: the arrow's REWRITE
-/// skips the target too, so a field or a function in a payload passes the check
-/// and still fails Roslyn. Those cells assert the violation rather than hide it,
-/// and they go red when the rewrite owner answers.
+/// that name anywhere else; an admitted cell passes the check AND compiles; and
+/// the executing cells run the transition, because a payload that reaches the
+/// emitted method and drops its value would satisfy both grids.
 /// </para>
 /// <para>
-/// The three grids are HAND-KEPT, and nothing crosses them against an owner. The
+/// The grids are HAND-KEPT, and nothing crosses them against an owner. The
 /// target grammar is <c>ParsePostfixExpr</c>, and no owner enumerates the
 /// expression forms under it, so a payload shape missing from these grids is a
 /// shape this gate does not judge: the walk could stop reaching it with every
@@ -47,6 +46,7 @@ public class TransitionTargetPayloadScopeTests
         union St {
           Draft
           Cancelled(Reason: String)
+          Timed(At: Instant)
         }
 
         pure Describe(text: String): String
@@ -79,8 +79,8 @@ public class TransitionTargetPayloadScopeTests
     /// <summary>
     /// The payload shapes the walk must refuse. Each names nothing at all, and
     /// each sits one form deeper than the last: a bare argument, a nested call's
-    /// argument, a dotted name's head, a binder's arm body, and the same argument
-    /// under a qualified target spelling.
+    /// argument, a dotted name's head, a binder's arm body, a table row's
+    /// result, and the same argument under a qualified target spelling.
     /// </summary>
     private static readonly Dictionary<string, string> Refused = new(StringComparer.Ordinal)
     {
@@ -92,6 +92,13 @@ public class TransitionTargetPayloadScopeTests
             Cancelled(match Status {
                     Draft => reasn
                     Cancelled(r) => r
+                    Timed(t) => reason
+                  })
+            """,
+        ["a name in a table row result"] = """
+            Cancelled(table (reason) {
+                    ("x") => reasn
+                    (_) => reason
                   })
             """,
         ["a name under a qualified target"] = "St.Cancelled(reasn)",
@@ -99,49 +106,31 @@ public class TransitionTargetPayloadScopeTests
 
     /// <summary>
     /// The payload shapes that must pass the check AND compile. Each names
-    /// something the emitted entry method holds without help: a parameter of the
-    /// transition, or a literal, which names nothing at all.
+    /// something the arrow binds — a parameter of the transition, a field of the
+    /// host under either spelling, a capability of the block, a function of the
+    /// module — or a literal, which names nothing at all.
     /// </summary>
     private static readonly Dictionary<string, string> Admitted = new(StringComparer.Ordinal)
     {
         ["a transition parameter"] = "Cancelled(reason)",
-        ["a literal"] = """Cancelled("fixed")""",
-        ["a qualified target"] = "St.Cancelled(reason)",
-    };
-
-    /// <summary>
-    /// The payload shapes the check admits and the host compiler still refuses.
-    /// Every one names something the arrow's REWRITE supplies — a field of the
-    /// host, which becomes <c>self.&lt;field&gt;</c>, or a function of the
-    /// module, which becomes a qualified call. <c>UfcsRewriter</c> runs that
-    /// rewrite over an arrow's checks and its <c>with</c> updates and skips
-    /// <c>arrow.TargetVariant</c>, so the name reaches Roslyn verbatim.
-    /// <para>
-    /// The walk admits them because a field and a function ARE the author's
-    /// vocabulary for every other arrow position; refusing them here would put
-    /// the emitter's gap into the language. The refusal belongs to the rewrite
-    /// owner, and <c>probes/994-transition-target-payload-bare-field</c> records
-    /// the measurement until that owner answers. A cell that goes red is the
-    /// signal to move it up to <see cref="Admitted"/>.
-    /// </para>
-    /// </summary>
-    private static readonly Dictionary<string, string> RewriteResidue = new(StringComparer.Ordinal)
-    {
         ["a field of the host"] = "Cancelled(Note)",
+        ["the host through self"] = "Cancelled(self.Note)",
         ["a function of the module"] = "Cancelled(Describe(reason))",
+        ["a capability of the block"] = "Timed(Moment)",
+        ["a literal"] = """Cancelled("fixed")""",
         ["a field as a binder's subject"] = """
             Cancelled(match Status {
-                    Draft => reason
+                    Draft => Note
                     Cancelled(r) => r
+                    Timed(t) => reason
                   })
             """,
+        ["a qualified target"] = "St.Cancelled(reason)",
     };
 
     public static TheoryData<string> RefusedShapes() => Names(Refused);
 
     public static TheoryData<string> AdmittedShapes() => Names(Admitted);
-
-    public static TheoryData<string> ResidueShapes() => Names(RewriteResidue);
 
     private static TheoryData<string> Names(Dictionary<string, string> cells)
     {
@@ -172,23 +161,13 @@ public class TransitionTargetPayloadScopeTests
         Assert.Equal("clean", outcome.Status);
     }
 
-    [Theory]
-    [MemberData(nameof(ResidueShapes))]
-    public void RewrittenPayload_PassesTheCheckAndStillFailsTheHostCompiler(string shape)
-    {
-        var outcome = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", Module(RewriteResidue[shape]))]);
-
-        Assert.Equal("invariant-violation", outcome.Status);
-        Assert.Equal(["CS0103"], outcome.DiagnosticCodes);
-    }
-
     /// <summary>
     /// Only the call form carries a payload, which is why the walk reads the call
-    /// arguments and nothing else. The graph owner refuses every other shape a
-    /// target parses as, so a braced payload never reaches the emitter. This cell
-    /// fails the moment the target grammar widens, which is when the walk must
-    /// follow it.
+    /// arguments and nothing else. A target that is not a call carries none: a
+    /// bare name and a dotted name enter their variant with no arguments, and
+    /// every remaining shape is one the graph owner cannot place, so it never
+    /// reaches the emitter. This cell fails the moment a payload-bearing shape
+    /// joins the target grammar, which is when the walk must follow it.
     /// </summary>
     [Fact]
     public void BracedTargetPayload_IsRefusedByTheGraphOwner()
@@ -201,22 +180,28 @@ public class TransitionTargetPayloadScopeTests
     }
 
     /// <summary>
-    /// The run is the property: a payload that names the transition's parameter
-    /// must reach the emitted entry method and carry the value into the new
-    /// state. The refusal cells above are only half the claim without it.
+    /// The run is the property. A payload that reaches the emitted entry method
+    /// and drops its value satisfies both grids above, so each spelling of a
+    /// value carries one row: the transition runs, and the new state holds what
+    /// the payload named.
     /// </summary>
-    [Fact]
-    public void FixedPayload_CarriesItsValueIntoTheNewState()
+    [Theory]
+    [InlineData("a transition parameter", "Cancelled(reason)", "\"late\"")]
+    [InlineData("a field of the host", "Cancelled(Note)", "\"note\"")]
+    [InlineData("the host through self", "Cancelled(self.Note)", "\"note\"")]
+    [InlineData("a function of the module", "Cancelled(Describe(reason))", "\"late\"")]
+    public void Payload_CarriesItsValueIntoTheNewState(string shape, string target, string expected)
     {
+        Assert.NotEmpty(shape);
         var entries = CompileManifest(Module(
-            "Cancelled(reason)",
-            """
-                    verify "cancel carries the reason" {
-                      Cancel(Order.Open, "late") is { Status: St.Cancelled("late") }
+            target,
+            $$"""
+                    verify "the payload reaches the new state" {
+                      Cancel(Order.Open, "late") is { Status: St.Cancelled({{expected}}) }
                     }
             """));
 
-        var row = entries.Single(e => e.Block == "cancel carries the reason");
+        var row = entries.Single(e => e.Block == "the payload reaches the new state");
         var context = new RecordingRunContext();
         row.Run(context);
 

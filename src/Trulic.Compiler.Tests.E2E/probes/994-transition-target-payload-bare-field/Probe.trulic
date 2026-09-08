@@ -1,14 +1,14 @@
 module Probe
 
-// `UfcsRewriter.RewriteTransitionArrow` rewrites an arrow's `check` clauses and
-// its `with` updates, and skips `arrow.TargetVariant`. A name the rewrite would
-// have supplied therefore emits verbatim into the transitions class, which has
-// no such name. A field is one instance — only the rewrite turns `Note` into
-// `self.Note` — and a call to a function of the module is the other.
+// `UfcsRewriter.RewriteTransitionArrow` rewrites an arrow's `check` clauses, its
+// `with` updates AND its target payload, so a bare field in the payload becomes
+// `self.Note` and reaches the entry method's own parameter. Rewriting the two
+// and skipping the third emitted `St.Cancelled(Note)` into the transitions
+// class, which has no such name (#979).
 //
-// `UndefinedReferenceAnalyzer` walks the payload and admits `Note`, because a
-// field IS the author's vocabulary for this position everywhere else in the
-// arrow. The refusal would have to come from the rewrite owner instead.
+// `UndefinedReferenceAnalyzer` admits `Note` here, because a field IS the
+// author's vocabulary for this position everywhere else in the arrow. The two
+// owners now agree, which is what makes this directory clean.
 
 union St {
   Draft

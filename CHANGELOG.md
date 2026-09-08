@@ -172,24 +172,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A transition target's payload is checked (#979).** `Draft => Cancelled(reasn)`
-  passed `compile check` and reached the host compiler as a raw CS0103, because
-  `UndefinedReferenceAnalyzer` walked an arrow's guards and its `with` updates
-  and skipped the target. `Binding.CodeRootEnumerator` already roots the target
-  payload as executable code, and the emitter lowers it into the entry method
-  beside the other two. The walk now reads the payload arguments in the same
-  scope, so an argument that names nothing is **TRULIC2002** at the argument —
-  the same error the name gets in any other position. The target's NAME stays
-  the state owner's: **TRULIC2006** and **TRULIC2066** answer for it, so one
-  typo is not reported twice.
+- **A transition target's payload is checked, and it lowers (#979).**
+  `Draft => Cancelled(reasn)` passed `compile check` and reached the host
+  compiler as a raw CS0103. Two owners walked an arrow's guards and its `with`
+  updates and skipped the target: `UndefinedReferenceAnalyzer`, so a name that
+  resolved to nothing was never reported, and `UfcsRewriter`, so a name that DID
+  resolve emitted verbatim — `Cancelled(Note)` over a host field, and
+  `Cancelled(Describe(reason))` over a module function, both CS0103.
+  `Binding.CodeRootEnumerator` already roots the payload as executable code.
+  Both owners now read it. An argument that names nothing is **TRULIC2002** at
+  the argument — the same error the name gets in any other position — and an
+  argument that names a field, a function, a capability or a parameter lowers
+  and runs. The target's NAME stays the state owner's: **TRULIC2006** and
+  **TRULIC2066** answer for it, so one typo is not reported twice.
+- **`self.<field>` is a legal read in a transition arrow.** The emitted entry
+  method takes the host as a parameter named `self`, so the written-out receiver
+  lowers wherever the bare field does. The arrow scope carried the bare names
+  only, which refused the explicit spelling in a guard and in a `with` update
+  with **TRULIC2002**. `self` stays unwritable: a `with` update names a field.
 - **An expression-shaped match arm body is checked (#594).**
   `match s { Point => zzzUndefined  _ => 0 }` passed `compile check` while the
   block-bodied spelling of the same arm was refused. `ParseMatchArmBody` wraps a
-  plain expression arm in an `ExprStatement`, a node kind the undefined-reference
-  walk had no case for, so every name under such an arm went unchecked at every
-  position the analyzer reads. The walk now dispatches a statement-shaped arm
-  body, which is also what makes a `match` inside a transition target payload
-  reachable.
+  plain expression arm in an `ExprStatement`, and the undefined-reference walk
+  reached no statement at all, so every name under such an arm went unchecked at
+  every position the analyzer reads. The walk now routes a node it does not name
+  to the statement walk, which is also what makes a `match` inside a transition
+  target payload reachable. The issue asked for a warning-first rollout; the
+  corpus sweep over `examples/`, `stdlib/`, `patterns/`, `samples/`, the
+  dogfooded modules and every probe moves one verdict, which is the probe #594
+  filed, so the rule ships as the error it always was in the block-bodied
+  spelling. **Breaking:** a downstream tree with a typo under an
+  expression-shaped arm now fails `compile check` instead of the host compiler.
 - **A `rejects` verify row now compares the member it names, and the payload it
   writes (#967, #979).** The manifest type-tested one spelling of four. A row
   that named a member bare (`(1) rejects Forbidden`), positionally
