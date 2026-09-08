@@ -266,7 +266,6 @@
 979-pattern-head-spelled-like-the-function
 979-pure-calls-contextual
 979-short-circuit-guard-not-threaded
-979-transition-target-payload-bare-field
 979-transition-target-payload-unresolved
 979-verify-row-edge-closes-a-cycle
 989-bare-event-head-is-not-credited
@@ -303,3 +302,4 @@
 990-same-named-union-literal-refusal
 990-total-arm-after-a-relational-pair
 990-total-arm-after-an-exhaustive-pair
+994-transition-target-payload-bare-field

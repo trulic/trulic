@@ -120,7 +120,7 @@ public class TransitionTargetPayloadScopeTests
     /// The walk admits them because a field and a function ARE the author's
     /// vocabulary for every other arrow position; refusing them here would put
     /// the emitter's gap into the language. The refusal belongs to the rewrite
-    /// owner, and <c>probes/979-transition-target-payload-bare-field</c> records
+    /// owner, and <c>probes/994-transition-target-payload-bare-field</c> records
     /// the measurement until that owner answers. A cell that goes red is the
     /// signal to move it up to <see cref="Admitted"/>.
     /// </para>
