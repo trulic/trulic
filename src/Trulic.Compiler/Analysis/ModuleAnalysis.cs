@@ -80,6 +80,7 @@ internal sealed class ModuleAnalysis
     // — otherwise the cross-module case would silently fall back to the unsound
     // name heuristic.
     private readonly IReadOnlyDictionary<(string Type, string Field), TypeRef> _fieldTypes;
+    private readonly IReadOnlyDictionary<string, TypeRef> _exampleTypes;
 
     // Alias chains across every module in scope, used to resolve an imported
     // field's alias type to its primitive base (the per-module AliasesByName
@@ -166,6 +167,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
         IReadOnlyDictionary<(string, string), TypeRef> fieldTypes,
+        IReadOnlyDictionary<string, TypeRef> exampleTypes,
         IReadOnlyDictionary<string, string> fieldAliasBase,
         IReadOnlyDictionary<string, TypeAliasDecl> allAliasesByName,
         IReadOnlyCollection<string> ambiguousFieldAliases,
@@ -185,6 +187,7 @@ internal sealed class ModuleAnalysis
         FunctionsByName = functions;
         AliasesByName = aliases;
         _fieldTypes = fieldTypes;
+        _exampleTypes = exampleTypes;
         _fieldAliasBase = fieldAliasBase;
         _allAliasesByName = allAliasesByName;
         _ambiguousFieldAliases = ambiguousFieldAliases;
@@ -343,13 +346,14 @@ internal sealed class ModuleAnalysis
     /// alias still resolves its base through the transitive
     /// <see cref="ImportClosure"/> (that loop stays transitive for #364 chains).
     /// </summary>
-    private static IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields, EntityDecl? Entity)> VisibleAggregates(
+    private static IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields, EntityDecl? Entity,
+        IReadOnlyList<ExampleBlock> Examples, SourceLocation Location)> VisibleAggregates(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
         foreach (var s in module.Declarations.OfType<ShapeDecl>())
-            yield return (s.Name, s.Fields, null);
+            yield return (s.Name, s.Fields, null, s.Examples, s.Location);
         foreach (var e in module.Declarations.OfType<EntityDecl>())
-            yield return (e.Name, e.Fields, e);
+            yield return (e.Name, e.Fields, e, e.Examples, e.Location);
         foreach (var import in module.Imports)
         {
             if (!byName.TryGetValue(import.ModulePath, out var source))
@@ -359,10 +363,10 @@ internal sealed class ModuleAnalysis
                 : null; // bare import → all of the source's own aggregates
             foreach (var s in source.Declarations.OfType<ShapeDecl>())
                 if (selected is null || selected.Contains(s.Name))
-                    yield return (s.Name, s.Fields, null);
+                    yield return (s.Name, s.Fields, null, s.Examples, s.Location);
             foreach (var e in source.Declarations.OfType<EntityDecl>())
                 if (selected is null || selected.Contains(e.Name))
-                    yield return (e.Name, e.Fields, e);
+                    yield return (e.Name, e.Fields, e, e.Examples, e.Location);
         }
     }
 
@@ -431,6 +435,7 @@ internal sealed class ModuleAnalysis
             .ToDictionary(a => a.Name, a => a, StringComparer.Ordinal);
 
         var fieldTypes = new Dictionary<(string, string), TypeRef>();
+        var exampleTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         var fieldAliasBase = new Dictionary<string, string>(StringComparer.Ordinal);
         var allAliases = new Dictionary<string, TypeAliasDecl>(StringComparer.Ordinal);
 
@@ -478,8 +483,11 @@ internal sealed class ModuleAnalysis
         // equality plan built from one declaration run against the other's
         // field types. Same rule as _ambiguousFieldAliases.
         var ambiguousFields = new HashSet<(string, string)>();
-        foreach (var (name, fields, _) in VisibleAggregates(module, byName))
+        foreach (var (name, fields, _, examples, location) in VisibleAggregates(module, byName))
         {
+            var exampleType = TypeRef.Simple(name, location);
+            foreach (var example in examples)
+                exampleTypes[$"{name}.{example.Name}"] = exampleType;
             foreach (var f in fields)
             {
                 var key = (name, f.Name);
@@ -502,7 +510,7 @@ internal sealed class ModuleAnalysis
         // the equality site refuses rather than expand the wrong structure.
         var equalityModels = new Dictionary<string, AggregateEquality>(StringComparer.Ordinal);
         var ambiguousAggregates = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (name, fields, entity) in VisibleAggregates(module, byName))
+        foreach (var (name, fields, entity, _, _) in VisibleAggregates(module, byName))
         {
             var model = new AggregateEquality(
                 name,
@@ -706,7 +714,7 @@ internal sealed class ModuleAnalysis
             }
 
         return new ModuleAnalysis(
-            functions, aliases, fieldTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
+            functions, aliases, fieldTypes, exampleTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
             variantPositional, variantNamed, ownerPositional, ownerNamed,
             equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
             withCallReturnTypes
@@ -1209,6 +1217,11 @@ internal sealed class ModuleAnalysis
         _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
             && !_ambiguousFieldAliases.Contains(fieldType.Name)
                 ? fieldType : null;
+
+    public TypeRef? ExampleTypeRef(string typeName, string exampleName) =>
+        _exampleTypes.TryGetValue($"{typeName}.{exampleName}", out var type)
+            && !_ambiguousAggregates.Contains(typeName)
+                ? type : null;
 
     /// <summary>
     /// The <c>check</c> clauses a member projection carries: every clause

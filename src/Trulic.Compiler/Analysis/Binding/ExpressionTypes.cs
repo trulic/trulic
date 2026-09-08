@@ -70,6 +70,22 @@ internal static class ExpressionTypes
             : null;
     }
 
+    public static MemberAccessExpr? ResolveMemberPath(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis)
+    {
+        if (node is MemberAccessExpr member) return member;
+        if (node is not QualifiedIdentifierExpr { Parts.Count: >= 2 } path) return null;
+        AstNode receiver = path.Parts.Count == 2
+            ? new IdentifierExpr(path.Parts[0], path.Location)
+            : new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location);
+        return ResolveDeclaredTypeRef(receiver, scope, types, analysis) is null
+            ? null
+            : new MemberAccessExpr(receiver, path.Parts[^1], path.Location) { End = path.End };
+    }
+
     /// <summary>
     /// The declared type name of <paramref name="node"/> under
     /// <paramref name="scope"/>, or null when it isn't resolvable — a bare
@@ -153,6 +169,16 @@ internal static class ExpressionTypes
                     return Synthesised("String", analysis);
                 if (!scope.TryGetValue(q.Parts[0], out var cur))
                 {
+                    if (q.Parts.Count >= 2
+                        && analysis.ExampleTypeRef(q.Parts[0], q.Parts[1]) is { } exampleType)
+                    {
+                        for (var i = 2; i < q.Parts.Count; i++)
+                        {
+                            exampleType = analysis.MemberDeclaredTypeRef(exampleType.Name, q.Parts[i]);
+                            if (exampleType is null) return null;
+                        }
+                        return exampleType.Name;
+                    }
                     // A total compile-time constructor written as a VALUE
                     // parses as a bare qualified name, so the intrinsic CALL
                     // table never sees it. Asked of the emitter's own value

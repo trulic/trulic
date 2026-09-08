@@ -36,8 +36,8 @@ public static class IntrinsicCallAnalyzer
 
     private static bool IsCandidate(AstNode node) => node is
         MemberAccessExpr
-        or QualifiedIdentifierExpr { Parts.Count: 2 }
-        or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: 2 } };
+        or QualifiedIdentifierExpr { Parts.Count: >= 2 }
+        or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
 
     private static void Check(
         BoundSite site,
@@ -50,7 +50,7 @@ public static class IntrinsicCallAnalyzer
             CallExpr call => (call.Target, call.Arguments, true),
             _ => (site.Node, (IReadOnlyList<AstNode>)Array.Empty<AstNode>(), false),
         };
-        var member = BytesMembers.AsMemberPath(node, site.Scope);
+        var member = ExpressionTypes.ResolveMemberPath(node, site.Scope, site.Types, analysis);
         if (member is null) return;
         var named = IntrinsicCallSignatures.Named(member.MemberName);
         if (named.Count == 0) return;
@@ -98,7 +98,7 @@ public static class IntrinsicCallAnalyzer
             var position = signature.Arguments.Count > 1 ? $" at position {i + 1}" : string.Empty;
             var requirement = signature.Arguments[i].Kind == IntrinsicArgumentKind.MapKey
                 ? $"a `{expected.Format()}` key"
-                : $"{Article(expected.Name)} `{expected.Format()}` argument{position}";
+                : $"{ScalarSlotFit.Describe(expected.Name)} argument{position}";
             Add($"`{signature.Name}` requires {requirement}, and "
                 + $"`{CodeGen.TrulicExpressionFormatter.Format(arguments[i])}` has type `{argument.Format()}`.");
         }
@@ -144,5 +144,4 @@ public static class IntrinsicCallAnalyzer
 
     private static string Arguments(int count) => count == 1 ? "argument" : "arguments";
 
-    private static string Article(string type) => "AEIOU".Contains(type[0]) ? "an" : "a";
 }

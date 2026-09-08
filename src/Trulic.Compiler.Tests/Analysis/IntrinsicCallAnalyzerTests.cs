@@ -165,6 +165,33 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(14, diagnostic.Length);
     }
 
+    [Fact]
+    public void ExampleValuePath_UsesTheDeclaredFieldType()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            shape Subject {
+              Label: String
+              example Sample { Label: "abc" }
+            }
+
+            pure LastLabel(): String
+              verify "sample" { () == "abc" }
+            {
+              return Subject.Sample.Label.last;
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", diagnostic.Code);
+        Assert.Equal(
+            "`last` requires a `List<T>` receiver, and `Subject.Sample.Label` has type `String`.",
+            diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(11, 10), diagnostic.Location);
+        Assert.Equal(25, diagnostic.Length);
+    }
+
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(string source)
     {
         var module = TrulicParser.Parse(source);

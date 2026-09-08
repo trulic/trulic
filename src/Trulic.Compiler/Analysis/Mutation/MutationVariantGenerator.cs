@@ -87,8 +87,8 @@ internal static class MutationVariantGenerator
 
     private static bool IsCandidate(AstNode node) =>
         node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or RejectStatement
-            or MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: 2 }
-            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: 2 } };
+            or MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 }
+            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
 
     /// <summary>
     /// Dispatch one selected site to the edit operators that claim its node
@@ -138,7 +138,7 @@ internal static class MutationVariantGenerator
             CallExpr call => (call.Target, call.Arguments, true),
             _ => (site.Node, (IReadOnlyList<AstNode>)Array.Empty<AstNode>(), false),
         };
-        var member = BytesMembers.AsMemberPath(target, site.Scope);
+        var member = ExpressionTypes.ResolveMemberPath(target, site.Scope, site.Types, ctx.Analysis);
         if (member is null) return;
         var signature = IntrinsicCallSignatures.Named(member.MemberName)
             .FirstOrDefault(candidate => candidate.Arity == arguments.Count);
