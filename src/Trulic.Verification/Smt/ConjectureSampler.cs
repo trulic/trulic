@@ -880,12 +880,12 @@ public sealed class ConjectureSampler
         IReadOnlyList<object> boundaries,
         Random rng,
         int caseIdx,
-        int bindingIdx,
-        int bindingCount,
+        int crossedRank,
+        int crossedCount,
         int sweepRadix)
     {
         ArgumentNullException.ThrowIfNull(boundaries);
-        if (BoundaryIndex(caseIdx, bindingIdx, bindingCount, boundaries.Count, sweepRadix)
+        if (BoundaryIndex(caseIdx, crossedRank, crossedCount, boundaries.Count, sweepRadix)
             is { } boundaryIdx)
         {
             return boundaries[boundaryIdx];
@@ -908,8 +908,8 @@ public sealed class ConjectureSampler
     /// Boundary-first, so a failure is found deterministically before the
     /// random draws start. Case 0 is an all-zero smoke case across every
     /// binding. After it the cases walk the non-zero boundaries in SWEEPS:
-    /// binding 0 takes the sweep's position, and each later binding takes that
-    /// position shifted by a DIGIT of the sweep number, read in base
+    /// the first-RANKED binding takes the sweep's position, and each later rank
+    /// takes that position shifted by a DIGIT of the sweep number, read in base
     /// <c>Count - 1</c>. Sweep 0 is every digit zero, so every binding moves in
     /// lockstep and holds the same extreme at once; the digits then vary
     /// independently, so the bindings' offsets are crossed rather than tied to
@@ -919,29 +919,31 @@ public sealed class ConjectureSampler
     /// What that buys, and what it does not. One binding takes a single pass.
     /// Two bindings reach every ordered PAIR of non-zero boundaries, and three
     /// reach every ordered TRIPLE, in <c>(Count - 1)²</c> and
-    /// <c>(Count - 1)³</c> cases. Beyond three, binding <c>k</c> reads digit
+    /// <c>(Count - 1)³</c> cases. Beyond three, rank <c>k</c> reads digit
     /// <c>k</c> of a sweep number the phase never grows enough to fill, so
-    /// bindings past the third repeat binding 0's coordinate: the enumeration
+    /// ranks past the third repeat rank 0's coordinate: the enumeration
     /// covers the sub-cube over the first three bindings, and the random arm
     /// draws small values for the rest. A run also stops at its own case count,
     /// which is below the triple phase for the widest table.
     /// </para>
     /// </summary>
     internal static int? BoundaryIndex(
-        int caseIdx, int bindingIdx, int bindingCount, int count, int sweepRadix)
+        int caseIdx, int crossedRank, int crossedCount, int count, int sweepRadix)
     {
-        if (count <= 0 || caseIdx < 0 || bindingIdx < 0) return null;
+        // A rank of -1 is a binding the ranking left OUT of the crossed set, so
+        // it has no digit of its own and takes the random arm from case 1 on.
+        if (count <= 0 || caseIdx < 0 || crossedRank < 0) return null;
         if (caseIdx == 0) return 0;
 
         var nonZero = count - 1;
         if (nonZero <= 0) return null;
         var radix = Math.Max(sweepRadix, nonZero);
-        if (caseIdx >= BoundaryPhaseLength(radix, bindingCount)) return null;
+        if (caseIdx >= BoundaryPhaseLength(radix, crossedCount)) return null;
 
         var step = caseIdx - 1;
         var sweep = step / radix;
         var position = step % radix;
-        var offset = bindingIdx == 0 ? 0 : (sweep / Pow(radix, bindingIdx - 1)) % radix;
+        var offset = crossedRank == 0 ? 0 : (sweep / Pow(radix, crossedRank - 1)) % radix;
         return (((position + offset) % radix) % nonZero) + 1;
     }
 

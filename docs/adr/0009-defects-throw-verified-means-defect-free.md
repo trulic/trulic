@@ -109,6 +109,16 @@ decision above is unchanged.
   each antecedent term stayed inside its type's range instead of proving it did.
   One rule, read by an executing tier and by a solving one.
 
+  Those three positions are the whole of it. A function's own `check … rejects`
+  clause is NOT one: its arithmetic is PROVED, because a precondition is
+  evaluated on every call rather than stating which inputs a claim covers, and a
+  check whose condition overflows throws before it can reject anything. Each
+  check's obligations are discharged under the EARLIER checks only, so an
+  unsatisfiable check cannot vacuously excuse the overflow the runtime throws
+  on; `SmtEncoder.DefectRegion` carries that rule. The consequence is worth
+  naming: the same predicate is assumed when it is spelled as a refined alias's
+  `check` and proved when it is spelled as the function's own `check`.
+
   It is a rule about what a claim MEANS rather than about what the emitter
   lowers. A `where` clause reaches no generated code and an alias `check` does,
   and the domain is the same either way — so the emission asymmetry is not the

@@ -50,32 +50,40 @@ public static class RuntimeDefects
     /// The defect an exception denotes, or <c>null</c> where it denotes none.
     /// <para>
     /// The type per kind is the one the RUNTIME raises for that defect, so the
-    /// map states a fact about the emitted program: <c>checked</c> arithmetic
-    /// overflows with an <see cref="OverflowException"/>, an integer divisor of
-    /// zero raises <see cref="DivideByZeroException"/>, and
-    /// <c>Trulic.Runtime.TrulicList</c> indexes out of range with an
-    /// <see cref="ArgumentOutOfRangeException"/>.
+    /// map states a fact about the program a caller is running: <c>checked</c>
+    /// arithmetic overflows with an <see cref="OverflowException"/>, and an
+    /// integer divisor of zero raises <see cref="DivideByZeroException"/>.
     /// </para>
     /// <para>
     /// A BASE type answers <c>null</c>. An <see cref="ArithmeticException"/> is
-    /// the base of two arms here and is still not a defect: naming one would
+    /// the base of both arms here and is still not a defect: naming one would
     /// pick a kind the raise site never chose.
+    /// </para>
+    /// <para>
+    /// <see cref="DefectKind.OutOfBoundsIndex"/> has NO arm, and the absence is
+    /// the point. An arm is only sound where the exception type identifies the
+    /// defect, and this one does not: the sampler's interpreter — the only
+    /// caller that classifies a raised exception — has no indexing site, so
+    /// nothing an author writes can reach one here, while the BCL raises
+    /// <see cref="ArgumentOutOfRangeException"/> for a great many things that
+    /// are not an index. An arm for it could therefore only ever fire on the
+    /// caller's OWN plumbing, and would report a counter-example no sample
+    /// found. The totality rule already answers that case: unmeasured, carrying
+    /// the message. The kind keeps its place in ADR-0009's closed set and its
+    /// label; what it does not get is a guess from an exception type. Restoring
+    /// the arm belongs with the indexing site that would justify it.
     /// </para>
     /// <para>
     /// This is a BACKSTOP and not the classification. Each caller's own defect
     /// sites raise a typed signal that carries the kind the site knows, and a
-    /// caller reaches this map only for an exception no site claimed. The arms
-    /// are therefore wider than any one caller's vocabulary —
-    /// <see cref="ArgumentOutOfRangeException"/> most of all, which the BCL
-    /// raises for many things that are not an index — so a caller must not use
-    /// it where nothing of the author's program ran.
+    /// caller reaches this map only for an exception no site claimed — so a
+    /// caller must not use it where nothing of the author's program ran.
     /// </para>
     /// </summary>
     public static DefectKind? KindOf(Exception raised) => raised switch
     {
         OverflowException => DefectKind.ArithmeticOverflow,
         DivideByZeroException => DefectKind.DivisionByZero,
-        IndexOutOfRangeException or ArgumentOutOfRangeException => DefectKind.OutOfBoundsIndex,
         _ => null,
     };
 

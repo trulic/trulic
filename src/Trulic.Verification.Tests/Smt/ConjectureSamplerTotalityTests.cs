@@ -18,8 +18,8 @@ namespace Trulic.Verification.Tests.Smt;
 /// <c>DefectKind</c>, ADR-0009's closed category — rather than from a list
 /// beside the one under test. The subject side is hand-written host exceptions,
 /// so the two sides do not share a source: a kind the map stops answering for
-/// leaves <see cref="EveryDefectKind_IsReachedByAHostException"/> red instead of
-/// shrinking both sides together.
+/// leaves <see cref="EveryDefectASampleRaises_IsAlsoReachedByAHostException"/>
+/// red instead of shrinking both sides together.
 /// </para>
 /// <para>
 /// <c>AuditVerdictPinTests</c> holds the end-to-end half: it runs the fixture
@@ -36,21 +36,20 @@ namespace Trulic.Verification.Tests.Smt;
 public class ConjectureSamplerTotalityTests
 {
     /// <summary>
-    /// One host exception per defect the runtime raises, written out rather
-    /// than derived. These are the exceptions the EMITTED program throws:
+    /// One host exception per defect a SAMPLE can reach, written out rather
+    /// than derived. These are the exceptions the interpreted program throws:
     /// <c>checked</c> arithmetic overflows with an
-    /// <see cref="OverflowException"/>, an integer divisor of zero with a
-    /// <see cref="DivideByZeroException"/>, and <c>Trulic.Runtime.TrulicList</c>
-    /// indexes out of range with an <see cref="ArgumentOutOfRangeException"/>.
+    /// <see cref="OverflowException"/>, and an integer divisor of zero with a
+    /// <see cref="DivideByZeroException"/>.
+    /// <para>Out-of-bounds indexing is deliberately absent, and
+    /// <see cref="AKindNoSampleCanRaise_IsNotReadOffAHostExceptionType"/> says
+    /// why: the sampler's interpreter has no indexing intrinsic, so nothing an
+    /// author writes can raise it here.</para>
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
-        Justification = "The grid measures the seam's answer for the exceptions the RUNTIME raises, and an out-of-bounds index is one of them; none of these is raised, each is handed to the classifier as data.")]
     public static TheoryData<Exception, string> HostDefects() => new()
     {
         { new OverflowException("value is outside the Decimal range"), "arithmetic overflow" },
         { new DivideByZeroException("divisor is zero"), "division by zero" },
-        { new IndexOutOfRangeException("index 3 of 2"), "out-of-bounds indexing" },
-        { new ArgumentOutOfRangeException("index", "index 3 of 2"), "out-of-bounds indexing" },
     };
 
     [Theory]
@@ -70,13 +69,18 @@ public class ConjectureSamplerTotalityTests
     }
 
     /// <summary>
-    /// The derived side. Every defect the runtime enumerates must be reachable
-    /// from a host exception, or the seam would answer for the defects the
-    /// sampler raises itself and miss the same defect arriving from the host —
-    /// which is exactly how the <c>Decimal</c> overflow escaped.
+    /// The derived side, over the kinds a sample can actually reach. Every
+    /// defect the interpreter raises for itself must ALSO be reachable from the
+    /// host exception the same operation throws, or the seam would answer for
+    /// the defects the sampler raises and miss the same defect arriving from
+    /// the host — which is exactly how the <c>Decimal</c> overflow escaped.
+    /// <para>The two sides still do not share a source: the subject side is
+    /// hand-written host exceptions, and the expectation is read off the
+    /// interpreter's own signal for each kind. A kind the map stops answering
+    /// for reddens this rather than shrinking both sides together.</para>
     /// </summary>
     [Fact]
-    public void EveryDefectKind_IsReachedByAHostException()
+    public void EveryDefectASampleRaises_IsAlsoReachedByAHostException()
     {
         var reached = HostDefects()
             .Select(row => ConjectureSampler.EscapedSample(
@@ -84,11 +88,56 @@ public class ConjectureSamplerTotalityTests
             .Select(r => r.Detail)
             .ToList();
 
-        var everyLabel = Enum.GetValues<DefectKind>().Select(k => k.Label()).ToList();
-        Assert.All(everyLabel, label =>
+        var raisable = ReachableKinds.Select(k => k.Label()).ToList();
+        Assert.All(raisable, label =>
             Assert.Contains(reached, detail => detail.Contains(label, StringComparison.Ordinal)));
-        Assert.Equal(everyLabel.Count, reached.Select(LabelIn).Distinct().Count());
+        Assert.Equal(raisable.Count, reached.Select(LabelIn).Distinct().Count());
     }
+
+    /// <summary>The defects a SAMPLE can raise. Every one of ADR-0009's kinds
+    /// except <see cref="DefectKind.OutOfBoundsIndex"/>, which the sampler's
+    /// interpreter has no site for — it evaluates no indexing intrinsic, so no
+    /// program it runs can reach one.</summary>
+    private static readonly DefectKind[] ReachableKinds =
+        [DefectKind.ArithmeticOverflow, DefectKind.DivisionByZero];
+
+    /// <summary>
+    /// A defect no sample can RAISE is not read off a host exception type.
+    /// <c>Trulic.Runtime.TrulicList</c> indexes out of range with an
+    /// <see cref="ArgumentOutOfRangeException"/>, but the emitted program is not
+    /// what a conjecture runs: the sampler interprets the body, and its
+    /// interpreter has no indexing site. So the only thing that ever reaches
+    /// the classifier with that type is the BCL raising it from the sampler's
+    /// own plumbing — an argument out of range, a slice past an array — and
+    /// answering <c>Failed</c> there reports a counter-example no sample found,
+    /// which is the false blessing this seam exists to remove. The totality
+    /// rule already covers it: unmeasured, carrying the message.
+    /// <para>The kind itself stays in ADR-0009's closed set and keeps its label;
+    /// what goes is the guess that an exception TYPE identifies it.</para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(IndexShapedExceptions))]
+    public void AKindNoSampleCanRaise_IsNotReadOffAHostExceptionType(Exception raised)
+    {
+        var result = ConjectureSampler.EscapedSample(
+            raised, seed: 3, casesRun: 5, counted: true, "at case 5", "; a = 3");
+
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, result.Outcome);
+        Assert.Contains(raised.Message, result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("defect", result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            DefectKind.OutOfBoundsIndex.Label(), result.Detail, StringComparison.Ordinal);
+        // Unmeasured, so the count does not move.
+        Assert.Equal(5, result.CasesRun);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "Handed to the classifier as data, never raised; the row measures what the seam answers for the type.")]
+    public static TheoryData<Exception> IndexShapedExceptions() => new()
+    {
+        new IndexOutOfRangeException("index 3 of 2"),
+        new ArgumentOutOfRangeException("index", "index 3 of 2"),
+    };
 
     /// <summary>
     /// The seam's own defect signal answers by its kind, so a site that already

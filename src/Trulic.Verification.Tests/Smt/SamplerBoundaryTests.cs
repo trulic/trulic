@@ -584,7 +584,7 @@ pure Id(n: Narrow): {baseType}
     public void APhaseLongerThanTheIntRange_Saturates_RatherThanWrapping()
     {
         Assert.NotNull(ConjectureSampler.BoundaryIndex(
-            caseIdx: 1, bindingIdx: 0, bindingCount: 3, count: 2, sweepRadix: 2000));
+            caseIdx: 1, crossedRank: 0, crossedCount: 3, count: 2, sweepRadix: 2000));
     }
 
     /// <summary>
@@ -830,7 +830,7 @@ pure Id(a: Amount): Decimal
             ConjectureSampler.BoundariesFor(typeName),
             new Random(1),
             caseIdx: 100_000,
-            bindingIdx: 0,
-            bindingCount: 1,
+            crossedRank: 0,
+            crossedCount: 1,
             sweepRadix: 1);
 }

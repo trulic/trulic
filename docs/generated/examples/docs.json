@@ -3031,7 +3031,7 @@
         },
         {
           "name": "Sum",
-          "docs": "Decimal addition is commutative, and zero is the additive identity.\nNeither proof carries a `where` bound, and it is the `Amount` type\nthat pays for the first one: `a + b` throws when the result leaves\nthe `Decimal` range, so over a raw `Decimal` the claim is `Refused`\nfor reachable overflow (ADR-0009 defect-freedom), exactly as the\nunbounded `Integer` claim above would be. Adding zero cannot leave a\nrange `a` is already inside, so the second proof needs nothing.\n\nThe second row reads `== a + 0.0` rather than `== a` because the\nreturn is the base type and `a` is an `Amount`: comparing an alias\nwith its base is `TRULIC2094`, since the base operand has not passed\nthe alias's validation. What the row still buys is the sentence\nabove — adding zero reaches no defect — and not the identity its\nname promises, which cannot be written across that boundary.",
+          "docs": "Decimal addition is commutative. Neither proof carries a `where`\nbound, and it is the `Amount` type that pays for the first one:\n`a + b` throws when the result leaves the `Decimal` range, so over a\nraw `Decimal` the claim is `Refused` for reachable overflow\n(ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim\nabove would be.\n\nThe second proof is named for what it states, and not for the law it\ncannot state. `== a` would be the additive identity, but the return\nis the base type and `a` is an `Amount`: comparing an alias with its\nbase is `TRULIC2094`, since the base operand has not passed the\nalias's validation. Written as `== a + 0.0` the goal side inlines to\nitself, so what the claim measures is the OTHER side every proof\ncarries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.\nThat is worth stating here, because the first proof needs the alias\nto say it and this one does not. A claim named for a law it does not\nhold would read as that law in the rendered docs.",
           "kind": "pure",
           "returns": "Decimal",
           "params": [
@@ -3088,7 +3088,7 @@
               ]
             },
             {
-              "name": "zero is the additive identity",
+              "name": "adding zero reaches no defect",
               "status": "verified",
               "bindings": [
                 {

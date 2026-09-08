@@ -75,20 +75,23 @@ the domain proves both the identity and that no defect is reachable.
 
 ### `pure Sum(a: Amount, b: Amount): Decimal`
 
-Decimal addition is commutative, and zero is the additive identity.
-Neither proof carries a `where` bound, and it is the `Amount` type
-that pays for the first one: `a + b` throws when the result leaves
-the `Decimal` range, so over a raw `Decimal` the claim is `Refused`
-for reachable overflow (ADR-0009 defect-freedom), exactly as the
-unbounded `Integer` claim above would be. Adding zero cannot leave a
-range `a` is already inside, so the second proof needs nothing.
+Decimal addition is commutative. Neither proof carries a `where`
+bound, and it is the `Amount` type that pays for the first one:
+`a + b` throws when the result leaves the `Decimal` range, so over a
+raw `Decimal` the claim is `Refused` for reachable overflow
+(ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim
+above would be.
 
-The second row reads `== a + 0.0` rather than `== a` because the
-return is the base type and `a` is an `Amount`: comparing an alias
-with its base is `TRULIC2094`, since the base operand has not passed
-the alias's validation. What the row still buys is the sentence
-above — adding zero reaches no defect — and not the identity its
-name promises, which cannot be written across that boundary.
+The second proof is named for what it states, and not for the law it
+cannot state. `== a` would be the additive identity, but the return
+is the base type and `a` is an `Amount`: comparing an alias with its
+base is `TRULIC2094`, since the base operand has not passed the
+alias's validation. Written as `== a + 0.0` the goal side inlines to
+itself, so what the claim measures is the OTHER side every proof
+carries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.
+That is worth stating here, because the first proof needs the alias
+to say it and this one does not. A claim named for a law it does not
+hold would read as that law in the rendered docs.
 
 **Verified behaviors:**
 
@@ -99,7 +102,7 @@ name promises, which cannot be written across that boundary.
 
 - **addition commutes** _[verified]_ — `forall (a, b)`
   - `(a, b)` == it(b, a)
-- **zero is the additive identity** _[verified]_ — `forall (a)`
+- **adding zero reaches no defect** _[verified]_ — `forall (a)`
   - `(a, 0.0)` == a + 0.0
 
 ### `pure Abs(n: Integer): Integer`

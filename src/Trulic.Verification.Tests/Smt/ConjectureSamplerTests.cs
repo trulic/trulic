@@ -1505,11 +1505,11 @@ pure Or(a: Boolean, b: Boolean): Boolean
     /// for a Decimal." — and this reddens.
     /// <para>
     /// That matters because <c>RuntimeDefects.KindOf</c> classifies by exception
-    /// TYPE, and a type is a coarser question than the site's: the BCL raises
-    /// <c>ArgumentOutOfRangeException</c> for many things that are not a Trulic
-    /// index. The map is kept as a backstop for a site nobody has written yet,
-    /// and this test is what keeps it a backstop rather than the classification
-    /// (#979 review, panel conflict A).
+    /// TYPE, and a type is a coarser question than the site's. The map is kept
+    /// as a backstop for a host raise no site claimed, and this test is what
+    /// keeps it a backstop rather than the classification (#979 review, panel
+    /// conflict A). It is also why the map carries no arm for out-of-bounds
+    /// indexing: a coarse type with no site behind it can only misfire.
     /// </para>
     /// </summary>
     [Theory]
