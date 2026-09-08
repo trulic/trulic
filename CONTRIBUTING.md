@@ -162,13 +162,14 @@ and the workflow carries the measurement beside each threshold.
 
 Coverage proves a line *ran*; it can't prove a test would *notice* if that line
 produced the wrong value. [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/)
-closes that gap — it changes the compiler source (e.g. `>` → `>=`, `+` → `-`,
+closes that gap — it changes the compiler or Runtime source (e.g. `>` → `>=`, `+` → `-`,
 returning `null`) and fails when no test catches the change, directly measuring
 assertion quality rather than execution.
 
 Stryker is pinned as a local `dotnet tool`; restore it once, then run from the
-repo root (config lives in [`stryker-config.json`](stryker-config.json), scoped
-to `Trulic.Compiler` mutated by the fast unit suite):
+repo root. [`stryker-config.json`](stryker-config.json) covers `Trulic.Compiler`.
+[`stryker-runtime-config.json`](stryker-runtime-config.json) covers `Trulic.Runtime`.
+Both configurations use the fast unit suite:
 
 ```bash
 dotnet tool restore

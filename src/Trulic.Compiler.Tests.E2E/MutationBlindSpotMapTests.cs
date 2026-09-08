@@ -174,11 +174,24 @@ public class MutationBlindSpotMapTests
     [Fact]
     public void SummaryNamesBothStrykerMeasurementsAndTheirPublishedSurfaces()
     {
+        var rows = SummaryRows();
+
+        Assert.Equal("C# source of `Trulic.Compiler` and `Trulic.Runtime`", rows["Mutates"][0]);
+        Assert.Equal(
+            "the README badge and per-shard table; separate Runtime report artifact",
+            rows["Published as"][0]);
+    }
+
+    private static Dictionary<string, string[]> SummaryRows()
+    {
         var map = File.ReadAllText(RepoFile(MapPath));
         var summary = map[..map.IndexOf("The published number gates nothing.", StringComparison.Ordinal)];
-
-        Assert.Contains("C# source of `Trulic.Compiler` and `Trulic.Runtime`", summary, StringComparison.Ordinal);
-        Assert.Contains("README badge and per-shard table; separate Runtime report artifact", summary, StringComparison.Ordinal);
+        return summary.Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith('|') && !line.StartsWith("|---", StringComparison.Ordinal))
+            .Select(line => line.Trim('|').Split('|').Select(cell => cell.Trim()).ToArray())
+            .Where(cells => cells.Length == 3 && cells[0].Length > 0)
+            .ToDictionary(cells => cells[0], cells => cells[1..], StringComparer.Ordinal);
     }
 
     /// <summary>

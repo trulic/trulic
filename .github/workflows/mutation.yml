@@ -1,16 +1,14 @@
 name: Mutation Testing
 
 # Mutation testing (Stryker.NET) gates *assertion quality* — it changes the
-# compiler source and fails if no test notices, catching the "executed but
+# compiler and Runtime sources and fails if no test notices, catching the "executed but
 # never asserted" class of bug that line/branch coverage is blind to (#337).
 #
 # Cost shape: a full-project sweep mutates ~15k mutants across Trulic.Compiler,
 # and the cost is mutants × covering-suites. A single-job full sweep does NOT
 # fit GitHub's hard 6h job limit — a manual all-suites run was *killed at exactly
-# 6h with no report written*. So CI never runs a single full-project job; instead
-# the scheduled/manual baseline is SHARDED by source subtree (matrix) against the
-# unit suite only, so no shard can approach 6h, and an aggregation job sums the
-# per-shard reports into one project-wide score.
+# 6h with no report written*. The compiler baseline is therefore sharded by source
+# subtree. The smaller Runtime project runs in one job and publishes its own report.
 #
 # The `on:` keys below are the whole trigger set, and they are derived from this
 # file into docs/testing/mutation-blind-spot-map.md's derived:stryker-triggers

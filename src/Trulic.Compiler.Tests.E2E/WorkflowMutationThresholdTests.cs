@@ -133,10 +133,26 @@ public class WorkflowMutationThresholdTests
 
         foreach (var configPath in ValuesOf(arguments, "--config-file"))
         {
-            using var config = JsonDocument.Parse(File.ReadAllText(TestingDocuments.PathOf(configPath)));
+            using var config = JsonDocument.Parse(File.ReadAllText(ConfigPath(configPath)));
             Assert.Equal(0, config.RootElement.GetProperty("stryker-config")
                 .GetProperty("thresholds").GetProperty("break").GetInt32());
         }
+    }
+
+    [Theory]
+    [InlineData("../outside.json")]
+    [InlineData("/tmp/outside.json")]
+    public void ConfigReader_RefusesPathsOutsideTheRepository(string path) =>
+        Assert.ThrowsAny<Exception>(() => ConfigPath(path));
+
+    private static string ConfigPath(string relative)
+    {
+        var root = Path.GetFullPath(GoldenFile.RepoRoot()) + Path.DirectorySeparatorChar;
+        var path = Path.GetFullPath(Path.Combine(root, relative));
+        Assert.True(
+            path.StartsWith(root, StringComparison.Ordinal),
+            "The mutation workflow names a Stryker config outside the repository: " + relative);
+        return path;
     }
 
     private static IEnumerable<string> ValuesOf(List<string> arguments, string flag)
