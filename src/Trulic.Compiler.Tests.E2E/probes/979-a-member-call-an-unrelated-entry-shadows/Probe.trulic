@@ -1,7 +1,8 @@
 module Probe
 
 // `s.Read()` names the function, not `Ledger`'s entry of that name: the
-// receiver's type is what says which, and `Read` takes a `Settings` first.
+// emitter binds a member spelling by its bare name, so an entry elsewhere in
+// the module says nothing about this call.
 
 union Status {
   Draft
