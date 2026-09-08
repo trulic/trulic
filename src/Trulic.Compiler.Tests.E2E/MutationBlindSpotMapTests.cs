@@ -50,9 +50,21 @@ public class MutationBlindSpotMapTests
 {
     [Fact]
     public void MapOwnershipSummary_NamesBothStrykerConfigs()
+        => AssertMapOwnershipSummaryNames(WorkflowMutationThresholdTests.ActiveConfigPaths());
+
+    [Fact]
+    public void MapOwnershipSummary_RejectsANewInvokedConfig()
+    {
+        var active = WorkflowMutationThresholdTests.ActiveConfigPaths(
+            ["--config-file", "stryker-runtime-config.json", "--config-file", "third-stryker-config.json"]);
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertMapOwnershipSummaryNames(active));
+    }
+
+    private static void AssertMapOwnershipSummaryNames(IEnumerable<string> expected)
     {
         var map = File.ReadAllText(RepoFile(MapPath));
         var start = map.IndexOf("**Gated.**", StringComparison.Ordinal);
+        Assert.True(start >= 0, MapPath + " has no **Gated.** ownership paragraph.");
         var paragraph = map[start..];
         var end = Regex.Match(paragraph, @"\r?\n\r?\n").Index;
         var configs = Regex.Matches(paragraph[..end], @"`(?<path>[^`]*stryker[^`]*-config\.json)`")
@@ -60,7 +72,7 @@ public class MutationBlindSpotMapTests
             .OrderBy(path => path, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(["stryker-config.json", "stryker-runtime-config.json"], configs);
+        Assert.Equal(expected, configs);
     }
 
     private const string MapPath = "docs/testing/mutation-blind-spot-map.md";

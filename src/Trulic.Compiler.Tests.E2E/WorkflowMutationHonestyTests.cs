@@ -200,13 +200,15 @@ public class WorkflowMutationHonestyTests
     }
 
     [Theory]
-    [InlineData(null, "", null)]
-    [InlineData("false", "", "always()")]
-    [InlineData(null, "    if: false\n", "always()")]
-    [InlineData(null, "", "success()")]
-    [InlineData(null, "", "always()")]
+    [InlineData(null, null, "", null)]
+    [InlineData("false", null, "", "always()")]
+    [InlineData(null, "mutation-baseline", "", "always()")]
+    [InlineData(null, null, "    if: false\n", "always()")]
+    [InlineData(null, null, "", "success()")]
+    [InlineData(null, null, "", "always()")]
     public void RuntimePublicationContract_RejectsGuardsThatCanHideTheReport(
         string? jobGuard,
+        string? jobNeeds,
         string validatorGuard,
         string? uploadGuard)
     {
@@ -218,6 +220,7 @@ public class WorkflowMutationHonestyTests
             "  - name: Validate the Runtime mutation report",
         };
         if (jobGuard is not null) lines.Insert(0, "if: " + jobGuard);
+        if (jobNeeds is not null) lines.Insert(0, "needs: " + jobNeeds);
         if (validatorGuard.Length > 0) lines.Add(validatorGuard.TrimEnd());
         lines.AddRange([
             "    run: validate",
@@ -235,7 +238,7 @@ public class WorkflowMutationHonestyTests
         stream.Load(new StringReader(string.Join("\n", lines)));
         var runtime = (YamlMappingNode)stream.Documents[0].RootNode;
 
-        if (jobGuard is null && validatorGuard.Length == 0 && uploadGuard == "always()")
+        if (jobGuard is null && jobNeeds is null && validatorGuard.Length == 0 && uploadGuard == "always()")
             AssertRuntimePublicationContract(runtime);
         else
             Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertRuntimePublicationContract(runtime));
@@ -244,6 +247,7 @@ public class WorkflowMutationHonestyTests
     private static void AssertRuntimePublicationContract(YamlMappingNode runtime)
     {
         Assert.Null(Child(runtime, "if"));
+        Assert.Null(Child(runtime, "needs"));
         Assert.Null(Child(runtime, "continue-on-error"));
 
         var steps = (Child(runtime, "steps") as YamlSequenceNode)!.Children

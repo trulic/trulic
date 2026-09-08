@@ -165,6 +165,16 @@ public class WorkflowMutationThresholdTests
         }
     }
 
+    internal static List<string> ActiveConfigPaths(IEnumerable<string>? arguments = null)
+    {
+        var tokens = arguments?.ToList() ?? StrykerArguments();
+        return new[] { "stryker-config.json" }
+            .Concat(ValuesOf(tokens, "--config-file"))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToList();
+    }
+
     /// <summary>
     /// Every token the scheduled workflow hands <c>dotnet stryker</c>: the words
     /// on the run line, with a matrix reference replaced by every value the
