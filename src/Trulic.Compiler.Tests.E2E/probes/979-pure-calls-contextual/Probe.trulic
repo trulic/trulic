@@ -1,8 +1,8 @@
 module Probe
 
-// CONTEXT.md says a contextual function cannot be called from a pure one; the
-// reference never states the rule and no analyzer holds it. The pure caller
-// has no capability to thread, so the emitted call lacks the argument.
+// A pure function holds no capability, so it can supply none to a contextual
+// callee. The call is refused at check under TRULIC2119; before that rule the
+// emitted call reached Roslyn as CS7036.
 // #655's last paragraph names this half; its title names the other.
 
 contextual Stamp(s: String): String using [Moment]

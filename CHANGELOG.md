@@ -153,6 +153,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`TRULIC2119` refuses a call whose `contextual` callee needs a capability the
+  caller does not hold.** A capability is a parameter, so a call must supply it,
+  and only the caller's own `using [...]` clause can. A `pure` caller holds
+  none, and a `contextual` caller holds exactly what it declares; both left the
+  emitter nothing to thread, so the call reached Roslyn as `CS7036` with
+  `compile check` clean (#655's last paragraph, #657). One code covers both,
+  because both ask whether the caller's capability set covers the callee's. The
+  message names the caller, the callee and every capability the caller cannot
+  supply, and the `help:` line names the remedy. The rule reads one relation, so
+  the bare, qualified and member-call spellings are one call site, and a
+  `contextual` callee that declares no capability stays callable from anywhere.
+  `docs/language-reference.md` §4.4 states the rule. **Breaking:** a program that
+  wrote such a call no longer passes `compile check` — it did not emit before
+  either. The rule reaches a call in a FUNCTION; a call in a `verify` row, an
+  `example` value, a shape or alias check, a projection handler or a transition
+  arrow still reaches the host, and `probes/979-a-contextual-call-outside-a-function`
+  records that.
 - **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
   byte string answers `length`, `get`, `contains`, `take`, `drop` and
   `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,

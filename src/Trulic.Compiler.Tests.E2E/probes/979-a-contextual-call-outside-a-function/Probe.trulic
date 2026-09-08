@@ -1,0 +1,30 @@
+module Probe
+
+// TRULIC2119 refuses a call whose contextual callee needs a capability the
+// calling FUNCTION does not hold. A shape's declaration check is not a
+// function: it holds no `using [...]` clause, so the emitter threads nothing
+// and the host refuses the call — the same CS7036, one scope over. A verify
+// row's expectation, an example value, a projection handler and a transition
+// arrow all measure the same way; the `ContextualCapabilityThreadingTests`
+// grid carries each of those cells.
+
+contextual Ready(n: Integer): Boolean using [Moment]
+  verify "ready" { (1, moment: "2026-01-01T00:00:00Z") == true }
+{
+  return n > 0;
+}
+
+error ItemError {
+  NotReady
+}
+
+shape Item {
+  N: Integer
+
+  check Ready(N)
+    rejects ItemError.NotReady
+
+  example One {
+    N: 1
+  }
+}

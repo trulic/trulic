@@ -259,6 +259,7 @@
 961-receiver-from-an-if-result
 961-receiver-from-an-index
 961-refused-bytes-member-in-a-shape-check
+979-a-contextual-call-outside-a-function
 979-comparison-pattern-swallows-member-access
 979-labelled-check-with-parenthesised-condition
 979-map-contains-passes-check

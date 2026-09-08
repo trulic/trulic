@@ -13,7 +13,8 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// A call to a <c>contextual</c> callee carries the capability arguments its
-/// emitted signature requires (#655).
+/// emitted signature requires (#655), or the caller is refused for not holding
+/// them (TRULIC2119, #655's last paragraph and #657).
 /// <para>
 /// <c>FunctionEmitter</c> appends one required parameter per declared capability
 /// (ADR-0011); a body call site emitting the written arguments alone makes an
@@ -22,9 +23,18 @@ namespace Trulic.Compiler.Tests.E2E;
 /// paths read one signature and must agree about it.
 /// </para>
 /// <para>
-/// Clean is the default. The two broken cells are asserted in BOTH directions —
-/// each names the issue that explains it, so a change that fixes one fails here
-/// rather than passing silently.
+/// A cell states BOTH verdicts: the exact Trulic diagnostic codes analysis
+/// reports, and the exact Roslyn codes the emit produces. Clean on both is the
+/// default. A cell with a Trulic code is REFUSED, so it never reaches the
+/// emitter and its Roslyn set is empty by construction; a cell with a Roslyn
+/// code is a program analysis accepts and the host rejects. One field could
+/// not hold both states, which is why the refusal of #657's cell widened the
+/// observable rather than moving that cell to another class.
+/// </para>
+/// <para>
+/// Every non-clean cell names the issue that explains it, asserted in BOTH
+/// directions, so a change that fixes one fails here rather than passing
+/// silently.
 /// </para>
 /// </summary>
 public class ContextualCapabilityThreadingTests
@@ -95,12 +105,17 @@ public class ContextualCapabilityThreadingTests
         }
         """;
 
+    /// <param name="Trulic">
+    /// The exact set of Trulic error codes analysis must report. Empty means
+    /// analysis accepts the program. A non-empty set means it is REFUSED, so
+    /// nothing is emitted and <paramref name="Roslyn"/> must be empty.
+    /// </param>
     /// <param name="Roslyn">
     /// The exact set of C# error codes the emit must produce. Empty is clean;
     /// a non-empty set is a defect asserted in both directions against the issue
     /// named beside it.
     /// </param>
-    public sealed record Cell(string Source, string[] Roslyn, string Why);
+    public sealed record Cell(string Source, string[] Trulic, string[] Roslyn, string Why);
 
     private static readonly Dictionary<string, Cell> Cells = new(StringComparer.Ordinal)
     {
@@ -108,17 +123,17 @@ public class ContextualCapabilityThreadingTests
             Prog("using [Moment]", "using [Moment]",
                 $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
                 "Read(n)"),
-            [], "the reported shape"),
+            [], [], "the reported shape"),
 
         ["the caller declares more than the callee needs"] = new(
             Prog("using [Moment]", "using [Moment, CauseId]",
                 $"    (1, moment: \"{Moment}\", causeId: \"{Cause}\") == 1\n"
                 + $"    (0, moment: \"{Moment}\", causeId: \"{Cause}\") == 2",
                 "Read(n)"),
-            [], "only the callee's declared capabilities are passed, in its declared order"),
+            [], [], "only the callee's declared capabilities are passed, in its declared order"),
 
         ["the UFCS spelling, extension-eligible receiver"] = new(
-            ShapeReceiver, [],
+            ShapeReceiver, [], [],
             "a contextual callee is not lowered — it emits as an extension method — so the call "
             + "arrives as a member access and needs the identical threading"),
 
@@ -126,17 +141,28 @@ public class ContextualCapabilityThreadingTests
             Prog("", "using [Moment]",
                 $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
                 "Read(n)"),
-            [], "nothing to thread; without this the grid could pass on a rule that threads always"),
+            [], [], "nothing to thread; without this the grid could pass on a rule that threads always"),
 
-        // BROKEN, deliberately. The caller has no `causeId` to pass, and nothing
-        // reports that: capability subset checking across a call has no
-        // diagnostic. Threading a name that is not in scope would turn CS7036
-        // into CS0103, so the emitter declines and the program keeps its error.
+        // The caller has no `causeId` to pass. Threading a name that is not in
+        // scope would turn CS7036 into CS0103, so the emitter declines — and the
+        // program is now refused before it reaches the emitter at all.
         ["the caller lacks a capability the callee needs"] = new(
             Prog("using [Moment, CauseId]", "using [Moment]",
                 $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
                 "Read(n)"),
-            ["CS7036"], "#657 — no diagnostic exists for a capability the caller cannot supply"),
+            ["TRULIC2119"], [], "#657 — the caller cannot supply 'CauseId'"),
+
+        ["a pure caller of a capability-bearing callee"] = new(
+            PureCaller("using [Moment]", "Stamp(s)"),
+            ["TRULIC2119"], [], "#655's last paragraph — a pure function holds no capability"),
+
+        ["a pure caller of a callee that needs nothing (control)"] = new(
+            PureCaller("", "Stamp(s)"),
+            [], [], "purity alone refuses nothing; the relation is over the CAPABILITIES"),
+
+        ["a pure caller, UFCS spelling"] = new(
+            PureCaller("using [Moment]", "s.Stamp()"),
+            ["TRULIC2119"], [], "#655's last paragraph — the spelling does not change the relation"),
 
         // A primitive receiver is not eligible for the `this` modifier, so a
         // contextual callee over one emits as a plain static method — and the
@@ -149,14 +175,126 @@ public class ContextualCapabilityThreadingTests
             Prog("using [Moment]", "using [Moment]",
                 $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
                 "n.Read()"),
-            [], "lowered to a plain static call, with the caller's capability threaded"),
+            [], [], "lowered to a plain static call, with the caller's capability threaded"),
 
         ["the UFCS spelling, primitive receiver, no capabilities"] = new(
             Prog("", "using [Moment]",
                 $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
                 "n.Read()"),
-            [], "lowered to a plain static call; nothing to thread"),
+            [], [], "lowered to a plain static call; nothing to thread"),
+
+        // BROKEN, deliberately, and each for one reason: the call sits in a
+        // scope that holds no `using [...]` clause, so the emitter threads
+        // nothing and the host refuses the call. TRULIC2119 reaches a call in a
+        // FUNCTION, which is the relation #655 and #657 name; a rule over these
+        // scopes would refuse a program whose author has no clause to extend,
+        // and that is a language decision this change does not take.
+        // `probes/979-a-contextual-call-outside-a-function` carries the same
+        // measurement in the probe corpus.
+        ["a verify row's expectation"] = new(
+            OutsideAFunction("""
+                pure Id(n: Integer): Integer
+                  verify "id" {
+                    (1) == Bump(1)
+                  }
+                {
+                  return n;
+                }
+                """),
+            [], ["CS7036"], "no diagnostic reaches a call in a verify row"),
+
+        ["an example value"] = new(
+            OutsideAFunction("""
+                shape Item {
+                  N: Integer
+
+                  example One {
+                    N: Bump(1)
+                  }
+                }
+                """),
+            [], ["CS7036"], "no diagnostic reaches a call in an example value"),
+
+        ["a projection handler"] = new(
+            OutsideAFunction("""
+                union Ev {
+                  Tick(N: Integer)
+                }
+
+                shape Counter {
+                  Total: Integer
+                }
+
+                projection Counter handles Ev {
+                  init {
+                    Total: 0,
+                  }
+
+                  when Tick(evt) {
+                    return state with {
+                      Total: Bump(state.Total),
+                    };
+                  }
+
+                  verify "counts" {
+                    [
+                      Ev.Tick { N: 1 },
+                    ] is { Total: 1 }
+                  }
+                }
+                """),
+            [], ["CS7036"], "no diagnostic reaches a call in a projection handler"),
     };
+
+    /// <summary>
+    /// A pure caller over a contextual callee, which is #655's last paragraph.
+    /// The callee's capability list and the CALL SPELLING are the axes: a UFCS
+    /// spelling reaches the emitter as a member access, and a callee needing
+    /// nothing is the control that keeps the rule off <c>contextual</c> itself.
+    /// </summary>
+    private static string PureCaller(string calleeCaps, string call)
+    {
+        var calleeMoment = calleeCaps.Length > 0 ? $", moment: \"{Moment}\"" : "";
+        return $$"""
+            module App
+
+            contextual Stamp(s: String): String
+              {{calleeCaps}}
+              verify "stamp" {
+                ("x"{{calleeMoment}}) == "x"
+              }
+            {
+              return s;
+            }
+
+            pure Caller(s: String): String
+              verify "caller" {
+                ("p") == "p"
+              }
+            {
+              return {{call}};
+            }
+            """;
+    }
+
+    /// <summary>
+    /// One capability-bearing callee, plus a declaration that calls it from a
+    /// scope holding no <c>using [...]</c> clause.
+    /// </summary>
+    private static string OutsideAFunction(string caller) => $$"""
+        module App
+
+        contextual Bump(n: Integer): Integer
+          using [Moment]
+          verify "bump" {
+            (1, moment: "{{Moment}}") == 2
+          }
+        {
+          return n + 1;
+        }
+
+        {{caller}}
+        """;
 
     public static TheoryData<string> CellNames()
     {
@@ -180,7 +318,16 @@ public class ContextualCapabilityThreadingTests
             .Distinct(StringComparer.Ordinal)
             .OrderBy(c => c, StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(Array.Empty<string>(), analysisErrors);
+        Assert.Equal(cell.Trulic.OrderBy(c => c, StringComparer.Ordinal).ToArray(), analysisErrors);
+
+        // A refused program is never emitted, so its Roslyn set is empty by
+        // construction rather than by measurement. Stating both here keeps a
+        // cell from claiming a host verdict the pipeline would never reach.
+        if (cell.Trulic.Length > 0)
+        {
+            Assert.Empty(cell.Roslyn);
+            return;
+        }
 
         var emitted = CodeGenPipeline.EmitProject(modules, ["App.trulic"], config: null).ToList();
 
@@ -242,5 +389,52 @@ public class ContextualCapabilityThreadingTests
         var moment = DateTimeOffset.Parse(Moment, System.Globalization.CultureInfo.InvariantCulture);
         Assert.Equal(1L, pick!.Invoke(null, [1L, moment]));
         Assert.Equal(2L, pick.Invoke(null, [0L, moment]));
+    }
+
+    /// <summary>
+    /// The remedy TRULIC2119's <c>help:</c> line names, taken literally and
+    /// then RUN. The refused module from the pure-caller cell is rewritten with
+    /// the caller declared <c>contextual … using [Moment]</c> and nothing else
+    /// changed; it must analyse clean, compile, and answer.
+    /// <para>
+    /// Without this the refusal could be correct and its advice useless — a
+    /// diagnostic that names a remedy no test applies is a claim about a claim.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheRemedyTheDiagnosticNames_BuildsAndAnswers()
+    {
+        var refused = new List<ModuleDecl> { TrulicParser.Parse(PureCaller("using [Moment]", "Stamp(s)")) };
+        Assert.Contains(
+            SemanticAnalyzer.Analyze(refused).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.CallerLacksCalleeCapability);
+
+        var remedied = PureCaller("using [Moment]", "Stamp(s)")
+            .Replace("pure Caller(s: String): String", "contextual Caller(s: String): String\n  using [Moment]", StringComparison.Ordinal)
+            .Replace("    (\"p\") == \"p\"", $"    (\"p\", moment: \"{Moment}\") == \"p\"", StringComparison.Ordinal);
+        var modules = new List<ModuleDecl> { TrulicParser.Parse(remedied) };
+
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var emitted = CodeGenPipeline.EmitProject(modules, ["App.trulic"], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "CapabilityRemedy_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "the remedy TRULIC2119 names");
+        var assembly = System.Reflection.Assembly.Load(pe.ToArray());
+
+        var caller = assembly.GetType("App.AppFunctions")!.GetMethod(
+            "Caller",
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        Assert.NotNull(caller);
+
+        var moment = DateTimeOffset.Parse(Moment, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal("p", caller!.Invoke(null, ["p", moment]));
     }
 }

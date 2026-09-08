@@ -240,7 +240,7 @@ Characteristics:
 - Must declare required capabilities with `using [...]` clause after return type
 - Capabilities are parameters, not global context
 - Used only for system boundary interactions
-- Cannot be called from pure functions
+- Callable only from a scope that holds the capabilities it declares — see [§4.4](#44-capability-access-in-contextual-functions)
 
 ### Available Capabilities
 
@@ -2999,6 +2999,51 @@ Each capability provides specific functionality:
 
 - **Moment**: Current UTC time as `DateTimeOffset`
 - **CauseId**: Correlation/causality ID as `Guid`
+
+### Who may call a contextual function
+
+A capability is a **parameter**, so a call must supply it. The generated code
+appends one required parameter per declared capability (ADR-0011), and a call
+site fills those parameters from the capabilities the **caller** declares. That
+gives one rule with two halves:
+
+- A `pure` function declares no capability, so it cannot call a `contextual`
+  function that declares one.
+- A `contextual` function may call only a `contextual` function whose `using`
+  set its own `using` set covers.
+
+`compile check` refuses both as the error **TRULIC2119**, which names the
+caller, the callee and every capability the caller cannot supply. The remedy is
+the caller's own `using [...]` clause: declare the caller `contextual` with the
+capability, or call a function that requires none.
+
+```trulic fails TRULIC2119
+module Docs.CapabilityScope
+
+contextual Stamp(s: String): String
+  using [Moment]
+  verify "stamp" {
+    ("x") == "x"
+  }
+{
+  return s;
+}
+
+pure Caller(s: String): String
+  verify "caller" {
+    ("p") == "p"
+  }
+{
+  return Stamp(s);
+}
+```
+
+A `contextual` function that declares **no** capability is callable from
+anywhere: it takes no capability parameter, so there is nothing to supply.
+
+The rule is over the capability relation, not over where the text sits, so the
+call spelling does not change it: a bare call, a qualified call through an
+import and the member-call spelling `s.Stamp()` are one call site.
 
 ## 4.6 Implicit Input Binding (The Facade)
 
