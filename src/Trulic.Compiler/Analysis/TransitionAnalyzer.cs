@@ -1718,7 +1718,10 @@ public static class TransitionAnalyzer
         // TRULIC2077 a warning, so two answers here refuse a program the
         // coverage rule calls total, or report a variant of a union the match
         // never mentions.
-        var matchedUnion = MatchedUnion(subject, Domain, symbols);
+        var modeledSubject = binderSite is { } ownedSite
+                             && analysis is not null
+                             && ModeledSubjectOf(match.Subject, ownedSite, analysis);
+        var matchedUnion = MatchedUnion(subject, Domain, symbols, !modeledSubject);
         var payloadOf = PayloadDomains(matchedUnion);
 
         CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics);
@@ -1774,7 +1777,10 @@ public static class TransitionAnalyzer
     /// <c>ANullGuessSubject_StillReportsThePartialArm</c> pin both directions.
     /// </remarks>
     private static Func<VariantDomain?> MatchedUnion(
-        VariantDomain? subject, Func<SubjectDomain?> resolveDomain, SymbolTable symbols)
+        VariantDomain? subject,
+        Func<SubjectDomain?> resolveDomain,
+        SymbolTable symbols,
+        bool allowLegacySubject)
     {
         VariantDomain? union = null;
         var resolved = false;
@@ -1787,11 +1793,27 @@ public static class TransitionAnalyzer
                 var bound = resolveDomain();
                 union = bound?.UnionName is { Length: > 0 } named
                     ? BoundVariantDomain(named, bound.UnionDeclaringModule, symbols)
-                    : subject;
+                    : allowLegacySubject ? subject : null;
             }
 
             return union;
         };
+    }
+
+    private static bool ModeledSubjectOf(
+        AstNode subject,
+        Binding.BoundSite site,
+        ModuleAnalysis analysis)
+    {
+        var current = Binding.ExpressionTypes.PeelValueAccess(subject, site.Scope, analysis);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        while (current is IdentifierExpr id
+               && seen.Add(id.Name)
+               && site.BindingInitializers.TryGetValue(id.Name, out var initializer))
+        {
+            current = Binding.ExpressionTypes.PeelValueAccess(initializer, site.Scope, analysis);
+        }
+        return Binding.ExpressionTypes.OwnsBoundResult(current, site.Scope);
     }
 
     /// <summary>

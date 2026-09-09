@@ -51,6 +51,43 @@ internal static class ExpressionTypes
         if (node is IdentifierExpr id && types.TryGetValue(id.Name, out var typed))
             return analysis.BindType(typed);
 
+        if (node is QualifiedIdentifierExpr { Parts.Count: >= 2 } examplePath
+            && !scope.ContainsKey(examplePath.Parts[0])
+            && analysis.ExampleTypeRef(examplePath.Parts[0], examplePath.Parts[1]) is { } exampleType
+            && analysis.BindType(exampleType) is { } exampleBound)
+        {
+            var current = exampleBound;
+            for (var i = 2; i < examplePath.Parts.Count; i++)
+            {
+                var memberType = analysis.MemberTypeOf(current, examplePath.Parts[i]);
+                if (memberType is null) return null;
+                current = memberType;
+            }
+            return analysis.Relocate(current, node.Location);
+        }
+
+        if (node is ExprStatement wrapped)
+            return ResolveBoundType(wrapped.Expression, scope, types, boundTypes, analysis);
+
+        if (node is MatchExpr or TableExpr)
+        {
+            var branchSites = BoundSites.BranchResults(node, scope, types, analysis);
+            var expected = node is MatchExpr match ? match.Arms.Count : ((TableExpr)node).Rows.Count;
+            if (branchSites.Count != expected) return null;
+            BoundType? common = null;
+            foreach (var site in branchSites)
+            {
+                var candidate = ResolveBoundType(
+                    site.Node, site.Scope, site.Types, site.BoundTypes, analysis);
+                if (candidate is null) return null;
+                if (common is null)
+                    common = candidate;
+                else if (!ModuleAnalysis.SameType(common, candidate))
+                    return null;
+            }
+            return common is null ? null : analysis.Relocate(common, node.Location);
+        }
+
         if (node is IfExpr conditional)
         {
             var thenType = ResolveBoundType(
@@ -166,6 +203,14 @@ internal static class ExpressionTypes
                 return collectionResult;
         }
 
+        if (node is CallExpr { Target: MemberAccessExpr ufcsTarget } ufcsCall
+            && ResolveBoundType(ufcsTarget.Object, scope, types, boundTypes, analysis) is { } ufcsReceiver
+            && analysis.UfcsCallResultType(
+                ufcsTarget, ufcsCall.Arguments.Count, ufcsReceiver, node.Location) is { } ufcsResult)
+        {
+            return ufcsResult;
+        }
+
         if (node is CallExpr regularCall && analysis.CallReturnTypeRef(regularCall.Target) is { } result)
             return analysis.BindType(result) is { } callResult
                 ? analysis.Relocate(callResult, node.Location)
@@ -180,7 +225,7 @@ internal static class ExpressionTypes
         AstNode node,
         IReadOnlyDictionary<string, string> scope)
     {
-        if (node is IfExpr) return true;
+        if (node is IfExpr or MatchExpr or TableExpr) return true;
         var target = node is CallExpr call ? call.Target : node;
         var member = BytesMembers.AsMemberPath(target, scope);
         return member is not null
@@ -1170,6 +1215,8 @@ internal static class ExpressionTypes
         MemberAccessExpr m => $"{DescribeInput(m.Object)}.{m.MemberName}",
         IndexExpr i => $"{DescribeInput(i.Collection)}[{CodeGen.TrulicExpressionFormatter.Format(i.Index)}]",
         IfExpr => "if (…)",
+        MatchExpr => "match …",
+        TableExpr => "table (…)",
         _ => "column",
     };
 
@@ -1290,7 +1337,8 @@ internal static class ExpressionTypes
                     yield break;
                 case SomeExpr some when subjectType is { Name: "Option", TypeArgs.Count: 1 }:
                     foreach (var inner in ArmBindingTypeRefs(
-                                 some.Value, subjectType.TypeArgs[0], subjectOwner, analysis))
+                                 some.Value, subjectType.TypeArgs[0],
+                                 subjectType.TypeArgs[0].Name, analysis))
                         yield return inner;
                     yield break;
             }

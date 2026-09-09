@@ -432,6 +432,49 @@ public class CompletionHandlerTests
     }
 
     [Fact]
+    public void Handle_AfterMatchAndTableLets_OffersTheOwnedReceiverIntrinsics()
+    {
+        const string source = """
+            module Test.BranchCompletion
+
+            pure Use(flag: Boolean): String {
+              let matched = match flag { true => "alpha", false => "beta" };
+              let tabulated = table (flag) { (true) => "alpha", (false) => "beta" };
+              return matched.text + tabulated.text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///branch-completion.trulic", source);
+        var lines = source.Split('\n');
+
+        AssertIntrinsicLabels(CompletionProvider.GetCompletions(
+            workspace,
+            "file:///branch-completion.trulic",
+            6,
+            lines[5].IndexOf("matched.", StringComparison.Ordinal) + "matched.".Length + 1));
+        AssertIntrinsicLabels(CompletionProvider.GetCompletions(
+            workspace,
+            "file:///branch-completion.trulic",
+            6,
+            lines[5].IndexOf("tabulated.", StringComparison.Ordinal) + "tabulated.".Length + 1));
+
+        static void AssertIntrinsicLabels(IReadOnlyList<CompletionItem> completions)
+        {
+            var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+            };
+            Assert.Equal(
+                ["endsWith()", "slice()", "startsWith()"],
+                completions
+                    .Where(completion => intrinsicLabels.Contains(completion.Label))
+                    .Select(completion => completion.Label)
+                    .OrderBy(label => label, StringComparer.Ordinal)
+                    .ToList());
+        }
+    }
+
+    [Fact]
     public void Handle_PartialIdentifier_FiltersResults()
     {
         var workspace = CreateWorkspace();

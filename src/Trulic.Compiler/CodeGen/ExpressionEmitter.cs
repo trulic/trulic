@@ -2404,7 +2404,10 @@ public static class ExpressionEmitter
         IReadOnlyList<AstNode> arguments,
         string? foldSeedWidth = null)
     {
-        var value = UnwrapAlias(Emit(receiver), operation.AliasHops);
+        if (!operation.HasCompletePlan)
+            throw new InvalidOperationException(
+                $"Intrinsic '{operation.Name}' has no complete conversion plan.");
+        var value = UnwrapAlias(EmitReceiver(receiver), operation.AliasHops);
         if (operation.Signature is null)
         {
             var target = value + "." + operation.Name;
@@ -2413,7 +2416,7 @@ public static class ExpressionEmitter
                 ?? throw new InvalidOperationException("Unknown collection operation.");
         }
         var args = arguments.Select((argument, index) =>
-            EmitIntrinsicArgument(argument, operation.Conversions[index])).ToList();
+            EmitIntrinsicArgument(argument, operation.Conversions[index]!)).ToList();
         return operation.Name switch
         {
             "startsWith" => $"TrulicString.StartsWith({value}, {args[0]})",

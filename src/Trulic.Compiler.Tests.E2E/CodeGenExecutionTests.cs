@@ -989,6 +989,121 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
+    public void MatchAndTableResults_ComposeThroughIntrinsicArgumentsAndUserUfcs()
+    {
+        var asm = CompileToAssembly("""
+            module Test.BranchResultIntrinsics
+
+            type Prefix: String
+            type WorkPrefix: Prefix
+            shape Settings { Enabled: Boolean }
+            shape TextSource { Value: String }
+
+            pure Read(value: Settings): Boolean { return value.Enabled; }
+            pure ReadText(value: TextSource): String { return value.Value; }
+            pure MatchArgument(flag: Boolean): Boolean {
+              return "alpha".startsWith(match flag {
+                true => "a"
+                false => "z"
+              });
+            }
+            pure TableArgument(flag: Boolean): Boolean {
+              return "alpha".startsWith(table (flag) {
+                (true) => "a"
+                (false) => "z"
+              });
+            }
+            pure AliasArgument(flag: Boolean, left: WorkPrefix, right: WorkPrefix): Boolean {
+              return "alpha".startsWith(match flag {
+                true => left
+                false => right
+              });
+            }
+            pure ConditionalUfcs(flag: Boolean, left: Settings, right: Settings): Boolean {
+              return match if (flag) { left.Read() } else { right.Read() } {
+                true => true
+                false => false
+              };
+            }
+            pure MatchArgumentUfcs(flag: Boolean, left: TextSource, right: TextSource): Boolean {
+              return "alpha".startsWith(match flag {
+                true => left.ReadText()
+                false => right.ReadText()
+              });
+            }
+            pure TableArgumentUfcs(flag: Boolean, left: TextSource, right: TextSource): Boolean {
+              return "alpha".startsWith(table (flag) {
+                (true) => left.ReadText()
+                (false) => right.ReadText()
+              });
+            }
+            """);
+
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgument")
+            .Invoke(null, [true])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgument")
+            .Invoke(null, [false])!);
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgument")
+            .Invoke(null, [true])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgument")
+            .Invoke(null, [false])!);
+
+        var prefix = EmittedType(asm, "Test.BranchResultIntrinsics.Prefix");
+        var workPrefix = EmittedType(asm, "Test.BranchResultIntrinsics.WorkPrefix");
+        object Wrap(string value) => Activator.CreateInstance(
+            workPrefix, Activator.CreateInstance(prefix, value))!;
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "AliasArgument")
+            .Invoke(null, [true, Wrap("a"), Wrap("z")])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "AliasArgument")
+            .Invoke(null, [false, Wrap("a"), Wrap("z")])!);
+
+        var settings = EmittedType(asm, "Test.BranchResultIntrinsics.Settings");
+        var enabled = Activator.CreateInstance(settings, [true])!;
+        var disabled = Activator.CreateInstance(settings, [false])!;
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "ConditionalUfcs")
+            .Invoke(null, [true, enabled, disabled])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "ConditionalUfcs")
+            .Invoke(null, [false, enabled, disabled])!);
+
+        var textSource = EmittedType(asm, "Test.BranchResultIntrinsics.TextSource");
+        var a = Activator.CreateInstance(textSource, ["a"])!;
+        var z = Activator.CreateInstance(textSource, ["z"])!;
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgumentUfcs")
+            .Invoke(null, [true, a, z])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgumentUfcs")
+            .Invoke(null, [false, a, z])!);
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgumentUfcs")
+            .Invoke(null, [true, a, z])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgumentUfcs")
+            .Invoke(null, [false, a, z])!);
+    }
+
+    [Fact]
+    public void QualifiedExampleField_RetainsItsOwnedGenericArguments()
+    {
+        var asm = CompileToAssembly("""
+            module Test.QualifiedExampleField
+
+            shape Subject {
+              Items: List<Integer>
+
+              example Sample {
+                Items: [1, 2]
+              }
+            }
+
+            pure LastSample(): Option<Integer> {
+              return Subject.Sample.Items.last;
+            }
+            """);
+
+        var result = GetFunction(asm, "Test.QualifiedExampleField", "LastSample")
+            .Invoke(null, [])!;
+        Assert.True((bool)PropertyOf(result, "IsSome")!);
+        Assert.Equal(2L, PropertyOf(result, "Value"));
+    }
+
+    [Fact]
     public void LiteralReceiverUfcs_ExecutesInBodyAndRejectionExpectation()
     {
         var asm = CompileToAssembly("""

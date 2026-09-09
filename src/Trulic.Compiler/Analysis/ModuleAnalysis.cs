@@ -1116,6 +1116,34 @@ internal sealed class ModuleAnalysis
         _ => null,
     };
 
+    /// <summary>
+    /// The owned result of a user function written in UFCS form, or null when
+    /// the member name, arity, receiver slot, receiver type, or declared return
+    /// type does not resolve positively through this module's call indices.
+    /// Reserved member names remain intrinsic spellings and never become user
+    /// calls through this adapter.
+    /// </summary>
+    public BoundType? UfcsCallResultType(
+        MemberAccessExpr target,
+        int explicitArgumentCount,
+        BoundType receiver,
+        SourceLocation location)
+    {
+        if (IntrinsicMemberCalls.IsReserved(target.MemberName)
+            || !_callParameterSlots.TryGetValue(target.MemberName, out var slots)
+            || slots.Count != explicitArgumentCount + 1
+            || slots[0] is not { } receiverSlot
+            || BindType(receiverSlot.Type) is not { } declaredReceiver
+            || !SameType(receiver, declaredReceiver)
+            || !_callReturnTypes.TryGetValue(target.MemberName, out var result)
+            || BindType(result) is not { } boundResult)
+        {
+            return null;
+        }
+
+        return Relocate(boundResult, location);
+    }
+
     /// <summary>The non-generic projection of <see cref="CallReturnTypeRef"/>.
     /// Consumers that need type arguments use the full type.</summary>
     public string? CallReturnTypeName(AstNode target) =>
@@ -1143,9 +1171,6 @@ internal sealed class ModuleAnalysis
         _boundTypes.TryGetValue(type, out var bound)
             ? bound
             : BindType(type, ScopeOf(type));
-
-    public BoundType? BoundTypeOfOccurrence(TypeRef type) =>
-        _boundTypes.TryGetValue(type, out var bound) ? bound : null;
 
     public BoundTypeDeclaration? DeclarationOf(BoundType type)
     {

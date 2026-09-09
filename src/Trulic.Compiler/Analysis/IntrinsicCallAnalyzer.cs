@@ -86,7 +86,7 @@ public static class IntrinsicCallAnalyzer
                 ? $"a `{expected.Type.Format()}` key"
                 : $"{ScalarSlotFit.Describe(expected.Type.Name)} argument{position}";
             Add($"`{signature.Name}` requires {requirement}, and "
-                + $"`{(arguments[i] is IfExpr
+                + $"`{(arguments[i] is IfExpr or MatchExpr or TableExpr
                     ? ExpressionTypes.DescribeInput(arguments[i])
                     : TrulicExpressionFormatter.Format(arguments[i]))}` has type `{argument.Type.Format()}`.");
         }

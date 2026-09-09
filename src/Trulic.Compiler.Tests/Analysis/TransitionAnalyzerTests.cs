@@ -7,6 +7,44 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TransitionAnalyzerTests
 {
+    [Fact]
+    public void ModeledConditionalDecline_DoesNotReviveAnArmNameUnionGuess()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.ModeledDecline
+
+            union Alpha { X, Y, Z }
+
+            pure Owned(flag: Boolean, left: Alpha, right: Alpha): String
+              verify "sample" { (true, Alpha.X, Alpha.Y) == "x" }
+            {
+              let selected = if (flag) { left } else { right };
+              return match selected {
+                X => "x"
+                Y => "y"
+              };
+            }
+
+            pure Mismatch(flag: Boolean): String
+              verify "sample" { (true) == "x" }
+            {
+              let mixed = if (flag) { 1 } else { "s" };
+              return match mixed {
+                X => "x"
+                Y => "y"
+              };
+            }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.NonExhaustiveVariantMatch)
+            .ToList();
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Match on 'Alpha' does not cover variant 'Z'", diagnostic.Message);
+        Assert.Equal(new SourceLocation(9, 10), diagnostic.Location);
+    }
+
     private static (ShapeDecl Shape, SymbolTable Symbols) ParseShapeWithUnion(string source)
     {
         var module = TrulicParser.Parse(source);

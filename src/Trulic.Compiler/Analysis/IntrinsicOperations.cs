@@ -21,6 +21,15 @@ internal static class IntrinsicOperations
         IReadOnlyList<BoundType?> ArgumentTypes,
         IReadOnlyList<BoundTypeConversion?> Conversions)
     {
+        public bool IsKnown =>
+            (Signature is not null
+             && (Called || Signature.AllowsProperty)
+             && ResolvedReceiver is not null)
+            || (CollectionContract is not null
+                && CollectionContract.Arity == Arguments.Count
+                && (Called || CollectionContract.AllowsProperty)
+                && ResolvedCollectionReceiver is not null);
+
         public bool IsAccepted =>
             (Signature is not null
              && (Called || Signature.AllowsProperty)
@@ -40,8 +49,9 @@ internal static class IntrinsicOperations
         CollectionOperationContract? CollectionContract,
         ResolvedBoundIntrinsicReceiver? Receiver,
         ResolvedBoundCollectionReceiver? CollectionReceiver,
-        IReadOnlyList<BoundType> ArgumentSlots,
-        IReadOnlyList<BoundTypeConversion> Conversions)
+        IReadOnlyList<BoundType?> ArgumentSlots,
+        IReadOnlyList<BoundTypeConversion?> Conversions,
+        bool HasCompletePlan)
     {
         public string Name => Signature?.Name ?? CollectionContract!.Name;
         public int AliasHops => Receiver?.AliasHops ?? CollectionReceiver!.AliasHops;
@@ -57,14 +67,15 @@ internal static class IntrinsicOperations
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
                 var attempt = Resolve(site, analysis);
-                if (attempt is not { IsAccepted: true }) continue;
+                if (attempt is not { IsKnown: true }) continue;
                 found[new Site(site.Node.Location, site.Node.End)] = new Found(
                     attempt.Signature,
                     attempt.CollectionContract,
                     attempt.ResolvedReceiver,
                     attempt.ResolvedCollectionReceiver,
-                    attempt.ArgumentSlots.Select(slot => slot!).ToList(),
-                    attempt.Conversions.Select(conversion => conversion!).ToList());
+                    attempt.ArgumentSlots,
+                    attempt.Conversions,
+                    attempt.IsAccepted);
             }
         }
         return found;

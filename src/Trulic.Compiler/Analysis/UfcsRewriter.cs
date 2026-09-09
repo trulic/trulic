@@ -1457,11 +1457,11 @@ internal static class UfcsRewriter
                 // typing sites in this file (`LetStatement`,
                 // `UnwrapAliasComparisonOperands`) already read the lowered
                 // node; this was the one that did not.
-                var modeledSubject = ResolveOwnedResult(match.Subject, scope);
+                var subject = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
+                var modeledSubject = ResolveOwnedResult(subject, scope);
                 var ownedSubject = modeledSubject;
                 if (!modeledSubject.IsAuthoritative)
-                    ownedSubject = ResolveOwnedType(match.Subject, scope);
-                var subject = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
+                    ownedSubject = ResolveOwnedType(subject, scope);
                 var subjectBoundType = ownedSubject.Type;
                 var subjectType = ownedSubject.IsAuthoritative
                     ? subjectBoundType?.Type
@@ -1895,36 +1895,6 @@ internal static class UfcsRewriter
                     return CallResultType(lastPartFunction);
                 return null;
             }
-            // The three branching forms all denote the ONE type every branch
-            // agrees on, or nothing. A disagreement (or a branch this resolver
-            // cannot type) declines rather than picking the first — the
-            // "determine positively, or decline" rule, applied at the join.
-            //
-            // Each branch resolves in the scope ITS OWN pattern establishes, not
-            // the enclosing one: `match t { Set(enabled) => enabled, … }` binds
-            // `enabled` from the matched variant's payload, and reading the arm
-            // bodies in the enclosing scope left the join undetermined on a
-            // legal program (#602). The pattern-shape reading is
-            // the binder's (`ExpressionTypes.ArmBindingPositions`), so this pass
-            // supplies only the payload resolver it already owns.
-            case MatchExpr nestedMatch:
-            {
-                var nestedSubjectType =
-                    TryResolveExprType(nestedMatch.Subject, scope, functionsByName, typeFieldsByName);
-                return CommonBranchType(
-                    nestedMatch.Arms.Select(a =>
-                        (a.Body, ExtendScopeWithArmBindings(a.Pattern, nestedSubjectType, scope))),
-                    scope, functionsByName, typeFieldsByName);
-            }
-            case TableExpr nestedTable:
-            {
-                var columnTypes = nestedTable.InputVars
-                    .Select(v => TryResolveExprType(v, scope, functionsByName, typeFieldsByName))
-                    .ToList();
-                return CommonBranchType(
-                    nestedTable.Rows.Select(r => (r.Result, ExtendScopeWithRowBindings(r, columnTypes, scope))),
-                    scope, functionsByName, typeFieldsByName);
-            }
             // The match-arm parser fallbacks wrap an expression body in an
             // ExprStatement, and `ExpressionEmitter.Emit` unwraps it
             // transparently. This resolver must too, or every arm body of a
@@ -1939,8 +1909,8 @@ internal static class UfcsRewriter
             // shape of every partial fix this issue has collected.
             case ListExpr list when list.Elements.Count > 0:
             {
-                var elementType = CommonBranchType(
-                    list.Elements.Select(e => (e, (IReadOnlyDictionary<string, TypeRef>)scope)),
+                var elementType = CommonElementType(
+                    list.Elements,
                     scope, functionsByName, typeFieldsByName);
                 return elementType is null
                     ? null
@@ -2194,102 +2164,27 @@ internal static class UfcsRewriter
     };
 
     /// <summary>
-    /// The single type every branch of a join agrees on, or <see langword="null"/>
-    /// when one of them cannot be typed or two disagree. Shared by nested
-    /// <c>match</c> and nested <c>table</c>, which are the same question.
-    /// An empty branch list declines.
-    /// <para>
-    /// Each branch carries the SCOPE it is resolved in, because a branch's own
-    /// pattern can bind names its body reads. Taking one scope for all of them
-    /// is what made a payload-binding arm body untypable (#602)
-    /// — and a fixture with only simple bodies proves typed-ness while saying
-    /// nothing about scope, which is how it got through the round-16 gate.
-    /// </para>
+    /// The single type every element in a list literal agrees on, or
+    /// <see langword="null"/> when one element cannot be typed or two disagree.
     /// </summary>
-    private static TypeRef? CommonBranchType(
-        IEnumerable<(AstNode Branch, IReadOnlyDictionary<string, TypeRef> Scope)> branches,
+    private static TypeRef? CommonElementType(
+        IEnumerable<AstNode> elements,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
         TypeRef? common = null;
-        foreach (var (branch, branchScope) in branches)
+        foreach (var element in elements)
         {
-            var branchType = TryResolveExprType(branch, branchScope, functionsByName, typeFieldsByName);
-            if (branchType is null)
+            var elementType = TryResolveExprType(element, scope, functionsByName, typeFieldsByName);
+            if (elementType is null)
                 return null;
             if (common is null)
-                common = branchType;
-            else if (!TypeMatches(common, branchType))
+                common = elementType;
+            else if (!TypeMatches(common, elementType))
                 return null;
         }
         return common;
-    }
-
-    /// <summary>
-    /// The enclosing scope extended with what a match arm's pattern binds. WHICH
-    /// positions a pattern binds is read from the binder
-    /// (<see cref="ExpressionTypes.ArmBindingPositions"/>) — the one algorithm
-    /// every consumer shares; only the payload TYPES come from this pass's own
-    /// owner, <see cref="VariantDomains"/> (#613), which it already consults for
-    /// projection-handler bindings and bare-pattern qualification.
-    /// <para>
-    /// A binding whose payload type does not resolve is REMOVED rather than left
-    /// carrying an outer, shadowed type — the binder's rule, for the binder's
-    /// reason: a consumer must refuse honestly instead of reasoning over the
-    /// wrong domain. Here that costs only the enclosing join's annotation, which
-    /// degrades to the conservative "not determined".
-    /// </para>
-    /// </summary>
-    private static IReadOnlyDictionary<string, TypeRef> ExtendScopeWithArmBindings(
-        AstNode pattern,
-        TypeRef? subjectType,
-        IReadOnlyDictionary<string, TypeRef> scope)
-    {
-        // `Some(x)` names no variant, and its payload type is the SUBJECT'S
-        // TYPE ARGUMENT — which this reader holds, because its scope is typed
-        // by `TypeRef` rather than by name. Reading it is what keeps the
-        // enclosing join annotated. Without it the join declines, a nested
-        // match emits a fallback arm for a case that cannot occur, and the
-        // host refuses it (CS8510) —
-        // `probes/874-an-option-payload-feeds-a-nested-match`.
-        var variant = MatchArmSubsumption.VariantName(pattern);
-
-        var owner = ExpressionTypes.PatternUnionOwner(pattern) ?? subjectType?.Name;
-        var payload = owner is null || variant is null
-            ? null
-            : LookupVariantFields(owner, variant);
-
-        Dictionary<string, TypeRef>? armScope = null;
-        foreach (var position in ExpressionTypes.ArmBindingPositions(pattern))
-        {
-            if (position.Name == "_")
-                continue;
-            if (armScope is null)
-            {
-                // Copied key by key: netstandard2.0's Dictionary has no
-                // IEnumerable<KeyValuePair<,>> constructor, and `scope` is an
-                // IReadOnlyDictionary rather than an IDictionary.
-                armScope = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-                foreach (var entry in scope)
-                    armScope[entry.Key] = entry.Value;
-            }
-
-            var field = payload is null ? null
-                : position.Field is not null
-                    ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, StringComparison.Ordinal))
-                    : position.Positional >= 0 && position.Positional < payload.Count
-                        ? payload[position.Positional]
-                        : null;
-
-            if (field is not null)
-                armScope[position.Name] = field.Type;
-            else if (BinderType(pattern, subjectType, position.Name) is { } nestedType)
-                armScope[position.Name] = nestedType;
-            else
-                armScope.Remove(position.Name);
-        }
-        return armScope ?? scope;
     }
 
     /// <summary>
@@ -2354,24 +2249,6 @@ internal static class UfcsRewriter
         return owner is null || variant is null ? null : LookupVariantFields(owner, variant);
     }
 
-    /// <summary>
-    /// The same extension for a decision-table row, whose columns each bind
-    /// against their OWN input's type — one row is the multi-column form of one
-    /// arm, and it had the identical defect.
-    /// </summary>
-    private static IReadOnlyDictionary<string, TypeRef> ExtendScopeWithRowBindings(
-        TableRow row,
-        List<TypeRef?> columnTypes,
-        IReadOnlyDictionary<string, TypeRef> scope)
-    {
-        var rowScope = scope;
-        for (var i = 0; i < row.Patterns.Count; i++)
-        {
-            rowScope = ExtendScopeWithArmBindings(
-                row.Patterns[i], i < columnTypes.Count ? columnTypes[i] : null, rowScope);
-        }
-        return rowScope;
-    }
 
     /// <summary>
     /// The intrinsic member name a call invokes, or <see langword="null"/> when

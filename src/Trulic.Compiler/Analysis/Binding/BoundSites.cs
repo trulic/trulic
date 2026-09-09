@@ -11,6 +11,13 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// consumer can assert solver-side defining equalities). The scope, guards,
 /// and lets are snapshotted per site because the walk mutates them.
 /// <para>
+/// <see cref="Lets"/> contains only bindings with a declared or inferred type,
+/// as solver consumers require. <see cref="BindingInitializers"/> also keeps an
+/// untyped initializer so an analysis consumer can follow the exact binding
+/// occurrence to a modeled expression. Both maps remove entries when a later
+/// let, lambda parameter, arm payload, or table-row binding shadows the name.
+/// </para>
+/// <para>
 /// <see cref="Root"/> is the tree <see cref="Node"/> was actually found in, and
 /// a consumer that needs the enclosing tree MUST use it rather than the
 /// <see cref="CodeRoot.Node"/> it passed in. Those are not always the same
@@ -57,6 +64,7 @@ internal readonly record struct BoundSite(
     IReadOnlyDictionary<string, BoundType> BoundTypes,
     IReadOnlyList<PathGuard> Guards,
     IReadOnlyDictionary<string, AstNode> Lets,
+    IReadOnlyDictionary<string, AstNode> BindingInitializers,
     AstNode Root,
     ISet<string> Binders);
 
@@ -92,6 +100,32 @@ internal readonly record struct BoundSite(
 /// </summary>
 internal static class BoundSites
 {
+    public static IReadOnlyList<BoundSite> BranchResults(
+        AstNode expression,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis)
+    {
+        var results = expression switch
+        {
+            MatchExpr match => match.Arms.Select(arm => arm.Body).ToList(),
+            TableExpr table => table.Rows.Select(row => row.Result).ToList(),
+            _ => [],
+        };
+        if (results.Count == 0) return [];
+        return Collect(
+            expression,
+            scope,
+            analysis,
+            Array.Empty<PathGuard>(),
+            node => results.Any(result =>
+                result.GetType() == node.GetType()
+                && result.Location == node.Location
+                && result.End == node.End),
+            null,
+            types);
+    }
+
     /// <summary>Collect the sites selected by <paramref name="select"/> under
     /// <paramref name="root"/>, with the root's scope and entry preconditions in
     /// effect.</summary>
@@ -248,6 +282,8 @@ internal static class BoundSites
                 new Dictionary<string, TypeRef>(types, StringComparer.Ordinal),
                 boundTypes,
                 guards,
+                lets.Where(pair => types.ContainsKey(pair.Key))
+                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
                 CopyMap(lets),
                 // Placeholder: the walk does not carry the root down. Collect
                 // stamps the real (post-normalization) root on every site
@@ -417,7 +453,7 @@ internal static class BoundSites
                         // gone from scope at the site, so re-encoding it against
                         // the NEW `x` would assert a false `x == x + 1`
                         // contradiction — leave it unrecorded (the sound residual).
-                        if (inferred is not null && !FreeIdentifiers.ReferencesName(let.Value, let.Name))
+                        if (!FreeIdentifiers.ReferencesName(let.Value, let.Name))
                             localLets[let.Name] = let.Value;
                         blockGuards = DropShadowed(blockGuards, let.Name);
                     }

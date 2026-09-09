@@ -743,8 +743,8 @@ public sealed class BytesReceiverGridTests
                   return (a / 2.0 rounded HalfUp to 2).take(1);
                 }
                 """),
-            ["MatchExpr"] = new("untyped",
-                "a `match` result. Every arm agrees on `Bytes` and the binder still declines "
+            ["MatchExpr"] = new("typed",
+                "a `match` result whose arms all resolve to the same owned `Bytes` type "
                 + "(probes/961-receiver-from-a-match-result); its ARM BINDING is a separate "
                 + "root on the axis below. Arms are newline-separated, which is the spelling "
                 + "`ExpressionKindTypingConvergenceTests.Kinds` carries.",
@@ -772,8 +772,8 @@ public sealed class BytesReceiverGridTests
                   return (b => b).take(1);
                 }
                 """, StopsAt: "=>"),
-            ["TableExpr"] = new("untyped",
-                "a decision-table result, declined the same way a `match` result is "
+            ["TableExpr"] = new("typed",
+                "a decision-table result whose rows all resolve to the same owned `Bytes` type "
                 + "(probes/961-receiver-from-a-table-result). A row is `(pattern) => result`, "
                 + "the spelling `ExpressionKindTypingConvergenceTests.Kinds` carries.",
                 """
@@ -1010,6 +1010,7 @@ public sealed class BytesReceiverGridTests
     [
         "parameter", "let", "field", "call-result", "alias-chain", "check-clause",
         "lambda-parameter", "index", "let-over-index", "field-over-index", "if-result",
+        "match-result", "table-result",
     ];
 
     /// <summary>The provenance roots the binder does not type. Baselined, not
@@ -1019,7 +1020,6 @@ public sealed class BytesReceiverGridTests
     public static readonly string[] UntypedProvenances =
     [
         "arm-binding", "with-result", "qualified-name",
-        "match-result", "table-result",
     ];
 
     /// <summary>The issue that owns the lowering a declined site falls to.
@@ -1053,8 +1053,8 @@ public sealed class BytesReceiverGridTests
         var all = TypedProvenances.Concat(UntypedProvenances).ToList();
 
         Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(11, TypedProvenances.Length);
-        Assert.Equal(5, UntypedProvenances.Length);
+        Assert.Equal(13, TypedProvenances.Length);
+        Assert.Equal(3, UntypedProvenances.Length);
         foreach (var provenance in all) Assert.NotNull(ProvenanceFixture(provenance));
     }
 

@@ -5838,15 +5838,19 @@ or field hop inherits that type, so `let e = xs[0]; e.sort()` and
 call result takes the callee's declared return type, whatever its argument was,
 so `H(xs[0]).sort()` is also refused when `H` returns `Bytes`.
 
-The binder types an `if` result only when both branches resolve to the same
-owned type, including nested type arguments. An unknown branch or two different
-owned types leave the result untyped. The other roots the binder does not type
-include an unowned lambda parameter, a match arm payload over an untyped
-subject, a `with` result, a `match` result, a decision-table result and a
-qualified name such as `Bytes.Empty`. On one of those, no site is recorded and
-the rule says nothing: it determines positively or declines. The emitter writes
-that member name into C# unchanged. Issue **#810** owns that remaining
-fallthrough.
+The binder types an `if`, `match`, or decision-table result only when every
+branch or row resolves to the same owned type, including nested type arguments.
+It reads each match arm and table row in the binding environment established by
+that pattern. An unknown branch or two different owned types leave the result
+untyped. A user UFCS call supplies a result only when the visible function,
+arity, and owned receiver slot all resolve. The other roots the binder does not
+type include an unowned lambda parameter, a match arm payload over an untyped
+subject, a `with` result, and a qualified value such as `Bytes.Empty`. On one of
+those, no site is recorded and the rule says nothing: it determines positively
+or declines. The emitter writes an unclaimed member name into C# unchanged.
+Issue **#810** owns that remaining fallthrough. A known intrinsic with an
+incomplete argument conversion plan stops emission explicitly instead of
+falling through as a declared member call.
 
 ```trulic ignore
 pure Prefix(digest: Bytes): Bytes {

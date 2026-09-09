@@ -4,8 +4,10 @@
     "Trulic.Verification.VerificationPolicy.ClaimKind": "af51cd50148e806a",
     "Trulic.Verification.VerificationPolicy.CountsAsFailure": "cb067845069f054d",
     "Trulic.Verification.VerificationPolicy.CountsAsSkipped": "c4c594a172ab5743",
+    "Trulic.Verification.VerificationPolicy.DefectKind": "79e364055dcb2591",
+    "Trulic.Verification.VerificationPolicy.DefectLabel": "bc1282cf6b8e16e7",
     "Trulic.Verification.VerificationPolicy.DiagnosticChoice": "8860ff4d1fe170de",
-    "Trulic.Verification.VerificationPolicy.DiagnosticFor": "35b0cf0dc784fbbc",
+    "Trulic.Verification.VerificationPolicy.DiagnosticFor": "5c2fa12c5f6a7de8",
     "Trulic.Verification.VerificationPolicy.DiagnosticSeverity": "7f2e7906b652f440",
     "Trulic.Verification.VerificationPolicy.DocBadge": "c1104f686fc5c21e",
     "Trulic.Verification.VerificationPolicy.FailingCount": "ca9ebb3276bd3070",
@@ -20,9 +22,10 @@
     "Trulic.Verification.VerificationPolicy.RejectionState": "17134b89429f6d14",
     "Trulic.Verification.VerificationPolicy.RejectionVerdict": "230d74ab9c5d8197",
     "Trulic.Verification.VerificationPolicy.SeverityRank": "8a0b6abfea01dfca",
+    "Trulic.Verification.VerificationPolicy.TestNodeOutcome": "231d1c7df9d41c19",
     "Trulic.Verification.VerificationPolicy.TrxOutcome": "afe2a4333646e859",
     "Trulic.Verification.VerificationPolicy.VerificationState": "5e283d04e86e7bd8",
     "Trulic.Verification.VerificationPolicy.VerifyExitCode": "d22f283881ece2f2",
-    "Trulic.Verification.VerificationPolicy.WorstOf": "70a9ac7b801ff9e6"
+    "Trulic.Verification.VerificationPolicy.WorstOf": "907db9e78cf6f41a"
   }
 }

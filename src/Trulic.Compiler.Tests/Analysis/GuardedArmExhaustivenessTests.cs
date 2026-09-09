@@ -1563,15 +1563,14 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Theory]
-    // Arithmetic and a bare literal synthesise `Integer` the same way — the
-    // same defect at the two other synthesis sites, found while fixing the
-    // reported one.
+    // Arithmetic retains the legacy name-only result when the binder cannot
+    // establish owned operand types.
     [InlineData("match (a + b)")]
     public void SynthesisedPrimitiveSubject_UnderAShadowingUnion_DoesNotFireFalsely(string subject)
     {
         // A synthesised primitive name must not be read as the module's
         // same-named union: that is a false TRULIC2097 — the non-overridable
-        // refusal — over `a + b` and over the literal `1`.
+        // refusal — over `a + b`.
         //
         // TRULIC2077 still fires on these two and is deliberately NOT asserted
         // away: it arrives from a different, pre-existing path

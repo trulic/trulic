@@ -6,6 +6,85 @@ namespace Trulic.Compiler.Tests.Analysis;
 public sealed class IntrinsicCallAnalyzerTests
 {
     [Fact]
+    public void QualifiedExampleField_ReportsItsOwnedGenericReceiverType()
+    {
+        var diagnostics = Errors("""
+            module Test.QualifiedExampleReceiver
+
+            shape Subject {
+              Items: List<Integer>
+
+              example Sample {
+                Items: [1]
+              }
+            }
+
+            pure Wrong(): Boolean
+              verify "sample" { () == false }
+            {
+              return Subject.Sample.Items.startsWith("a");
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2119", diagnostic.Code);
+        Assert.Equal(
+            "`startsWith` requires a `String` receiver, and `Subject.Sample.Items` has type `List<Integer>`.",
+            diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(14, 10), diagnostic.Location);
+        Assert.Equal(36, diagnostic.Length);
+    }
+
+    [Fact]
+    public void MatchAndTableArguments_ReportExactKnownTypeMismatches()
+    {
+        var diagnostics = Errors("""
+            module Test.BranchArguments
+
+            pure WrongMatch(flag: Boolean): Boolean
+              verify "sample" { (true) == false }
+            {
+              return "alpha".startsWith(match flag {
+                true => 1
+                false => 2
+              });
+            }
+            pure WrongTable(flag: Boolean): Boolean
+              verify "sample" {
+                (true) == false
+                (false) == false
+              }
+            {
+              return "alpha".startsWith(table (flag) {
+                (true) => 1
+                (false) => 2
+              });
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            match =>
+            {
+                Assert.Equal("TRULIC2119", match.Code);
+                Assert.Equal(
+                    "`startsWith` requires a `String` argument, and `match …` has type `Integer`.",
+                    match.Message);
+                Assert.Equal(new Ast.SourceLocation(6, 10), match.Location);
+                Assert.Equal(1, match.Length);
+            },
+            table =>
+            {
+                Assert.Equal("TRULIC2119", table.Code);
+                Assert.Equal(
+                    "`startsWith` requires a `String` argument, and `table (…)` has type `Integer`.",
+                    table.Message);
+                Assert.Equal(new Ast.SourceLocation(17, 10), table.Location);
+                Assert.Equal(1, table.Length);
+            });
+    }
+
+    [Fact]
     public void ConditionalReceiverAndArgument_ReportExactKnownTypeMismatches()
     {
         var diagnostics = Errors("""

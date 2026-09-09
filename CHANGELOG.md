@@ -182,6 +182,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Branch results retain their owned type through intrinsic and UFCS calls.**
+  An `if`, `match`, or decision table now supplies a result type when every
+  branch resolves to the same declaration and nested arguments. Match arms and
+  table rows use their binder-owned payload scope. A known intrinsic keeps its
+  identity when an argument conversion cannot be planned, so emission stops at
+  that intrinsic instead of treating it as a declared host member. Qualified
+  example fields also retain their generic type arguments.
 - **Type identity now survives intrinsic binding and boundary-parser emission.**
   The binder keeps each built-in, declaration, type parameter, and nested type
   argument tied to its declaring module. Intrinsic analysis, emission,

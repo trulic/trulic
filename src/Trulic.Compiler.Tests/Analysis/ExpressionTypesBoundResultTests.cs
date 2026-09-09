@@ -8,6 +8,192 @@ namespace Trulic.Compiler.Tests.Analysis;
 public sealed class ExpressionTypesBoundResultTests
 {
     [Fact]
+    public void UfcsResult_RequiresAVisibleFunctionExactArityAndOwnedReceiver()
+    {
+        var module = TrulicParser.Parse("""
+            module T
+            shape Source { Value: String }
+            shape Other { Value: String }
+            pure ReadText(value: Source): String { return value.Value; }
+            pure Good(value: Source): String { return value.ReadText(); }
+            pure Wrong(value: Other): String { return value.ReadText(); }
+            pure WrongArity(value: Source): String { return value.ReadText("x"); }
+            pure Unknown(value: Source): String { return value.Missing(); }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+
+        var good = Resolve("Good");
+        Assert.NotNull(good);
+        Assert.Equal(new BoundTypeIdentity.BuiltIn("String"), good.Identity);
+        Assert.Null(Resolve("Wrong"));
+        Assert.Null(Resolve("WrongArity"));
+        Assert.Null(Resolve("Unknown"));
+
+        BoundType? Resolve(string name)
+        {
+            var function = module.Declarations.OfType<FunctionDecl>()
+                .Single(candidate => candidate.Name == name);
+            var returned = Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements));
+            var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
+            var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+            var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
+            return ExpressionTypes.ResolveBoundType(returned.Value, scope, types, boundTypes, analysis);
+        }
+    }
+
+    [Fact]
+    public void BindingInitializers_FollowSequentialAndPatternShadowing()
+    {
+        var module = TrulicParser.Parse("""
+            module T
+            union Choice { Text(Value: Integer), Empty }
+            pure Use(flag: Boolean, left: Choice): Integer {
+              let selected = if (flag) { 1 } else { "s" };
+              let selected = left;
+              return match selected {
+                Text(selected) => match selected { _ => 1 }
+                Empty => 0
+              };
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var root = Assert.Single(CodeRootEnumerator.Enumerate(module));
+        var sites = BoundSites.Collect(root, analysis, node => node is MatchExpr)
+            .OrderBy(site => site.Node.Location.Line)
+            .ToList();
+
+        Assert.Equal(2, sites.Count);
+        Assert.Equal("left", Assert.IsType<IdentifierExpr>(sites[0].BindingInitializers["selected"]).Name);
+        Assert.DoesNotContain("selected", sites[1].BindingInitializers.Keys);
+        Assert.Contains("selected", sites[1].Binders);
+    }
+
+    [Fact]
+    public void MatchJoin_UsesStrictOwnedIdentityAndNestedArguments()
+    {
+        var shared = TrulicParser.Parse("""
+            module Shared
+            shape Token { RemoteOnly: String }
+            shape Box { Value: Token }
+            shape BoolBox { Value: Boolean }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Consumer
+            import Shared { Box, BoolBox }
+
+            type First: Integer
+            type Second: Integer
+            shape Token { LocalOnly: String }
+            union Boolean { Yes, No }
+
+            pure SameInteger(flag: Boolean, left: Integer, right: Integer): Integer {
+              return match flag { true => left, false => right };
+            }
+            pure MixedNumeric(flag: Boolean, left: Integer, right: Decimal): Decimal {
+              return match flag { true => left, false => right };
+            }
+            pure SameAlias(flag: Boolean, left: First, right: First): First {
+              return match flag { true => left, false => right };
+            }
+            pure SiblingAliases(flag: Boolean, left: First, right: Second): First {
+              return match flag { true => left, false => right };
+            }
+            pure AliasAndBase(flag: Boolean, left: First, right: Integer): First {
+              return match flag { true => left, false => right };
+            }
+            pure SameList(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer> {
+              return match flag { true => left, false => right };
+            }
+            pure MixedList(flag: Boolean, left: List<Integer>, right: List<Decimal>): List<Integer> {
+              return match flag { true => left, false => right };
+            }
+            pure ForeignName(flag: Boolean, box: Box, local: Token): Token {
+              return match flag { true => box.Value, false => local };
+            }
+            pure BuiltInAndDeclared(flag: Boolean, box: BoolBox, local: Boolean): Boolean {
+              return match flag { true => box.Value, false => local };
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(consumer, [shared, consumer]);
+
+        Assert.Equal("Integer", Resolve("SameInteger")?.Type.Format());
+        Assert.Equal(new BoundTypeIdentity.Declared("Consumer", "First"), Resolve("SameAlias")?.Identity);
+        Assert.Equal("List<Integer>", Resolve("SameList")?.Type.Format());
+        Assert.Null(Resolve("MixedNumeric"));
+        Assert.Null(Resolve("SiblingAliases"));
+        Assert.Null(Resolve("AliasAndBase"));
+        Assert.Null(Resolve("MixedList"));
+        Assert.Null(Resolve("ForeignName"));
+        Assert.Null(Resolve("BuiltInAndDeclared"));
+
+        BoundType? Resolve(string name)
+        {
+            var function = consumer.Declarations.OfType<FunctionDecl>()
+                .Single(candidate => candidate.Name == name);
+            var returned = Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements));
+            var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
+            var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+            var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
+            return ExpressionTypes.ResolveBoundType(returned.Value, scope, types, boundTypes, analysis);
+        }
+    }
+
+    [Fact]
+    public void MatchAndTable_JoinResultsInTheirBinderOwnedEnvironments()
+    {
+        var module = TrulicParser.Parse("""
+            module T
+
+            union Choice {
+              Text(Value: String)
+              Empty
+            }
+
+            pure FromMatch(choice: Choice): String {
+              return match choice {
+                Text(value) => value
+                Empty => ""
+              };
+            }
+            pure FromTable(choice: Choice): String {
+              return table (choice) {
+                (Text(value)) => value
+                (Empty) => ""
+              };
+            }
+            pure MixedMatch(choice: Choice): String {
+              return match choice {
+                Text(value) => value
+                Empty => 0
+              };
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+
+        AssertBuiltInString(Resolve("FromMatch"));
+        AssertBuiltInString(Resolve("FromTable"));
+        Assert.Null(Resolve("MixedMatch"));
+
+        BoundType? Resolve(string name)
+        {
+            var function = module.Declarations.OfType<FunctionDecl>()
+                .Single(candidate => candidate.Name == name);
+            var returned = Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements));
+            var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
+            var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+            var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
+            return ExpressionTypes.ResolveBoundType(returned.Value, scope, types, boundTypes, analysis);
+        }
+
+        static void AssertBuiltInString(BoundType? type)
+        {
+            Assert.NotNull(type);
+            Assert.Equal("String", type.Type.Name);
+            Assert.Equal(new BoundTypeIdentity.BuiltIn("String"), type.Identity);
+        }
+    }
+
+    [Fact]
     public void IfExpression_JoinsOnlyTheSameOwnedNestedType()
     {
         var shared = TrulicParser.Parse("""

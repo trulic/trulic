@@ -255,6 +255,116 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             });
     }
 
+    [Fact]
+    public void MatchAndTableCollectionReceivers_ProduceTheExactGuardObligations()
+    {
+        WriteSource("branches.trulic", """
+            module Probe.BranchObligations
+
+            pure MatchTotal(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+              }
+            {
+              return (match flag {
+                true => left
+                false => right
+              }).filter(n => match n {
+                _ when n >= 0 => true
+                _ when n < 0 => false
+              });
+            }
+
+            pure MatchHole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+              }
+            {
+              return (match flag {
+                true => left
+                false => right
+              }).filter(n => match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              });
+            }
+
+            pure TableTotal(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+                (false, [1], [2]) == [2]
+              }
+            {
+              return (table (flag) {
+                (true) => left
+                (false) => right
+              }).filter(n => match n {
+                _ when n >= 0 => true
+                _ when n < 0 => false
+              });
+            }
+
+            pure TableHole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+                (false, [1], [2]) == [2]
+              }
+            {
+              return (table (flag) {
+                (true) => left
+                (false) => right
+              }).filter(n => match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
+            diagnostic.Severity == DiagnosticSeverity.Error);
+        var results = run.Results.ToDictionary(result => result.EntryName, StringComparer.Ordinal);
+        Assert.Equal(14, results.Count);
+        AssertExact(results, "MatchTotal_positive_selection", VerificationState.Verified);
+        AssertExact(results, "MatchHole_positive_selection", VerificationState.Verified);
+        AssertExact(results, "TableTotal_positive_selection_Case1", VerificationState.Verified);
+        AssertExact(results, "TableTotal_positive_selection_Case2", VerificationState.Verified);
+        AssertExact(results, "TableHole_positive_selection_Case1", VerificationState.Verified);
+        AssertExact(results, "TableHole_positive_selection_Case2", VerificationState.Verified);
+        AssertExact(results, "vc.table.reach.TableTotal.38_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.table.reach.TableTotal.39_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.table.reach.TableHole.53_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.table.reach.TableHole.54_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.match.MatchTotal.11_18", VerificationState.Verified,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        AssertExact(results, "vc.match.MatchHole.25_18", VerificationState.Failed,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards,
+            VerificationFailureReason.MatchInputUncovered);
+        AssertExact(results, "vc.match.TableTotal.40_18", VerificationState.Verified,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        AssertExact(results, "vc.match.TableHole.55_18", VerificationState.Failed,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards,
+            VerificationFailureReason.MatchInputUncovered);
+
+        static void AssertExact(
+            IReadOnlyDictionary<string, VerificationResult> results,
+            string name,
+            VerificationState state,
+            ModuleVcClaim claim = ModuleVcClaim.None,
+            VerificationFailureReason? reason = null)
+        {
+            var result = results[name];
+            Assert.Equal(state, result.State);
+            Assert.Equal(claim, result.Claim);
+            Assert.Equal(reason, result.Reason);
+        }
+    }
+
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 }

@@ -450,6 +450,41 @@ public class MutationDeclineTests
     }
 
     [Fact]
+    public void MatchAndTableReceivers_ProduceResolvedIntrinsicVariants()
+    {
+        var variants = Generate("""
+            module Probe.BranchMutation
+
+            pure FromMatch(flag: Boolean): Boolean
+              verify "both" {
+                (true) == true
+                (false) == false
+              }
+            {
+              return (match flag { true => "alpha", false => "beta" }).startsWith("a");
+            }
+            pure FromTable(flag: Boolean): Boolean
+              verify "both" {
+                (true) == true
+                (false) == false
+              }
+            {
+              return (table (flag) { (true) => "alpha", (false) => "beta" }).startsWith("a");
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "<MatchExpr>.startsWith(\"a\") -> <MatchExpr>.endsWith(\"a\")",
+                "<TableExpr>.startsWith(\"a\") -> <TableExpr>.endsWith(\"a\")",
+            ],
+            variants
+                .Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement)
+                .Select(variant => $"{variant.Original} -> {variant.Replacement}")
+                .ToList());
+    }
+
+    [Fact]
     public void NestedIntrinsicOperations_EachProduceOneVariant()
     {
         var variants = Generate("""
