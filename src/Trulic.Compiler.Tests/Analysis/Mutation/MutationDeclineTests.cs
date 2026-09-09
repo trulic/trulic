@@ -426,6 +426,30 @@ public class MutationDeclineTests
     }
 
     [Fact]
+    public void ConditionalReceiver_ProducesTheResolvedIntrinsicVariant()
+    {
+        var variants = Generate("""
+            module Probe.ConditionalMutation
+
+            pure HasPrefix(flag: Boolean): Boolean
+              verify "both" {
+                (true) == true
+                (false) == false
+              }
+            {
+              return (if (flag) { "alpha" } else { "beta" }).startsWith("a");
+            }
+            """);
+
+        Assert.Equal(
+            ["<IfExpr>.startsWith(\"a\") -> <IfExpr>.endsWith(\"a\")"],
+            variants
+                .Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement)
+                .Select(variant => $"{variant.Original} -> {variant.Replacement}")
+                .ToList());
+    }
+
+    [Fact]
     public void NestedIntrinsicOperations_EachProduceOneVariant()
     {
         var variants = Generate("""

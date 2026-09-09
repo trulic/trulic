@@ -190,6 +190,71 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         Assert.False(run.HasFailures);
     }
 
+    [Fact]
+    public void ConditionalCollectionReceiver_ProducesTheExactGuardObligations()
+    {
+        WriteSource("conditional.trulic", """
+            module Probe.ConditionalObligations
+
+            pure Total(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+              }
+            {
+              return (if (flag) { left } else { right }).filter(n => match n {
+                _ when n >= 0 => true
+                _ when n < 0 => false
+              });
+            }
+
+            pure Hole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+              }
+            {
+              return (if (flag) { left } else { right }).filter(n => match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
+            diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Collection(
+            run.Results.OrderBy(result => result.EntryName, StringComparer.Ordinal),
+            hole =>
+            {
+                Assert.Equal("Hole_positive_selection", hole.EntryName);
+                Assert.Equal(ModuleVcClaim.None, hole.Claim);
+                Assert.Equal(VerificationState.Verified, hole.State);
+                Assert.Null(hole.Reason);
+            },
+            total =>
+            {
+                Assert.Equal("Total_positive_selection", total.EntryName);
+                Assert.Equal(ModuleVcClaim.None, total.Claim);
+                Assert.Equal(VerificationState.Verified, total.State);
+                Assert.Null(total.Reason);
+            },
+            holeVc =>
+            {
+                Assert.Equal("vc.match.Hole.19_58", holeVc.EntryName);
+                Assert.Equal(ModuleVcClaim.MatchExhaustivenessUnderGuards, holeVc.Claim);
+                Assert.Equal(VerificationState.Failed, holeVc.State);
+                Assert.Equal(VerificationFailureReason.MatchInputUncovered, holeVc.Reason);
+            },
+            totalVc =>
+            {
+                Assert.Equal("vc.match.Total.8_58", totalVc.EntryName);
+                Assert.Equal(ModuleVcClaim.MatchExhaustivenessUnderGuards, totalVc.Claim);
+                Assert.Equal(VerificationState.Verified, totalVc.State);
+                Assert.Null(totalVc.Reason);
+            });
+    }
+
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 }

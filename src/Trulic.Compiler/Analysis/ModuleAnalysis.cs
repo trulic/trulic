@@ -1144,6 +1144,9 @@ internal sealed class ModuleAnalysis
             ? bound
             : BindType(type, ScopeOf(type));
 
+    public BoundType? BoundTypeOfOccurrence(TypeRef type) =>
+        _boundTypes.TryGetValue(type, out var bound) ? bound : null;
+
     public BoundTypeDeclaration? DeclarationOf(BoundType type)
     {
         if (type.Identity is not BoundTypeIdentity.Declared declared
@@ -1164,6 +1167,65 @@ internal sealed class ModuleAnalysis
             ErrorDecl => new BoundTypeDeclaration(module, declaration, 0),
             _ => null,
         };
+    }
+
+    public BoundTypeDeclaration? ResolvedDeclarationOf(BoundType type) =>
+        ResolveBaseType(type) is { Base: var baseType }
+            ? DeclarationOf(baseType)
+            : null;
+
+    public VariantDomain? VariantDomainOf(
+        BoundType type, VariantDomains.InjectionScope injectionScope)
+    {
+        var resolved = ResolveBaseType(type)?.Base;
+        if (resolved is null) return null;
+        if (resolved.Identity is BoundTypeIdentity.BuiltIn builtIn)
+        {
+            if (string.Equals(builtIn.Name, "ExternFault", StringComparison.Ordinal))
+                return VariantDomains.ExternFaultDomain(injectionScope);
+            return VariantDomains.BuiltInUnionDomains.FirstOrDefault(domain =>
+                       string.Equals(domain.Name, builtIn.Name, StringComparison.Ordinal))
+                   ?? VariantDomains.BuiltInErrorDomains.FirstOrDefault(domain =>
+                       string.Equals(domain.Name, builtIn.Name, StringComparison.Ordinal));
+        }
+
+        var declaration = DeclarationOf(resolved);
+        return declaration is null
+            ? null
+            : VariantDomains.DomainOf(
+                declaration.Module.Name, declaration.Declaration, injectionScope);
+    }
+
+    public BoundType? MemberTypeOf(BoundType type, string memberName)
+    {
+        var resolved = ResolveBaseType(type);
+        if (resolved is null) return null;
+        var declaration = DeclarationOf(resolved.Base);
+        if (declaration is null) return null;
+        var (fields, typeParameters) = declaration.Declaration switch
+        {
+            ShapeDecl shape => (shape.Fields, shape.TypeParams),
+            EntityDecl entity => (entity.Fields, entity.TypeParams),
+            TraitDecl trait => (trait.Fields, (IReadOnlyList<string>)Array.Empty<string>()),
+            _ => (null, null),
+        };
+        var fieldType = fields?.FirstOrDefault(field =>
+            string.Equals(field.Name, memberName, StringComparison.Ordinal))?.Type;
+        if (fieldType is null || typeParameters is null) return null;
+        var bound = BindType(fieldType, declaration.Module);
+        if (bound is null) return null;
+        if (typeParameters.Count == 0) return bound;
+        if (typeParameters.Count != resolved.Base.TypeArguments.Count) return null;
+        var substitutions = typeParameters
+            .Select((name, index) => (name, type: resolved.Base.TypeArguments[index]))
+            .ToDictionary(pair => pair.name, pair => pair.type, StringComparer.Ordinal);
+        return SubstituteTypeParameters(bound, declaration.Module.Name,
+            declaration.Declaration switch
+            {
+                ShapeDecl shape => shape.Name,
+                EntityDecl entity => entity.Name,
+                _ => string.Empty,
+            }, substitutions);
     }
 
     public ModuleDecl? DeclaringModuleOf(BoundType type) => type.Identity switch
@@ -1616,6 +1678,30 @@ internal sealed class ModuleAnalysis
     {
         _boundTypes[type.Type] = type;
         return type;
+    }
+
+    private BoundType SubstituteTypeParameters(
+        BoundType type,
+        string moduleName,
+        string declarationName,
+        IReadOnlyDictionary<string, BoundType> substitutions)
+    {
+        if (type.Identity is BoundTypeIdentity.TypeParameter parameter
+            && string.Equals(parameter.ModuleName, moduleName, StringComparison.Ordinal)
+            && string.Equals(parameter.DeclarationName, declarationName, StringComparison.Ordinal)
+            && substitutions.TryGetValue(parameter.Name, out var replacement))
+        {
+            return Relocate(replacement, type.Type.Location);
+        }
+        if (type.TypeArguments.Count == 0) return type;
+        var arguments = type.TypeArguments
+            .Select(argument => SubstituteTypeParameters(
+                argument, moduleName, declarationName, substitutions))
+            .ToList();
+        return Remember(new BoundType(
+            new TypeRef(type.Type.Name, arguments.Select(argument => argument.Type).ToList(), type.Type.Location),
+            type.Identity,
+            arguments));
     }
 
     private static bool SameIdentity(BoundType left, BoundType right)

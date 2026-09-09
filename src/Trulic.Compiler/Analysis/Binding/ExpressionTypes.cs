@@ -51,6 +51,19 @@ internal static class ExpressionTypes
         if (node is IdentifierExpr id && types.TryGetValue(id.Name, out var typed))
             return analysis.BindType(typed);
 
+        if (node is IfExpr conditional)
+        {
+            var thenType = ResolveBoundType(
+                conditional.ThenBranch, scope, types, boundTypes, analysis);
+            var elseType = ResolveBoundType(
+                conditional.ElseBranch, scope, types, boundTypes, analysis);
+            return thenType is not null
+                   && elseType is not null
+                   && ModuleAnalysis.SameType(thenType, elseType)
+                ? analysis.Relocate(thenType, conditional.Location)
+                : null;
+        }
+
         if (node is ListExpr { Elements.Count: > 0 } list)
         {
             var element = ResolveBoundType(list.Elements[0], scope, types, boundTypes, analysis);
@@ -87,22 +100,29 @@ internal static class ExpressionTypes
             {
                 return analysis.BuiltInType("Integer", member.Location);
             }
-            var fieldType = objectType is not null
-                ? ResolveMemberTypeRef(objectType.Type, member.MemberName, analysis)
-                : ResolveDeclaredType(member.Object, scope, analysis) is { } declaredObject
-                    ? ResolveMemberTypeRef(TypeRef.Simple(declaredObject), member.MemberName, analysis)
-                    : null;
-            if (fieldType is not null)
-                return analysis.BindType(fieldType);
+            if (objectType is not null)
+            {
+                var ownedField = analysis.MemberTypeOf(objectType, member.MemberName);
+                if (ownedField is not null)
+                    return analysis.Relocate(ownedField, member.Location);
+            }
+            else if (ResolveDeclaredType(member.Object, scope, analysis) is { } declaredObject)
+            {
+                var fieldType = ResolveMemberTypeRef(
+                    TypeRef.Simple(declaredObject), member.MemberName, analysis);
+                if (fieldType is not null)
+                    return analysis.BindType(fieldType);
+            }
         }
 
         if (node is CallExpr call && BytesMembers.AsMemberPath(call.Target, scope) is { } calledMember)
         {
+            var receiver = ResolveBoundType(
+                calledMember.Object, scope, types, boundTypes, analysis);
             var signature = IntrinsicCallSignatures.Named(calledMember.MemberName)
                 .FirstOrDefault(candidate => candidate.Arity == call.Arguments.Count);
             if (signature is not null)
             {
-                var receiver = ResolveBoundType(calledMember.Object, scope, types, boundTypes, analysis);
                 var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
                     receiver is null
                         ? null
@@ -110,6 +130,12 @@ internal static class ExpressionTypes
                     call.Location,
                     analysis);
                 if (intrinsicResult is not null) return intrinsicResult;
+            }
+
+            if (LegacyBooleanIntrinsicResult(
+                    calledMember.MemberName, call.Arguments.Count, receiver, analysis))
+            {
+                return analysis.BuiltInType("Boolean", call.Location);
             }
 
             if (CollectionIntrinsicBoundResult(
@@ -149,6 +175,38 @@ internal static class ExpressionTypes
             ? analysis.BindType(TypeRef.Simple(declared, node.Location))
             : null;
     }
+
+    public static bool OwnsBoundResult(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope)
+    {
+        if (node is IfExpr) return true;
+        var target = node is CallExpr call ? call.Target : node;
+        var member = BytesMembers.AsMemberPath(target, scope);
+        return member is not null
+               && (IntrinsicCallSignatures.Named(member.MemberName).Count > 0
+                   || IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not null
+                   || node is CallExpr && LegacyBooleanIntrinsicName(member.MemberName));
+    }
+
+    private static bool LegacyBooleanIntrinsicResult(
+        string name,
+        int arity,
+        BoundType? receiver,
+        ModuleAnalysis analysis)
+    {
+        if (arity != 1 || receiver is null) return false;
+        var resolved = analysis.ResolveBaseType(receiver)?.Base;
+        return (name, resolved?.Identity, resolved?.TypeArguments.Count) switch
+        {
+            ("contains", BoundTypeIdentity.BuiltIn { Name: "List" }, 1) => true,
+            ("containsKey", BoundTypeIdentity.BuiltIn { Name: "Map" }, 2) => true,
+            _ => false,
+        };
+    }
+
+    private static bool LegacyBooleanIntrinsicName(string name) =>
+        name is "contains" or "containsKey";
 
     private static BoundType? CollectionIntrinsicBoundResult(
         AstNode node,
@@ -1111,6 +1169,7 @@ internal static class ExpressionTypes
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
         MemberAccessExpr m => $"{DescribeInput(m.Object)}.{m.MemberName}",
         IndexExpr i => $"{DescribeInput(i.Collection)}[{CodeGen.TrulicExpressionFormatter.Format(i.Index)}]",
+        IfExpr => "if (…)",
         _ => "column",
     };
 
@@ -1171,7 +1230,8 @@ internal static class ExpressionTypes
         // throws at run time. The louder failure is chosen.
         var variant = MatchArmSubsumption.VariantName(pattern);
         var byTypeRef = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
-        foreach (var (name, type) in ArmBindingTypeRefs(pattern, subjectType))
+        foreach (var (name, type) in ArmBindingTypeRefs(
+                     pattern, subjectType, subjectOwner, analysis))
             byTypeRef[name] = type;
 
         var owner = PatternUnionOwner(pattern) ?? subjectOwner;
@@ -1212,28 +1272,42 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
-    /// The binders a pattern establishes whose type is derivable from the
-    /// subject's declared <see cref="TypeRef"/>, walking the pattern and the
-    /// type down together: a <c>Some(…)</c> argument takes the option's type
-    /// argument, at any depth, and a name is answered where the walk bottoms
-    /// out at it. Nothing for a null subject type, and nothing below a variant
-    /// pattern — a variant's payload is the name-keyed path's question, and
-    /// this one answers only what that path cannot: the argument of a generic
-    /// the scope records by name alone.
+    /// The source occurrences carried by a pattern's bindings. Option patterns
+    /// preserve their generic argument occurrence. Variant patterns read their
+    /// positional or named payload occurrence from the subject's owned domain
+    /// through <see cref="ModuleAnalysis"/>.
     /// </summary>
     public static IEnumerable<(string Name, TypeRef Type)> ArmBindingTypeRefs(
-        AstNode pattern, TypeRef? subjectType)
+        AstNode pattern, TypeRef? subjectType,
+        string? subjectOwner = null, ModuleAnalysis? analysis = null)
     {
-        if (subjectType is null) yield break;
-        switch (pattern)
+        if (subjectType is not null)
         {
-            case IdentifierExpr id when id.Name != "_":
-                yield return (id.Name, subjectType);
-                break;
-            case SomeExpr some when subjectType is { Name: "Option", TypeArgs.Count: 1 }:
-                foreach (var inner in ArmBindingTypeRefs(some.Value, subjectType.TypeArgs[0]))
-                    yield return inner;
-                break;
+            switch (pattern)
+            {
+                case IdentifierExpr id when id.Name != "_":
+                    yield return (id.Name, subjectType);
+                    yield break;
+                case SomeExpr some when subjectType is { Name: "Option", TypeArgs.Count: 1 }:
+                    foreach (var inner in ArmBindingTypeRefs(
+                                 some.Value, subjectType.TypeArgs[0], subjectOwner, analysis))
+                        yield return inner;
+                    yield break;
+            }
+        }
+
+        var variant = MatchArmSubsumption.VariantName(pattern);
+        var owner = PatternUnionOwner(pattern) ?? subjectOwner;
+        if (variant is null || owner is null || analysis is null) yield break;
+        foreach (var position in ArmBindingPositions(pattern))
+        {
+            if (position.Name == "_") continue;
+            var type = position.Field is not null
+                ? analysis.VariantNamedFieldTypeRef(owner, variant, position.Field)
+                : position.Positional >= 0
+                    ? analysis.VariantPayloadTypeRef(owner, variant, position.Positional)
+                    : null;
+            if (type is not null) yield return (position.Name, type);
         }
     }
 

@@ -40,6 +40,9 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static IReadOnlyDictionary<(string Alias, string Function), string>? _aliasQualifiedFunctionClasses;
 
+    [ThreadStatic]
+    private static IReadOnlyDictionary<string, string>? _declaringNamespaces;
+
     /// <summary>
     /// This module's own functions and the C# static class they are emitted
     /// into (<c>{ShortName}Functions</c>). A UFCS call lowers a member access to
@@ -126,6 +129,9 @@ internal static class UfcsRewriter
     /// </summary>
     [ThreadStatic]
     private static bool _csharpEmissionPath;
+
+    [ThreadStatic]
+    private static ModuleAnalysis? _moduleAnalysis;
 
     /// <summary>
     /// Constrained type aliases visible to the module, mapped to their declared
@@ -389,11 +395,13 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
         IReadOnlyDictionary<string, string>? importedFunctionClasses = null,
         IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null,
+        IReadOnlyDictionary<string, string>? declaringNamespaces = null,
         bool csharpEmission = false,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
     {
         _importedFunctionClasses = importedFunctionClasses;
         _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
+        _declaringNamespaces = declaringNamespaces;
         _csharpEmissionPath = csharpEmission;
         try
         {
@@ -403,6 +411,7 @@ internal static class UfcsRewriter
         {
             _importedFunctionClasses = null;
             _aliasQualifiedFunctionClasses = null;
+            _declaringNamespaces = null;
             _unionVariants = null;
             _variantDomains = null;
             _importBindings = null;
@@ -422,6 +431,7 @@ internal static class UfcsRewriter
             _localFunctionClass = null;
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
+            _moduleAnalysis = null;
         }
     }
 
@@ -432,6 +442,13 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
     {
+        var analysisModules = allModules?.ToList()
+            ?? moduleLookup?.Values.ToList()
+            ?? [module];
+        if (!analysisModules.Any(candidate => ReferenceEquals(candidate, module)))
+            analysisModules.Insert(0, module);
+        _moduleAnalysis = ModuleAnalysis.Build(module, analysisModules);
+
         // Every function this module can CALL, whatever its kind — one
         // derivation, two questions.
         //
@@ -639,7 +656,7 @@ internal static class UfcsRewriter
             // rewrite. The chain itself is already unfolded, per link in its own
             // declaring scope, by BuildVisibleAliasIndex above; nothing here
             // walks it a second time.
-            _moduleLookup = scopeLookup;
+            _moduleLookup = scopeLookup ?? BuildModuleLookup([module]);
             _domainsByModule = new Dictionary<string, VariantDomainIndex>(StringComparer.Ordinal);
             _rewrittenModuleName = module.Name;
 
@@ -873,10 +890,10 @@ internal static class UfcsRewriter
     /// author never wrote.
     /// <para>
     /// Everything UNDER the head is an ordinary value and takes the ordinary
-    /// rewrite — exactly what that rewrite covers, and no more. A UFCS call
-    /// whose receiver is a NAME lowers and compares; one whose receiver is a
-    /// LITERAL (<c>3.Double()</c>, <c>"ABCD".toLower()</c>) does not, on this
-    /// surface or in a body construction, so the two positions agree there too.
+    /// rewrite — exactly what that rewrite covers, and no more. The shared
+    /// expression-type owner determines whether a UFCS receiver fits the
+    /// callee's first parameter, including a literal receiver. The same rule
+    /// applies in this payload and in a body construction.
     /// </para>
     /// </summary>
     private static AstNode RewriteRejection(
@@ -1440,13 +1457,36 @@ internal static class UfcsRewriter
                 // typing sites in this file (`LetStatement`,
                 // `UnwrapAliasComparisonOperands`) already read the lowered
                 // node; this was the one that did not.
+                var modeledSubject = ResolveOwnedResult(match.Subject, scope);
+                var ownedSubject = modeledSubject;
+                if (!modeledSubject.IsAuthoritative)
+                    ownedSubject = ResolveOwnedType(match.Subject, scope);
                 var subject = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
-                var subjectType = TryResolveExprType(subject, scope, functionsByName, typeFieldsByName);
-                var subjectAlias = SubjectAliasEntry(subjectType);
+                var subjectBoundType = ownedSubject.Type;
+                var subjectType = ownedSubject.IsAuthoritative
+                    ? subjectBoundType?.Type
+                    : TryResolveExprType(subject, scope, functionsByName, typeFieldsByName);
+                var subjectResolution = subjectBoundType is null
+                    ? null
+                    : _moduleAnalysis?.ResolveBaseType(subjectBoundType);
+                var legacySubject = !modeledSubject.IsAuthoritative
+                                    && subjectResolution is null;
+                if (legacySubject && subjectType is null)
+                {
+                    subjectType = TryResolveExprType(
+                        subject, scope, functionsByName, typeFieldsByName);
+                }
+                var subjectAlias = legacySubject
+                    ? SubjectAliasEntry(subjectType)
+                    : SubjectAlias.None;
                 // A subject typed by an ALIAS over a union denotes that union's
                 // variants (#620): the alias renames the union, so `Draft` is
                 // as much a pattern of `type SA: Status` as it is of `Status`.
-                var domain = ResolveVariantDomain(subjectType, subjectAlias);
+                var domain = subjectResolution is not null
+                    ? ResolveVariantDomain(subjectResolution)
+                    : legacySubject
+                        ? ResolveVariantDomain(subjectType, subjectAlias)
+                        : null;
                 var arms = match.Arms
                     .Select(arm =>
                     {
@@ -1471,7 +1511,7 @@ internal static class UfcsRewriter
                             {
                                 Pattern = QualifyVariantPattern(
                                     arm.Pattern, domain?.UnionName, domain?.Variants,
-                                    domain?.DeclaringModule),
+                                    domain?.DeclaringModule, domain?.AliasHops ?? 0),
                                 Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, armScope, functionsByName, typeFieldsByName),
                                 Body = RewriteExpr(arm.Body, armScope, functionsByName, typeFieldsByName),
                             };
@@ -1487,10 +1527,17 @@ internal static class UfcsRewriter
                     // #602: the emitter cannot see declared types, so the one
                     // pass that already resolved this subject records whether it
                     // is Boolean — the only domain a C# switch can exhaust.
-                    SubjectIsBoolean = subjectType is not null
-                        && ResolvesToBoolean(subjectType, subjectAlias.Entry),
+                    SubjectIsBoolean = subjectResolution is not null
+                        ? subjectResolution?.Base is
+                            {
+                                Identity: BoundTypeIdentity.BuiltIn { Name: "Boolean" },
+                                TypeArguments.Count: 0,
+                            }
+                        : legacySubject && subjectType is not null
+                          && ResolvesToBoolean(subjectType, subjectAlias.Entry),
                     Subject = MaybeUnwrapMatchSubject(
-                        match, subject, subjectType, subjectAlias.Entry, domain, arms),
+                        match, subject, subjectType, subjectAlias.Entry,
+                        subjectResolution?.AliasHops, domain, arms),
                     Arms = arms,
                 };
             }
@@ -1545,7 +1592,8 @@ internal static class UfcsRewriter
                                                 ? QualifyVariantPattern(
                                                     p, columns[i]?.UnionName,
                                                     columns[i]?.Variants,
-                                                    columns[i]?.DeclaringModule)
+                                                    columns[i]?.DeclaringModule,
+                                                    columns[i]?.AliasHops ?? 0)
                                                 : p;
                                             return ReferenceEquals(qualified, p)
                                                 ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
@@ -1666,14 +1714,58 @@ internal static class UfcsRewriter
             return false;
         }
 
-        var receiverType = TryResolveExprType(memberAccess.Object, scope, functionsByName, typeFieldsByName);
-        if (receiverType is null || !TypeMatches(receiverType, function.Params[0].Type))
-            return false;
+        var ownedReceiver = ResolveOwnedType(memberAccess.Object, scope);
+        if (ownedReceiver.IsAuthoritative)
+        {
+            var ownedSlot = _moduleAnalysis?.BindType(function.Params[0].Type);
+            if (ownedReceiver.Type is null
+                || ownedSlot is null
+                || !ModuleAnalysis.SameType(ownedReceiver.Type, ownedSlot))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            var receiverType = TryResolveExprType(
+                memberAccess.Object, scope, functionsByName, typeFieldsByName);
+            if (receiverType is null || !TypeMatches(receiverType, function.Params[0].Type))
+                return false;
+        }
 
         var rewrittenArguments = new List<AstNode>(arguments.Count + 1) { memberAccess.Object };
         rewrittenArguments.AddRange(arguments);
         rewritten = new CallExpr(new IdentifierExpr(function.Name, memberAccess.Location), rewrittenArguments, memberAccess.Location);
         return true;
+    }
+
+    private readonly record struct OwnedTypeResolution(bool IsAuthoritative, BoundType? Type);
+
+    private static OwnedTypeResolution ResolveOwnedResult(
+        AstNode expr,
+        IReadOnlyDictionary<string, TypeRef> scope)
+    {
+        if (_moduleAnalysis is null) return default;
+        var namedScope = scope.ToDictionary(
+            pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal);
+        if (!ExpressionTypes.OwnsBoundResult(expr, namedScope)) return default;
+        return ResolveOwnedType(expr, scope) with { IsAuthoritative = true };
+    }
+
+    private static OwnedTypeResolution ResolveOwnedType(
+        AstNode expr,
+        IReadOnlyDictionary<string, TypeRef> scope)
+    {
+        if (_moduleAnalysis is null) return default;
+        var namedScope = scope.ToDictionary(
+            pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal);
+        var boundTypes = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+        foreach (var pair in scope)
+            if (_moduleAnalysis.BindType(pair.Value) is { } bound)
+                boundTypes[pair.Key] = bound;
+        var resolvedType = ExpressionTypes.ResolveBoundType(
+            expr, namedScope, scope, boundTypes, _moduleAnalysis);
+        return new OwnedTypeResolution(resolvedType is not null, resolvedType);
     }
 
     private static TypeRef? TryResolveExprType(
@@ -1682,6 +1774,10 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
+        var ownedResult = ResolveOwnedResult(expr, scope);
+        if (ownedResult.IsAuthoritative)
+            return ownedResult.Type?.Type;
+
         switch (expr)
         {
             case IdentifierExpr id:
@@ -1690,13 +1786,6 @@ internal static class UfcsRewriter
                 return construct.Type;
             case WithExpr withExpr:
                 return TryResolveExprType(withExpr.Base, scope, functionsByName, typeFieldsByName);
-            case MemberAccessExpr intrinsicProperty
-                when IntrinsicPropertyResult(
-                    intrinsicProperty,
-                    scope,
-                    functionsByName,
-                    typeFieldsByName) is { } propertyResult:
-                return propertyResult;
             case MemberAccessExpr member:
                 return FieldTypeOf(
                     TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName),
@@ -1727,21 +1816,6 @@ internal static class UfcsRewriter
             case IndexExpr index:
                 return CollectionElementType(
                     TryResolveExprType(index.Collection, scope, functionsByName, typeFieldsByName));
-            // A Boolean-returning INTRINSIC member call. These never lower to a
-            // `functionsByName` entry — `TryRewriteUfcsCall` refuses to lower a
-            // reserved intrinsic name — so the two CallExpr cases below cannot
-            // see them, and `ns.contains(x)` reached codegen undetermined.
-            case CallExpr intrinsicCall
-                when IntrinsicCallResult(
-                    intrinsicCall,
-                    scope,
-                    functionsByName,
-                    typeFieldsByName) is { } intrinsicResult:
-                return intrinsicResult;
-            case CallExpr intrinsicCall
-                when IntrinsicMemberCalls.BooleanResult(
-                    IntrinsicMemberName(intrinsicCall, scope, functionsByName, typeFieldsByName)):
-                return BooleanType(intrinsicCall.Location);
             // `at.in(zone)` gives a zoneless label (#795, ADR-0029). Like the
             // Boolean intrinsics above, it never lowers to a `functionsByName`
             // entry, so the CallExpr cases below cannot see it.
@@ -1833,10 +1907,6 @@ internal static class UfcsRewriter
             // legal program (#602). The pattern-shape reading is
             // the binder's (`ExpressionTypes.ArmBindingPositions`), so this pass
             // supplies only the payload resolver it already owns.
-            case IfExpr ifExpr:
-                return CommonBranchType(
-                    [(ifExpr.ThenBranch, scope), (ifExpr.ElseBranch, scope)],
-                    scope, functionsByName, typeFieldsByName);
             case MatchExpr nestedMatch:
             {
                 var nestedSubjectType =
@@ -2125,8 +2195,8 @@ internal static class UfcsRewriter
 
     /// <summary>
     /// The single type every branch of a join agrees on, or <see langword="null"/>
-    /// when one of them cannot be typed or two disagree. Shared by <c>if</c>,
-    /// nested <c>match</c> and nested <c>table</c>, which are the same question.
+    /// when one of them cannot be typed or two disagree. Shared by nested
+    /// <c>match</c> and nested <c>table</c>, which are the same question.
     /// An empty branch list declines.
     /// <para>
     /// Each branch carries the SCOPE it is resolved in, because a branch's own
@@ -2350,46 +2420,6 @@ internal static class UfcsRewriter
         }
     }
 
-    private static TypeRef? IntrinsicCallResult(
-        CallExpr call,
-        IReadOnlyDictionary<string, TypeRef> scope,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
-    {
-        var name = IntrinsicMemberName(call, scope, functionsByName, typeFieldsByName);
-        var receiver = IntrinsicReceiver(call.Target, scope);
-        if (name is null || receiver is null) return null;
-        var signature = IntrinsicCallSignatures.Named(name)
-            .FirstOrDefault(candidate => candidate.Arity == call.Arguments.Count);
-        if (signature is null) return null;
-        var receiverType = TryResolveExprType(receiver, scope, functionsByName, typeFieldsByName);
-        return IntrinsicCallSignatures.ResultOf(
-            signature,
-            receiverType is null ? null : IntrinsicCallSignatures.ResolveReceiver(
-                signature, receiverType, ResolveIntrinsicBase),
-            call.Location);
-    }
-
-    private static TypeRef? IntrinsicPropertyResult(
-        MemberAccessExpr member,
-        IReadOnlyDictionary<string, TypeRef> scope,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
-    {
-        var signature = IntrinsicCallSignatures.Named(member.MemberName)
-            .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
-        if (signature is null) return null;
-        var receiverType = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
-        return IntrinsicCallSignatures.ResultOf(
-            signature,
-            receiverType is null ? null : IntrinsicCallSignatures.ResolveReceiver(
-                signature, receiverType, ResolveIntrinsicBase),
-            member.Location);
-    }
-
-    private static TypeRef? ResolveIntrinsicBase(TypeRef type) =>
-        AliasChainOf(type)?.UltimateBase ?? type;
-
     private static AstNode? IntrinsicReceiver(
         AstNode target,
         IReadOnlyDictionary<string, TypeRef> scope) => target switch
@@ -2461,12 +2491,14 @@ internal static class UfcsRewriter
     /// <c>Variants</c> holder are left untouched (idempotent).
     /// </summary>
     private static AstNode QualifyVariantPattern(
-        AstNode pattern, string? unionName, HashSet<string>? variants, string? declaringModule)
+        AstNode pattern, string? unionName, HashSet<string>? variants,
+        string? declaringModule, int aliasHops)
     {
         if (unionName is null || variants is null)
             return pattern;
+        var emittedUnion = EmittedUnionName(unionName, declaringModule, aliasHops);
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
-            return new QualifiedIdentifierExpr([unionName, "Variants", id.Name], id.Location);
+            return new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location);
         // Only the segment immediately BEFORE the variant names its owner, and
         // it must be the subject's own union — a pattern naming some other type
         // is a semantic error (TRULIC2098) that must surface as such, not be
@@ -2491,7 +2523,7 @@ internal static class UfcsRewriter
             && qid.Parts[^2] == unionName
             && variants.Contains(qid.Parts[^1])
             && QualifierNamesOwner(qid, unionName, declaringModule))
-            return new QualifiedIdentifierExpr([unionName, "Variants", qid.Parts[^1]], qid.Location);
+            return new QualifiedIdentifierExpr([emittedUnion, "Variants", qid.Parts[^1]], qid.Location);
         // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
         // (ADR-0013): qualify the construct type to the backing record
         // `Union.Variants.Variant` so it emits as a C# property pattern. The
@@ -2507,7 +2539,7 @@ internal static class UfcsRewriter
             var ownerMatches = parts.Length < 2
                 || (parts[^2] == unionName && QualifierNamesOwner(ctor, unionName, declaringModule));
             if (ownerMatches && variants.Contains(variant))
-                return ctor with { Type = ctor.Type with { Name = $"{unionName}.Variants.{variant}" } };
+                return ctor with { Type = ctor.Type with { Name = $"{emittedUnion}.Variants.{variant}" } };
         }
         // Positional destructuring pattern `Variant(binding)` /
         // `Union.Variant(binding)` (#586): qualify the TARGET by the same rules,
@@ -2521,11 +2553,26 @@ internal static class UfcsRewriter
         if (pattern is CallExpr call)
         {
             var qualifiedTarget = QualifyVariantPattern(
-                call.Target, unionName, variants, declaringModule);
+                call.Target, unionName, variants, declaringModule, aliasHops);
             if (!ReferenceEquals(qualifiedTarget, call.Target))
                 return call with { Target = qualifiedTarget };
         }
         return pattern;
+    }
+
+    private static string EmittedUnionName(
+        string unionName, string? declaringModule, int aliasHops)
+    {
+        if (!_csharpEmissionPath
+            || aliasHops > 0
+            || declaringModule is null
+            || string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal)
+            || _declaringNamespaces is null
+            || !_declaringNamespaces.TryGetValue(declaringModule, out var declaringNamespace))
+        {
+            return unionName;
+        }
+        return $"global::{declaringNamespace}.{unionName}";
     }
 
     /// <summary>
@@ -2586,6 +2633,32 @@ internal static class UfcsRewriter
         }
 
         return TerminalDomain(viaAlias.Entry);
+    }
+
+    private static VariantSubjectDomain? ResolveVariantDomain(ResolvedBoundType? resolved)
+    {
+        if (resolved is null || _unionVariants is null)
+            return null;
+
+        if (resolved.Base.Identity is BoundTypeIdentity.Declared declared
+            && _moduleLookup is not null
+            && _moduleLookup.TryGetValue(declared.ModuleName, out var owner))
+        {
+            return LookupDomain(owner, declared.Name) is { } domain
+                ? domain with { AliasHops = resolved.AliasHops }
+                : null;
+        }
+
+        if (resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
+            && _unionVariants.TryGetValue(builtIn.Name, out var variants))
+        {
+            var domainOwner = _variantDomains?.DomainOf(builtIn.Name);
+            return new VariantSubjectDomain(
+                builtIn.Name, variants, resolved.AliasHops,
+                domainOwner?.DeclaringModule, domainOwner);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -2774,6 +2847,7 @@ internal static class UfcsRewriter
         AstNode loweredSubject,
         TypeRef? subjectType,
         AliasEntry? subjectAlias,
+        int? ownedAliasHops,
         VariantSubjectDomain? domain,
         IReadOnlyList<MatchArm> qualifiedArms)
     {
@@ -2789,10 +2863,11 @@ internal static class UfcsRewriter
         // The DEPTH comes from the entry the subject actually resolved through —
         // the field-keyed one when the subject is a member access, so a field
         // typed by an alias the consumer cannot name still unwraps (#602).
-        if (subjectType is not null && subjectAlias is not null
+        var primitiveAliasHops = ownedAliasHops ?? subjectAlias?.Depth ?? 0;
+        if (subjectType is not null && primitiveAliasHops > 0
             && match.Arms.Any(a => PatternNeedsPrimitiveSubject(a.Pattern)))
         {
-            return UnwrapAlias(loweredSubject, subjectAlias.Depth, match.Subject.Location);
+            return UnwrapAlias(loweredSubject, primitiveAliasHops, match.Subject.Location);
         }
 
         return loweredSubject;
@@ -2810,7 +2885,9 @@ internal static class UfcsRewriter
     private static bool NamesVariantOf(AstNode pattern, string unionName) => pattern switch
     {
         QualifiedIdentifierExpr { Parts.Count: 3 } qid =>
-            qid.Parts[0] == unionName && qid.Parts[1] == "Variants",
+            (qid.Parts[0] == unionName
+             || qid.Parts[0].EndsWith($".{unionName}", StringComparison.Ordinal))
+            && qid.Parts[1] == "Variants",
         ConstructExpr ctor => ctor.Type.Name.StartsWith($"{unionName}.Variants.", StringComparison.Ordinal),
         CallExpr call => NamesVariantOf(call.Target, unionName),
         _ => false,

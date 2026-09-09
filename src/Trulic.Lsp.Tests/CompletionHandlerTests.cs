@@ -348,6 +348,90 @@ public class CompletionHandlerTests
     }
 
     [Fact]
+    public void Handle_InsideImportedAliasLambda_KeepsTheElementDeclarationOwner()
+    {
+        const string shared = """
+            module Shared
+            shape Order { RemoteOnly: String }
+            type Orders: List<Order>
+            """;
+        const string consumer = """
+            module Consumer
+            import Shared { Orders }
+
+            shape Order { LocalOnly: String }
+
+            pure Use(items: Orders): List<String> {
+              return items.map(item => item.RemoteOnly);
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///shared.trulic", shared);
+        workspace.OpenDocument("file:///consumer.trulic", consumer);
+        var line = consumer.Split('\n')[6];
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///consumer.trulic", 7,
+            line.IndexOf("item.", StringComparison.Ordinal) + "item.".Length + 1);
+
+        Assert.Equal(
+            [new CompletionItem("RemoteOnly", CompKind.Field, null)],
+            completions.Where(completion => completion.Kind == CompKind.Field).ToList());
+    }
+
+    [Fact]
+    public void Handle_ListWithoutDeclaredElementEquality_HidesDistinct()
+    {
+        const string source = """
+            module Test.EqualityCompletion
+
+            trait Auditable { Key: String }
+
+            pure Use(items: List<Auditable>): Option<Auditable> {
+              return items.last;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///equality-completion.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///equality-completion.trulic", 6, 16);
+
+        Assert.Contains(completions, completion => completion.Label == "last");
+        Assert.DoesNotContain(completions, completion => completion.Label == "distinct()");
+    }
+
+    [Fact]
+    public void Handle_AfterConditionalLet_OffersTheOwnedReceiverIntrinsics()
+    {
+        const string source = """
+            module Test.ConditionalCompletion
+
+            pure Use(flag: Boolean): String {
+              let selected = if (flag) { "alpha" } else { "beta" };
+              return selected.text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///conditional-completion.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///conditional-completion.trulic", 5, 19);
+        var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+        };
+
+        Assert.Equal(
+            ["endsWith()", "slice()", "startsWith()"],
+            completions
+                .Where(completion => intrinsicLabels.Contains(completion.Label))
+                .Select(completion => completion.Label)
+                .OrderBy(label => label, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    [Fact]
     public void Handle_PartialIdentifier_FiltersResults()
     {
         var workspace = CreateWorkspace();

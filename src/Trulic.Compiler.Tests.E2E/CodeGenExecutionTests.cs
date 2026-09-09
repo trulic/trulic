@@ -17,9 +17,27 @@ namespace Trulic.Compiler.Tests.E2E;
 public class CodeGenExecutionTests
 {
     private static Assembly CompileToAssembly(string trulicSource, params string[] csharpSources)
+        => CompileToAssembly(trulicSource, withManifest: false, csharpSources);
+
+    private static Assembly CompileToAssembly(
+        string trulicSource,
+        bool withManifest,
+        params string[] csharpSources)
     {
         var module = TrulicParser.Parse(trulicSource);
-        var emitted = CSharpEmitter.Emit(module).ToList();
+        if (withManifest)
+        {
+            var analysisErrors = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics
+                .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+                .ToList();
+            Assert.True(analysisErrors.Count == 0,
+                "The fixture must be analysis-clean:\n"
+                + string.Join("\n", analysisErrors.Select(d => $"{d.Code}: {d.Message}")));
+        }
+
+        var emitted = CSharpEmitter.Emit(module)
+            .Concat(withManifest ? ManifestEmitter.Emit(module) : [])
+            .ToList();
         Assert.NotEmpty(emitted);
 
         var syntaxTrees = emitted
@@ -696,6 +714,57 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
+    public void ImportedUnionPayloadMatch_UsesItsDeclaringUnionAcrossALocalNameCollision()
+    {
+        var asm = CompileModulesToAssembly(
+            """
+            module Lib
+
+            union Status {
+              Draft
+              Sent
+            }
+
+            union Envelope {
+              Holds(State: Status)
+              Empty
+            }
+            """,
+            """
+            module App
+
+            import Lib { Envelope }
+
+            union Status { Local }
+
+            pure Pick(e: Envelope): Integer
+              verify "the empty envelope uses the fallback" {
+                (Envelope.Empty) == 3
+              }
+            {
+              return match e {
+                Holds(state) => match state {
+                  Draft => 1
+                  Sent => 2
+                }
+                _ => 3
+              };
+            }
+            """);
+
+        var status = EmittedType(asm, "Lib.Status");
+        var envelope = EmittedType(asm, "Lib.Envelope");
+        var pick = EmittedType(asm, "App.AppFunctions");
+
+        var draft = InvokeStatic(envelope, "Holds", StaticMember(status, "Draft"))!;
+        var sent = InvokeStatic(envelope, "Holds", StaticMember(status, "Sent"))!;
+
+        Assert.Equal(1L, InvokeStatic(pick, "Pick", draft));
+        Assert.Equal(2L, InvokeStatic(pick, "Pick", sent));
+        Assert.Equal(3L, InvokeStatic(pick, "Pick", StaticMember(envelope, "Empty")));
+    }
+
+    [Fact]
     public void CrossModuleTrait_ShapeFromImportingModule_FlowsThroughTraitTypedFunction()
     {
         var asm = CompileModulesToAssembly(
@@ -872,6 +941,96 @@ public class CodeGenExecutionTests
             """);
 
         Assert.True((bool)GetFunction(asm, "Test.StringShadow", "HasPrefix").Invoke(null, [])!);
+    }
+
+    [Fact]
+    public void ConditionalIntrinsicFacts_ComposeThroughDirectLetAndArgumentPositions()
+    {
+        var asm = CompileToAssembly("""
+            module Test.ConditionalIntrinsics
+
+            pure Inspect(value: Boolean): Integer {
+              return if (value) { 1 } else { 0 };
+            }
+            pure Direct(flag: Boolean): Boolean {
+              return (if (flag) { "alpha" } else { "beta" }).startsWith("a");
+            }
+            pure Let(flag: Boolean): String {
+              let selected = if (flag) { "alpha" } else { "beta" };
+              return selected.slice(0, 1);
+            }
+            pure Argument(flag: Boolean): Boolean {
+              return "alpha".startsWith(if (flag) { "a" } else { "z" });
+            }
+            pure DirectInspect(flag: Boolean): Integer {
+              return (if (flag) { "alpha" } else { "beta" }).startsWith("a").Inspect();
+            }
+            pure CollectionInspect(values: List<Integer>): Integer {
+              return values.any(value => value > 0).Inspect();
+            }
+            """);
+
+        var direct = GetFunction(asm, "Test.ConditionalIntrinsics", "Direct");
+        var let = GetFunction(asm, "Test.ConditionalIntrinsics", "Let");
+        var argument = GetFunction(asm, "Test.ConditionalIntrinsics", "Argument");
+        var directInspect = GetFunction(asm, "Test.ConditionalIntrinsics", "DirectInspect");
+        var collectionInspect = GetFunction(asm, "Test.ConditionalIntrinsics", "CollectionInspect");
+
+        Assert.True((bool)direct.Invoke(null, [true])!);
+        Assert.False((bool)direct.Invoke(null, [false])!);
+        Assert.Equal("a", let.Invoke(null, [true]));
+        Assert.Equal("b", let.Invoke(null, [false]));
+        Assert.True((bool)argument.Invoke(null, [true])!);
+        Assert.False((bool)argument.Invoke(null, [false])!);
+        Assert.Equal(1L, directInspect.Invoke(null, [true]));
+        Assert.Equal(0L, directInspect.Invoke(null, [false]));
+        Assert.Equal(1L, collectionInspect.Invoke(null, [TrulicList.Of(0L, 2L)]));
+        Assert.Equal(0L, collectionInspect.Invoke(null, [TrulicList.Of(0L)]));
+    }
+
+    [Fact]
+    public void LiteralReceiverUfcs_ExecutesInBodyAndRejectionExpectation()
+    {
+        var asm = CompileToAssembly("""
+            module Probe.LiteralReceiverPayload
+
+            error E {
+              Wrap(N: Integer)
+            }
+
+            pure Double(x: Integer): Integer
+              verify "doubles" { (2) == 4 }
+            {
+              return x * 2;
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              verify "a call over a literal receiver in a payload" {
+                (0) == 0
+                (9) == 9
+                (1) rejects Wrap { N: 3.Double() }
+              }
+            {
+              if (n == 1) { reject E.Wrap { N: 3.Double() }; }
+              return n;
+            }
+            """, withManifest: true);
+
+        var rows = EmittedManifest.EntriesIn(asm);
+        Assert.Equal(4, rows.Count);
+        var outcomes = rows.Select(row =>
+        {
+            var context = new RecordingRunContext();
+            row.Run(context);
+            return context.Outcome;
+        }).ToList();
+        Assert.Equal([VerifyOutcome.Pass, VerifyOutcome.Pass, VerifyOutcome.Pass, VerifyOutcome.Pass], outcomes);
+
+        var rejected = GetFunction(asm, "Probe.LiteralReceiverPayload", "F").Invoke(null, [1L])!;
+        Assert.True((bool)PropertyOf(rejected, "IsError")!);
+        var error = PropertyOf(rejected, "Error")!;
+        Assert.Equal(6L, PropertyOf(error, "N"));
     }
 
     [Fact]

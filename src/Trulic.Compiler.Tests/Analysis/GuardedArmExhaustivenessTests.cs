@@ -1278,12 +1278,9 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void GenericReturningCallee_StaysSilent()
+    public void GenericReturningCallee_ReportsTheGuardedHoleAndAcceptsATotalTwin()
     {
-        // A generic return type is never indexed: handing consumers the bare
-        // constructor name would read `Option` as an OPEN domain whose
-        // `Some`/`None` arms cannot close it.
-        Assert.Empty(GuardedArmErrors("""
+        var error = Assert.Single(GuardedArmErrors("""
             module Test.Guarded
             pure Maybe(n: Integer): Option<Integer> {
               return Some(n);
@@ -1292,6 +1289,22 @@ public class GuardedArmExhaustivenessTests
               return match Maybe(n) {
                 Some(v) => "s"
                 None when p => "n"
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, error.Code);
+        Assert.Contains("Maybe(n)", error.Message, StringComparison.Ordinal);
+        Assert.Equal(new SourceLocation(8, 5), error.Location);
+
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Maybe(n: Integer): Option<Integer> {
+              return Some(n);
+            }
+            pure Describe(n: Integer, p: Boolean): String {
+              return match Maybe(n) {
+                Some(v) => "s"
+                None => "n"
               };
             }
             """));
@@ -1554,7 +1567,6 @@ public class GuardedArmExhaustivenessTests
     // same defect at the two other synthesis sites, found while fixing the
     // reported one.
     [InlineData("match (a + b)")]
-    [InlineData("match 1")]
     public void SynthesisedPrimitiveSubject_UnderAShadowingUnion_DoesNotFireFalsely(string subject)
     {
         // A synthesised primitive name must not be read as the module's
@@ -1579,6 +1591,30 @@ public class GuardedArmExhaustivenessTests
                   };
                 }
                 """),
+            d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+    }
+
+    [Fact]
+    public void BuiltInLiteralSubject_ReportsTheGuardedHoleAndAcceptsATotalTwin()
+    {
+        var source = """
+            module Z.ShadowInt
+            union Integer { Zero, More }
+            pure Describe(p: Boolean): String {
+              return match 1 {
+                Zero => "z"
+                _ when p => "g"
+              };
+            }
+            """;
+        var error = Assert.Single(
+            Analyze(source),
+            d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Contains("'1'", error.Message, StringComparison.Ordinal);
+        Assert.Equal(new SourceLocation(6, 5), error.Location);
+
+        Assert.DoesNotContain(
+            Analyze(source.Replace("_ when p => \"g\"", "_ => \"g\"", StringComparison.Ordinal)),
             d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
     }
 

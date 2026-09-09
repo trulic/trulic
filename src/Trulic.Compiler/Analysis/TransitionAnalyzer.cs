@@ -962,7 +962,7 @@ public static class TransitionAnalyzer
                     update.Base, site.Scope, site.Types, site.BoundTypes, analysis);
                 if (baseType is null) continue;
                 foreach (var assignment in update.Assignments)
-                    CheckGovernedAssignment(baseType.Type.Name, assignment, symbols, diagnostics);
+                    CheckGovernedAssignment(baseType, assignment, analysis, diagnostics);
             }
             return;
         }
@@ -1260,21 +1260,8 @@ public static class TransitionAnalyzer
     private static void CheckGovernedAssignment(
         string baseTypeName, AstNode assignment, SymbolTable symbols, List<Diagnostic> diagnostics)
     {
-        IReadOnlyList<(string Field, bool Indexed)> segments;
-        SourceLocation location;
-        switch (assignment)
-        {
-            case FieldAssignment fa:
-                segments = fa.Path.Select(p => (p, false)).ToList();
-                location = fa.Location;
-                break;
-            case IndexedFieldAssignment ifa:
-                segments = ifa.Segments.Select(s => (s.FieldName, s.Index is not null)).ToList();
-                location = ifa.Location;
-                break;
-            default:
-                return;
-        }
+        if (AssignmentPath(assignment) is not { } path) return;
+        var (segments, location) = path;
 
         var containerType = baseTypeName;
         for (var i = 0; i < segments.Count; i++)
@@ -1283,16 +1270,8 @@ public static class TransitionAnalyzer
             var governed = GovernedBy(containerType, field, symbols);
             if (governed is not null)
             {
-                var (declKind, declName) = governed.Value;
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.TransitionGovernedFieldWrite,
-                    $"Field '{field}' of {declKind} '{declName}' is governed by its " +
-                    $"'transitions on {field}' block and cannot be assigned in a 'with' update; " +
-                    "state changes must go through a declared transition — only construction " +
-                    $"('{declName} {{ … }}') may set the initial state",
-                    DiagnosticSeverity.Error,
-                    location));
-                return; // one diagnostic per assignment
+                AddGovernedDiagnostic(governed.Value, field, location, diagnostics);
+                return;
             }
 
             if (i == segments.Count - 1)
@@ -1310,6 +1289,71 @@ public static class TransitionAnalyzer
         }
     }
 
+    private static void CheckGovernedAssignment(
+        BoundType baseType,
+        AstNode assignment,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
+        if (AssignmentPath(assignment) is not { } path) return;
+        var (segments, location) = path;
+        var containerType = baseType;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var (field, indexed) = segments[i];
+            var governed = GovernedBy(containerType, field, analysis);
+            if (governed is not null)
+            {
+                AddGovernedDiagnostic(governed.Value, field, location, diagnostics);
+                return;
+            }
+            if (i == segments.Count - 1) return;
+            var next = analysis.MemberTypeOf(containerType, field);
+            if (next is null) return;
+            if (indexed)
+            {
+                next = analysis.ResolveBaseType(next)?.Base switch
+                {
+                    {
+                        Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
+                        TypeArguments.Count: 1,
+                    } list => list.TypeArguments[0],
+                    _ => null,
+                };
+                if (next is null) return;
+            }
+            containerType = next;
+        }
+    }
+
+    private static (IReadOnlyList<(string Field, bool Indexed)> Segments, SourceLocation Location)?
+        AssignmentPath(AstNode assignment) => assignment switch
+        {
+            FieldAssignment field =>
+                (field.Path.Select(segment => (segment, false)).ToList(), field.Location),
+            IndexedFieldAssignment indexed =>
+                (indexed.Segments.Select(segment =>
+                    (segment.FieldName, segment.Index is not null)).ToList(), indexed.Location),
+            _ => null,
+        };
+
+    private static void AddGovernedDiagnostic(
+        (string DeclKind, string DeclName) governed,
+        string field,
+        SourceLocation location,
+        List<Diagnostic> diagnostics)
+    {
+        var (declKind, declName) = governed;
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.TransitionGovernedFieldWrite,
+            $"Field '{field}' of {declKind} '{declName}' is governed by its " +
+            $"'transitions on {field}' block and cannot be assigned in a 'with' update; " +
+            "state changes must go through a declared transition — only construction " +
+            $"('{declName} {{ … }}') may set the initial state",
+            DiagnosticSeverity.Error,
+            location));
+    }
+
     /// <summary>The (kind, name) of the shape/entity whose <c>transitions on</c>
     /// block governs <paramref name="fieldName"/> on <paramref name="typeName"/>,
     /// or null when the field is not governed there.</summary>
@@ -1322,6 +1366,21 @@ public static class TransitionAnalyzer
                 s.Transitions.TargetField == fieldName => ("shape", s.Name),
             EntityDecl e when e.Transitions is not null &&
                 e.Transitions.TargetField == fieldName => ("entity", e.Name),
+            _ => null,
+        };
+    }
+
+    private static (string DeclKind, string DeclName)? GovernedBy(
+        BoundType type, string fieldName, ModuleAnalysis analysis)
+    {
+        return analysis.ResolvedDeclarationOf(type)?.Declaration switch
+        {
+            ShapeDecl shape when shape.Transitions is not null
+                                 && shape.Transitions.TargetField == fieldName =>
+                ("shape", shape.Name),
+            EntityDecl entity when entity.Transitions is not null
+                                   && entity.Transitions.TargetField == fieldName =>
+                ("entity", entity.Name),
             _ => null,
         };
     }
@@ -1421,12 +1480,12 @@ public static class TransitionAnalyzer
             // `BoundSite.Root`, where a consumer refused a whole root class with
             // no symptom. Taking the walked tree makes the correlation hold by
             // CONSTRUCTION rather than by a condition kept in sync by hand.
-            var binderScopes = new Dictionary<MatchExpr, IReadOnlyDictionary<string, string>>(
+            var binderSites = new Dictionary<MatchExpr, Binding.BoundSite>(
                 MatchReferenceComparer.Instance);
             foreach (var site in sites)
-                binderScopes[(MatchExpr)site.Node] = site.Scope;
+                binderSites[(MatchExpr)site.Node] = site;
 
-            CheckMatchesIn(sites[0].Root, root.Scope, symbols, diagnostics, analysis, binderScopes);
+            CheckMatchesIn(sites[0].Root, root.Scope, symbols, diagnostics, analysis, binderSites);
         }
         return diagnostics;
     }
@@ -1493,13 +1552,14 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis = null,
-        Dictionary<MatchExpr, IReadOnlyDictionary<string, string>>? binderScopes = null)
+        Dictionary<MatchExpr, Binding.BoundSite>? binderSites = null)
     {
         foreach (var match in FindMatches(root))
         {
-            IReadOnlyDictionary<string, string>? binderScope = null;
-            binderScopes?.TryGetValue(match, out binderScope);
-            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderScope);
+            Binding.BoundSite? binderSite = null;
+            if (binderSites is not null && binderSites.TryGetValue(match, out var found))
+                binderSite = found;
+            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderSite);
         }
     }
 
@@ -1560,10 +1620,10 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis = null,
-        IReadOnlyDictionary<string, string>? binderScope = null)
+        Binding.BoundSite? binderSite = null)
     {
         var diagnosticsBefore = diagnostics.Count;
-        var domain = CheckMatchRules(match, paramTypes, symbols, diagnostics, analysis, binderScope);
+        var domain = CheckMatchRules(match, paramTypes, symbols, diagnostics, analysis, binderSite);
         CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore);
     }
 
@@ -1573,7 +1633,7 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis,
-        IReadOnlyDictionary<string, string>? binderScope)
+        Binding.BoundSite? binderSite)
     {
         // Reachability runs first — it must fire even when an (early) unguarded
         // wildcard makes the match exhaustive, because that very wildcard is
@@ -1635,7 +1695,7 @@ public static class TransitionAnalyzer
             {
                 domainResolved = true;
                 domain = ResolveSubjectDomain(
-                    match, subject, paramTypes, symbols, analysis, binderScope);
+                    match, subject, paramTypes, symbols, analysis, binderSite);
             }
             return domain;
         }
@@ -2483,6 +2543,13 @@ public static class TransitionAnalyzer
                 TerminalTypeName: terminalTypeName,
                 TerminalIsBuiltIn: terminalIsBuiltIn);
 
+        public static SubjectDomain OwnedTerminal(
+            string terminalTypeName, bool terminalIsBuiltIn, bool isBoolean) =>
+            new(VariantNames: null,
+                IsBoolean: isBoolean,
+                TerminalTypeName: terminalTypeName,
+                TerminalIsBuiltIn: terminalIsBuiltIn);
+
         /// <summary>
         /// <paramref name="unionName"/> is the union's OWN name, not the
         /// alias's. Two unions may declare the same variant name with different
@@ -2531,7 +2598,7 @@ public static class TransitionAnalyzer
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         ModuleAnalysis? analysis,
-        IReadOnlyDictionary<string, string>? binderScope)
+        Binding.BoundSite? binderSite)
     {
         // The binder is the owner of "what type does this expression denote
         // here" (#603): it reaches a call's declared return type, a comparison's
@@ -2547,9 +2614,26 @@ public static class TransitionAnalyzer
         // exact wrong-domain failure the threaded scope exists to remove. The
         // flat reader serves only the per-declaration overloads, which have no
         // binder at all.
-        var declared = binderScope is not null && analysis is not null
-            ? ResolveBinderSubjectTypeName(match.Subject, analysis, binderScope)
-            : ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
+        if (binderSite is { } site && analysis is not null)
+        {
+            var node = Binding.ExpressionTypes.PeelValueAccess(
+                match.Subject, site.Scope, analysis);
+            var bound = Binding.ExpressionTypes.ResolveBoundType(
+                node, site.Scope, site.Types, site.BoundTypes, analysis);
+            if (bound is not null)
+                return DomainOfBoundType(bound, analysis, symbols);
+
+            if (_moduleLookup is not null)
+                return null;
+
+            var supplied = ResolveBinderSubjectTypeName(
+                match.Subject, analysis, site.Scope);
+            return supplied is null
+                ? null
+                : DomainOfDeclaredType(supplied, subject, symbols);
+        }
+
+        var declared = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
         if (declared is null)
             return null;
 
@@ -2594,6 +2678,60 @@ public static class TransitionAnalyzer
         // the terminal below reports an OPEN non-Boolean domain, which is what
         // makes TRULIC2097 fire.
         return DomainOfDeclaredType(declared, subject, symbols);
+    }
+
+    private static SubjectDomain? DomainOfBoundType(
+        BoundType bound,
+        ModuleAnalysis analysis,
+        SymbolTable symbols)
+    {
+        var resolved = analysis.ResolveBaseType(bound);
+        if (resolved is null) return null;
+
+        switch (resolved.Base.Identity)
+        {
+            case BoundTypeIdentity.TypeParameter:
+                return null;
+
+            case BoundTypeIdentity.BuiltIn builtIn:
+            {
+                var domain = BoundVariantDomain(
+                    builtIn.Name, VariantDomains.BuiltInModule, symbols);
+                return domain is null
+                    ? SubjectDomain.OwnedTerminal(
+                        builtIn.Name,
+                        terminalIsBuiltIn: true,
+                        isBoolean: string.Equals(
+                            builtIn.Name, "Boolean", StringComparison.Ordinal))
+                    : SubjectDomain.Union(
+                        domain.Name,
+                        domain.EffectiveVariants.Select(v => v.Name).ToList(),
+                        VariantDomains.BuiltInModule);
+            }
+
+            case BoundTypeIdentity.Declared declared:
+            {
+                var declaration = analysis.DeclarationOf(resolved.Base)?.Declaration;
+                if (declaration is UnionDecl or ErrorDecl)
+                {
+                    var domain = BoundVariantDomain(declared.Name, declared.ModuleName, symbols);
+                    return domain is null
+                        ? null
+                        : SubjectDomain.Union(
+                            domain.Name,
+                            domain.EffectiveVariants.Select(v => v.Name).ToList(),
+                            declared.ModuleName);
+                }
+
+                return declaration is null
+                    ? null
+                    : SubjectDomain.OwnedTerminal(
+                        declared.Name, terminalIsBuiltIn: false, isBoolean: false);
+            }
+
+            default:
+                return null;
+        }
     }
 
     /// <summary>

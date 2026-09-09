@@ -6,6 +6,61 @@ namespace Trulic.Compiler.Tests.Analysis;
 public sealed class IntrinsicCallAnalyzerTests
 {
     [Fact]
+    public void ConditionalReceiverAndArgument_ReportExactKnownTypeMismatches()
+    {
+        var diagnostics = Errors("""
+            module Test.ConditionalIntrinsics
+
+            pure WrongReceiver(flag: Boolean): Boolean
+              verify "sample" { (true) == false }
+            {
+              return (if (flag) { 1 } else { 2 }).startsWith("1");
+            }
+
+            pure WrongArgument(flag: Boolean): Boolean
+              verify "sample" { (true) == false }
+            {
+              return "alpha".startsWith(if (flag) { 1 } else { 2 });
+            }
+
+            pure UnknownBranch(flag: Boolean): Boolean
+              verify "sample" { (true) == false }
+            {
+              let ignored = (if (flag) { "alpha" } else { [] }).startsWith("a");
+              return false;
+            }
+
+            pure DifferentBranches(flag: Boolean): Boolean
+              verify "sample" { (true) == false }
+            {
+              let ignored = (if (flag) { "alpha" } else { 2 }).startsWith("a");
+              return false;
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            receiver =>
+            {
+                Assert.Equal("TRULIC2119", receiver.Code);
+                Assert.Equal(
+                    "`startsWith` requires a `String` receiver, and `if (…)` has type `Integer`.",
+                    receiver.Message);
+                Assert.Equal(new Ast.SourceLocation(6, 11), receiver.Location);
+                Assert.Equal(43, receiver.Length);
+            },
+            argument =>
+            {
+                Assert.Equal("TRULIC2119", argument.Code);
+                Assert.Equal(
+                    "`startsWith` requires a `String` argument, and `if (…)` has type `Integer`.",
+                    argument.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 10), argument.Location);
+                Assert.Equal(46, argument.Length);
+            });
+    }
+
+    [Fact]
     public void StringPredicates_RefuseWrongReceiverAndArgumentTypes()
     {
         var diagnostics = Errors("""

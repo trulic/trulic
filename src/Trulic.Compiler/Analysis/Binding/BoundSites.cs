@@ -341,13 +341,14 @@ internal static class BoundSites
                                 : null;
                             typed = ExpressionTypes.ExtendWithArmBindings(
                                 row.Patterns[j], typed, analysis, columnOwner, columnType);
-                            typedRefs = ExtendTypes(typedRefs, row.Patterns[j], columnType);
+                            typedRefs = ExtendTypes(
+                                typedRefs, row.Patterns[j], columnType, columnOwner, analysis);
                         }
                         // A wrong-arity row has patterns no column types; they
                         // are still bound, so they must not keep an outer type.
                         for (var j = columns; j < row.Patterns.Count; j++)
                         {
-                            typedRefs = ExtendTypes(typedRefs, row.Patterns[j], null);
+                            typedRefs = ExtendTypes(typedRefs, row.Patterns[j], null, null, analysis);
                             foreach (var bound in ExpressionTypes.ArmBoundNames(row.Patterns[j]))
                                 typed.Remove(bound);
                         }
@@ -486,7 +487,8 @@ internal static class BoundSites
                 {
                     var armScope = ExpressionTypes.ExtendWithArmBindings(
                         arm.Pattern, scope, analysis, subjectOwner, subjectType);
-                    var armTypes = ExtendTypes(types, arm.Pattern, subjectType);
+                    var armTypes = ExtendTypes(
+                        types, arm.Pattern, subjectType, subjectOwner, analysis);
                     var narrowed = guards;
                     var armBound = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var bound in ExpressionTypes.ArmBoundNames(arm.Pattern)) armBound.Add(bound);
@@ -657,7 +659,8 @@ internal static class BoundSites
     // is one. Copy-on-write, so siblings never inherit each other's bindings;
     // returns the original map when the pattern binds nothing.
     private static Dictionary<string, TypeRef> ExtendTypes(
-        Dictionary<string, TypeRef> types, AstNode pattern, TypeRef? subjectType)
+        Dictionary<string, TypeRef> types, AstNode pattern, TypeRef? subjectType,
+        string? subjectOwner, ModuleAnalysis analysis)
     {
         Dictionary<string, TypeRef>? extended = null;
         foreach (var bound in ExpressionTypes.ArmBoundNames(pattern))
@@ -665,7 +668,8 @@ internal static class BoundSites
             extended ??= new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
             extended.Remove(bound);
         }
-        foreach (var (name, type) in ExpressionTypes.ArmBindingTypeRefs(pattern, subjectType))
+        foreach (var (name, type) in ExpressionTypes.ArmBindingTypeRefs(
+                     pattern, subjectType, subjectOwner, analysis))
         {
             extended ??= new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
             extended[name] = type;

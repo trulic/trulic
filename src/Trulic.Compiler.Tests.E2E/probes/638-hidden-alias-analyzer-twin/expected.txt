@@ -1,2 +1,2 @@
-status: rejected TRULIC2098
+status: clean
 issue: #660

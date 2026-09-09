@@ -3833,6 +3833,62 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void With_ImportedAliasAndLocalNamesakes_KeepsEveryGovernedFieldOwner()
+    {
+        var shared = TrulicParser.Parse("""
+            module Shared
+            union State { Open, Closed }
+            shape Detail {
+              Status: State
+              transitions on Status {
+                Toggle() {
+                  Open => Closed
+                  Closed => Open
+                }
+              }
+            }
+            shape Order {
+              Status: State
+              Detail: Detail
+              transitions on Status {
+                Toggle() {
+                  Open => Closed
+                  Closed => Open
+                }
+              }
+            }
+            type Orders: List<Order>
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Consumer
+            import Shared { Orders }
+
+            shape Detail { Status: String }
+            shape Order { Status: String, Detail: Detail }
+
+            pure ResetAll(items: Orders): Orders {
+              return items.map(item => item with {
+                Status: item.Status,
+                Detail.Status: item.Detail.Status
+              });
+            }
+            """);
+        var symbols = new SymbolTable(consumer.Name);
+        symbols.Register(consumer);
+        var analysis = ModuleAnalysisSet.Build([shared, consumer]).For(consumer);
+        var resetAll = consumer.Declarations.OfType<FunctionDecl>().Single(candidate => candidate.Name == "ResetAll");
+
+        var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols, analysis)
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
+            .ToList();
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 9, 5),
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 10, 5, "Detail"));
+    }
+
+    [Fact]
     public void With_MapThenFold_UsesTheMappedResultType()
     {
         var module = TrulicParser.Parse("""
@@ -3871,11 +3927,11 @@ public class TransitionAnalyzerTests
     }
 
     private static void AssertGovernedStatusDiagnostic(
-        Diagnostic diagnostic, int line, int column)
+        Diagnostic diagnostic, int line, int column, string declaration = "Order")
     {
         Assert.Equal(DiagnosticCodes.TransitionGovernedFieldWrite, diagnostic.Code);
         Assert.Equal(
-            "Field 'Status' of shape 'Order' is governed by its 'transitions on Status' block and cannot be assigned in a 'with' update; state changes must go through a declared transition — only construction ('Order { … }') may set the initial state",
+            $"Field 'Status' of shape '{declaration}' is governed by its 'transitions on Status' block and cannot be assigned in a 'with' update; state changes must go through a declared transition — only construction ('{declaration} {{ … }}') may set the initial state",
             diagnostic.Message);
         Assert.Equal(new SourceLocation(line, column), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);

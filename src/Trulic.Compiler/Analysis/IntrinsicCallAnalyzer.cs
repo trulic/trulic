@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
@@ -85,7 +86,9 @@ public static class IntrinsicCallAnalyzer
                 ? $"a `{expected.Type.Format()}` key"
                 : $"{ScalarSlotFit.Describe(expected.Type.Name)} argument{position}";
             Add($"`{signature.Name}` requires {requirement}, and "
-                + $"`{CodeGen.TrulicExpressionFormatter.Format(arguments[i])}` has type `{argument.Type.Format()}`.");
+                + $"`{(arguments[i] is IfExpr
+                    ? ExpressionTypes.DescribeInput(arguments[i])
+                    : TrulicExpressionFormatter.Format(arguments[i]))}` has type `{argument.Type.Format()}`.");
         }
 
         void Add(string message)

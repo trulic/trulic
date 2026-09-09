@@ -50,6 +50,12 @@ public static class CSharpEmitter
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
         var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
             BuildCrossModuleFunctionContext(module, allModules, lookupForNamespaces, config);
+        var boundTypeNamespaces = (allModules ?? [module])
+            .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => EmitNamespaceResolver.Resolve(group.First(), config),
+                StringComparer.Ordinal);
         // The rewrite below lowers UFCS calls and qualifies them into the class
         // they are emitted from — right for the emitted code, wrong for a doc
         // comment, which must read like the source. Keep the source spelling of
@@ -65,6 +71,7 @@ public static class CSharpEmitter
             moduleLookup: lookupForNamespaces,
             importedFunctionClasses: importedFunctionClasses,
             aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
+            declaringNamespaces: boundTypeNamespaces,
             csharpEmission: true,
             // Precomputed by the whole-project orchestrator: the fallback runs
             // BuildCalleeEmits over the module set — an InferEmits per module —
@@ -112,13 +119,7 @@ public static class CSharpEmitter
         ExpressionEmitter.SetTemporalMemberRejections(timeRejections);
         ExpressionEmitter.SetBytesMemberShapes(bytesMembers);
         ExpressionEmitter.SetIntrinsicOperations(sourceIntrinsicOperations);
-        ExpressionEmitter.SetBoundTypeNamespaces(
-            (allModules ?? [module])
-                .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
-                .ToDictionary(
-                    group => group.Key,
-                    group => EmitNamespaceResolver.Resolve(group.First(), config),
-                    StringComparer.Ordinal));
+        ExpressionEmitter.SetBoundTypeNamespaces(boundTypeNamespaces);
         // The question here is what the EMITTED C# resolves, so it asks who
         // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
         // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).

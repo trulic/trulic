@@ -111,9 +111,11 @@ An index into a declared `List<T>` carries `T`. Collection callbacks and results
 carry the roles selected by their intrinsic contract, including fold seeds,
 reduce elements, mapped results, and map keys or values. A `let` and a field hop inherit
 the type beneath them. A call result takes the callee's declared return type,
-whatever its argument was. The roots the binder does not type include an
-unowned lambda parameter, a match arm payload over an untyped subject, a `with`
-result, an `if` result, a `match` result, a decision-table result and a qualified
+whatever its argument was. An `if` result carries its type only when both
+branches resolve to the same owned type, including nested arguments. The roots
+the binder does not type include an unowned lambda parameter, a match arm
+payload over an untyped subject, a `with` result, an `if` whose branches are
+unknown or different, a `match` result, a decision-table result and a qualified
 name; on one of those no site is recorded and no diagnostic is written.
 Declining is the rule
 (`AGENTS.md`: determine positively, or decline) — the fault is not the silence
@@ -121,8 +123,9 @@ but what fills it. A site no rule claims is answered by the emitter's member
 fallthrough, which writes the Trulic name into C# as a positive claim rather
 than a decline. That mechanism is issue **#810**; `byte[]` hid it, because the
 collection lowering it fell into happened to bind, and `TrulicBytes` exposes
-it. Closing #810 is what extends this rule to every provenance, and this
-change does not do it. Each form is recorded as a `probes/961-receiver-*` entry
+it. This change covers a same-owned-type `if` result. Closing #810 extends this
+rule to every remaining provenance. Each form is recorded as a
+`probes/961-receiver-*` entry
 and baselined on the provenance axes of `BytesReceiverGridTests`, so closing
 #810 turns those remaining cells red and moves them. One axis is the receiver's node
 KIND, and its population is derived from the kinds the emitter lowers; the

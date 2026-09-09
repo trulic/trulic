@@ -274,8 +274,8 @@ public static class CompletionProvider
                 completions.Add(new CompletionItem(label, CompletionItemKind.Function, signature.ReceiverType));
             }
 
-            var shapeEntry = symbolTable.ResolveType(receiverType.Name);
-            if (shapeEntry?.Declaration is ShapeDecl shape)
+            if (receiverBoundType is not null
+                && analysis.ResolvedDeclarationOf(receiverBoundType)?.Declaration is ShapeDecl shape)
             {
                 foreach (var field in shape.Fields)
                     completions.Add(new CompletionItem(field.Name, CompletionItemKind.Field));

@@ -208,15 +208,16 @@ public class AliasWalkConvergenceTests
                     + "answers for (#724). Neither can end at a variant domain, so neither is a "
                     + "first-family walk: a union is not a container and not a primitive"),
             ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
-                (3, 5, "routes its ONE walk through the owner and keeps none of its own. The three "
+                (3, 6, "routes its ONE walk through the owner and keeps none of its own. The three "
                     + "BaseType mentions are not traversals: two build a single scope level "
                     + "(BuildAliasScope's visible map and its poison-on-conflict comparison) and "
-                    + "one binds `value` in an alias check clause. Of the five domain lookups, "
-                    + "three are unrelated to aliases (a variant payload's type, the construction "
+                    + "one binds `value` in an alias check clause. Of the six domain lookups, "
+                    + "four are unrelated to aliases (a variant payload's type, the construction "
                     + "position's owner segment, and VariantValueUnionType's single-hop DomainOf — "
                     + "a variant-VALUE head like `Channel.RowFailure` is checked against the "
                     + "visible domain index directly and never walks a chain; an alias-named head "
-                    + "declines) and two are the chain's ENDPOINTS — the direct union hit, and the "
+                    + "declines — plus an owned built-in match subject's payload domain) and two "
+                    + "are the chain's ENDPOINTS — the direct union hit, and the "
                     + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
                 (2, 9, "routes the union half of ResolveSubjectDomain through the owner; its two "
@@ -240,10 +241,10 @@ public class AliasWalkConvergenceTests
                     + "module that DECLARED it when a selective import hides it from the "
                     + "consumer — one lookup in a module the caller already holds, not a walk"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (12, 2, "two SEPARATE questions in one file, not one walk: the type-resolution family "
+                (12, 3, "two SEPARATE questions in one file, not one walk: the type-resolution family "
                     + "(base resolution, declared identity, slot compatibility and equality, all retaining each TypeRef's "
-                    + "declaring module, including the occurrence-bound conversion path) and VisibleUnions, which "
-                    + "enumerates domains without walking aliases"),
+                    + "declaring module, including the occurrence-bound conversion path) and the domain projections, "
+                    + "which read either VisibleUnions or an already-resolved BoundType without walking aliases"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
                     + "the domain lookup is a single DomainOf per declaration, with no chain"),

@@ -605,9 +605,9 @@ public sealed class BytesReceiverGridTests
                   return (h with { Data: h.Data }).Data.take(1);
                 }
                 """),
-            ["IfExpr"] = new("untyped",
-                "an `if` result (probes/961-receiver-from-an-if-result). Both branches carry the "
-                + "same type and the binder still declines.",
+            ["IfExpr"] = new("typed",
+                "an `if` result (probes/961-receiver-from-an-if-result). The binder joins two "
+                + "branches only when their full owned types agree.",
                 """
                 module Probe.KindIf
 
@@ -995,7 +995,7 @@ public sealed class BytesReceiverGridTests
     /// and draws no refusal, which is the correct decline: this rule
     /// determines positively or says nothing. What answers such a site instead
     /// is the emitter's own positive lowering, which writes the Trulic name
-    /// into C#; that mechanism is issue #810 and it is not this change's.
+    /// into C#; issue #810 owns that mechanism for the remaining untyped forms.
     /// <para>
     /// Two axes, because two different things decide. <see cref="ReceiverKinds"/>
     /// is the receiver's node KIND, and its population is DERIVED from the
@@ -1009,7 +1009,7 @@ public sealed class BytesReceiverGridTests
     public static readonly string[] TypedProvenances =
     [
         "parameter", "let", "field", "call-result", "alias-chain", "check-clause",
-        "lambda-parameter", "index", "let-over-index", "field-over-index",
+        "lambda-parameter", "index", "let-over-index", "field-over-index", "if-result",
     ];
 
     /// <summary>The provenance roots the binder does not type. Baselined, not
@@ -1018,7 +1018,7 @@ public sealed class BytesReceiverGridTests
     /// </summary>
     public static readonly string[] UntypedProvenances =
     [
-        "arm-binding", "with-result", "if-result", "qualified-name",
+        "arm-binding", "with-result", "qualified-name",
         "match-result", "table-result",
     ];
 
@@ -1053,8 +1053,8 @@ public sealed class BytesReceiverGridTests
         var all = TypedProvenances.Concat(UntypedProvenances).ToList();
 
         Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(10, TypedProvenances.Length);
-        Assert.Equal(6, UntypedProvenances.Length);
+        Assert.Equal(11, TypedProvenances.Length);
+        Assert.Equal(5, UntypedProvenances.Length);
         foreach (var provenance in all) Assert.NotNull(ProvenanceFixture(provenance));
     }
 
