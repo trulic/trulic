@@ -248,8 +248,9 @@ public static class CompletionProvider
             }
         }
 
-        receiverType = ReceiverTypeAt(module, analysis, identBeforeDot, line, column)
-            ?? receiverType;
+        var receiverBoundType = ReceiverTypeAt(module, analysis, identBeforeDot, line, column)
+            ?? (receiverType is null ? null : analysis.BindType(receiverType));
+        receiverType = receiverBoundType?.Type ?? receiverType;
 
         // Also check if it's a union (for variant access like Status.Draft)
         var typeEntry = symbolTable.ResolveType(identBeforeDot.Value);
@@ -263,7 +264,9 @@ public static class CompletionProvider
         // Resolve shape fields
         if (receiverType is not null)
         {
-            foreach (var signature in IntrinsicCallSignatures.ForReceiver(receiverType, analysis))
+            foreach (var signature in receiverBoundType is null
+                         ? Array.Empty<IntrinsicCallSignature>()
+                         : IntrinsicCallSignatures.ForReceiver(receiverBoundType, analysis))
             {
                 var label = signature.Arity == 0 && signature.AllowsProperty
                     ? signature.Name
@@ -290,7 +293,9 @@ public static class CompletionProvider
                     function.Kind == FunctionKind.Pure &&
                     function.Params.Count > 0 &&
                     !IntrinsicMemberCalls.IsReserved(entry.Name) &&
-                    TypeRef.StructurallyEquals(function.Params[0].Type, receiverType))
+                    receiverBoundType is not null &&
+                    analysis.BindType(function.Params[0].Type) is { } parameterType &&
+                    ModuleAnalysis.SameType(parameterType, receiverBoundType))
                 {
                     completions.Add(new CompletionItem(entry.Name, CompletionItemKind.Function, entry.ModuleName));
                 }
@@ -298,7 +303,7 @@ public static class CompletionProvider
         }
     }
 
-    private static TypeRef? ReceiverTypeAt(
+    private static BoundType? ReceiverTypeAt(
         ModuleDecl module,
         ModuleAnalysis analysis,
         Token receiver,
@@ -317,7 +322,7 @@ public static class CompletionProvider
                     _ => false,
                 }))
             {
-                if (site.Types.TryGetValue(receiver.Value, out var type)
+                if (site.BoundTypes.TryGetValue(receiver.Value, out var type)
                     && site.Node.Location.Line <= line
                     && site.Node.Location.Column < column)
                 {

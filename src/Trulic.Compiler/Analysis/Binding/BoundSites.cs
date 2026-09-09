@@ -35,6 +35,13 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// here is "unknown", never "the outer declaration's".
 /// </para>
 /// <para>
+/// <see cref="BoundTypes"/> is the identity-preserving form of
+/// <see cref="Types"/>. Each entry records whether the type is built in,
+/// declared, or a type parameter, plus the owner of each nested argument.
+/// Semantic consumers use this map when a copied or relocated
+/// <see cref="TypeRef"/> could otherwise bind in the consumer's scope.
+/// </para>
+/// <para>
 /// <see cref="Binders"/> is the SYNTACTIC name set in scope AT this position.
 /// It holds the root's own scope. It also holds each <c>let</c>, lambda
 /// parameter, match-arm payload and table row binding that encloses the site.
@@ -47,6 +54,7 @@ internal readonly record struct BoundSite(
     AstNode Node,
     IReadOnlyDictionary<string, string> Scope,
     IReadOnlyDictionary<string, TypeRef> Types,
+    IReadOnlyDictionary<string, BoundType> BoundTypes,
     IReadOnlyList<PathGuard> Guards,
     IReadOnlyDictionary<string, AstNode> Lets,
     AstNode Root,
@@ -230,10 +238,15 @@ internal static class BoundSites
         if (node is null) return;
         if (select(node))
         {
+            var boundTypes = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            foreach (var pair in types)
+                if (analysis.BindType(pair.Value) is { } bound)
+                    boundTypes[pair.Key] = bound;
             sites.Add(new BoundSite(
                 node,
                 new Dictionary<string, string>(scope, StringComparer.Ordinal),
                 new Dictionary<string, TypeRef>(types, StringComparer.Ordinal),
+                boundTypes,
                 guards,
                 CopyMap(lets),
                 // Placeholder: the walk does not carry the root down. Collect

@@ -45,6 +45,45 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Fact]
+    public void StringLiteralIdentity_RejectsWrongFamiliesAndShadowedExactSlots()
+    {
+        var diagnostics = Errors("""
+            module Test.StringIdentity
+
+            type String: Integer
+
+            pure WrongFamily(): List<String>
+              verify "sample" { () == [] }
+            {
+              return "a".distinct();
+            }
+
+            pure WrongSlot(value: String): Boolean
+              verify "sample" { (1) == false }
+            {
+              return "x".startsWith(value);
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("`distinct` requires a `List<T>` receiver, and `\"a\"` has type `String`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(8, 10), diagnostic.Location);
+                Assert.Equal(14, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("`startsWith` requires a `String` argument, and `value` has type `String`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(14, 10), diagnostic.Location);
+                Assert.Equal(21, diagnostic.Length);
+            });
+    }
+
+    [Fact]
     public void Slice_RefusesWrongArityAndBothWrongArgumentTypes()
     {
         var diagnostics = Errors("""
@@ -369,6 +408,33 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal(new Ast.SourceLocation(15, 10), identity.Location);
                 Assert.Equal(18, identity.Length);
             });
+    }
+
+    [Fact]
+    public void ImportedAliasContinuation_IgnoresAHiddenLocalNamesake()
+    {
+        var diagnostics = Errors(
+            """
+            module Shared
+
+            shape Order { Name: String }
+            type ItemList: List<Order>
+            type Orders: ItemList
+            """,
+            """
+            module Consumer
+
+            import Shared { Order, Orders }
+            type ItemList: Bytes
+
+            pure Count(items: Orders): Integer
+              verify "empty" { ([]) == 0 }
+            {
+              return items.fold(0, count => _ => count + 1);
+            }
+            """);
+
+        Assert.Empty(diagnostics);
     }
 
     [Fact]

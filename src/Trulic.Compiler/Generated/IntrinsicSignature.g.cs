@@ -63,18 +63,18 @@ public sealed record IntrinsicSignature(
         if (input is null) map = ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<IntrinsicSignature>(errors); }
         // Receiver
-        ReceiverContract Receiver = default!;
+        global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract Receiver = default!;
         var __present_Receiver = map.TryGetValue("Receiver", out var __raw_Receiver);
         var __has_Receiver = __present_Receiver && __raw_Receiver is not null;
         if (!__has_Receiver) { if (!draft || __present_Receiver) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Receiver"), "MissingRequired")); }
         else
         {
-            var __r_0 = ReceiverContract.ParseAt(__raw_Receiver, __TrulicParseSupport.Combine(path, "Receiver"), draft);
+            var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ParseAt(__raw_Receiver, __TrulicParseSupport.Combine(path, "Receiver"), draft);
             if (__r_0.IsSuccess) { Receiver = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         // Arguments
-        TrulicList<ArgumentContract> Arguments = default!;
+        TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> Arguments = default!;
         var __present_Arguments = map.TryGetValue("Arguments", out var __raw_Arguments);
         var __has_Arguments = __present_Arguments && __raw_Arguments is not null;
         if (!__has_Arguments) { if (!draft || __present_Arguments) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Arguments"), "MissingRequired")); }
@@ -83,17 +83,17 @@ public sealed record IntrinsicSignature(
             if (!__TrulicParseSupport.AsList(__raw_Arguments, out var __list_1)) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Arguments"), "InvalidFormat"));
             else
             {
-                var __acc_1 = new List<ArgumentContract>();
+                var __acc_1 = new List<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>();
                 bool __listOk_1 = true;
                 for (int __i_1 = 0; __i_1 < __list_1.Count; __i_1++)
                 {
                     var __elemPath_1 = __TrulicParseSupport.Index(__TrulicParseSupport.Combine(path, "Arguments"), __i_1);
-                    ArgumentContract __elem_1 = default!;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract __elem_1 = default!;
                     bool __elemOk_1 = false;
                     if (__list_1[__i_1] is null) errors.Add(new ParseError(__elemPath_1, "MissingRequired"));
                     else
                     {
-                        var __r_2 = ArgumentContract.ParseAt(__list_1[__i_1], __elemPath_1, draft);
+                        var __r_2 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.ParseAt(__list_1[__i_1], __elemPath_1, draft);
                         if (__r_2.IsSuccess) { __elem_1 = __r_2.Value; __elemOk_1 = true; }
                         else foreach (var __e_2 in __r_2.Errors) errors.Add(__e_2);
                     }
@@ -103,13 +103,13 @@ public sealed record IntrinsicSignature(
             }
         }
         // Returns
-        ResultContract Returns = default!;
+        global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract Returns = default!;
         var __present_Returns = map.TryGetValue("Returns", out var __raw_Returns);
         var __has_Returns = __present_Returns && __raw_Returns is not null;
         if (!__has_Returns) { if (!draft || __present_Returns) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Returns"), "MissingRequired")); }
         else
         {
-            var __r_0 = ResultContract.ParseAt(__raw_Returns, __TrulicParseSupport.Combine(path, "Returns"), draft);
+            var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.ParseAt(__raw_Returns, __TrulicParseSupport.Combine(path, "Returns"), draft);
             if (__r_0.IsSuccess) { Returns = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
@@ -134,13 +134,13 @@ public sealed record IntrinsicSignature(
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "RequiresDeclaredEquality"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_RequiresDeclaredEquality)));
         }
         // Mutation
-        MutationContract Mutation = default!;
+        global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract Mutation = default!;
         var __present_Mutation = map.TryGetValue("Mutation", out var __raw_Mutation);
         var __has_Mutation = __present_Mutation && __raw_Mutation is not null;
         if (!__has_Mutation) { if (!draft || __present_Mutation) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Mutation"), "MissingRequired")); }
         else
         {
-            var __r_0 = MutationContract.ParseAt(__raw_Mutation, __TrulicParseSupport.Combine(path, "Mutation"), draft);
+            var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ParseAt(__raw_Mutation, __TrulicParseSupport.Combine(path, "Mutation"), draft);
             if (__r_0.IsSuccess) { Mutation = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }

@@ -182,6 +182,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Type identity now survives intrinsic binding and boundary-parser emission.**
+  The binder keeps each built-in, declaration, type parameter, and nested type
+  argument tied to its declaring module. Intrinsic analysis, emission,
+  mutation, completion, and governed-write checks consume the same resolved
+  site facts. Boundary parsers use that identity for scalar, collection,
+  generic, and alias-base dispatch. Generated parse calls now qualify their
+  declared target, including scalar and list fields that share the target
+  type's name (#731).
 - **`Decimal` overflow reached no verdict, in either tier (#979, #910).** A
   `Decimal` throws when a result leaves its range, and neither tier said so.
   - **A conjecture over an overflowing body ended the run.** The sampler caught

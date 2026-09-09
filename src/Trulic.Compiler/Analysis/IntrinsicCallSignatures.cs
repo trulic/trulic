@@ -79,6 +79,14 @@ internal sealed record ResolvedCollectionReceiver(
     TypeRef? MapKey = null,
     TypeRef? MapValue = null);
 
+internal sealed record ResolvedBoundCollectionReceiver(
+    BoundType Declared,
+    BoundType Base,
+    int AliasHops,
+    BoundType? Element = null,
+    BoundType? MapKey = null,
+    BoundType? MapValue = null);
+
 internal sealed record IntrinsicArgument(IntrinsicArgumentKind Kind, string? Type = null);
 
 internal sealed record IntrinsicCallSignature(
@@ -106,6 +114,16 @@ internal sealed record ResolvedIntrinsicReceiver(
     TypeRef? MapKey = null,
     TypeRef? MapValue = null);
 
+internal sealed record ResolvedBoundIntrinsicReceiver(
+    BoundType Declared,
+    BoundType Base,
+    int AliasHops,
+    BoundType? Element = null,
+    BoundType? NestedElement = null,
+    int ElementAliasHops = 0,
+    BoundType? MapKey = null,
+    BoundType? MapValue = null);
+
 internal static class IntrinsicCallSignatures
 {
     public static IReadOnlyList<IntrinsicCallSignature> Named(string name) =>
@@ -119,6 +137,83 @@ internal static class IntrinsicCallSignatures
             .SelectMany(Named)
             .Where(signature => ResolveReceiver(signature, receiver, analysis) is not null)
             .ToList();
+
+    public static IReadOnlyList<IntrinsicCallSignature> ForReceiver(
+        BoundType receiver, ModuleAnalysis analysis) =>
+        IntrinsicMemberCalls.All
+            .SelectMany(Named)
+            .Where(signature => ResolveReceiver(signature, receiver, analysis) is not null)
+            .ToList();
+
+    public static BoundType? ResultOf(
+        IntrinsicCallSignature signature,
+        ResolvedBoundIntrinsicReceiver? receiver,
+        SourceLocation location,
+        ModuleAnalysis analysis)
+    {
+        if (receiver is null) return null;
+        return signature.ResultKind switch
+        {
+            IntrinsicResultKind.Exact => analysis.BuiltInType(signature.ResultType!, location),
+            IntrinsicResultKind.Receiver => analysis.Relocate(receiver.Base, location),
+            IntrinsicResultKind.OptionOfElement when receiver.Element is { } element =>
+                analysis.BuiltInType("Option", [element], location),
+            IntrinsicResultKind.ListOfNestedElement when receiver.NestedElement is { } element =>
+                analysis.BuiltInType("List", [element], location),
+            _ => null,
+        };
+    }
+
+    public static ResolvedBoundIntrinsicReceiver? ResolveReceiver(
+        IntrinsicCallSignature signature,
+        BoundType receiver,
+        ModuleAnalysis analysis)
+    {
+        var resolved = analysis.ResolveBaseType(receiver);
+        if (resolved is null) return null;
+        var baseReceiver = resolved.Base;
+        return signature.ReceiverKind switch
+        {
+            IntrinsicReceiverKind.Exact
+                when baseReceiver.Identity is BoundTypeIdentity.BuiltIn exact
+                     && string.Equals(exact.Name, signature.ReceiverType, StringComparison.Ordinal) =>
+                new ResolvedBoundIntrinsicReceiver(receiver, baseReceiver, resolved.AliasHops),
+            IntrinsicReceiverKind.List when BuiltInArguments(baseReceiver, "List", 1) is { } list =>
+                new ResolvedBoundIntrinsicReceiver(
+                    receiver, baseReceiver, resolved.AliasHops, list[0]),
+            IntrinsicReceiverKind.NestedList
+                when BuiltInArguments(baseReceiver, "List", 1) is { } outer
+                     && analysis.ResolveBaseType(outer[0]) is { Base: var innerBase } inner
+                     && BuiltInArguments(innerBase, "List", 1) is { } nested =>
+                new ResolvedBoundIntrinsicReceiver(
+                    receiver, baseReceiver, resolved.AliasHops,
+                    outer[0], nested[0], inner.AliasHops),
+            IntrinsicReceiverKind.Map when BuiltInArguments(baseReceiver, "Map", 2) is { } map =>
+                new ResolvedBoundIntrinsicReceiver(
+                    receiver, baseReceiver, resolved.AliasHops,
+                    MapKey: map[0], MapValue: map[1]),
+            _ => null,
+        };
+    }
+
+    public static IReadOnlyList<BoundType?> ArgumentSlots(
+        IntrinsicCallSignature signature,
+        ResolvedBoundIntrinsicReceiver? receiver,
+        ModuleAnalysis analysis) =>
+        signature.Arguments.Select(argument => argument.Kind switch
+        {
+            IntrinsicArgumentKind.Exact => analysis.BuiltInType(argument.Type!, new SourceLocation(0, 0)),
+            IntrinsicArgumentKind.MapKey => receiver?.MapKey,
+            _ => null,
+        }).ToList();
+
+    private static IReadOnlyList<BoundType>? BuiltInArguments(
+        BoundType type, string name, int arity) =>
+        type.Identity is BoundTypeIdentity.BuiltIn builtIn
+        && string.Equals(builtIn.Name, name, StringComparison.Ordinal)
+        && type.TypeArguments.Count == arity
+            ? type.TypeArguments
+            : null;
 
     public static CollectionOperationContract? CollectionOperation(string name) =>
         Policy.IntrinsicCallPolicyFunctions.CollectionOperationOf(name) is
@@ -192,6 +287,30 @@ internal static class IntrinsicCallSignatures
         return matches
             ? new ResolvedCollectionReceiver(receiver, resolved, element,
                 map?.Key, map?.Value)
+            : null;
+    }
+
+    public static ResolvedBoundCollectionReceiver? ResolveCollectionReceiver(
+        CollectionOperationContract contract,
+        BoundType receiver,
+        ModuleAnalysis analysis)
+    {
+        var resolved = analysis.ResolveBaseType(receiver);
+        if (resolved is null) return null;
+        var list = BuiltInArguments(resolved.Base, "List", 1);
+        var map = BuiltInArguments(resolved.Base, "Map", 2);
+        var matches = contract.ReceiverKind switch
+        {
+            CollectionReceiverKind.List => list is not null,
+            CollectionReceiverKind.Map => map is not null,
+            CollectionReceiverKind.String => BuiltInArguments(resolved.Base, "String", 0) is not null,
+            CollectionReceiverKind.ListOrMap => list is not null || map is not null,
+            _ => false,
+        };
+        return matches
+            ? new ResolvedBoundCollectionReceiver(
+                receiver, resolved.Base, resolved.AliasHops,
+                list?[0], map?[0], map?[1])
             : null;
     }
 

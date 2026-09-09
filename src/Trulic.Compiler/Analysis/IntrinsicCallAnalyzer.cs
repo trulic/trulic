@@ -31,43 +31,38 @@ public static class IntrinsicCallAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var (node, arguments, called) = site.Node switch
-        {
-            CallExpr call => (call.Target, call.Arguments, true),
-            _ => (site.Node, (IReadOnlyList<AstNode>)Array.Empty<AstNode>(), false),
-        };
-        var member = ExpressionTypes.ResolveMemberPath(node, site.Scope, site.Types, analysis);
-        if (member is null) return;
-        var named = IntrinsicCallSignatures.Named(member.MemberName);
+        var attempt = IntrinsicOperations.Resolve(site, analysis);
+        if (attempt is null) return;
+        var member = attempt.Member;
+        var named = attempt.Named;
         if (named.Count == 0) return;
+        var arguments = attempt.Arguments;
 
-        var receiver = ExpressionTypes.ResolveDeclaredTypeRef(member.Object, site.Scope, site.Types, analysis);
+        var receiver = attempt.Receiver;
         if (receiver is not null
-            && string.Equals(analysis.ResolveBaseTypeRef(receiver)?.Name, "Bytes", StringComparison.Ordinal))
+            && analysis.ResolveBaseType(receiver)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Bytes" })
         {
             return;
         }
 
-        var signature = named.FirstOrDefault(candidate => candidate.Arity == arguments.Count);
+        var signature = attempt.Signature;
         if (signature is null)
         {
             var expected = string.Join(" or ", named.Select(candidate => candidate.Arity));
             Add($"`{member.MemberName}` takes {expected} {Arguments(named[0].Arity)}, and this call passes {arguments.Count}.");
             return;
         }
-        if (!called && !signature.AllowsProperty)
+        if (!attempt.Called && !signature.AllowsProperty)
         {
             Add($"`{member.MemberName}` must be called with parentheses.");
             return;
         }
 
-        var resolvedReceiver = receiver is null
-            ? null
-            : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis);
+        var resolvedReceiver = attempt.ResolvedReceiver;
         if (receiver is not null && resolvedReceiver is null)
         {
             Add($"`{signature.Name}` requires a `{signature.ReceiverType}` receiver, and "
-                + $"`{ExpressionTypes.DescribeInput(member.Object)}` has type `{receiver.Format()}`.");
+                + $"`{ExpressionTypes.DescribeInput(member.Object)}` has type `{receiver.Type.Format()}`.");
             return;
         }
 
@@ -75,22 +70,22 @@ public static class IntrinsicCallAnalyzer
             && resolvedReceiver.Element is { } element
             && !analysis.HasDeclaredEquality(element))
         {
-            Add($"`{signature.Name}` requires an element type with declared equality, and `{element.Format()}` has none.");
+            Add($"`{signature.Name}` requires an element type with declared equality, and `{element.Type.Format()}` has none.");
             return;
         }
 
-        var argumentSlots = IntrinsicCallSignatures.ArgumentSlots(signature, resolvedReceiver);
+        var argumentSlots = attempt.ArgumentSlots;
         for (var i = 0; i < signature.Arguments.Count; i++)
         {
             var expected = argumentSlots[i];
-            var argument = ExpressionTypes.ResolveDeclaredTypeRef(arguments[i], site.Scope, site.Types, analysis);
+            var argument = attempt.ArgumentTypes[i];
             if (expected is null || argument is null || analysis.ValueFitsSlot(argument, expected)) continue;
             var position = signature.Arguments.Count > 1 ? $" at position {i + 1}" : string.Empty;
             var requirement = signature.Arguments[i].Kind == IntrinsicArgumentKind.MapKey
-                ? $"a `{expected.Format()}` key"
-                : $"{ScalarSlotFit.Describe(expected.Name)} argument{position}";
+                ? $"a `{expected.Type.Format()}` key"
+                : $"{ScalarSlotFit.Describe(expected.Type.Name)} argument{position}";
             Add($"`{signature.Name}` requires {requirement}, and "
-                + $"`{CodeGen.TrulicExpressionFormatter.Format(arguments[i])}` has type `{argument.Format()}`.");
+                + $"`{CodeGen.TrulicExpressionFormatter.Format(arguments[i])}` has type `{argument.Type.Format()}`.");
         }
 
         void Add(string message)

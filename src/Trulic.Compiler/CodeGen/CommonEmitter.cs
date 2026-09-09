@@ -323,6 +323,37 @@ public static class CommonEmitter
         return baseName;
     }
 
+    internal static string ResolveBoundType(
+        Analysis.BoundType type,
+        Func<string, string?> declaringNamespace)
+    {
+        string Recurse(Analysis.BoundType argument) =>
+            ResolveBoundType(argument, declaringNamespace);
+
+        var arguments = type.TypeArguments.Count == 0
+            ? string.Empty
+            : $"<{string.Join(", ", type.TypeArguments.Select(Recurse))}>";
+        return type.Identity switch
+        {
+            Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" }
+                when type.TypeArguments.Count == 1 => $"Option<{Recurse(type.TypeArguments[0])}>",
+            Analysis.BoundTypeIdentity.BuiltIn { Name: "Result" }
+                when type.TypeArguments.Count == 2 =>
+                $"Result<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
+            Analysis.BoundTypeIdentity.BuiltIn { Name: "List" }
+                when type.TypeArguments.Count == 1 => $"TrulicList<{Recurse(type.TypeArguments[0])}>",
+            Analysis.BoundTypeIdentity.BuiltIn { Name: "Map" }
+                when type.TypeArguments.Count == 2 =>
+                $"TrulicMap<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
+            Analysis.BoundTypeIdentity.BuiltIn builtIn =>
+                TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(builtIn.Name) + arguments,
+            Analysis.BoundTypeIdentity.Declared declared =>
+                $"global::{declaringNamespace(declared.ModuleName) ?? declared.ModuleName}.{declared.Name}{arguments}",
+            Analysis.BoundTypeIdentity.TypeParameter parameter => parameter.Name + arguments,
+            _ => throw new InvalidOperationException("Unknown bound type identity."),
+        };
+    }
+
     /// <summary>
     /// The C# value type a contextual capability lowers to. The set is closed
     /// (Moment/CauseId); <c>object</c> is an unreachable fallback. <c>Seed</c>

@@ -7,10 +7,10 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// Expression-level declared-type resolution over a binding scope (name →
 /// declared type) and a <see cref="ModuleAnalysis"/>: the single owner of
 /// "what type does this expression denote here" for the binder walkers and the
-/// verification tier. Resolution is DECLARED-type-first (a refined alias keeps
-/// its alias name so inherited <c>check</c> clauses can be found); use
-/// <see cref="ModuleAnalysis.ResolveBaseTypeName"/> on the result to reach the
-/// primitive base.
+/// verification tier. <see cref="ResolveBoundType"/> retains built-in or
+/// declaration identity and nested type arguments. The <see cref="TypeRef"/>
+/// adapter preserves legacy callers, while semantic consumers use the bound
+/// answer so relocation and alias continuation cannot rebind a same-named type.
 /// </summary>
 internal static class ExpressionTypes
 {
@@ -22,40 +22,78 @@ internal static class ExpressionTypes
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis) =>
+        ResolveBoundType(node, scope, types, null, analysis)?.Type;
+
+    public static BoundType? ResolveBoundType(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
-        if (node is IdentifierExpr id && types.TryGetValue(id.Name, out var typed))
-            return typed;
+        if (node is LiteralExpr literal)
+            return literal.Kind switch
+            {
+                LiteralKind.String => analysis.BuiltInType("String", literal.Location),
+                LiteralKind.Integer => analysis.BuiltInType("Integer", literal.Location),
+                LiteralKind.Decimal => analysis.BuiltInType("Decimal", literal.Location),
+                LiteralKind.Boolean => analysis.BuiltInType("Boolean", literal.Location),
+                LiteralKind.HexByte => analysis.BuiltInType("Byte", literal.Location),
+                _ => null,
+            };
 
-        if (node is ListExpr { Elements.Count: > 0 } list
-            && !analysis.RebindsBuiltInName("List"))
+        if (node is IdentifierExpr boundId
+            && boundTypes is not null
+            && boundTypes.TryGetValue(boundId.Name, out var bound))
+            return bound;
+
+        if (node is IdentifierExpr id && types.TryGetValue(id.Name, out var typed))
+            return analysis.BindType(typed);
+
+        if (node is ListExpr { Elements.Count: > 0 } list)
         {
-            var element = ResolveDeclaredTypeRef(list.Elements[0], scope, types, analysis);
+            var element = ResolveBoundType(list.Elements[0], scope, types, boundTypes, analysis);
             if (element is not null && list.Elements.Skip(1).All(item =>
-                    ResolveDeclaredTypeRef(item, scope, types, analysis) is { } candidate
+                    ResolveBoundType(item, scope, types, boundTypes, analysis) is { } candidate
                     && analysis.ValueFitsSlot(candidate, element)))
             {
-                return new TypeRef("List", [element], list.Location);
+                return analysis.BuiltInType("List", [element], list.Location);
             }
         }
 
+        if (node is ConstructExpr construct)
+            return analysis.BindType(construct.Type);
+
         if (node is IndexExpr index)
         {
-            var collection = ResolveDeclaredTypeRef(index.Collection, scope, types, analysis);
-            var resolved = collection is null ? null : analysis.ResolveBaseTypeRef(collection);
-            return resolved switch
+            var collection = ResolveBoundType(index.Collection, scope, types, boundTypes, analysis);
+            var resolved = collection is null ? null : analysis.ResolveBaseType(collection);
+            return resolved?.Base switch
             {
-                { Name: "List", TypeArgs.Count: 1 } => resolved.TypeArgs[0],
+                { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments.Count: 1 } listType =>
+                    listType.TypeArguments[0],
                 _ => null,
             };
         }
 
         if (node is MemberAccessExpr member)
         {
-            var objectType = ResolveDeclaredTypeRef(member.Object, scope, types, analysis);
-            if (objectType is not null
-                && ResolveMemberTypeRef(objectType, member.MemberName, analysis) is { } fieldType)
-                return fieldType;
+            var objectType = ResolveBoundType(member.Object, scope, types, boundTypes, analysis);
+            if (member.MemberName == "length"
+                && objectType is not null
+                && analysis.ResolveBaseType(objectType)?.Base.Identity is
+                    BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" })
+            {
+                return analysis.BuiltInType("Integer", member.Location);
+            }
+            var fieldType = objectType is not null
+                ? ResolveMemberTypeRef(objectType.Type, member.MemberName, analysis)
+                : ResolveDeclaredType(member.Object, scope, analysis) is { } declaredObject
+                    ? ResolveMemberTypeRef(TypeRef.Simple(declaredObject), member.MemberName, analysis)
+                    : null;
+            if (fieldType is not null)
+                return analysis.BindType(fieldType);
         }
 
         if (node is CallExpr call && BytesMembers.AsMemberPath(call.Target, scope) is { } calledMember)
@@ -64,18 +102,19 @@ internal static class ExpressionTypes
                 .FirstOrDefault(candidate => candidate.Arity == call.Arguments.Count);
             if (signature is not null)
             {
-                var receiver = ResolveDeclaredTypeRef(calledMember.Object, scope, types, analysis);
+                var receiver = ResolveBoundType(calledMember.Object, scope, types, boundTypes, analysis);
                 var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
                     receiver is null
-                        ? IntrinsicCallSignatures.ResolveLiteralReceiver(signature, calledMember.Object)
+                        ? null
                         : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
-                    call.Location);
+                    call.Location,
+                    analysis);
                 if (intrinsicResult is not null) return intrinsicResult;
             }
 
-            if (CollectionIntrinsicResult(
+            if (CollectionIntrinsicBoundResult(
                     call, calledMember, call.Arguments, called: true,
-                    scope, types, analysis) is { } collectionResult)
+                    scope, types, boundTypes, analysis) is { } collectionResult)
                 return collectionResult;
         }
 
@@ -85,36 +124,40 @@ internal static class ExpressionTypes
                 .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
             if (signature is not null)
             {
-                var receiver = ResolveDeclaredTypeRef(propertyMember.Object, scope, types, analysis);
+                var receiver = ResolveBoundType(propertyMember.Object, scope, types, boundTypes, analysis);
                 var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
                     receiver is null
-                        ? IntrinsicCallSignatures.ResolveLiteralReceiver(signature, propertyMember.Object)
+                        ? null
                         : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
-                    node.Location);
+                    node.Location,
+                    analysis);
                 if (intrinsicResult is not null) return intrinsicResult;
             }
 
-            if (CollectionIntrinsicResult(
+            if (CollectionIntrinsicBoundResult(
                     node, propertyMember, Array.Empty<AstNode>(), called: false,
-                    scope, types, analysis) is { } collectionResult)
+                    scope, types, boundTypes, analysis) is { } collectionResult)
                 return collectionResult;
         }
 
         if (node is CallExpr regularCall && analysis.CallReturnTypeRef(regularCall.Target) is { } result)
-            return result with { Location = node.Location };
+            return analysis.BindType(result) is { } callResult
+                ? analysis.Relocate(callResult, node.Location)
+                : null;
 
         return ResolveDeclaredType(node, scope, analysis) is { } declared
-            ? TypeRef.Simple(declared, node.Location)
+            ? analysis.BindType(TypeRef.Simple(declared, node.Location))
             : null;
     }
 
-    private static TypeRef? CollectionIntrinsicResult(
+    private static BoundType? CollectionIntrinsicBoundResult(
         AstNode node,
         MemberAccessExpr member,
         IReadOnlyList<AstNode> arguments,
         bool called,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
         var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
@@ -122,7 +165,7 @@ internal static class ExpressionTypes
             || contract.Arity != arguments.Count
             || !called && !contract.AllowsProperty)
             return null;
-        var receiver = ResolveDeclaredTypeRef(member.Object, scope, types, analysis);
+        var receiver = ResolveBoundType(member.Object, scope, types, boundTypes, analysis);
         var resolved = receiver is null
             ? null
             : IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis);
@@ -130,45 +173,51 @@ internal static class ExpressionTypes
         return contract.ResultKind switch
         {
             CollectionResultKind.Receiver =>
-                resolved.Base with { Location = node.Location },
+                analysis.Relocate(resolved.Base, node.Location),
             CollectionResultKind.LambdaList
                 when resolved.Element is { } element
                      && contract.ResultArgumentIndex >= 0
                      && contract.ResultArgumentIndex < arguments.Count
                      && arguments[contract.ResultArgumentIndex] is LambdaExpr lambda
-                     && LambdaResult(lambda, element, scope, types, analysis) is { } result =>
-                new TypeRef("List", [result], node.Location),
+                     && LambdaBoundResult(lambda, element, scope, types, boundTypes, analysis) is { } result =>
+                analysis.BuiltInType("List", [result], node.Location),
             CollectionResultKind.StringList =>
-                new TypeRef("List", [TypeRef.Simple("String", node.Location)], node.Location),
+                analysis.BuiltInType("List",
+                    [analysis.BuiltInType("String", node.Location)], node.Location),
             CollectionResultKind.MapKeys when resolved.MapKey is { } key =>
-                new TypeRef("List", [key], node.Location),
+                analysis.BuiltInType("List", [key], node.Location),
             CollectionResultKind.MapValues when resolved.MapValue is { } value =>
-                new TypeRef("List", [value], node.Location),
+                analysis.BuiltInType("List", [value], node.Location),
             CollectionResultKind.FoldSeed
                 when contract.ResultArgumentIndex >= 0
                      && contract.ResultArgumentIndex < arguments.Count =>
-                ResolveDeclaredTypeRef(
-                    arguments[contract.ResultArgumentIndex], scope, types, analysis),
+                ResolveBoundType(
+                    arguments[contract.ResultArgumentIndex], scope, types, boundTypes, analysis),
             CollectionResultKind.ReduceElement when resolved.Element is { } element =>
-                element with { Location = node.Location },
+                analysis.Relocate(element, node.Location),
             CollectionResultKind.Boolean =>
-                TypeRef.Simple("Boolean", node.Location),
+                analysis.BuiltInType("Boolean", node.Location),
             _ => null,
         };
     }
 
-    private static TypeRef? LambdaResult(
+    private static BoundType? LambdaBoundResult(
         LambdaExpr lambda,
-        TypeRef parameterType,
+        BoundType parameterType,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
         var lambdaScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        lambdaScope[lambda.Parameter] = parameterType.Name;
+        lambdaScope[lambda.Parameter] = parameterType.Type.Name;
         var lambdaTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        lambdaTypes[lambda.Parameter] = parameterType;
-        return ResolveDeclaredTypeRef(lambda.Body, lambdaScope, lambdaTypes, analysis);
+        lambdaTypes[lambda.Parameter] = parameterType.Type;
+        var lambdaBoundTypes = boundTypes?.ToDictionary(
+            pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+            ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
+        lambdaBoundTypes[lambda.Parameter] = parameterType;
+        return ResolveBoundType(lambda.Body, lambdaScope, lambdaTypes, lambdaBoundTypes, analysis);
     }
 
     public static IReadOnlyList<TypeRef?> CollectionLambdaParameterTypes(
@@ -176,31 +225,42 @@ internal static class ExpressionTypes
         int argumentIndex,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis) =>
+        CollectionLambdaParameterBoundTypes(call, argumentIndex, scope, types, null, analysis)
+            .Select(type => type?.Type)
+            .ToList();
+
+    public static IReadOnlyList<BoundType?> CollectionLambdaParameterBoundTypes(
+        CallExpr call,
+        int argumentIndex,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
         var member = ResolveMemberPath(call.Target, scope, types, analysis);
-        if (member is null) return Array.Empty<TypeRef?>();
+        if (member is null) return Array.Empty<BoundType?>();
         var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
         if (contract is null
             || contract.Arity != call.Arguments.Count
             || contract.CallbackArgumentIndex != argumentIndex)
-            return Array.Empty<TypeRef?>();
-        var receiver = ResolveDeclaredTypeRef(member.Object, scope, types, analysis);
+            return Array.Empty<BoundType?>();
+        var receiver = ResolveBoundType(member.Object, scope, types, boundTypes, analysis);
         var resolved = receiver is null
             ? null
             : IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis);
-        if (resolved?.Element is not { } element) return Array.Empty<TypeRef?>();
+        if (resolved?.Element is not { } element) return Array.Empty<BoundType?>();
         return contract.CallbackKind switch
         {
             CollectionCallbackKind.Element => [element],
             CollectionCallbackKind.Fold
                 when contract.SeedArgumentIndex >= 0
                      && contract.SeedArgumentIndex < call.Arguments.Count
-                     && ResolveDeclaredTypeRef(
-                         call.Arguments[contract.SeedArgumentIndex], scope, types, analysis) is { } seed =>
+                     && ResolveBoundType(
+                         call.Arguments[contract.SeedArgumentIndex], scope, types, boundTypes, analysis) is { } seed =>
                 [seed, element],
             CollectionCallbackKind.Reduce => [element, element],
-            _ => Array.Empty<TypeRef?>(),
+            _ => Array.Empty<BoundType?>(),
         };
     }
 
@@ -1047,6 +1107,7 @@ internal static class ExpressionTypes
     public static string DescribeInput(AstNode input) => input switch
     {
         IdentifierExpr id => id.Name,
+        LiteralExpr literal => CodeGen.TrulicExpressionFormatter.Format(literal),
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
         MemberAccessExpr m => $"{DescribeInput(m.Object)}.{m.MemberName}",
         IndexExpr i => $"{DescribeInput(i.Collection)}[{CodeGen.TrulicExpressionFormatter.Format(i.Index)}]",

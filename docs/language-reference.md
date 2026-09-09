@@ -1881,7 +1881,7 @@ shape Order {
     Two consequences follow. You cannot declare an `error` purely to receive the injected member: an `error` with no variants is refused, and `InvalidState` is injected only into an error a `rejects` clause selects. And an `error` declared elsewhere in the module, which no arrow in the block rejects with, is not this block's channel — a row naming one of its members is `TRULIC3004`.
 9. **Reserved Names**: The generated entry method reads members off two types. It reaches the state machine through the target field's declared type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
 10. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
-11. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and `map`/`filter` lambda parameters — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute (for example an element of a `map` result, whose element type is not modeled) is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
+11. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and typed collection callback or result positions — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
 
 **Tooling Behavior:**
 
@@ -5828,8 +5828,11 @@ all. The narrowing rule does not read a member's argument slot there either.
 Each edge is a probe: `probes/961-parenless-hop-in-a-check-chain` for the
 segment boundary, whose mechanism is **#810**, and
 `probes/961-check-clause-argument-narrowing` for the unread slot. Both manifests
-key to this pull request. An index into a declared `List<T>` carries `T`. A
-collection lambda carries the same element type. A `let`
+key to this pull request. An index into a declared `List<T>` carries `T`.
+Collection callbacks carry the roles in their intrinsic contract: the element,
+the fold seed and element, or the two reduce elements. A collection result keeps
+the receiver, callback result, map key or value, fold seed, reduce element, or
+declared scalar result that its contract selects. A `let`
 or field hop inherits that type, so `let e = xs[0]; e.sort()` and
 `hs[0].Data.sort()` are refused when the declared element reaches `Bytes`. A
 call result takes the callee's declared return type, whatever its argument was,

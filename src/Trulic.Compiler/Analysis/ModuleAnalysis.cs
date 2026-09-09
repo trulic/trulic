@@ -75,6 +75,9 @@ internal sealed class ModuleAnalysis
     private readonly ModuleDecl _module;
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
+    private readonly IReadOnlyDictionary<TypeRef, BoundTypeIdentity.TypeParameter> _typeParameters;
+    private readonly Dictionary<TypeRef, BoundType> _boundTypes =
+        new(TypeRefReferenceComparer.Instance);
     public IReadOnlyDictionary<string, FunctionDecl> FunctionsByName { get; }
     public IReadOnlyDictionary<string, TypeAliasDecl> AliasesByName { get; }
 
@@ -172,6 +175,7 @@ internal sealed class ModuleAnalysis
         ModuleDecl module,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         IReadOnlyDictionary<TypeRef, ModuleDecl> typeScopes,
+        IReadOnlyDictionary<TypeRef, BoundTypeIdentity.TypeParameter> typeParameters,
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
         IReadOnlyDictionary<(string, string), TypeRef> fieldTypes,
@@ -195,6 +199,7 @@ internal sealed class ModuleAnalysis
         _module = module;
         _moduleLookup = moduleLookup;
         _typeScopes = typeScopes;
+        _typeParameters = typeParameters;
         FunctionsByName = functions;
         AliasesByName = aliases;
         _fieldTypes = fieldTypes;
@@ -476,7 +481,7 @@ internal sealed class ModuleAnalysis
                 byName[m.Name] = m;
         }
         var visibleModules = ImportClosure(module, byName);
-        var typeScopes = BuildTypeScopes(visibleModules);
+        var typeScopes = BuildTypeScopes(visibleModules, out var typeParameters);
 
         // Pass 1 — shapes/entities contribute their field-type entries, winning
         // any name clash with a variant (declared aggregate types take
@@ -727,7 +732,7 @@ internal sealed class ModuleAnalysis
             }
 
         return new ModuleAnalysis(
-            module, byName, typeScopes,
+            module, byName, typeScopes, typeParameters,
             functions, aliases, fieldTypes, exampleTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
             variantPositional, variantNamed, ownerPositional, ownerNamed,
             equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
@@ -1134,6 +1139,170 @@ internal sealed class ModuleAnalysis
             : string.Equals(valueBase, slotBase, StringComparison.Ordinal);
     }
 
+    public BoundType? BindType(TypeRef type) =>
+        _boundTypes.TryGetValue(type, out var bound)
+            ? bound
+            : BindType(type, ScopeOf(type));
+
+    public BoundTypeDeclaration? DeclarationOf(BoundType type)
+    {
+        if (type.Identity is not BoundTypeIdentity.Declared declared
+            || !_moduleLookup.TryGetValue(declared.ModuleName, out var module))
+        {
+            return null;
+        }
+
+        var declaration = module.Declarations.FirstOrDefault(candidate =>
+            string.Equals(DeclaredTypeName(candidate), declared.Name, StringComparison.Ordinal));
+        return declaration switch
+        {
+            TypeAliasDecl => new BoundTypeDeclaration(module, declaration, 0),
+            ShapeDecl shape => new BoundTypeDeclaration(module, declaration, shape.TypeParams.Count),
+            EntityDecl entity => new BoundTypeDeclaration(module, declaration, entity.TypeParams.Count),
+            UnionDecl union => new BoundTypeDeclaration(module, declaration, union.TypeParams.Count),
+            TraitDecl => new BoundTypeDeclaration(module, declaration, 0),
+            ErrorDecl => new BoundTypeDeclaration(module, declaration, 0),
+            _ => null,
+        };
+    }
+
+    public ModuleDecl? DeclaringModuleOf(BoundType type) => type.Identity switch
+    {
+        BoundTypeIdentity.Declared declared when _moduleLookup.TryGetValue(
+            declared.ModuleName, out var module) => module,
+        BoundTypeIdentity.TypeParameter parameter when _moduleLookup.TryGetValue(
+            parameter.ModuleName, out var module) => module,
+        _ => null,
+    };
+
+    public BoundType BuiltInType(string name, SourceLocation location) =>
+        Remember(new BoundType(
+            TypeRef.Simple(name, location),
+            new BoundTypeIdentity.BuiltIn(name),
+            Array.Empty<BoundType>()));
+
+    public BoundType BuiltInType(
+        string name, IReadOnlyList<BoundType> arguments, SourceLocation location) =>
+        Remember(new BoundType(
+            new TypeRef(name, arguments.Select(argument => argument.Type).ToList(), location),
+            new BoundTypeIdentity.BuiltIn(name),
+            arguments));
+
+    public BoundType Relocate(BoundType type, SourceLocation location) =>
+        Remember(type with
+        {
+            Type = new TypeRef(
+                type.Type.Name,
+                type.TypeArguments.Select(argument => argument.Type).ToList(),
+                location),
+        });
+
+    public ResolvedBoundType? ResolveBaseType(BoundType type)
+    {
+        var path = new List<BoundType> { type };
+        var seen = new HashSet<(string Module, string Name)>();
+        var current = type;
+        while (true)
+        {
+            if (current.Identity is BoundTypeIdentity.BuiltIn)
+                return new ResolvedBoundType(type, current, path);
+            if (current.Identity is not BoundTypeIdentity.Declared declared
+                || !_moduleLookup.TryGetValue(declared.ModuleName, out var owner))
+            {
+                return null;
+            }
+            if (!seen.Add((declared.ModuleName, declared.Name))) return null;
+            var alias = owner.Declarations.OfType<TypeAliasDecl>()
+                .FirstOrDefault(candidate => string.Equals(
+                    candidate.Name, declared.Name, StringComparison.Ordinal));
+            if (alias is null)
+                return new ResolvedBoundType(type, current, path);
+            var next = BindType(alias.BaseType, owner);
+            if (next is null) return null;
+            path.Add(next);
+            current = next;
+        }
+    }
+
+    public bool ValueFitsSlot(BoundType value, BoundType slot)
+    {
+        if (SameIdentity(value, slot)) return true;
+        if (value.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0) return false;
+        var valueResolution = ResolveBaseType(value);
+        var slotResolution = ResolveBaseType(slot);
+        if (valueResolution is null || slotResolution is null) return false;
+        if (valueResolution.AliasPath.Any(candidate => SameIdentity(candidate, slot))
+            || slotResolution.AliasPath.Any(candidate => SameIdentity(candidate, value)))
+        {
+            return true;
+        }
+        if (value.Identity is BoundTypeIdentity.Declared
+            || slot.Identity is BoundTypeIdentity.Declared)
+        {
+            return false;
+        }
+        var valueBase = valueResolution.Base.Type.Name;
+        var slotBase = slotResolution.Base.Type.Name;
+        return ScalarSlotFit.Governs(valueBase, slotBase)
+            ? ScalarSlotFit.Accepts(valueBase, slotBase)
+            : string.Equals(valueBase, slotBase, StringComparison.Ordinal);
+    }
+
+    public static bool SameType(BoundType left, BoundType right) => SameIdentity(left, right);
+
+    public BoundTypeConversion? ConversionFrom(BoundType source, BoundType target)
+    {
+        if (!ValueFitsSlot(source, target)) return null;
+        var sourceResolution = ResolveBaseType(source);
+        var targetResolution = ResolveBaseType(target);
+        if (sourceResolution is null || targetResolution is null) return null;
+        for (var sourceIndex = 0; sourceIndex < sourceResolution.AliasPath.Count; sourceIndex++)
+        {
+            for (var targetIndex = 0; targetIndex < targetResolution.AliasPath.Count; targetIndex++)
+            {
+                if (!SameIdentity(
+                        sourceResolution.AliasPath[sourceIndex],
+                        targetResolution.AliasPath[targetIndex]))
+                    continue;
+                var landings = new List<BoundType>(targetIndex);
+                for (var i = targetIndex - 1; i >= 0; i--)
+                    landings.Add(targetResolution.AliasPath[i]);
+                return new BoundTypeConversion(
+                    source, target, sourceResolution, targetResolution,
+                    sourceIndex, landings);
+            }
+        }
+        return new BoundTypeConversion(
+            source, target, sourceResolution, targetResolution,
+            sourceResolution.AliasHops, Array.Empty<BoundType>());
+    }
+
+    public bool HasDeclaredEquality(BoundType type)
+    {
+        var current = type;
+        var seen = new HashSet<(string Module, string Name)>();
+        while (true)
+        {
+            if (current.Identity is BoundTypeIdentity.BuiltIn) return true;
+            if (current.Identity is not BoundTypeIdentity.Declared declared
+                || !_moduleLookup.TryGetValue(declared.ModuleName, out var owner)
+                || !seen.Add((declared.ModuleName, declared.Name)))
+            {
+                return false;
+            }
+            var declaration = owner.Declarations.FirstOrDefault(candidate =>
+                string.Equals(DeclaredTypeName(candidate), declared.Name, StringComparison.Ordinal));
+            if (declaration is TypeAliasDecl alias)
+            {
+                var next = BindType(alias.BaseType, owner);
+                if (next is null) return false;
+                current = next;
+                continue;
+            }
+            return declaration is not TraitDecl;
+        }
+    }
+
     public bool HasDeclaredEquality(TypeRef type)
     {
         var scope = ScopeOf(type);
@@ -1407,6 +1576,61 @@ internal sealed class ModuleAnalysis
     private ModuleDecl ScopeOf(TypeRef type) =>
         _typeScopes.TryGetValue(type, out var scope) ? scope : _module;
 
+    private BoundType? BindType(TypeRef type, ModuleDecl scope)
+    {
+        if (_boundTypes.TryGetValue(type, out var existing)) return existing;
+        if (_typeParameters.TryGetValue(type, out var typeParameter))
+            return Remember(new BoundType(type, typeParameter, Array.Empty<BoundType>()));
+
+        var declaring = VariantDomains.TypeDeclaringModule(scope, type.Name, _moduleLookup);
+        var declaration = declaring?.Declarations.FirstOrDefault(candidate =>
+            string.Equals(DeclaredTypeName(candidate), type.Name, StringComparison.Ordinal));
+        BoundTypeIdentity identity;
+        if (declaring is not null && declaration is not null)
+        {
+            identity = new BoundTypeIdentity.Declared(declaring.Name, type.Name);
+        }
+        else if (SymbolTable.IsBuiltInTypeName(type.Name, includeErrorTypes: true))
+        {
+            identity = new BoundTypeIdentity.BuiltIn(type.Name);
+        }
+        else
+        {
+            return null;
+        }
+
+        var arguments = new List<BoundType>(type.TypeArgs.Count);
+        foreach (var argument in type.TypeArgs)
+        {
+            var bound = BindType(argument, ScopeOf(argument));
+            if (bound is null) return null;
+            arguments.Add(bound);
+        }
+        return Remember(new BoundType(
+            type,
+            identity,
+            arguments));
+    }
+
+    private BoundType Remember(BoundType type)
+    {
+        _boundTypes[type.Type] = type;
+        return type;
+    }
+
+    private static bool SameIdentity(BoundType left, BoundType right)
+    {
+        if (!Equals(left.Identity, right.Identity)
+            || left.TypeArguments.Count != right.TypeArguments.Count)
+        {
+            return false;
+        }
+        for (var i = 0; i < left.TypeArguments.Count; i++)
+            if (!SameIdentity(left.TypeArguments[i], right.TypeArguments[i]))
+                return false;
+        return true;
+    }
+
     private bool SameDeclaredIdentity(
         TypeRef left, ModuleDecl leftScope, TypeRef right, ModuleDecl rightScope)
     {
@@ -1468,44 +1692,66 @@ internal sealed class ModuleAnalysis
     }
 
     private static Dictionary<TypeRef, ModuleDecl> BuildTypeScopes(
-        IReadOnlyList<ModuleDecl> modules)
+        IReadOnlyList<ModuleDecl> modules,
+        out Dictionary<TypeRef, BoundTypeIdentity.TypeParameter> typeParameters)
     {
         var scopes = new Dictionary<TypeRef, ModuleDecl>(TypeRefReferenceComparer.Instance);
-        void Add(TypeRef type, ModuleDecl scope)
+        var parameterIdentities =
+            new Dictionary<TypeRef, BoundTypeIdentity.TypeParameter>(TypeRefReferenceComparer.Instance);
+        void Add(
+            TypeRef type,
+            ModuleDecl scope,
+            string declarationName,
+            IReadOnlyCollection<string>? parameters = null)
         {
             scopes[type] = scope;
-            foreach (var argument in type.TypeArgs) Add(argument, scope);
+            if (parameters?.Contains(type.Name) == true)
+            {
+                parameterIdentities[type] = new BoundTypeIdentity.TypeParameter(
+                    scope.Name, declarationName, type.Name);
+            }
+            foreach (var argument in type.TypeArgs)
+                Add(argument, scope, declarationName, parameters);
         }
-        void AddFields(IEnumerable<FieldDecl> fields, ModuleDecl scope)
+        void AddFields(
+            IEnumerable<FieldDecl> fields,
+            ModuleDecl scope,
+            string declarationName,
+            IReadOnlyCollection<string>? parameters = null)
         {
-            foreach (var field in fields) Add(field.Type, scope);
+            foreach (var field in fields)
+                Add(field.Type, scope, declarationName, parameters);
         }
         foreach (var scope in modules)
             foreach (var declaration in scope.Declarations)
                 switch (declaration)
                 {
                     case TypeAliasDecl alias:
-                        Add(alias.BaseType, scope);
+                        Add(alias.BaseType, scope, alias.Name);
                         break;
                     case FunctionDecl function:
-                        Add(function.ReturnType, scope);
-                        foreach (var parameter in function.Params) Add(parameter.Type, scope);
+                        Add(function.ReturnType, scope, function.Name);
+                        foreach (var parameter in function.Params)
+                            Add(parameter.Type, scope, function.Name);
                         break;
                     case ShapeDecl shape:
-                        AddFields(shape.Fields, scope);
+                        AddFields(shape.Fields, scope, shape.Name, shape.TypeParams);
                         break;
                     case EntityDecl entity:
-                        AddFields(entity.Fields, scope);
+                        AddFields(entity.Fields, scope, entity.Name, entity.TypeParams);
                         break;
                     case TraitDecl trait:
-                        AddFields(trait.Fields, scope);
+                        AddFields(trait.Fields, scope, trait.Name);
                         break;
                 }
         var byName = modules.ToDictionary(module => module.Name, StringComparer.Ordinal);
         foreach (var domain in VariantDomains.BuildIndex(modules).Domains)
             if (domain.DeclaringModule is { } owner && byName.TryGetValue(owner, out var scope))
+            {
                 foreach (var variant in domain.EffectiveVariants)
-                    AddFields(variant.Fields, scope);
+                    AddFields(variant.Fields, scope, domain.Name, domain.TypeParameters);
+            }
+        typeParameters = parameterIdentities;
         return scopes;
     }
 

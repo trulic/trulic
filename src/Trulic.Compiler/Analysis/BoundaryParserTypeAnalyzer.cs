@@ -27,33 +27,23 @@ public static class BoundaryParserTypeAnalyzer
 
     public static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
     {
-        // Arity of every declared parseable type across the visible modules,
-        // mirroring the codegen Registry (alias / shape / entity / union).
-        var arity = new Dictionary<string, int>(System.StringComparer.Ordinal);
-        foreach (var module in modules)
-            foreach (var decl in module.Declarations)
-                switch (decl)
-                {
-                    case TypeAliasDecl a: arity[a.Name] = 0; break;
-                    case ShapeDecl s: arity[s.Name] = s.TypeParams.Count; break;
-                    case EntityDecl e: arity[e.Name] = e.TypeParams.Count; break;
-                    case UnionDecl u: arity[u.Name] = u.TypeParams.Count; break;
-                }
-
         var noTypeParams = new HashSet<string>(System.StringComparer.Ordinal);
         var diagnostics = new List<ModuleDiagnostic>();
         foreach (var module in modules)
+        {
+            var analysis = ModuleAnalysis.Build(module, modules);
             foreach (var decl in module.Declarations)
                 switch (decl)
                 {
-                    case ShapeDecl s: CheckFields(module.Name, s.Fields, Set(s.TypeParams), arity, diagnostics); break;
-                    case EntityDecl e: CheckFields(module.Name, e.Fields, Set(e.TypeParams), arity, diagnostics); break;
+                    case ShapeDecl s: CheckFields(module.Name, s.Fields, Set(s.TypeParams), analysis, diagnostics); break;
+                    case EntityDecl e: CheckFields(module.Name, e.Fields, Set(e.TypeParams), analysis, diagnostics); break;
                     case UnionDecl u:
                         var tps = Set(u.TypeParams);
-                        foreach (var variant in u.Variants) CheckFields(module.Name, variant.Fields, tps, arity, diagnostics);
+                        foreach (var variant in u.Variants)
+                            CheckFields(module.Name, variant.Fields, tps, analysis, diagnostics);
                         break;
                     case TypeAliasDecl a:
-                        var bad = FindUnsupported(a.BaseType, noTypeParams, arity);
+                        var bad = FindUnsupported(a.BaseType, noTypeParams, analysis);
                         if (bad is not null)
                             diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(
                                 DiagnosticCodes.BoundaryParserUnsupportedType,
@@ -64,6 +54,7 @@ public static class BoundaryParserTypeAnalyzer
                                 a.Location)));
                         break;
                 }
+        }
         return diagnostics;
     }
 
@@ -72,11 +63,11 @@ public static class BoundaryParserTypeAnalyzer
 
     private static void CheckFields(
         string moduleName, IReadOnlyList<FieldDecl> fields, HashSet<string> typeParams,
-        Dictionary<string, int> arity, List<ModuleDiagnostic> diagnostics)
+        ModuleAnalysis analysis, List<ModuleDiagnostic> diagnostics)
     {
         foreach (var field in fields)
         {
-            var offending = FindUnsupported(field.Type, typeParams, arity);
+            var offending = FindUnsupported(field.Type, typeParams, analysis);
             if (offending is not null)
                 diagnostics.Add(new ModuleDiagnostic(moduleName, new Diagnostic(
                     DiagnosticCodes.BoundaryParserUnsupportedType,
@@ -94,7 +85,10 @@ public static class BoundaryParserTypeAnalyzer
     /// container element types (which are parsed structurally) and mirrors
     /// <c>ParserEmitter.TryBuildElementParsers</c> at a generic instantiation.
     /// </summary>
-    private static TypeRef? FindUnsupported(TypeRef type, HashSet<string> typeParams, Dictionary<string, int> arity)
+    private static TypeRef? FindUnsupported(
+        TypeRef type,
+        HashSet<string> typeParams,
+        ModuleAnalysis analysis)
     {
         // A malformed declaration can carry a type whose name is null or empty —
         // the parser recovers rather than dropping it, and this analyzer runs
@@ -103,26 +97,32 @@ public static class BoundaryParserTypeAnalyzer
         // load-bearing on the NULL side: `arity` below is a Dictionary, which
         // THROWS on a null key rather than missing.
         if (string.IsNullOrEmpty(type.Name)) return null;
-        if (typeParams.Contains(type.Name)) return null; // threaded element parser
-        switch (type.Name)
+        if (typeParams.Contains(type.Name)) return null;
+        var bound = analysis.BindType(type);
+        if (bound is null) return null;
+        if (bound.Identity is BoundTypeIdentity.BuiltIn)
         {
-            case "List" when type.TypeArgs.Count == 1:
-            case "Option" when type.TypeArgs.Count == 1:
-                return FindUnsupported(type.TypeArgs[0], typeParams, arity);
-            case "Map" when type.TypeArgs.Count == 2:
-                return FindUnsupported(type.TypeArgs[0], typeParams, arity)
-                    ?? FindUnsupported(type.TypeArgs[1], typeParams, arity);
-        }
-        if (Scalars.Contains(type.Name)) return null;
-        if (arity.TryGetValue(type.Name, out var n))
-        {
-            if (n == 0 || type.TypeArgs.Count == 0) return null; // non-generic / bare reference
-            foreach (var arg in type.TypeArgs)
-                if (!IsComposableArg(arg, typeParams, arity))
-                    return arg;
+            switch (type.Name)
+            {
+                case "List" when type.TypeArgs.Count == 1:
+                case "Option" when type.TypeArgs.Count == 1:
+                    return FindUnsupported(type.TypeArgs[0], typeParams, analysis);
+                case "Map" when type.TypeArgs.Count == 2:
+                    return FindUnsupported(type.TypeArgs[0], typeParams, analysis)
+                        ?? FindUnsupported(type.TypeArgs[1], typeParams, analysis);
+            }
             return null;
         }
-        return null; // unknown type — UndefinedType (TRULIC2001) covers it
+
+        var declaration = analysis.DeclarationOf(bound);
+        if (declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl)
+        {
+            if (declaration.Arity == 0 || type.TypeArgs.Count == 0) return null;
+            foreach (var arg in type.TypeArgs)
+                if (!IsComposableArg(arg, typeParams, analysis))
+                    return arg;
+        }
+        return null;
     }
 
     /// <summary>
@@ -130,19 +130,25 @@ public static class BoundaryParserTypeAnalyzer
     /// a declared (recursively composable) named type — never a container or a
     /// type parameter.
     /// </summary>
-    private static bool IsComposableArg(TypeRef arg, HashSet<string> typeParams, Dictionary<string, int> arity)
+    private static bool IsComposableArg(
+        TypeRef arg,
+        HashSet<string> typeParams,
+        ModuleAnalysis analysis)
     {
         // Same as above, and separately: a type ARGUMENT carries its own name,
         // so the caller's guard says nothing about it.
         if (string.IsNullOrEmpty(arg.Name)) return false;
-        if (Scalars.Contains(arg.Name)) return true;
         if (typeParams.Contains(arg.Name)) return false; // no element-parser delegate for a type param
-        if (arity.TryGetValue(arg.Name, out var n))
+        var bound = analysis.BindType(arg);
+        if (bound?.Identity is BoundTypeIdentity.BuiltIn)
+            return Scalars.Contains(arg.Name);
+        var declaration = bound is null ? null : analysis.DeclarationOf(bound);
+        if (declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl)
         {
-            if (n == 0 || arg.TypeArgs.Count == 0) return true;
-            return arg.TypeArgs.All(inner => IsComposableArg(inner, typeParams, arity));
+            if (declaration.Arity == 0 || arg.TypeArgs.Count == 0) return true;
+            return arg.TypeArgs.All(inner => IsComposableArg(inner, typeParams, analysis));
         }
-        return false; // List/Map/Option, or unknown
+        return false;
     }
 
     private static string Render(TypeRef type) =>

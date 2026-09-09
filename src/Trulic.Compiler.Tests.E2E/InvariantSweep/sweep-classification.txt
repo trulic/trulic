@@ -240,9 +240,9 @@ name/Int64/tag | clean
 name/Int64/trait | clean
 name/Int64/union | invariant-violation [CS0117]
 name/Integer/alias | clean
-name/Integer/entity | invariant-violation [CS0029, CS0117]
+name/Integer/entity | invariant-violation [CS0117, CS1503]
 name/Integer/error | invariant-violation [CS0117]
-name/Integer/shape | invariant-violation [CS0029, CS0117]
+name/Integer/shape | invariant-violation [CS0117]
 name/Integer/tag | clean
 name/Integer/trait | rejected [TRULIC2079]
 name/Integer/union | invariant-violation [CS0117]

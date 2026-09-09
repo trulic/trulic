@@ -3745,9 +3745,10 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
+        var analysis = ModuleAnalysisSet.Build([module]).For(module);
         var resetAll = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "ResetAll");
 
-        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols);
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols, analysis);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Status", error.Message);
         Assert.Contains("Order", error.Message);
@@ -3774,9 +3775,10 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
+        var analysis = ModuleAnalysisSet.Build([module]).For(module);
         var resetAll = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "ResetAll");
 
-        var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols)
+        var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols, analysis)
             .Where(diagnostic => diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
             .ToList();
 
@@ -3828,6 +3830,44 @@ public class TransitionAnalyzerTests
             diagnostics,
             diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 4, 53),
             diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 4, 74));
+    }
+
+    [Fact]
+    public void With_MapThenFold_UsesTheMappedResultType()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            pure ResetAll(seed: Order, items: List<Order>): Order
+              verify "empty leaves seed" {
+                (Order { Status: OrderStatus.Draft }, []) == Order { Status: OrderStatus.Draft }
+              }
+            {
+              return items.map(item => item).fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status });
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var analysis = ModuleAnalysisSet.Build([module]).For(module);
+        var resetAll = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "ResetAll");
+
+        var diagnostics = TransitionAnalyzer
+            .CheckGovernedFieldWrites(resetAll, symbols, analysis)
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
+            .ToList();
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 16, 71),
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 16, 92));
     }
 
     private static void AssertGovernedStatusDiagnostic(
@@ -4148,9 +4188,10 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
+        var analysis = ModuleAnalysisSet.Build([module]).For(module);
         var shipDrafts = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "ShipDrafts");
 
-        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(shipDrafts, symbols);
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(shipDrafts, symbols, analysis);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Status", error.Message);
         Assert.Contains("Order", error.Message);

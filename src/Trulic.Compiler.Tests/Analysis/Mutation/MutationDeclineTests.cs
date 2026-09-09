@@ -403,6 +403,29 @@ public class MutationDeclineTests
     }
 
     [Fact]
+    public void ShadowedStringLiteral_ProducesTheResolvedIntrinsicVariant()
+    {
+        var variants = Generate("""
+            module Probe.ShadowedStringMutation
+
+            type String: Integer
+
+            pure HasPrefix(): Boolean
+              verify "prefix" { () == true }
+            {
+              return "alpha".startsWith("a");
+            }
+            """);
+
+        Assert.Equal(
+            ["\"alpha\".startsWith(\"a\") -> \"alpha\".endsWith(\"a\")"],
+            variants
+                .Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement)
+                .Select(variant => $"{variant.Original} -> {variant.Replacement}")
+                .ToList());
+    }
+
+    [Fact]
     public void NestedIntrinsicOperations_EachProduceOneVariant()
     {
         var variants = Generate("""

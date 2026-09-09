@@ -672,7 +672,10 @@ public class CodeGenExecutionTests
             "Semantic analysis reported errors:\n" + string.Join(
                 Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
 
-        var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
+        var paths = Enumerable.Range(0, modules.Count)
+            .Select(index => $"Module{index}.trulic")
+            .ToList();
+        var emitted = CodeGenPipeline.EmitProject(modules, paths, config: null).ToList();
         Assert.NotEmpty(emitted);
 
         var syntaxTrees = emitted
@@ -869,6 +872,277 @@ public class CodeGenExecutionTests
             """);
 
         Assert.True((bool)GetFunction(asm, "Test.StringShadow", "HasPrefix").Invoke(null, [])!);
+    }
+
+    [Fact]
+    public void IntrinsicArguments_UnwrapTheirSourceAliasChain()
+    {
+        var asm = CompileToAssembly("""
+            module Test.IntrinsicArgumentAliases
+
+            type Prefix: String
+            type WorkPrefix: Prefix
+            type Offset: Integer
+            type WorkOffset: Offset
+
+            pure HasPrefix(text: String, prefix: WorkPrefix): Boolean
+              verify "matches" { ("alpha", "al") == true }
+            { return text.startsWith(prefix); }
+
+            pure Piece(text: String, start: WorkOffset): String
+              verify "slice" { ("abc", 1) == "b" }
+            { return text.slice(start, 1); }
+
+            pure Without(values: Map<String, Integer>, key: WorkPrefix): Map<String, Integer>
+              verify "remove" { (Map<String, Integer> { "a": 1 }, "a") == Map<String, Integer> { } }
+            { return values.remove(key); }
+
+            pure RemoveAliasKey(): Map<Prefix, Integer> {
+              return Map<Prefix, Integer> { "a": 1 }.remove("a");
+            }
+            """);
+
+        var prefixType = EmittedType(asm, "Test.IntrinsicArgumentAliases.Prefix");
+        var workPrefixType = EmittedType(asm, "Test.IntrinsicArgumentAliases.WorkPrefix");
+        var offsetType = EmittedType(asm, "Test.IntrinsicArgumentAliases.Offset");
+        var workOffsetType = EmittedType(asm, "Test.IntrinsicArgumentAliases.WorkOffset");
+        var prefix = Activator.CreateInstance(prefixType, "al")!;
+        var workPrefix = Activator.CreateInstance(workPrefixType, prefix)!;
+        var offset = Activator.CreateInstance(offsetType, 1L)!;
+        var workOffset = Activator.CreateInstance(workOffsetType, offset)!;
+
+        Assert.True((bool)GetFunction(asm, "Test.IntrinsicArgumentAliases", "HasPrefix")
+            .Invoke(null, ["alpha", workPrefix])!);
+        Assert.Equal("b", GetFunction(asm, "Test.IntrinsicArgumentAliases", "Piece")
+            .Invoke(null, ["abc", workOffset]));
+        Assert.Equal(TrulicMap.Empty<string, long>(),
+            GetFunction(asm, "Test.IntrinsicArgumentAliases", "Without")
+                .Invoke(null, [TrulicMap.Of(("al", 1L)), workPrefix]));
+        Assert.Empty((System.Collections.IEnumerable)GetFunction(
+            asm, "Test.IntrinsicArgumentAliases", "RemoveAliasKey").Invoke(null, [])!);
+    }
+
+    [Fact]
+    public void IntrinsicArgumentTarget_KeepsItsImportedAliasIdentity()
+    {
+        var asm = CompileModulesToAssembly(
+            """
+            module Test.KeyLibrary
+
+            type Key: String
+            type Values: Map<Key, Integer>
+
+            pure Seed(): Values
+              verify "seed" { () == Map<Key, Integer> { "a": 1 } }
+            { return Map<Key, Integer> { "a": 1 }; }
+            """,
+            """
+            module Test.KeyConsumer
+
+            import Test.KeyLibrary { Values, Seed }
+            type Key: Bytes
+
+            pure WithoutA(): Values
+              verify "removes" { () == Seed().remove("a") }
+            { return Seed().remove("a"); }
+            """);
+
+        var without = GetFunction(asm, "Test.KeyConsumer", "WithoutA")
+            .Invoke(null, [])!;
+        Assert.Empty((System.Collections.IEnumerable)PropertyOf(without, "Value")!);
+    }
+
+    [Fact]
+    public void ImportedReduceElement_KeepsItsDeclaringTypeIdentity()
+    {
+        var asm = CompileModulesToAssembly(
+            """
+            module Test.ReduceLibrary
+
+            type Texts: List<String>
+
+            pure Values(): Texts
+              verify "values" { () == ["alpha", "beta"] }
+            { return ["alpha", "beta"]; }
+            """,
+            """
+            module Test.ReduceConsumer
+
+            import Test.ReduceLibrary { Texts, Values }
+            type String: Bytes
+
+            pure StartsWithA(): Boolean
+              verify "starts" { () == true }
+            {
+              return Values().reduce(left => _ => left).startsWith("a");
+            }
+            """);
+
+        Assert.True((bool)GetFunction(asm, "Test.ReduceConsumer", "StartsWithA")
+            .Invoke(null, [])!);
+
+        var texts = EmittedType(asm, "Test.ReduceLibrary.Texts");
+        var parsed = ParseBoundary(texts, new List<object?> { "alpha", "beta" });
+        Assert.True(parsed.IsSuccess, string.Join("; ", parsed.Errors));
+        Assert.Equal(
+            ["alpha", "beta"],
+            ((System.Collections.IEnumerable)PropertyOf(parsed.Value!, "Value")!)
+                .Cast<string>()
+                .ToArray());
+
+        var refused = ParseBoundary(texts, new List<object?> { 1L, true });
+        Assert.False(refused.IsSuccess);
+        Assert.Equal(
+            [("[0]", "InvalidFormat"), ("[1]", "InvalidFormat")],
+            refused.Errors.Select(error => (error.Path, error.Code)).ToArray());
+    }
+
+    [Fact]
+    public void BoundaryParserDispatch_PreservesOccurrenceIdentityAcrossSupportedCompositions()
+    {
+        var asm = CompileModulesToAssembly(
+            """
+            module Test.ParserCore
+
+            type Token: String
+              check value.length > 0 rejects InvalidToken("a token is required")
+            """,
+            """
+            module Test.ParserLibrary
+
+            import Test.ParserCore { Token }
+
+            shape Box<T> { Value: T }
+
+            type BuiltInTexts: List<String>
+            type TokenTexts: List<Token>
+            type BuiltInBox: Box<String>
+            type TokenBox: Box<Token>
+            type BuiltInText: String
+            type TokenCopy: Token
+            """,
+            """
+            module Test.ParserConsumer
+
+            import Test.ParserLibrary {
+              BuiltInTexts,
+              TokenTexts,
+              BuiltInBox,
+              TokenBox,
+              BuiltInText,
+              TokenCopy
+            }
+
+            type String: Bytes
+            type Token: Bytes
+            """);
+
+        var builtInTexts = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.BuiltInTexts"),
+            new List<object?> { "alpha", "beta" });
+        Assert.True(builtInTexts.IsSuccess, string.Join("; ", builtInTexts.Errors));
+        Assert.Equal(
+            ["alpha", "beta"],
+            ((System.Collections.IEnumerable)PropertyOf(builtInTexts.Value!, "Value")!)
+                .Cast<string>()
+                .ToArray());
+
+        var tokenTexts = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.TokenTexts"),
+            new List<object?> { "alpha", "beta" });
+        Assert.True(tokenTexts.IsSuccess, string.Join("; ", tokenTexts.Errors));
+        Assert.Equal(
+            ["alpha", "beta"],
+            ((System.Collections.IEnumerable)PropertyOf(tokenTexts.Value!, "Value")!)
+                .Cast<object>()
+                .Select(token => (string)PropertyOf(token, "Value")!)
+                .ToArray());
+
+        var builtInBox = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.BuiltInBox"),
+            new Dictionary<string, object?> { ["Value"] = "alpha" });
+        Assert.True(builtInBox.IsSuccess, string.Join("; ", builtInBox.Errors));
+        Assert.Equal("alpha", PropertyOf(PropertyOf(builtInBox.Value!, "Value")!, "Value"));
+
+        var tokenBox = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.TokenBox"),
+            new Dictionary<string, object?> { ["Value"] = "alpha" });
+        Assert.True(tokenBox.IsSuccess, string.Join("; ", tokenBox.Errors));
+        Assert.Equal(
+            "alpha",
+            PropertyOf(PropertyOf(PropertyOf(tokenBox.Value!, "Value")!, "Value")!, "Value"));
+
+        var builtInText = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.BuiltInText"), "alpha");
+        Assert.True(builtInText.IsSuccess, string.Join("; ", builtInText.Errors));
+        Assert.Equal("alpha", PropertyOf(builtInText.Value!, "Value"));
+
+        var tokenCopy = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.TokenCopy"), "alpha");
+        Assert.True(tokenCopy.IsSuccess, string.Join("; ", tokenCopy.Errors));
+        Assert.Equal("alpha", PropertyOf(PropertyOf(tokenCopy.Value!, "Value")!, "Value"));
+
+        var invalidTokens = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.TokenTexts"),
+            new List<object?> { "", "" });
+        Assert.False(invalidTokens.IsSuccess);
+        Assert.Equal(
+            [("[0]", "InvalidToken"), ("[1]", "InvalidToken")],
+            invalidTokens.Errors.Select(error => (error.Path, error.Code)).ToArray());
+    }
+
+    [Fact]
+    public void BoundaryParserTargetQualification_ExecutesScalarAndListFieldNameCollisions()
+    {
+        var asm = CompileToAssembly("""
+            module Test.ParserFieldCollision
+
+            shape Entry { Amount: Decimal }
+            shape ScalarShadow { Entry: Entry }
+            shape ListShadow { Entry: List<Entry> }
+            """);
+
+        var scalar = ParseBoundary(
+            EmittedType(asm, "Test.ParserFieldCollision.ScalarShadow"),
+            new Dictionary<string, object?>
+            {
+                ["Entry"] = new Dictionary<string, object?> { ["Amount"] = 1.5m },
+            });
+        Assert.True(scalar.IsSuccess, string.Join("; ", scalar.Errors));
+        Assert.Equal(
+            1.5m,
+            PropertyOf(PropertyOf(scalar.Value!, "Entry")!, "Amount"));
+
+        var list = ParseBoundary(
+            EmittedType(asm, "Test.ParserFieldCollision.ListShadow"),
+            new Dictionary<string, object?>
+            {
+                ["Entry"] = new List<object?>
+                {
+                    new Dictionary<string, object?> { ["Amount"] = 1.5m },
+                    new Dictionary<string, object?> { ["Amount"] = 2.5m },
+                },
+            });
+        Assert.True(list.IsSuccess, string.Join("; ", list.Errors));
+        Assert.Equal(
+            [1.5m, 2.5m],
+            ((System.Collections.IEnumerable)PropertyOf(list.Value!, "Entry")!)
+                .Cast<object>()
+                .Select(entry => (decimal)PropertyOf(entry, "Amount")!)
+                .ToArray());
+    }
+
+    private static (bool IsSuccess, object? Value, IReadOnlyList<ParseError> Errors) ParseBoundary(
+        Type type, object? input)
+    {
+        var result = InvokeStatic(type, "Parse", input)!;
+        var isSuccess = (bool)PropertyOf(result, "IsSuccess")!;
+        return (
+            isSuccess,
+            isSuccess ? PropertyOf(result, "Value") : null,
+            ((System.Collections.IEnumerable)PropertyOf(result, "Errors")!)
+                .Cast<ParseError>()
+                .ToList());
     }
 
     private static Type EmittedType(Assembly asm, string fullName) =>

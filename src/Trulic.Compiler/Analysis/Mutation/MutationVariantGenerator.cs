@@ -124,20 +124,10 @@ internal static class MutationVariantGenerator
 
     private static void AddIntrinsicReplacement(Context ctx, BoundSite site, string targetFqn)
     {
-        var (target, arguments, called) = site.Node switch
-        {
-            CallExpr call => (call.Target, call.Arguments, true),
-            _ => (site.Node, (IReadOnlyList<AstNode>)Array.Empty<AstNode>(), false),
-        };
-        var member = ExpressionTypes.ResolveMemberPath(target, site.Scope, site.Types, ctx.Analysis);
-        if (member is null) return;
-        var signature = IntrinsicCallSignatures.Named(member.MemberName)
-            .FirstOrDefault(candidate => candidate.Arity == arguments.Count);
-        if (signature is null || !called && !signature.AllowsProperty) return;
-        var receiver = ExpressionTypes.ResolveDeclaredTypeRef(
-            member.Object, site.Scope, site.Types, ctx.Analysis);
-        if (receiver is null || IntrinsicCallSignatures.ResolveReceiver(signature, receiver, ctx.Analysis) is null)
-            return;
+        var operation = IntrinsicOperations.Resolve(site, ctx.Analysis);
+        if (operation is not { IsAccepted: true, Signature: not null }) return;
+        var member = operation.Member;
+        var signature = operation.Signature;
 
         AstNode? replacement = signature.MutationKind switch
         {

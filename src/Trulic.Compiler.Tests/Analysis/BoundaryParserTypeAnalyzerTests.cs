@@ -18,6 +18,11 @@ public class BoundaryParserTypeAnalyzerTests
             .Select(md => md.Diagnostic)
             .ToList();
 
+    private static List<Diagnostic> AnalyzeModules(params string[] sources) =>
+        BoundaryParserTypeAnalyzer.Analyze(sources.Select(TrulicParser.Parse).ToList())
+            .Select(md => md.Diagnostic)
+            .ToList();
+
     private const string Fixture = """
         module Test.Gen
 
@@ -93,5 +98,36 @@ public class BoundaryParserTypeAnalyzerTests
             .Where(d => d.Code == DiagnosticCodes.BoundaryParserUnsupportedType)
             .ToList();
         Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void GenericArity_FollowsTheSelectivelyImportedDeclaration()
+    {
+        var diagnostics = AnalyzeModules(
+            """
+            module Test.ParserOwner
+            shape Parcel<T> { Value: T }
+            """,
+            """
+            module Test.ParserUse
+            import Test.ParserOwner { Parcel }
+            shape Bad { Value: Parcel<List<String>> }
+            shape Good { Value: Parcel<String> }
+            """,
+            """
+            module Test.ParserUnrelated
+            type Parcel: String
+            """)
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.BoundaryParserUnsupportedType)
+            .ToList();
+
+        var only = Assert.Single(diagnostics);
+        Assert.Equal(3, only.Location.Line);
+        Assert.Equal(13, only.Location.Column);
+        Assert.Equal(
+            "Field 'Value' has type 'Parcel<List<String>>', whose boundary parser cannot be generated: "
+            + "the generic type argument 'List<String>' is a container or type parameter, "
+            + "which is not composable as an element parser.",
+            only.Message);
     }
 }

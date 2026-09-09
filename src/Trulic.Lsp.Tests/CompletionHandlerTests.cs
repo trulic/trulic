@@ -321,6 +321,33 @@ public class CompletionHandlerTests
     }
 
     [Fact]
+    public void Handle_AfterPredicateResult_DoesNotRebindBuiltInBoolean()
+    {
+        const string source = """
+            module Test.BooleanResultComplete
+
+            union Boolean { Yes, No }
+
+            pure Inspect(value: Boolean): Integer { return 1; }
+            pure Use(values: List<Integer>): Integer {
+              let predicate = values.any(value => value > 0);
+              return predicate.text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///boolean-result-complete.trulic", source);
+        var sourceLine = source.Split('\n')[7];
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///boolean-result-complete.trulic", 8,
+            sourceLine.IndexOf("predicate.", StringComparison.Ordinal) + "predicate.".Length + 1);
+
+        Assert.Equal(
+            Array.Empty<CompletionItem>(),
+            completions.Where(completion => completion.Label == "Inspect").ToList());
+    }
+
+    [Fact]
     public void Handle_PartialIdentifier_FiltersResults()
     {
         var workspace = CreateWorkspace();

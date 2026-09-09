@@ -278,10 +278,10 @@ public static class BytesMembers
         if (!IntrinsicMemberCalls.IsReserved(access.MemberName)) return;
         if (IntrinsicMemberCalls.UniversalProjection(access.MemberName)) return;
         if (TemporalMembers.CallNames.Contains(access.MemberName)) return;
-        var declared = ExpressionTypes.ResolveDeclaredTypeRef(access.Object, scope, types, analysis);
-        if (declared is null) return;
-        var hops = AliasHops(declared.Name, analysis);
-        if (hops < 0) return;
+        var declared = ExpressionTypes.ResolveBoundType(access.Object, scope, types, null, analysis);
+        var resolved = declared is null ? null : analysis.ResolveBaseType(declared);
+        if (resolved?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Bytes" }) return;
+        var hops = resolved.AliasHops;
         var member = Of(access.MemberName);
         sites[new Site(site.Location, site.End)] = new Found(
             access.MemberName,

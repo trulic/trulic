@@ -55,8 +55,21 @@ public class IntrinsicVocabularyConvergenceTests
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(20, emitted.Count);
         Assert.Equal(emitted, contracted);
+    }
+
+    [Fact]
+    public void A_NewMaterializedLowering_CannotOptOutOfTheTypedContractPopulation()
+    {
+        var lowering = new ExpressionEmitter.MemberLowering(
+            ".scan",
+            ".Scan",
+            ExpressionEmitter.MemberLoweringRoute.Materialized,
+            ExpressionEmitter.MemberContractOwner.Other);
+
+        Assert.Equal(
+            ["scan"],
+            ExpressionEmitter.CollectionContractMethodNamesFor([lowering]));
     }
 
     /// <summary>

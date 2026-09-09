@@ -945,6 +945,28 @@ public static class TransitionAnalyzer
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis)
     {
+        if (analysis is not null)
+        {
+            var namedScope = scope.ToDictionary(
+                pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal);
+            foreach (var site in BoundSites.Collect(
+                         node,
+                         namedScope,
+                         analysis,
+                         Array.Empty<PathGuard>(),
+                         candidate => candidate is WithExpr,
+                         baseTypes: scope))
+            {
+                var update = (WithExpr)site.Node;
+                var baseType = ExpressionTypes.ResolveBoundType(
+                    update.Base, site.Scope, site.Types, site.BoundTypes, analysis);
+                if (baseType is null) continue;
+                foreach (var assignment in update.Assignments)
+                    CheckGovernedAssignment(baseType.Type.Name, assignment, symbols, diagnostics);
+            }
+            return;
+        }
+
         switch (node)
         {
             case Block block:
@@ -986,28 +1008,6 @@ public static class TransitionAnalyzer
                     if (arm.Guard is not null)
                         CollectGovernedWrites(arm.Guard, armScope, symbols, diagnostics, analysis);
                     CollectGovernedWrites(arm.Body, armScope, symbols, diagnostics, analysis);
-                }
-                return;
-            }
-            case CallExpr { Target: MemberAccessExpr member } call
-                when call.Arguments.Any(a => a is LambdaExpr):
-            {
-                CollectGovernedWrites(member.Object, scope, symbols, diagnostics, analysis);
-                for (var argumentIndex = 0; argumentIndex < call.Arguments.Count; argumentIndex++)
-                {
-                    var argument = call.Arguments[argumentIndex];
-                    if (argument is LambdaExpr lambda)
-                    {
-                        CollectGovernedLambdaWrites(
-                            lambda,
-                            CollectionLambdaParameterTypes(
-                                call, member, argumentIndex, scope, symbols, analysis),
-                            scope, symbols, diagnostics, analysis);
-                    }
-                    else
-                    {
-                        CollectGovernedWrites(argument, scope, symbols, diagnostics, analysis);
-                    }
                 }
                 return;
             }
@@ -1060,8 +1060,7 @@ public static class TransitionAnalyzer
                 var objectType = ResolveValueType(member.Object, scope, symbols, analysis);
                 return objectType is null
                     ? null
-                    : MemberStep(objectType, member.MemberName, symbols)
-                      ?? CollectionPropertyResult(member, objectType, symbols, analysis);
+                    : MemberStep(objectType, member.MemberName, symbols);
             }
             case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified:
             {
@@ -1149,12 +1148,7 @@ public static class TransitionAnalyzer
                 return (symbols.ResolveFunction(string.Join(".", q.Parts))?.Declaration as FunctionDecl)
                     ?.ReturnType;
             case MemberAccessExpr member:
-            {
-                var receiver = ResolveValueType(member.Object, scope, symbols, analysis);
-                return receiver is null
-                    ? null
-                    : CollectionCallResult(call, member, receiver, scope, symbols, analysis);
-            }
+                return null;
             default:
                 return null;
         }
@@ -1242,132 +1236,6 @@ public static class TransitionAnalyzer
             .DomainOf(symbols.ResolveType(subjectType.Name, includeErrorTypes: true), symbols)
             ?.PayloadOf(variantName);
     }
-
-    private static TypeRef?[] CollectionLambdaParameterTypes(
-        CallExpr call,
-        MemberAccessExpr member,
-        int argumentIndex,
-        Dictionary<string, TypeRef> scope,
-        SymbolTable symbols,
-        ModuleAnalysis? analysis)
-    {
-        var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
-        if (contract is null
-            || contract.Arity != call.Arguments.Count
-            || contract.CallbackArgumentIndex != argumentIndex)
-            return Array.Empty<TypeRef?>();
-        var receiver = ResolveValueType(member.Object, scope, symbols, analysis);
-        var resolved = receiver is null ? null : ResolveCollectionBase(receiver, symbols, analysis);
-        var element = resolved is null ? null : ElementTypeRef(resolved);
-        if (element is null) return Array.Empty<TypeRef?>();
-        return contract.CallbackKind switch
-        {
-            CollectionCallbackKind.Element => [element],
-            CollectionCallbackKind.Fold
-                when contract.SeedArgumentIndex >= 0
-                     && contract.SeedArgumentIndex < call.Arguments.Count
-                     && ResolveValueType(
-                         call.Arguments[contract.SeedArgumentIndex], scope, symbols, analysis) is { } seed =>
-                [seed, element],
-            CollectionCallbackKind.Reduce => [element, element],
-            _ => Array.Empty<TypeRef?>(),
-        };
-    }
-
-    private static void CollectGovernedLambdaWrites(
-        LambdaExpr lambda,
-        IReadOnlyList<TypeRef?> parameterTypes,
-        Dictionary<string, TypeRef> scope,
-        SymbolTable symbols,
-        List<Diagnostic> diagnostics,
-        ModuleAnalysis? analysis)
-    {
-        var lambdaScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
-        if (parameterTypes.Count > 0 && parameterTypes[0] is { } parameterType)
-            lambdaScope[lambda.Parameter] = parameterType;
-        else
-            lambdaScope.Remove(lambda.Parameter);
-        if (lambda.Body is LambdaExpr nested && parameterTypes.Count > 1)
-            CollectGovernedLambdaWrites(
-                nested, parameterTypes.Skip(1).ToList(), lambdaScope, symbols, diagnostics, analysis);
-        else
-            CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics, analysis);
-    }
-
-    private static TypeRef? CollectionPropertyResult(
-        MemberAccessExpr member, TypeRef receiver, SymbolTable symbols,
-        ModuleAnalysis? analysis)
-    {
-        var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
-        return contract is { Arity: 0, AllowsProperty: true }
-            ? CollectionResult(
-                contract, member, Array.Empty<AstNode>(), receiver, null, symbols, analysis)
-            : null;
-    }
-
-    private static TypeRef? CollectionCallResult(
-        CallExpr call,
-        MemberAccessExpr member,
-        TypeRef receiver,
-        Dictionary<string, TypeRef> scope,
-        SymbolTable symbols,
-        ModuleAnalysis? analysis)
-    {
-        var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
-        return contract is not null && contract.Arity == call.Arguments.Count
-            ? CollectionResult(contract, call, call.Arguments, receiver, scope, symbols, analysis)
-            : null;
-    }
-
-    private static TypeRef? CollectionResult(
-        CollectionOperationContract contract,
-        AstNode node,
-        IReadOnlyList<AstNode> arguments,
-        TypeRef receiver,
-        Dictionary<string, TypeRef>? scope,
-        SymbolTable symbols,
-        ModuleAnalysis? analysis)
-    {
-        var resolved = ResolveCollectionBase(receiver, symbols, analysis);
-        if (resolved is null) return null;
-        var element = ElementTypeRef(resolved);
-        var mapKey = resolved is { Name: "Map", TypeArgs.Count: 2 } ? resolved.TypeArgs[0] : null;
-        var mapValue = resolved is { Name: "Map", TypeArgs.Count: 2 } ? resolved.TypeArgs[1] : null;
-        var receiverMatches = contract.ReceiverKind switch
-        {
-            CollectionReceiverKind.List => resolved is { Name: "List", TypeArgs.Count: 1 },
-            CollectionReceiverKind.Map => resolved is { Name: "Map", TypeArgs.Count: 2 },
-            CollectionReceiverKind.String => resolved is { Name: "String", TypeArgs.Count: 0 },
-            CollectionReceiverKind.ListOrMap => resolved is { Name: "List", TypeArgs.Count: 1 }
-                or { Name: "Map", TypeArgs.Count: 2 },
-            _ => false,
-        };
-        if (!receiverMatches) return null;
-        return contract.ResultKind switch
-        {
-            CollectionResultKind.Receiver => receiver,
-            CollectionResultKind.StringList =>
-                new TypeRef("List", [TypeRef.Simple("String", node.Location)], node.Location),
-            CollectionResultKind.MapKeys when mapKey is not null =>
-                new TypeRef("List", [mapKey], node.Location),
-            CollectionResultKind.MapValues when mapValue is not null =>
-                new TypeRef("List", [mapValue], node.Location),
-            CollectionResultKind.FoldSeed
-                when scope is not null
-                     && contract.ResultArgumentIndex >= 0
-                     && contract.ResultArgumentIndex < arguments.Count =>
-                ResolveValueType(arguments[contract.ResultArgumentIndex], scope, symbols, analysis),
-            CollectionResultKind.ReduceElement => element,
-            CollectionResultKind.Boolean => TypeRef.Simple("Boolean", node.Location),
-            _ => null,
-        };
-    }
-
-    private static TypeRef? ResolveCollectionBase(
-        TypeRef type, SymbolTable symbols, ModuleAnalysis? analysis) =>
-        analysis is null
-            ? symbols.ResolveType(type.Name)?.Declaration is BuiltInMarker ? type : null
-            : analysis.ResolveBaseTypeRef(type);
 
     /// <summary>The typed value scope seeded from parameter / field
     /// declarations, keeping full <see cref="TypeRef"/>s so generic arguments
