@@ -534,11 +534,14 @@ internal static class BoundSites
             case CallExpr c:
             {
                 Visit(c.Target, scope, types, lets, sites, analysis, guards, select, binders, inScope);
-                var elementType = ExpressionTypes.CollectionLambdaParameterType(c, scope, types, analysis);
-                foreach (var argument in c.Arguments)
+                for (var argumentIndex = 0; argumentIndex < c.Arguments.Count; argumentIndex++)
                 {
+                    var argument = c.Arguments[argumentIndex];
                     if (argument is LambdaExpr lambda)
-                        VisitLambda(lambda, elementType, scope, types, lets, sites, analysis,
+                        VisitLambda(lambda,
+                            ExpressionTypes.CollectionLambdaParameterTypes(
+                                c, argumentIndex, scope, types, analysis),
+                            scope, types, lets, sites, analysis,
                             guards, select, binders, inScope);
                     else
                         Visit(argument, scope, types, lets, sites, analysis, guards, select, binders, inScope);
@@ -576,7 +579,7 @@ internal static class BoundSites
                 break;
             case LambdaExpr la:
             {
-                VisitLambda(la, null, scope, types, lets, sites, analysis,
+                VisitLambda(la, Array.Empty<TypeRef?>(), scope, types, lets, sites, analysis,
                     guards, select, binders, inScope);
                 break;
             }
@@ -595,7 +598,7 @@ internal static class BoundSites
 
     private static void VisitLambda(
         LambdaExpr lambda,
-        TypeRef? parameterType,
+        IReadOnlyList<TypeRef?> parameterTypes,
         Dictionary<string, string> scope,
         Dictionary<string, TypeRef> types,
         IReadOnlyDictionary<string, AstNode> lets,
@@ -606,6 +609,7 @@ internal static class BoundSites
         ISet<string>? binders,
         ISet<string> inScope)
     {
+        var parameterType = parameterTypes.Count > 0 ? parameterTypes[0] : null;
         var inner = new Dictionary<string, string>(scope, StringComparer.Ordinal);
         var innerTypes = new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
         binders?.Add(lambda.Parameter);
@@ -619,9 +623,19 @@ internal static class BoundSites
             inner[lambda.Parameter] = parameterType.Name;
             innerTypes[lambda.Parameter] = parameterType;
         }
-        Visit(lambda.Body, inner, innerTypes, DropLet(lets, lambda.Parameter), sites, analysis,
-            DropShadowed(guards, lambda.Parameter), select, binders,
-            Extend(inScope, new[] { lambda.Parameter }));
+        var innerLets = DropLet(lets, lambda.Parameter);
+        var innerGuards = DropShadowed(guards, lambda.Parameter);
+        var innerScope = Extend(inScope, new[] { lambda.Parameter });
+        if (lambda.Body is LambdaExpr nested && parameterTypes.Count > 1)
+        {
+            VisitLambda(nested, parameterTypes.Skip(1).ToList(), inner, innerTypes,
+                innerLets, sites, analysis, innerGuards, select, binders, innerScope);
+        }
+        else
+        {
+            Visit(lambda.Body, inner, innerTypes, innerLets, sites, analysis,
+                innerGuards, select, binders, innerScope);
+        }
     }
 
     // The declared-TypeRef map under a pattern: every name the pattern binds

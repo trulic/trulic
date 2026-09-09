@@ -824,6 +824,53 @@ public class CodeGenExecutionTests
         Assert.Equal(0, PropertyOf(state, "Total"));
     }
 
+    [Fact]
+    public void ProjectionHandler_PreservesGenericPayloadTypeForIntrinsics()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Payload
+
+            union Event {
+              Added(Items: List<Integer>)
+            }
+            shape State {
+              Final: Option<Integer>
+            }
+            projection State handles Event {
+              init { Final: None }
+              when Added(evt) {
+                return state with { Final: evt.Items.last };
+              }
+            }
+            """);
+
+        var reducer = EmittedType(asm, "Test.Payload.StateProjection");
+        var eventType = EmittedType(asm, "Test.Payload.Event");
+        var initial = StaticMember(reducer, "Initial")!;
+        var added = InvokeStatic(eventType, "Added", TrulicList.Of(1L, 2L, 3L))!;
+        var state = InvokeStatic(reducer, "Apply", initial, added)!;
+        var final = PropertyOf(state, "Final")!;
+
+        Assert.True((bool)PropertyOf(final, "IsSome")!);
+        Assert.Equal(3L, PropertyOf(final, "Value"));
+    }
+
+    [Fact]
+    public void StringLiteralIntrinsic_RemainsResolvedWhenStringIsShadowed()
+    {
+        var asm = CompileToAssembly("""
+            module Test.StringShadow
+
+            type String: Integer
+
+            pure HasPrefix(): Boolean {
+              return "alphabet".startsWith("alpha");
+            }
+            """);
+
+        Assert.True((bool)GetFunction(asm, "Test.StringShadow", "HasPrefix").Invoke(null, [])!);
+    }
+
     private static Type EmittedType(Assembly asm, string fullName) =>
         asm.GetType(fullName)
         ?? throw new InvalidOperationException($"Type '{fullName}' not found in emitted assembly");

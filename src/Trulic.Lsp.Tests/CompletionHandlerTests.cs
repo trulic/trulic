@@ -248,8 +248,76 @@ public class CompletionHandlerTests
         var completions = CompletionProvider.GetCompletions(
             workspace, "file:///intrinsic-alias.trulic", 6, 16);
 
-        Assert.Contains(completions, c => c.Label == "last" && c.Kind == CompKind.Function);
-        Assert.Contains(completions, c => c.Label == "distinct()" && c.Kind == CompKind.Function);
+        var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+        };
+        Assert.Equal(
+            [
+                new CompletionItem("distinct()", CompKind.Function, "List<T>"),
+                new CompletionItem("last", CompKind.Function, "List<T>"),
+            ],
+            completions.Where(c => intrinsicLabels.Contains(c.Label))
+                .OrderBy(c => c.Label, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    [Fact]
+    public void Handle_InsideAggregateLambda_UsesEachParameterRole()
+    {
+        const string source = """
+            module Test.AggregateComplete
+
+            pure Use(values: List<String>): String {
+              return values.fold("", acc => item => item.text);
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///aggregate-complete.trulic", source);
+        var sourceLine = source.Split('\n')[3];
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///aggregate-complete.trulic", 4,
+            sourceLine.IndexOf("item.", StringComparison.Ordinal) + "item.".Length + 1);
+
+        Assert.Equal(
+            [
+                new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("slice()", CompKind.Function, "String"),
+                new CompletionItem("startsWith()", CompKind.Function, "String"),
+            ],
+            completions.Where(c => c.Detail == "String")
+                .OrderBy(c => c.Label, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    [Fact]
+    public void Handle_InsideLambda_PrefersTheCursorBindingOverAnOuterParameter()
+    {
+        const string source = """
+            module Test.ShadowComplete
+
+            pure Use(value: Bytes, values: List<String>): List<String> {
+              return values.map(value => value.text);
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///shadow-complete.trulic", source);
+        var sourceLine = source.Split('\n')[3];
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///shadow-complete.trulic", 4,
+            sourceLine.LastIndexOf("value.", StringComparison.Ordinal) + "value.".Length + 1);
+
+        Assert.Equal(
+            [
+                new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("slice()", CompKind.Function, "String"),
+                new CompletionItem("startsWith()", CompKind.Function, "String"),
+            ],
+            completions.Where(c => c.Detail is "String" or "Bytes")
+                .OrderBy(c => c.Label, StringComparer.Ordinal)
+                .ToList());
     }
 
     [Fact]

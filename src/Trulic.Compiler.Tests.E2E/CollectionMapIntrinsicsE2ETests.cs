@@ -1114,6 +1114,45 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     [Fact]
+    public void FoldAndReduce_BindEveryCurriedParameterAndReturnTheAggregateType()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Aggregates
+
+            pure Folded(values: List<String>): String {
+              return values.fold("seed", acc => item => acc.slice(0, 1) + item.slice(0, 1)).slice(0, 3);
+            }
+            pure Reduced(values: List<String>): String {
+              return values.reduce(left => right => left.slice(0, 1) + right.slice(0, 1)).slice(0, 2);
+            }
+            """);
+
+        var values = TrulicList.Of("alpha", "beta", "charlie");
+        Assert.Equal("sc", (string)GetFunction(asm, "Test.Aggregates", "Folded").Invoke(null, [values])!);
+        Assert.Equal("ac", (string)GetFunction(asm, "Test.Aggregates", "Reduced").Invoke(null, [values])!);
+    }
+
+    [Fact]
+    public void MapValues_PropertyAndCallComposeWithElementIntrinsics()
+    {
+        var asm = CompileToAssembly("""
+            module Test.MapValues
+
+            pure Property(values: Map<String, String>): List<String> {
+              return values.values.map(value => value.slice(0, 1));
+            }
+            pure Call(values: Map<String, String>): List<String> {
+              return values.values().map(value => value.slice(0, 1));
+            }
+            """);
+
+        var values = new TrulicMap<string, string>().Set("b", "beta").Set("a", "alpha");
+        var expected = TrulicList.Of("a", "b");
+        Assert.Equal(expected, GetFunction(asm, "Test.MapValues", "Property").Invoke(null, [values]));
+        Assert.Equal(expected, GetFunction(asm, "Test.MapValues", "Call").Invoke(null, [values]));
+    }
+
+    [Fact]
     public void MapLiteral_LastWriteWinsOnADuplicateKey()
     {
         var asm = CompileToAssembly("""

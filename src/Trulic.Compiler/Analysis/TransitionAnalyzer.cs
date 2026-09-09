@@ -765,12 +765,16 @@ public static class TransitionAnalyzer
     /// initial state rather than traversing an edge — stays legal.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        FunctionDecl func, SymbolTable symbols)
+        FunctionDecl func, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(func, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        FunctionDecl func, SymbolTable symbols, ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
         var scope = TypeScope(func.Params.Select(p => (p.Name, p.Type)));
         foreach (var root in FunctionCodeRoots(func))
-            CollectGovernedWrites(root, scope, symbols, diagnostics);
+            CollectGovernedWrites(root, scope, symbols, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -781,12 +785,18 @@ public static class TransitionAnalyzer
     /// exactly as in a function body.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        ProjectionDecl projection, SymbolTable symbols)
+        ProjectionDecl projection, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(projection, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        ProjectionDecl projection, SymbolTable symbols, ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
-        CollectGovernedWrites(projection.InitBlock, ProjectionTypeScope(projection, null), symbols, diagnostics);
+        CollectGovernedWrites(
+            projection.InitBlock, ProjectionTypeScope(projection, null), symbols, diagnostics, analysis);
         foreach (var handler in projection.Handlers)
-            CollectGovernedWrites(handler.Body, ProjectionTypeScope(projection, handler), symbols, diagnostics);
+            CollectGovernedWrites(
+                handler.Body, ProjectionTypeScope(projection, handler), symbols, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -812,12 +822,17 @@ public static class TransitionAnalyzer
     /// as a <c>with</c> base resolves to its declared type.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols)
+        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(checks, fields, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols,
+        ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
         var scope = TypeScope(fields.Select(f => (f.Name, f.Type)));
         foreach (var root in CheckClauseRoots(checks))
-            CollectGovernedWrites(root, scope, symbols, diagnostics);
+            CollectGovernedWrites(root, scope, symbols, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -827,7 +842,11 @@ public static class TransitionAnalyzer
     /// <c>value</c> to the alias's base type.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        TypeAliasDecl alias, SymbolTable symbols)
+        TypeAliasDecl alias, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(alias, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        TypeAliasDecl alias, SymbolTable symbols, ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
         var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal)
@@ -835,7 +854,7 @@ public static class TransitionAnalyzer
             ["value"] = alias.BaseType,
         };
         foreach (var root in CheckClauseRoots(alias.Checks))
-            CollectGovernedWrites(root, scope, symbols, diagnostics);
+            CollectGovernedWrites(root, scope, symbols, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -849,23 +868,34 @@ public static class TransitionAnalyzer
     /// expressions can still write ANOTHER declaration's governed field and is
     /// flagged like any other write.
     /// </summary>
-    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(ShapeDecl shape, SymbolTable symbols) =>
-        GovernedWritesForDecl(shape.Fields, shape.Checks, shape.Transitions, symbols);
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        ShapeDecl shape, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(shape, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        ShapeDecl shape, SymbolTable symbols, ModuleAnalysis? analysis) =>
+        GovernedWritesForDecl(shape.Fields, shape.Checks, shape.Transitions, symbols, analysis);
 
     /// <summary>#365 for a whole entity — see the shape overload.</summary>
-    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(EntityDecl entity, SymbolTable symbols) =>
-        GovernedWritesForDecl(entity.Fields, entity.Checks, entity.Transitions, symbols);
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        EntityDecl entity, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(entity, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        EntityDecl entity, SymbolTable symbols, ModuleAnalysis? analysis) =>
+        GovernedWritesForDecl(entity.Fields, entity.Checks, entity.Transitions, symbols, analysis);
 
     private static List<Diagnostic> GovernedWritesForDecl(
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<CheckClause> checks,
         TransitionsBlock? transitions,
-        SymbolTable symbols)
+        SymbolTable symbols,
+        ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
         var fieldScope = TypeScope(fields.Select(f => (f.Name, f.Type)));
         foreach (var root in CheckClauseRoots(checks))
-            CollectGovernedWrites(root, fieldScope, symbols, diagnostics);
+            CollectGovernedWrites(root, fieldScope, symbols, diagnostics, analysis);
 
         if (transitions is null)
             return diagnostics;
@@ -878,12 +908,12 @@ public static class TransitionAnalyzer
             {
                 foreach (var check in arrow.Checks)
                 {
-                    CollectGovernedWrites(check.Condition, scope, symbols, diagnostics);
-                    CollectGovernedWrites(check.RejectsExpr, scope, symbols, diagnostics);
+                    CollectGovernedWrites(check.Condition, scope, symbols, diagnostics, analysis);
+                    CollectGovernedWrites(check.RejectsExpr, scope, symbols, diagnostics, analysis);
                 }
-                CollectGovernedWrites(arrow.TargetVariant, scope, symbols, diagnostics);
+                CollectGovernedWrites(arrow.TargetVariant, scope, symbols, diagnostics, analysis);
                 foreach (var update in arrow.WithUpdates)
-                    CollectGovernedWrites(update.Value, scope, symbols, diagnostics);
+                    CollectGovernedWrites(update.Value, scope, symbols, diagnostics, analysis);
             }
         }
         return diagnostics;
@@ -912,7 +942,8 @@ public static class TransitionAnalyzer
         AstNode node,
         Dictionary<string, TypeRef> scope,
         SymbolTable symbols,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis)
     {
         switch (node)
         {
@@ -923,11 +954,11 @@ public static class TransitionAnalyzer
                 var blockScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
                 foreach (var stmt in block.Statements)
                 {
-                    CollectGovernedWrites(stmt, blockScope, symbols, diagnostics);
+                    CollectGovernedWrites(stmt, blockScope, symbols, diagnostics, analysis);
                     if (stmt is LetStatement let)
                     {
                         var letType = let.TypeAnnotation
-                            ?? ResolveValueType(let.Value, blockScope, symbols);
+                            ?? ResolveValueType(let.Value, blockScope, symbols, analysis);
                         if (letType is not null)
                             blockScope[let.Name] = letType;
                         else
@@ -935,13 +966,13 @@ public static class TransitionAnalyzer
                     }
                 }
                 if (block.TrailingExpr is not null)
-                    CollectGovernedWrites(block.TrailingExpr, blockScope, symbols, diagnostics);
+                    CollectGovernedWrites(block.TrailingExpr, blockScope, symbols, diagnostics, analysis);
                 return;
             }
             case MatchExpr match:
             {
-                CollectGovernedWrites(match.Subject, scope, symbols, diagnostics);
-                var subjectType = ResolveValueType(match.Subject, scope, symbols);
+                CollectGovernedWrites(match.Subject, scope, symbols, diagnostics, analysis);
+                var subjectType = ResolveValueType(match.Subject, scope, symbols, analysis);
                 foreach (var arm in match.Arms)
                 {
                     var armScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
@@ -953,35 +984,29 @@ public static class TransitionAnalyzer
                             armScope.Remove(name);
                     }
                     if (arm.Guard is not null)
-                        CollectGovernedWrites(arm.Guard, armScope, symbols, diagnostics);
-                    CollectGovernedWrites(arm.Body, armScope, symbols, diagnostics);
+                        CollectGovernedWrites(arm.Guard, armScope, symbols, diagnostics, analysis);
+                    CollectGovernedWrites(arm.Body, armScope, symbols, diagnostics, analysis);
                 }
                 return;
             }
             case CallExpr { Target: MemberAccessExpr member } call
                 when call.Arguments.Any(a => a is LambdaExpr):
             {
-                // A collection method taking a lambda: a UNARY lambda passed to
-                // an element method binds its parameter to the receiver's
-                // element type (`c.Items.map(o => …)` with `Items: List<Order>`
-                // binds `o: Order`). A curried lambda (fold's `acc => x => …`)
-                // is not element-typed and shadows instead.
-                CollectGovernedWrites(member.Object, scope, symbols, diagnostics);
-                var element = LambdaElementType(member, scope, symbols);
-                foreach (var argument in call.Arguments)
+                CollectGovernedWrites(member.Object, scope, symbols, diagnostics, analysis);
+                for (var argumentIndex = 0; argumentIndex < call.Arguments.Count; argumentIndex++)
                 {
+                    var argument = call.Arguments[argumentIndex];
                     if (argument is LambdaExpr lambda)
                     {
-                        var lambdaScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
-                        if (element is not null && lambda.Body is not LambdaExpr)
-                            lambdaScope[lambda.Parameter] = element;
-                        else
-                            lambdaScope.Remove(lambda.Parameter);
-                        CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics);
+                        CollectGovernedLambdaWrites(
+                            lambda,
+                            CollectionLambdaParameterTypes(
+                                call, member, argumentIndex, scope, symbols, analysis),
+                            scope, symbols, diagnostics, analysis);
                     }
                     else
                     {
-                        CollectGovernedWrites(argument, scope, symbols, diagnostics);
+                        CollectGovernedWrites(argument, scope, symbols, diagnostics, analysis);
                     }
                 }
                 return;
@@ -992,12 +1017,12 @@ public static class TransitionAnalyzer
                 // source for its parameter — shadow it honestly.
                 var lambdaScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
                 lambdaScope.Remove(lambda.Parameter);
-                CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics);
+                CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics, analysis);
                 return;
             }
             case WithExpr with:
             {
-                var baseType = ResolveValueType(with.Base, scope, symbols);
+                var baseType = ResolveValueType(with.Base, scope, symbols, analysis);
                 if (baseType is not null)
                 {
                     foreach (var assignment in with.Assignments)
@@ -1008,7 +1033,7 @@ public static class TransitionAnalyzer
         }
 
         foreach (var child in AstWalk.Children(node))
-            CollectGovernedWrites(child, scope, symbols, diagnostics);
+            CollectGovernedWrites(child, scope, symbols, diagnostics, analysis);
     }
 
     /// <summary>
@@ -1023,7 +1048,8 @@ public static class TransitionAnalyzer
     /// agree.
     /// </summary>
     private static TypeRef? ResolveValueType(
-        AstNode node, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+        AstNode node, Dictionary<string, TypeRef> scope, SymbolTable symbols,
+        ModuleAnalysis? analysis)
     {
         switch (node)
         {
@@ -1031,8 +1057,11 @@ public static class TransitionAnalyzer
                 return scope.TryGetValue(id.Name, out var bound) ? bound : null;
             case MemberAccessExpr member:
             {
-                var objectType = ResolveValueType(member.Object, scope, symbols);
-                return objectType is null ? null : MemberStep(objectType, member.MemberName, symbols);
+                var objectType = ResolveValueType(member.Object, scope, symbols, analysis);
+                return objectType is null
+                    ? null
+                    : MemberStep(objectType, member.MemberName, symbols)
+                      ?? CollectionPropertyResult(member, objectType, symbols, analysis);
             }
             case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified:
             {
@@ -1052,15 +1081,15 @@ public static class TransitionAnalyzer
             }
             case IndexExpr index:
             {
-                var collectionType = ResolveValueType(index.Collection, scope, symbols);
+                var collectionType = ResolveValueType(index.Collection, scope, symbols, analysis);
                 return collectionType is null ? null : ElementTypeRef(collectionType);
             }
             case IfExpr ifExpr:
             {
                 // Attribute only when both branches agree — a diverging branch
                 // pair cannot be pinned to one declaration.
-                var thenType = ResolveValueType(ifExpr.ThenBranch, scope, symbols);
-                var elseType = ResolveValueType(ifExpr.ElseBranch, scope, symbols);
+                var thenType = ResolveValueType(ifExpr.ThenBranch, scope, symbols, analysis);
+                var elseType = ResolveValueType(ifExpr.ElseBranch, scope, symbols, analysis);
                 return thenType is not null && elseType is not null
                     && string.Equals(thenType.Name, elseType.Name, StringComparison.Ordinal)
                     ? thenType
@@ -1070,13 +1099,13 @@ public static class TransitionAnalyzer
                 // An if-expression branch is a statement-less block whose value
                 // is its trailing expression. A block WITH statements may bind
                 // lets this scope doesn't carry — leave it unresolved.
-                return ResolveValueType(block.TrailingExpr, scope, symbols);
+                return ResolveValueType(block.TrailingExpr, scope, symbols, analysis);
             case WithExpr with:
-                return ResolveValueType(with.Base, scope, symbols);
+                return ResolveValueType(with.Base, scope, symbols, analysis);
             case ConstructExpr construct:
                 return construct.Type;
             case CallExpr call:
-                return CalleeReturnType(call, scope, symbols);
+                return CalleeReturnType(call, scope, symbols, analysis);
             default:
                 return null;
         }
@@ -1100,17 +1129,6 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Intrinsic member calls whose result type equals the receiver's type
-    /// (<c>filter</c>/<c>sort</c> return the same list, <c>add</c>/<c>set</c>
-    /// the same collection), so a chain like
-    /// <c>Items.filter(p).map(…)</c> keeps its element type. <c>map</c> is
-    /// deliberately absent — its result element is the lambda's result type,
-    /// which this walk does not model (the honest residual).
-    /// </summary>
-    private static readonly HashSet<string> SameShapeIntrinsics =
-        new(StringComparer.Ordinal) { "filter", "sort", "add", "set" };
-
-    /// <summary>
     /// The declared return type of a user-function call — <c>MakeOrder()</c>,
     /// or <c>Shared.MakeOrder()</c> via the joined alias-qualified name the
     /// import registered — or the receiver's own type for a same-shape
@@ -1120,7 +1138,8 @@ public static class TransitionAnalyzer
     /// name would misattribute the value's type.
     /// </summary>
     private static TypeRef? CalleeReturnType(
-        CallExpr call, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+        CallExpr call, Dictionary<string, TypeRef> scope, SymbolTable symbols,
+        ModuleAnalysis? analysis)
     {
         switch (call.Target)
         {
@@ -1129,8 +1148,13 @@ public static class TransitionAnalyzer
             case QualifiedIdentifierExpr q:
                 return (symbols.ResolveFunction(string.Join(".", q.Parts))?.Declaration as FunctionDecl)
                     ?.ReturnType;
-            case MemberAccessExpr member when SameShapeIntrinsics.Contains(member.MemberName):
-                return ResolveValueType(member.Object, scope, symbols);
+            case MemberAccessExpr member:
+            {
+                var receiver = ResolveValueType(member.Object, scope, symbols, analysis);
+                return receiver is null
+                    ? null
+                    : CollectionCallResult(call, member, receiver, scope, symbols, analysis);
+            }
             default:
                 return null;
         }
@@ -1219,21 +1243,131 @@ public static class TransitionAnalyzer
             ?.PayloadOf(variantName);
     }
 
-    /// <summary>
-    /// The element type a unary lambda parameter binds to when passed to a
-    /// collection element method — the receiver's <c>List&lt;T&gt;</c> element
-    /// (or <c>Map&lt;K, V&gt;</c> value) for an
-    /// <see cref="IntrinsicMemberCalls.TakesElementLambda"/> call; null for any other method
-    /// or an unresolvable receiver.
-    /// </summary>
-    private static TypeRef? LambdaElementType(
-        MemberAccessExpr member, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+    private static TypeRef?[] CollectionLambdaParameterTypes(
+        CallExpr call,
+        MemberAccessExpr member,
+        int argumentIndex,
+        Dictionary<string, TypeRef> scope,
+        SymbolTable symbols,
+        ModuleAnalysis? analysis)
     {
-        if (!IntrinsicMemberCalls.TakesElementLambda(member.MemberName))
-            return null;
-        var receiver = ResolveValueType(member.Object, scope, symbols);
-        return receiver is null ? null : ElementTypeRef(receiver);
+        var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
+        if (contract is null
+            || contract.Arity != call.Arguments.Count
+            || contract.CallbackArgumentIndex != argumentIndex)
+            return Array.Empty<TypeRef?>();
+        var receiver = ResolveValueType(member.Object, scope, symbols, analysis);
+        var resolved = receiver is null ? null : ResolveCollectionBase(receiver, symbols, analysis);
+        var element = resolved is null ? null : ElementTypeRef(resolved);
+        if (element is null) return Array.Empty<TypeRef?>();
+        return contract.CallbackKind switch
+        {
+            CollectionCallbackKind.Element => [element],
+            CollectionCallbackKind.Fold
+                when contract.SeedArgumentIndex >= 0
+                     && contract.SeedArgumentIndex < call.Arguments.Count
+                     && ResolveValueType(
+                         call.Arguments[contract.SeedArgumentIndex], scope, symbols, analysis) is { } seed =>
+                [seed, element],
+            CollectionCallbackKind.Reduce => [element, element],
+            _ => Array.Empty<TypeRef?>(),
+        };
     }
+
+    private static void CollectGovernedLambdaWrites(
+        LambdaExpr lambda,
+        IReadOnlyList<TypeRef?> parameterTypes,
+        Dictionary<string, TypeRef> scope,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis)
+    {
+        var lambdaScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
+        if (parameterTypes.Count > 0 && parameterTypes[0] is { } parameterType)
+            lambdaScope[lambda.Parameter] = parameterType;
+        else
+            lambdaScope.Remove(lambda.Parameter);
+        if (lambda.Body is LambdaExpr nested && parameterTypes.Count > 1)
+            CollectGovernedLambdaWrites(
+                nested, parameterTypes.Skip(1).ToList(), lambdaScope, symbols, diagnostics, analysis);
+        else
+            CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics, analysis);
+    }
+
+    private static TypeRef? CollectionPropertyResult(
+        MemberAccessExpr member, TypeRef receiver, SymbolTable symbols,
+        ModuleAnalysis? analysis)
+    {
+        var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
+        return contract is { Arity: 0, AllowsProperty: true }
+            ? CollectionResult(
+                contract, member, Array.Empty<AstNode>(), receiver, null, symbols, analysis)
+            : null;
+    }
+
+    private static TypeRef? CollectionCallResult(
+        CallExpr call,
+        MemberAccessExpr member,
+        TypeRef receiver,
+        Dictionary<string, TypeRef> scope,
+        SymbolTable symbols,
+        ModuleAnalysis? analysis)
+    {
+        var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
+        return contract is not null && contract.Arity == call.Arguments.Count
+            ? CollectionResult(contract, call, call.Arguments, receiver, scope, symbols, analysis)
+            : null;
+    }
+
+    private static TypeRef? CollectionResult(
+        CollectionOperationContract contract,
+        AstNode node,
+        IReadOnlyList<AstNode> arguments,
+        TypeRef receiver,
+        Dictionary<string, TypeRef>? scope,
+        SymbolTable symbols,
+        ModuleAnalysis? analysis)
+    {
+        var resolved = ResolveCollectionBase(receiver, symbols, analysis);
+        if (resolved is null) return null;
+        var element = ElementTypeRef(resolved);
+        var mapKey = resolved is { Name: "Map", TypeArgs.Count: 2 } ? resolved.TypeArgs[0] : null;
+        var mapValue = resolved is { Name: "Map", TypeArgs.Count: 2 } ? resolved.TypeArgs[1] : null;
+        var receiverMatches = contract.ReceiverKind switch
+        {
+            CollectionReceiverKind.List => resolved is { Name: "List", TypeArgs.Count: 1 },
+            CollectionReceiverKind.Map => resolved is { Name: "Map", TypeArgs.Count: 2 },
+            CollectionReceiverKind.String => resolved is { Name: "String", TypeArgs.Count: 0 },
+            CollectionReceiverKind.ListOrMap => resolved is { Name: "List", TypeArgs.Count: 1 }
+                or { Name: "Map", TypeArgs.Count: 2 },
+            _ => false,
+        };
+        if (!receiverMatches) return null;
+        return contract.ResultKind switch
+        {
+            CollectionResultKind.Receiver => receiver,
+            CollectionResultKind.StringList =>
+                new TypeRef("List", [TypeRef.Simple("String", node.Location)], node.Location),
+            CollectionResultKind.MapKeys when mapKey is not null =>
+                new TypeRef("List", [mapKey], node.Location),
+            CollectionResultKind.MapValues when mapValue is not null =>
+                new TypeRef("List", [mapValue], node.Location),
+            CollectionResultKind.FoldSeed
+                when scope is not null
+                     && contract.ResultArgumentIndex >= 0
+                     && contract.ResultArgumentIndex < arguments.Count =>
+                ResolveValueType(arguments[contract.ResultArgumentIndex], scope, symbols, analysis),
+            CollectionResultKind.ReduceElement => element,
+            CollectionResultKind.Boolean => TypeRef.Simple("Boolean", node.Location),
+            _ => null,
+        };
+    }
+
+    private static TypeRef? ResolveCollectionBase(
+        TypeRef type, SymbolTable symbols, ModuleAnalysis? analysis) =>
+        analysis is null
+            ? symbols.ResolveType(type.Name)?.Declaration is BuiltInMarker ? type : null
+            : analysis.ResolveBaseTypeRef(type);
 
     /// <summary>The typed value scope seeded from parameter / field
     /// declarations, keeping full <see cref="TypeRef"/>s so generic arguments
@@ -1337,12 +1471,10 @@ public static class TransitionAnalyzer
         return fields?.FirstOrDefault(f => f.Name == fieldName)?.Type;
     }
 
-    /// <summary>The element type an indexed path segment steps into:
-    /// <c>List&lt;T&gt;</c> → <c>T</c>, <c>Map&lt;K, V&gt;</c> → <c>V</c>.</summary>
+    /// <summary>The element type an indexed List path segment steps into.</summary>
     private static TypeRef? ElementTypeRef(TypeRef collection) => collection switch
     {
         { Name: "List", TypeArgs.Count: 1 } => collection.TypeArgs[0],
-        { Name: "Map", TypeArgs.Count: 2 } => collection.TypeArgs[1],
         _ => null,
     };
 

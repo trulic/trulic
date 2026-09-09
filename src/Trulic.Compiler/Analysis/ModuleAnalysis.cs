@@ -131,8 +131,8 @@ internal sealed class ModuleAnalysis
     // that names its union (`SomeUnion.Variants.Bumped`) types from THIS union's
     // variant even when the bare variant name is ambiguous across unions (#394
     // :1449). The owner disambiguates, so no bare-name poison applies.
-    private readonly IReadOnlyDictionary<(string Union, string Variant), IReadOnlyList<string>> _ownerPositionalFieldTypes;
-    private readonly IReadOnlyDictionary<(string Union, string Variant), Dictionary<string, string>> _ownerNamedFieldTypes;
+    private readonly IReadOnlyDictionary<(string Union, string Variant), IReadOnlyList<TypeRef>> _ownerPositionalFieldTypes;
+    private readonly IReadOnlyDictionary<(string Union, string Variant), Dictionary<string, TypeRef>> _ownerNamedFieldTypes;
 
     // Declared-equality model per visible shape / entity (#367): the fields
     // whose equality decides a value's equality. Poisoned names are removed
@@ -181,8 +181,8 @@ internal sealed class ModuleAnalysis
         IReadOnlyCollection<string> ambiguousFieldAliases,
         IReadOnlyDictionary<string, IReadOnlyList<string>> variantPositionalFieldTypes,
         IReadOnlyDictionary<string, Dictionary<string, string>> variantNamedFieldTypes,
-        IReadOnlyDictionary<(string, string), IReadOnlyList<string>> ownerPositionalFieldTypes,
-        IReadOnlyDictionary<(string, string), Dictionary<string, string>> ownerNamedFieldTypes,
+        IReadOnlyDictionary<(string, string), IReadOnlyList<TypeRef>> ownerPositionalFieldTypes,
+        IReadOnlyDictionary<(string, string), Dictionary<string, TypeRef>> ownerNamedFieldTypes,
         IReadOnlyDictionary<string, AggregateEquality> equalityModels,
         IReadOnlyCollection<string> ambiguousAggregates,
         IReadOnlyCollection<string> declaredAggregates,
@@ -603,8 +603,8 @@ internal sealed class ModuleAnalysis
         // in a DIFFERENT union: a qualified pattern types even when the bare name
         // is ambiguous (#394 :1449). Only two same-NAMED unions (rare) poison a
         // shared (union, variant) key.
-        var ownerPositional = new Dictionary<(string, string), IReadOnlyList<string>>();
-        var ownerNamed = new Dictionary<(string, string), Dictionary<string, string>>();
+        var ownerPositional = new Dictionary<(string, string), IReadOnlyList<TypeRef>>();
+        var ownerNamed = new Dictionary<(string, string), Dictionary<string, TypeRef>>();
         var poisonedOwnerKeys = new HashSet<(string, string)>();
         var variantFieldType = new Dictionary<(string, string), string>();
         var poisonedVariantKeys = new HashSet<(string, string)>();
@@ -614,9 +614,10 @@ internal sealed class ModuleAnalysis
                 var okey = (domain.Name, variant.Name);
                 if (!poisonedOwnerKeys.Contains(okey))
                 {
-                    var orderedByOwner = variant.Fields.Select(f => f.Type.Name).ToList();
+                    var orderedByOwner = variant.Fields.Select(f => f.Type).ToList();
                     if (ownerPositional.TryGetValue(okey, out var seenOwner)
-                        && !seenOwner.SequenceEqual(orderedByOwner, StringComparer.Ordinal))
+                        && !seenOwner.Select(RenderTypeRef).SequenceEqual(
+                            orderedByOwner.Select(RenderTypeRef), StringComparer.Ordinal))
                     {
                         // Two same-named unions declare this variant differently.
                         ownerPositional.Remove(okey);
@@ -626,8 +627,8 @@ internal sealed class ModuleAnalysis
                     else
                     {
                         ownerPositional[okey] = orderedByOwner;
-                        var byFieldOwner = new Dictionary<string, string>(StringComparer.Ordinal);
-                        foreach (var f in variant.Fields) byFieldOwner[f.Name] = f.Type.Name;
+                        var byFieldOwner = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+                        foreach (var f in variant.Fields) byFieldOwner[f.Name] = f.Type;
                         ownerNamed[okey] = byFieldOwner;
                     }
                 }
@@ -1328,6 +1329,9 @@ internal sealed class ModuleAnalysis
     /// key is poisoned by two same-named unions.
     /// </summary>
     public string? VariantPayloadTypeName(string unionName, string variantName, int index) =>
+        VariantPayloadTypeRef(unionName, variantName, index)?.Name;
+
+    public TypeRef? VariantPayloadTypeRef(string unionName, string variantName, int index) =>
         _ownerPositionalFieldTypes.TryGetValue((unionName, variantName), out var types)
             && index >= 0 && index < types.Count
             ? types[index]
@@ -1337,6 +1341,9 @@ internal sealed class ModuleAnalysis
     /// declared type of field <paramref name="fieldName"/> on variant
     /// <paramref name="variantName"/> of union <paramref name="unionName"/>.</summary>
     public string? VariantNamedFieldTypeName(string unionName, string variantName, string fieldName) =>
+        VariantNamedFieldTypeRef(unionName, variantName, fieldName)?.Name;
+
+    public TypeRef? VariantNamedFieldTypeRef(string unionName, string variantName, string fieldName) =>
         _ownerNamedFieldTypes.TryGetValue((unionName, variantName), out var byField)
             && byField.TryGetValue(fieldName, out var type)
             ? type

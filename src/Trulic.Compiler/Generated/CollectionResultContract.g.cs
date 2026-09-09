@@ -11,12 +11,14 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// <remarks>
 /// <para><strong>Variants:</strong></para>
 /// <list type="bullet">
-///   <item><description><c>SameList</c></description></item>
-///   <item><description><c>LambdaList</c></description></item>
+///   <item><description><c>ReceiverResult</c></description></item>
+///   <item><description><c>LambdaList(ArgumentIndex: long)</c></description></item>
 ///   <item><description><c>StringList</c></description></item>
 ///   <item><description><c>MapKeys</c></description></item>
 ///   <item><description><c>MapValues</c></description></item>
-///   <item><description><c>Unknown</c></description></item>
+///   <item><description><c>FoldSeed(ArgumentIndex: long)</c></description></item>
+///   <item><description><c>ReduceElement</c></description></item>
+///   <item><description><c>BooleanResult</c></description></item>
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -31,20 +33,70 @@ public abstract record CollectionResultContract
     /// </summary>
     public static class Variants
     {
-        public sealed record SameList() : CollectionResultContract;
-        public sealed record LambdaList() : CollectionResultContract;
+        public sealed record ReceiverResult() : CollectionResultContract;
+        public sealed record LambdaList(long ArgumentIndex) : CollectionResultContract
+        {
+            public bool Equals(LambdaList? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.ArgumentIndex, other.ArgumentIndex);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.ArgumentIndex));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.ArgumentIndex));
+                return true;
+            }
+
+        }
         public sealed record StringList() : CollectionResultContract;
         public sealed record MapKeys() : CollectionResultContract;
         public sealed record MapValues() : CollectionResultContract;
-        public sealed record Unknown() : CollectionResultContract;
+        public sealed record FoldSeed(long ArgumentIndex) : CollectionResultContract
+        {
+            public bool Equals(FoldSeed? other)
+            {
+                if (other is null) return false;
+                if (object.ReferenceEquals(this, other)) return true;
+                return base.Equals(other)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.ArgumentIndex, other.ArgumentIndex);
+            }
+
+            public override int GetHashCode()
+            {
+                var hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.ArgumentIndex));
+                return hash;
+            }
+
+            protected override bool PrintMembers(System.Text.StringBuilder builder)
+            {
+                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.ArgumentIndex));
+                return true;
+            }
+
+        }
+        public sealed record ReduceElement() : CollectionResultContract;
+        public sealed record BooleanResult() : CollectionResultContract;
     }
 
-    public static readonly CollectionResultContract SameList = new Variants.SameList();
-    public static readonly CollectionResultContract LambdaList = new Variants.LambdaList();
+    public static readonly CollectionResultContract ReceiverResult = new Variants.ReceiverResult();
+    public static CollectionResultContract LambdaList(long argumentIndex) => new Variants.LambdaList(argumentIndex);
     public static readonly CollectionResultContract StringList = new Variants.StringList();
     public static readonly CollectionResultContract MapKeys = new Variants.MapKeys();
     public static readonly CollectionResultContract MapValues = new Variants.MapValues();
-    public static readonly CollectionResultContract Unknown = new Variants.Unknown();
+    public static CollectionResultContract FoldSeed(long argumentIndex) => new Variants.FoldSeed(argumentIndex);
+    public static readonly CollectionResultContract ReduceElement = new Variants.ReduceElement();
+    public static readonly CollectionResultContract BooleanResult = new Variants.BooleanResult();
 
     public static ParseResult<CollectionResultContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<CollectionResultContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -54,16 +106,25 @@ public abstract record CollectionResultContract
         var errors = new List<ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<CollectionResultContract>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "SameList, LambdaList, StringList, MapKeys, MapValues, Unknown" })); return ParseResult.Failure<CollectionResultContract>(errors); }
+        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ReceiverResult, LambdaList, StringList, MapKeys, MapValues, FoldSeed, ReduceElement, BooleanResult" })); return ParseResult.Failure<CollectionResultContract>(errors); }
         switch (__tag)
         {
-            case "SameList":
+            case "ReceiverResult":
             {
-                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.SameList);
+                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.ReceiverResult);
             }
             case "LambdaList":
             {
-                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.LambdaList);
+                var __vp = __TrulicParseSupport.Combine(path, "LambdaList");
+                long ArgumentIndex = default!;
+                var __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out var __raw_ArgumentIndex);
+                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                else
+                {
+                    if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out var __v_0)) { ArgumentIndex = __v_0; _ = true; }
+                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
+                }
+                return errors.Count == 0 ? ParseResult.Success<CollectionResultContract>(CollectionResultContract.LambdaList(ArgumentIndex)) : ParseResult.Failure<CollectionResultContract>(errors);
             }
             case "StringList":
             {
@@ -77,12 +138,29 @@ public abstract record CollectionResultContract
             {
                 return ParseResult.Success<CollectionResultContract>(CollectionResultContract.MapValues);
             }
-            case "Unknown":
+            case "FoldSeed":
             {
-                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.Unknown);
+                var __vp = __TrulicParseSupport.Combine(path, "FoldSeed");
+                long ArgumentIndex = default!;
+                var __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out var __raw_ArgumentIndex);
+                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                else
+                {
+                    if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out var __v_0)) { ArgumentIndex = __v_0; _ = true; }
+                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
+                }
+                return errors.Count == 0 ? ParseResult.Success<CollectionResultContract>(CollectionResultContract.FoldSeed(ArgumentIndex)) : ParseResult.Failure<CollectionResultContract>(errors);
+            }
+            case "ReduceElement":
+            {
+                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.ReduceElement);
+            }
+            case "BooleanResult":
+            {
+                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.BooleanResult);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "SameList, LambdaList, StringList, MapKeys, MapValues, Unknown" }));
+                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ReceiverResult, LambdaList, StringList, MapKeys, MapValues, FoldSeed, ReduceElement, BooleanResult" }));
                 return ParseResult.Failure<CollectionResultContract>(errors);
         }
     }

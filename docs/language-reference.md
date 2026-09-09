@@ -5828,8 +5828,8 @@ all. The narrowing rule does not read a member's argument slot there either.
 Each edge is a probe: `probes/961-parenless-hop-in-a-check-chain` for the
 segment boundary, whose mechanism is **#810**, and
 `probes/961-check-clause-argument-narrowing` for the unread slot. Both manifests
-key to this pull request. An index into a declared `List<T>` or `Map<K, V>`
-carries `T` or `V`. A collection lambda carries the same element type. A `let`
+key to this pull request. An index into a declared `List<T>` carries `T`. A
+collection lambda carries the same element type. A `let`
 or field hop inherits that type, so `let e = xs[0]; e.sort()` and
 `hs[0].Data.sort()` are refused when the declared element reaches `Bytes`. A
 call result takes the callee's declared return type, whatever its argument was,

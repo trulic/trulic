@@ -428,4 +428,35 @@ public class MutationDeclineTests
                 Assert.Equal("values", variant.Replacement);
             });
     }
+
+    [Fact]
+    public void AggregateLambdaRoles_PreserveNestedIntrinsicMutationSites()
+    {
+        var variants = Generate("""
+            module Probe.AggregateIntrinsicMutation
+
+            pure Folded(values: List<String>): String
+              verify "empty" { ([]) == "x" }
+            {
+              return values.fold("x", acc => item => acc.slice(0, 1) + item.slice(0, 1));
+            }
+            pure Reduced(values: List<String>): String
+              verify "one" { (["x"]) == "x" }
+            {
+              return values.reduce(left => right => left.slice(0, 1) + right.slice(0, 1));
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "acc.slice(0, 1) -> acc",
+                "item.slice(0, 1) -> item",
+                "left.slice(0, 1) -> left",
+                "right.slice(0, 1) -> right",
+            ],
+            variants
+                .Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement)
+                .Select(variant => $"{variant.Original} -> {variant.Replacement}")
+                .ToList());
+    }
 }

@@ -388,16 +388,22 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
+            var analysis = analyses.For(module);
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(func, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(func, table, analysis));
             foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(projection, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(projection, table, analysis));
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(shape, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(shape, table, analysis));
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(entity, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(entity, table, analysis));
             foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(alias, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(alias, table, analysis));
         }
 
         // Phase 11: entity identity resolution

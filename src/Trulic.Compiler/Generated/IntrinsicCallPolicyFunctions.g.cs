@@ -47,80 +47,58 @@ public static class IntrinsicCallPolicyFunctions
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>
     /// <list type="bullet">
-    ///   <item><description>collection lambda bindings: &quot;map&quot; == true</description></item>
-    ///   <item><description>collection lambda bindings: &quot;filter&quot; == true</description></item>
-    ///   <item><description>collection lambda bindings: &quot;sort&quot; == true</description></item>
-    ///   <item><description>collection lambda bindings: &quot;any&quot; == true</description></item>
-    ///   <item><description>collection lambda bindings: &quot;exists&quot; == true</description></item>
-    ///   <item><description>collection lambda bindings: &quot;some&quot; == true</description></item>
-    ///   <item><description>collection lambda bindings: &quot;all&quot; == true</description></item>
-    ///   <item><description>collection lambda bindings: &quot;forall&quot; == true</description></item>
-    ///   <item><description>collection lambda bindings: &quot;every&quot; == true</description></item>
-    ///   <item><description>collection lambda bindings: &quot;fold&quot; == false</description></item>
-    ///   <item><description>collection lambda bindings: &quot;slice&quot; == false</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;add&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;set&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;filter&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;sort&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;take&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;drop&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;reverse&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;distinct&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;map&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;split&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;keys&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;values&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;fold&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;reduce&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;any&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;exists&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;some&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;all&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;forall&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;every&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;last&quot; == CollectionOperationLookup.Unknown</description></item>
     /// </list>
     /// </remarks>
-    public static bool BindsElementLambda(string name)
+    public static CollectionOperationLookup CollectionOperationOf(string name)
     {
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 187 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 355 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return name switch
         {
-            "map" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, true),
-            "filter" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 1, true),
-            "sort" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 2, true),
-            "any" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 3, true),
-            "exists" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 4, true),
-            "some" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 5, true),
-            "all" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 6, true),
-            "forall" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 7, true),
-            "every" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 8, true),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 9, false),
-        };
-        #line default
-    }
-
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>collection result contracts: &quot;add&quot; == CollectionResultContract.SameList</description></item>
-    ///   <item><description>collection result contracts: &quot;set&quot; == CollectionResultContract.SameList</description></item>
-    ///   <item><description>collection result contracts: &quot;filter&quot; == CollectionResultContract.SameList</description></item>
-    ///   <item><description>collection result contracts: &quot;sort&quot; == CollectionResultContract.SameList</description></item>
-    ///   <item><description>collection result contracts: &quot;take&quot; == CollectionResultContract.SameList</description></item>
-    ///   <item><description>collection result contracts: &quot;drop&quot; == CollectionResultContract.SameList</description></item>
-    ///   <item><description>collection result contracts: &quot;reverse&quot; == CollectionResultContract.SameList</description></item>
-    ///   <item><description>collection result contracts: &quot;distinct&quot; == CollectionResultContract.SameList</description></item>
-    ///   <item><description>collection result contracts: &quot;map&quot; == CollectionResultContract.LambdaList</description></item>
-    ///   <item><description>collection result contracts: &quot;split&quot; == CollectionResultContract.StringList</description></item>
-    ///   <item><description>collection result contracts: &quot;keys&quot; == CollectionResultContract.MapKeys</description></item>
-    ///   <item><description>collection result contracts: &quot;values&quot; == CollectionResultContract.MapValues</description></item>
-    ///   <item><description>collection result contracts: &quot;last&quot; == CollectionResultContract.Unknown</description></item>
-    /// </list>
-    /// </remarks>
-    public static CollectionResultContract CollectionResultOf(string name)
-    {
-        #line default
-        #line default
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 227 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-        return name switch
-        {
-            "add" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 0, CollectionResultContract.SameList),
-            "set" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 1, CollectionResultContract.SameList),
-            "filter" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 2, CollectionResultContract.SameList),
-            "sort" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 3, CollectionResultContract.SameList),
-            "take" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 4, CollectionResultContract.SameList),
-            "drop" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 5, CollectionResultContract.SameList),
-            "reverse" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 6, CollectionResultContract.SameList),
-            "distinct" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 7, CollectionResultContract.SameList),
-            "map" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 8, CollectionResultContract.LambdaList),
-            "split" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 9, CollectionResultContract.StringList),
-            "keys" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 10, CollectionResultContract.MapKeys),
-            "values" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 11, CollectionResultContract.MapValues),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 12, CollectionResultContract.Unknown),
+            "add" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false))),
+            "set" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 1, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false))),
+            "filter" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 2, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false))),
+            "sort" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 3, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false))),
+            "take" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 4, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false))),
+            "drop" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 5, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false))),
+            "reverse" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 6, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true))),
+            "distinct" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 7, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false))),
+            "map" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 8, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false))),
+            "split" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 9, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false))),
+            "keys" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 10, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true))),
+            "values" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 11, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true))),
+            "fold" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 12, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 2, Callback: CallbackContract.Fold(0, 1), Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false))),
+            "reduce" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 13, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false))),
+            "any" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 14, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false))),
+            "exists" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 15, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false))),
+            "some" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 16, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false))),
+            "all" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 17, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false))),
+            "forall" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 18, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false))),
+            "every" => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 19, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false))),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 20, CollectionOperationLookup.Unknown),
         };
         #line default
     }

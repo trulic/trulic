@@ -248,7 +248,8 @@ public static class CompletionProvider
             }
         }
 
-        receiverType ??= ReceiverTypeAt(module, analysis, identBeforeDot, line, column);
+        receiverType = ReceiverTypeAt(module, analysis, identBeforeDot, line, column)
+            ?? receiverType;
 
         // Also check if it's a union (for variant access like Status.Draft)
         var typeEntry = symbolTable.ResolveType(identBeforeDot.Value);

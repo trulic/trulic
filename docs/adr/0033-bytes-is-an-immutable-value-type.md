@@ -107,8 +107,8 @@ receiver is still a byte string.
 Typedness is INHERITED.** A parameter and an alias chain of any depth are typed
 at the root, and so is a field read inside its own shape's `check`, one member
 per SEGMENT — a dotted name's prefix is no node, so it can carry no lowering.
-An index into a declared `List<T>` or `Map<K, V>` carries `T` or `V`, and a
-collection lambda carries that element type. A `let` and a field hop inherit
+An index into a declared `List<T>` carries `T`, and a collection lambda carries
+that element type. A `let` and a field hop inherit
 the type beneath them. A call result takes the callee's declared return type,
 whatever its argument was. The roots the binder does not type include an
 unowned lambda parameter, a match arm payload over an untyped subject, a `with`

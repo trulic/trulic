@@ -40,13 +40,34 @@
 - **`Found`(Value: IntrinsicSignature)**
 - **`Unknown`**
 
+### `CollectionReceiverContract`
+
+- **`ListReceiver`**
+- **`MapReceiver`**
+- **`StringReceiver`**
+- **`ListOrMapReceiver`**
+
+### `CallbackContract`
+
+- **`NoCallback`**
+- **`Element`(ArgumentIndex: Integer)**
+- **`Fold`(SeedIndex: Integer, ArgumentIndex: Integer)**
+- **`Reduce`(ArgumentIndex: Integer)**
+
 ### `CollectionResultContract`
 
-- **`SameList`**
-- **`LambdaList`**
+- **`ReceiverResult`**
+- **`LambdaList`(ArgumentIndex: Integer)**
 - **`StringList`**
 - **`MapKeys`**
 - **`MapValues`**
+- **`FoldSeed`(ArgumentIndex: Integer)**
+- **`ReduceElement`**
+- **`BooleanResult`**
+
+### `CollectionOperationLookup`
+
+- **`Found`(Value: CollectionOperationContract)**
 - **`Unknown`**
 
 ## Shapes
@@ -61,6 +82,16 @@
 | `AllowsProperty` | `Boolean` | — | — |
 | `RequiresDeclaredEquality` | `Boolean` | — | — |
 | `Mutation` | `MutationContract` | — | — |
+
+### `CollectionOperationContract`
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `Receiver` | `CollectionReceiverContract` | — | — |
+| `Arity` | `Integer` | — | — |
+| `Callback` | `CallbackContract` | — | — |
+| `Returns` | `CollectionResultContract` | — | — |
+| `AllowsProperty` | `Boolean` | — | — |
 
 ## Functions
 
@@ -78,39 +109,30 @@
   - `"remove"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver, Arguments: [ArgumentContract.MapKey], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
   - `"sort"` == SignatureLookup.Unknown
 
-### `pure BindsElementLambda(name: String): Boolean`
+### `pure CollectionOperationOf(name: String): CollectionOperationLookup`
 
 **Verified behaviors:**
 
-- **collection lambda bindings** _[verified]_
-  - `"map"` == true
-  - `"filter"` == true
-  - `"sort"` == true
-  - `"any"` == true
-  - `"exists"` == true
-  - `"some"` == true
-  - `"all"` == true
-  - `"forall"` == true
-  - `"every"` == true
-  - `"fold"` == false
-  - `"slice"` == false
-
-### `pure CollectionResultOf(name: String): CollectionResultContract`
-
-**Verified behaviors:**
-
-- **collection result contracts** _[verified]_
-  - `"add"` == CollectionResultContract.SameList
-  - `"set"` == CollectionResultContract.SameList
-  - `"filter"` == CollectionResultContract.SameList
-  - `"sort"` == CollectionResultContract.SameList
-  - `"take"` == CollectionResultContract.SameList
-  - `"drop"` == CollectionResultContract.SameList
-  - `"reverse"` == CollectionResultContract.SameList
-  - `"distinct"` == CollectionResultContract.SameList
-  - `"map"` == CollectionResultContract.LambdaList
-  - `"split"` == CollectionResultContract.StringList
-  - `"keys"` == CollectionResultContract.MapKeys
-  - `"values"` == CollectionResultContract.MapValues
-  - `"last"` == CollectionResultContract.Unknown
+- **all emitted collection contracts** _[verified]_
+  - `"add"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })
+  - `"set"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })
+  - `"filter"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })
+  - `"sort"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })
+  - `"take"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })
+  - `"drop"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })
+  - `"reverse"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })
+  - `"distinct"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })
+  - `"map"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false })
+  - `"split"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false })
+  - `"keys"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true })
+  - `"values"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true })
+  - `"fold"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false })
+  - `"reduce"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false })
+  - `"any"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
+  - `"exists"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
+  - `"some"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
+  - `"all"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
+  - `"forall"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
+  - `"every"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
+  - `"last"` == CollectionOperationLookup.Unknown
 

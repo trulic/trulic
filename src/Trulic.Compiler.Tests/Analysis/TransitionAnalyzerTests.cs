@@ -3755,6 +3755,93 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void With_FoldLambdaRoles_GovernedWrites_ProduceTRULIC2092()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            pure ResetAll(seed: Order, items: List<Order>): Order {
+              return items.fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status });
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var resetAll = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "ResetAll");
+
+        var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols)
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
+            .ToList();
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 12, 53),
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 12, 74));
+    }
+
+    [Fact]
+    public void With_ImportedAliasCollection_UsesTheDeclaringModulesAliasChain()
+    {
+        var shared = TrulicParser.Parse("""
+            module Shared
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            type Orders: List<Order>
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.With
+            import Shared { OrderStatus, Order, Orders }
+            pure ResetAll(seed: Order, items: Orders): Order {
+              return items.fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status });
+            }
+            """);
+
+        var sharedSymbols = new SymbolTable(shared.Name);
+        sharedSymbols.Register(shared);
+        var consumerSymbols = new SymbolTable(consumer.Name);
+        consumerSymbols.Register(consumer);
+        consumerSymbols.ImportFrom(sharedSymbols, consumer.Imports[0]);
+        var analysis = ModuleAnalysisSet.Build([shared, consumer]).For(consumer);
+        var resetAll = consumer.Declarations.OfType<FunctionDecl>()
+            .Single(function => function.Name == "ResetAll");
+
+        var diagnostics = TransitionAnalyzer
+            .CheckGovernedFieldWrites(resetAll, consumerSymbols, analysis)
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
+            .ToList();
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 4, 53),
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 4, 74));
+    }
+
+    private static void AssertGovernedStatusDiagnostic(
+        Diagnostic diagnostic, int line, int column)
+    {
+        Assert.Equal(DiagnosticCodes.TransitionGovernedFieldWrite, diagnostic.Code);
+        Assert.Equal(
+            "Field 'Status' of shape 'Order' is governed by its 'transitions on Status' block and cannot be assigned in a 'with' update; state changes must go through a declared transition — only construction ('Order { … }') may set the initial state",
+            diagnostic.Message);
+        Assert.Equal(new SourceLocation(line, column), diagnostic.Location);
+        Assert.Equal(1, diagnostic.Length);
+    }
+
+    [Fact]
     public void With_MatchArmBindingShadowsGovernedOuter_NoFalsePositive()
     {
         // The arm binder re-types the name: `o` inside the arm is the variant's

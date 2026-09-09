@@ -371,6 +371,65 @@ public sealed class IntrinsicCallAnalyzerTests
             });
     }
 
+    [Fact]
+    public void AggregateLambdaParameters_UseSeedAndElementTypes()
+    {
+        var diagnostics = Errors("""
+            module Test.AggregateIntrinsics
+
+            pure Fold(values: List<Bytes>): Bytes
+              verify "empty" { ([]) == Bytes.Empty }
+            {
+              return values.fold(Bytes.Empty, acc => item => acc.slice(0, 1) + item.slice(0, 1));
+            }
+            pure Reduce(values: List<Bytes>): Bytes
+              verify "one" { ([Bytes.Empty]) == Bytes.Empty }
+            {
+              return values.reduce(left => right => left.slice(0, 1) + right.slice(0, 1));
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 6, 50),
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 6, 68),
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 11, 41),
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 11, 60));
+    }
+
+    [Fact]
+    public void MapValues_PropertyAndCallBindTheValueType()
+    {
+        var diagnostics = Errors("""
+            module Test.MapValueIntrinsics
+
+            pure Property(values: Map<String, Bytes>): List<String>
+              verify "empty" { (Map<String, Bytes> { }) == [] }
+            {
+              return values.values.map(value => value.slice(0, 1));
+            }
+            pure Call(values: Map<String, Bytes>): List<String>
+              verify "empty" { (Map<String, Bytes> { }) == [] }
+            {
+              return values.values().map(value => value.slice(0, 1));
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 6, 37),
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 11, 39));
+    }
+
+    private static void AssertBytesSliceDiagnostic(
+        Trulic.Compiler.Diagnostics.Diagnostic diagnostic, int line, int column)
+    {
+        Assert.Equal("TRULIC2118", diagnostic.Code);
+        Assert.Equal("'slice' is not a member of 'Bytes'. A byte string is a binary value, not a sequence to work through; it carries contains, drop, get, length, reverse, take.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(line, column), diagnostic.Location);
+        Assert.Equal(1, diagnostic.Length);
+    }
+
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(params string[] sources)
     {
         var modules = sources.Select(TrulicParser.Parse).ToList();

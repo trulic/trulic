@@ -169,6 +169,4 @@ public static class IntrinsicMemberCalls
     /// </summary>
     public static IReadOnlyCollection<string> All => NamesView;
 
-    internal static bool TakesElementLambda(string name) =>
-        IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.BindsElementLambda(name);
 }

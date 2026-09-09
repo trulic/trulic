@@ -48,11 +48,10 @@ internal static class IntrinsicOperations
         if (signature is null || !called && !signature.AllowsProperty) return;
         var declared = ExpressionTypes.ResolveDeclaredTypeRef(
             member.Object, site.Scope, site.Types, analysis);
-        if (declared is null
-            || IntrinsicCallSignatures.ResolveReceiver(signature, declared, analysis) is not { } receiver)
-        {
-            return;
-        }
+        var receiver = declared is null
+            ? IntrinsicCallSignatures.ResolveLiteralReceiver(signature, member.Object)
+            : IntrinsicCallSignatures.ResolveReceiver(signature, declared, analysis);
+        if (receiver is null) return;
         found[new Site(site.Node.Location, site.Node.End)] = new Found(
             signature,
             receiver,

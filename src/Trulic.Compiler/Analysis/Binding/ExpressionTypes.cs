@@ -54,10 +54,8 @@ internal static class ExpressionTypes
         {
             var objectType = ResolveDeclaredTypeRef(member.Object, scope, types, analysis);
             if (objectType is not null
-                && analysis.MemberDeclaredTypeRef(objectType.Name, member.MemberName) is { } fieldType)
-            {
+                && ResolveMemberTypeRef(objectType, member.MemberName, analysis) is { } fieldType)
                 return fieldType;
-            }
         }
 
         if (node is CallExpr call && BytesMembers.AsMemberPath(call.Target, scope) is { } calledMember)
@@ -68,12 +66,16 @@ internal static class ExpressionTypes
             {
                 var receiver = ResolveDeclaredTypeRef(calledMember.Object, scope, types, analysis);
                 var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
-                    receiver is null ? null : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
+                    receiver is null
+                        ? IntrinsicCallSignatures.ResolveLiteralReceiver(signature, calledMember.Object)
+                        : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
                     call.Location);
                 if (intrinsicResult is not null) return intrinsicResult;
             }
 
-            if (CollectionIntrinsicResult(call, calledMember, scope, types, analysis) is { } collectionResult)
+            if (CollectionIntrinsicResult(
+                    call, calledMember, call.Arguments, called: true,
+                    scope, types, analysis) is { } collectionResult)
                 return collectionResult;
         }
 
@@ -84,10 +86,18 @@ internal static class ExpressionTypes
             if (signature is not null)
             {
                 var receiver = ResolveDeclaredTypeRef(propertyMember.Object, scope, types, analysis);
-                return IntrinsicCallSignatures.ResultOf(signature,
-                    receiver is null ? null : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
+                var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
+                    receiver is null
+                        ? IntrinsicCallSignatures.ResolveLiteralReceiver(signature, propertyMember.Object)
+                        : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
                     node.Location);
+                if (intrinsicResult is not null) return intrinsicResult;
             }
+
+            if (CollectionIntrinsicResult(
+                    node, propertyMember, Array.Empty<AstNode>(), called: false,
+                    scope, types, analysis) is { } collectionResult)
+                return collectionResult;
         }
 
         if (node is CallExpr regularCall && analysis.CallReturnTypeRef(regularCall.Target) is { } result)
@@ -99,35 +109,50 @@ internal static class ExpressionTypes
     }
 
     private static TypeRef? CollectionIntrinsicResult(
-        CallExpr call,
+        AstNode node,
         MemberAccessExpr member,
+        IReadOnlyList<AstNode> arguments,
+        bool called,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis)
     {
+        var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
+        if (contract is null
+            || contract.Arity != arguments.Count
+            || !called && !contract.AllowsProperty)
+            return null;
         var receiver = ResolveDeclaredTypeRef(member.Object, scope, types, analysis);
-        var resolved = receiver is null ? null : analysis.ResolveBaseTypeRef(receiver);
-        var contract = IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionResultOf(
-            member.MemberName);
-        return contract switch
+        var resolved = receiver is null
+            ? null
+            : IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis);
+        if (resolved is null) return null;
+        return contract.ResultKind switch
         {
-            IntrinsicCallPolicy.CollectionResultContract.Variants.SameList
-                when resolved is { Name: "List", TypeArgs.Count: 1 } =>
-                resolved with { Location = call.Location },
-            IntrinsicCallPolicy.CollectionResultContract.Variants.LambdaList
-                when resolved is { Name: "List", TypeArgs.Count: 1 }
-                      && call.Arguments is [LambdaExpr lambda]
-                      && LambdaResult(lambda, resolved.TypeArgs[0], scope, types, analysis) is { } result =>
-                new TypeRef("List", [result], call.Location),
-            IntrinsicCallPolicy.CollectionResultContract.Variants.StringList
-                when resolved is { Name: "String" } =>
-                new TypeRef("List", [TypeRef.Simple("String", call.Location)], call.Location),
-            IntrinsicCallPolicy.CollectionResultContract.Variants.MapKeys
-                when resolved is { Name: "Map", TypeArgs.Count: 2 } =>
-                new TypeRef("List", [resolved.TypeArgs[0]], call.Location),
-            IntrinsicCallPolicy.CollectionResultContract.Variants.MapValues
-                when resolved is { Name: "Map", TypeArgs.Count: 2 } =>
-                new TypeRef("List", [resolved.TypeArgs[1]], call.Location),
+            CollectionResultKind.Receiver =>
+                resolved.Base with { Location = node.Location },
+            CollectionResultKind.LambdaList
+                when resolved.Element is { } element
+                     && contract.ResultArgumentIndex >= 0
+                     && contract.ResultArgumentIndex < arguments.Count
+                     && arguments[contract.ResultArgumentIndex] is LambdaExpr lambda
+                     && LambdaResult(lambda, element, scope, types, analysis) is { } result =>
+                new TypeRef("List", [result], node.Location),
+            CollectionResultKind.StringList =>
+                new TypeRef("List", [TypeRef.Simple("String", node.Location)], node.Location),
+            CollectionResultKind.MapKeys when resolved.MapKey is { } key =>
+                new TypeRef("List", [key], node.Location),
+            CollectionResultKind.MapValues when resolved.MapValue is { } value =>
+                new TypeRef("List", [value], node.Location),
+            CollectionResultKind.FoldSeed
+                when contract.ResultArgumentIndex >= 0
+                     && contract.ResultArgumentIndex < arguments.Count =>
+                ResolveDeclaredTypeRef(
+                    arguments[contract.ResultArgumentIndex], scope, types, analysis),
+            CollectionResultKind.ReduceElement when resolved.Element is { } element =>
+                element with { Location = node.Location },
+            CollectionResultKind.Boolean =>
+                TypeRef.Simple("Boolean", node.Location),
             _ => null,
         };
     }
@@ -146,22 +171,36 @@ internal static class ExpressionTypes
         return ResolveDeclaredTypeRef(lambda.Body, lambdaScope, lambdaTypes, analysis);
     }
 
-    public static TypeRef? CollectionLambdaParameterType(
+    public static IReadOnlyList<TypeRef?> CollectionLambdaParameterTypes(
         CallExpr call,
+        int argumentIndex,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis)
     {
         var member = ResolveMemberPath(call.Target, scope, types, analysis);
-        if (member is null || !IntrinsicMemberCalls.TakesElementLambda(member.MemberName))
-            return null;
+        if (member is null) return Array.Empty<TypeRef?>();
+        var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
+        if (contract is null
+            || contract.Arity != call.Arguments.Count
+            || contract.CallbackArgumentIndex != argumentIndex)
+            return Array.Empty<TypeRef?>();
         var receiver = ResolveDeclaredTypeRef(member.Object, scope, types, analysis);
-        var resolved = receiver is null ? null : analysis.ResolveBaseTypeRef(receiver);
-        return resolved switch
+        var resolved = receiver is null
+            ? null
+            : IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis);
+        if (resolved?.Element is not { } element) return Array.Empty<TypeRef?>();
+        return contract.CallbackKind switch
         {
-            { Name: "List", TypeArgs.Count: 1 } => resolved.TypeArgs[0],
-            { Name: "Map", TypeArgs.Count: 2 } => resolved.TypeArgs[1],
-            _ => null,
+            CollectionCallbackKind.Element => [element],
+            CollectionCallbackKind.Fold
+                when contract.SeedArgumentIndex >= 0
+                     && contract.SeedArgumentIndex < call.Arguments.Count
+                     && ResolveDeclaredTypeRef(
+                         call.Arguments[contract.SeedArgumentIndex], scope, types, analysis) is { } seed =>
+                [seed, element],
+            CollectionCallbackKind.Reduce => [element, element],
+            _ => Array.Empty<TypeRef?>(),
         };
     }
 
@@ -953,16 +992,24 @@ internal static class ExpressionTypes
     /// </summary>
     public static string? ResolveMember(string objType, string member, ModuleAnalysis analysis)
     {
-        var parts = objType.Split('.');
-        if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
-            return analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
-        var declared = analysis.MemberDeclaredTypeName(objType, member);
-        if (declared is not null) return declared;
+        var declared = ResolveMemberTypeRef(TypeRef.Simple(objType), member, analysis);
+        if (declared is not null) return declared.Name;
         // A DECLARED member wins, so the time-component table is asked last: a
         // module may declare `shape Date { Year: Integer }` and mean its own
         // field (#795, ADR-0029).
         var component = TemporalMembers.Of(analysis.ResolveBaseTypeName(objType), member);
         return component is null ? null : Synthesised(component.Value.Result, analysis);
+    }
+
+    private static TypeRef? ResolveMemberTypeRef(
+        TypeRef objectType, string member, ModuleAnalysis analysis)
+    {
+        var objType = objectType.Name;
+        var parts = objType.Split('.');
+        if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
+            return analysis.VariantNamedFieldTypeRef(
+                parts[parts.Length - 3], parts[parts.Length - 1], member);
+        return analysis.MemberDeclaredTypeRef(objType, member);
     }
 
     /// <summary>

@@ -33,6 +33,52 @@ internal enum IntrinsicMutationKind
     ReverseResult,
 }
 
+internal enum CollectionReceiverKind
+{
+    List,
+    Map,
+    String,
+    ListOrMap,
+}
+
+internal enum CollectionCallbackKind
+{
+    None,
+    Element,
+    Fold,
+    Reduce,
+}
+
+internal enum CollectionResultKind
+{
+    Receiver,
+    LambdaList,
+    StringList,
+    MapKeys,
+    MapValues,
+    FoldSeed,
+    ReduceElement,
+    Boolean,
+}
+
+internal sealed record CollectionOperationContract(
+    string Name,
+    CollectionReceiverKind ReceiverKind,
+    int Arity,
+    CollectionCallbackKind CallbackKind,
+    int CallbackArgumentIndex,
+    int SeedArgumentIndex,
+    CollectionResultKind ResultKind,
+    int ResultArgumentIndex,
+    bool AllowsProperty);
+
+internal sealed record ResolvedCollectionReceiver(
+    TypeRef Declared,
+    TypeRef Base,
+    TypeRef? Element = null,
+    TypeRef? MapKey = null,
+    TypeRef? MapValue = null);
+
 internal sealed record IntrinsicArgument(IntrinsicArgumentKind Kind, string? Type = null);
 
 internal sealed record IntrinsicCallSignature(
@@ -74,6 +120,12 @@ internal static class IntrinsicCallSignatures
             .Where(signature => ResolveReceiver(signature, receiver, analysis) is not null)
             .ToList();
 
+    public static CollectionOperationContract? CollectionOperation(string name) =>
+        Policy.IntrinsicCallPolicyFunctions.CollectionOperationOf(name) is
+            Policy.CollectionOperationLookup.Variants.Found found
+                ? CollectionOperationFromPolicy(name, found.Value)
+                : null;
+
     public static TypeRef? ResultOf(
         IntrinsicCallSignature signature,
         ResolvedIntrinsicReceiver? receiver,
@@ -105,6 +157,42 @@ internal static class IntrinsicCallSignatures
             receiver,
             _ => resolved.Value,
             type => analysis.ResolveBaseTypeRefWithDepth(type));
+    }
+
+    public static ResolvedIntrinsicReceiver? ResolveLiteralReceiver(
+        IntrinsicCallSignature signature, AstNode receiver)
+    {
+        if (receiver is not LiteralExpr { Kind: LiteralKind.String }
+            || signature.ReceiverKind != IntrinsicReceiverKind.Exact
+            || signature.ReceiverType != "String")
+        {
+            return null;
+        }
+        var type = TypeRef.Simple("String", receiver.Location);
+        return new ResolvedIntrinsicReceiver(type, type, 0);
+    }
+
+    public static ResolvedCollectionReceiver? ResolveCollectionReceiver(
+        CollectionOperationContract contract,
+        TypeRef receiver,
+        ModuleAnalysis analysis)
+    {
+        var resolved = analysis.ResolveBaseTypeRef(receiver);
+        if (resolved is null) return null;
+        var element = ListElement(resolved);
+        var map = MapParts(resolved);
+        var matches = contract.ReceiverKind switch
+        {
+            CollectionReceiverKind.List => element is not null,
+            CollectionReceiverKind.Map => map is not null,
+            CollectionReceiverKind.String => resolved.Name == "String" && resolved.TypeArgs.Count == 0,
+            CollectionReceiverKind.ListOrMap => element is not null || map is not null,
+            _ => false,
+        };
+        return matches
+            ? new ResolvedCollectionReceiver(receiver, resolved, element,
+                map?.Key, map?.Value)
+            : null;
     }
 
     public static ResolvedIntrinsicReceiver? ResolveReceiver(
@@ -208,5 +296,53 @@ internal static class IntrinsicCallSignatures
             policy.RequiresDeclaredEquality,
             mutationKind,
             mutationMember);
+    }
+
+    private static CollectionOperationContract CollectionOperationFromPolicy(
+        string name, Policy.CollectionOperationContract policy)
+    {
+        var receiver = policy.Receiver switch
+        {
+            Policy.CollectionReceiverContract.Variants.ListReceiver => CollectionReceiverKind.List,
+            Policy.CollectionReceiverContract.Variants.MapReceiver => CollectionReceiverKind.Map,
+            Policy.CollectionReceiverContract.Variants.StringReceiver => CollectionReceiverKind.String,
+            Policy.CollectionReceiverContract.Variants.ListOrMapReceiver => CollectionReceiverKind.ListOrMap,
+            _ => throw new InvalidOperationException("Unknown collection receiver contract."),
+        };
+        var (callback, callbackIndex, seedIndex) = policy.Callback switch
+        {
+            Policy.CallbackContract.Variants.NoCallback =>
+                (CollectionCallbackKind.None, -1, -1),
+            Policy.CallbackContract.Variants.Element element =>
+                (CollectionCallbackKind.Element, checked((int)element.ArgumentIndex), -1),
+            Policy.CallbackContract.Variants.Fold fold =>
+                (CollectionCallbackKind.Fold, checked((int)fold.ArgumentIndex), checked((int)fold.SeedIndex)),
+            Policy.CallbackContract.Variants.Reduce reduce =>
+                (CollectionCallbackKind.Reduce, checked((int)reduce.ArgumentIndex), -1),
+            _ => throw new InvalidOperationException("Unknown collection callback contract."),
+        };
+        var (result, resultIndex) = policy.Returns switch
+        {
+            Policy.CollectionResultContract.Variants.ReceiverResult =>
+                (CollectionResultKind.Receiver, -1),
+            Policy.CollectionResultContract.Variants.LambdaList list =>
+                (CollectionResultKind.LambdaList, checked((int)list.ArgumentIndex)),
+            Policy.CollectionResultContract.Variants.StringList =>
+                (CollectionResultKind.StringList, -1),
+            Policy.CollectionResultContract.Variants.MapKeys =>
+                (CollectionResultKind.MapKeys, -1),
+            Policy.CollectionResultContract.Variants.MapValues =>
+                (CollectionResultKind.MapValues, -1),
+            Policy.CollectionResultContract.Variants.FoldSeed fold =>
+                (CollectionResultKind.FoldSeed, checked((int)fold.ArgumentIndex)),
+            Policy.CollectionResultContract.Variants.ReduceElement =>
+                (CollectionResultKind.ReduceElement, -1),
+            Policy.CollectionResultContract.Variants.BooleanResult =>
+                (CollectionResultKind.Boolean, -1),
+            _ => throw new InvalidOperationException("Unknown collection result contract."),
+        };
+        return new CollectionOperationContract(
+            name, receiver, checked((int)policy.Arity), callback, callbackIndex,
+            seedIndex, result, resultIndex, policy.AllowsProperty);
     }
 }

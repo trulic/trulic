@@ -2185,6 +2185,16 @@ public static class ExpressionEmitter
     internal static IReadOnlyCollection<string> LoweredMethodNames { get; } =
         new ReadOnlyCollection<string>([.. IntrinsicMethodNames]);
 
+    internal static IReadOnlyCollection<string> CollectionContractMethodNames { get; } =
+        new ReadOnlyCollection<string>([
+            .. NativeMethodMap.Keys
+                .Where(name => name is ".add" or ".set" or ".distinct")
+                .Select(name => name.TrimStart('.')),
+            .. CollectionLinqMap.Keys.Select(name => name.TrimStart('.')),
+            .. ScalarLinqMap.Keys.Select(name => name.TrimStart('.')),
+            "split",
+        ]);
+
     /// <summary>
     /// Whether <see cref="EmitCall"/> lowers this call through an intrinsic rule
     /// rather than as a call to a declared function (#634).
