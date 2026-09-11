@@ -106,13 +106,21 @@ internal sealed partial class DocBuilder
     /// continuation of the label's string literal. The printer asks the parser's
     /// own question, on the bytes it is about to write, rather than keeping a
     /// second list that the two owners could drift apart.
+    /// <para>
+    /// Text the lexer cannot read answers YES. Parentheses always re-parse as a
+    /// labelled check and a bare condition may not, so the answer this method
+    /// cannot determine is the one that keeps the program. The input is a render
+    /// of an expression the parser already produced, so no source reaches that
+    /// branch: it is unreachable rather than conservative, and
+    /// <c>CheckLabelContinuationTests</c> covers the determined answers only.
+    /// </para>
     /// </summary>
     private static bool ContinuesTheLabel(AstNode condition)
     {
         var lexed = Lexer.Tokenize(Formatter.FormatExpression(condition));
-        return lexed.Diagnostics.Count == 0
-            && lexed.Tokens.Count > 0
-            && Parser.StringContinuesAsCondition(lexed.Tokens[0]);
+        return lexed.Diagnostics.Count > 0
+            || lexed.Tokens.Count == 0
+            || Parser.StringContinuesAsCondition(lexed.Tokens[0]);
     }
 
     // -------------------------------------------------------------------------

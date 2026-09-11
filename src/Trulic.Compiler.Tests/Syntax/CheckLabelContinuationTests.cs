@@ -36,11 +36,19 @@ public class CheckLabelContinuationTests
     /// </summary>
     private static readonly string[] HeldAgainstTheOwner = ["-"];
 
-    /// <summary>Where the condition opens in <see cref="Source"/>. The label is
-    /// the same width in every cell, so the position does not vary with the
+    /// <summary>Where the condition opens in <see cref="Source"/>, read from the
+    /// template rather than written down, so a fixture edit moves it. The label
+    /// is the same width in every cell, so the position does not vary with the
     /// operator.</summary>
-    private const int ConditionLine = 4;
-    private const int ConditionColumn = 15;
+    private static readonly (int Line, int Column) ConditionPosition = HolePosition();
+
+    private static (int Line, int Column) HolePosition()
+    {
+        var template = Source("{HOLE}", string.Empty);
+        var index = template.IndexOf("{HOLE}", StringComparison.Ordinal);
+        var before = template[..index];
+        return (before.Count(ch => ch == '\n') + 1, index - before.LastIndexOf('\n'));
+    }
 
     /// <summary>
     /// A held-back token is one the owner REFUSES. The day the scalar table
@@ -128,8 +136,8 @@ public class CheckLabelContinuationTests
         Assert.Equal(Compiler.Diagnostics.DiagnosticSeverity.Error, error.Severity);
         Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
         Assert.Equal($"expected an expression, found `{op}`", error.Message);
-        Assert.Equal(ConditionLine, error.Location.Line);
-        Assert.Equal(ConditionColumn, error.Location.Column);
+        Assert.Equal(ConditionPosition.Line, error.Location.Line);
+        Assert.Equal(ConditionPosition.Column, error.Location.Column);
     }
 
     [Theory]
@@ -170,8 +178,8 @@ public class CheckLabelContinuationTests
         Assert.Equal(Compiler.Diagnostics.DiagnosticSeverity.Error, error.Severity);
         Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
         Assert.Equal("expected a condition after the check label `lbl`, found `rejects`", error.Message);
-        Assert.Equal(ConditionLine, error.Location.Line);
-        Assert.Equal(ConditionColumn, error.Location.Column);
+        Assert.Equal(ConditionPosition.Line, error.Location.Line);
+        Assert.Equal(ConditionPosition.Column, error.Location.Column);
     }
 
     [Fact]
@@ -189,9 +197,13 @@ public class CheckLabelContinuationTests
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// The five declarations that host a <c>check</c> clause, each as a module
-    /// template with one hole. <c>ParseCheckClause</c> has exactly these call
-    /// sites, and the printer runs over all five.
+    /// Every declaration surface that hosts a <c>check</c> clause, each as a
+    /// module template with one hole.
+    /// <see cref="TheSiteAxis_CoversEveryProductionThatReadsACheckClause"/>
+    /// crosses the productions these reach against the parser's own callers of
+    /// <c>ParseCheckClause</c>, so a surface added there fails here. A shape and
+    /// an entity share one production and are both kept: the printer runs per
+    /// clause, and the two declarations reach it by different source paths.
     /// </summary>
     private static readonly ReadOnlyDictionary<string, string> CheckSites =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -228,6 +240,12 @@ public class CheckLabelContinuationTests
                   return value;
                 }
                 """,
+            ["extern precondition"] = """
+                module Test.Sites
+
+                public extern Hash(value: Integer): Integer
+                  check "lbl" {COND} rejects E.Bad
+                """,
             ["transition arrow"] = """
                 module Test.Sites
 
@@ -243,6 +261,88 @@ public class CheckLabelContinuationTests
                 }
                 """,
         }.AsReadOnly();
+
+    /// <summary>
+    /// The parser production each surface reaches. The names are the axis this
+    /// class crosses against the parser's call graph; the surfaces above are how
+    /// a reader writes them.
+    /// </summary>
+    private static readonly ReadOnlyDictionary<string, string> SiteProductions =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["type alias"] = "ParseTypeAliasDecl",
+            ["shape invariant"] = "ParseShapeMember",
+            ["entity invariant"] = "ParseShapeMember",
+            ["function precondition"] = "ParseBodyFunction",
+            ["extern precondition"] = "ParseExternFunction",
+            ["transition arrow"] = "ParseTransitionArrow",
+        }.AsReadOnly();
+
+    /// <summary>
+    /// Every production that reads a <c>check</c> clause has a surface here, and
+    /// every surface names one the parser calls. The population comes from the
+    /// PARSER's IL, so a new hosting production fails this gate rather than
+    /// disappearing from the grid.
+    /// </summary>
+    [Fact]
+    public void TheSiteAxis_CoversEveryProductionThatReadsACheckClause()
+    {
+        var productions = ProductionsThatReadACheckClause();
+        Assert.NotEmpty(productions);
+
+        var covered = SiteProductions.Values.ToHashSet(StringComparer.Ordinal);
+
+        var uncovered = productions.Where(p => !covered.Contains(p))
+            .OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        Assert.True(uncovered.Length == 0,
+            "No cell of this class writes a check clause in " + string.Join(", ", uncovered)
+            + ". Add the surface to CheckSites and name its production in SiteProductions.");
+
+        var stale = covered.Where(p => !productions.Contains(p))
+            .OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        Assert.True(stale.Length == 0,
+            "This class names " + string.Join(", ", stale)
+            + ", which no longer reads a check clause.");
+
+        Assert.Equal(5, productions.Count);
+        Assert.Equal(CheckSites.Count, SiteProductions.Count);
+    }
+
+    /// <summary>
+    /// The parser methods whose IL calls <c>ParseCheckClause</c>, by the name a
+    /// reader spells. A lambda body lives in a generated nested type, so its
+    /// calls count for the method whose source holds it.
+    /// </summary>
+    private static HashSet<string> ProductionsThatReadACheckClause()
+    {
+        var parser = typeof(Compiler.Syntax.Parsing.Parser);
+        var callers = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var method in MethodIl.DeclaredMethodsDeep(parser))
+        {
+            var from = EnclosingSourceMethod(method.Name);
+            if (string.Equals(from, "ParseCheckClause", StringComparison.Ordinal))
+                continue;
+            foreach (var callee in MethodIl.Callees(method))
+            {
+                if (MethodIl.OutermostDeclaringType(callee) != parser)
+                    continue;
+                if (string.Equals(callee.Name, "ParseCheckClause", StringComparison.Ordinal))
+                    callers.Add(from);
+            }
+        }
+        return callers;
+    }
+
+    /// <summary>The source method a compiler-generated name belongs to:
+    /// <c>&lt;ParseShapeMember&gt;b__10_0</c> is written inside
+    /// <c>ParseShapeMember</c>.</summary>
+    private static string EnclosingSourceMethod(string name)
+    {
+        var open = name.IndexOf('<', StringComparison.Ordinal);
+        var close = name.IndexOf('>', StringComparison.Ordinal);
+        return open >= 0 && close > open + 1 ? name[(open + 1)..close] : name;
+    }
 
     /// <summary>
     /// Every condition shape crossed with every site. The population is the
@@ -315,6 +415,52 @@ public class CheckLabelContinuationTests
             AstDump.Render(after!, includeSpans: false));
         Assert.Equal("lbl", LabelOf(after!));
         Assert.Equal(formatted, Formatter.FormatOrThrow(formatted));
+
+        // The three asserts above are blind to a pair the printer writes and
+        // does not need: it moves no tree and settles. So every pair it DOES
+        // write is held to the grammar — remove it, and the clause must stop
+        // being this labelled check.
+        if (OuterPair(formatted) is not { } pair)
+            return;
+
+        var without = formatted.Remove(pair.Close, 1).Remove(pair.Open, 1);
+        var reparsed = TrulicParser.TryParse(without).Module;
+        var survives = reparsed is not null
+            && string.Equals(
+                AstDump.Render(before, includeSpans: false),
+                AstDump.Render(reparsed, includeSpans: false),
+                StringComparison.Ordinal);
+        Assert.False(survives,
+            $"The printer wrapped a condition the grammar reads without the pair:\n{formatted}");
+    }
+
+    /// <summary>
+    /// The parentheses the printer wrapped the condition in, or null when it
+    /// wrote the condition bare. The condition runs from after the label to the
+    /// <c>rejects</c> that closes the clause, or to the end of its line when the
+    /// clause breaks.
+    /// </summary>
+    private static (int Open, int Close)? OuterPair(string formatted)
+    {
+        const string head = "check \"lbl\" ";
+        var start = formatted.IndexOf(head, StringComparison.Ordinal) + head.Length;
+        if (start < head.Length || formatted[start] != '(')
+            return null;
+
+        var depth = 0;
+        for (var i = start; i < formatted.Length; i++)
+        {
+            if (formatted[i] == '(') depth++;
+            else if (formatted[i] == ')' && --depth == 0)
+            {
+                var after = formatted[(i + 1)..];
+                return after.StartsWith(" rejects", StringComparison.Ordinal)
+                    || after.StartsWith('\n')
+                    ? (start, i)
+                    : null;
+            }
+        }
+        return null;
     }
 
     /// <summary>The label the module's one check clause carries, whichever
