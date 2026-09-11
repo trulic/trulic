@@ -1,2 +1,2 @@
-status: rejected TRULIC2120
-issue: #810
+status: invariant-violation CS1929
+issue: #979

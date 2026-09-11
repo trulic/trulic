@@ -155,13 +155,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`TRULIC2120` refuses an intrinsic member the receiver's type does not
   carry (#810, #979).** Every intrinsic name was reserved for every receiver,
-  so `m.contains(k)` over a `Map` passed `compile check` and reached the host as
-  CS1929. `IntrinsicReceivers` now owns the receiver axis, composed from the
-  three tables that state it, and the refusal names the receiver's type, the
-  member, and what that type does carry: `'contains' is not a member of 'Map'.
-  'Map' carries all, any, containsKey, drop, every, exists and 16 more (the
-  reference lists them). Did you mean 'containsKey'?` The pointer runs both ways, so
-  `xs.containsKey` on a list reaches `contains`. An alias is judged by the type
+  so `m.add(1)` over a `Map` and `xs.at` over a `List` passed `compile check`
+  and reached the host as CS1061. `IntrinsicReceivers` now owns the receiver
+  axis, composed from the three tables that state it, and the refusal names the
+  receiver's type, the member, and what that type does carry: `'add' is not a
+  member of 'Map'. 'Map' carries all, any, contains, containsKey, drop, every
+  and 17 more (the reference lists them).` A near miss is pointed at, both ways,
+  so `xs.containsKey` on a list reaches `contains` and `m.contains` on a map
+  reaches `containsKey`. The rule reads the RECEIVER and not the argument, so a
+  member the host resolves for one argument shape and not another is admitted
+  and the wrong shape stays the host's: a map's ELEMENT is an entry, so
+  `m.any(kv => m.contains(kv))` runs and `m.contains(key)` is still CS1929. An alias is judged by the type
   it refines and the message names both — `'keys' is not a member of 'Email', an
   alias over 'String'`. A receiver the binder does not type is not judged, and two
   neighbouring codes keep their cells: a `Bytes` receiver stays `TRULIC2118`,
@@ -170,18 +174,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   both passed check and named a host member that does not exist. Both rules now
   subtract that neighbour by SPELLING rather than by name, so `TRULIC2120` takes
   the first and `TRULIC2118` the second. No program that compiled before is
-  refused. Every one of the 1093 refused cells is emitted with its argument list
-  COMPLETED from the same table the rule reads, offered to Roslyn, and refused
-  there by a member-absence error rather than by an argument count or an
-  argument type — so the gate reads the MEMBER. The sequence members bind over a
+  refused. A refused cell the emitter LOWERS is offered to Roslyn with its
+  argument list completed from the same table the rule reads, and the host must
+  refuse it for the MEMBER's absence rather than for an argument count or an
+  argument type — `IntrinsicReceiverGridTests.ARefusedCell_IsAProgramTheHostRefusesToo`
+  holds that. The rest of the refused cells are the parenless spelling of an
+  argument-taking member, which the emitter writes into C# unchanged, so the
+  host's objection there is `#834`'s and `#830`'s rather than this rule's. Those
+  cells are baselined against the two, with the mechanism read from the
+  invariant sweep's own list, and
+  `IntrinsicReceiverGridTests.EveryTemplate_TypesOnAReceiverThatCarriesTheMember`
+  fails the day one of them compiles.
+  `docs/testing/unfalsifiable-surface-taxonomy.md` records why the answer is a
+  baseline and not one more oracle: emit → Roslyn reads the emitter's own output,
+  so it certifies the emitter's blind spot along with the table. The sequence
+  members bind over a
   `String` and a `Map` through the host's own sequence type, and `add` shifts an
   `Instant`, a `DateTime`, a `Time` and a `Duration` by a `Duration`, so all of
   those stay legal; §3.12 records that a sequence member's result on a `String`
   or a `Map` is a host sequence no Trulic type names. The
   reference's Receiver column is generated from the table, so §3.12 can no
-  longer document a member a receiver does not have; §3.9 said `Map.contains`
-  and now says `containsKey`, and a `Map` carries no `add` at all (it inserts
-  with `set`).
+  longer document a member a receiver does not have; §3.9 said a map does not
+  carry `contains` and now says what it does carry it FOR, and a `Map` carries
+  no `add` at all (it inserts with `set`).
 - **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
   byte string answers `length`, `get`, `contains`, `take`, `drop` and
   `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,

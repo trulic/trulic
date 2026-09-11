@@ -190,6 +190,11 @@ public sealed class IntrinsicReceiverGridTests
             [("List", "drop")] = ("List<Integer>", "r.drop(1)"),
             [("List", "reverse")] = ("List<Integer>", "r.reverse"),
 
+            // A map's ELEMENT is an entry, and an entry has no literal spelling
+            // — a map lambda is where one comes from. So this cell writes the
+            // only program that reaches the member, rather than a bare
+            // application the completion vocabulary cannot build.
+            [("Map", "contains")] = ("Boolean", "r.any(kv => r.contains(kv))"),
             [("Map", "containsKey")] = ("Boolean", "r.containsKey(\"a\")"),
             [("Map", "get")] = ("Option<Integer>", "r.get(\"a\")"),
             [("Map", "set")] = ("Map<String, Integer>", "r.set(\"a\", 1)"),
@@ -317,6 +322,26 @@ public sealed class IntrinsicReceiverGridTests
         return data;
     }
 
+    /// <summary>
+    /// The refused cells whose emitted C# names a HOST operation, so Roslyn's
+    /// answer is about the receiver rather than about the emitter's spelling
+    /// fallthrough. <see cref="UnloweredSpelling"/> states the subtraction and
+    /// why it is not a narrowing of the rule — every cell here is still refused
+    /// by TRULIC2120 and still pinned by
+    /// <see cref="AMemberTheReceiverDoesNotCarry_IsRefusedOnce"/>.
+    /// </summary>
+    public static TheoryData<string, string, string> RefusedCellsTheEmitterLowers()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var cell in RefusedCells())
+        {
+            var (kind, member, spelling) =
+                ((string)cell[0], (string)cell[1], (string)cell[2]);
+            if (UnloweredSpelling(member, spelling) is null) data.Add(kind, member, spelling);
+        }
+        return data;
+    }
+
     [Theory]
     [MemberData(nameof(RefusedCells))]
     public void AMemberTheReceiverDoesNotCarry_IsRefusedOnce(
@@ -369,8 +394,8 @@ public sealed class IntrinsicReceiverGridTests
                 + "and 15 more (the reference lists them).",
             ["List"] = "'List' carries add, all, any, contains, drop, every "
                 + "and 15 more (the reference lists them).",
-            ["Map"] = "'Map' carries all, any, containsKey, drop, every, exists "
-                + "and 16 more (the reference lists them).",
+            ["Map"] = "'Map' carries all, any, contains, containsKey, drop, every "
+                + "and 17 more (the reference lists them).",
             ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil "
                 + "and 6 more (the reference lists them).",
             ["DateTime"] = "'DateTime' carries Date, Time, add, at, atEarlier, atLater "
@@ -434,7 +459,7 @@ public sealed class IntrinsicReceiverGridTests
     [Theory]
     [InlineData("List<Integer>", "in(Zone.Of(\"UTC\"))", DiagnosticCodes.TemporalMemberReceiver)]
     [InlineData("Bytes", "map(b => b)", DiagnosticCodes.BytesMemberReceiver)]
-    [InlineData("Map<String, Integer>", "contains(\"a\")", DiagnosticCodes.IntrinsicMemberReceiver)]
+    [InlineData("Map<String, Integer>", "split(\",\")", DiagnosticCodes.IntrinsicMemberReceiver)]
     public void ACellTwoOwnersCouldClaim_EarnsOneDiagnostic(
         string declared, string applied, string expected)
     {
@@ -546,34 +571,109 @@ public sealed class IntrinsicReceiverGridTests
     /// reaches only the names a second table states an arity for; this reaches
     /// every one.
     /// </summary>
-    public static TheoryData<string, string> TemplatePositiveControls()
+    public static TheoryData<string, string, string> TemplatePositiveControls()
     {
-        var data = new TheoryData<string, string>();
+        var data = new TheoryData<string, string, string>();
         foreach (var member in IntrinsicMemberCalls.All.OrderBy(m => m, StringComparer.Ordinal))
         {
-            var home = Declared.Keys
-                .Where(kind => IntrinsicReceivers.Carries(kind, member))
-                .OrderBy(kind => kind, StringComparer.Ordinal)
-                .FirstOrDefault();
-            if (home is not null) data.Add(home, member);
+            if (!Carriers(member).Any()) continue;
+            foreach (var spelling in SpellingAxis)
+                foreach (var applied in WaysOfWriting(member, spelling))
+                    data.Add(member, spelling, applied);
         }
         return data;
     }
 
+    private static IEnumerable<string> Carriers(string member) =>
+        Declared.Keys
+            .Where(kind => IntrinsicReceivers.Carries(kind, member))
+            .OrderBy(kind => kind, StringComparer.Ordinal);
+
     [Theory]
     [MemberData(nameof(TemplatePositiveControls))]
-    public void EveryTemplate_TypesOnAReceiverThatCarriesTheMember(string kind, string member)
+    public void EveryTemplate_TypesOnAReceiverThatCarriesTheMember(
+        string member, string spelling, string applied)
     {
-        // At least ONE way must type on the home kind. A name that is two
-        // operations carries a way for each, and the other one belongs to a
-        // receiver this row does not name.
-        var ways = IntrinsicReceivers.CompletionsFor(member);
-        var typed = ways.Any(way => Compiles(Probe(kind, member + way.Arguments)));
+        // EACH way, not any way. A name that is two operations carries a way
+        // for each, and asking only whether SOME way types lets the other one
+        // rot: `contains(1)` types on a `List`, and a `contains("a")` that
+        // types nowhere would still certify every refusal it produces.
+        var home = Carriers(member).FirstOrDefault(kind => Compiles(Probe(kind, applied)));
+        var owner = UnloweredSpelling(member, spelling);
 
-        Assert.True(typed,
-            $"No template for `{member}` types on a `{kind}`, which carries it — so every "
-            + $"failure the refusal gate sees for `{member}` is the template's rather than "
-            + $"the table's. Ways tried: {string.Join(", ", ways.Select(w => w.Arguments))}.");
+        if (owner is not null)
+        {
+            Assert.True(home is null,
+                $"`r.{applied}` over a `{home}` now COMPILES, so {owner} "
+                + $"({InvariantSweepTests.BaselineMechanisms[owner]}) no longer describes "
+                + "it. Drop it from the baseline and let the refusal gate assert this "
+                + "spelling for real.");
+            return;
+        }
+
+        Assert.True(home is not null,
+            $"`r.{applied}` types on no receiver that carries `{member}` — so every failure "
+            + $"the refusal gate sees for this template is the template's rather than the "
+            + $"table's. Carriers tried: {string.Join(", ", Carriers(member))}.");
+    }
+
+    /// <summary>
+    /// The spellings no receiver can write, carrier or not, and the issue that
+    /// owns each — this grid's half of <c>sweep-baseline.txt</c>'s two rows.
+    /// <para>
+    /// <c>ExpressionEmitter</c> keys its intrinsic lowering on the NAME over
+    /// emitted text, and routes only <see cref="IntrinsicMemberCalls.ZeroArgument"/>
+    /// names through it when they are written without parentheses. Every other
+    /// name reaches the <c>MemberAccessExpr</c> passthrough and emits
+    /// <c>r.&lt;name&gt;</c> verbatim, which the host rejects on a receiver that
+    /// CARRIES the member just as loudly as on one that does not.
+    /// </para>
+    /// <para>
+    /// So a refusal in that spelling proves nothing about this table: the host's
+    /// objection is the emitter's shape. Those cells are baselined here instead
+    /// of asserted, and <see cref="EveryTemplate_TypesOnAReceiverThatCarriesTheMember"/>
+    /// holds the other direction — the day one of them compiles, the baseline
+    /// fails rather than going quiet.
+    /// </para>
+    /// <para>
+    /// Fixing it is the receiver-keyed lowering table #810's third comment
+    /// names, which replaces the suffix fallback. It is feature-sized and it is
+    /// not this table's.
+    /// </para>
+    /// </summary>
+    private static string? UnloweredSpelling(string member, string spelling) =>
+        spelling != "parenless" || IntrinsicMemberCalls.ZeroArgument(member)
+            ? null
+            : SyntaxFacts.GetKeywordKind(member) != SyntaxKind.None ? "#830" : "#834";
+
+    [Fact]
+    public void TheBaselinedSpellings_CiteMechanismsTheSweepAlreadyOwns()
+    {
+        var cited = IntrinsicMemberCalls.All
+            .SelectMany(member => SpellingAxis.Select(s => UnloweredSpelling(member, s)))
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(cited);
+        foreach (var issue in cited)
+            Assert.True(InvariantSweepTests.BaselineMechanisms.ContainsKey(issue),
+                $"This grid baselines cells against {issue}, and `InvariantSweepTests` "
+                + "states no mechanism for it. One list of mechanisms, read twice.");
+    }
+
+    [Fact]
+    public void NoKind_IsBothARowAndABlank()
+    {
+        var both = IntrinsicReceivers.KindsCarryingNothing
+            .Where(kind => IntrinsicReceivers.AdmittedIntrinsicsOf(kind).Count > 0)
+            .OrderBy(kind => kind, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(both.Count == 0,
+            $"{string.Join(", ", both)} answer 'no intrinsic member' AND carry one. Only "
+            + "the row is read, so the blank is a claim with nothing behind it.");
     }
 
     /// <summary>
@@ -599,9 +699,18 @@ public sealed class IntrinsicReceiverGridTests
     /// Roslyn can be asked about it. That is what makes the constraint
     /// mechanical instead of a promise in the body.
     /// </para>
+    /// <para>
+    /// It reaches the cells the emitter LOWERS, and no further. Roslyn is asked
+    /// about emitted text, so it cannot tell "this receiver has no such
+    /// operation" from "the emitter wrote the Trulic name verbatim" — and
+    /// <see cref="UnloweredSpelling"/> names the spellings where the second is
+    /// what happens. Those are baselined there rather than counted here, which
+    /// is why this theory's cell count is smaller than
+    /// <see cref="RefusedCells"/>'s.
+    /// </para>
     /// </summary>
     [Theory]
-    [MemberData(nameof(RefusedCells))]
+    [MemberData(nameof(RefusedCellsTheEmitterLowers))]
     public void ARefusedCell_IsAProgramTheHostRefusesToo(
         string kind, string member, string spelling)
     {
@@ -628,24 +737,25 @@ public sealed class IntrinsicReceiverGridTests
     /// <summary>
     /// The host codes that mean THIS RECEIVER HAS NO SUCH OPERATION: no member
     /// and no extension method (CS1061), an extension whose receiver does not
-    /// fit (CS1929), no static overload the receiver can reach (CS1503, CS1501
-    /// — over the helper lowerings the "member" IS an overload set keyed on the
-    /// receiver), a static holder with no such name (CS0117), and a member
-    /// position the host cannot parse because the Trulic name is a C# keyword
-    /// (CS1001, CS1003).
-    /// <para>
-    /// CS0030 joins them because three members lower by CASTING the receiver to
-    /// <c>string</c>; a receiver that cannot be one has no string operation, and
-    /// the failed cast is how the host says so.
-    /// </para>
+    /// fit (CS1929), and no static overload the receiver can reach (CS1503 —
+    /// over the helper lowerings the "member" IS an overload set keyed on the
+    /// receiver). CS0030 joins them because three members lower by CASTING the
+    /// receiver to <c>string</c>; a receiver that cannot be one has no string
+    /// operation, and the failed cast is how the host says so.
     /// <para>
     /// CS7036 is deliberately ABSENT: a missing required argument means the
     /// member was found. So is CS0029, which means it was found and returned.
     /// </para>
+    /// <para>
+    /// Every code here is drawn by a cell and none is spare —
+    /// <see cref="TheAbsenceSetAndItsExemptions_AreHeldToACell"/> holds that,
+    /// so the set cannot widen quietly. The parse-failure codes a C# keyword in
+    /// member position produces are not here: those cells are the emitter's,
+    /// baselined by <see cref="UnloweredSpelling"/> against #830.
+    /// </para>
     /// </summary>
     private static readonly HashSet<string> MemberAbsence =
-        new(StringComparer.Ordinal)
-        { "CS1061", "CS1929", "CS1503", "CS1501", "CS1001", "CS1003", "CS0117", "CS0030" };
+        new(StringComparer.Ordinal) { "CS1061", "CS1929", "CS1503", "CS0030" };
 
     /// <summary>
     /// The cells where the host's objection names an ARGUMENT and the member is
@@ -661,6 +771,46 @@ public sealed class IntrinsicReceiverGridTests
                 + "missing second argument before it reports that the name cannot be reached "
                 + "through an instance. The operation a Decimal has is `+`.",
         };
+
+    /// <summary>
+    /// Both halves of the two sets above are held to a CELL. A code in
+    /// <see cref="MemberAbsence"/> that no cell draws widens the gate for free,
+    /// and an exemption in <see cref="ArgumentCodeStandsForAbsence"/> that no
+    /// cell needs is a hole that closed and stayed open. Each is measured over
+    /// the same cells and the same emit → Roslyn call the theory above makes,
+    /// so neither is a second oracle.
+    /// </summary>
+    [Fact]
+    public void TheAbsenceSetAndItsExemptions_AreHeldToACell()
+    {
+        var drawn = new HashSet<string>(StringComparer.Ordinal);
+        var exemptionsUsed = new HashSet<(string, string)>();
+
+        foreach (var cell in RefusedCellsTheEmitterLowers())
+        {
+            var (kind, member) = ((string)cell[0], (string)cell[1]);
+            foreach (var applied in WaysOfWriting(member, (string)cell[2]))
+            {
+                var refusals = HostRefusals(Probe(kind, applied));
+                if (refusals.All(MemberAbsence.Contains)) drawn.UnionWith(refusals);
+                else exemptionsUsed.Add((kind, member));
+            }
+        }
+
+        var unusedCodes = MemberAbsence.Except(drawn).OrderBy(c => c, StringComparer.Ordinal);
+        Assert.True(!unusedCodes.Any(),
+            $"{string.Join(", ", unusedCodes)} stand for a missing member here and no cell "
+            + "draws one. A code nothing reaches widens what counts as a proven refusal "
+            + "without ever being read: drop it, or add the cell that needs it.");
+
+        var unusedExemptions = ArgumentCodeStandsForAbsence.Keys
+            .Where(cell => !exemptionsUsed.Contains(cell))
+            .OrderBy(cell => cell.Kind, StringComparer.Ordinal);
+        Assert.True(!unusedExemptions.Any(),
+            $"{string.Join(", ", unusedExemptions.Select(c => $"{c.Kind}.{c.Member}"))} are "
+            + "exempted from the absence set and draw an absence code anyway. The hole "
+            + "closed; delete the exemption so the cell is asserted like the rest.");
+    }
 
     /// <summary>How the member is written, over every way the vocabulary gives
     /// it. The parenless spelling has one form whatever the arity.</summary>

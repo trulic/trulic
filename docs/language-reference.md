@@ -632,11 +632,33 @@ pure InDeletionWindow(at: Instant, zone: Zone): Boolean {
 The zone appears one time for each rule. It does not appear one time for each
 component, because a `Date` and a `Time` carry a calendar label already.
 
+The table below is generated from the compiler's `TemporalMembers` and pinned
+against it, so it cannot name a member a receiver does not have. It is the
+CIVIL half of what a time value carries — the components and the calendar
+members that hang off one time type each. The INTRINSIC members a time value
+carries as well, `add` and `text`, are in §3.12's table, which is generated from
+the receiver table the same way; neither table restates the other.
+
+<!-- BEGIN GENERATED: temporal-members (TemporalMemberTableTests) -->
+
 | Receiver | Members |
 | :--- | :--- |
-| `Date` | `.Year` `.Month` `.Day` `.DayOfWeek` `.DayOfYear` `.startOfMonth` `.endOfMonth` `.daysInMonth` `.daysUntil(Date)` `.plus(CalendarDuration)` `.plusClamping(CalendarDuration)` `.calendarDurationUntil(Date)` |
-| `Time` | `.Hour` `.Minute` `.Second` |
+| `Date` | `.Year` `.Month` `.Day` `.DayOfYear` `.DayOfWeek` `.startOfMonth` `.endOfMonth` `.daysInMonth` `.daysUntil(Date)` `.plus(CalendarDuration)` `.plusClamping(CalendarDuration)` `.calendarDurationUntil(Date)` |
 | `DateTime` | `.Date` `.Time` `.startOfDay` `.at(Zone)` `.atEarlier(Zone)` `.atLater(Zone)` `.plus(CalendarDuration)` `.plusClamping(CalendarDuration)` `.calendarDurationUntil(DateTime)` |
+| `Instant` | `.in(Zone)` |
+| `Time` | `.Hour` `.Minute` `.Second` |
+
+<!-- END GENERATED: temporal-members -->
+
+`.add(Duration)` shifts an `Instant`, a `DateTime`, a `Time` or a `Duration` by
+a fixed window. It lowers to the host's own `Add`, so the host's answer at the
+edges is the answer: a `Time` WRAPS past midnight, and an `Instant`, a
+`DateTime` and a `Duration` THROW when the result leaves the host type's range.
+Neither behaviour is stated by a Trulic rule — no diagnostic refuses the shift
+and no `Rejects` names a fault for it — and `TemporalAddHostSemanticsTests` pins
+what the host does today rather than describing it. Giving the shift an owner is
+an open question: `plus` and `plusClamping` are the pattern, one rejecting and
+one total.
 
 `today.daysUntil(due)` counts the calendar days from the receiver to the
 argument. It is total and exact, and it is negative when the argument is the
@@ -2686,10 +2708,13 @@ copy with one key replaced or inserted, and `keys`/`values` read it back as a
 `List` each, in ascending key order (§3.12). `keys` and `values` share one
 order, so a key and its value stay aligned when read as two projections.
 
-A map's key test is `containsKey`, and `contains` is a `List` and `String`
-member the map does not carry (**TRULIC2120**). The two are apart because a map
-holds pairs: `contains` would have to say whether it means the key or the
-entry, and `containsKey` says which.
+A map's key test is `containsKey`. `contains` is the ELEMENT test, and a map's
+element is an ENTRY, so `m.contains(k)` over a key does not type — the host
+refuses it, because the rule of §3.12 reads the receiver's type and not the
+argument's. The two members are apart because a map holds pairs: `contains`
+alone would have to say whether it means the key or the entry, and
+`containsKey` says which. Write `containsKey` for a key; `contains` takes an
+entry, which a map lambda is where you get one.
 
 ```trulic ignore
 // `inventory` is a Map<Sku, Integer> parameter supplied by the host
@@ -2797,9 +2822,13 @@ so an intrinsic on one is `TRULIC2120`; a name this table does not hold is
 
 **The Receiver column is the rule, not a hint.** A member written on a receiver
 whose type this table does not give it to is **TRULIC2120**, at the call, naming
-the receiver's type and what that type does carry — so `m.contains(k)` over a
-`Map` is refused in Trulic vocabulary rather than reaching the host compiler as
-CS1929. Two receivers have their own codes for the same mistake: a `Bytes`
+the receiver's type and what that type does carry — so `m.add(1)` over a `Map`
+is refused in Trulic vocabulary rather than reaching the host compiler as
+CS1061. The rule reads the RECEIVER and not the argument, so a member the host
+resolves for one argument shape and not another is carried here and the wrong
+shape stays the host's: `m.contains(entry)` binds over a map and
+`m.contains(key)` is CS1929. Two receivers have their own codes for the same
+mistake: a `Bytes`
 receiver is **TRULIC2118** (§3.1), and the CALL spelling of a time member on any
 receiver is **TRULIC2111**, each naming what this code cannot. The column is
 generated from the compiler's own receiver table, so it cannot document a member
@@ -2824,14 +2853,14 @@ this language can name.
 
 | Member | Receiver | Meaning |
 | :----- | :------- | :------ |
-| `add` | DateTime / Duration / Instant / List / Time | Append an element to a list, returning a new list — a map inserts with `set`; on a time value or a `Duration`, the same value shifted by a `Duration` |
+| `add` | DateTime / Duration / Instant / List / Time | Append an element to a list, returning a new list — a map inserts with `set`; on a time value or a `Duration`, the same value shifted by a `Duration`, lowered to the host's own `Add`, so what happens at the edge of the host type is the host's and no Trulic rule owns it — a `Time` wraps and the other three throw (§3.1) |
 | `all` | List / Map / String | Every element matches a predicate → `Boolean` |
 | `any` | List / Map / String | Some element matches a predicate → `Boolean` |
 | `at` | DateTime | The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
 | `atEarlier` | DateTime | The EARLIER instant a civil label could name in an explicit `Zone` → `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029) |
 | `atLater` | DateTime | The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
 | `calendarDurationUntil` | Date / DateTime | The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by — a span carries no time of day, so a `DateTime` round trip keeps the receiver's clock (ADR-0029) |
-| `contains` | Bytes / List / String | Membership test (List) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean` |
+| `contains` | Bytes / List / Map / String | Element-membership test (List) / entry-membership test (Map — a key is `containsKey`, §3.9.6) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
 | `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; total — a count past the length keeps none, a non-positive one keeps all |

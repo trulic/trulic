@@ -301,7 +301,12 @@ public class TemporalMemberTableTests
     /// no date.</summary>
     private const string ShortMonthDate = "2026-01-31";
 
-    private static object Run(string source, string expression, object[] arguments)
+    /// <summary>
+    /// Emits, compiles and RUNS one <c>Test.Components.Read</c>. Shared with
+    /// <see cref="TemporalAddHostSemanticsTests"/>, which asks the same question
+    /// of a member this table has no row for.
+    /// </summary>
+    internal static object Run(string source, string expression, object[] arguments)
     {
         var module = TrulicParser.Parse(source);
 
@@ -336,5 +341,56 @@ public class TemporalMemberTableTests
             .GetMethod("Read", BindingFlags.Public | BindingFlags.Static)!;
 
         return read.Invoke(null, arguments)!;
+    }
+
+    private const string BeginMarker =
+        "<!-- BEGIN GENERATED: temporal-members (TemporalMemberTableTests) -->";
+
+    private const string EndMarker = "<!-- END GENERATED: temporal-members -->";
+
+    /// <summary>
+    /// §3.1's per-receiver table is written from this one, not beside it. Hand
+    /// written it omitted <c>Instant.in</c> and could not disagree with anything
+    /// — the same shape §3.12's Receiver column had before #810 derived it.
+    /// Regenerate with <c>UPDATE_GOLDENS=1</c>.
+    /// </summary>
+    [Fact]
+    public void ReferenceDoc_TemporalTable_MatchesTheMemberTable()
+    {
+        var docPath = Path.Combine(GoldenFile.RepoRoot(), "docs", "language-reference.md");
+        var doc = File.ReadAllText(docPath).Replace("\r\n", "\n");
+
+        var begin = doc.IndexOf(BeginMarker, StringComparison.Ordinal);
+        var end = doc.IndexOf(EndMarker, StringComparison.Ordinal);
+        Assert.True(begin >= 0 && end > begin,
+            $"Temporal-table markers not found in {docPath}.");
+
+        var newRegion = BeginMarker + "\n\n" + BuildTable() + "\n\n" + EndMarker;
+        var updated = doc[..begin] + newRegion + doc[(end + EndMarker.Length)..];
+
+        if (GoldenFile.UpdateGoldens)
+        {
+            File.WriteAllText(docPath, updated);
+            return;
+        }
+
+        Assert.True(doc == updated,
+            "docs/language-reference.md §3.1's per-receiver time table is out of sync with "
+            + "TemporalMembers. Regenerate with UPDATE_GOLDENS=1 dotnet test.");
+    }
+
+    private static string BuildTable()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append("| Receiver | Members |\n");
+        sb.Append("| :--- | :--- |\n");
+        foreach (var receiver in TemporalMembers.ReceiverTypes.OrderBy(r => r, StringComparer.Ordinal))
+        {
+            var members = TemporalMembers.All
+                .Where(m => string.Equals(m.Receiver, receiver, StringComparison.Ordinal))
+                .Select(m => m.Argument is null ? $"`.{m.Name}`" : $"`.{m.Name}({m.Argument})`");
+            sb.Append($"| `{receiver}` | {string.Join(" ", members)} |\n");
+        }
+        return sb.ToString().TrimEnd('\n');
     }
 }

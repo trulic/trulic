@@ -1,0 +1,16 @@
+module Probe
+
+// A map's ELEMENT is an entry, so the element test binds and runs over one. A
+// receiver-typed rule that reads the member name alone cannot separate this
+// from `m.contains(key)`, which the host refuses, so it admits both and the
+// host keeps the second — `probes/979-map-contains-passes-check` is that half.
+//
+// The entry comes from a map lambda, which is the only place one is spelled.
+
+pure AnyEntryIsItsOwn(m: Map<String, Integer>): Boolean
+  verify "every entry of a map is an element of it" {
+    (Map<String, Integer> { "a": 1 }) == true
+  }
+{
+  return m.any(kv => m.contains(kv));
+}

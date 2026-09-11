@@ -121,6 +121,51 @@ criterion this table applies to other classes, executed against its own rows.
 What is left to judgement, and what a wrong row looks like, is stated beside the
 states.
 
+A third shape has no missing input at all. The oracle's input is the
+IMPLEMENTATION'S OWN OUTPUT, so the oracle certifies the implementation's blind
+spot along with its behaviour. `IntrinsicReceiverGridTests` asks Roslyn whether
+a refused pair compiles, and the program it asks about is what
+`ExpressionEmitter` wrote. Roslyn therefore cannot tell "this receiver has no
+such operation" from "the emitter put the Trulic name into C# unchanged".
+
+Measured: the emitter keys its intrinsic lowering on the NAME over emitted text,
+and routes a name written without parentheses through that lowering only when
+`IntrinsicMemberCalls.ZeroArgument` holds — seven of thirty-six. Every other
+name reaches the `MemberAccessExpr` passthrough and emits the receiver followed
+by the Trulic name, which the host rejects on a receiver that CARRIES the member
+exactly as loudly as on one that does not. So 515 of the grid's 1093 refused
+cells asked the host a question about the emitter and read the answer as a fact
+about the receiver table.
+
+The control that makes it visible is one cross, not one more oracle: run the
+positive control — the template typing on a receiver that HAS the member —
+against both spellings. Twenty-nine of seventy-two go red, and that red is the
+finding.
+
+The answer is a BASELINE rather than a second oracle. The 496 argument-taking
+parenless cells are named against #834 and the 19 whose emitted member name is a
+C# keyword against #830, with the mechanism sentence read from
+`InvariantSweepTests` rather than restated, and asserted in both directions: a
+baselined cell that starts compiling fails the build. The member-absence claim
+then reaches only the 578 cells the emitter lowers, and says so in its own name.
+
+Adding an oracle instead is what this instance is a record of. Three rounds each
+strengthened the oracle on the axis just falsified — argument count, then
+argument type, then the set of host codes that count as absence — and each new
+oracle was silent on the axis the next round used, because all three read the
+same emitted text. The fix is an owner, not a check: a receiver-keyed lowering
+table replacing the suffix fallback, which #810's third comment names and which
+is feature-sized.
+
+The grid leaves two crossings unmade, and they are recorded here rather than
+added to it. The receiver SHAPE is always a parameter, so a declaration-rooted
+path (#823) and an alias chain (#631) are reached by probes and by a separate
+alias corpus, not by the grid. And the argument TYPE on a CARRYING receiver is
+not crossed at all:
+the completion table is keyed on the member, so a map's `containsKey` is
+completed with a string and `containsKey(1)` — CS1503, and no Trulic rule — is a
+cell no gate here holds.
+
 ### No executable counterpart
 
 The decision is a **narrow mechanism plus an inventory**, and the narrowness is

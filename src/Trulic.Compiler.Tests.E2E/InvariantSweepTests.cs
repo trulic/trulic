@@ -52,8 +52,13 @@ public class InvariantSweepTests
     /// would delete a legend written into it. The cell-id patterns are NOT
     /// declared. The regenerated header counts the rows for each issue, so the
     /// legend cannot claim a coverage the rows lack.
+    /// <para>
+    /// <c>IntrinsicReceiverGridTests</c> baselines cells against two of these
+    /// and reads the sentence from here, so one mechanism is stated once and
+    /// cited twice.
+    /// </para>
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
+    internal static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["#629"] = "an alias-qualified variant value emits no member",

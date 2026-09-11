@@ -32,8 +32,10 @@ public class IntrinsicReferenceTableTests
         {
             ["add"] = "Append an element to a list, returning a new list — a map "
                 + "inserts with `set`; on a time value or a `Duration`, the same value "
-                + "shifted by a `Duration`",
-            ["contains"] = "Membership test (List) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean`",
+                + "shifted by a `Duration`, lowered to the host's own `Add`, so what "
+                + "happens at the edge of the host type is the host's and no Trulic rule "
+                + "owns it — a `Time` wraps and the other three throw (§3.1)",
+            ["contains"] = "Element-membership test (List) / entry-membership test (Map — a key is `containsKey`, §3.9.6) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean`",
             ["containsKey"] = "Key-presence test → `Boolean`",
             ["get"] = "Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Byte>`",
             ["set"] = "Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts",

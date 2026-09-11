@@ -30,28 +30,50 @@ public class IntrinsicReceiverAnalyzerTests
             .ToList();
 
     /// <summary>
-    /// The probe this fix retires: <c>probes/979-map-contains-passes-check</c>.
-    /// A map's key test is <c>containsKey</c>; <c>contains</c> reached Roslyn as
-    /// CS1929 on a program analysis accepted.
+    /// A map carries no <c>add</c>: <c>TrulicMap</c> has none and a map's
+    /// insert is <c>set</c>. The message names the receiver, the member and
+    /// what the receiver does carry.
     /// </summary>
     [Fact]
-    public void ContainsOnAMap_IsRefused_NamingTheReceiverTheMemberAndTheAlternative()
+    public void AddOnAMap_IsRefused_NamingTheReceiverTheMemberAndWhatItCarries()
     {
         var refusal = Assert.Single(Refusals("""
+            module Probe.MapAdd
+
+            pure Grow(m: Map<String, Integer>): Integer {
+              let x = m.add(1);
+              return 0;
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
+        Assert.Equal(
+            "'add' is not a member of 'Map'. 'Map' carries all, any, contains, containsKey, "
+            + "drop, every and 17 more (the reference lists them).",
+            refusal.Message);
+        Assert.Equal(4, refusal.Location.Line);
+        Assert.Equal(11, refusal.Location.Column);
+    }
+
+    /// <summary>
+    /// The neighbouring case this rule does NOT take, and the reason it cannot.
+    /// A map's ELEMENT is an entry, so the host resolves <c>contains</c> over
+    /// one and <c>m.any(kv =&gt; m.contains(kv))</c> runs
+    /// (<c>probes/995-map-entry-contains</c>). Separating that from a KEY-shaped
+    /// argument reads the ARGUMENT, which a receiver-typed rule does not, so
+    /// <c>m.contains(key)</c> stays the host's — CS1929,
+    /// <c>probes/979-map-contains-passes-check</c>.
+    /// </summary>
+    [Fact]
+    public void ContainsOnAMap_IsNotRefused()
+    {
+        Assert.Empty(Refusals("""
             module Probe.MapContains
 
             pure Has(m: Map<String, Integer>, k: String): Boolean {
               return m.contains(k);
             }
             """));
-
-        Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
-        Assert.Equal(
-            "'contains' is not a member of 'Map'. 'Map' carries all, any, containsKey, drop, "
-            + "every, exists and 16 more (the reference lists them). Did you mean 'containsKey'?",
-            refusal.Message);
-        Assert.Equal(4, refusal.Location.Line);
-        Assert.Equal(10, refusal.Location.Column);
     }
 
     /// <summary>

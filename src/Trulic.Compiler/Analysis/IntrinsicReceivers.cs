@@ -13,8 +13,13 @@ namespace Trulic.Compiler.Analysis;
 /// <para><see cref="IntrinsicMemberCalls"/> answers a narrower question — does
 /// the emitter special-case this NAME for some receiver. Answering that where
 /// the receiver's own question was asked is the defect this table closes:
-/// <c>map.contains(k)</c> and <c>"abc".map(f)</c> both pass a name-only check
-/// and reach the host, which is the first thing to object.</para>
+/// <c>xs.at</c> over a list and <c>m.add(1)</c> over a map both pass a
+/// name-only check and reach the host, which is the first thing to object.</para>
+///
+/// <para>The question it answers is about the RECEIVER alone. A member the
+/// host resolves for one argument shape and not another is carried here, and
+/// the wrong shape stays the host's to refuse — <c>m.contains(entry)</c> binds
+/// over a map and <c>m.contains(key)</c> does not.</para>
 ///
 /// <para>The table is composed from three owners and restates none of them.
 /// The collection and string rows are this file's; the <c>Bytes</c> rows are
@@ -62,6 +67,13 @@ public static class IntrinsicReceivers
         "any", "exists", "some", "all", "forall", "every",
         "head", "firstOrNone",
         "take", "drop", "reverse",
+        // The element-membership test. A map's ELEMENT is an entry, so
+        // `m.any(kv => m.contains(kv))` binds and runs; a KEY is a different
+        // argument and `containsKey` is its member. This table reads the
+        // receiver and not the argument, so it cannot separate the two and it
+        // admits the pair — `probes/979-map-contains-passes-check` holds the
+        // half that stays the host's.
+        "contains",
     ];
 
     /// <summary>
@@ -82,8 +94,8 @@ public static class IntrinsicReceivers
     /// </summary>
     private static readonly (string Receiver, string[] Members)[] Owned =
     [
-        ("String", ["contains", "length", "split", "toLower", "toUpper", .. SequenceMembers]),
-        ("List", ["add", "contains", "get", "set", "length", .. SequenceMembers]),
+        ("String", ["length", "split", "toLower", "toUpper", .. SequenceMembers]),
+        ("List", ["add", "get", "set", "length", .. SequenceMembers]),
         ("Map", ["containsKey", "get", "keys", "length", "set", "values", .. SequenceMembers]),
         // A time value shifted by a `Duration`. The lowering reaches the host's
         // own `Add(TimeSpan)`, so each of these four compiles and runs and the
@@ -123,6 +135,13 @@ public static class IntrinsicReceivers
     /// carries <c>add</c> and the table must admit it.
     /// </para>
     /// <para>
+    /// Every entry must TYPE on some receiver that carries the member.
+    /// <c>IntrinsicReceiverGridTests.EveryTemplate_TypesOnAReceiverThatCarriesTheMember</c>
+    /// asks that of each one separately: a shape that types nowhere still
+    /// produces a host error, and reading that error as the member's absence is
+    /// how a refusal gets certified for the wrong reason.
+    /// </para>
+    /// <para>
     /// The names available to a list are the probe's own: <c>other</c>, a
     /// second value of the receiver's type, and <c>dur</c>, a <c>Duration</c>.
     /// </para>
@@ -132,7 +151,7 @@ public static class IntrinsicReceivers
         {
             ["add"] = [new(1, "(1)"), new(1, "(dur)")],
             ["contains"] = [new(1, "(1)"), new(1, "(\"a\")")],
-            ["containsKey"] = [new(1, "(\"a\")"), new(1, "(1)")],
+            ["containsKey"] = [new(1, "(\"a\")")],
             ["get"] = [new(1, "(0)"), new(1, "(\"a\")")],
             ["set"] = [new(2, "(0, 1)"), new(2, "(\"a\", 1)")],
             ["map"] = [new(1, "(e => e)")],
@@ -162,7 +181,7 @@ public static class IntrinsicReceivers
             ["at"] = [new(1, "(Zone.Of(\"UTC\"))")],
             ["atEarlier"] = [new(1, "(Zone.Of(\"UTC\"))")],
             ["atLater"] = [new(1, "(Zone.Of(\"UTC\"))")],
-            ["plus"] = [new(1, "(CalendarDuration.Months(1))"), new(1, "(dur)")],
+            ["plus"] = [new(1, "(CalendarDuration.Months(1))")],
             ["plusClamping"] = [new(1, "(CalendarDuration.Months(1))")],
             ["daysUntil"] = [new(1, "(other)")],
             ["calendarDurationUntil"] = [new(1, "(other)")],
@@ -189,8 +208,17 @@ public static class IntrinsicReceivers
     [
         "Boolean", "Byte", "CalendarDuration", "DayOfWeek", "Decimal",
         "Int32", "Int64", "Integer", "Locale", "Option", "Result", "Uuid",
-        "Duration", "Zone",
+        "Zone",
     ];
+
+    /// <summary>
+    /// The kinds this table answers "no intrinsic member" for. Exposed so the
+    /// grid can cross it against the rows: a kind in this list AND in a row
+    /// makes two answers out of one question, and only the row is read.
+    /// <c>IntrinsicReceiverGridTests.NoKind_IsBothARowAndABlank</c> is the
+    /// crossing.
+    /// </summary>
+    public static IReadOnlyList<string> KindsCarryingNothing { get; } = [.. CarriesNothing];
 
     /// <summary>
     /// The built-in names this table states NOTHING about, each with the reason

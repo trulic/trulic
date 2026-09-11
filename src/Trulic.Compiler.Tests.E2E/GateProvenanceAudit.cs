@@ -1017,6 +1017,11 @@ internal static class GateProvenanceAudit
                 + "against the sibling grid, but the OPERATOR axis is a table the class holds. "
                 + "The operators the language has belong to the lexer, which nothing here asks, "
                 + "so an operator it misses is a temporal combination the grid never refuses"),
+            ["TemporalAddHostSemanticsTests"] = new(
+                NoClaim, "",
+                "one named receiver per test, each pinning what the host does at the edge of "
+                + "its own type. A fifth time type gaining the shift is not pinned by this "
+                + "class; the receiver-typed grid is what covers every kind"),
             ["TemporalMemberTableTests"] = new(
                 Closed, "TheExpectations_CoverTheTableExactly",
                 "the expectations are hand-written and compared as an exact set against "
