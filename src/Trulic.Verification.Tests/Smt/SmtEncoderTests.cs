@@ -127,7 +127,9 @@ pure DoubleRate(o: Order): Decimal
     public void DecimalField_TrueOverReals_StaysVerified()
     {
         // The positive direction must still discharge: doubling distributes
-        // over addition, which holds for any real Rate.
+        // over addition, which holds for any real Rate. The `where` bound is
+        // ADR-0009's, not the claim's: `Rate + Rate` is a checked decimal add
+        // that throws near the top of the `Decimal` range (#910).
         var r = Discharge(@"
 module T
 
@@ -136,7 +138,7 @@ shape Order {
 }
 
 pure DoubleRate(o: Order): Decimal
-  proof ""doubling distributes over addition"" forall (o) {
+  proof ""doubling distributes over addition"" forall (o) where o.Rate >= -1000.0 && o.Rate <= 1000.0 {
     (o) == o.Rate + o.Rate
   }
 {
@@ -909,7 +911,8 @@ pure SameTotal(c: Cart, b: Bundle): Boolean
     {
         // Two accesses to the same member in the same proof must reuse the
         // cached FuncDecl — exercises the `_projections.TryGetValue` hit
-        // path of EncodeProjection.
+        // path of EncodeProjection. The `where` bound is ADR-0009's: the sum
+        // of a field with itself throws near the top of the range (#910).
         var r = Discharge(@"
 module T
 
@@ -918,7 +921,7 @@ shape Cart {
 }
 
 pure Twice(c: Cart): Decimal
-  proof ""twice the projection"" forall (c) {
+  proof ""twice the projection"" forall (c) where c.Total >= -1000.0 && c.Total <= 1000.0 {
     (c) == c.Total + c.Total
   }
 {

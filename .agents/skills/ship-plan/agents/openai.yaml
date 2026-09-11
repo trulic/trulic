@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ship plan"
+  short_description: "Ship scoped plans with bounded review and token use"
+  default_prompt: "Use $ship-plan to deliver this plan with controlled scope and review effort."

@@ -38,7 +38,11 @@ internal sealed class SmtExprEncoder
     // alongside the formula they build. De-duplicated by rendered term so a
     // projection encoded twice contributes one axiom.
     private readonly List<BoolExpr> _domainAxioms = new();
-    private readonly HashSet<string> _domainAxiomSeen = new(StringComparer.Ordinal);
+    // Keyed on the AXIOM KIND plus the term's hash-consed AST id. `Expr`'s own
+    // text is the whole SMT-LIB rendering of the term, so a deep projection
+    // builds a long string for every lookup; the id identifies the same term
+    // and is one integer.
+    private readonly HashSet<(string Kind, uint Term)> _domainAxiomSeen = new();
 
     /// <summary>Domain axioms accumulated while encoding (#500). Empty until a
     /// non-negative built-in projection is encoded.</summary>
@@ -77,7 +81,10 @@ internal sealed class SmtExprEncoder
     /// integer width for an ordinary integer, and the host timeline domain for a
     /// timeline result — an <c>Instant</c> holds far less than an
     /// <c>Int64</c>, and <c>checked</c> does not catch the difference.</summary>
-    public readonly record struct RuntimeRange(long Min, long Max, string Name);
+    /// <para>The bounds are <see cref="decimal"/> so one shape carries both
+    /// sorts: every <c>Int64</c> is a <c>Decimal</c> exactly, and the
+    /// <c>Decimal</c> range does not fit an <c>Int64</c>.</para>
+    public readonly record struct RuntimeRange(decimal Min, decimal Max, string Name);
 
     /// <summary>An arithmetic result that must stay within its runtime range
     /// (ADR-0009). <see cref="Term"/> is the Z3 term; <see cref="Range"/> is the
@@ -89,8 +96,26 @@ internal sealed class SmtExprEncoder
     public readonly record struct OverflowObligation(ArithExpr Term, RuntimeRange Range, BoolExpr? PathGuard);
 
     /// <summary>Overflow obligations accumulated while encoding (ADR-0009).
-    /// Empty until an integer <c>+ - *</c> (or unary <c>-</c>) is encoded.</summary>
+    /// Empty until a <c>+ - *</c> (or unary <c>-</c>) is encoded: an integer
+    /// result against its slot's WIDTH, a <c>Real</c> one against the
+    /// <c>Decimal</c> VALUE bound (#910).</summary>
     public IReadOnlyList<OverflowObligation> OverflowObligations => _overflowObligations;
+
+    /// <summary>
+    /// Discard the obligations recorded since <paramref name="mark"/>.
+    /// <para><see cref="SmtEncoder"/> uses it for the claim's ANTECEDENT, whose
+    /// obligations it has just turned into assumptions: an input the antecedent
+    /// itself cannot be evaluated on is outside the claim's domain.</para>
+    /// <para>A term the body also evaluates records the obligation again,
+    /// hash-consed to the SAME term — so the antecedent's assumption discharges
+    /// it, which is the domain rule and not a leak. A term the antecedent does
+    /// not name keeps its bound.</para>
+    /// </summary>
+    public void DropObligationsSince(int mark)
+    {
+        if (mark < 0 || mark > _overflowObligations.Count) return;
+        _overflowObligations.RemoveRange(mark, _overflowObligations.Count - mark);
+    }
 
     // Width tag per encoded Z3 term, keyed by the hash-consed AST id so
     // structurally identical terms share one entry. Seeded by SmtEncoder for
@@ -251,17 +276,80 @@ internal sealed class SmtExprEncoder
         return IntWidth.Unset;
     }
 
-    // Record `result`'s width and, when it is integer-sorted, an overflow
-    // obligation for it. Real (Decimal) arithmetic is not a checked-integer
-    // defect site, so it contributes no obligation.
+    // Record `result`'s width and an overflow obligation for it (ADR-0009).
+    // Both sorts the tier does arithmetic over throw when a result leaves the
+    // range the host can hold, so both carry one: an integer takes its runtime
+    // width, and a Real takes the Decimal value bound (#910).
     private Expr TrackArithmetic(Expr result, IntWidth width, string? temporalResult = null)
     {
-        if (result is not IntExpr intResult) return result;
-        _intWidth[result.Id] = width;
-        if (temporalResult is not null) _baseTypeName[result.Id] = temporalResult;
-        _overflowObligations.Add(
-            new OverflowObligation(intResult, RangeFor(width, temporalResult), CurrentPathGuard()));
+        if (result is IntExpr intResult)
+        {
+            _intWidth[result.Id] = width;
+            if (temporalResult is not null) _baseTypeName[result.Id] = temporalResult;
+            _overflowObligations.Add(
+                new OverflowObligation(intResult, RangeFor(width, temporalResult), CurrentPathGuard()));
+            return result;
+        }
+
+        if (result is ArithExpr realResult && realResult.IsReal)
+        {
+            // No arithmetic row in `ClassifyTemporalArithmetic` yields a
+            // timeline result over Real operands, so `temporalResult` is null
+            // here by construction and this range is the only one a Real term
+            // takes. The seam declines rather than checking a `Duration`
+            // against a range 2³³ times its own. Unreachable, and no surface
+            // describes it as behaviour.
+            _overflowObligations.Add(temporalResult is null
+                ? new OverflowObligation(realResult, DecimalRange, CurrentPathGuard())
+                : throw new EncoderRefusalException(
+                    $"a `{temporalResult}` result of Real arithmetic has no runtime range the "
+                    + "encoder can state"));
+        }
         return result;
+    }
+
+    /// <summary>The range a <c>Real</c> arithmetic result is checked against
+    /// (#910). One range serves every <c>Real</c>-encoded name: <c>Decimal</c>,
+    /// <c>Money</c> and any alias over them denote one type, whose magnitude
+    /// §3.1.4 states as <c>2⁹⁶ − 1</c>.</summary>
+    public static RuntimeRange DecimalRange { get; } = BuildDecimalRange();
+
+    private RatNum RealNumeral(decimal bound) => _ctx.MkReal(Numeral(bound));
+
+    /// <summary>The fact an obligation states when it is ASSUMED rather than
+    /// proved: the term sits inside its runtime range, under its own path guard
+    /// where it has one.
+    /// <para>One owner, because the domain rule reaches an obligation in three
+    /// positions — a <c>where</c> clause, a binding's refined-alias
+    /// <c>check</c> clauses, and a field's (language reference §6.9.3) — and
+    /// the three must state the same fact. The numeral shares the term's sort,
+    /// for the reason <see cref="Numeral"/> gives.</para></summary>
+    public BoolExpr InRange(OverflowObligation obligation)
+    {
+        var (min, max) = obligation.Term.IsReal
+            ? ((ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Min)),
+               (ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Max)))
+            : ((ArithExpr)_ctx.MkInt(Numeral(obligation.Range.Min)),
+               (ArithExpr)_ctx.MkInt(Numeral(obligation.Range.Max)));
+        var inRange = _ctx.MkAnd(_ctx.MkGe(obligation.Term, min), _ctx.MkLe(obligation.Term, max));
+        return obligation.PathGuard is null
+            ? inRange
+            : (BoolExpr)_ctx.MkImplies(obligation.PathGuard, inRange);
+    }
+
+    /// <summary>The text Z3 reads a bound as, on either sort. Every bound this
+    /// tier states is a whole number, so the invariant-culture rendering is the
+    /// numeral; a bound that ever needs a fraction takes <c>MkReal</c>'s
+    /// <c>num/den</c> form and changes this.</summary>
+    public static string Numeral(decimal bound) =>
+        bound.ToString("F0", CultureInfo.InvariantCulture);
+
+    private static RuntimeRange BuildDecimalRange()
+    {
+        var domain = SmtTypeMapping.DecimalDomain(SmtTypeMapping.RealRangeName)
+            ?? throw new InvalidOperationException(
+                $"`{SmtTypeMapping.RealRangeName}` must encode as a Real");
+        return new RuntimeRange(domain.Min, domain.Max, SmtTypeMapping.RealRangeName);
     }
 
     /// <summary>The range an arithmetic result is checked against. A timeline
@@ -490,7 +578,7 @@ internal sealed class SmtExprEncoder
             _ctx.MkSymbol(
                 TimeLiteralPrefix + baseTypeName + "!" + count.ToString(CultureInfo.InvariantCulture)),
             _ctx.IntSort);
-        if (_domainAxiomSeen.Add("timelit:" + term))
+        if (_domainAxiomSeen.Add(("timelit", term.Id)))
             _domainAxioms.Add(_ctx.MkEq(term, _ctx.MkInt(count)));
         SeedBaseType(term, baseTypeName);
         return term;
@@ -1256,7 +1344,7 @@ internal sealed class SmtExprEncoder
 
         // A built-in size projection is non-negative by construction; record
         // `app >= 0` so callers can constrain the otherwise-free integer (#500).
-        if (nonNegative && app is ArithExpr sizeApp && _domainAxiomSeen.Add(app.ToString()))
+        if (nonNegative && app is ArithExpr sizeApp && _domainAxiomSeen.Add(("size", app.Id)))
         {
             _domainAxioms.Add(_ctx.MkGe(sizeApp, _ctx.MkInt(0)));
         }
@@ -1269,10 +1357,23 @@ internal sealed class SmtExprEncoder
         if (baseTypeName is not null
             && SmtTypeMapping.TemporalDomain(baseTypeName) is { } fieldDomain
             && app is ArithExpr timeApp
-            && _domainAxiomSeen.Add("temporal:" + app))
+            && _domainAxiomSeen.Add(("temporal", app.Id)))
         {
             _domainAxioms.Add(_ctx.MkGe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Min)));
             _domainAxioms.Add(_ctx.MkLe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Max)));
+        }
+
+        // A `Decimal` FIELD is as representable as a `Decimal` PARAMETER, so it
+        // carries the same value bound (#910). SmtEncoder bounds parameters and
+        // `forall` bindings; a projection is built here, and without the axiom
+        // scaling a field DOWN refuses on a magnitude no run can hold.
+        if (baseTypeName is not null
+            && SmtTypeMapping.DecimalDomain(baseTypeName) is not null
+            && app is ArithExpr realApp && realApp.IsReal
+            && _domainAxiomSeen.Add(("decimal", app.Id)))
+        {
+            _domainAxioms.Add(_ctx.MkGe(realApp, RealNumeral(DecimalRange.Min)));
+            _domainAxioms.Add(_ctx.MkLe(realApp, RealNumeral(DecimalRange.Max)));
         }
 
         // A field of refined-alias type carries its alias chain's `check`
@@ -1280,20 +1381,50 @@ internal sealed class SmtExprEncoder
         // them from SmtEncoder (#458); a projection is built here, so this is
         // the one place that sees it. Marked seen BEFORE encoding: a check
         // that reads a same-typed member of `value` would otherwise recurse.
-        if (_memberChecks is not null && _domainAxiomSeen.Add("alias:" + app))
+        if (_memberChecks is not null && _domainAxiomSeen.Add(("alias", app.Id)))
         {
             var checks = _memberChecks(receiverBase, memberName);
             if (checks.Count > 0)
             {
                 var valueEnv = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = app };
-                foreach (var check in checks)
+                // A field's alias `check` states the field's DOMAIN, the third
+                // position the rule reaches (§6.9.3). Its own arithmetic is
+                // therefore assumed in range rather than proved: no `Box` a run
+                // can build holds a value the check cannot be evaluated on, so
+                // proving it refuses a claim over values that do not exist.
+                //
+                // The OUTER path is suspended for the encoding, and the reason
+                // is that the axiom is recorded once for every path. A guard
+                // taken from the branch that happened to read the field first
+                // would leave the same term unproved on every other branch. A
+                // guard the CHECK's own `&&`/`||` pushes is different — it says
+                // which values the check evaluates that term for, and dropping
+                // it would assume a fact the check does not establish, over
+                // values the other operand admits.
+                var outerPath = _pathStack.ToList();
+                _pathStack.Clear();
+                var checkMark = _overflowObligations.Count;
+                try
                 {
-                    if (Encode(check.Condition, valueEnv) is not BoolExpr axiom)
+                    foreach (var check in checks)
                     {
-                        throw new EncoderUnknownException(
-                            $"`check` on the type of `{memberName}` did not encode as Boolean");
+                        if (Encode(check.Condition, valueEnv) is not BoolExpr axiom)
+                        {
+                            throw new EncoderUnknownException(
+                                $"`check` on the type of `{memberName}` did not encode as Boolean");
+                        }
+                        _domainAxioms.Add(axiom);
                     }
-                    _domainAxioms.Add(axiom);
+                    for (int i = checkMark; i < _overflowObligations.Count; i++)
+                    {
+                        _domainAxioms.Add(InRange(_overflowObligations[i]));
+                    }
+                }
+                finally
+                {
+                    _pathStack.Clear();
+                    _pathStack.AddRange(outerPath);
+                    DropObligationsSince(checkMark);
                 }
             }
         }

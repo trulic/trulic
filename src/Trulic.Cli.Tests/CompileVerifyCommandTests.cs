@@ -130,6 +130,10 @@ public sealed class CompileVerifyCommandTests
         return dir;
     }
 
+    // The prefix `CompileVerifyCommand.RenderResult` writes every continuation
+    // line with. A row is one line iff the line after it does not start here.
+    private const string DetailIndent = "       ";
+
     private static (int ExitCode, string Output) RunVerify(string dir, params string[] extra)
     {
         // --no-cache keeps each run hermetic (no .trulic/proof-cache written into
@@ -853,6 +857,190 @@ public sealed class CompileVerifyCommandTests
                 "Error: Unknown --fail-on state 'bogus'. Valid: failed, unverified, refused.",
                 output,
                 StringComparison.Ordinal);
+        });
+    }
+
+    // A conjecture whose domain the sampler cannot evaluate on every draw. The
+    // filter's own sum leaves the `Decimal` range at the extremes, so the
+    // boundary draws are excluded and the run measures a narrower domain than
+    // the claim states.
+    private const string PartiallyExcludedModule = """
+        module Test.Verify.Excluded
+
+        pure Id(a: Decimal): Decimal
+          verify "concrete case" {
+            (1.0) == 1.0
+          }
+          conjecture "identity" forall (a)
+            where a + 79228162514264337593543950335.0 >= 0.0 {
+            (a) == a
+          }
+        {
+          return a;
+        }
+        """;
+
+    /// <summary>
+    /// A row that PASSED while leaving samples out says so on the console. The
+    /// reference justifies the exclusion rule with "a filter that raises on
+    /// every draw cannot read as a clean run over a narrow domain" (§6.10), and
+    /// the console is the surface that claim is read on — the all-excluded case
+    /// is `Refused` and always printed, so the partial case is the one a silent
+    /// `PASS` would hide.
+    /// </summary>
+    [Fact]
+    public void AVerifiedRowThatLeftSamplesOut_PrintsTheCount()
+    {
+        InTempWorkspace(PartiallyExcludedModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "-v");
+
+            Assert.Equal(0, exit);
+            AssertNoteFollowsItsOwnRow(output, "conjecture_Id_", "sample(s) left out");
+        });
+    }
+
+    /// <summary>
+    /// The note belongs to the row above it, and only that row. A `PASS`
+    /// anywhere and a note anywhere are two facts a substring pair cannot tell
+    /// from one row carrying both — so this walks the lines, finds the header
+    /// the entry name is on, and requires the note on the line after it and on
+    /// no other.
+    /// </summary>
+    private static void AssertNoteFollowsItsOwnRow(string output, string entryName, string note)
+    {
+        var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        var header = lines.FindIndex(l => l.Contains(entryName, StringComparison.Ordinal));
+        Assert.True(header >= 0, $"no row for `{entryName}` in:\n{output}");
+        Assert.Contains("PASS", lines[header], StringComparison.Ordinal);
+        Assert.True(
+            header + 1 < lines.Count && lines[header + 1].Contains(note, StringComparison.Ordinal),
+            $"`{entryName}` does not carry `{note}` on its own next line:\n{output}");
+        Assert.Equal(
+            1, lines.Count(l => l.Contains(note, StringComparison.Ordinal)));
+    }
+
+    // A conjecture that leaves nothing out and finishes its boundary phase:
+    // the shape whose row must stay one line. `PassingModule` cannot stand in
+    // for it — it declares no conjecture, so it produces no sampler
+    // bookkeeping to suppress.
+    private const string CleanConjectureModule = """
+        module Test.Verify.Clean
+
+        pure Id(n: Int32): Int32
+          verify "concrete case" {
+            (1) == 1
+          }
+          conjecture "identity" forall (n) {
+            (n) == n
+          }
+        {
+          return n;
+        }
+        """;
+
+    /// <summary>The control: a `Verified` conjecture with nothing to report
+    /// renders as ONE line. Without it the assertions above would pass on a
+    /// change that prints every row's bookkeeping — and the fixture has to
+    /// carry a conjecture, or the regression it guards against cannot reach
+    /// it.</summary>
+    [Fact]
+    public void AVerifiedConjectureWithNothingToReport_RendersAsOneLine()
+    {
+        InTempWorkspace(CleanConjectureModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "-v");
+
+            Assert.Equal(0, exit);
+
+            var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+            var header = lines.FindIndex(
+                l => l.Contains("conjecture_Id_", StringComparison.Ordinal));
+            Assert.True(header >= 0, $"no conjecture row in:\n{output}");
+            Assert.Contains("PASS", lines[header], StringComparison.Ordinal);
+
+            // ONE line, stated as the shape rather than as three phrases it
+            // must not carry: `RenderResult` writes every continuation with the
+            // detail indent, so a clean row is followed by something that is
+            // not one — whatever a future formatter puts there.
+            Assert.False(
+                lines[header + 1].StartsWith(DetailIndent, StringComparison.Ordinal),
+                $"the clean conjecture row carries a second line:\n{output}");
+        });
+    }
+
+    /// <summary>
+    /// The DEFAULT run says it too. §6.10 justifies the exclusion rule with "a
+    /// filter that raises on every draw cannot read as a clean run over a
+    /// narrow domain", and a default run printing a bare `PASS` is exactly the
+    /// clean-looking run that sentence says must not exist.
+    /// </summary>
+    [Fact]
+    public void AVerifiedRowThatLeftSamplesOut_PrintsTheCount_WithoutVerbose()
+    {
+        InTempWorkspace(PartiallyExcludedModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            AssertNoteFollowsItsOwnRow(output, "conjecture_Id_", "sample(s) left out");
+        });
+    }
+
+    // A conjecture whose two bindings carry a refined alias naming both bounds.
+    // Its boundary table is twenty-one values, so the pair phase is 401 cases
+    // against the default budget of 200 and the run stops inside it.
+    private const string TruncatedSweepModule = """
+        module Test.Verify.Truncated
+
+        error AmountError {
+          OutOfRange
+        }
+
+        type Amount: Decimal
+          check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
+
+        pure Add(a: Amount, b: Amount): Decimal
+          verify "concrete case" {
+            (1.0, 2.0) == 3.0
+          }
+          conjecture "addition commutes" forall (a, b) {
+            (a, b) == b + a
+          }
+        {
+          return a + b;
+        }
+        """;
+
+    /// <summary>The OTHER note a passing row can carry reaches the console the
+    /// same way. Without this the truncation half of the render condition is
+    /// unpinned — deleting it leaves every other suite green, because the
+    /// exclusion half carries all four rows above.</summary>
+    [Fact]
+    public void AVerifiedRowWhoseSweepWasCutShort_PrintsTheNote_WithoutVerbose()
+    {
+        InTempWorkspace(TruncatedSweepModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            AssertNoteFollowsItsOwnRow(
+                output, "conjecture_Add_", "boundary sweep did not finish");
+        });
+    }
+
+    /// <summary>The control for the row above: a default run over a module with
+    /// nothing to report prints no row at all, so the exception stays an
+    /// exception rather than becoming verbose-by-default.</summary>
+    [Fact]
+    public void ACleanDefaultRun_PrintsNoRows()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.DoesNotContain("PASS", output, StringComparison.Ordinal);
         });
     }
 

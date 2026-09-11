@@ -21,6 +21,15 @@ The four-state outcome model locked by ADR-0002.
 - **`Unverified`**
 - **`Refused`**
 
+### `DefectKind`
+
+The closed defect category a partial operation reaches (ADR-0009). Every
+tier that reports a defect names it from this set.
+
+- **`ArithmeticOverflow`**
+- **`DivisionByZero`**
+- **`OutOfBoundsIndex`**
+
 ### `ClaimKind`
 
 The claim kinds that produce verification result rows.
@@ -108,6 +117,20 @@ every widenable refusal reports the documented encoder boundary.
   - `RefusalKind.Operator` == ProofEngineOutcome.Refused
   - `RefusalKind.OutOfModule` == ProofEngineOutcome.Refused
   - `RefusalKind.ExternTaint` == ProofEngineOutcome.ExternTainted
+
+### `pure DefectLabel(kind: DefectKind): String`
+
+The name a verdict prints for a defect (ADR-0009). One phrase per kind, so
+a reader of a row learns which partial operation the run reached, and every
+tier that names a defect reads the same phrase: the conjecture sampler's
+failed row and the proof tier's refusal both render from here.
+
+**Verified behaviors:**
+
+- **the phrase per defect kind** _[verified]_
+  - `DefectKind.ArithmeticOverflow` == "arithmetic overflow"
+  - `DefectKind.DivisionByZero` == "division by zero"
+  - `DefectKind.OutOfBoundsIndex` == "out-of-bounds indexing"
 
 ### `pure TrxOutcome(state: VerificationState): String`
 

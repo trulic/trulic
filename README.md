@@ -220,10 +220,12 @@ Trulic is built with AI coding agents under human direction and review, includin
 - Unit, end-to-end, language server, and CLI test suites. Every step reads the exit code, so an aborted test host cannot read as a pass, and a host that dies on a native fault also leaves a crash dump.
 - Every example, standard library module, and documentation snippet is parsed, analysed, emitted to C#, and compiled by Roslyn.
 - A corpus of captured defect repros (`src/Trulic.Compiler.Tests.E2E/probes/`) whose classification must hold in both directions: a fixed defect fails the gate until its entry is updated, and a regression fails it again.
-- Mutation testing of the compiler with Stryker, and mutation analysis of the toolchain's own `.trulic` modules with `trulic compile mutate`.
+- Mutation analysis of the toolchain's own `.trulic` modules with `trulic compile mutate`.
 - A docs-drift gate that regenerates the committed documentation and fails on any difference.
 
 Trulic is also built with Trulic. The toolchain's own decision logic, such as verification outcome folding, diagnostic severity policy, and CLI and language server surface rules, is written in `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server. Their verifications run in CI at full source coverage, and their [rendered documentation](docs/generated/README.md) is committed.
+
+Scheduled and local Stryker measurements are separate from the per-change gates. The [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) owns their scope, cadence, reports, and failure rules.
 
 ## What Trulic guarantees
 

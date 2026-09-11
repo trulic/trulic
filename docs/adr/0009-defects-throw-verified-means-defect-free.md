@@ -59,3 +59,84 @@ is reachable** over the quantified domain:
   by this ADR (`Verified` = total correctness + defect-freedom, not partial
   correctness over ℤ).
 - CONTEXT.md defines **Defect**; "defect" and "rejection" are disjoint terms.
+
+## Note (2026-09): both numeric classes, and a total sampler seam
+
+This ADR was written with the integer width in view, and the two tiers read it
+for `Integer` alone. Neither half of that was a decision, and #910's `Decimal`
+contract settles what the missing half says. This note records the reading; the
+decision above is unchanged.
+
+- **The proof tier states a range for a `Real` term too.** `Decimal` and `Money`
+  encode as Z3 `Real`, which is unbounded, while the runtime holds
+  `±c × 10⁻ˢ` with `c < 2⁹⁶` and throws outside it (language reference §3.1.4).
+  So every `Real` `+`, `-` and `*` result carries the same defect-freedom
+  obligation an integer one carries, checked against that VALUE bound; a
+  quantified `Decimal` input and a `Decimal` field projection are assumed inside
+  it, the way ADR-0029 assumes a timeline input inside its host domain.
+- **The bound is on the value, and the precision half stays open.** The `Real`
+  sort carries no scale, so the PROOF tier does not model the 28-digit
+  granularity where a `Decimal` rounds rather than throwing; the refusal
+  predicate (§4.8.8) keeps `/` and `rounded` away from the solver and does not
+  reach a `*` by a literal that adds scale. The sampler evaluates in the host
+  decimal and draws the scale extreme, so it DOES reach it: on `a * 0.5` the
+  proof reports Verified and the conjecture reports Failed at `10⁻²⁸`. §3.1.4
+  states the limit and #910 owns closing it; `Verified` therefore promises
+  freedom from the defects this ADR names and not exactness at the scale limit.
+- **The sampler draws the full range of every numeric type, not only the
+  integers.** "The conjecture sampler samples the full runtime width" was
+  implemented for `Integer` and left clamped for `Decimal`, whose widest draw
+  was a magnitude of 1024 against a range near `7.9 × 10²⁸`. A clamped generator
+  makes the defect unwitnessable, which is the reason this ADR removed the
+  integer clamps, so the `Decimal` generator now draws its extremes, a magnitude
+  whose square leaves the range, and the scale extreme.
+- **The sampler seam is total.** "A sampled input that triggers a defect renders
+  the conjecture Failed" was implemented as a list of three exception types, and
+  a `Decimal` overflow was not one of them, so it ended the whole run instead of
+  failing one row (#979). The rule reads as a classification of every exception
+  a sample raises while evaluating the CLAIM: one in the closed defect set is a
+  counter-example, and every other one is a limit of the sampler, reported as
+  `Unverified` carrying the raised type and message. A fault raised before any
+  sample is drawn is `Unverified` whatever its type, because nothing of the
+  program ran.
+- **A claim's DOMAIN is not a defect site.** The `where` clause, a binding's
+  refined-alias `check` clauses, and the `check` clauses on the type of a FIELD
+  the claim projects say which inputs the claim is about, so the domain excludes
+  every input the antecedent itself cannot be evaluated on. The third position
+  is proof-tier only: a conjecture cannot bind a shape, so a sample never
+  reaches a field projection and there is no twin to disagree with. The
+  sampler leaves such a sample out and reports how many; the proof tier assumes
+  each antecedent term stayed inside its type's range instead of proving it did.
+  One rule, read by an executing tier and by a solving one.
+
+  Those three positions are the whole of it. A function's own `check … rejects`
+  clause is NOT one: its arithmetic is PROVED, because a precondition is
+  evaluated on every call rather than stating which inputs a claim covers, and a
+  check whose condition overflows throws before it can reject anything. Each
+  check's obligations are discharged under the EARLIER checks only, so an
+  unsatisfiable check cannot vacuously excuse the overflow the runtime throws
+  on; `SmtEncoder.DefectRegion` carries that rule. The consequence is worth
+  naming: the same predicate is assumed when it is spelled as a refined alias's
+  `check` and proved when it is spelled as the function's own `check`.
+
+  It is a rule about what a claim MEANS rather than about what the emitter
+  lowers. A `where` clause reaches no generated code and an alias `check` does,
+  and the domain is the same either way — so the emission asymmetry is not the
+  reason, and cannot be used as one. Two limits ride with it, both stated in
+  language reference §6.9.3 and pinned: a `where` clause with no satisfying
+  input leaves the proof vacuously `Verified` where the sampler answers
+  `Refused`, and an alias whose `check` overflows at some value declares a value
+  no input can carry, which a `verify` row naming one meets at the alias
+  boundary. The slot seam still declines inside an antecedent — it reports what
+  the encoder cannot READ, which the position does not change.
+- **The defect set has one home.** `Trulic.Verification.RuntimeDefects` maps a
+  host exception to a kind and a kind to the name a verdict prints, in the
+  execution core rather than in the solver tier, because the set is a property
+  of the language. The conjecture sampler and the proof tier both take the name
+  a verdict prints from it. A `verify` ROW does not: the emitted delegate
+  catches first and reports `unverified` carrying the host message, so a defect
+  a row reaches is named differently from one a conjecture reaches.
+
+  That divergence, and the `Unverified` cause above — which this ADR did not
+  name and ADR-0002's verdict table does not list — belong to #941, which owns
+  one answer across the three surfaces.
