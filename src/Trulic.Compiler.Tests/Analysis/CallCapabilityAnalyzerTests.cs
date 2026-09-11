@@ -569,10 +569,10 @@ public class CallCapabilityAnalyzerTests
     /// <para>
     /// This is a TRADE, not a fix. The message names a contextual function where
     /// the author wrote an entry — but the program does not compile either way
-    /// (CS1061 at base, since a transition entry emits as
+    /// (CS1061, since a transition entry emits as
     /// <c>ItemTransitions.Go(Item self)</c> and no extension method exists), and
-    /// every rule that made this case silent also silenced a call the emitter
-    /// lowers. `probes/979-a-member-call-a-transition-entry-owns` records it.
+    /// silence here costs a call the emitter does lower.
+    /// `probes/979-a-member-call-a-transition-entry-owns` records it.
     /// </para>
     /// </summary>
     [Fact]
@@ -853,8 +853,8 @@ public class CallCapabilityAnalyzerTests
 
     /// <summary>
     /// A receiver whose name an inner binding shadows is reported like any
-    /// other. Shadowing was an axis only while the rule typed the receiver;
-    /// the emitter never did.
+    /// other. Shadowing is an axis of the RECEIVER, and the emitted call has
+    /// no receiver test to shadow.
     /// </summary>
     [Fact]
     public void AReceiverShadowedByAMatchBinding_IsReported()
@@ -993,8 +993,8 @@ public class CallCapabilityAnalyzerTests
     /// The receiver's SHAPE is not an axis of the answer, because it is not an
     /// axis of the emitted call: the capability map is keyed by the member's
     /// bare name. A lambda parameter and a call result read the same as a
-    /// parameter, and each used to reach the host with the capability argument
-    /// missing.
+    /// parameter, and each reaches the host with the capability argument
+    /// missing when this rule is silent.
     /// </summary>
     [Theory]
     [InlineData("a lambda parameter", """
@@ -1369,6 +1369,102 @@ public class CallCapabilityAnalyzerTests
               }
             }
             """);
+
+        return data;
+    }
+
+    /// <summary>
+    /// A declaration outside the rule keeps its own roots when a FUNCTION
+    /// shares its name. Trulic gives types and functions separate namespaces,
+    /// so <c>shape Guard</c> and <c>pure Guard</c> both exist and both answer
+    /// to the same fully-qualified spelling; the caller of a call is the
+    /// declaration that contains it, never the one that spells the same.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(OutsideScopesWithAFunctionOfTheSameName))]
+    public void AnOutsideScopeWhoseNameAFunctionShares_IsStillSilent(string _, string source)
+    {
+        Assert.Empty(Analyze(source));
+    }
+
+    public static TheoryData<string, string> OutsideScopesWithAFunctionOfTheSameName()
+    {
+        const string preamble = """
+            error GuardError {
+              NotReady
+            }
+
+            contextual Ready(n: Integer): Boolean
+              using [Moment]
+            {
+              return n > 0;
+            }
+            """;
+
+        // The twin is written both ways on every scope, because a name is not
+        // an identity in either direction: a `pure` function holds nothing,
+        // and a `contextual` one holds a capability that is not the one the
+        // check needs. Neither lends its capability set to the check.
+        const string pureTwin = """
+            pure Guard(n: Integer): Integer
+            {
+              return n;
+            }
+            """;
+        const string holderTwin = """
+            contextual Guard(n: Integer): Integer
+              using [CauseId]
+            {
+              return n;
+            }
+            """;
+
+        var data = new TheoryData<string, string>();
+
+        foreach (var (kind, twin) in new[] { ("a pure", pureTwin), ("a differently-capable", holderTwin) })
+        {
+            data.Add($"a shape's check, {kind} function of that name", $$"""
+                module Probe
+
+                {{preamble}}
+
+                shape Guard {
+                  N: Integer
+
+                  check Ready(N)
+                    rejects GuardError.NotReady
+                }
+
+                {{twin}}
+                """);
+
+            data.Add($"an entity's check, {kind} function of that name", $$"""
+                module Probe
+
+                {{preamble}}
+
+                entity Guard {
+                  Id: Uuid
+                  N: Integer
+
+                  check Ready(N)
+                    rejects GuardError.NotReady
+                }
+
+                {{twin}}
+                """);
+
+            data.Add($"a refined alias's check, {kind} function of that name", $$"""
+                module Probe
+
+                {{preamble}}
+
+                type Guard: Integer
+                  check Ready(value) rejects InvalidGuard("value must be ready")
+
+                {{twin}}
+                """);
+        }
 
         return data;
     }

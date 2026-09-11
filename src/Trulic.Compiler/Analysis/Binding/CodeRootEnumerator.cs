@@ -82,7 +82,14 @@ internal static class CodeRootEnumerator
                 yield return root;
     }
 
-    private static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl)
+    /// <summary>
+    /// The roots of ONE declaration. A consumer whose rule is about a kind of
+    /// declaration asks with that declaration, so the answer is keyed on the
+    /// node rather than on its <see cref="CodeRoot.TargetFqn"/> — types and
+    /// functions have separate namespaces, so a shape, entity, alias or
+    /// projection can share a function's FQN.
+    /// </summary>
+    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl)
     {
         switch (decl)
         {

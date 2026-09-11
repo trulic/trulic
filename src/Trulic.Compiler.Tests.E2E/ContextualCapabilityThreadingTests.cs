@@ -298,6 +298,33 @@ public class ContextualCapabilityThreadingTests
                 """),
             [], ["CS7036"], "an entity declaration check reaches the host, as a shape's does"),
 
+        // The same scope with a FUNCTION of the shape's name beside it. Types
+        // and functions have separate namespaces, so both declarations answer
+        // to `App.Guard`; the check is still the shape's, and the pure
+        // function's empty capability set is not what governs it.
+        ["a shape's declaration check, a function sharing its name"] = new(
+            ReadyCaller("""
+                shape Guard {
+                  N: Integer
+
+                  check Ready(N)
+                    rejects ItemError.NotReady
+
+                  example One {
+                    N: 1
+                  }
+                }
+
+                pure Guard(n: Integer): Integer
+                  verify "guard" {
+                    (1) == 1
+                  }
+                {
+                  return n;
+                }
+                """),
+            [], ["CS7036"], "a name is not an identity: the check keeps its own scope"),
+
         ["a refined alias's check"] = new(
             ReadyCaller("""
                 type Positive: Integer
@@ -317,10 +344,9 @@ public class ContextualCapabilityThreadingTests
             [], ["CS7036"],
             "probes/979-a-contextual-call-in-a-transition-arrow-with-a-clause"),
 
-        // The RECEIVER SHAPE axis, kept because it is the axis four review
-        // rounds turned on. The answer does not depend on it: the emitter keys
-        // its capability map by the member's BARE name, so every row here reads
-        // the same.
+        // The RECEIVER SHAPE axis. The answer does not depend on it: the
+        // emitter keys its capability map by the member's BARE name, so every
+        // row here reads the same.
         ["a receiver bound by a parameter"] = new(
             Receiver("  return s.Read();"),
             ["TRULIC2119"], [], "the shape every other receiver row is compared against"),

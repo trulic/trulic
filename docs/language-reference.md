@@ -3094,10 +3094,25 @@ import and the member-call spelling `s.Stamp()` are one call site. A **pattern**
 is not a call site. `Ready(a) =>` in a `match` arm or a `table` row binds a
 payload, so a variant that shares a `contextual` function's name is legal.
 
+One spelling escapes the rule today. A receiver whose name is **capitalised** —
+`Settings.Read()` over a parameter named `Settings` — parses as a qualified name
+rather than a member path, so TRULIC2119 does not see it and the host compiler
+reports the missing argument instead. Resolving a dotted head as a value is
+#694's rule; `probes/979-a-capitalised-receiver-parses-as-a-qualified-name`
+records the case.
+
 #### Where the rule stops
 
-TRULIC2119 reads the capability set of the calling **function**. Six other
-places can also call a function, and the rule says nothing about them:
+TRULIC2119 reads the capability set of the calling **function** — the
+declaration that CONTAINS the call, not one that shares its name. Types and
+functions have separate namespaces, so a `shape Guard` and a `pure Guard` both
+answer to `App.Guard`; the shape's `check` keeps the shape's scope.
+
+Every other place that lowers a call is outside the rule, and the host compiler
+reports the missing argument there instead. The table below is what a reader is
+most likely to meet, not the whole list — a projection's `init` block, a
+transition arrow's target and `with`-updates, a `verify` row's inputs and a tag
+argument are outside for the same reason:
 
 | Place | What happens today |
 | :--- | :--- |
@@ -3108,9 +3123,9 @@ places can also call a function, and the rule says nothing about them:
 | A `projection` handler | The host compiler reports the missing argument. |
 | A `transitions` arrow's `check` | The host compiler reports the missing argument, even when the block declares `using [...]`. |
 
-Do not call a `contextual` function from those places. The first five hold no
-`using [...]` clause, so nothing can supply the capability. The last one holds a
-clause and the generated code does not yet read it.
+Do not call a `contextual` function from any of them. Every place above except
+the last holds no `using [...]` clause, so nothing can supply the capability.
+A `transitions` block does hold one, and the generated code does not yet read it.
 
 A `proof` or a `conjecture` row is different again. Neither becomes host code,
 so a `contextual` call in one runs on the frozen capability values §6.5

@@ -168,6 +168,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cannot declare a capability without ceasing to be host-implemented (ADR-0005).
   A pattern head is a binder, so a variant that shares a callee's name stays
   legal, and a member spelling is read by the bare name the emitted call binds.
+  The caller is the declaration that CONTAINS the call: a `shape` and a
+  function may share a name, and the shape's `check` keeps the shape's scope.
   `docs/language-reference.md` §4.4 states the rule and where it stops.
   **Breaking:** a program that wrote such a call no longer passes
   `compile check` — it did not emit before either.

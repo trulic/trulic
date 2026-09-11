@@ -3317,10 +3317,9 @@ internal static class UfcsRewriter
     /// from, so it is the answer to "does this spelling name a capability-bearing
     /// callee" — and both the emitter and
     /// <see cref="ModuleAnalysis.CallCallee"/> read it FROM HERE. Two builders
-    /// over one fact is what #648 names and what TRULIC2119 spent four review
-    /// rounds re-deriving: every rule more precise than this one refused a
-    /// spelling the emitter still lowered, and ADR-0030 says a decline on a
-    /// shared spelling is the bug, not the caution.
+    /// over one fact is the drift #648 names; a rule more precise than this one
+    /// declines a spelling the emitter still lowers, which ADR-0030 calls the
+    /// bug rather than the caution.
     /// </para>
     /// <para>
     /// The key is the bare name and nothing else, because that is the key the

@@ -2,7 +2,7 @@ module Probe
 
 // `i.Go()` is reported as a call to the function that shares `Item`'s entry
 // name. The message names the wrong construct and the program does not compile
-// either way; every rule that made it silent silenced a call the emitter binds.
+// either way; silence here costs a call the emitter does bind.
 
 union Status {
   Draft

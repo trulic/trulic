@@ -12,18 +12,25 @@ namespace Trulic.Compiler.Analysis;
 /// this is the code that holds it.
 /// <para>
 /// SCOPE. The rule reaches a call in a FUNCTION — the roots
-/// <see cref="Binding.CodeRootEnumerator"/> gives that function, which
+/// <see cref="Binding.CodeRootEnumerator"/> gives THAT DECLARATION, which
 /// <c>FunctionEmitter</c> lowers into one emitted method under one capability
 /// scope, because that emitter is the only site that calls
-/// <c>ExpressionEmitter.SetCapabilityContext</c>. Reading the enumerator rather
-/// than listing the positions is what lets a new lowered position arrive here
-/// without an edit. Six other scopes lower a call and are outside for two
-/// different reasons, and the difference
-/// matters to whoever closes them: five hold no <c>using [...]</c> clause at
-/// all, so refusing there is a language decision; a transition arrow DOES hold
-/// one and <c>TransitionEmitter</c> never reads it, which is a mechanism gap
-/// in that emitter. <c>ContextualCapabilityThreadingTests</c> measures all six
-/// in both directions, and each keeps a probe.
+/// <c>ExpressionEmitter.SetCapabilityContext</c>. The caller is the
+/// declaration node, never its name: types and functions have separate
+/// namespaces, so a shape, entity, refined alias or projection can share a
+/// function's fully-qualified spelling, and its roots stay its own.
+/// </para>
+/// <para>
+/// Every OTHER place that lowers a call is outside, categorically — a
+/// declaration check, a <c>verify</c> row, an <c>example</c> value, a
+/// projection, a transition arrow, a tag argument — and there the host
+/// compiler reports the missing argument. They are outside for two different
+/// reasons, and the difference matters to whoever closes them: most hold no
+/// <c>using [...]</c> clause at all, so refusing there is a language decision;
+/// a transition arrow DOES hold one and <c>TransitionEmitter</c> never reads
+/// it, which is a mechanism gap in that emitter.
+/// <c>ContextualCapabilityThreadingTests</c> measures the named scopes in both
+/// directions, and each keeps a probe.
 /// </para>
 /// <para>
 /// A <c>proof</c> or <c>conjecture</c> row is outside for a third reason and
@@ -34,9 +41,8 @@ namespace Trulic.Compiler.Analysis;
 /// <see cref="ModuleAnalysis.CallCallee"/> says what a target names, from the
 /// map the emitter threads capabilities out of
 /// (<c>UfcsRewriter.VisibleCalleeCapabilities</c>) — so this rule refuses
-/// exactly the spellings the emitter binds, never a subset of them. Every
-/// sharper rule this one carried refused a spelling the emitter went on to
-/// lower, which is the decline ADR-0030 calls a bug.
+/// exactly the spellings the emitter binds, never a subset of them, which is
+/// what ADR-0030 asks of a rule that reads a shared spelling.
 /// <see cref="AstWalk.EvaluatedChildren"/> says which positions are evaluated,
 /// so a pattern head — syntactically a <see cref="Ast.CallExpr"/> — is a binder
 /// here as everywhere.
@@ -53,23 +59,16 @@ public static class CallCapabilityAnalyzer
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
 
-        var callers = module.Declarations
-            .OfType<FunctionDecl>()
-            .GroupBy(fn => $"{module.Name}.{fn.Name}", System.StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.First(), System.StringComparer.Ordinal);
-
         var diagnostics = new List<Diagnostic>();
-        foreach (var root in Binding.CodeRootEnumerator.Enumerate(module))
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
-            if (!callers.TryGetValue(root.TargetFqn, out var function))
-                continue;
-
             var held = function.Kind == FunctionKind.Contextual
                 ? function.Capabilities
                 : System.Array.Empty<string>();
 
-            foreach (var call in Calls(root.Node))
-                Check(function, held, call, analysis, diagnostics);
+            foreach (var root in Binding.CodeRootEnumerator.Enumerate(module, function))
+                foreach (var call in Calls(root.Node))
+                    Check(function, held, call, analysis, diagnostics);
         }
 
         return diagnostics;
