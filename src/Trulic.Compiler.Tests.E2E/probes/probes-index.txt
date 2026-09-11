@@ -303,3 +303,4 @@
 990-total-arm-after-a-relational-pair
 990-total-arm-after-an-exhaustive-pair
 995-intrinsic-result-receiver-untyped
+995-qualified-example-path-time-member

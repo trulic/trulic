@@ -72,14 +72,12 @@ public static class IntrinsicReceivers
     /// a <c>String</c> and a <c>Map</c> carry the sequence members because the
     /// host binds them.
     /// <para>
-    /// #810 asks for two things, and only one of them survives that
-    /// measurement. Its acceptance says <c>"abc".map</c> is refused AND that
-    /// every currently-compiling pair still compiles; when the issue was filed
-    /// <c>"abc".map</c> was Roslyn-red, so both held at once. It compiles today,
-    /// so the two have come apart, and this table keeps the second: what the
-    /// host accepts is not refused here. The reference records what such a
-    /// result is worth — a host sequence of code units or of entries, which no
-    /// Trulic type names, so it binds and passes on but cannot be declared.
+    /// The standard is ADMIT WHAT THE HOST ACCEPTS: a pair Roslyn compiles is
+    /// not refused here, and
+    /// <c>IntrinsicReceiverGridTests.ARefusedCell_IsAProgramTheHostRefusesToo</c>
+    /// holds that line over every refused cell. §3.12 records what such a
+    /// result is worth on a <c>String</c> or a <c>Map</c> — a host sequence no
+    /// Trulic type names, which binds and passes on but cannot be declared.
     /// </para>
     /// </summary>
     private static readonly (string Receiver, string[] Members)[] Owned =

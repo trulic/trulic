@@ -306,9 +306,9 @@ public sealed class IntrinsicReceiverGridTests
                 {
                     // The CALL spelling of a time member is TRULIC2111's on
                     // every receiver, and that rule names where the member does
-                    // live. The parenless spelling is this rule's: the temporal
-                    // analyzer takes calls only, so skipping both left `xs.at`
-                    // with no owner and this axis unable to go red.
+                    // live. The parenless spelling is this rule's, because the
+                    // temporal analyzer takes a call and nothing else; skipping
+                    // both spellings leaves `xs.at` with no owner.
                     if (spelling == "call" && TemporalMembers.CallNames.Contains(member))
                         continue;
                     data.Add(kind, member, spelling);

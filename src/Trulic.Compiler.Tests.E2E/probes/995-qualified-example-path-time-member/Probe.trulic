@@ -1,0 +1,25 @@
+module Probe
+
+// A three-part qualified path whose head is an `example`. The spelling rule the
+// receiver-typed analyzers share reads a path ONE member deep, because a longer
+// dotted name's prefix is no node and has no span
+// (`probes/961-parenless-hop-in-a-check-chain`), so TRULIC2120 declines and the
+// temporal rule takes a `MemberAccessExpr` target only. The emitter lowers `in`
+// to a C# keyword in member position, and the generated file does not parse.
+
+shape Settings {
+  Label: String
+
+  example On {
+    Label: "a"
+  }
+}
+
+pure F(): Integer
+  verify "an example is a value of its own type" {
+    () == 0
+  }
+{
+  let x = Settings.On.in(Zone.Of("UTC"));
+  return 0;
+}
