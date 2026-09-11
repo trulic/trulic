@@ -161,7 +161,7 @@ resolves to a type the projects compile
 or deleted test fails.
 
 **Cited, not gated.** The strategies table and the golden-size rule point at
-AGENTS.md § Testing guidelines, which owns them.
+[Output validation](../agents/testing.md#output-validation), which owns them.
 
 **Neither, and knowingly so.** These limits are stated rather than held, and
 the first is the largest.

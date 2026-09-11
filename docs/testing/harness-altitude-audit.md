@@ -179,8 +179,8 @@ resolves to a type the projects compile
 
 **Cited, not gated.** The failure mode, the analysis-gate reasoning and the
 remediation guidance point at `VerifyRunner`, `SemanticAnalyzer` and
-`ModuleVcGenerator` by name. AGENTS.md § Testing guidelines states the rule this
-table is the worklist for.
+`ModuleVcGenerator` by name. [Verification fixtures](../agents/testing.md#verification-fixtures)
+states the rule this table is the worklist for.
 
 **Neither, and knowingly so.** The `Risk` and `Note` columns are judgement. A
 row whose risk is wrong reads exactly like one whose risk is right, and nothing
