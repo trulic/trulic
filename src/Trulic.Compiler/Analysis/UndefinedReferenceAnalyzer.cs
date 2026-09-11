@@ -106,11 +106,13 @@ public static class UndefinedReferenceAnalyzer
                     break;
                 case ShapeDecl shape:
                     AnalyzeStructure(
-                        shape.Name, shape.Fields, shape.Checks, shape.Transitions, context);
+                        shape.Name, shape.TraitImpls, shape.Fields, shape.Checks,
+                        shape.Transitions, context);
                     break;
                 case EntityDecl entity:
                     AnalyzeStructure(
-                        entity.Name, entity.Fields, entity.Checks, entity.Transitions, context);
+                        entity.Name, entity.TraitImpls, entity.Fields, entity.Checks,
+                        entity.Transitions, context);
                     break;
                 case TypeAliasDecl alias:
                     // Alias checks bind the aliased value as `value`.
@@ -140,6 +142,14 @@ public static class UndefinedReferenceAnalyzer
         /// walk already carries it, and a `self.` path can sit at any depth.
         /// </summary>
         public IReadOnlyDictionary<string, UfcsRewriter.ReceiverMember>? SelfMembers { get; set; }
+
+        /// <summary>The host members this arrow withholds because a parameter or
+        /// a capability shares their name — kept so the refusal can say which of
+        /// the four causes it is, rather than giving them one text.</summary>
+        public HashSet<string> WithheldSelfMembers { get; set; } = new(StringComparer.Ordinal);
+
+        /// <summary>The host the receiver denotes, for the refusal's text.</summary>
+        public string SelfHostName { get; set; } = "";
 
         private HashSet<string>? _variantNames;
         private List<string>? _functionNames;
@@ -373,6 +383,7 @@ public static class UndefinedReferenceAnalyzer
 
     private static void AnalyzeStructure(
         string hostName,
+        IReadOnlyList<TypeRef> hostTraits,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<CheckClause> checks,
         TransitionsBlock? transitions,
@@ -392,6 +403,7 @@ public static class UndefinedReferenceAnalyzer
         // is the same answer for every entry, so it is taken once.
         var hostMembers = UfcsRewriter.MembersResolvingOn(
             TypeRef.Simple(hostName, transitions.Location),
+            hostTraits,
             fields,
             context.Symbols.AllFunctions.Select(f => f.Declaration).OfType<FunctionDecl>());
 
@@ -420,6 +432,7 @@ public static class UndefinedReferenceAnalyzer
             // A real `self` binding makes `self` an ordinary name the scope
             // already answers for, and the walk stands aside.
             Dictionary<string, UfcsRewriter.ReceiverMember>? selfMembers = null;
+            var withheld = Scope([]);
             if (!scope.Contains("self"))
             {
                 selfMembers = new Dictionary<string, UfcsRewriter.ReceiverMember>(
@@ -427,11 +440,14 @@ public static class UndefinedReferenceAnalyzer
                 foreach (var shadowing in entry.Params.Select(p => p.Name)
                              .Concat(transitions.Capabilities))
                 {
-                    selfMembers.Remove(shadowing);
+                    if (selfMembers.Remove(shadowing))
+                        withheld.Add(shadowing);
                 }
             }
 
             context.SelfMembers = selfMembers;
+            context.WithheldSelfMembers = withheld;
+            context.SelfHostName = hostName;
 
             foreach (var arrow in entry.Arrows)
             {
@@ -569,16 +585,15 @@ public static class UndefinedReferenceAnalyzer
                 break;
 
             case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
-                when context.SelfMembers is { } members:
+                when context.SelfMembers is { } members && !scope.Contains("self"):
                 // A value position takes a FIELD of the host. A function is not
-                // a value here — the emitted spelling would be a method group —
-                // and a name the host does not carry is the receiver used as
-                // something it is not, which the rule below reports on `self`.
-                if (!members.TryGetValue(receiver.MemberName, out var kind)
-                    || kind != UfcsRewriter.ReceiverMember.Field)
-                {
-                    CheckValueReference((IdentifierExpr)receiver.Object, scope, context);
-                }
+                // a value here: the emitted spelling would be a method group.
+                //
+                // `scope` is asked again because an inner binder can rebind the
+                // receiver — a match arm's `Cancelled(self)` makes `self` an
+                // ordinary payload binding, and the host's table says nothing
+                // about it.
+                CheckSelfMember(receiver, UfcsRewriter.ReceiverMember.Field, scope, context);
                 break;
 
             case MemberAccessExpr member:
@@ -682,10 +697,15 @@ public static class UndefinedReferenceAnalyzer
 
             // A match arm's body is a block OR a statement (`ParseMatchArmBody`),
             // so the fall-through goes to the statement owner rather than to a
-            // list of kinds (#594, `probes/594-expression-shaped-arm-body`). The
-            // scope is copied because `WalkStatement` adds a `let`'s name to it.
+            // list of kinds (#594, `probes/594-expression-shaped-arm-body`).
+            //
+            // `WalkStatement` mutates the scope for one form only — a `let`
+            // adds its name — and a `let` reached HERE binds nothing that
+            // follows it, so that form alone is handed a copy. Every other node
+            // walks the caller's set: this arm is also where every literal
+            // lands, and copying a scope per literal costs the whole walk.
             default:
-                WalkStatement(node, Scope(scope), context);
+                WalkStatement(node, node is LetStatement ? Scope(scope) : scope, context);
                 break;
         }
     }
@@ -699,16 +719,14 @@ public static class UndefinedReferenceAnalyzer
                 break;
 
             case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
-                when context.SelfMembers is { } members:
-                // A call position takes a function the UFCS spelling lowers. A
-                // FIELD is not callable, so it falls to the rule below rather
-                // than passing on membership alone.
-                if (!members.TryGetValue(receiver.MemberName, out var kind)
-                    || kind != UfcsRewriter.ReceiverMember.Function)
-                {
-                    CheckValueReference((IdentifierExpr)receiver.Object, scope, context);
-                }
-                break;
+                when context.SelfMembers is { } members && !scope.Contains("self"):
+                // A call position takes a function the receiver accepts. A FIELD
+                // is not callable, so it is refused here rather than passing on
+                // membership alone.
+                CheckSelfMember(receiver, UfcsRewriter.ReceiverMember.Function, scope, context);
+                foreach (var argument in call.Arguments)
+                    Walk(argument, scope, context);
+                return;
 
             case MemberAccessExpr member:
                 CheckMemberCall(member, context);
@@ -722,6 +740,83 @@ public static class UndefinedReferenceAnalyzer
 
         foreach (var argument in call.Arguments)
             Walk(argument, scope, context);
+    }
+
+    /// <summary>
+    /// A name after the receiver's dot, judged against what
+    /// <see cref="UfcsRewriter.MembersResolvingOn"/> answers for the host type.
+    /// The diagnostic names the MEMBER and points at it, because that is the
+    /// token the author wrote wrong — reporting on <c>self</c> sends the reader
+    /// to a spelling that is correct.
+    /// <para>
+    /// Four causes reach this refusal and each says its own thing, derived from
+    /// the answer rather than from a list: the host carries no such member; it
+    /// carries one of the OTHER kind (a field is not callable, a function is not
+    /// a value); a visible function exists that the receiver cannot head; or the
+    /// member is withheld while a parameter or capability of this transition
+    /// shares its name.
+    /// </para>
+    /// </summary>
+    private static void CheckSelfMember(
+        MemberAccessExpr receiver,
+        UfcsRewriter.ReceiverMember required,
+        HashSet<string> scope,
+        Context context)
+    {
+        var members = context.SelfMembers!;
+        var name = receiver.MemberName;
+        members.TryGetValue(name, out var resolved);
+        if (resolved.HasFlag(required))
+            return;
+
+        var host = context.SelfHostName;
+        string message;
+        if (context.WithheldSelfMembers.Contains(name))
+        {
+            message = $"'{name}' is a member of '{host}', but this transition declares "
+                + $"'{name}' of its own, and the receiver cannot reach the member while "
+                + "the name is taken";
+        }
+        else if (resolved != UfcsRewriter.ReceiverMember.None)
+        {
+            message = required == UfcsRewriter.ReceiverMember.Function
+                ? $"'{name}' is a field of '{host}', not a function"
+                : $"'{name}' is a function of '{host}', not a value; call it";
+        }
+        else if (scope.Contains(name))
+        {
+            // A parameter or a capability of this block. It IS in scope, and the
+            // receiver is what makes it unreachable, so the reader is sent to the
+            // spelling that works rather than told the name means nothing.
+            message = $"'{name}' is in scope here, but it is not a member of '{host}'; "
+                + $"write '{name}' without the receiver";
+        }
+        else if (context.IsFunction(name))
+        {
+            // A visible function the receiver cannot head. WHY it cannot is the
+            // emitter's business and it has several answers — the first
+            // parameter is another type, or an alias of the host rather than
+            // the host, or the emitted form is an extension method carrying
+            // capabilities the arrow supplies none of — so the text states the
+            // one fact the builder actually answered rather than picking one of
+            // them and being wrong about the others
+            // (`probes/994-transition-self-calls-a-contextual-function`).
+            message = $"'{name}' is a function, but the receiver does not reach it: '{name}' "
+                + $"on a '{host}' is not a call its emitted form accepts";
+        }
+        else
+        {
+            var suggestion = Suggestions.ClosestKeyword(name, [.. members.Keys]);
+            message = suggestion is null
+                ? $"'{name}' is not a member of '{host}'"
+                : $"'{name}' is not a member of '{host}'; did you mean '{suggestion}'?";
+        }
+
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UndefinedSymbol,
+            message,
+            DiagnosticSeverity.Error,
+            receiver.Location));
     }
 
     private static void CheckValueReference(IdentifierExpr id, HashSet<string> scope, Context context)

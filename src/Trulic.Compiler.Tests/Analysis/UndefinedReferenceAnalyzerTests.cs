@@ -598,19 +598,30 @@ public class UndefinedReferenceAnalyzerTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("a transition parameter", "self.reason")]
-    [InlineData("a capability", "self.Moment")]
-    [InlineData("a function whose first parameter is not the host", "self.Describe(reason)")]
-    [InlineData("a name that resolves to nothing", "self.Extra")]
+    [InlineData(
+        "a transition parameter", "self.reason",
+        "'reason' is in scope here, but it is not a member of 'Order'; "
+        + "write 'reason' without the receiver")]
+    [InlineData(
+        "a capability", "self.Moment",
+        "'Moment' is in scope here, but it is not a member of 'Order'; "
+        + "write 'Moment' without the receiver")]
+    [InlineData(
+        "a function whose first parameter is not the host", "self.Describe(reason)",
+        "'Describe' is a function, but the receiver does not reach it: 'Describe' on a "
+        + "'Order' is not a call its emitted form accepts")]
+    [InlineData(
+        "a name that resolves to nothing", "self.Extra",
+        "'Extra' is not a member of 'Order'")]
     public void TransitionArrow_SelfPathThatNoMemberAnswers_IsRefusedInEveryPosition(
-        string form, string path)
+        string form, string path, string expected)
     {
         Assert.NotEmpty(form);
 
         var payload = Assert.Single(
             Analyze(TargetModule($"Cancelled({path})")),
             d => d.Code == DiagnosticCodes.UndefinedSymbol);
-        Assert.Equal("Value 'self' is not defined", payload.Message);
+        Assert.Equal(expected, payload.Message);
 
         var guardAndUpdate = Analyze(TargetModule($$"""
             Cancelled(reason)
@@ -620,7 +631,7 @@ public class UndefinedReferenceAnalyzerTests
             .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol)
             .ToList();
         Assert.Equal(2, guardAndUpdate.Count);
-        Assert.All(guardAndUpdate, d => Assert.Equal("Value 'self' is not defined", d.Message));
+        Assert.All(guardAndUpdate, d => Assert.Equal(expected, d.Message));
     }
 
     /// <summary>
@@ -680,7 +691,10 @@ public class UndefinedReferenceAnalyzerTests
             .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol)
             .ToList();
         Assert.Equal(2, errors.Count);
-        Assert.All(errors, d => Assert.Equal("Value 'self' is not defined", d.Message));
+        Assert.All(errors, d => Assert.Equal(
+            "'Count' is a member of 'Order', but this transition declares 'Count' of its own, "
+            + "and the receiver cannot reach the member while the name is taken",
+            d.Message));
     }
 
     /// <summary>
@@ -695,7 +709,7 @@ public class UndefinedReferenceAnalyzerTests
         var error = Assert.Single(
             Analyze(TargetModule("Cancelled(self.Note())")),
             d => d.Code == DiagnosticCodes.UndefinedSymbol);
-        Assert.Equal("Value 'self' is not defined", error.Message);
+        Assert.Equal("'Note' is a field of 'Order', not a function", error.Message);
     }
 
     // =========================================================================

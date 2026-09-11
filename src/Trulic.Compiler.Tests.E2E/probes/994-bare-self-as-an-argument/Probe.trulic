@@ -7,10 +7,11 @@ module Probe
 // a guard and an update slot with no type for the host — and takes this spelling
 // with them.
 //
-// The refusal is kept and recorded rather than narrowed, because narrowing it
-// asks the analyzer to decide which slots have a type for the host, and deciding
-// that for itself is the defect #979's rounds kept reproducing. The owner's
-// question is #690's: should the bare receiver be a value the author may pass?
+// The refusal is kept and recorded rather than narrowed. Narrowing it asks the
+// analyzer to decide for itself which slots have a type for the host, and a slot
+// table written here is a second answer to a question the type checker already
+// owns. The owner's question is #690's: should the bare receiver be a value the
+// author may pass?
 
 union St {
   Draft

@@ -3612,10 +3612,47 @@ internal static class UfcsRewriter
     /// a consumer asking about <c>receiver.X</c> reads the KIND rather than mere
     /// membership.
     /// </summary>
+    [System.Flags]
     internal enum ReceiverMember
     {
-        Field,
-        Function,
+        None = 0,
+        Field = 1,
+        Function = 2,
+    }
+
+    /// <summary>
+    /// Whether the UFCS spelling <c>receiver.F(…)</c> RESOLVES on a receiver of
+    /// <paramref name="receiverType"/>. Two emitted forms accept it, and this is
+    /// the union of them.
+    /// <list type="bullet">
+    ///   <item><see cref="LowersUfcsCall"/> — the rewriter turns it into
+    ///   <c>F(receiver, …)</c>.</item>
+    ///   <item>The receiver's TRAIT. A shape that implements <c>Named</c> takes
+    ///   <c>self.Shout()</c> over <c>pure Shout(n: Named)</c> with no lowering:
+    ///   <see cref="CodeGen.FunctionEmitter.EmitsAsExtensionMethod"/> gives the
+    ///   callee a <c>this INamed</c> parameter and C# binds the receiver through
+    ///   the interface. A <c>contextual</c> callee does not join this arm — its
+    ///   emitted form carries <c>this</c> too, but the capability arguments are
+    ///   threaded by the LOWERING, so the spelling reaches Roslyn without
+    ///   them.</item>
+    /// </list>
+    /// <paramref name="receiverTraits"/> is the relation the declaration owns
+    /// (<c>ShapeDecl.TraitImpls</c> / <c>EntityDecl.TraitImpls</c>), so the
+    /// widening comes from the type system rather than from a list kept here.
+    /// </summary>
+    internal static bool ResolvesOnReceiver(
+        FunctionDecl function, TypeRef receiverType, IReadOnlyList<TypeRef> receiverTraits)
+    {
+        if (LowersUfcsCall(function, receiverType))
+            return true;
+        if (function.Kind != FunctionKind.Pure || function.Params.Count == 0)
+            return false;
+        if (!CodeGen.FunctionEmitter.EmitsAsExtensionMethod(function))
+            return false;
+        foreach (var trait in receiverTraits)
+            if (TypeMatches(trait, function.Params[0].Type))
+                return true;
+        return false;
     }
 
     /// <summary>
@@ -3633,16 +3670,25 @@ internal static class UfcsRewriter
     /// </summary>
     internal static Dictionary<string, ReceiverMember> MembersResolvingOn(
         TypeRef receiverType,
+        IReadOnlyList<TypeRef> receiverTraits,
         IReadOnlyList<FieldDecl> receiverFields,
         IEnumerable<FunctionDecl> visibleFunctions)
     {
+        // A name can be BOTH. A field and a function occupy different
+        // declaration scopes, so `Note` may be a field the value position reads
+        // and a function the call position lowers, and one answer per name would
+        // suppress whichever was inserted second.
         var members = new Dictionary<string, ReceiverMember>(StringComparer.Ordinal);
         foreach (var field in receiverFields)
-            members[field.Name] = ReceiverMember.Field;
+            members[field.Name] = Add(members, field.Name, ReceiverMember.Field);
         foreach (var function in visibleFunctions)
-            if (LowersUfcsCall(function, receiverType) && !members.ContainsKey(function.Name))
-                members[function.Name] = ReceiverMember.Function;
+            if (ResolvesOnReceiver(function, receiverType, receiverTraits))
+                members[function.Name] = Add(members, function.Name, ReceiverMember.Function);
         return members;
+
+        static ReceiverMember Add(
+            Dictionary<string, ReceiverMember> map, string name, ReceiverMember kind) =>
+            map.TryGetValue(name, out var existing) ? existing | kind : kind;
     }
 
     /// <summary>

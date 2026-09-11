@@ -182,33 +182,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Binding.CodeRootEnumerator` already roots the payload as executable code.
   Both owners now read it. An argument that names nothing is **TRULIC2002** at
   the argument — the same error the name gets in any other position — and an
-  argument that names a field, a function, a capability or a parameter lowers
-  and runs. The target's NAME stays the state owner's: **TRULIC2006** and
+  argument that names a field, a capability or a parameter, or that calls a
+  function the module binds, lowers and runs. The target's NAME stays the state owner's: **TRULIC2006** and
   **TRULIC2066** answer for it, so one typo is not reported twice.
 - **`self.<field>` is a legal read in a transition arrow, and `self` alone is
   not a value.** The emitted entry method takes the host as a parameter named
   `self`, so the written-out receiver lowers wherever the bare field does. The
   arrow scope carried the bare names only, which refused the explicit spelling
-  in a guard and in a `with` update with **TRULIC2002**. The read is admitted by
-  normalizing it to the field it names, which leaves the receiver itself a name
-  the arrow does not bind: `Cancelled(self)` and `check self == …` stay
-  **TRULIC2002**, because no payload, guard or update slot has a type for the
-  host. What may follow the dot is a question about the HOST TYPE, and #658
-  settled it: a name resolves on a receiver when it is one of the receiver's
-  fields, or a function the UFCS spelling lowers. `self.Summarize()` over
-  `pure Summarize(o: Order)` is therefore a call the arrow makes, while
-  `self.<parameter>`, `self.<capability>` and `self.<unknown>` keep their head and
-  draw the same error they did before. The analyzer asks
-  `UfcsRewriter.MembersResolvingOn` rather than deciding for itself, and
-  `SelfReceiverMemberAgreementTests` crosses that answer against what the emitted
-  C# compiles. Two limits ride with it: a member a transition parameter shadows
-  by name stays refused, because the typing owner still resolves the bare name
-  through a scope the parameter won; and a field is a read rather than a call
-  target, because the answer carries the member's KIND. Writing
-  through the receiver is a third question the language does not answer —
+  in a guard and in a `with` update with **TRULIC2002**. What may follow the dot
+  is a question about the HOST TYPE, and #658 settled it: a name resolves on a
+  receiver when it is one of the receiver's fields, or a function the emitted
+  form accepts there — lowered to `F(receiver, …)`, or reached through a trait
+  the receiver implements. `UfcsRewriter.MembersResolvingOn` is that answer, and
+  the analyzer KEEPS it rather than rewriting `self.X` to a bare `X` for the
+  arrow's scope to resolve a second time. `self.Summarize()` over
+  `pure Summarize(o: Order)` and `self.Shout()` over `pure Shout(n: Named)` are
+  therefore calls the arrow makes; `self.<parameter>`, `self.<capability>` and
+  `self.<unknown>` are refused, each with a reason of its own and reported at the
+  MEMBER rather than at `self`, which is the token the author wrote correctly.
+  `SelfReceiverMemberAgreementTests` crosses the builder's answer against an
+  independent oracle — the same member spelled on an ordinary parameter of the
+  host type, where the arrow's rule never runs at all. The receiver ITSELF stays
+  a name no slot has a type for: `Cancelled(self)`, `check self == …` and
+  `Cancelled(Describe(self))` are **TRULIC2002**. **Breaking:** the last of those
+  lowered and ran before this walk reached the target payload, so an arrow that
+  passed the bare receiver to a function taking the host now fails
+  `compile check` (`probes/994-bare-self-as-an-argument`).
+  Four limits ride with the answer, and each is the emitter's rather than this
+  walk's. A field is a read and not a call target, because the answer carries
+  the member's KIND. A `contextual` callee taking the host first is not reached
+  through the receiver: it emits as an extension method carrying capabilities
+  the arrow's lowering supplies none of
+  (`probes/994-transition-self-calls-a-contextual-function`). A callee whose
+  first parameter is an ALIAS of the host is not reached either, because the
+  UFCS spelling does not lower through an alias for ANY receiver — the same
+  spelling on an ordinary parameter reaches the host compiler as CS1061
+  (`probes/994-transition-self-calls-an-alias-first-function`). And a member a
+  transition parameter or a capability shadows by name is WITHHELD.
+  **Breaking:** that last one refuses an arrow that compiled before, where the
+  shadowing parameter and the field share a type. Its cause is the typing owner
+  rather than this walk: `Binding.ExpressionTypes.PeelValueAccess` peels the
+  receiver to a bare name the parameter has already won, so admitting the
+  spelling would ship a program the equality rule types from the PARAMETER and
+  the emitter types from the FIELD. Binding `self` in the arrow's scope — the
+  change that would stop the peel — costs the SMT tier its decision-table
+  narrowing over `self.<field>` columns, which the three
+  `DecisionTableGeneratorTests` narrowing properties measure as Verified →
+  Refused, so the withhold is kept and recorded
+  (`probes/994-transition-self-path-shadowed-by-a-parameter`).
+  Writing through the receiver is a question the language does not answer —
   `with { self.Note: … }` reads its path as field names that no walk validates,
   and only the host compiler refuses the emitted update
-  (`probes/994-transition-self-path-with-update`).
+  (`probes/994-transition-self-path-with-update`). A REJECTING call in an arrow
+  is another: `compile check` passes and the emitted C# does not compile, in the
+  payload and in the guard alike, because `TRULIC2027` walks function bodies and
+  a transition entry carries no rejects clause for the rule to compare against
+  (`probes/994-a-rejecting-call-in-an-arrow`).
 - **An expression-shaped match arm body is checked (#594).**
   `match s { Point => zzzUndefined  _ => 0 }` passed `compile check` while the
   block-bodied spelling of the same arm was refused. `ParseMatchArmBody` wraps a

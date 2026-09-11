@@ -6,9 +6,9 @@ module Probe
 // `UfcsRewriter.MembersResolvingOn` is that answer, and the analyzer asks it.
 //
 // `Summarize` takes the host first, so `self.Summarize()` lowers to
-// `Summarize(self)` and runs. A rule that reads "a member of `self` is a field"
-// refuses this, and refusing it is what three rounds of hand-written predicates
-// each did from a different direction.
+// `Summarize(self)` and runs. Any rule narrower than the owner's answer — "a
+// member of `self` is a field", say — refuses it, which is why this walk asks
+// the owner instead of carrying a predicate of its own.
 
 union St {
   Draft
