@@ -268,6 +268,7 @@
 979-a-contextual-call-in-a-verify-row
 979-a-contextual-call-in-an-alias-check
 979-a-contextual-call-in-an-example-value
+979-a-holder-over-a-receiver-the-callee-cannot-take
 979-a-member-call-a-receiver-a-rule-cannot-type
 979-a-member-call-a-transition-entry-owns
 979-a-member-call-an-unrelated-entry-shadows
