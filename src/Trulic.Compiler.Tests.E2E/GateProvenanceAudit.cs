@@ -674,6 +674,10 @@ internal static class GateProvenanceAudit
             ["ExampleBlockQualifierShadowingE2ETests"] = new(
                 NoClaim, "",
                 "both polarities of one defect, each on its own module"),
+            ["ExternCallerPipelineTests"] = new(
+                NoClaim, "",
+                "one fixture and its control: the extern whose check clause calls a "
+                + "capability-bearing function, and the same extern without that call"),
             ["ExplicitTextProjectionTests"] = new(
                 StatedUnowned, "TextProjection_RendersTheSameTextInEveryCulture",
                 "the culture axis is hand-kept and the reason for each name is written at the "
