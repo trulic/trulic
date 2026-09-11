@@ -68,9 +68,7 @@ internal static class MatrixCells
     // ---------------------------------------------------------------------
     // Family 9: HOST INSTANTS (#724) — "the offset comes from the value, never
     // from the machine". Two new non-overridable errors, each crossed on its
-    // own axis, and each with its legal twin: a new diagnostic gets no evidence
-    // from a corpus written before it existed, so the silence half is written
-    // out rather than assumed.
+    // own axis, and each with its legal twin.
     //
     // TRULIC2105 axis — the TEXT a `DateTime` literal carries: zoned (legal),
     // zone-missing, and outside the instant formats entirely. The POSITION axis
@@ -3244,9 +3242,7 @@ internal static class MatrixCells
     // ----------------------------------------------------------------------
     // Family 14: THE TIME MODEL (#793, #835, #854). Three new non-overridable
     // errors, each crossed on the axis its rule keys on, and each with its
-    // legal twin — a new diagnostic gets no evidence from a corpus written
-    // before it existed, so the silence half is written out rather than
-    // assumed.
+    // legal twin.
     //
     // TRULIC2107 axis — the OPERATOR over a civil temporal pair. Ordering two
     // values of one name is the row §3.1 defines; every other operator over

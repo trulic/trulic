@@ -1,0 +1,200 @@
+---
+name: ship-plan
+description: Deliver an issue plan or existing PRs through implementation, bounded review, CI, and merge. Use when the user wants a plan shipped with controlled token spending, fewer review rounds, and limited scope growth.
+---
+
+# Ship a plan
+
+Complete the agreed requirements with tests, documentation, independent review,
+and green CI. Bound the coordination and review work. A spending limit changes
+whether work continues; it never makes an unresolved defect safe to merge.
+
+## Set the contract
+
+Use the user's existing decisions and authorization. State the defaults once
+and proceed; ask only about a missing decision that blocks the work.
+
+A request to ship and merge covers the necessary branch pushes, PR creation,
+publication, and merge. An implementation-only request ends at local completion
+unless external work is also authorized. Respect any narrower user instruction.
+Review requests and comments follow the existing messaging authorization;
+prepare their concrete content before asking for any missing permission.
+
+- One active builder, one combined independent reviewer, and no automatic
+  specialist panel. Parallelize a second build only when its files and
+  dependencies are independent and the expected saving justifies another worker.
+- Per PR: one complete review and, if code changes, one focused recheck.
+  Sources reviewing unchanged code share a pass, including after publication;
+  the limit counts reviewed code revisions, not reviewer count. **Review** below
+  allows one bounded correction and defines when to stop.
+- Run this workflow directly. Loading another orchestration or review skill
+  must not silently add agents, bot requests, review rounds, or intake rituals.
+  Honor any review sources the user or repository explicitly requires.
+
+Read the named issues, their comments, and the umbrella's acceptance criteria.
+Follow references only when they settle a requirement, decision, or dependency;
+record unresolved references instead of treating unread assumptions as settled.
+Check the owning code before grouping related requirements into a PR. Respect
+the plan's build order and sequence changes to shared files.
+
+Record each PR's observable requirements, exclusions, expected subsystems,
+validation commands, review sources, and completion criteria in
+`artifacts/ship-plan-<id>/state.md`. Include the pinned base SHA, existing PR
+branch when adopting one, and authorization for push, review requests, and merge.
+Preserve an umbrella's extra completion criteria beyond its child issues.
+
+## Keep scope stable
+
+Complete necessary integration, regression tests, documentation, and required
+toolchain changes in the same PR. Prefer a small shared fix to repeated patches.
+Required work stays required even when it crosses another file or project.
+
+Every extra finding needs a concrete causal link to the change or an unmet
+requirement. Fix linked defects within the agreed behavior. Record unrelated
+defects once in `deferred.md` with evidence and a reason; they do not enter the
+current build or create an issue without authorization.
+
+A new behavior, public contract, subsystem redesign, or materially larger
+validation burden triggers a checkpoint before implementation. State what the
+requirement cannot satisfy, the smallest complete proposal, and its added work.
+Ask the owner only for a real scope or semantics decision. Never describe an
+unmet requirement or a regression introduced by this PR as optional cleanup.
+
+## Choose the smallest complete fix
+
+Start with a direct change in the code that owns the behavior. When a few lines
+and a focused regression test satisfy the requirement, ship that solution.
+Reuse existing functions, types, and conventions. Keep unrelated cleanup,
+renaming, and formatting outside the diff.
+
+Add an abstraction, interface, service, dependency, configuration option, or
+extension point only for a concrete current requirement or caller. State that
+need in one sentence in the PR description. Hypothetical future consumers and
+generic flexibility do not justify extra machinery. Use a small local helper
+when it is sufficient; expand the design only when the direct fix cannot meet
+the agreed behavior cleanly.
+
+Before review, remove unused flexibility, redundant wrappers, and indirection
+introduced by the change. Judge simplicity by how much code and how many
+concepts a maintainer must understand. Preserve shared ownership, necessary test
+seams, error handling, and required integration. A small diff must still fix
+the cause and cover affected callers. Do not compress readable code or omit
+required tests and documentation to achieve a lower line count.
+
+## Build
+
+For a single PR, the current agent can build and later delegate its independent
+review. For several items, coordinate a resumable builder per active item.
+Editing agents use separate worktrees. Each worker brief includes:
+
+- Its role, assigned worktree and branch, pinned base and head, and state-file
+  path. Preserve an adopted PR's existing branch.
+- Requirement IDs, scope, validation commands or evidence, authorized actions,
+  spent review passes, correction allowance, and any user budget.
+- Links to the applicable instructions. Every worker reads **Set the contract**,
+  **Keep scope stable**, **Choose the smallest complete fix**, and **Build** in
+  this skill. Builders and reviewers also read **Review** and its procedure.
+- The assigned phase, its completion condition, and report recipient or path.
+  Before work, verify the checkout and read the named instructions and current
+  state. Report a mismatch before editing or taking an external action.
+
+Use explicit Codex worker models: `gpt-5.6-sol` at medium effort for builds and
+combined reviews, `gpt-5.6-terra` at low effort for bounded extraction. Reserve
+`gpt-6-astra` for a named hard decision after cheaper investigation fails.
+Honor user model choices; use available equivalents and disclose substitutions.
+Recommend Sol for routine coordination, but do not silently change the user's
+session model or create another coordinator to imitate a model switch.
+
+Spawn with `fork_turns: "none"` and a brief pointing to the relevant files.
+Reuse the builder and reviewer on follow-up work. Workers finish their assigned
+phase, report, and become idle; they do not monitor CI or spawn review panels.
+Reports name the head SHA, requirement coverage, validation evidence, blocker,
+and next action. Keep detailed findings with the builder and reviewer.
+
+Follow repository testing requirements, including demonstrated failing
+regressions. Validate the affected behavior and its failure cases before the
+first review. Reuse successful evidence for unchanged code; after a change,
+rerun affected checks and every required final gate. Reviewers inspect existing
+evidence and run additional tests only to resolve a concrete concern.
+
+For Trulic changes, use AGENTS.md for required documentation, schema, extension,
+dogfooding, and mutation coverage. Determine those obligations from the planned
+behavior before building. When PR creation is authorized, open a draft after
+local validation; otherwise prepare its contents. Keep an adopted PR on its
+existing branch. Use the repository's PR format.
+
+## Review
+
+Read [the review procedure](references/review.md) when the first PR is ready.
+It defines the combined review, bot cadence, dispositions, and final checks.
+
+The first review covers the complete diff against the pinned base and agreed
+requirements. Batch fixes, then use the same reviewer for one recheck of the
+delta, affected behavior, and prior findings. The procedure defines one expected
+source list per phase and the order for prerequisite repairs and review batches.
+Reviews of unchanged code in a later phase stay in the same pass; another
+changed head needing review uses another pass. Status messages do not count
+as passes.
+
+After the focused recheck, allow one bounded correction batch without another
+owner decision when the cause and fix are understood, affected behavior is
+localized, and validation is identified. It must fit the agreed scope, existing
+design, authorization, and remaining user budget. Record the reason, change,
+and validation before editing, then have the same reviewer check the delta.
+This allowance also covers an eligible CI fix; it is shared across all phases
+and is consumed once, even if its verification fails.
+
+Further repairs, uncertain causes that require renewed investigation, or design
+expansion trigger a checkpoint. Stop that PR's repair loop and give the cause
+or precise uncertainty, remaining requirements, and a bounded repair or split
+proposal. Use at most one specialist for an unresolved question, not another
+panel. Get the owner's decision on additional work before restarting; unaffected
+items can proceed. Splitting, replacing an agent, or starting a fresh session
+preserves spent review passes, the correction allowance, and any user budget.
+Record an explicit extension with its limit.
+
+The cap is a checkpoint, not permission to waive review or merge defects.
+Do not chase successive clean verdicts from every source after every push.
+
+## Coordinate only when something changes
+
+Use agent completions and host-supported event or scheduled wakeups. Fetch
+minimal PR state after a relevant event or a due reconciliation. Read logs only
+for a current-head failure. A timer belongs outside model inference; repeated
+short waits, status prompts, and unchanged tracker reads spend the budget.
+
+Respect host wait limits. If the host cannot resume on events without repeated
+model calls, finish available work and leave a resumable handoff for the next
+external event. Record any still-running worker and its bounded assignment.
+Say explicitly whether monitoring is active, what can wake it, and what needs
+manual resumption. Never promise an automatic wakeup the host cannot deliver.
+
+Keep `state.md` to current requirements, item stages, SHAs, worker IDs, expected
+review sources by phase, spent passes and correction allowance, evidence links,
+blockers, and the next event. Move completed detail to
+`history.md`; read it only for a named question. A summary must retain every
+unresolved requirement and finding, but need not repeat their full text.
+
+At build completion, review completion, and handoff, record available usage
+across the coordinator and workers. Use per-response deltas, distinguish cached
+input, and treat reasoning as part of output. Mark incomplete telemetry and
+skill attribution as estimates. Do not poll usage or invent quota percentages.
+Honor a user-specified spending limit with a resumable checkpoint; otherwise
+the worker and review limits above bound overhead without an intake budget quiz.
+
+## Publish and finish
+
+Apply the procedure's publication checks, publish the draft, then activate its
+published-phase review sources and obtain green required CI on the current head.
+Apply the separate merge checks after those sources complete. Fix genuine CI
+failures within the same scope and review allowance. Inspect changed behavior
+before merge, including behavior changed by a CI fix. A confirmed infrastructure
+failure gets one retry; repeated failure becomes a blocker rather than an
+unattended retry loop.
+
+Merge when the checks pass and the user's authorization covers merge. Retain
+that authorization across the run. Otherwise prepare the concrete merge result
+and ask once. Finish the plan against its recorded acceptance criteria and
+report delivered work, deferred findings, validation, and available usage.
+Release, publish, or other external actions need their own existing authority;
+the skill itself grants none.

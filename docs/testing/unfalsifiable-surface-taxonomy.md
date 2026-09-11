@@ -131,7 +131,7 @@ from the shipping projects' syntax trees. Every population the classifier
 declines is counted against a floor rather than described, with the census
 denominator taken by git so the classifier cannot narrow both sides at once.
 Every other token class and every paraphrase are neither gated nor inventoried;
-AGENTS.md § "Keep every citation load-bearing" states that boundary, and
+[AGENTS.md](../../AGENTS.md) points to the citation gates that define that boundary, and
 `CitationIntegrityTests.Citation_LimitIsRecordedNotHidden` carries the cost of
 the paraphrase gate that was declined.
 

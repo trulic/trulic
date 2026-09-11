@@ -501,8 +501,7 @@ public class ScalarSlotFitTests
     };
 
     // -------------------------------------------------------------------------
-    // Silence. A non-overridable refusal over every scalar slot in the language
-    // gets no evidence from the corpus, which holds only code written before it.
+    // Silence.
     // -------------------------------------------------------------------------
 
     /// <summary>

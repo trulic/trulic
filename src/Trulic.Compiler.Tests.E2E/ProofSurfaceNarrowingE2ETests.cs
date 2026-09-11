@@ -9,10 +9,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// #839 — TRULIC2076 reaches the specification surfaces nothing lowers: a
 /// <c>proof</c> row, a <c>conjecture</c> row, and their <c>where</c> filters.
-/// Firing on a new surface makes the rule effectively a new diagnostic there,
-/// and a new diagnostic gets no evidence from the corpus (AGENTS.md) — the
-/// corpus holds no division on any of these surfaces, so a byte-identical sweep
-/// says nothing. These are the targeted cases instead.
 /// <para>
 /// TRULIC2076 is a band-2, non-overridable error, so an over-fire on legal code
 /// cannot even be suppressed. Each silence fixture is therefore asserted twice:
