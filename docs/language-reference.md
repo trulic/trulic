@@ -2092,6 +2092,16 @@ Labels apply uniformly to all four check surfaces (type aliases, shape/entity in
 - **Optional everywhere.** Omitting a label is never a diagnostic; unlabelled checks fall back to a positional documentation anchor.
 - **Unique within the containing declaration** (a type alias, a shape/entity's invariants, a function's preconditions, or a transitions block as one scope). A duplicate is **`TRULIC2074`**.
 - **Format**: `[a-zA-Z][a-zA-Z0-9_-]*`, 1–48 characters, so a label works as an anchor fragment and a localization key. A malformed label is **`TRULIC2075`**.
+- **Which leading string is the label.** A condition can itself begin with a string, so one question decides: does the language define an expression that *continues* from a `String` through the next token? A `String` joins with `+`, orders, compares with `==` and `!=`, and takes the `.` and `[` postfixes (§3.1.2). So `check "US" == country` and `check "x".length > 0` each read the string as the condition's left operand. The question is asked of an *operator*, not of a token whose text spells one: after `check "lbl"`, a second string literal `"+"` leaves the label alone. Every other token makes the string the **label**, and that includes a condition in parentheses — nothing is callable through a string literal, so a `(` never continues one:
+
+```trulic
+type Age: Integer
+  check "at-least-18" (value >= 18) rejects InvalidAge
+```
+
+- **One token is held against that rule.** A `-` keeps the string as the condition, although no expression continues a `String` through it: `check "x" - 1` is `String - Integer`, which **`TRULIC2117`** refuses. A `check` condition is not required to hold a `Boolean` (`probes/996-check-condition-is-never-boolean`), so reading the string as a label there would accept `check "high" - 1`, whose emitted guard negates a number. To label a condition that opens with a minus, write the parenthesized form: `check "in-range" (-value < 0) rejects InvalidAge`.
+- **A label with no condition is a parse error.** `check "at-least-18" rejects InvalidAge` names the check and states nothing, and the parser reports the missing condition at `rejects`.
+- **The `[` continuation has no compiling program behind it.** A `String` takes an index in the grammar and in analysis, and the emitted C# does not resolve it, so `check "ABC"[0] == value` passes `compile check` and reaches the host compiler (`probes/996-string-index-reaches-the-host`). The label rule reads `[` as a continuation because the *parser* accepts that reading; use `.contains` or a comparison until the index has a lowering.
 
 ---
 
@@ -3365,6 +3375,12 @@ Tables support:
 - **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`, `== value`
 - **Literal Matches**: Exact value comparisons
 
+**The operand of a comparison predicate.** The parser reads a **postfix expression**: a literal, a name, a qualified name, a construction (`Row { X: 1 }`), or a parenthesized expression, followed by any number of `.member`, `[index]` and `(args)` suffixes. So `> limits.Heavy`, `> cap(zone)`, `> rows[0].Qty` and `> (base + margin)` are each one operand. An operand that opens with any other form — `-1`, a list literal, `None`, `Some(x)`, an `if`, a `match` or a `table` — is a parse error, and parentheses give it a spelling the parser reads: `> (-1)`.
+
+The operand is a postfix expression and **not** an arithmetic one. An infix operator after it belongs to the *enclosing* expression, so `> limits.Heavy + 1` reads as `(_ > limits.Heavy) + 1` and reaches the host compiler as a reference to the synthetic placeholder (`probes/996-comparison-operand-reassociates-a-trailing-operator`). Parenthesize to keep the arithmetic inside the operand: `> (limits.Heavy + 1)`. That fixes the *association* only — the result is a non-constant operand, which the next paragraph's first limit covers, so it does not yet build either.
+
+Two limits sit below this grammar, and no rule enforces either. The emitted C# is a relational pattern, which the host compiler requires to be **constant**, so a non-constant operand reaches the host unrefused ([#880](https://github.com/trulic/trulic/issues/880)). A relational pattern also applies to ordered primitives only, so a comparison predicate over a `String` subject reaches the host as well (`probes/996-comparison-pattern-over-a-string-subject`), which is the restriction §4.7.6 states and nothing checks.
+
 ### 4.7.3 Semantics & Tooling Guarantees
 
 Tooling enforces three critical properties across two tiers: `compile check` runs fast syntactic warnings (a fully-wildcard shadow row, the open-domain "add a wildcard" reminder), and `compile verify` discharges the exact guarantees below through the SMT solver — exactly as `match`-under-guards works (a structural warning in the compiler plus a verification condition in the verifier).
@@ -3464,7 +3480,7 @@ When to use `match`:
 Beyond union variants, `match` arms admit the same non-variant pattern grammar as `table` rows, so a single input can be classified by predicate without a degenerate one-column `table`:
 
 - **Wildcards**: `_` matches any value
-- **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`
+- **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value` — the operand grammar is the one §4.7.2 states
 - **Literal Matches**: exact value comparisons
 
 ```trulic

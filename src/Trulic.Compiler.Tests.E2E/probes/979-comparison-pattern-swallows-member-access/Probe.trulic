@@ -1,8 +1,10 @@
 module Probe
 
-// `ParseComparisonPattern` reads its operand with `ParsePrimaryAtom`, so the
-// postfix loop attaches `.Heavy` to the whole comparison: `(_ > limits).Heavy`.
-// Analysis is silent; the emitted C# does not parse.
+// The parser now reads the operand as a full postfix expression, so the tree is
+// `_ > limits.Heavy` and not `(_ > limits).Heavy`. What stands is #880: the
+// emitter lowers a comparison pattern to a C# relational pattern, which admits
+// a constant only, and a member path is not one. Analysis is silent; the
+// emitted C# reports CS9135.
 
 shape Limits {
   Heavy: Integer

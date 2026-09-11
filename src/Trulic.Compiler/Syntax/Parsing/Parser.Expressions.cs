@@ -232,10 +232,16 @@ public sealed partial class Parser
         return ParsePostfixExpr();
     }
 
-    private AstNode ParsePostfixExpr()
-    {
-        var expr = ParseAtom();
+    private AstNode ParsePostfixExpr() => ParsePostfixSuffixes(ParseAtom());
 
+    /// <summary>
+    /// The postfix suffixes — <c>.member</c>, <c>[index]</c>, <c>(args)</c> —
+    /// over <paramref name="expr"/>. The atom is a parameter because two
+    /// productions admit different atoms and the same suffixes:
+    /// <see cref="ParseAtom"/> and <see cref="ParsePrimaryAtom"/>.
+    /// </summary>
+    private AstNode ParsePostfixSuffixes(AstNode expr)
+    {
         while (true)
         {
             if (Kind == TokenKind.Dot)
@@ -445,17 +451,25 @@ public sealed partial class Parser
         return Spanned(new SomeExpr(value, loc));
     }
 
+    /// <summary>
+    /// A leading-operator comparison pattern (<c>&gt;= 100.00</c>,
+    /// <c>&gt; limits.Heavy</c>), read as <c>_ &lt;op&gt; &lt;operand&gt;</c>.
+    /// The operand consumes its own postfix suffixes, which the caller's loop
+    /// would otherwise read as suffixes of the COMPARISON. The atom stays
+    /// <see cref="ParsePrimaryAtom"/>, so the heads the operand admits are the
+    /// narrower set. <c>ComparisonPatternOperandTests</c> holds both halves.
+    /// </summary>
     private BinaryExpr ParseComparisonPattern()
     {
         var loc = Loc;
         var op = Advance();
-        var value = ParsePrimaryAtom();
+        var value = ParsePostfixSuffixes(ParsePrimaryAtom());
         return Spanned(new BinaryExpr(new IdentifierExpr("_", loc), op.Value, value, loc));
     }
 
     /// <summary>
-    /// A primary atom (no compound expressions): used as the operand of a
-    /// comparison pattern like <c>&gt;= 100.00</c>.
+    /// A primary atom (no compound expressions): the head of a comparison
+    /// pattern's operand (<c>&gt;= 100.00</c>), and a map entry's key.
     /// </summary>
     private AstNode ParsePrimaryAtom()
     {

@@ -1,8 +1,8 @@
 module Probe
 
-// `ParseCheckClause` takes the string as a label only when the next token
-// cannot continue a condition. `(` can, so the label becomes the call head
-// and the condition its argument: `"at-least-18"(value >= 18)`.
+// A `(` after the label opens the condition: nothing is callable through a
+// string literal, so no expression continues one through it.
+// `CheckLabelContinuationTests` holds the rule and its printer half.
 
 error AgeError {
   InvalidAge
