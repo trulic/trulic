@@ -192,6 +192,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A `with` update laundered a governance tag (#979).** `u with { Note:
+  u.Email }` moved `@PII` data into an untagged field and reported nothing,
+  while the same flow written as a construction drew `TRULIC2023`. The
+  propagation check ran for a construction only. One check now answers both
+  spellings, so an update draws the diagnostic at its own site, with the same
+  message and the same severity. The check reads the declared type of the
+  updated value to name the fields the update writes, and where no declared
+  type answers it reports nothing rather than name a type it did not resolve.
+  A `with` update inside a transition arrow or a projection handler is still
+  silent, because taint analysis walks a module's functions and nothing else;
+  `probes/979-a-with-update-in-a-transition-arrow` measures that.
 - **`Decimal` overflow reached no verdict, in either tier (#979, #910).** A
   `Decimal` throws when a result leaves its range, and neither tier said so.
   - **A conjecture over an overflowing body ended the run.** The sampler caught

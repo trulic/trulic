@@ -5692,7 +5692,7 @@ pure Combine(a: @PII String, b: @Secret String): String {
 
 Propagation is structural: binary operators, branches of `if`/`match` expressions, list literals, `with` updates, and local `let` bindings all carry the union of their constituents' tags. A call site carries the callee's output tags — declared return tags when the callee is annotated, the tags inferred from its return expressions when it isn't.
 
-Data flowing into a field not tagged for it — a shape construct, or an event/error variant in an `emit`/`reject` — is reported as `TRULIC2023`:
+Data flowing into a field not tagged for it — a shape construct, a `with` update, or an event/error variant in an `emit`/`reject` — is reported as `TRULIC2023`:
 
 ```trulic ignore
 union AuditEvent {
@@ -5704,6 +5704,29 @@ contextual Track(user: User): String using [Moment] {
     return "ok";
 }
 ```
+
+A `with` update writes the fields of the value it updates, so it answers to
+the construction rule. The two spellings of one flow draw one diagnostic each:
+
+```trulic ignore
+shape User {
+    @PII
+    Email: String
+    Note: String
+}
+
+pure ViaWith(u: User): User {
+    return u with { Note: u.Email };            // ⚠️ TRULIC2023 on 'Note'
+}
+
+pure ViaConstruction(u: User): User {
+    return User { Email: u.Email, Note: u.Email };  // ⚠️ TRULIC2023 on 'Note'
+}
+```
+
+The rule reads the declared type of the updated value to name the fields it
+writes. Where no declared type answers, the compiler reports nothing rather
+than name a type it did not resolve.
 
 ##### Containment
 

@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Analysis;
 /// <item>Blocking (TRULIC2024): a propagating input tag that blocks a
 /// capability the function uses.</item>
 /// <item>Propagation (TRULIC2023, warning): a tainted value flowing into an
-/// untagged field of a constructed shape/entity.</item>
+/// untagged field of a constructed or updated shape/entity.</item>
 /// <item>Declassification (TRULIC2046, error): a bodied function with
 /// return-type tag annotations must keep every return path's inferred
 /// propagating tags inside the declared set. Extern return tags are trusted —
@@ -611,7 +611,8 @@ public static class TaintAnalyzer
                 break;
 
             case ConstructExpr construct:
-                CheckConstructAssignments(construct, func, ctx, locals, diagnostics);
+                CheckFieldAssignments(construct.Type.Name, construct.Assignments,
+                    func, ctx, locals, diagnostics);
                 foreach (var assignment in construct.Assignments)
                     WalkExpression(assignment.Value, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
@@ -669,16 +670,18 @@ public static class TaintAnalyzer
 
             case WithExpr with:
                 WalkExpression(with.Base, func, ctx, locals, declaredReturnTags, diagnostics);
+                // An update writes the base's own fields, so it answers to the
+                // construction rule (#979). The base's declared type names
+                // those fields; where none resolves, the check declines rather
+                // than report against a type it never resolved
+                // (probes/979-taint-with-update-untyped-base).
+                if (ResolveSubjectTypeName(with.Base, func, ctx, locals) is { } baseTypeName)
+                    CheckFieldAssignments(baseTypeName, with.Assignments,
+                        func, ctx, locals, diagnostics);
                 foreach (var assignment in with.Assignments)
                 {
-                    var value = assignment switch
-                    {
-                        FieldAssignment fa => fa.Value,
-                        IndexedFieldAssignment ifa => ifa.Value,
-                        _ => null,
-                    };
-                    if (value is not null)
-                        WalkExpression(value, func, ctx, locals, declaredReturnTags, diagnostics);
+                    if (AssignedField(assignment) is { } assigned)
+                        WalkExpression(assigned.Value, func, ctx, locals, declaredReturnTags, diagnostics);
                 }
                 break;
 
@@ -793,6 +796,10 @@ public static class TaintAnalyzer
             // A call subject has the resolved callee's declared return type.
             case CallExpr call when ResolveCallee(call.Target, ctx)?.Declaration is FunctionDecl callee:
                 return callee.ReturnType.Name;
+
+            // An update yields its base's type, so a chained `with` resolves.
+            case WithExpr with:
+                return ResolveSubjectTypeName(with.Base, func, ctx, locals);
 
             // A field projection has the accessed field's declared type,
             // looked up through the object's declared type.
@@ -989,28 +996,33 @@ public static class TaintAnalyzer
     }
 
     // -------------------------------------------------------------------------
-    // Construct propagation (TRULIC2023)
+    // Field-assignment propagation (TRULIC2023)
     // -------------------------------------------------------------------------
 
-    private static void CheckConstructAssignments(
-        ConstructExpr construct,
+    /// <summary>
+    /// Check the field assignments of a construction or of a <c>with</c>
+    /// update. A propagating tag on an assigned value must also sit on the
+    /// target field, or the flow is a TRULIC2023 at the assignment. Both
+    /// spellings write the same field of the same type, so both ask this one
+    /// question (#979).
+    /// </summary>
+    private static void CheckFieldAssignments(
+        string targetTypeName,
+        IReadOnlyList<AstNode> assignments,
         FunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
         List<Diagnostic> diagnostics)
     {
-        var targetTypeName = construct.Type.Name;
-
         // Check if the target shape has field-level tag annotations
         var targetFieldTags = ctx.GetFieldTags(targetTypeName);
 
-        foreach (var assignment in construct.Assignments)
+        foreach (var assignment in assignments)
         {
-            var fieldName = assignment.Path.Count > 0 ? assignment.Path[0] : null;
-            if (fieldName is null) continue;
+            if (AssignedField(assignment) is not { } target) continue;
 
             // Infer tags on the value being assigned
-            var valueTags = InferExpressionTags(assignment.Value, func, ctx, locals);
+            var valueTags = InferExpressionTags(target.Value, func, ctx, locals);
             if (valueTags.Count == 0) continue;
 
             foreach (var tag in valueTags.OrderBy(t => t, StringComparer.Ordinal))
@@ -1019,20 +1031,38 @@ public static class TaintAnalyzer
                 // this is a violation. Checked inline to avoid allocating an
                 // empty set for every untagged field.
                 var fieldIsTagged = targetFieldTags is not null &&
-                                    targetFieldTags.TryGetValue(fieldName, out var targetTags) &&
+                                    targetFieldTags.TryGetValue(target.Field, out var targetTags) &&
                                     targetTags.Contains(tag);
                 if (!fieldIsTagged)
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.TagPropagationViolation,
-                        $"Propagating tag '@{tag}' on data flows into field '{fieldName}' " +
+                        $"Propagating tag '@{tag}' on data flows into field '{target.Field}' " +
                             $"of '{targetTypeName}' which is not tagged with '@{tag}'",
                         DiagnosticSeverity.Warning,
-                        assignment.Location));
+                        target.Location));
                 }
             }
         }
     }
+
+    /// <summary>
+    /// The target field, the assigned value and the location of one
+    /// assignment node, or null when the node names no field. A map entry
+    /// computes a key instead of naming a field (<see cref="FieldAssignment.Key"/>),
+    /// and a deep path answers with its first segment, which is the field of
+    /// the type under check.
+    /// </summary>
+    private static (string Field, AstNode Value, SourceLocation Location)? AssignedField(
+        AstNode assignment) =>
+        assignment switch
+        {
+            FieldAssignment { Path.Count: > 0 } field =>
+                (field.Path[0], field.Value, field.Location),
+            IndexedFieldAssignment { Segments.Count: > 0 } indexed =>
+                (indexed.Segments[0].FieldName, indexed.Value, indexed.Location),
+            _ => null,
+        };
 
     // -------------------------------------------------------------------------
     // Variant construction propagation (TRULIC2023 for events and errors)

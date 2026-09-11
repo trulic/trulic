@@ -1008,6 +1008,11 @@ internal static class GateProvenanceAudit
                 + "against the sibling grid, but the OPERATOR axis is a table the class holds. "
                 + "The operators the language has belong to the lexer, which nothing here asks, "
                 + "so an operator it misses is a temporal combination the grid never refuses"),
+            ["TaintWithUpdateE2ETests"] = new(
+                NoClaim, "",
+                "one fixture carrying both spellings of one flow: the analysis pin reads its "
+                + "two diagnostics and the execution pin runs both emitted functions. The "
+                + "position axis belongs to TaintAnalyzerTests"),
             ["TemporalMemberTableTests"] = new(
                 Closed, "TheExpectations_CoverTheTableExactly",
                 "the expectations are hand-written and compared as an exact set against "

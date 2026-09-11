@@ -2693,16 +2693,16 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
     }
 
+    // =========================================================================
+    // `with` updates are checked like constructions (#979)
+    // =========================================================================
+
     /// <summary>
-    /// Turnstile pin for #979: the construct-assignment rule runs for a
-    /// construction only. The same tagged value written into the same
-    /// untagged field through <c>with { … }</c> draws nothing. The paired
-    /// construction proves the rule fires at all, so a green here means the
-    /// <c>with</c> path is unchecked, not that the rule is off. Retire by
-    /// asserting one TRULIC2023 per function.
+    /// The retired #979 pin: a <c>with</c> update and the construction of the
+    /// same flow each draw one TRULIC2023, at their own site.
     /// </summary>
     [Fact]
-    public void WithUpdate_IntoUntaggedField_DrawsNoTRULIC2023_WhereConstructionDoes()
+    public void WithUpdate_IntoUntaggedField_DrawsTRULIC2023_LikeTheConstruction()
     {
         var diags = AnalyzeModule("""
             module Test.Taint
@@ -2727,9 +2727,375 @@ public class TaintAnalyzerTests
             """);
 
         var violations = diags.Where(d => d.Code == DiagnosticCodes.TagPropagationViolation).ToList();
+        Assert.Equal(2, violations.Count);
+        Assert.All(violations, d => Assert.Equal(
+            "Propagating tag '@PII' on data flows into field 'Note' of 'User' which is not tagged with '@PII'",
+            d.Message));
+        Assert.Equal([13, 18], violations.Select(d => d.Location.Line).OrderBy(l => l).ToList());
+        Assert.All(violations, d => Assert.Equal(DiagnosticSeverity.Warning, d.Severity));
+        Assert.All(violations, d => Assert.True(d.Location.Column > 0));
+    }
+
+    /// <summary>
+    /// Every position a <c>with</c> update occupies inside a function body
+    /// reaches the same check. The theory names the position and the line the
+    /// update sits on, so a position that stops firing fails by name rather
+    /// than by a count.
+    /// </summary>
+    [Theory]
+    [InlineData("a match arm", """
+        pure ViaWith(u: User, flag: Boolean): User
+        {
+          return match flag {
+            true => u with { Note: u.Email }
+            false => u
+          };
+        }
+        """, 14)]
+    [InlineData("a let binding", """
+        pure ViaWith(u: User): User
+        {
+          let updated = u with { Note: u.Email };
+          return updated;
+        }
+        """, 13)]
+    [InlineData("a nested with", """
+        pure ViaWith(u: User): User
+        {
+          return (u with { Email: u.Email }) with { Note: u.Email };
+        }
+        """, 13)]
+    [InlineData("a lambda body", """
+        pure ViaWith(u: User, email: @PII String, xs: List<String>): List<User>
+        {
+          return xs.map(x => u with { Note: email });
+        }
+        """, 13)]
+    [InlineData("a match binding source", """
+        pure ViaWith(u: User, email: @PII String): User
+        {
+          return match Some(email) {
+            Some(x) => u with { Note: x }
+            None => u
+          };
+        }
+        """, 14)]
+    [InlineData("an if branch", """
+        pure ViaWith(u: User, flag: Boolean): User
+        {
+          return if (flag) { u with { Note: u.Email } } else { u };
+        }
+        """, 13)]
+    [InlineData("a table row", """
+        pure ViaWith(u: User, flag: Boolean): User
+        {
+          return table (flag) {
+            (true) => u with { Note: u.Email }
+            (_) => u
+          };
+        }
+        """, 14)]
+    public void WithUpdate_DrawsTRULIC2023_InEveryPosition(string position, string body, int line)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape User {
+              @PII
+              Email: String
+              Note: String
+            }
+
+            {{body}}
+            """);
+
+        var violations = diags.Where(d => d.Code == DiagnosticCodes.TagPropagationViolation).ToList();
         var single = Assert.Single(violations);
-        Assert.Contains("Note", single.Message, StringComparison.Ordinal);
-        Assert.Equal(18, single.Location.Line);
+        Assert.Equal(
+            "Propagating tag '@PII' on data flows into field 'Note' of 'User' which is not tagged with '@PII'",
+            single.Message);
+        Assert.Equal(line, single.Location.Line);
+        Assert.True(single.Location.Column > 0, $"{position}: the update has no column");
+    }
+
+    /// <summary>
+    /// A construction assignment names its first path segment, and a deep
+    /// <c>with</c> path answers to the same rule through the same check.
+    /// </summary>
+    [Fact]
+    public void WithUpdate_OnADeepPath_NamesTheFirstSegment()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Audit {
+              Trace: String
+            }
+
+            shape User {
+              @PII
+              Email: String
+              Detail: Audit
+            }
+
+            pure ViaWith(u: User): User
+            {
+              return u with { Detail.Trace: u.Email };
+            }
+            """);
+
+        var single = Assert.Single(
+            diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Equal(
+            "Propagating tag '@PII' on data flows into field 'Detail' of 'User' which is not tagged with '@PII'",
+            single.Message);
+        Assert.Equal(17, single.Location.Line);
+    }
+
+    /// <summary>
+    /// An indexed deep path (<c>Items[0].Note</c>) carries its field name in
+    /// path segments rather than in a plain path, and reaches the same check.
+    /// </summary>
+    [Fact]
+    public void WithUpdate_OnAnIndexedPath_DrawsTRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Line {
+              Note: String
+            }
+
+            shape Basket {
+              @PII
+              Email: String
+              Items: List<Line>
+            }
+
+            pure ViaWith(b: Basket): Basket
+            {
+              return b with { Items[0].Note: b.Email };
+            }
+            """);
+
+        var single = Assert.Single(
+            diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Equal(
+            "Propagating tag '@PII' on data flows into field 'Items' of 'Basket' which is not tagged with '@PII'",
+            single.Message);
+        Assert.Equal(17, single.Location.Line);
+    }
+
+    /// <summary>
+    /// The base of a <c>with</c> carries the type whose fields the check
+    /// reads, so an update on an imported shape resolves through the symbol
+    /// table exactly as a construction of that shape does.
+    /// </summary>
+    [Fact]
+    public void WithUpdate_OnAnImportedShape_DrawsTRULIC2023()
+    {
+        var diags = AnalyzeModules("""
+            module Test.Lib
+
+            tag PII propagates
+
+            shape User {
+              @PII
+              Email: String
+              Note: String
+            }
+            """, """
+            module Test.App
+
+            import Test.Lib
+
+            pure ViaWith(u: User): User
+            {
+              return u with { Note: u.Email };
+            }
+            """);
+
+        var single = Assert.Single(
+            diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Equal(
+            "Propagating tag '@PII' on data flows into field 'Note' of 'User' which is not tagged with '@PII'",
+            single.Message);
+    }
+
+    // -------------------------------------------------------------------------
+    // Silence corpus: legal `with` updates the rule must stay quiet on (#979)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// An untagged source into an untagged field, a tagged source into an
+    /// equally tagged field, and an update on a type with no tagged field at
+    /// all: three legal programs the rule must not report.
+    /// </summary>
+    [Theory]
+    [InlineData("an untagged source", """
+        tag PII propagates
+
+        shape User {
+          @PII
+          Email: String
+          Note: String
+          Label: String
+        }
+
+        pure ViaWith(u: User): User
+        {
+          return u with { Note: u.Label };
+        }
+        """)]
+    [InlineData("an equally tagged field", """
+        tag PII propagates
+
+        shape User {
+          @PII
+          Email: String
+          @PII
+          Backup: String
+        }
+
+        pure ViaWith(u: User): User
+        {
+          return u with { Backup: u.Email };
+        }
+        """)]
+    [InlineData("a type with no tags", """
+        shape User {
+          Email: String
+          Note: String
+        }
+
+        pure ViaWith(u: User): User
+        {
+          return u with { Note: u.Email };
+        }
+        """)]
+    [InlineData("a map literal update", """
+        tag PII propagates
+
+        shape User {
+          @PII
+          Email: String
+          @PII
+          Lookup: Map<String, String>
+        }
+
+        pure ViaWith(u: User): User
+        {
+          return u with { Lookup: Map<String, String> { "a": u.Email } };
+        }
+        """)]
+    public void WithUpdate_StaysSilent_OnALegalFlow(string spelling, string module)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            {{module}}
+            """);
+
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.DoesNotContain(diags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.False(string.IsNullOrEmpty(spelling));
+    }
+
+    /// <summary>
+    /// The two spellings answer the same question, so they answer it the same
+    /// way even where the answer is wrong. A tag the module declares without
+    /// <c>propagates</c> draws TRULIC2023 on a shape the module declares, and
+    /// draws nothing on the same shape imported: <see cref="TaintAnalyzer"/>
+    /// seeds the field-tag map of its own shapes before the propagating
+    /// filter runs, and resolves an imported one after it. Both spellings
+    /// inherit both answers. This is a turnstile: it records the disagreement
+    /// and fails when either half moves.
+    /// </summary>
+    [Fact]
+    public void WithUpdate_AndConstruction_Agree_OnANonPropagatingTag()
+    {
+        const string body = """
+            pure ViaWith(u: User): User
+            {
+              return u with { Note: u.Email };
+            }
+
+            pure ViaConstruction(u: User): User
+            {
+              return User { Email: u.Email, Note: u.Email };
+            }
+            """;
+
+        var local = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII
+
+            shape User {
+              @PII
+              Email: String
+              Note: String
+            }
+
+            {{body}}
+            """);
+
+        var imported = AnalyzeModules("""
+            module Test.Lib
+
+            tag PII
+
+            shape User {
+              @PII
+              Email: String
+              Note: String
+            }
+            """, $$"""
+            module Test.App
+
+            import Test.Lib
+
+            {{body}}
+            """);
+
+        Assert.Equal(2, local.Count(d => d.Code == DiagnosticCodes.TagPropagationViolation));
+        Assert.DoesNotContain(imported, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    /// <summary>
+    /// The check reads the base's declared type, and reports nothing when it
+    /// cannot name one. An <c>extern</c> callee's result is such a base: the
+    /// analysis knows the tags of the value, and not the fields of the shape,
+    /// so a positive claim here would name a type it never resolved. The
+    /// decline is recorded by <c>probes/979-taint-with-update-untyped-base</c>.
+    /// </summary>
+    [Fact]
+    public void WithUpdate_OnAnUntypedBase_Declines()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape User {
+              @PII
+              Email: String
+              Note: String
+            }
+
+            pure ViaWith(u: User, pick: Boolean): User
+            {
+              return (if (pick) { u } else { u }) with { Note: u.Email };
+            }
+            """);
+
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
     }
 
     /// <summary>
