@@ -16,21 +16,30 @@ namespace Trulic.Compiler.Analysis;
 /// <c>FunctionEmitter</c> lowers into one emitted method under one capability
 /// scope, because that emitter is the only site that calls
 /// <c>ExpressionEmitter.SetCapabilityContext</c>. The caller is the
-/// declaration node, never its name: types and functions have separate
-/// namespaces, so a shape, entity, refined alias or projection can share a
-/// function's fully-qualified spelling, and its roots stay its own.
+/// declaration node, never its name: a shape, an entity and a refined alias
+/// may each carry a function's fully-qualified spelling, and their roots stay
+/// their own. A projection may not — it takes the function namespace, so a
+/// same-named function is <c>TRULIC2003</c> before this rule runs.
 /// </para>
 /// <para>
-/// Every OTHER place that lowers a call is outside, categorically — a
-/// declaration check, a <c>verify</c> row, an <c>example</c> value, a
-/// projection, a transition arrow, a tag argument — and there the host
-/// compiler reports the missing argument. They are outside for two different
-/// reasons, and the difference matters to whoever closes them: most hold no
+/// The enumerator owns the roots the VERIFICATION tier walks, not the root
+/// list of <c>FunctionEmitter</c>. Its function arm and that emitter's lowered
+/// positions coincide today, and no gate holds them together, so a position
+/// the emitter grows and the enumerator does not carry would go unread here.
+/// </para>
+/// <para>
+/// Every OTHER place that lowers a call is outside, categorically, and there
+/// the host compiler reports the missing argument. SIX of them are pinned —
+/// a declaration check, a <c>verify</c> row's expectation, an <c>example</c>
+/// value, a refined alias's check, a projection handler and a transition
+/// arrow's check: <c>ContextualCapabilityThreadingTests</c> measures each in
+/// both directions and each keeps a probe. They are outside for two different
+/// reasons, and the difference matters to whoever closes them: five hold no
 /// <c>using [...]</c> clause at all, so refusing there is a language decision;
 /// a transition arrow DOES hold one and <c>TransitionEmitter</c> never reads
 /// it, which is a mechanism gap in that emitter.
-/// <c>ContextualCapabilityThreadingTests</c> measures the named scopes in both
-/// directions, and each keeps a probe.
+/// <c>docs/language-reference.md</c> §4.4 names three further places, each
+/// measured once by hand and pinned nowhere.
 /// </para>
 /// <para>
 /// A <c>proof</c> or <c>conjecture</c> row is outside for a third reason and

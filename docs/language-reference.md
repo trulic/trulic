@@ -3229,15 +3229,15 @@ records the case.
 #### Where the rule stops
 
 TRULIC2119 reads the capability set of the calling **function** — the
-declaration that CONTAINS the call, not one that shares its name. Types and
-functions have separate namespaces, so a `shape Guard` and a `pure Guard` both
-answer to `App.Guard`; the shape's `check` keeps the shape's scope.
+declaration that CONTAINS the call, not one that shares its name. A `shape`, an
+`entity` and a refined `type` alias each share a namespace with nothing, so a
+`shape Guard` and a `pure Guard` both answer to `App.Guard`, and the shape's
+`check` keeps the shape's scope. A `projection` is the exception: it takes the
+function namespace, so `projection Guard` beside `pure Guard` is `TRULIC2003`.
 
 Every other place that lowers a call is outside the rule, and the host compiler
-reports the missing argument there instead. The table below is what a reader is
-most likely to meet, not the whole list — a projection's `init` block, a
-transition arrow's target and `with`-updates, a `verify` row's inputs and a tag
-argument are outside for the same reason:
+reports the missing argument there instead. The six places below each keep a
+probe and a compiled test cell:
 
 | Place | What happens today |
 | :--- | :--- |
@@ -3251,6 +3251,12 @@ argument are outside for the same reason:
 Do not call a `contextual` function from any of them. Every place above except
 the last holds no `using [...]` clause, so nothing can supply the capability.
 A `transitions` block does hold one, and the generated code does not yet read it.
+
+The table is not the whole list. A projection's `init` block, a transition
+arrow's `with`-update and a `verify` row's **inputs** are outside for the same
+reason, and each was measured once as `CS7036`; none of the three keeps a probe.
+A tag argument is different again: it lowers no call at all, so a `contextual`
+call written there reaches neither this rule nor the host compiler.
 
 A `proof` or a `conjecture` row is different again. Neither becomes host code,
 so a `contextual` call in one runs on the frozen capability values §6.5

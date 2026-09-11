@@ -1375,10 +1375,20 @@ public class CallCapabilityAnalyzerTests
 
     /// <summary>
     /// A declaration outside the rule keeps its own roots when a FUNCTION
-    /// shares its name. Trulic gives types and functions separate namespaces,
-    /// so <c>shape Guard</c> and <c>pure Guard</c> both exist and both answer
-    /// to the same fully-qualified spelling; the caller of a call is the
-    /// declaration that contains it, never the one that spells the same.
+    /// shares its name. <c>shape Guard</c> and <c>pure Guard</c> both exist
+    /// and both answer to the same fully-qualified spelling; the caller of a
+    /// call is the declaration that contains it, never the one that spells the
+    /// same.
+    /// <para>
+    /// The cross is complete on both axes. Every declaration kind that MAY
+    /// carry a function's name is a row — a shape, an entity, a refined alias,
+    /// and the transition arrow an entity holds, which is the one outside
+    /// scope that declares <c>using [...]</c> of its own. A projection is
+    /// absent because it cannot collide: it takes the function namespace, and
+    /// <c>projection Guard</c> beside <c>pure Guard</c> is TRULIC2003. The
+    /// twin is written both ways, so neither an empty capability set nor a
+    /// mismatched one lends itself to the check.
+    /// </para>
     /// </summary>
     [Theory]
     [MemberData(nameof(OutsideScopesWithAFunctionOfTheSameName))]
@@ -1461,6 +1471,38 @@ public class CallCapabilityAnalyzerTests
 
                 type Guard: Integer
                   check Ready(value) rejects InvalidGuard("value must be ready")
+
+                {{twin}}
+                """);
+
+            // The transition arrow is the one outside scope that declares a
+            // clause of its own, so the collision has somewhere else to read a
+            // capability set from. It reads neither.
+            data.Add($"a transition arrow's check, {kind} function of that name", $$"""
+                module Probe
+
+                {{preamble}}
+
+                union Status {
+                  Draft
+                  Live
+                }
+
+                entity Guard {
+                  Id: Uuid
+                  N: Integer
+                  Status: Status
+
+                  transitions on Status {
+                    using [Moment]
+
+                    Go() {
+                      Draft => Live
+                        check Ready(N)
+                          rejects GuardError.NotReady
+                    }
+                  }
+                }
 
                 {{twin}}
                 """);

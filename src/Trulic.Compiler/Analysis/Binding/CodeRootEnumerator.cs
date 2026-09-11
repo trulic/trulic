@@ -85,9 +85,10 @@ internal static class CodeRootEnumerator
     /// <summary>
     /// The roots of ONE declaration. A consumer whose rule is about a kind of
     /// declaration asks with that declaration, so the answer is keyed on the
-    /// node rather than on its <see cref="CodeRoot.TargetFqn"/> — types and
-    /// functions have separate namespaces, so a shape, entity, alias or
-    /// projection can share a function's FQN.
+    /// node rather than on its <see cref="CodeRoot.TargetFqn"/> — a shape, an
+    /// entity and a refined alias each share a namespace with nothing, so any
+    /// of them may carry a function's name. A projection may not: it takes the
+    /// function namespace, and a same-named function is <c>TRULIC2003</c>.
     /// </summary>
     public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl)
     {
