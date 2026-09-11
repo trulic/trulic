@@ -1,0 +1,32 @@
+module Probe
+
+// `Settings.Read()` over a PARAMETER named `Settings` parses as a qualified
+// name, and the analyzer keys a qualified spelling on the joined name while the
+// emitter keys it on the last segment. The emitter binds the call; TRULIC2119
+// does not see it. Reading the emitter's key here would refuse `Signal.Read(n)`
+// — a variant construction the emitter declines — so closing this needs the
+// head resolved as a value (#694, AGENTS.md "a dotted name is a member path
+// exactly when its head is a value").
+
+shape Config {
+  N: Integer
+
+  example One {
+    N: 1
+  }
+}
+
+contextual Read(Settings: Config): Boolean using [Moment]
+  verify "reads" { (Config.One, moment: "2026-01-01T00:00:00Z") == true }
+{
+  return Settings.N > 0;
+}
+
+pure Pick(Settings: Config): Integer
+  verify "picks" { (Config.One) == 1 }
+{
+  return match Settings.Read() {
+    true => 1
+    false => 2
+  };
+}

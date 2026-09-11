@@ -63,7 +63,162 @@ internal static class MatrixCells
         .. BindingEnvironments(),
         .. QualifiedNameHeads(),
         .. HostInstants(),
+        .. CapabilityScopes(),
     ];
+
+    // ---------------------------------------------------------------------
+    // Family 10: CAPABILITY SCOPE AT A CALL (#655 last paragraph, #657) — "a
+    // call is filled from the CALLER's `using [...]` clause". One relation
+    // axis crossed with the SPELLING axis, because the emitter resolves a call
+    // target three ways — a bare name, a qualified name's last segment, and a
+    // member access's member name — and a rule keyed on one of them would be
+    // conditional on something no test could see.
+    //
+    // The relation axis carries both directions, and three of its five rows
+    // are legal: a new non-overridable error gets no evidence from a corpus
+    // written before it existed, so the silence half is written out rather
+    // than assumed. The callee that declares NO capability is the row that
+    // keeps the rule off `contextual` itself.
+    //
+    // The POSITION axis carries the third value the relation can be written
+    // in: a pattern head, which is a binder and not a call. Both its cells are
+    // legal, and the variant carries a payload — a payload-less one never
+    // parses as a call, so a cell built from one could not fail.
+    //
+    // Excluded, with reasons: a call in a scope that is not a function is
+    // outside this rule (`CallCapabilityAnalyzer` states which scopes and
+    // why), so a cell there would classify as an invariant violation rather
+    // than say anything about this family;
+    // `ContextualCapabilityThreadingTests` and a probe per scope carry that
+    // measurement.
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> CapabilityScopes()
+    {
+        var relations = new[]
+        {
+            ("pure-caller", "using [Moment]", "pure Caller(s: String): String", false),
+            ("pure-caller-callee-needs-nothing", "", "pure Caller(s: String): String", true),
+            ("caller-covers", "using [Moment]", "contextual Caller(s: String): String using [Moment]", true),
+            ("caller-covers-more", "using [Moment]",
+                "contextual Caller(s: String): String using [Moment, CauseId]", true),
+            ("caller-lacks-one", "using [Moment, CauseId]",
+                "contextual Caller(s: String): String using [Moment]", false),
+        };
+
+        foreach (var (axis, calleeClause, caller, legal) in relations)
+        {
+            foreach (var (spelling, call) in new[] { ("bare", "Stamp(s)"), ("member-call", "s.Stamp()") })
+            {
+                yield return new MatrixCell(
+                    $"capability-scope/{axis}/{spelling}",
+                    $$"""
+                    module Matrix.Cell
+
+                    contextual Stamp(s: String): String {{calleeClause}}
+                      verify "stamp" {
+                        ("x") == "x"
+                      }
+                    {
+                      return s;
+                    }
+
+                    {{caller}}
+                      verify "caller" {
+                        ("p") == "p"
+                      }
+                    {
+                      return {{call}};
+                    }
+                    """,
+                    expectLegal: legal,
+                    requiredCode: legal ? null : "TRULIC2119");
+            }
+        }
+
+        // The qualified spelling needs the callee in another module, so it is
+        // two sources and crosses the relation axis at its two ends only.
+        foreach (var (axis, caller, legal) in new[]
+        {
+            ("pure-caller", "pure Caller(s: String): String", false),
+            ("caller-covers", "contextual Caller(s: String): String using [Moment]", true),
+        })
+        {
+            yield return new MatrixCell(
+                $"capability-scope/{axis}/qualified",
+                [
+                    ("capability-scope-lib.trulic", """
+                        module Matrix.Lib
+
+                        contextual Stamp(s: String): String using [Moment]
+                          verify "stamp" {
+                            ("x") == "x"
+                          }
+                        {
+                          return s;
+                        }
+                        """),
+                    ($"capability-scope-{axis}-qualified.trulic", $$"""
+                        module Matrix.Cell
+
+                        import Matrix.Lib
+
+                        {{caller}}
+                          verify "caller" {
+                            ("p") == "p"
+                          }
+                        {
+                          return Lib.Stamp(s);
+                        }
+                        """),
+                ],
+                ExpectLegal: legal,
+                RequiredCode: legal ? null : "TRULIC2119");
+        }
+
+        foreach (var (position, body) in new[]
+        {
+            ("match-arm", """
+                  return match s {
+                    Ready(a) => a
+                    Idle => 0
+                  };
+                """),
+            ("table-row", """
+                  return table (s, flag) {
+                    (Ready(a), true) => a
+                    (Ready(a), _) => a
+                    (Idle, _) => 0
+                  };
+                """),
+        })
+        {
+            yield return new MatrixCell($"capability-scope/pattern-head/{position}", $$"""
+                module Matrix.Cell
+
+                union Signal {
+                  Ready(Amount: Integer)
+                  Idle
+                }
+
+                contextual Ready(n: Integer): Boolean using [Moment]
+                  verify "ready" {
+                    (1) == true
+                  }
+                {
+                  return n > 0;
+                }
+
+                pure Fold(s: Signal, flag: Boolean): Integer
+                  verify "folds" {
+                    (Signal.Ready(2), true) == 2
+                    (Signal.Idle, false) == 0
+                  }
+                {
+                {{body}}
+                }
+                """, expectLegal: true);
+        }
+    }
 
     // ---------------------------------------------------------------------
     // Family 9: HOST INSTANTS (#724) — "the offset comes from the value, never

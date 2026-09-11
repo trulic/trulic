@@ -1,0 +1,14 @@
+module Probe
+
+// A call TRULIC2119 does not reach: `Analysis/CallCapabilityAnalyzer` states
+// which scopes those are and why. The emitter threads no capability here, so
+// the host refuses the call.
+
+contextual Ready(n: Integer): Boolean using [Moment]
+  verify "ready" { (1, moment: "2026-01-01T00:00:00Z") == true }
+{
+  return n > 0;
+}
+
+type Positive: Integer
+  check Ready(value) rejects InvalidPositive("value must be ready")

@@ -153,6 +153,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`TRULIC2119` refuses a call whose `contextual` callee needs a capability the
+  caller does not hold.** A capability is a parameter, so a call must supply it,
+  and only the caller's own `using [...]` clause can. A `pure` caller holds
+  none, and a `contextual` caller holds exactly what it declares; both left the
+  emitter nothing to thread, so the call reached Roslyn as `CS7036` with
+  `compile check` clean (#655's last paragraph, #657). One code covers both,
+  because both ask whether the caller's capability set covers the callee's. The
+  message names the caller, the callee and every capability the caller cannot
+  supply, and the `help:` line names the remedy. The rule reads one relation, so
+  the bare, qualified and member-call spellings are one call site, and a
+  `contextual` callee that declares no capability stays callable from anywhere.
+  An `extern` caller holds none either, and takes its own remedy: an `extern`
+  cannot declare a capability without ceasing to be host-implemented (ADR-0005).
+  A pattern head is a binder, so a variant that shares a callee's name stays
+  legal, and a member spelling is read by the bare name the emitted call binds.
+  The caller is the declaration that CONTAINS the call: a `shape` and a
+  function may share a name, and the shape's `check` keeps the shape's scope.
+  `docs/language-reference.md` §4.4 states the rule and where it stops.
+  **Breaking:** a program that wrote such a call no longer passes
+  `compile check` — it did not emit before either.
 - **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
   byte string answers `length`, `get`, `contains`, `take`, `drop` and
   `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,

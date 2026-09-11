@@ -294,6 +294,10 @@ public class ProjectWideWorkPlacementTests
                 "UfcsRewriter.BuildVisibleAliasIndex",
                 "UfcsRewriter.RewriteModule",
                 "UfcsRewriter.RewriteModuleCore",
+                // The capability map both CSharpEmitter and ModuleAnalysis read
+                // (TRULIC2119): it rides VisibleDeclarations, so it inherits the
+                // same rebuild and the same obligation to be handed a lookup.
+                "UfcsRewriter.VisibleCalleeCapabilities",
                 "UfcsRewriter.VisibleDeclarations",
                 "VariantDomains.BuildIndex",
             },

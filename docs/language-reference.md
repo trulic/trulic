@@ -240,7 +240,7 @@ Characteristics:
 - Must declare required capabilities with `using [...]` clause after return type
 - Capabilities are parameters, not global context
 - Used only for system boundary interactions
-- Cannot be called from pure functions
+- Callable only from a scope that holds the capabilities it declares — see [§4.4](#44-capability-access-in-contextual-functions)
 
 ### Available Capabilities
 
@@ -3177,6 +3177,100 @@ Each capability provides specific functionality:
 
 - **Moment**: Current UTC time as `DateTimeOffset`
 - **CauseId**: Correlation/causality ID as `Guid`
+
+### Who may call a contextual function
+
+A capability is a **parameter**, so a call must supply it. The generated code
+appends one required parameter per declared capability (ADR-0011), and a call
+site fills those parameters from the capabilities the **caller** declares. That
+gives one rule with two halves:
+
+- A `pure` function declares no capability, so it cannot call a `contextual`
+  function that declares one.
+- A `contextual` function may call only a `contextual` function whose `using`
+  set its own `using` set covers.
+- An `extern` function declares no capability either, and it cannot take one:
+  its `check` clauses must call only functions that require none. An `extern`
+  that became `contextual` would stop being host-implemented ([ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md)).
+
+`compile check` refuses all three as the error **TRULIC2119**, which names the
+caller, the callee and every capability the caller cannot supply. For a `pure`
+or a `contextual` caller the remedy is that caller's own `using [...]` clause:
+declare the caller `contextual` with the capability, or call a function that
+requires none. For an `extern` caller only the second remedy applies.
+
+```trulic fails TRULIC2119
+module Docs.CapabilityScope
+
+contextual Stamp(s: String): String
+  using [Moment]
+  verify "stamp" {
+    ("x") == "x"
+  }
+{
+  return s;
+}
+
+pure Caller(s: String): String
+  verify "caller" {
+    ("p") == "p"
+  }
+{
+  return Stamp(s);
+}
+```
+
+A `contextual` function that declares **no** capability is callable from
+anywhere: it takes no capability parameter, so there is nothing to supply.
+
+The rule is over the capability relation, not over where the text sits, so the
+call spelling does not change it: a bare call, a qualified call through an
+import and the member-call spelling `s.Stamp()` are one call site. A **pattern**
+is not a call site. `Ready(a) =>` in a `match` arm or a `table` row binds a
+payload, so a variant that shares a `contextual` function's name is legal.
+
+One spelling escapes the rule today. A receiver whose name is **capitalised** —
+`Settings.Read()` over a parameter named `Settings` — parses as a qualified name
+rather than a member path, so TRULIC2119 does not see it and the host compiler
+reports the missing argument instead. Resolving a dotted head as a value is
+#694's rule; `probes/979-a-capitalised-receiver-parses-as-a-qualified-name`
+records the case.
+
+#### Where the rule stops
+
+TRULIC2119 reads the capability set of the calling **function** — the
+declaration that CONTAINS the call, not one that shares its name. A `shape`, an
+`entity` and a refined `type` alias each share a namespace with nothing, so a
+`shape Guard` and a `pure Guard` both answer to `App.Guard`, and the shape's
+`check` keeps the shape's scope. A `projection` is the exception: it takes the
+function namespace, so `projection Guard` beside `pure Guard` is `TRULIC2003`.
+
+Every other place that lowers a call is outside the rule, and the host compiler
+reports the missing argument there instead. The six places below each keep a
+probe and a compiled test cell:
+
+| Place | What happens today |
+| :--- | :--- |
+| A `verify` row's expected value | The host compiler reports the missing argument. |
+| An `example` value | The host compiler reports the missing argument. |
+| A `shape` or `entity` declaration `check` | The host compiler reports the missing argument. |
+| A refined `type` alias `check` | The host compiler reports the missing argument. |
+| A `projection` handler | The host compiler reports the missing argument. |
+| A `transitions` arrow's `check` | The host compiler reports the missing argument, even when the block declares `using [...]`. |
+
+Do not call a `contextual` function from any of them. Every place above except
+the last holds no `using [...]` clause, so nothing can supply the capability.
+A `transitions` block does hold one, and the generated code does not yet read it.
+
+The table is not the whole list. A projection's `init` block, a transition
+arrow's `with`-update and a `verify` row's **inputs** are outside for the same
+reason, and each was measured once as `CS7036`; none of the three keeps a probe.
+A tag argument is different again: it lowers no call at all, so a `contextual`
+call written there reaches neither this rule nor the host compiler.
+
+A `proof` or a `conjecture` row is different again. Neither becomes host code,
+so a `contextual` call in one runs on the frozen capability values §6.5
+describes.
 
 ## 4.6 Implicit Input Binding (The Facade)
 

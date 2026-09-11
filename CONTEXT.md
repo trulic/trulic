@@ -13,7 +13,7 @@ The default function kind. Cannot access time, identity, randomness, or any syst
 _Avoid_: deterministic function, side-effect-free function.
 
 **Contextual function**:
-A boundary function that may read explicitly declared **capabilities** via a `using [...]` clause. Still deterministic given its inputs and capability values. Marked with `contextual`. Cannot be called from a pure function.
+A boundary function that may read explicitly declared **capabilities** via a `using [...]` clause. Still deterministic given its inputs and capability values. Marked with `contextual`. Who may call one is stated by [`docs/language-reference.md` §4.4](docs/language-reference.md#44-capability-access-in-contextual-functions) and refused as TRULIC2119.
 _Avoid_: impure function, effectful function.
 
 **Extern function**:
