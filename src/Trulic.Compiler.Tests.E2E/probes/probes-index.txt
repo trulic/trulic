@@ -309,6 +309,7 @@
 994-transition-self-calls-a-contextual-function
 994-transition-self-calls-a-host-first-function
 994-transition-self-calls-an-alias-first-function
+994-transition-self-on-a-generic-host
 994-transition-self-path-names-a-parameter
 994-transition-self-path-shadowed-by-a-parameter
 994-transition-self-path-with-update

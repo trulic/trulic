@@ -208,7 +208,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lowered and ran before this walk reached the target payload, so an arrow that
   passed the bare receiver to a function taking the host now fails
   `compile check` (`probes/994-bare-self-as-an-argument`).
-  Four limits ride with the answer, and each is the emitter's rather than this
+  Five limits ride with the answer, and each is the emitter's rather than this
   walk's. A field is a read and not a call target, because the answer carries
   the member's KIND. A `contextual` callee taking the host first is not reached
   through the receiver: it emits as an extension method carrying capabilities
@@ -217,8 +217,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first parameter is an ALIAS of the host is not reached either, because the
   UFCS spelling does not lower through an alias for ANY receiver — the same
   spelling on an ordinary parameter reaches the host compiler as CS1061
-  (`probes/994-transition-self-calls-an-alias-first-function`). And a member a
-  transition parameter or a capability shadows by name is WITHHELD.
+  (`probes/994-transition-self-calls-an-alias-first-function`). A GENERIC host
+  reaches none of its host-first functions, because the receiver's type is the
+  host's bare name and a signature may only mention a concrete instantiation —
+  `TRULIC2091` forbids a generic function — so the two never meet structurally
+  (`probes/994-transition-self-on-a-generic-host`). And a member a transition
+  parameter or a capability shadows by name is WITHHELD.
   **Breaking:** that last one refuses an arrow that compiled before, where the
   shadowing parameter and the field share a type. Its cause is the typing owner
   rather than this walk: `Binding.ExpressionTypes.PeelValueAccess` peels the
