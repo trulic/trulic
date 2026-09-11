@@ -144,16 +144,16 @@ internal static class BoundSites
         if (!baseScope.ContainsKey("self"))
         {
             if (FreeIdentifiers.ReferencesName(root, "self"))
-                root = SelfFieldNormalizer.Normalize(root, SelfFieldNormalizer.PostRewriteTree);
+                root = SelfFieldNormalizer.Normalize(root);
             List<PathGuard>? normalized = null;
             for (var i = 0; i < initialGuards.Count; i++)
             {
                 var g = initialGuards[i];
                 var node = FreeIdentifiers.ReferencesName(g.Node, "self")
-                    ? SelfFieldNormalizer.Normalize(g.Node, SelfFieldNormalizer.PostRewriteTree)
+                    ? SelfFieldNormalizer.Normalize(g.Node)
                     : g.Node;
                 var companion = g.CompanionGuard is { } cg && FreeIdentifiers.ReferencesName(cg, "self")
-                    ? SelfFieldNormalizer.Normalize(cg, SelfFieldNormalizer.PostRewriteTree)
+                    ? SelfFieldNormalizer.Normalize(cg)
                     : g.CompanionGuard;
                 if (!ReferenceEquals(node, g.Node) || !ReferenceEquals(companion, g.CompanionGuard))
                 {

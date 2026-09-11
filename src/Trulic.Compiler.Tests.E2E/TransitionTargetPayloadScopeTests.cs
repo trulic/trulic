@@ -49,12 +49,24 @@ public class TransitionTargetPayloadScopeTests
           Timed(At: Instant)
         }
 
+        error Bad {
+          Nope
+        }
+
         pure Describe(text: String): String
           verify "echoes its input" {
             ("a") == "a"
           }
         {
           return text;
+        }
+
+        pure Summarize(o: Order): String
+          verify "reads the host it takes" {
+            (Order.Open) == "note"
+          }
+        {
+          return o.Note;
         }
 
         shape Order {
@@ -64,6 +76,11 @@ public class TransitionTargetPayloadScopeTests
           example Open {
             Status: St.Draft
             Note: "note"
+          }
+
+          example Blocked {
+            Status: St.Draft
+            Note: "zz"
           }
 
           transitions on Status {
@@ -106,10 +123,11 @@ public class TransitionTargetPayloadScopeTests
         // lowers; `self` alone has no slot with a type for it, and the emitted
         // `St.Cancelled(self)` is CS1503 rather than a program.
         ["the bare receiver"] = "Cancelled(self)",
-        // A path off the receiver is a read of a FIELD, and only that. The
-        // entry method's `self` is the host, so a parameter behind the dot is
-        // CS1061 — `probes/994-transition-self-path-names-a-parameter`.
-        ["a path off the receiver that is not a field"] = "Cancelled(self.reason)",
+        // A path off the receiver names a member of the HOST — a field, or a
+        // function the UFCS spelling lowers. A transition parameter is neither,
+        // and the entry method's `self` is the host, so it is CS1061
+        // (`probes/994-transition-self-path-names-a-parameter`).
+        ["a path off the receiver that no member answers"] = "Cancelled(self.reason)",
     };
 
     /// <summary>
@@ -123,6 +141,7 @@ public class TransitionTargetPayloadScopeTests
         ["a transition parameter"] = "Cancelled(reason)",
         ["a field of the host"] = "Cancelled(Note)",
         ["the host through self"] = "Cancelled(self.Note)",
+        ["a host-first function on the receiver"] = "Cancelled(self.Summarize())",
         ["a function of the module"] = "Cancelled(Describe(reason))",
         ["a capability of the block"] = "Timed(Moment)",
         ["a literal"] = """Cancelled("fixed")""",
@@ -201,6 +220,7 @@ public class TransitionTargetPayloadScopeTests
     [InlineData("a field of the host", "Cancelled(Note)", "\"note\"")]
     [InlineData("the host through self", "Cancelled(self.Note)", "\"note\"")]
     [InlineData("a function of the module", "Cancelled(Describe(reason))", "\"late\"")]
+    [InlineData("a host-first function on the receiver", "Cancelled(self.Summarize())", "\"note\"")]
     public void Payload_CarriesItsValueIntoTheNewState(string shape, string target, string expected)
     {
         Assert.NotEmpty(shape);
@@ -217,6 +237,40 @@ public class TransitionTargetPayloadScopeTests
         row.Run(context);
 
         Assert.Equal(VerifyOutcome.Pass, context.Outcome);
+    }
+
+    /// <summary>
+    /// The same call in the other two arrow positions, run rather than
+    /// classified: a guard that reads the host through a host-first function,
+    /// and a <c>with</c> update that writes what one returns.
+    /// </summary>
+    [Fact]
+    public void HostFirstFunctionOnTheReceiver_RunsInTheGuardAndTheUpdate()
+    {
+        var entries = CompileManifest(Module(
+            """
+            Cancelled(reason)
+                    check self.Summarize() != "zz" rejects Bad.Nope
+                    with { Note: self.Summarize() }
+            """,
+            """
+                    verify "the guard and the update both read the host" {
+                      Cancel(Order.Open, "late") is { Note: "note" }
+                      Cancel(Order.Blocked, "late") rejects Bad.Nope
+                    }
+            """));
+
+        var rows = entries
+            .Where(e => e.Block == "the guard and the update both read the host")
+            .ToList();
+        Assert.Equal(2, rows.Count);
+
+        foreach (var row in rows)
+        {
+            var context = new RecordingRunContext();
+            row.Run(context);
+            Assert.Equal(VerifyOutcome.Pass, context.Outcome);
+        }
     }
 
     private static IReadOnlyList<VerifyEntry> CompileManifest(string source)

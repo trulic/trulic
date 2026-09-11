@@ -423,6 +423,7 @@ public class UndefinedReferenceAnalyzerTests
         }
         error Bad { Nope }
         pure Describe(text: String): String { return text; }
+        pure Summarize(o: Order): String { return o.Note; }
         shape Order {
           Status: St
           Note: String
@@ -442,7 +443,7 @@ public class UndefinedReferenceAnalyzerTests
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Equal("Value 'reasn' is not defined; did you mean 'reason'?", error.Message);
-        Assert.Equal(14, error.Location.Line);
+        Assert.Equal(15, error.Location.Line);
         Assert.Equal(26, error.Location.Column);
     }
 
@@ -452,7 +453,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze(TargetModule("Cancelled(Describ(reason))"));
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
         Assert.Equal("Function 'Describ' is not defined; did you mean 'Describe'?", error.Message);
-        Assert.Equal(14, error.Location.Line);
+        Assert.Equal(15, error.Location.Line);
         Assert.Equal(26, error.Location.Column);
     }
 
@@ -462,7 +463,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze(TargetModule("Cancelled(Nonsense.Label)"));
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
         Assert.Contains("Qualified name 'Nonsense.Label' is not defined", error.Message);
-        Assert.Equal(14, error.Location.Line);
+        Assert.Equal(15, error.Location.Line);
         Assert.Equal(26, error.Location.Column);
     }
 
@@ -477,7 +478,7 @@ public class UndefinedReferenceAnalyzerTests
             """));
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
         Assert.Equal("Value 'reasn' is not defined; did you mean 'reason'?", error.Message);
-        Assert.Equal(15, error.Location.Line);
+        Assert.Equal(16, error.Location.Line);
     }
 
     [Fact]
@@ -486,7 +487,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze(TargetModule("St.Cancelled(reasn)"));
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
         Assert.Equal("Value 'reasn' is not defined; did you mean 'reason'?", error.Message);
-        Assert.Equal(14, error.Location.Line);
+        Assert.Equal(15, error.Location.Line);
         Assert.Equal(29, error.Location.Column);
     }
 
@@ -583,21 +584,25 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     /// <summary>
-    /// <c>self.&lt;name&gt;</c> is admitted only when the name is a FIELD of the
-    /// host, because that is the one spelling the emitted entry method lowers.
-    /// Author source puts four other things after the dot — a transition
-    /// parameter, a capability, a module function and a name that resolves to
-    /// nothing — and each of those emits the receiver verbatim into a class that
-    /// has no member by that name. The strip is gated on the field set, so each
-    /// keeps its head and the existing rule answers it
+    /// What may follow <c>self.</c> is a question about the HOST TYPE, and
+    /// <c>UfcsRewriter.MembersResolvingOn</c> owns it: the host's fields, plus
+    /// every function the UFCS spelling lowers (#658). Author source puts other
+    /// things after the dot, and each of those emits the receiver verbatim into
+    /// a class with no such member. They keep their head, and the walk's
+    /// ordinary rule answers them
     /// (<c>probes/994-transition-self-path-names-a-parameter</c>).
+    /// <para>
+    /// <c>SelfReceiverMemberAgreementTests</c> crosses the admitted set against
+    /// what the emitted C# compiles; this theory pins the REFUSED half at the
+    /// diagnostic, in each of the three arrow positions.
+    /// </para>
     /// </summary>
     [Theory]
     [InlineData("a transition parameter", "self.reason")]
     [InlineData("a capability", "self.Moment")]
-    [InlineData("a module function", "self.Describe(reason)")]
+    [InlineData("a function whose first parameter is not the host", "self.Describe(reason)")]
     [InlineData("a name that resolves to nothing", "self.Extra")]
-    public void TransitionArrow_SelfPathThatIsNotAField_IsRefusedInEveryPosition(
+    public void TransitionArrow_SelfPathThatNoMemberAnswers_IsRefusedInEveryPosition(
         string form, string path)
     {
         Assert.NotEmpty(form);
@@ -616,6 +621,81 @@ public class UndefinedReferenceAnalyzerTests
             .ToList();
         Assert.Equal(2, guardAndUpdate.Count);
         Assert.All(guardAndUpdate, d => Assert.Equal("Value 'self' is not defined", d.Message));
+    }
+
+    /// <summary>
+    /// The admitted half. A function whose first parameter takes the host is the
+    /// UFCS spelling the rewriter lowers, so <c>self.Summarize()</c> is a call
+    /// the arrow makes and not a name that resolves to nothing. Refusing it was
+    /// the defect three rounds of hand-written predicates each reproduced from a
+    /// different direction.
+    /// </summary>
+    [Fact]
+    public void TransitionArrow_SelfPathThatNamesAHostFirstFunction_IsAdmitted()
+    {
+        Assert.DoesNotContain(
+            Analyze(TargetModule("Cancelled(self.Summarize())")),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+
+        Assert.DoesNotContain(
+            Analyze(TargetModule("""
+                Cancelled(reason)
+                        check self.Summarize() == reason rejects Bad.Nope
+                        with { Note: self.Summarize() }
+                """)),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    /// <summary>
+    /// A member a transition parameter shadows is withheld, in every arrow
+    /// position. The walk keeps the host's answer, but a second owner does not:
+    /// <c>Binding.ExpressionTypes.PeelValueAccess</c> peels the receiver to the
+    /// bare name and resolves it through the arrow's scope, where the parameter
+    /// has won — so admitting the spelling would ship a program whose equality
+    /// rule reads one type and whose emitter reads another. Withholding keeps
+    /// the base's answer
+    /// (<c>probes/994-transition-self-path-shadowed-by-a-parameter</c>).
+    /// </summary>
+    [Fact]
+    public void TransitionArrow_SelfPathAParameterShadows_IsWithheld()
+    {
+        const string shadowed = """
+            module Test.Undef
+            union St { Draft, Paid }
+            error Bad { Nope }
+            shape Order {
+              Status: St
+              Count: Integer
+              transitions on Status {
+                Cancel(Count: String) {
+                  Draft => Paid
+                    check self.Count == 1 rejects Bad.Nope
+                    with { Count: self.Count }
+                }
+              }
+            }
+            """;
+
+        var errors = Analyze(shadowed)
+            .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol)
+            .ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.All(errors, d => Assert.Equal("Value 'self' is not defined", d.Message));
+    }
+
+    /// <summary>
+    /// A FIELD is not callable, so <c>self.Note()</c> is the receiver used as
+    /// something the host does not carry. The kinds
+    /// <c>UfcsRewriter.MembersResolvingOn</c> returns are what tells the two
+    /// positions apart; membership alone would pass this and reach CS1955.
+    /// </summary>
+    [Fact]
+    public void TransitionArrow_FieldOfTheHostAsACallTarget_IsRefused()
+    {
+        var error = Assert.Single(
+            Analyze(TargetModule("Cancelled(self.Note())")),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'self' is not defined", error.Message);
     }
 
     // =========================================================================

@@ -1024,6 +1024,12 @@ internal static class GateProvenanceAudit
                 "the payload-shape grids are hand-kept, and the class says so: the target "
                 + "grammar is ParsePostfixExpr and no owner enumerates the expression forms "
                 + "under it, so a shape missing from the grids is one this gate does not judge"),
+            ["SelfReceiverMemberAgreementTests"] = new(
+                Closed, "TheBuilderAndTheToolchainAgree",
+                "the spellings after `self.` are hand-kept, and the VERDICTS are derived: each is "
+                + "crossed against what UfcsRewriter.MembersResolvingOn answers and against what "
+                + "the emitted C# compiles, in both directions",
+                Owner.Resolving("Trulic.Compiler.Analysis.UfcsRewriter", "MembersResolvingOn")),
             ["UfcsEmitTargetE2ETests"] = new(
                 NoClaim, "",
                 "four emit sites, each pinned by emitted text and by execution"),

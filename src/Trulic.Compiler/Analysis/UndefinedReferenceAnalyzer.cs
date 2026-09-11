@@ -105,10 +105,12 @@ public static class UndefinedReferenceAnalyzer
                     AnalyzeFunction(func, context);
                     break;
                 case ShapeDecl shape:
-                    AnalyzeStructure(shape.Fields, shape.Checks, shape.Transitions, context);
+                    AnalyzeStructure(
+                        shape.Name, shape.Fields, shape.Checks, shape.Transitions, context);
                     break;
                 case EntityDecl entity:
-                    AnalyzeStructure(entity.Fields, entity.Checks, entity.Transitions, context);
+                    AnalyzeStructure(
+                        entity.Name, entity.Fields, entity.Checks, entity.Transitions, context);
                     break;
                 case TypeAliasDecl alias:
                     // Alias checks bind the aliased value as `value`.
@@ -130,6 +132,15 @@ public static class UndefinedReferenceAnalyzer
         IReadOnlyDictionary<string, ModuleDecl> ModuleLookup,
         List<Diagnostic> Diagnostics)
     {
+        /// <summary>
+        /// What resolves on <c>self</c> inside the transition arrow being
+        /// walked, from <see cref="UfcsRewriter.MembersResolvingOn"/> — null
+        /// everywhere else, where <c>self</c> is an ordinary name the scope
+        /// answers for. Set on the context rather than threaded because every
+        /// walk already carries it, and a `self.` path can sit at any depth.
+        /// </summary>
+        public IReadOnlyDictionary<string, UfcsRewriter.ReceiverMember>? SelfMembers { get; set; }
+
         private HashSet<string>? _variantNames;
         private List<string>? _functionNames;
         private HashSet<string>? _qualifiedHeads;
@@ -361,6 +372,7 @@ public static class UndefinedReferenceAnalyzer
     }
 
     private static void AnalyzeStructure(
+        string hostName,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<CheckClause> checks,
         TransitionsBlock? transitions,
@@ -374,6 +386,15 @@ public static class UndefinedReferenceAnalyzer
         if (transitions is null)
             return;
 
+        // What resolves on `self` is a question about the HOST TYPE, and the
+        // emitter owns it: `UfcsRewriter.MembersResolvingOn` answers with the
+        // host's fields and every function the UFCS spelling lowers (#658). It
+        // is the same answer for every entry, so it is taken once.
+        var hostMembers = UfcsRewriter.MembersResolvingOn(
+            TypeRef.Simple(hostName, transitions.Location),
+            fields,
+            context.Symbols.AllFunctions.Select(f => f.Declaration).OfType<FunctionDecl>());
+
         foreach (var entry in transitions.Entries)
         {
             // Every arrow position sees the host's fields, the transition's
@@ -382,33 +403,46 @@ public static class UndefinedReferenceAnalyzer
             scope.UnionWith(entry.Params.Select(p => p.Name));
             scope.UnionWith(transitions.Capabilities);
 
-            // `self.<field>` is a READ the emitter lowers, so the rewrite owner
-            // strips it to the field. The fields are the gate it applies,
-            // because author source also writes `self.<parameter>` and
-            // `self.<function>`, which name nothing
-            // (`probes/994-transition-self-path-names-a-parameter`).
-            var hostFields = scope.Contains("self") ? null : Scope(fields.Select(f => f.Name));
-            AstNode Read(AstNode node) => hostFields is null
-                ? node
-                : Binding.SelfFieldNormalizer.Normalize(node, hostFields);
+            // The walk KEEPS the owner's answer rather than rewriting `self.X`
+            // to a bare `X` for the scope to resolve again: the scope answers
+            // for a different name when a transition parameter shares a field's
+            // name, and the two then disagree about which one the arrow reads.
+            //
+            // A member a parameter or a capability shadows is withheld, and this
+            // walk is not the reason. `self.Count` names the field and lowers to
+            // it, but the typing owner
+            // (`Binding.ExpressionTypes.PeelValueAccess`) still peels the
+            // receiver to a bare name and resolves it through the scope the
+            // parameter won, so admitting the spelling ships a program the
+            // equality rule refuses with the parameter's type
+            // (`probes/994-transition-self-path-shadowed-by-a-parameter`).
+            //
+            // A real `self` binding makes `self` an ordinary name the scope
+            // already answers for, and the walk stands aside.
+            Dictionary<string, UfcsRewriter.ReceiverMember>? selfMembers = null;
+            if (!scope.Contains("self"))
+            {
+                selfMembers = new Dictionary<string, UfcsRewriter.ReceiverMember>(
+                    hostMembers, StringComparer.Ordinal);
+                foreach (var shadowing in entry.Params.Select(p => p.Name)
+                             .Concat(transitions.Capabilities))
+                {
+                    selfMembers.Remove(shadowing);
+                }
+            }
+
+            context.SelfMembers = selfMembers;
 
             foreach (var arrow in entry.Arrows)
             {
                 foreach (var check in arrow.Checks)
-                {
-                    WalkCheck(
-                        check with
-                        {
-                            Condition = Read(check.Condition),
-                            RejectsExpr = Read(check.RejectsExpr),
-                        },
-                        scope,
-                        context);
-                }
+                    WalkCheck(check, scope, context);
                 foreach (var update in arrow.WithUpdates)
-                    Walk(Read(update.Value), scope, context);
-                WalkTransitionTarget(Read(arrow.TargetVariant), scope, context);
+                    Walk(update.Value, scope, context);
+                WalkTransitionTarget(arrow.TargetVariant, scope, context);
             }
+
+            context.SelfMembers = null;
         }
     }
 
@@ -534,6 +568,19 @@ public static class UndefinedReferenceAnalyzer
                 WalkCall(call, scope, context);
                 break;
 
+            case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
+                when context.SelfMembers is { } members:
+                // A value position takes a FIELD of the host. A function is not
+                // a value here — the emitted spelling would be a method group —
+                // and a name the host does not carry is the receiver used as
+                // something it is not, which the rule below reports on `self`.
+                if (!members.TryGetValue(receiver.MemberName, out var kind)
+                    || kind != UfcsRewriter.ReceiverMember.Field)
+                {
+                    CheckValueReference((IdentifierExpr)receiver.Object, scope, context);
+                }
+                break;
+
             case MemberAccessExpr member:
                 // Property-style access: validate only the root value; member
                 // names outside call position are not checked (v0.x has no
@@ -649,6 +696,18 @@ public static class UndefinedReferenceAnalyzer
         {
             case IdentifierExpr target:
                 CheckCallTarget(target, scope, context);
+                break;
+
+            case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
+                when context.SelfMembers is { } members:
+                // A call position takes a function the UFCS spelling lowers. A
+                // FIELD is not callable, so it falls to the rule below rather
+                // than passing on membership alone.
+                if (!members.TryGetValue(receiver.MemberName, out var kind)
+                    || kind != UfcsRewriter.ReceiverMember.Function)
+                {
+                    CheckValueReference((IdentifierExpr)receiver.Object, scope, context);
+                }
                 break;
 
             case MemberAccessExpr member:

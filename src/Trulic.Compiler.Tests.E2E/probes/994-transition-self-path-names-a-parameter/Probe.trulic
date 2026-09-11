@@ -1,15 +1,16 @@
 module Probe
 
-// `self.<field>` is a read the emitted entry method lowers, and the analyzer
-// admits it by stripping the receiver. Author source puts other things after the
-// dot, and the strip is gated on the host's FIELD names for that reason: a
-// transition parameter, a capability, a module function and a name that resolves
-// to nothing each keep their `self.` head, and the existing undefined-reference
-// rule answers them.
+// What may follow `self.` is a question about the HOST TYPE, and #658 settled
+// it: a name resolves on a receiver when it is one of the receiver's fields, or
+// a function the UFCS spelling lowers. `UfcsRewriter.MembersResolvingOn` is that
+// answer, and the strip asks it rather than deciding for itself.
 //
-// Ungated, the strip hands `reason` to a scope that binds the parameter, so the
-// program reads clean and `TransitionEmitter` emits `self.reason` into a class
-// whose `self` is an `Order` — CS1061. This entry pins the refusal.
+// A transition PARAMETER is neither, so `self.reason` keeps its `self.` head and
+// the undefined-reference rule answers it. Ungated, the strip hands `reason` to
+// a scope that binds the parameter, the program reads clean, and
+// `TransitionEmitter` emits `self.reason` into a class whose `self` is an
+// `Order` — CS1061. This entry pins the refusal; the admitted half is
+// `probes/994-transition-self-calls-a-host-first-function`.
 
 union St {
   Draft

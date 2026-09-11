@@ -1,0 +1,44 @@
+module Probe
+
+// What may follow `self.` inside an arrow is a question about the HOST TYPE,
+// and #658 already settled it: a name resolves on a receiver when it is one of
+// the receiver's fields, or a function the UFCS spelling lowers.
+// `UfcsRewriter.MembersResolvingOn` is that answer, and the analyzer asks it.
+//
+// `Summarize` takes the host first, so `self.Summarize()` lowers to
+// `Summarize(self)` and runs. A rule that reads "a member of `self` is a field"
+// refuses this, and refusing it is what three rounds of hand-written predicates
+// each did from a different direction.
+
+union St {
+  Draft
+  Cancelled(Reason: String)
+}
+
+pure Summarize(o: Order): String
+  verify "reads the host it takes" {
+    (Order.Open) == "n"
+  }
+{
+  return o.Note;
+}
+
+shape Order {
+  Status: St
+  Note: String
+
+  example Open {
+    Status: St.Draft
+    Note: "n"
+  }
+
+  transitions on Status {
+    Cancel() {
+      Draft => Cancelled(self.Summarize())
+    }
+
+    verify "the arrow calls the function on its receiver" {
+      Cancel(Order.Open) is { Status: St.Cancelled("n") }
+    }
+  }
+}

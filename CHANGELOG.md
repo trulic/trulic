@@ -193,10 +193,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   normalizing it to the field it names, which leaves the receiver itself a name
   the arrow does not bind: `Cancelled(self)` and `check self == …` stay
   **TRULIC2002**, because no payload, guard or update slot has a type for the
-  host. The strip is gated on the FIELD names, so `self.<parameter>`,
-  `self.<capability>`, `self.<function>` and `self.<nothing>` keep their head and
-  draw the same error, as they did before: the generated method's `self` is the
-  host, and nothing else lives behind that dot. Writing
+  host. What may follow the dot is a question about the HOST TYPE, and #658
+  settled it: a name resolves on a receiver when it is one of the receiver's
+  fields, or a function the UFCS spelling lowers. `self.Summarize()` over
+  `pure Summarize(o: Order)` is therefore a call the arrow makes, while
+  `self.<parameter>`, `self.<capability>` and `self.<unknown>` keep their head and
+  draw the same error they did before. The analyzer asks
+  `UfcsRewriter.MembersResolvingOn` rather than deciding for itself, and
+  `SelfReceiverMemberAgreementTests` crosses that answer against what the emitted
+  C# compiles. Two limits ride with it: a member a transition parameter shadows
+  by name stays refused, because the typing owner still resolves the bare name
+  through a scope the parameter won; and a field is a read rather than a call
+  target, because the answer carries the member's KIND. Writing
   through the receiver is a third question the language does not answer —
   `with { self.Note: … }` reads its path as field names that no walk validates,
   and only the host compiler refuses the emitted update

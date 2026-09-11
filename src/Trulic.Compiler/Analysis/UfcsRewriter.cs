@@ -445,7 +445,7 @@ internal static class UfcsRewriter
         // consumer whose question it is.
         //
         // Zero-arg functions are included: they can never be UFCS *targets*
-        // (TryRewriteUfcsCall enforces Params.Count > 0), but TryResolveExprType
+        // (`LowersUfcsCall` enforces Params.Count > 0), but TryResolveExprType
         // needs their return types so a `let x = ZeroArgFn()` binding can
         // resolve, allowing a downstream `x.OtherFn()` UFCS call to lower.
         var functionsByName = module.Declarations
@@ -1641,46 +1641,11 @@ internal static class UfcsRewriter
         if (IntrinsicMemberCalls.IsReserved(memberAccess.MemberName))
             return false;
 
-        if (!functionsByName.TryGetValue(memberAccess.MemberName, out var function) ||
-            function.Params.Count == 0)
-        {
+        if (!functionsByName.TryGetValue(memberAccess.MemberName, out var function))
             return false;
-        }
-
-        // A non-pure callee is left alone ONLY when the emitted C# accepts
-        // `x.F()` as written — that is, when its signature carries `this`. A
-        // `contextual` callee over a SHAPE emits as an extension method, so the
-        // member access is already valid and lowering it would only move where
-        // the capability arguments are threaded. Over a PRIMITIVE receiver it
-        // does not: C# refuses `this int`, the callee emits as a plain static
-        // method, and the member access names an extension that was never
-        // emitted — CS1061 on a program analysis accepted (#658). The two rules
-        // are now one: `FunctionEmitter.EmitsAsExtensionMethod` owns "does the
-        // emitted form accept the UFCS spelling", and this asks it instead of
-        // approximating it with purity.
-        //
-        // `FunctionKind` has exactly three members, so the widening is
-        // enumerable rather than open-ended: `Pure` lowers as before,
-        // `Contextual` is what moves, and `Extern` stays refused. An extern
-        // never emits `this` either, so the predicate alone would lower it —
-        // measured, and it trades one broken program for another: the UFCS
-        // spelling goes from CS1061 to CS0029, because an extern's result is
-        // `Result<T, ExternFault>` and the lowered call site does not unwrap
-        // it. That is a different defect on an unpinned path, so this declines
-        // rather than annexing it.
-        //
-        // The index that answers "what can this module call" must still SEE
-        // every callee, because its other consumer asks what such a call
-        // returns.
-        if (function.Kind != FunctionKind.Pure
-            && (function.Kind == FunctionKind.Extern
-                || CodeGen.FunctionEmitter.EmitsAsExtensionMethod(function)))
-        {
-            return false;
-        }
 
         var receiverType = TryResolveExprType(memberAccess.Object, scope, functionsByName, typeFieldsByName);
-        if (receiverType is null || !TypeMatches(receiverType, function.Params[0].Type))
+        if (receiverType is null || !LowersUfcsCall(function, receiverType))
             return false;
 
         var rewrittenArguments = new List<AstNode>(arguments.Count + 1) { memberAccess.Object };
@@ -3617,6 +3582,68 @@ internal static class UfcsRewriter
 
     private static bool TypeMatches(TypeRef left, TypeRef right) =>
         TypeRef.StructurallyEquals(left, right);
+
+    /// <summary>
+    /// Whether the UFCS spelling <c>receiver.F(…)</c> LOWERS to <c>F(receiver, …)</c>
+    /// when the receiver has <paramref name="receiverType"/>. Settled by #658: a
+    /// callee takes a receiver when it declares a first parameter that
+    /// structurally matches; an <c>extern</c> never does, because its result is a
+    /// <c>Result&lt;T, ExternFault&gt;</c> the spelling does not unwrap; and a
+    /// <c>contextual</c> callee whose emitted form carries <c>this</c>
+    /// (<see cref="CodeGen.FunctionEmitter.EmitsAsExtensionMethod"/>) is left as
+    /// written, because lowering it would only move where the capability
+    /// arguments are threaded.
+    /// <para>
+    /// This is the whole rule, so a consumer that asks it cannot hold half of
+    /// it. <c>SelfReceiverMemberAgreementTests</c> crosses the answer against
+    /// what the emitted C# compiles, per ADR-0030.
+    /// </para>
+    /// </summary>
+    internal static bool LowersUfcsCall(FunctionDecl function, TypeRef receiverType) =>
+        function.Params.Count > 0
+        && function.Kind != FunctionKind.Extern
+        && TypeMatches(receiverType, function.Params[0].Type)
+        && (function.Kind == FunctionKind.Pure
+            || !CodeGen.FunctionEmitter.EmitsAsExtensionMethod(function));
+
+    /// <summary>
+    /// What a name resolves to on a receiver. The two are not interchangeable at
+    /// a call site — a field is not callable and a function is not a value — so
+    /// a consumer asking about <c>receiver.X</c> reads the KIND rather than mere
+    /// membership.
+    /// </summary>
+    internal enum ReceiverMember
+    {
+        Field,
+        Function,
+    }
+
+    /// <summary>
+    /// Every member name that resolves on a receiver of
+    /// <paramref name="receiverType"/>: the receiver's own fields, plus every
+    /// visible function <see cref="LowersUfcsCall"/> admits.
+    /// <para>
+    /// A consumer that runs BEFORE the rewrite cannot read the rewritten tree,
+    /// and a name after a receiver's dot is exactly one of these or nothing at
+    /// all — so it asks here instead of deciding for itself what the spelling
+    /// denotes. <c>SelfReceiverMemberAgreementTests</c> crosses the answer
+    /// against what the emitted C# actually compiles, per ADR-0030's rule that
+    /// a decline site states which side of the check/emit line it lands on.
+    /// </para>
+    /// </summary>
+    internal static Dictionary<string, ReceiverMember> MembersResolvingOn(
+        TypeRef receiverType,
+        IReadOnlyList<FieldDecl> receiverFields,
+        IEnumerable<FunctionDecl> visibleFunctions)
+    {
+        var members = new Dictionary<string, ReceiverMember>(StringComparer.Ordinal);
+        foreach (var field in receiverFields)
+            members[field.Name] = ReceiverMember.Field;
+        foreach (var function in visibleFunctions)
+            if (LowersUfcsCall(function, receiverType) && !members.ContainsKey(function.Name))
+                members[function.Name] = ReceiverMember.Function;
+        return members;
+    }
 
     /// <summary>
     /// Qualifies a bare call target with the C# static class the called function
