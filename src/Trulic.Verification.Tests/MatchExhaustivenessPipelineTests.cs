@@ -365,6 +365,160 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         }
     }
 
+    [Fact]
+    public void WithAndMixedNumericListReceivers_ProduceTheExactGuardObligations()
+    {
+        WriteSource("with.trulic", """
+            module Probe.WithObligations
+
+            shape Holder { Items: List<Integer> }
+
+            pure WithTotal(holder: Holder, left: List<Integer>): List<Integer>
+              verify "positive selection" { (Holder { Items: [9] }, [1]) == [1] }
+            {
+              return (holder with { Items: left }).Items.filter(n => match n {
+                _ when n >= 0 => true
+                _ when n < 0 => false
+              });
+            }
+
+            pure WithHole(holder: Holder, left: List<Integer>): List<Integer>
+              verify "positive selection" { (Holder { Items: [9] }, [1]) == [1] }
+            {
+              return (holder with { Items: left }).Items.filter(n => match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              });
+            }
+            """);
+        WriteSource("mixed.trulic", """
+            module Probe.MixedListObligations
+
+            pure MixedTotal(whole: Integer, part: Decimal): List<Decimal>
+              verify "positive selection" { (1, 2.5) == [1.0, 2.5] }
+            {
+              return [whole, part].filter(n => match n {
+                _ when n >= 0.0 => true
+                _ when n < 0.0 => false
+              });
+            }
+
+            pure MixedHole(whole: Integer, part: Decimal): List<Decimal>
+              verify "positive selection" { (1, 2.5) == [1.0, 2.5] }
+            {
+              return [whole, part].filter(n => match n {
+                _ when n > 0.0 => true
+                _ when n < 0.0 => false
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
+            diagnostic.Severity == DiagnosticSeverity.Error);
+        var results = run.Results.ToDictionary(result => result.EntryName, StringComparer.Ordinal);
+        Assert.Equal(8, results.Count);
+        foreach (var ordinary in new[]
+                 {
+                     "WithTotal_positive_selection", "WithHole_positive_selection",
+                     "MixedTotal_positive_selection", "MixedHole_positive_selection",
+                 })
+            AssertExact(ordinary, VerificationState.Verified);
+        AssertExact("vc.match.WithTotal.8_58", VerificationState.Verified,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        AssertExact("vc.match.WithHole.17_58", VerificationState.Failed,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards,
+            VerificationFailureReason.MatchInputUncovered);
+        AssertExact("vc.match.MixedTotal.6_36", VerificationState.Verified,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        AssertExact("vc.match.MixedHole.15_36", VerificationState.Failed,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards,
+            VerificationFailureReason.MatchInputUncovered);
+
+        void AssertExact(
+            string name,
+            VerificationState state,
+            ModuleVcClaim claim = ModuleVcClaim.None,
+            VerificationFailureReason? reason = null)
+        {
+            var result = results[name];
+            Assert.Equal(state, result.State);
+            Assert.Equal(claim, result.Claim);
+            Assert.Equal(reason, result.Reason);
+        }
+    }
+
+    [Fact]
+    public void ExplicitListTargets_SelectAliasValidationOrBaseValues()
+    {
+        WriteSource("Alias.trulic", """
+            module Probe.ListConstrainedAlias
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            pure Check(q: Positive): Integer
+              verify "invalid alias element" { (2) == 2 }
+            {
+              let items: List<Positive> = [0, q];
+              return items.length;
+            }
+            """);
+        WriteSource("Base.trulic", """
+            module Probe.ListConstrainedBase
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            pure Check(q: Positive): Integer
+              verify "base elements" { (2) == 2 }
+            {
+              let items: List<Integer> = [0, q];
+              return items.length;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
+            diagnostic.Severity == DiagnosticSeverity.Error);
+        var results = run.Results
+            .OrderBy(result => Path.GetFileName(result.SourceFile), StringComparer.Ordinal)
+            .ThenBy(result => result.EntryName, StringComparer.Ordinal)
+            .ToList();
+        Assert.Collection(
+            results,
+            alias =>
+            {
+                Assert.Equal("Check_invalid_alias_element", alias.EntryName);
+                Assert.Equal(VerificationState.Unverified, alias.State);
+                Assert.Equal("Value '0' is not a valid Positive (Parameter 'value')", alias.Message);
+                Assert.Equal((7, 36), (alias.Line, alias.Column));
+                Assert.Equal(ModuleVcClaim.None, alias.Claim);
+            },
+            aliasCheck => AssertAliasCheck(aliasCheck, "Alias.trulic"),
+            @base =>
+            {
+                Assert.Equal("Check_base_elements", @base.EntryName);
+                Assert.Equal(VerificationState.Verified, @base.State);
+                Assert.Null(@base.Message);
+                Assert.Equal((7, 28), (@base.Line, @base.Column));
+                Assert.Equal(ModuleVcClaim.None, @base.Claim);
+            },
+            baseCheck => AssertAliasCheck(baseCheck, "Base.trulic"));
+
+        static void AssertAliasCheck(VerificationResult result, string file)
+        {
+            Assert.Equal(file, Path.GetFileName(result.SourceFile));
+            Assert.Equal("vc.check.Positive", result.EntryName);
+            Assert.Equal(VerificationState.Verified, result.State);
+            Assert.Equal((3, 1), (result.Line, result.Column));
+            Assert.Equal(ModuleVcClaim.CheckSatisfiability, result.Claim);
+            Assert.Null(result.Reason);
+        }
+    }
+
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 }

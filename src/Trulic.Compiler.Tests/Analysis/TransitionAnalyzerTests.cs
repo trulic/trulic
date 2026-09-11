@@ -45,6 +45,37 @@ public class TransitionAnalyzerTests
         Assert.Equal(new SourceLocation(9, 10), diagnostic.Location);
     }
 
+    [Fact]
+    public void ModeledConditionalDecline_SurvivesAliasCaptureAndLaterShadowing()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.ShadowedProvenance
+
+            union Alpha { X, Y, Z }
+
+            pure ThroughAliasThenShadow(flag: Boolean): String {
+              let source = if (flag) { 1 } else { "s" };
+              let selected = source;
+              let source = 1;
+              return match selected { X => "x", Y => "y" };
+            }
+            pure Known(value: Alpha): String {
+              let source = value;
+              let selected = source;
+              let source = 1;
+              return match selected { X => "x", Y => "y" };
+            }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.NonExhaustiveVariantMatch)
+            .ToList();
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Match on 'Alpha' does not cover variant 'Z'", diagnostic.Message);
+        Assert.Equal(new SourceLocation(15, 10), diagnostic.Location);
+    }
+
     private static (ShapeDecl Shape, SymbolTable Symbols) ParseShapeWithUnion(string source)
     {
         var module = TrulicParser.Parse(source);

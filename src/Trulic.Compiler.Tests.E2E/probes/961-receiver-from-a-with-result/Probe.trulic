@@ -1,9 +1,7 @@
 module Probe.WithReceiver
 
-// The receiver is a field of a `with` result. The binder does not type a
-// `with` result, so the field hop off it is untyped too, no site is recorded
-// and the emitter writes the member name into C# unchanged. #810 owns that
-// fallthrough.
+// The receiver is a field of a `with` result. The binder preserves the base's
+// owned type, so the field hop retains Bytes and `take` lowers normally.
 
 shape Holder {
   Data: Bytes

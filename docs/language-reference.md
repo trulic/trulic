@@ -2666,6 +2666,13 @@ verify "Process Order" {
 **List<T> (Collections):** the operations are the intrinsic members of §3.12.
 `fold` is the aggregation idiom.
 
+A list literal preserves one owned element type when all elements agree.
+An `Integer` and a `Decimal` infer `Decimal` in either order. Other known
+different types require a direct `List<T>` target. For example, `[1, q]` where
+`q: Quantity` requires `List<Quantity>` or `List<Integer>`; that target selects
+alias validation or base unwrapping. `TRULIC2120` reports an untargeted mix.
+Unknown elements remain untyped, and nested containers do not widen recursively.
+
 ```trulic ignore
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
 let emails = orders.map(o => o.CustomerEmail)
@@ -3549,7 +3556,7 @@ An arm that covers nothing still names its variant, so `TRULIC2077` says *"does 
 
 **`TRULIC2101` does not.** A literal arm is typed against the subject **as declared in the consuming scope**, so where a selective import hides the union an alias renames, a payload field types as whatever that name means locally — or as nothing at all. The compiler does not read the declaring module here, and the reason is the emitter rather than the rule: a variant pattern is emitted under the union's *simple* name, so a program these arms were accepted for would fail in the host instead. See "What a match does not check" below.
 
-Only where the binder types **no** union at all — such as a `let` bound from an `if` whose branches are unknown or have different types — does the compiler fall back to INFERRING one from the arm names. That inference is not sound and cannot be made sound: it cannot separate two unions that declare the same variants, and it accepts an unrelated union whose variants are a *superset* of the arms, which reports `does not cover variant 'Extra'` about a union the match never mentions. It is what the compiler had before a binder existed; where it is wrong, the fix is to give the subject a declared type. `TransitionAnalyzerTests.Match_Strategy3_SingleCandidateUnion_StillWarns` and `Match_Strategy3_AmbiguousUnion_NoFalseWarning` re-take both halves.
+Only an expression form outside the binder's modeled result set can fall back to INFERRING a union from the arm names. A modeled `if`, `match`, decision table, `with`, operator, or list literal that declines does not use that fallback. The inference is not sound: it cannot separate two unions that declare the same variants, and it can select an unrelated union whose variants are a *superset* of the arms. `TransitionAnalyzerTests.Match_Strategy3_SingleCandidateUnion_StillWarns` and `Match_Strategy3_AmbiguousUnion_NoFalseWarning` re-take both legacy outcomes.
 
 `TRULIC2097` is checked only where the compiler can **positively type the subject**. What closes the match then depends on that type:
 
@@ -5841,11 +5848,14 @@ so `H(xs[0]).sort()` is also refused when `H` returns `Bytes`.
 The binder types an `if`, `match`, or decision-table result only when every
 branch or row resolves to the same owned type, including nested type arguments.
 It reads each match arm and table row in the binding environment established by
-that pattern. An unknown branch or two different owned types leave the result
-untyped. A user UFCS call supplies a result only when the visible function,
+that pattern. A `with` expression preserves its base type. Established scalar
+and temporal operators preserve their built-in result identity. A list literal
+preserves one owned element type or widens only built-in `Integer` and `Decimal`.
+An unknown branch or two different owned branch types leave the result untyped.
+A user UFCS call supplies a result only when the visible function,
 arity, and owned receiver slot all resolve. The other roots the binder does not
 type include an unowned lambda parameter, a match arm payload over an untyped
-subject, a `with` result, and a qualified value such as `Bytes.Empty`. On one of
+subject, and a qualified value with no owned declaration or example. On one of
 those, no site is recorded and the rule says nothing: it determines positively
 or declines. The emitter writes an unclaimed member name into C# unchanged.
 Issue **#810** owns that remaining fallthrough. A known intrinsic with an

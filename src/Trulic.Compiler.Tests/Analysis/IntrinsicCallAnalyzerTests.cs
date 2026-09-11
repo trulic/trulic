@@ -6,6 +6,38 @@ namespace Trulic.Compiler.Tests.Analysis;
 public sealed class IntrinsicCallAnalyzerTests
 {
     [Fact]
+    public void QualifiedValuePath_DoesNotRebindAnUntypedPatternBinderAsAnExample()
+    {
+        var diagnostics = Errors("""
+            module Test.QualifiedBinder
+
+            shape SampleShape { Items: Map<String, String> }
+            shape Bag { Sample: SampleShape }
+            shape Subject {
+              Items: Map<Integer, String>
+              example Sample { Items: Map<Integer, String> { 1: "x" } }
+            }
+            union Inner { Bagged(Value: Bag) }
+            union Outer { Holds(Value: Inner) }
+
+            pure Check(value: Outer): Boolean
+              verify "payload path" {
+                (Outer.Holds(Inner.Bagged(Bag {
+                  Sample: SampleShape { Items: Map<String, String> { "a": "x" } },
+                }))) == false
+              }
+            {
+              return match value {
+                Holds(Bagged(Subject)) => Subject.Sample.Items.remove("a").containsKey("a")
+                _ => false
+              };
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
     public void QualifiedExampleField_ReportsItsOwnedGenericReceiverType()
     {
         var diagnostics = Errors("""

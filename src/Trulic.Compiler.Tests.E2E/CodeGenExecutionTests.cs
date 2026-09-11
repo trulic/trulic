@@ -16,6 +16,104 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CodeGenExecutionTests
 {
+    [Fact]
+    public void ListComposition_EmitsNumericWideningAndBothExplicitNominalTargets()
+    {
+        var asm = CompileToAssembly("""
+            module Test.ListComposition
+            type Quantity: Integer
+
+            pure ReadSecond(values: List<Decimal>): Decimal { return values[1]; }
+            pure Numeric(): Decimal { return match [1, 2.5].last { Some(value) => value, None => 0.0 }; }
+            pure NumericReverse(): Decimal { return match [2.5, 1].last { Some(value) => value, None => 0.0 }; }
+            pure NumericUfcs(): Decimal { return [1, 2.5].ReadSecond(); }
+            pure Alias(): Integer {
+              let q: Quantity = 2;
+              let values: List<Quantity> = [1, q];
+              return match values.last { Some(value) => value.Value, None => 0 };
+            }
+            pure Base(): Integer {
+              let q: Quantity = 2;
+              let values: List<Integer> = [1, q];
+              return values[1];
+            }
+            """);
+
+        Assert.Equal(2.5m, GetFunction(asm, "Test.ListComposition", "Numeric").Invoke(null, null));
+        Assert.Equal(1m, GetFunction(asm, "Test.ListComposition", "NumericReverse").Invoke(null, null));
+        Assert.Equal(2.5m, GetFunction(asm, "Test.ListComposition", "NumericUfcs").Invoke(null, null));
+        Assert.Equal(2L, GetFunction(asm, "Test.ListComposition", "Alias").Invoke(null, null));
+        Assert.Equal(2L, GetFunction(asm, "Test.ListComposition", "Base").Invoke(null, null));
+    }
+
+    [Fact]
+    public void ExplicitAliasListTarget_RunsItsElementValidation()
+    {
+        var asm = CompileToAssembly("""
+            module Test.ListValidation
+
+            error QuantityError { NotPositive }
+            type Positive: Integer
+              check value > 0 rejects QuantityError.NotPositive
+
+            pure Valid(): Integer {
+              let q: Positive = 2;
+              let values: List<Positive> = [1, q];
+              return values[0].Value;
+            }
+            pure Invalid(): Integer {
+              let q: Positive = 2;
+              let values: List<Positive> = [0, q];
+              return values[0].Value;
+            }
+            """);
+
+        Assert.Equal(1L, GetFunction(asm, "Test.ListValidation", "Valid").Invoke(null, null));
+        var invalid = Assert.Throws<TargetInvocationException>(() =>
+            GetFunction(asm, "Test.ListValidation", "Invalid").Invoke(null, null));
+        var validation = Assert.IsType<ArgumentException>(invalid.InnerException);
+        Assert.Equal("Value '0' is not a valid Positive (Parameter 'value')", validation.Message);
+    }
+
+    [Fact]
+    public void OwnedOperatorAndWithResultsComposeThroughIntrinsicsAndUserUfcs()
+    {
+        var operatorAsm = CompileToAssembly("""
+            module Test.OperatorResults
+            type String: Integer
+
+            pure DirectOperator(): Boolean { return ("a" + "b").startsWith("a"); }
+            """);
+        Assert.Equal(true, GetFunction(
+            operatorAsm, "Test.OperatorResults", "DirectOperator").Invoke(null, null));
+
+        var withAsm = CompileToAssembly("""
+            module Test.WithResults
+
+            shape Box {
+              Text: String
+              example Sample { Text: "old" }
+            }
+            pure HasPrefix(value: String, prefix: String): Boolean {
+              return value.startsWith(prefix);
+            }
+            pure UfcsOperator(): Boolean { return ("a" + "b").HasPrefix("a"); }
+            pure DirectWith(): Boolean {
+              return (Box.Sample with { Text: "new" }).Text.startsWith("n");
+            }
+            pure UfcsWith(): Boolean {
+              return (Box.Sample with { Text: "new" }).Text.HasPrefix("n");
+            }
+            """);
+
+        Assert.Equal(true, GetFunction(
+            withAsm, "Test.WithResults", "UfcsOperator").Invoke(null, null));
+        Assert.Equal(true, GetFunction(
+            withAsm, "Test.WithResults", "DirectWith").Invoke(null, null));
+        Assert.Equal(true, GetFunction(
+            withAsm, "Test.WithResults", "UfcsWith").Invoke(null, null));
+    }
+
     private static Assembly CompileToAssembly(string trulicSource, params string[] csharpSources)
         => CompileToAssembly(trulicSource, withManifest: false, csharpSources);
 

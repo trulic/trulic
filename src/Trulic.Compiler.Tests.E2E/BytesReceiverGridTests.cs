@@ -587,9 +587,9 @@ public sealed class BytesReceiverGridTests
                   return xs[0].take(1);
                 }
                 """),
-            ["WithExpr"] = new("untyped",
-                "a `with` result (probes/961-receiver-from-a-with-result). A field hop off one "
-                + "is untyped too, which is the inheritance this axis cannot see alone.",
+            ["WithExpr"] = new("typed",
+                "a `with` result. The binder preserves its base's full owned type, including "
+                + "the type of a field hop off that result.",
                 """
                 module Probe.KindWith
 
@@ -1010,7 +1010,7 @@ public sealed class BytesReceiverGridTests
     [
         "parameter", "let", "field", "call-result", "alias-chain", "check-clause",
         "lambda-parameter", "index", "let-over-index", "field-over-index", "if-result",
-        "match-result", "table-result",
+        "match-result", "table-result", "with-result",
     ];
 
     /// <summary>The provenance roots the binder does not type. Baselined, not
@@ -1019,7 +1019,7 @@ public sealed class BytesReceiverGridTests
     /// </summary>
     public static readonly string[] UntypedProvenances =
     [
-        "arm-binding", "with-result", "qualified-name",
+        "arm-binding", "qualified-name",
     ];
 
     /// <summary>The issue that owns the lowering a declined site falls to.
@@ -1053,8 +1053,8 @@ public sealed class BytesReceiverGridTests
         var all = TypedProvenances.Concat(UntypedProvenances).ToList();
 
         Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(13, TypedProvenances.Length);
-        Assert.Equal(3, UntypedProvenances.Length);
+        Assert.Equal(14, TypedProvenances.Length);
+        Assert.Equal(2, UntypedProvenances.Length);
         foreach (var provenance in all) Assert.NotNull(ProvenanceFixture(provenance));
     }
 

@@ -1548,6 +1548,9 @@ public static class DiagnosticCodes
     /// <summary>An intrinsic call has the wrong receiver, arity, or argument type.</summary>
     public const string IntrinsicCallTypeMismatch = "TRULIC2119";
 
+    /// <summary>An untargeted list literal has known elements with incompatible owned types.</summary>
+    public const string ListLiteralNeedsElementType = "TRULIC2120";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -32,6 +32,105 @@ public class NumericNarrowingAnalyzerTests
     // --- Error path -----------------------------------------------------------
 
     [Fact]
+    public void UntargetedAliasAndBaseLists_RequireADirectListType()
+    {
+        var diagnostics = Analyze("""
+            module Test.ListTargets
+            type Quantity: Integer
+
+            pure AliasFirst(q: Quantity): Option<Quantity> {
+              return [q, 1].last;
+            }
+            pure BaseFirst(q: Quantity): Option<Quantity> {
+              return [1, q].last;
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            first => AssertListTargetDiagnostic(first, 5, 6, "Quantity", "Integer"),
+            second => AssertListTargetDiagnostic(second, 8, 6, "Integer", "Quantity"));
+    }
+
+    [Fact]
+    public void DirectListTargets_SelectAliasValidationOrBaseUnwrapping()
+    {
+        Assert.Empty(Analyze("""
+            module Test.ListTargets
+            type Quantity: Integer
+
+            pure Alias(q: Quantity): Option<Quantity> {
+              let values: List<Quantity> = [1, q];
+              return values.last;
+            }
+            pure Base(q: Quantity): Integer {
+              let values: List<Integer> = [1, q];
+              return values[1];
+            }
+            """));
+    }
+
+    [Fact]
+    public void DirectReturnArgumentAndFieldTargets_SelectTheElementType()
+    {
+        Assert.Empty(Analyze("""
+            module Test.ListTargets
+            type Quantity: Integer
+            shape Box { Values: List<Quantity> }
+
+            pure Keep(values: List<Quantity>): List<Quantity> { return values; }
+            pure Return(q: Quantity): List<Quantity> { return [1, q]; }
+            pure Argument(q: Quantity): List<Quantity> { return Keep([1, q]); }
+            pure Field(q: Quantity): Box { return Box { Values: [1, q] }; }
+            """));
+    }
+
+    [Fact]
+    public void ListComposition_DeclinesUnknownAndRequiresTargetsForOtherKnownConflicts()
+    {
+        var diagnostics = Analyze("""
+            module Test.ListTargets
+            type First: Integer
+            type Second: Integer
+
+            pure Siblings(first: First, second: Second): Option<First> {
+              return [first, second].last;
+            }
+            pure Nested(whole: Integer, part: Decimal): Option<List<Integer>> {
+              return [[whole], [part]].last;
+            }
+            pure Incompatible(): Option<Integer> {
+              return [1, "s"].last;
+            }
+            pure Unknown(value: First): Option<First> {
+              return [missing, value].last;
+            }
+            pure Homogeneous(left: First, right: First): Option<First> {
+              return [left, right].last;
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            first => AssertListTargetDiagnostic(first, 6, 15, "First", "Second"),
+            second => AssertListTargetDiagnostic(second, 9, 17, "List<Integer>", "List<Decimal>"),
+            third => AssertListTargetDiagnostic(third, 12, 8, "Integer", "String"));
+    }
+
+    private static void AssertListTargetDiagnostic(
+        Diagnostic diagnostic, int line, int length, string first, string second)
+    {
+        Assert.Equal(DiagnosticCodes.ListLiteralNeedsElementType, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            $"List literal mixes `{first}` and `{second}`. Add a direct `List<{first}>` or `List<{second}>` type annotation.",
+            diagnostic.Message);
+        Assert.Equal(line, diagnostic.Location.Line);
+        Assert.Equal(10, diagnostic.Location.Column);
+        Assert.Equal(length, diagnostic.Length);
+    }
+
+    [Fact]
     public void DivisionReturnedFromIntegerFunction_IsError_NamingRequiredType()
     {
         var diags = Analyze("""

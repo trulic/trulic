@@ -124,6 +124,7 @@ TRULIC2116	MismatchedScalarEquality
 TRULIC2117	UndefinedScalarArithmetic
 TRULIC2118	BytesMemberReceiver
 TRULIC2119	IntrinsicCallTypeMismatch
+TRULIC2120	ListLiteralNeedsElementType
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

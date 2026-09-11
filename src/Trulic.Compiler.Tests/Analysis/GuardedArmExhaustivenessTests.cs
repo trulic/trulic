@@ -1563,8 +1563,8 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Theory]
-    // Arithmetic retains the legacy name-only result when the binder cannot
-    // establish owned operand types.
+    // Arithmetic declines when the binder cannot establish owned operand
+    // types.
     [InlineData("match (a + b)")]
     public void SynthesisedPrimitiveSubject_UnderAShadowingUnion_DoesNotFireFalsely(string subject)
     {
@@ -1572,7 +1572,7 @@ public class GuardedArmExhaustivenessTests
         // same-named union: that is a false TRULIC2097 — the non-overridable
         // refusal — over `a + b`.
         //
-        // TRULIC2077 still fires on these two and is deliberately NOT asserted
+        // TRULIC2077 still fires on this row and is deliberately NOT asserted
         // away: it arrives from a different, pre-existing path
         // (`ResolveMatchSubject` strategy 3, which infers a union whose
         // variants are a superset of the arm names when the subject does not

@@ -117,9 +117,11 @@ including nested arguments. Each match arm and table row is read in the binding
 environment established by its pattern. A user UFCS call supplies a result only
 when its visible function, arity, and owned receiver slot resolve. The roots the
 binder does not type include an unowned lambda parameter, a match arm payload
-over an untyped subject, a `with` result, a branch join whose types are unknown
-or different, and a qualified value such as `Bytes.Empty`; on one of those no
-site is recorded and no diagnostic is written.
+over an untyped subject, a branch join whose types are unknown or different,
+and a qualified value with no owned declaration or example; on one of those no
+site is recorded and no diagnostic is written. A `with` expression preserves
+its base's owned type. Established operators preserve built-in result identity,
+and a list literal widens only built-in `Integer` and `Decimal`.
 Declining is the rule
 (`AGENTS.md`: determine positively, or decline) — the fault is not the silence
 but what fills it. A site no rule claims is answered by the emitter's member

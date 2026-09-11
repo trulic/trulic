@@ -1138,6 +1138,8 @@ public class OperandTypeGridTests
             nameof(LiteralPatternTypingGridTests)),
         ["TableExpr"] = new("a pattern slot, not a declared one",
             nameof(LiteralPatternTypingGridTests)),
+        ["ListExpr"] = new("a value whose own known element conflict is checked; it is not a "
+            + "scalar landing position", CoveredBy: null),
 
         // A projection's `init` is the one aggregate landing site left. Its
         // head names the projection's STATE type rather than a declared shape,

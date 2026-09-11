@@ -189,6 +189,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   identity when an argument conversion cannot be planned, so emission stops at
   that intrinsic instead of treating it as a declared host member. Qualified
   example fields also retain their generic type arguments.
+- **Expression results preserve their owned type through later consumers.**
+  A `with` expression keeps its base type, and established operators keep their
+  built-in result identity. List literals infer built-in numeric widening in
+  either order. Other known element-type mixtures require an explicit direct
+  `List<T>` target and report `TRULIC2120` without one.
 - **Type identity now survives intrinsic binding and boundary-parser emission.**
   The binder keeps each built-in, declaration, type parameter, and nested type
   argument tied to its declaring module. Intrinsic analysis, emission,

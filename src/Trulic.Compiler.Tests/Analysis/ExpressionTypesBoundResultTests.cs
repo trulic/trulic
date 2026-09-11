@@ -69,6 +69,150 @@ public sealed class ExpressionTypesBoundResultTests
     }
 
     [Fact]
+    public void BindingInitializers_PreserveCapturedValuesAcrossLaterShadowing()
+    {
+        var module = TrulicParser.Parse("""
+            module T
+            union Choice { A, B }
+            pure Use(flag: Boolean, left: Choice, right: Choice): Integer {
+              let source = if (flag) { left } else { right };
+              let selected = source;
+              let source = 1;
+              return match selected { A => 1, B => 2 };
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var root = Assert.Single(CodeRootEnumerator.Enumerate(module));
+        var site = Assert.Single(BoundSites.Collect(root, analysis, node => node is MatchExpr));
+
+        Assert.IsType<IfExpr>(site.BindingInitializers["selected"]);
+        Assert.IsType<LiteralExpr>(site.BindingInitializers["source"]);
+        Assert.DoesNotContain("selected", site.Lets.Keys);
+        Assert.NotSame(site.Lets, site.BindingInitializers);
+    }
+
+    [Fact]
+    public void EstablishedOperatorsAndWithPreserveOwnedResults()
+    {
+        var shared = TrulicParser.Parse("""
+            module Shared
+            shape Box { Text: String }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Consumer
+            import Shared { Box }
+            type String: Integer
+
+            pure TextValue(): Boolean {
+              return ("a" + "b").startsWith("a");
+            }
+            pure Updated(box: Box): Boolean {
+              return (box with { Text: "x" }).Text.startsWith("x");
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(consumer, [shared, consumer]);
+
+        AssertBuiltInBoolean(Resolve("TextValue"));
+        AssertBuiltInBoolean(Resolve("Updated"));
+
+        BoundType? Resolve(string name)
+        {
+            var function = consumer.Declarations.OfType<FunctionDecl>()
+                .Single(candidate => candidate.Name == name);
+            var returned = Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements));
+            var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
+            var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+            var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
+            return ExpressionTypes.ResolveBoundType(returned.Value, scope, types, boundTypes, analysis);
+        }
+
+        static void AssertBuiltInBoolean(BoundType? type)
+        {
+            Assert.NotNull(type);
+            Assert.Equal(new BoundTypeIdentity.BuiltIn("Boolean"), type.Identity);
+        }
+    }
+
+    [Fact]
+    public void ListComposition_PreservesIdentityWidensBuiltInsAndDeclinesNominalMixtures()
+    {
+        var module = TrulicParser.Parse("""
+            module T
+            type Quantity: Integer
+            type Amount: Quantity
+
+            pure NumericLeft(whole: Integer, part: Decimal): List<Decimal> {
+              return [whole, part];
+            }
+            pure NumericRight(whole: Integer, part: Decimal): List<Decimal> {
+              return [part, whole];
+            }
+            pure Homogeneous(left: Quantity, right: Quantity): List<Quantity> {
+              return [left, right];
+            }
+            pure HomogeneousChain(left: Amount, right: Amount): List<Amount> {
+              return [left, right];
+            }
+            pure Mixed(left: Quantity, right: Integer): List<Integer> {
+              return [left, right];
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+
+        AssertList("NumericLeft", new BoundTypeIdentity.BuiltIn("Decimal"));
+        AssertList("NumericRight", new BoundTypeIdentity.BuiltIn("Decimal"));
+        AssertList("Homogeneous", new BoundTypeIdentity.Declared("T", "Quantity"));
+        AssertList("HomogeneousChain", new BoundTypeIdentity.Declared("T", "Amount"));
+        Assert.Null(Resolve("Mixed"));
+
+        void AssertList(string name, BoundTypeIdentity expectedElement)
+        {
+            var list = Assert.IsType<BoundTypeIdentity.BuiltIn>(Resolve(name)?.Identity);
+            Assert.Equal("List", list.Name);
+            Assert.Equal(expectedElement, Assert.Single(Resolve(name)!.TypeArguments).Identity);
+        }
+
+        BoundType? Resolve(string name)
+        {
+            var function = module.Declarations.OfType<FunctionDecl>()
+                .Single(candidate => candidate.Name == name);
+            var returned = Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements));
+            var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
+            var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+            var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
+            return ExpressionTypes.ResolveBoundType(returned.Value, scope, types, boundTypes, analysis);
+        }
+    }
+
+    [Fact]
+    public void ListComposition_DoesNotJoinSameSpelledForeignElements()
+    {
+        var shared = TrulicParser.Parse("""
+            module Shared
+            type Quantity: Integer
+            shape Box { Values: List<Quantity> }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Consumer
+            import Shared { Box }
+            type Quantity: String
+
+            pure Mixed(box: Box, local: Quantity): List<Quantity> {
+              return [box.Values[0], local];
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(consumer, [shared, consumer]);
+        var function = consumer.Declarations.OfType<FunctionDecl>().Single();
+        var returned = Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements));
+        var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
+        var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+        var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
+
+        Assert.Null(ExpressionTypes.ResolveBoundType(
+            returned.Value, scope, types, boundTypes, analysis));
+    }
+
+    [Fact]
     public void MatchJoin_UsesStrictOwnedIdentityAndNestedArguments()
     {
         var shared = TrulicParser.Parse("""

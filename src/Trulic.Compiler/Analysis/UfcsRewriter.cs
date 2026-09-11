@@ -1784,8 +1784,6 @@ internal static class UfcsRewriter
                 return scope.TryGetValue(id.Name, out var type) ? type : null;
             case ConstructExpr construct:
                 return construct.Type;
-            case WithExpr withExpr:
-                return TryResolveExprType(withExpr.Base, scope, functionsByName, typeFieldsByName);
             case MemberAccessExpr member:
                 return FieldTypeOf(
                     TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName),
@@ -1895,50 +1893,10 @@ internal static class UfcsRewriter
                     return CallResultType(lastPartFunction);
                 return null;
             }
-            // The match-arm parser fallbacks wrap an expression body in an
-            // ExprStatement, and `ExpressionEmitter.Emit` unwraps it
-            // transparently. This resolver must too, or every arm body of a
-            // nested `match` types as nothing and the case above declines for a
-            // wrapper's sake.
+            // An expression statement is transparent to the remaining legacy
+            // identifier, member, and call adapters.
             case ExprStatement wrapped:
                 return TryResolveExprType(wrapped.Expression, scope, functionsByName, typeFieldsByName);
-            // A list literal is `List<T>` for the one element type they all
-            // agree on. Typed because the ELEMENT read above is: leaving the
-            // literal undetermined left `[b][0]` — an indexed literal — the one
-            // spelling of an element read that still lost its type, which is the
-            // shape of every partial fix this issue has collected.
-            case ListExpr list when list.Elements.Count > 0:
-            {
-                var elementType = CommonElementType(
-                    list.Elements,
-                    scope, functionsByName, typeFieldsByName);
-                return elementType is null
-                    ? null
-                    : new TypeRef("List", [elementType], list.Location);
-            }
-            // The Boolean-producing forms (#602). A comparison, a logical
-            // connective, a negation and a Boolean literal all denote Boolean by
-            // the language's own typing rules — no lookup, no inference — so a
-            // computed match subject (`match (n > 0)`) and a `let`-bound
-            // predicate can be typed positively rather than declined.
-            //
-            // Deliberately Boolean-only: this resolver also decides UFCS
-            // receivers and decision-table column types, so typing every literal
-            // kind and arithmetic result here would move lowering decisions
-            // across the whole codebase for no question anyone is asking. The
-            // arithmetic widening rules live in
-            // `Binding/ExpressionTypes.ResolveDeclaredType`, which owns that
-            // question for the binder's consumers.
-            //
-            // Both spellings of each connective, as `CommonEmitter.MapOperator`
-            // accepts: a surface spelling one of them knows and the other does
-            // not is exactly how a `let`-bound predicate would silently lose its
-            // type.
-            case BinaryExpr binary when IsComparisonOperator(binary.Operator)
-                    || binary.Operator is "and" or "&&" or "or" or "||":
-                return BooleanType(binary.Location);
-            case UnaryExpr { Operator: "not" or "!" } notExpr:
-                return BooleanType(notExpr.Location);
             case LiteralExpr { Kind: LiteralKind.Boolean } literal:
                 return BooleanType(literal.Location);
             default:
@@ -2162,30 +2120,6 @@ internal static class UfcsRewriter
         { Name: "List", TypeArgs.Count: 1 } list => list.TypeArgs[0],
         _ => null,
     };
-
-    /// <summary>
-    /// The single type every element in a list literal agrees on, or
-    /// <see langword="null"/> when one element cannot be typed or two disagree.
-    /// </summary>
-    private static TypeRef? CommonElementType(
-        IEnumerable<AstNode> elements,
-        IReadOnlyDictionary<string, TypeRef> scope,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
-    {
-        TypeRef? common = null;
-        foreach (var element in elements)
-        {
-            var elementType = TryResolveExprType(element, scope, functionsByName, typeFieldsByName);
-            if (elementType is null)
-                return null;
-            if (common is null)
-                common = elementType;
-            else if (!TypeMatches(common, elementType))
-                return null;
-        }
-        return common;
-    }
 
     /// <summary>
     /// The declared type a NAME takes inside an arm pattern, resolved by

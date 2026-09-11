@@ -17,6 +17,9 @@ namespace Trulic.Compiler.Analysis;
 /// is a located <see cref="DiagnosticCodes.DivisionResultRequiresExplicitRounding"/>
 /// pointing at decorated division (<c>… rounded Floor to 0</c>), whose <c>to 0</c>
 /// whole-number result is usable where an integer is required.
+/// The same target walk reports
+/// <see cref="DiagnosticCodes.ListLiteralNeedsElementType"/> when a list literal
+/// has known conflicting element types and no direct <c>List&lt;T&gt;</c> target.
 ///
 /// <para>
 /// <b>Soundness goal.</b> No plain <c>/</c> whose <c>Decimal</c> result lands in
@@ -102,7 +105,7 @@ public static class NumericNarrowingAnalyzer
             if (!lookup.ContainsKey(m.Name))
                 lookup[m.Name] = m;
 
-        var (scopes, letValues) = BinderMaps(module, analysis);
+        var (scopes, types, boundTypes, binders, letValues) = BinderMaps(module, analysis);
         var ctx = new Context(
             symbols,
             analysis,
@@ -113,6 +116,9 @@ public static class NumericNarrowingAnalyzer
             diagnostics)
         {
             Scopes = scopes,
+            Types = types,
+            BoundTypes = boundTypes,
+            Binders = binders,
             LetValues = letValues,
             InferredLetValues = UnannotatedLetValues(module),
             VisibleAliases = VisibleAliases.For(module, modules),
@@ -339,6 +345,18 @@ public static class NumericNarrowingAnalyzer
         public Dictionary<AstNode, IReadOnlyDictionary<string, string>> Scopes
         { get; init; } = new(0, ByReference.Instance);
 
+        public Dictionary<AstNode, IReadOnlyDictionary<string, TypeRef>> Types
+        { get; init; } = new(0, ByReference.Instance);
+
+        public Dictionary<AstNode, IReadOnlyDictionary<string, BoundType>> BoundTypes
+        { get; init; } = new(0, ByReference.Instance);
+
+        public Dictionary<AstNode, ISet<string>> Binders
+        { get; init; } = new(0, ByReference.Instance);
+
+        public HashSet<AstNode> DirectListTargets
+        { get; } = new(ByReference.Instance);
+
         /// <summary>
         /// The binder's <c>let</c> defining equations at each node — name to
         /// the initializer that defines it — read from the same
@@ -364,12 +382,25 @@ public static class NumericNarrowingAnalyzer
         public IReadOnlyDictionary<string, string> ScopeAt(AstNode node) =>
             Scopes.TryGetValue(node, out var scope) ? scope : Scope;
 
+        public IReadOnlyDictionary<string, TypeRef> TypesAt(AstNode node) =>
+            Types.TryGetValue(node, out var types) ? types : NoTypes;
+
+        public IReadOnlyDictionary<string, BoundType> BoundTypesAt(AstNode node) =>
+            BoundTypes.TryGetValue(node, out var types) ? types : NoBoundTypes;
+
+        public ISet<string>? BindersAt(AstNode node) =>
+            Binders.TryGetValue(node, out var binders) ? binders : null;
+
         /// <summary>The <c>let</c> equations in force at <paramref name="node"/>,
         /// empty where the walk did not reach it.</summary>
         public IReadOnlyDictionary<string, AstNode> LetsAt(AstNode node) =>
             LetValues.TryGetValue(node, out var lets) ? lets : NoLets;
 
         private static readonly Dictionary<string, AstNode> NoLets =
+            new(0, System.StringComparer.Ordinal);
+        private static readonly Dictionary<string, TypeRef> NoTypes =
+            new(0, System.StringComparer.Ordinal);
+        private static readonly Dictionary<string, BoundType> NoBoundTypes =
             new(0, System.StringComparer.Ordinal);
     }
 
@@ -391,11 +422,19 @@ public static class NumericNarrowingAnalyzer
     /// </para>
     /// </summary>
     private static (Dictionary<AstNode, IReadOnlyDictionary<string, string>> Scopes,
+                    Dictionary<AstNode, IReadOnlyDictionary<string, TypeRef>> Types,
+                    Dictionary<AstNode, IReadOnlyDictionary<string, BoundType>> BoundTypes,
+                    Dictionary<AstNode, ISet<string>> Binders,
                     Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> Lets)
         BinderMaps(ModuleDecl module, ModuleAnalysis analysis)
     {
         var scopes = new Dictionary<AstNode, IReadOnlyDictionary<string, string>>(
             ByReference.Instance);
+        var types = new Dictionary<AstNode, IReadOnlyDictionary<string, TypeRef>>(
+            ByReference.Instance);
+        var boundTypes = new Dictionary<AstNode, IReadOnlyDictionary<string, BoundType>>(
+            ByReference.Instance);
+        var binders = new Dictionary<AstNode, ISet<string>>(ByReference.Instance);
         var lets = new Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>>(
             ByReference.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
@@ -403,10 +442,13 @@ public static class NumericNarrowingAnalyzer
             foreach (var site in BoundSites.Collect(root, analysis, _ => true))
             {
                 scopes[site.Node] = site.Scope;
+                types[site.Node] = site.Types;
+                boundTypes[site.Node] = site.BoundTypes;
+                binders[site.Node] = site.Binders;
                 lets[site.Node] = site.Lets;
             }
         }
-        return (scopes, lets);
+        return (scopes, types, boundTypes, binders, lets);
     }
 
     /// <summary>
@@ -509,6 +551,11 @@ public static class NumericNarrowingAnalyzer
     {
         switch (Unwrap(value))
         {
+            case ListExpr list when DirectListElementTarget(requiredType, ctx) is { } elementType:
+                ctx.DirectListTargets.Add(list);
+                foreach (var element in list.Elements)
+                    CheckValue(element, elementType, ctx, source);
+                return;
             case IfExpr ife:
                 CheckValue(ife.ThenBranch, requiredType, ctx, source);
                 CheckValue(ife.ElseBranch, requiredType, ctx, source);
@@ -525,6 +572,18 @@ public static class NumericNarrowingAnalyzer
                 ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
                 return;
         }
+    }
+
+    private static TypeRef? DirectListElementTarget(TypeRef requiredType, Context ctx)
+    {
+        var target = ctx.Analysis?.BindType(requiredType);
+        return target is
+        {
+            Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
+            TypeArguments.Count: 1
+        }
+            ? target.TypeArguments[0].Type
+            : null;
     }
 
     /// <summary>Unwraps the <c>ExprStatement</c> a plain match-arm body is stored
@@ -612,6 +671,9 @@ public static class NumericNarrowingAnalyzer
     {
         switch (node)
         {
+            case ListExpr list when !ctx.DirectListTargets.Contains(list):
+                ReportUntargetedListConflict(list, ctx);
+                break;
             case ConstructExpr construct:
             {
                 // A projection's `init { … }` parses to a ConstructExpr over the
@@ -714,6 +776,38 @@ public static class NumericNarrowingAnalyzer
 
         foreach (var child in AstWalk.EvaluatedChildren(node))
             WalkValueSites(child, ctx);
+    }
+
+    private static void ReportUntargetedListConflict(ListExpr list, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis) return;
+        var composition = ExpressionTypes.ComposeList(
+            list,
+            ctx.ScopeAt(list),
+            ctx.TypesAt(list),
+            ctx.BoundTypesAt(list),
+            analysis,
+            ctx.BindersAt(list));
+        if (composition.Kind != ExpressionTypes.ListCompositionKind.Conflict)
+            return;
+
+        var names = composition.ElementTypes
+            .Select(type => type.Type.Format())
+            .Distinct(System.StringComparer.Ordinal)
+            .ToList();
+        if (names.Count < 2) return;
+        var choices = string.Join(" or ", names.Select(name => $"`List<{name}>`"));
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ListLiteralNeedsElementType,
+            $"List literal mixes {string.Join(" and ", names.Select(name => $"`{name}`"))}. "
+            + $"Add a direct {choices} type annotation.",
+            DiagnosticSeverity.Error,
+            list.Location)
+        {
+            Length = list.End is { } end && end.Line == list.Location.Line
+                ? System.Math.Max(1, end.Column - list.Location.Column)
+                : 1,
+        });
     }
 
     /// <summary>

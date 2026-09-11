@@ -63,8 +63,10 @@ public static class CSharpEmitter
         // what the author wrote (and what the Markdown/JSON doc artifacts, which
         // never see this rewrite, already render).
         var sourceChecks = BuildSourceCheckIndex(module);
-        var sourceIntrinsicOperations = Analysis.IntrinsicOperations.ForEmission(
-            module, allModules ?? [module]);
+        var sourceAnalysis = Analysis.ModuleAnalysis.Build(module, allModules ?? [module]);
+        var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(module, sourceAnalysis);
+        var sourceNumericListTargets = Analysis.Binding.ExpressionTypes.NumericListElementTargets(
+            module, sourceAnalysis);
         module = UfcsRewriter.RewriteModule(
             module,
             allModules: allModules,
@@ -119,6 +121,7 @@ public static class CSharpEmitter
         ExpressionEmitter.SetTemporalMemberRejections(timeRejections);
         ExpressionEmitter.SetBytesMemberShapes(bytesMembers);
         ExpressionEmitter.SetIntrinsicOperations(sourceIntrinsicOperations);
+        ExpressionEmitter.SetNumericListElementTargets(sourceNumericListTargets);
         ExpressionEmitter.SetBoundTypeNamespaces(boundTypeNamespaces);
         // The question here is what the EMITTED C# resolves, so it asks who
         // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a

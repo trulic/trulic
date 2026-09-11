@@ -412,6 +412,14 @@ public static class ExpressionEmitter
         _intrinsicOperations = operations;
 
     [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>?
+        _numericListElementTargets;
+
+    internal static void SetNumericListElementTargets(
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? targets) =>
+        _numericListElementTargets = targets;
+
+    [System.ThreadStatic]
     private static IReadOnlyDictionary<string, string>? _boundTypeNamespaces;
 
     internal static void SetBoundTypeNamespaces(
@@ -3230,6 +3238,16 @@ public static class ExpressionEmitter
     /// </summary>
     private static string EmitList(ListExpr list)
     {
+        if (_numericListElementTargets is { } targets
+            && targets.TryGetValue(
+                new Analysis.Binding.ExpressionTypes.ExpressionSite(list.Location, list.End),
+                out var target))
+        {
+            var type = CommonEmitter.ResolveType(target.Type);
+            var coerced = string.Join(", ", list.Elements.Select(element =>
+                EmitCoerced(element, target.Type)));
+            return $"TrulicList.Of<{type}>({coerced})";
+        }
         var elements = string.Join(", ", list.Elements.Select(Emit));
         if (list.Elements.Count > 0 && list.Elements.All(IsIntegerLiteralShaped))
             return $"TrulicList.Of<long>({elements})";
