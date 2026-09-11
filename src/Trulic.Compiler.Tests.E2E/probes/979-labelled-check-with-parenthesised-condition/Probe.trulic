@@ -1,10 +1,8 @@
 module Probe
 
-// `ParseCheckClause` takes the string as a label when the next token cannot
-// continue a condition. A `(` cannot: no Trulic value is callable through a
-// string-literal head, so `"at-least-18"(value >= 18)` had no program behind it
-// and reached the host as CS0149. The label now survives the parenthesized
-// condition.
+// A `(` after the label opens the condition: nothing is callable through a
+// string literal, so no expression continues one through it.
+// `CheckLabelContinuationTests` holds the rule and its printer half.
 
 error AgeError {
   InvalidAge

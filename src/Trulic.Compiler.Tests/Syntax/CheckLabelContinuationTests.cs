@@ -1,6 +1,8 @@
+using System.Collections.ObjectModel;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Syntax;
@@ -27,9 +29,18 @@ public class CheckLabelContinuationTests
     /// <c>check</c> condition is never required to be <c>Boolean</c>: reading
     /// <c>check "high" - 1</c> as a labelled check takes a TRULIC2117 refusal to
     /// a program the host refuses. <c>probes/996-check-condition-is-never-boolean</c>
-    /// carries the measurement, and this entry retires with it.
+    /// carries that measurement. The entry is due for deletion when a condition
+    /// must be <c>Boolean</c>, and
+    /// <see cref="EveryHeldBackToken_IsStillOneTheOwnerRefuses"/> reports the
+    /// other trigger: the owner defining the pair.
     /// </summary>
     private static readonly string[] HeldAgainstTheOwner = ["-"];
+
+    /// <summary>Where the condition opens in <see cref="Source"/>. The label is
+    /// the same width in every cell, so the position does not vary with the
+    /// operator.</summary>
+    private const int ConditionLine = 4;
+    private const int ConditionColumn = 15;
 
     /// <summary>
     /// A held-back token is one the owner REFUSES. The day the scalar table
@@ -45,7 +56,8 @@ public class CheckLabelContinuationTests
             Assert.False(ExpressionTypes.StringTakesOperator(op),
                 $"The scalar table now defines `String {op} String`, so the parser's hold-back for "
                 + $"`{op}` is dead. Delete it from {nameof(HeldAgainstTheOwner)} and from "
-                + "Parser.StringContinuesAsCondition, and retire the probe the entry cites.");
+                + "Parser.StringContinuesAsCondition. The probe the entry cites records a "
+                + "different gap and stays.");
         }
     }
 
@@ -99,12 +111,11 @@ public class CheckLabelContinuationTests
     /// (`check "lbl" &amp;&amp; (value &gt; 0)` emitted `("lbl" &amp;&amp; …)`, C# CS0019).
     /// </summary>
     [Theory]
-    [InlineData("&&", 15)]
-    [InlineData("||", 15)]
-    [InlineData("*", 15)]
-    [InlineData("/", 15)]
-    public void AnOperatorNoStringTakes_LeavesTheStringAsTheLabel_AndTheParseReportsIt(
-        string op, int column)
+    [InlineData("&&")]
+    [InlineData("||")]
+    [InlineData("*")]
+    [InlineData("/")]
+    public void AnOperatorNoStringTakes_LeavesTheStringAsTheLabel_AndTheParseReportsIt(string op)
     {
         var (module, diagnostics) = TrulicParser.TryParse(Source(op, "value"));
 
@@ -117,8 +128,8 @@ public class CheckLabelContinuationTests
         Assert.Equal(Compiler.Diagnostics.DiagnosticSeverity.Error, error.Severity);
         Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
         Assert.Equal($"expected an expression, found `{op}`", error.Message);
-        Assert.Equal(4, error.Location.Line);
-        Assert.Equal(column, error.Location.Column);
+        Assert.Equal(ConditionLine, error.Location.Line);
+        Assert.Equal(ConditionColumn, error.Location.Column);
     }
 
     [Theory]
@@ -156,10 +167,11 @@ public class CheckLabelContinuationTests
 
         Assert.Null(module);
         var error = Assert.Single(diagnostics);
+        Assert.Equal(Compiler.Diagnostics.DiagnosticSeverity.Error, error.Severity);
         Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
         Assert.Equal("expected a condition after the check label `lbl`, found `rejects`", error.Message);
-        Assert.Equal(4, error.Location.Line);
-        Assert.Equal(15, error.Location.Column);
+        Assert.Equal(ConditionLine, error.Location.Line);
+        Assert.Equal(ConditionColumn, error.Location.Column);
     }
 
     [Fact]
@@ -169,6 +181,160 @@ public class CheckLabelContinuationTests
         Assert.Null(check.Label);
         Assert.Equal("-", Assert.IsType<BinaryExpr>(check.Condition).Operator);
     }
+
+    // -------------------------------------------------------------------------
+    // The printer's half of the same rule. `compile format` writes the label and
+    // then the condition, so a condition whose first token this rule reads as a
+    // continuation must be parenthesized or the re-parse binds it to the label.
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// The five declarations that host a <c>check</c> clause, each as a module
+    /// template with one hole. <c>ParseCheckClause</c> has exactly these call
+    /// sites, and the printer runs over all five.
+    /// </summary>
+    private static readonly ReadOnlyDictionary<string, string> CheckSites =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["type alias"] = """
+                module Test.Sites
+
+                type Age: Integer
+                  check "lbl" {COND} rejects E.Bad
+                """,
+            ["shape invariant"] = """
+                module Test.Sites
+
+                shape S {
+                  Value: Integer
+                  check "lbl" {COND} rejects E.Bad
+                }
+                """,
+            ["entity invariant"] = """
+                module Test.Sites
+
+                entity Ent {
+                  Id: Integer
+                  Value: Integer
+                  check "lbl" {COND} rejects E.Bad
+                }
+                """,
+            ["function precondition"] = """
+                module Test.Sites
+
+                pure F(value: Integer): Integer
+                  check "lbl" {COND} rejects E.Bad
+                {
+                  return value;
+                }
+                """,
+            ["transition arrow"] = """
+                module Test.Sites
+
+                shape Doc {
+                  Value: Integer
+                  State: St
+                  transitions on St {
+                    Go() {
+                      Draft => Live
+                        check "lbl" {COND} rejects E.Bad
+                    }
+                  }
+                }
+                """,
+        }.AsReadOnly();
+
+    /// <summary>
+    /// Every condition shape crossed with every site. The population is the
+    /// parser's own operator set — each text as a leading string LITERAL, which
+    /// is the form the rule must not mistake for an operator — plus one
+    /// condition opening with each token the rule treats as a continuation, and
+    /// the ordinary openings a condition already had.
+    /// </summary>
+    public static TheoryData<string, string> LabelledConditionsAtEverySite()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var site in CheckSites.Keys)
+            foreach (var condition in LabelledConditions())
+                data.Add(site, condition);
+        return data;
+    }
+
+    private static List<string> LabelledConditions()
+    {
+        var conditions = new List<string>();
+
+        // Each operator text as the condition's leading string literal.
+        foreach (var op in BinaryOperatorSpellings())
+            conditions.Add($"\"{op}\" == value");
+
+        conditions.AddRange(
+        [
+            // A condition whose first token the rule reads as a continuation is
+            // spellable only in parentheses; those are the cells the printer
+            // must write back parenthesized.
+            "(-value < 0)",
+            "([1].length > 0)",
+            "(value > 0)",
+            "(\"lbl\" == value)",
+            // Openings the rule leaves alone, which the printer writes bare.
+            "value > 0",
+            "\"US\" == value",
+            "\"x\".length > 0",
+            "!flag",
+            "1 == value",
+            "value.length > 0",
+        ]);
+        return conditions;
+    }
+
+    /// <summary>
+    /// A labelled check survives <c>compile format</c>: the module re-parses to
+    /// the same tree, the label is still the label, and a second pass writes the
+    /// same bytes. Tree equality alone would miss the second half, because a
+    /// printer that never settles still prints a correct program each time.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(LabelledConditionsAtEverySite))]
+    public void ALabelledCheck_SurvivesFormatAndReParse(string site, string condition)
+    {
+        var source = CheckSites[site].Replace("{COND}", condition, StringComparison.Ordinal);
+        var before = TrulicParser.Parse(source);
+
+        // A cell whose source is not a labelled check measures nothing, so the
+        // fixture is asserted before the printer is.
+        Assert.Equal("lbl", LabelOf(before));
+
+        var formatted = Formatter.FormatOrThrow(source);
+        var after = TrulicParser.TryParse(formatted).Module;
+        Assert.True(after is not null,
+            $"`compile format` wrote a module no parse reads back:\n{formatted}");
+
+        Assert.Equal(
+            AstDump.Render(before, includeSpans: false),
+            AstDump.Render(after!, includeSpans: false));
+        Assert.Equal("lbl", LabelOf(after!));
+        Assert.Equal(formatted, Formatter.FormatOrThrow(formatted));
+    }
+
+    /// <summary>The label the module's one check clause carries, whichever
+    /// declaration hosts it.</summary>
+    private static string? LabelOf(ModuleDecl module)
+    {
+        var checks = module.Declarations.SelectMany(ChecksOf).ToList();
+        return Assert.Single(checks).Label;
+    }
+
+    private static IEnumerable<CheckClause> ChecksOf(AstNode declaration) => declaration switch
+    {
+        TypeAliasDecl a => a.Checks,
+        FunctionDecl f => f.Checks,
+        ShapeDecl s => s.Checks.Concat(
+            s.Transitions?.Entries.SelectMany(e => e.Arrows.SelectMany(r => r.Checks))
+            ?? []),
+        EntityDecl e => e.Checks,
+        _ => [],
+    };
 
     private static CheckClause ParsedCheck(string source) =>
         Assert.Single(TrulicParser.Parse(source).Declarations.OfType<TypeAliasDecl>().Single().Checks);

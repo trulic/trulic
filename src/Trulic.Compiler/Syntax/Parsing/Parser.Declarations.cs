@@ -714,8 +714,15 @@ public sealed partial class Parser
     /// accept <c>check "high" - 1</c>. <c>CheckLabelContinuationTests</c> crosses
     /// this rule against the owner and names the hold-back.
     /// </para>
+    /// <para>
+    /// The PRINTER asks the same question of the first token it is about to
+    /// write after a label, and parenthesizes a condition this rule would
+    /// otherwise swallow (<c>DocBuilder.BuildCheckClause</c>). One rule, both
+    /// directions, so a token that joins or leaves it moves the reader and the
+    /// writer together.
+    /// </para>
     /// </summary>
-    private static bool StringContinuesAsCondition(Token afterString) =>
+    internal static bool StringContinuesAsCondition(Token afterString) =>
         afterString.Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.Minus
         || (SpellsItself(afterString) && ExpressionTypes.StringTakesOperator(afterString.Value));
 

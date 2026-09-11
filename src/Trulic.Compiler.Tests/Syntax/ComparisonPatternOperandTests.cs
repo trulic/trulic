@@ -244,48 +244,86 @@ public class ComparisonPatternOperandTests
     }
 
     /// <summary>
-    /// An atom the operand grammar does not admit. The widening reaches the
-    /// postfix suffixes only, so each of these keeps the diagnostic it has.
+    /// An atom the operand grammar does not admit, against the token the
+    /// diagnostic names. The widening reaches the postfix suffixes only, so each
+    /// of these keeps the diagnostic it has.
     /// </summary>
-    public static TheoryData<string, string> RefusedOperandsInEveryHost()
+    public static TheoryData<string, string, string> RefusedOperandsInEveryHost()
     {
-        var data = new TheoryData<string, string>();
+        var data = new TheoryData<string, string, string>();
         foreach (var host in Hosts.Keys)
-            foreach (var operand in new[]
+            foreach (var (operand, found) in new[]
             {
-                "match w { _ => 1 }",
-                "if (w > 0) { 1 } else { 2 }",
-                "table (w) { (_) => 1 }",
-                "[1]",
-                "None",
-                "Some(1)",
-                "_",
-                "-1",
-                "!flag",
+                ("match w { _ => 1 }", "`match`"),
+                ("if (w > 0) { 1 } else { 2 }", "`if`"),
+                ("table (w) { (_) => 1 }", "`table`"),
+                ("[1]", "`[`"),
+                ("None", "`None`"),
+                ("Some(1)", "`Some`"),
+                ("_", "`_`"),
+                ("-1", "`-`"),
+                ("!flag", "`!`"),
             })
             {
-                data.Add(host, operand);
+                data.Add(host, operand, found);
             }
         return data;
     }
 
+    /// <summary>
+    /// The cells whose refusal is followed by recovery diagnostics, and how many
+    /// the whole parse reports. Every other cell reports exactly one. An `if`
+    /// operand carries brace-delimited blocks, so statement recovery re-enters
+    /// them and reports the braces it cannot close; the bare-<c>is</c> position
+    /// ends the item at the first brace and reports one.
+    /// </summary>
+    private static readonly ReadOnlyDictionary<string, int> DiagnosticsPerCell =
+        new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["table row pattern|if (w > 0) { 1 } else { 2 }"] = 4,
+            ["match arm pattern|if (w > 0) { 1 } else { 2 }"] = 4,
+        }.AsReadOnly();
+
+    /// <summary>
+    /// The whole diagnostic set for every refused form in every position: its
+    /// exact size, every member's severity and code, and the offending
+    /// diagnostic's exact message and location. A filtered subset would stay
+    /// green while recovery added a diagnostic or moved this one.
+    /// </summary>
     [Theory]
     [MemberData(nameof(RefusedOperandsInEveryHost))]
-    public void ARefusedAtom_KeepsTheOperandDiagnostic(string host, string operand)
+    public void ARefusedAtom_KeepsTheOperandDiagnostic(string host, string operand, string found)
     {
         var (module, diagnostics) = TrulicParser.TryParse(Module(host, operand));
         Assert.Null(module);
 
-        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-        Assert.NotEmpty(errors);
+        var expected = DiagnosticsPerCell.GetValueOrDefault($"{host}|{operand}", 1);
+        Assert.Equal(expected, diagnostics.Count);
+        Assert.All(diagnostics, d =>
+        {
+            Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+            Assert.Equal(DiagnosticCodes.UnexpectedToken, d.Code);
+        });
 
-        var reported = errors.Where(e =>
-            e.Message.Contains("expected a value after the comparison operator", StringComparison.Ordinal))
-            .ToList();
-        var offending = Assert.Single(reported);
-        Assert.Equal(DiagnosticCodes.UnexpectedToken, offending.Code);
-        Assert.True(offending.Location.Line > 0 && offending.Location.Column > 0,
-            $"missing location on: {offending.Message}");
+        var error = diagnostics[0];
+        Assert.Equal($"expected a value after the comparison operator, found {found}", error.Message);
+
+        // The expected position comes from the TEMPLATE, so a fixture edit moves
+        // it without a second hand-written number.
+        var (line, column) = HolePosition(host);
+        Assert.Equal(line, error.Location.Line);
+        Assert.Equal(column, error.Location.Column);
+    }
+
+    /// <summary>The 1-based line and column the operand hole opens at in a
+    /// host's template.</summary>
+    private static (int Line, int Column) HolePosition(string host)
+    {
+        var template = Hosts[host];
+        var index = template.IndexOf("{OPERAND}", StringComparison.Ordinal);
+        var before = template[..index];
+        var lastBreak = before.LastIndexOf('\n');
+        return (before.Count(ch => ch == '\n') + 1, index - lastBreak);
     }
 
     // -------------------------------------------------------------------------

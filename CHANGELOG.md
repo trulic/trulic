@@ -194,23 +194,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     that list was hand-written. It now asks one question — does the language
     define an expression that continues from a `String` through the token — and
     reads the binary half from the scalar table TRULIC2117 raises on, so a
-    `String` pair added there reaches the parser with no second edit. Three
-    readings move. A `(` opens the condition, because nothing is callable
-    through a string literal: the label survives, where before it became a call
-    head and the emitted C# called a string. A `&&` or a `||` leaves the string
-    as the label and the parse then reports the operator, where before
+    `String` pair added there reaches the parser with no second edit. The
+    readings that move: a `(` opens the condition, because nothing is callable
+    through a string literal, so the label survives where before it became a
+    call head and the emitted C# called a string; a `&&` or a `||` leaves the
+    string as the label and the parse reports the operator, where before
     `check "lbl" && (value > 0)` passed `compile check` and emitted
-    `("lbl" && (value > 0))`, which the host compiler refuses. A `*` or a `/`
-    is refused at the same position rather than by TRULIC2117. The tokens a
-    `String` genuinely continues through — `+`, the comparisons, `.` and `[` —
-    keep the string as the condition, so `check "US" == country` and
-    `check "x".length > 0` are unchanged, and the question is asked of an
-    OPERATOR rather than of a token whose text spells one, so a second string
-    literal after the label leaves it alone. A `rejects` straight after the
-    label is a parse error naming the missing condition, where before the
-    label became a `String` condition the emitted guard negated. A `-` is held
-    against the rule while a `check` condition may hold a non-`Boolean`.
+    `("lbl" && (value > 0))`, which the host compiler refuses; a `*` or a `/`
+    is refused at the same position rather than by TRULIC2117; and a `rejects`
+    straight after the label is a parse error naming the missing condition,
+    where before the label became a `String` condition the emitted guard
+    negated. The tokens a `String` genuinely continues through — `+`, the
+    comparisons, `.` and `[` — keep the string as the condition, so
+    `check "US" == country` and `check "x".length > 0` are unchanged, and the
+    question is asked of an OPERATOR rather than of a token whose text spells
+    one, so a second string literal after the label leaves it alone. A `-` is
+    held against the rule while a `check` condition may hold a non-`Boolean`.
     §3.6.4 states all of it.
+  - **`compile format` writes the label back with the condition it had.** The
+    printer wrote the label and then the bare condition, so a condition the
+    parser reads as a continuation of the label string came back bound to the
+    label: `check "in-range" (-value < 0)` — the form §3.6.4 prescribes — became
+    `check "in-range" -value < 0`, which the same CLI then refused with
+    TRULIC2117, and a second pass moved the bytes again. The printer now asks
+    the parser's own question of the first token it is about to write, and
+    parenthesizes a condition that question claims. One rule, both directions.
 - **`Decimal` overflow reached no verdict, in either tier (#979, #910).** A
   `Decimal` throws when a result leaves its range, and neither tier said so.
   - **A conjecture over an overflowing body ended the run.** The sampler caught
