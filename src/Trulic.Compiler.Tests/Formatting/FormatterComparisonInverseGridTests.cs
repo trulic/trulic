@@ -113,6 +113,16 @@ public partial class FormatterComparisonInverseGridTests
     ];
 
     /// <summary>
+    /// The position names, published so
+    /// <c>ComparisonPatternOperandTests.TheHostAxis_CoversEveryPositionThatReadsALeadingOperator</c>
+    /// crosses its host axis against the axis
+    /// <see cref="ThePositionAxis_NamesEveryProductionThatSynthesizesALeftOperand"/>
+    /// holds to the parser, rather than keeping a second hand-list.
+    /// </summary>
+    internal static IReadOnlyList<string> PositionNames { get; } =
+        Positions.Select(p => p.Name).ToArray();
+
+    /// <summary>
     /// The LAYOUT axis of a nested structural block. <c>ParseNestedEntry</c>
     /// reads an entry name with <c>ParseDottedNamePath</c>, so an entry may
     /// carry a sub-path of its own, and the block fold keeps no record of where

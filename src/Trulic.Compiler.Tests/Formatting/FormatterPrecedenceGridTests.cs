@@ -485,9 +485,11 @@ public class FormatterPrecedenceGridTests
                         $"match s {{ _ => {{ if (c) {{ 1; }} else {{ {Hole}; }} 2; }} }}"),
                     // BuildPattern prints a leading-operator pattern without its
                     // synthetic `_`, and ParseComparisonPattern reads the operand
-                    // with ParsePrimaryAtom. That is a tighter production than
-                    // ParseExpr, and no slot names it: the operand is a
-                    // BinaryExpr.Right like any other.
+                    // as a postfix chain over ParsePrimaryAtom's atoms — tighter
+                    // than ParseExpr, and named by no slot: the operand is a
+                    // BinaryExpr.Right like any other. This grid's shapes are
+                    // single-level, so ComparisonPatternOperandTests carries the
+                    // head-kind and chain-kind cross.
                     new Position("comparison pattern operand", $"match s {{ >= {Hole} => 1 }}"),
                 ]),
 
