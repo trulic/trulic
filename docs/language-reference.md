@@ -2809,20 +2809,22 @@ A receiver the compiler cannot type is not judged: no refusal is reported where
 none is certain. An alias is judged by the type it refines, and the refusal names
 both — `'keys' is not a member of 'Email', an alias over 'String'`.
 
-**The sequence members reach past `List`.** Every member the table below gives
-to all three of `List`, `Map` and `String` walks a sequence, and it works on the
-latter two because a string is a sequence of code units and a map a sequence of
-entries. What comes back on those two receivers is **a host sequence, not a
-Trulic value**: `s.map(f)` yields a sequence of code units and `m.filter(p)` a
-sequence of entries, and no Trulic type names either, so such a result can be
-bound with `let` and passed on but cannot be declared as a field, a parameter or
-a return type. Reach for them on a `List`, whose results this language can name.
+**The sequence members reach past `List`.** Almost every member the table below
+gives to all three of `List`, `Map` and `String` walks a sequence, and it works
+on the latter two because a string is a sequence of code units and a map a
+sequence of entries. `length` is the one exception: it COUNTS a sequence into an
+`Integer` rather than walking one. What a walk hands back on those two receivers
+is **a host sequence, not a Trulic value**: `s.map(f)` yields a sequence of code
+units and `m.filter(p)` a sequence of entries, and no Trulic type names either,
+so such a result can be bound with `let` and passed on but cannot be declared as
+a field, a parameter or a return type. Reach for them on a `List`, whose results
+this language can name.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 
 | Member | Receiver | Meaning |
 | :----- | :------- | :------ |
-| `add` | List | Append an element, returning a new list; a map inserts with `set` |
+| `add` | DateTime / Duration / Instant / List / Time | Append an element to a list, returning a new list — a map inserts with `set`; on a time value or a `Duration`, the same value shifted by a `Duration` |
 | `all` | List / Map / String | Every element matches a predicate → `Boolean` |
 | `any` | List / Map / String | Some element matches a predicate → `Boolean` |
 | `at` | DateTime | The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
@@ -5819,8 +5821,12 @@ sequence to work through. It also refuses a member the byte string DOES carry,
 spelled with an arity that member does not take. Both spellings are refused:
 `d.map` and `d.map(x => x)` alike. An argument of the wrong TYPE is a different
 rule and a different code — **`TRULIC2076`** or **`TRULIC2115`**, as the
-paragraph above states. A time member on a byte string is **TRULIC2111**, which
-names the types the member does live on.
+paragraph above states. A time member on a byte string splits by SPELLING,
+because the temporal rule reads a call and nothing else. The call
+`d.plus(CalendarDuration.Months(1))` is **TRULIC2111**, which names the types
+the member does live on. The parenless `d.plus` is this rule's, and reports
+**TRULIC2118**. `BytesMembers.RefusedSpellings` is the set the grid walks, and
+`BytesReceiverGridTests` walks it.
 
 **The rule reads a receiver the binder TYPES, and typedness is INHERITED.** A
 parameter and an alias chain of any depth are typed at the root, and so is a

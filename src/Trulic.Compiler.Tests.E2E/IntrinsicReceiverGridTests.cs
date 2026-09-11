@@ -196,6 +196,11 @@ public sealed class IntrinsicReceiverGridTests
             [("Map", "keys")] = ("List<String>", "r.keys"),
             [("Map", "values")] = ("List<Integer>", "r.values"),
             [("Map", "length")] = ("Integer", "r.length"),
+
+            [("Instant", "add")] = ("Instant", "r.add(dur)"),
+            [("DateTime", "add")] = ("DateTime", "r.add(dur)"),
+            [("Time", "add")] = ("Time", "r.add(dur)"),
+            [("Duration", "add")] = ("Duration", "r.add(dur)"),
         };
 
     /// <summary>
@@ -244,7 +249,7 @@ public sealed class IntrinsicReceiverGridTests
         var module = TrulicParser.Parse($$"""
             module Probe.IntrinsicSilence
 
-            pure F(r: {{Declared[kind]}}): {{(result == Unslotted ? "Integer" : result)}} {
+            pure F(r: {{Declared[kind]}}, dur: Duration): {{(result == Unslotted ? "Integer" : result)}} {
             {{body}}
             }
             """);
@@ -288,7 +293,7 @@ public sealed class IntrinsicReceiverGridTests
     /// <summary>How the member is SPELLED. A member the receiver does not carry
     /// names no operation on it in either spelling, and the emitter writes the
     /// Trulic name into C# for both.</summary>
-    private static readonly string[] Spellings = ["call", "parenless"];
+    private static readonly string[] SpellingAxis = ["call", "parenless"];
 
     public static TheoryData<string, string, string> RefusedCells()
     {
@@ -297,7 +302,7 @@ public sealed class IntrinsicReceiverGridTests
             foreach (var member in IntrinsicMemberCalls.All.OrderBy(m => m, StringComparer.Ordinal))
             {
                 if (IntrinsicReceivers.Carries(kind, member)) continue;
-                foreach (var spelling in Spellings)
+                foreach (var spelling in SpellingAxis)
                 {
                     // The CALL spelling of a time member is TRULIC2111's on
                     // every receiver, and that rule names where the member does
@@ -368,16 +373,16 @@ public sealed class IntrinsicReceiverGridTests
                 + "and 16 more (the reference lists them).",
             ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil "
                 + "and 6 more (the reference lists them).",
-            ["DateTime"] = "'DateTime' carries Date, Time, at, atEarlier, atLater, "
-                + "calendarDurationUntil and 3 more (the reference lists them).",
-            ["Instant"] = "'Instant' carries in.",
-            ["Time"] = "'Time' carries Hour, Minute, Second.",
+            ["DateTime"] = "'DateTime' carries Date, Time, add, at, atEarlier, atLater "
+                + "and 4 more (the reference lists them).",
+            ["Instant"] = "'Instant' carries add, in.",
+            ["Time"] = "'Time' carries Hour, Minute, Second, add.",
+            ["Duration"] = "'Duration' carries add.",
             ["Boolean"] = null!,
             ["Byte"] = null!,
             ["CalendarDuration"] = null!,
             ["DayOfWeek"] = null!,
             ["Decimal"] = null!,
-            ["Duration"] = null!,
             ["Int32"] = null!,
             ["Int64"] = null!,
             ["Integer"] = null!,
@@ -484,7 +489,7 @@ public sealed class IntrinsicReceiverGridTests
     public void EveryIntrinsic_HasACompletionWhoseArityItsOwnerAgreesWith()
     {
         var missing = IntrinsicMemberCalls.All
-            .Where(name => IntrinsicReceivers.CompletionFor(name) is null)
+            .Where(name => IntrinsicReceivers.CompletionsFor(name).Count == 0)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
         Assert.True(missing.Count == 0,
@@ -492,17 +497,88 @@ public sealed class IntrinsicReceiverGridTests
             + $"with no arguments and fails on arity: {string.Join(", ", missing)}");
 
         foreach (var name in IntrinsicMemberCalls.All)
+        foreach (var way in IntrinsicReceivers.CompletionsFor(name))
         {
-            var arity = IntrinsicReceivers.ArityOfCompletion(name);
-            if (BytesMembers.Of(name) is { } bytes)
-                Assert.Equal(bytes.Arity, arity);
-            if (TemporalMembers.ArityOf(name) is { } temporal)
-                Assert.Equal(temporal, arity);
+            // The PARSER counts the arguments, so a separator inside a string
+            // literal — `split(",")` — counts as the text it is.
+            Assert.Equal(way.Arity, ParsedArgumentCount(way.Arguments));
+            if (BytesMembers.Of(name) is { } bytes) Assert.Equal(bytes.Arity, way.Arity);
+            if (TemporalMembers.ArityOf(name) is { } temporal) Assert.Equal(temporal, way.Arity);
+        }
+    }
+
+    /// <summary>How many arguments a template passes, read off the parsed call
+    /// rather than counted over its text.</summary>
+    private static int ParsedArgumentCount(string arguments)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Probe.Arity
+
+            pure F(r: String): Integer {
+              let x = r.m{{arguments}};
+              return 0;
+            }
+            """);
+        // The parser folds `r.m(…)` into either spelling, so both are accepted.
+        var call = Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.Enumerate(module)
+            .SelectMany(root => Descendants(root.Node).Prepend(root.Node))
+            .OfType<Trulic.Compiler.Ast.CallExpr>()
+            .FirstOrDefault(c => c.Target is Trulic.Compiler.Ast.MemberAccessExpr { MemberName: "m" }
+                or Trulic.Compiler.Ast.QualifiedIdentifierExpr { Parts: ["r", "m"] });
+        Assert.NotNull(call);
+        return call.Arguments.Count;
+    }
+
+    private static IEnumerable<Trulic.Compiler.Ast.AstNode> Descendants(
+        Trulic.Compiler.Ast.AstNode node)
+    {
+        foreach (var child in AstWalk.Children(node))
+        {
+            yield return child;
+            foreach (var deeper in Descendants(child)) yield return deeper;
         }
     }
 
     /// <summary>
-    /// EVERY refusal must be a program the host would have refused anyway.
+    /// Every template is exercised on a receiver that HAS the member, so a
+    /// template that does not type goes red on its own row rather than making
+    /// the refusal gate below pass for the wrong reason. The arity cross above
+    /// reaches only the names a second table states an arity for; this reaches
+    /// every one.
+    /// </summary>
+    public static TheoryData<string, string> TemplatePositiveControls()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var member in IntrinsicMemberCalls.All.OrderBy(m => m, StringComparer.Ordinal))
+        {
+            var home = Declared.Keys
+                .Where(kind => IntrinsicReceivers.Carries(kind, member))
+                .OrderBy(kind => kind, StringComparer.Ordinal)
+                .FirstOrDefault();
+            if (home is not null) data.Add(home, member);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(TemplatePositiveControls))]
+    public void EveryTemplate_TypesOnAReceiverThatCarriesTheMember(string kind, string member)
+    {
+        // At least ONE way must type on the home kind. A name that is two
+        // operations carries a way for each, and the other one belongs to a
+        // receiver this row does not name.
+        var ways = IntrinsicReceivers.CompletionsFor(member);
+        var typed = ways.Any(way => Compiles(Probe(kind, member + way.Arguments)));
+
+        Assert.True(typed,
+            $"No template for `{member}` types on a `{kind}`, which carries it — so every "
+            + $"failure the refusal gate sees for `{member}` is the template's rather than "
+            + $"the table's. Ways tried: {string.Join(", ", ways.Select(w => w.Arguments))}.");
+    }
+
+    /// <summary>
+    /// EVERY refusal must be a program the host refuses BECAUSE THE MEMBER IS
+    /// NOT THERE.
     /// <para>
     /// This is the constraint the table's rows exist under: #810's acceptance
     /// asks both that <c>"abc".map</c> be refused and that every
@@ -510,6 +586,13 @@ public sealed class IntrinsicReceiverGridTests
     /// second wins. A cell this rule refuses whose emitted C# COMPILES is a
     /// working program turned away, and it fails here rather than in an
     /// adopter's build.
+    /// </para>
+    /// <para>
+    /// "Does not compile" is not enough on its own. One argument shape lets the
+    /// assertion pass on the ARGUMENT — <c>r.add(1)</c> over an <c>Instant</c>
+    /// is CS1503 because <c>Add</c> takes a <c>Duration</c>, and the member is
+    /// present. So every way the vocabulary gives the member must fail, and
+    /// each failure must be a code from <see cref="MemberAbsence"/>.
     /// </para>
     /// <para>
     /// The emitter reads no diagnostics, so a refused program still lowers and
@@ -522,28 +605,79 @@ public sealed class IntrinsicReceiverGridTests
     public void ARefusedCell_IsAProgramTheHostRefusesToo(
         string kind, string member, string spelling)
     {
-        // Completed from the table the analyzer reads, so the emitted C# is the
-        // program that WOULD compile if this receiver carried the member. A bare
-        // application fails on arity instead, which holds whatever the table
-        // says.
-        var applied = spelling == "call"
-            ? member + IntrinsicReceivers.CompletionFor(member)
-            : member;
-        var module = TrulicParser.Parse($$"""
+        foreach (var applied in WaysOfWriting(member, spelling))
+        {
+            var refusals = HostRefusals(Probe(kind, applied));
+            if (ArgumentCodeStandsForAbsence.ContainsKey((kind, member)))
+            {
+                Assert.NotEmpty(refusals);
+                continue;
+            }
+            Assert.True(refusals.Count > 0,
+                $"`r.{applied}` over a `{kind}` is refused by TRULIC2120 and its emitted C# "
+                + "COMPILES, so the rule turns away a working program. The row belongs in "
+                + "`IntrinsicReceivers.Owned` — the table admits what the host accepts.");
+            Assert.True(refusals.All(MemberAbsence.Contains),
+                $"`r.{applied}` over a `{kind}` is refused by TRULIC2120, and the host's "
+                + $"objection is {string.Join(", ", refusals)} rather than a missing member. "
+                + "An argument or arity code means the member IS there and this template is "
+                + "wrong for this receiver, so the refusal is not proven.");
+        }
+    }
+
+    /// <summary>
+    /// The host codes that mean THIS RECEIVER HAS NO SUCH OPERATION: no member
+    /// and no extension method (CS1061), an extension whose receiver does not
+    /// fit (CS1929), no static overload the receiver can reach (CS1503, CS1501
+    /// — over the helper lowerings the "member" IS an overload set keyed on the
+    /// receiver), a static holder with no such name (CS0117), and a member
+    /// position the host cannot parse because the Trulic name is a C# keyword
+    /// (CS1001, CS1003).
+    /// <para>
+    /// CS0030 joins them because three members lower by CASTING the receiver to
+    /// <c>string</c>; a receiver that cannot be one has no string operation, and
+    /// the failed cast is how the host says so.
+    /// </para>
+    /// <para>
+    /// CS7036 is deliberately ABSENT: a missing required argument means the
+    /// member was found. So is CS0029, which means it was found and returned.
+    /// </para>
+    /// </summary>
+    private static readonly HashSet<string> MemberAbsence =
+        new(StringComparer.Ordinal)
+        { "CS1061", "CS1929", "CS1503", "CS1501", "CS1001", "CS1003", "CS0117", "CS0030" };
+
+    /// <summary>
+    /// The cells where the host's objection names an ARGUMENT and the member is
+    /// absent anyway, each with the reason. Asserted and exhaustive, so a second
+    /// one cannot arrive quietly: this is the escape hatch the rule above exists
+    /// to close, and it is only honest with a sentence beside it.
+    /// </summary>
+    private static readonly Dictionary<(string Kind, string Member), string> ArgumentCodeStandsForAbsence =
+        new()
+        {
+            [("Decimal", "add")] =
+                "a `decimal` carries a STATIC two-argument `Add`, so the host reports the "
+                + "missing second argument before it reports that the name cannot be reached "
+                + "through an instance. The operation a Decimal has is `+`.",
+        };
+
+    /// <summary>How the member is written, over every way the vocabulary gives
+    /// it. The parenless spelling has one form whatever the arity.</summary>
+    private static IEnumerable<string> WaysOfWriting(string member, string spelling) =>
+        spelling == "call"
+            ? IntrinsicReceivers.CompletionsFor(member).Select(way => member + way.Arguments)
+            : [member];
+
+    private static Trulic.Compiler.Ast.ModuleDecl Probe(string kind, string applied) =>
+        TrulicParser.Parse($$"""
             module Probe.RefusedCompiles
 
-            pure F(r: {{Declared[kind]}}, other: {{Declared[kind]}}): Integer {
+            pure F(r: {{Declared[kind]}}, other: {{Declared[kind]}}, dur: Duration): Integer {
               let x = r.{{applied}};
               return 0;
             }
             """);
-
-        Assert.False(Compiles(module),
-            $"`r.{applied}` over a `{kind}` is refused by TRULIC2120 and its emitted C# "
-            + "COMPILES, so the rule turns away a working program. The row belongs in "
-            + "`IntrinsicReceivers.Owned` — the table admits what the host accepts.");
-    }
-
     /// <summary>
     /// The receiver shape the table's alias walk exists to serve, and the one
     /// the built-in rows above cannot express. Each cell is a member the base
@@ -596,6 +730,7 @@ public sealed class IntrinsicReceiverGridTests
         data.Add("type A: Date", "A", "r.daysUntil(other)", false);
         data.Add("type A: DateTime", "A", "r.atEarlier(Zone.Of(\"UTC\"))", true);
         data.Add("type A: Time\ntype B: A", "B", "r.text", true);
+        data.Add("type A: Duration", "A", "r.add(dur)", false);
         return data;
     }
 
@@ -637,7 +772,7 @@ public sealed class IntrinsicReceiverGridTests
 
             {{aliases}}
 
-            pure F(r: {{declared}}, other: {{declared}}): Integer {
+            pure F(r: {{declared}}, other: {{declared}}, dur: Duration): Integer {
               let x = {{apply}};
               return 0;
             }
@@ -702,6 +837,26 @@ public sealed class IntrinsicReceiverGridTests
         "Result" => "Result<Integer, ExternFault>",
         _ => name,
     };
+
+    /// <summary>The distinct host error ids the module's emitted C# draws,
+    /// empty when it builds.</summary>
+    private static List<string> HostRefusals(Trulic.Compiler.Ast.ModuleDecl module)
+    {
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = CSharpCompilation.Create(
+            "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(
+                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var peStream = new MemoryStream();
+        return compilation.Emit(peStream).Diagnostics
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToList();
+    }
 
     private static bool Compiles(Trulic.Compiler.Ast.ModuleDecl module)
     {

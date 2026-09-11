@@ -87,6 +87,14 @@ public static class IntrinsicReceivers
         ("String", ["contains", "length", "split", "toLower", "toUpper", .. SequenceMembers]),
         ("List", ["add", "contains", "get", "set", "length", .. SequenceMembers]),
         ("Map", ["containsKey", "get", "keys", "length", "set", "values", .. SequenceMembers]),
+        // A time value shifted by a `Duration`. The lowering reaches the host's
+        // own `Add(TimeSpan)`, so each of these four compiles and runs and the
+        // table admits it. A `Date` is absent because a calendar day has no such
+        // member — `plus` and `plusClamping` shift one, by a `CalendarDuration`.
+        ("Instant", ["add"]),
+        ("DateTime", ["add"]),
+        ("Time", ["add"]),
+        ("Duration", ["add"]),
     ];
 
     private static readonly Dictionary<string, HashSet<string>> OwnedByReceiver =
@@ -96,92 +104,76 @@ public static class IntrinsicReceivers
             StringComparer.Ordinal);
 
     /// <summary>
-    /// What COMPLETES each member: the argument list, written as Trulic source,
-    /// that makes a call of it well-formed on a receiver that carries it.
-    /// <para>
-    /// This is here rather than in a test because a refusal cannot be checked
-    /// without it. A refused cell is asserted to be a program the host refuses
-    /// too, and applying an argument-taking member with no arguments makes that
-    /// assertion pass on ARITY — the emitted C# fails whether or not the member
-    /// exists, so the check is satisfied by every table and says nothing about
-    /// this one: the check would be satisfied by every table and say nothing
-    /// about this one.
-    /// </para>
-    /// <para>
-    /// Each list is receiver-agnostic on purpose: a lambda infers its parameter,
-    /// and a count or a key literal binds wherever the member exists. Arity is
-    /// read back off these lists and crossed against the two owners that state
-    /// it themselves (<see cref="BytesMembers"/>, <see cref="TemporalMembers"/>),
-    /// so a template that disagrees with a table fails rather than silently
-    /// weakening the gate.
-    /// </para>
+    /// One way to write a member: how many arguments it takes, and the Trulic
+    /// argument list that passes them. Arity is DATA rather than counted back
+    /// off the text — splitting the list on commas counts the one inside
+    /// <c>split</c>'s <c>","</c> separator.
     /// </summary>
-    private static readonly Dictionary<string, string> Completions =
-        new(StringComparer.Ordinal)
-        {
-            ["add"] = "(1)",
-            ["contains"] = "(1)",
-            ["containsKey"] = "(\"a\")",
-            ["get"] = "(0)",
-            ["set"] = "(0, 1)",
-            ["map"] = "(e => e)",
-            ["filter"] = "(e => true)",
-            ["sort"] = "(e => 1)",
-            ["fold"] = "(0, acc => e => acc)",
-            ["reduce"] = "(acc => e => acc)",
-            ["any"] = "(e => true)",
-            ["exists"] = "(e => true)",
-            ["some"] = "(e => true)",
-            ["all"] = "(e => true)",
-            ["forall"] = "(e => true)",
-            ["every"] = "(e => true)",
-            ["take"] = "(1)",
-            ["drop"] = "(1)",
-            ["split"] = "(\",\")",
-            ["toLower"] = "(Locale.Invariant)",
-            ["toUpper"] = "(Locale.Invariant)",
-            ["head"] = "()",
-            ["firstOrNone"] = "()",
-            ["length"] = "()",
-            ["text"] = "()",
-            ["reverse"] = "()",
-            ["keys"] = "()",
-            ["values"] = "()",
-            ["in"] = "(Zone.Of(\"UTC\"))",
-            ["at"] = "(Zone.Of(\"UTC\"))",
-            ["atEarlier"] = "(Zone.Of(\"UTC\"))",
-            ["atLater"] = "(Zone.Of(\"UTC\"))",
-            ["plus"] = "(CalendarDuration.Months(1))",
-            ["plusClamping"] = "(CalendarDuration.Months(1))",
-            ["daysUntil"] = "(other)",
-            ["calendarDurationUntil"] = "(other)",
-        };
-
-    /// <summary>The argument list that completes <paramref name="member"/>, or
-    /// null when the vocabulary has no template for it.</summary>
-    public static string? CompletionFor(string member) =>
-        Completions.TryGetValue(member, out var arguments) ? arguments : null;
+    public readonly record struct Completion(int Arity, string Arguments);
 
     /// <summary>
-    /// How many arguments <see cref="CompletionFor"/> passes — the top-level
-    /// commas plus one, or zero for an empty list. Read back rather than stated
-    /// twice, so the two cannot disagree.
+    /// Every way to COMPLETE each member: the argument lists that make a call
+    /// of it well-formed on some receiver that carries it.
+    /// <para>
+    /// This is here rather than in a test because a refusal cannot be checked
+    /// without it, and it is a LIST because one name can be two operations. A
+    /// refused cell is asserted to be a program the host refuses; with one
+    /// argument shape that assertion is satisfied by the ARGUMENT rather than
+    /// by the member's absence, and the check then says nothing about this
+    /// table. Requiring EVERY shape to fail is what makes it say something:
+    /// <c>r.add(dur)</c> over an <c>Instant</c> compiles, so an <c>Instant</c>
+    /// carries <c>add</c> and the table must admit it.
+    /// </para>
+    /// <para>
+    /// The names available to a list are the probe's own: <c>other</c>, a
+    /// second value of the receiver's type, and <c>dur</c>, a <c>Duration</c>.
+    /// </para>
     /// </summary>
-    public static int ArityOfCompletion(string member)
-    {
-        if (CompletionFor(member) is not { } arguments) return 0;
-        var inner = arguments[1..^1];
-        if (inner.Length == 0) return 0;
-        var depth = 0;
-        var count = 1;
-        foreach (var c in inner)
+    private static readonly Dictionary<string, Completion[]> Completions =
+        new(StringComparer.Ordinal)
         {
-            if (c == '(') depth++;
-            else if (c == ')') depth--;
-            else if (c == ',' && depth == 0) count++;
-        }
-        return count;
-    }
+            ["add"] = [new(1, "(1)"), new(1, "(dur)")],
+            ["contains"] = [new(1, "(1)"), new(1, "(\"a\")")],
+            ["containsKey"] = [new(1, "(\"a\")"), new(1, "(1)")],
+            ["get"] = [new(1, "(0)"), new(1, "(\"a\")")],
+            ["set"] = [new(2, "(0, 1)"), new(2, "(\"a\", 1)")],
+            ["map"] = [new(1, "(e => e)")],
+            ["filter"] = [new(1, "(e => true)")],
+            ["sort"] = [new(1, "(e => 1)")],
+            ["fold"] = [new(2, "(0, acc => e => acc)")],
+            ["reduce"] = [new(1, "(acc => e => acc)")],
+            ["any"] = [new(1, "(e => true)")],
+            ["exists"] = [new(1, "(e => true)")],
+            ["some"] = [new(1, "(e => true)")],
+            ["all"] = [new(1, "(e => true)")],
+            ["forall"] = [new(1, "(e => true)")],
+            ["every"] = [new(1, "(e => true)")],
+            ["take"] = [new(1, "(1)")],
+            ["drop"] = [new(1, "(1)")],
+            ["split"] = [new(1, "(\",\")")],
+            ["toLower"] = [new(1, "(Locale.Invariant)")],
+            ["toUpper"] = [new(1, "(Locale.Invariant)")],
+            ["head"] = [new(0, "()")],
+            ["firstOrNone"] = [new(0, "()")],
+            ["length"] = [new(0, "()")],
+            ["text"] = [new(0, "()")],
+            ["reverse"] = [new(0, "()")],
+            ["keys"] = [new(0, "()")],
+            ["values"] = [new(0, "()")],
+            ["in"] = [new(1, "(Zone.Of(\"UTC\"))")],
+            ["at"] = [new(1, "(Zone.Of(\"UTC\"))")],
+            ["atEarlier"] = [new(1, "(Zone.Of(\"UTC\"))")],
+            ["atLater"] = [new(1, "(Zone.Of(\"UTC\"))")],
+            ["plus"] = [new(1, "(CalendarDuration.Months(1))"), new(1, "(dur)")],
+            ["plusClamping"] = [new(1, "(CalendarDuration.Months(1))")],
+            ["daysUntil"] = [new(1, "(other)")],
+            ["calendarDurationUntil"] = [new(1, "(other)")],
+        };
+
+    /// <summary>Every way to write <paramref name="member"/>, or an empty list
+    /// when the vocabulary has no template for it.</summary>
+    public static IReadOnlyList<Completion> CompletionsFor(string member) =>
+        Completions.TryGetValue(member, out var ways) ? ways : [];
 
     /// <summary>
     /// The built-in types that carry NO intrinsic member beyond the projections

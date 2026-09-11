@@ -118,9 +118,28 @@ public static class BytesMembers
             .OrderBy(name => name, StringComparer.Ordinal),
     ];
 
-    /// <summary>The call-spelled time members, which this table subtracts from
-    /// its refusals: <c>TemporalMemberAnalyzer</c> owns them. Published so the
-    /// grid can account for the whole vocabulary in one sum.</summary>
+    /// <summary>
+    /// Every (member, spelling) a byte string refuses, which is wider than
+    /// <see cref="RefusedNames"/> crossed with both spellings: a time member is
+    /// subtracted in the CALL spelling only, so its parenless spelling is
+    /// refused here. Read by the grid, so a spelling this rule takes cannot go
+    /// uncrossed.
+    /// </summary>
+    public static IReadOnlyCollection<(string Member, string Spelling)> RefusedSpellings { get; } =
+    [
+        .. RefusedNames.SelectMany(name =>
+            new[] { (name, "call"), (name, "parenless") }),
+        .. IntrinsicMemberCalls.All
+            .Where(name => !ByName.ContainsKey(name))
+            .Where(name => TemporalMembers.CallNames.Contains(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .Select(name => (name, "parenless")),
+    ];
+
+    /// <summary>The time members this table subtracts from its refusals in the
+    /// CALL spelling: <c>TemporalMemberAnalyzer</c> owns that spelling.
+    /// Published so the grid can account for the whole vocabulary in one
+    /// sum.</summary>
     public static IReadOnlyCollection<string> DeferredToTimeMembers { get; } =
         [.. TemporalMembers.CallNames.Where(name => !ByName.ContainsKey(name))];
 

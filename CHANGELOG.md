@@ -170,14 +170,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   both passed check and named a host member that does not exist. Both rules now
   subtract that neighbour by SPELLING rather than by name, so `TRULIC2120` takes
   the first and `TRULIC2118` the second. No program that compiled before is
-  refused — every refused pair is emitted and offered to Roslyn, which refuses
-  it too: the sequence members bind over a `String` and a `Map` through the
-  host's own sequence type, so they stay legal, and §3.12 records that their
-  result is a host sequence no Trulic type names. The
+  refused. Every one of the 1093 refused cells is emitted with its argument list
+  COMPLETED from the same table the rule reads, offered to Roslyn, and refused
+  there by a member-absence error rather than by an argument count or an
+  argument type — so the gate reads the MEMBER. The sequence members bind over a
+  `String` and a `Map` through the host's own sequence type, and `add` shifts an
+  `Instant`, a `DateTime`, a `Time` and a `Duration` by a `Duration`, so all of
+  those stay legal; §3.12 records that a sequence member's result on a `String`
+  or a `Map` is a host sequence no Trulic type names. The
   reference's Receiver column is generated from the table, so §3.12 can no
   longer document a member a receiver does not have; §3.9 said `Map.contains`
-  and now says `containsKey`, and `add` is a `List` member (a map inserts with
-  `set`).
+  and now says `containsKey`, and a `Map` carries no `add` at all (it inserts
+  with `set`).
 - **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
   byte string answers `length`, `get`, `contains`, `take`, `drop` and
   `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,
@@ -191,9 +195,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parenless `d.take` both report it, and a name a byte string does not carry
   is refused in either spelling too. Each member that takes an argument takes
   an `Integer`, so a wider number is refused where it stands rather than
-  reaching the host. A time member on a byte string stays `TRULIC2111`, which
-  names the types the member does live on. An alias over `Bytes` carries the
-  same members at any chain depth.
+  reaching the host. The temporal rule reads a CALL, so a time member CALLED on
+  a byte string stays `TRULIC2111`, which names the types the member does live
+  on; the parenless spelling is this rule's, and reports `TRULIC2118`. An alias
+  over `Bytes` carries the same members at any chain depth.
 
 ### Fixed
 

@@ -30,7 +30,9 @@ public class IntrinsicReferenceTableTests
     private static readonly IReadOnlyDictionary<string, string> Catalog =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["add"] = "Append an element, returning a new list; a map inserts with `set`",
+            ["add"] = "Append an element to a list, returning a new list — a map "
+                + "inserts with `set`; on a time value or a `Duration`, the same value "
+                + "shifted by a `Duration`",
             ["contains"] = "Membership test (List) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean`",
             ["containsKey"] = "Key-presence test → `Boolean`",
             ["get"] = "Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Byte>`",

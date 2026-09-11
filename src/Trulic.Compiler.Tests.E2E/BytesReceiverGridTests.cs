@@ -55,12 +55,14 @@ public sealed class BytesReceiverGridTests
     /// spelling, not only of the name.</summary>
     public static readonly string[] Spellings = ["call", "parenless"];
 
+    /// <summary>Derived from the SPELLING set, not from the names crossed with
+    /// both spellings: a time member is refused in the parenless spelling only,
+    /// and crossing names would leave those cells uncommitted.</summary>
     public static TheoryData<string, string> RefusedBySpelling()
     {
         var data = new TheoryData<string, string>();
-        foreach (var name in BytesMembers.RefusedNames)
-            foreach (var spelling in Spellings)
-                data.Add(name, spelling);
+        foreach (var (member, spelling) in BytesMembers.RefusedSpellings)
+            data.Add(member, spelling);
         return data;
     }
 
