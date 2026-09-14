@@ -212,8 +212,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Expression results preserve their owned type through later consumers.**
   A `with` expression keeps its base type, and established operators keep their
   built-in result identity. List literals infer built-in numeric widening in
-  either order. Other known element-type mixtures require an explicit direct
-  `List<T>` target and report `TRULIC2121` without one.
+  either order. Alias/base mixtures name each compatible direct `List<T>`
+  target. Other known mixtures require compatible elements or a compatible
+  direct target. Untargeted known mixtures report `TRULIC2121`.
 - **Type identity now survives intrinsic binding and boundary-parser emission.**
   The binder keeps each built-in, declaration, type parameter, and nested type
   argument tied to its declaring module. Intrinsic analysis, emission,

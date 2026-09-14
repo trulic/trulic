@@ -511,6 +511,54 @@ public class MutationDeclineTests
             });
     }
 
+    [Theory]
+    [InlineData(
+        "type Text: String\ntype Work: Text",
+        "pure Change(value: Work): String verify \"change\" { (\"abc\") == \"b\" } { return value.slice(1, 1); }",
+        "value.slice(1, 1)",
+        "value.Value.Value")]
+    [InlineData(
+        "type Work: String",
+        "pure Change(value: Work): String verify \"change\" { (\"abc\") == \"b\" } { return value.slice(1, 1); }",
+        "value.slice(1, 1)",
+        "value.Value")]
+    [InlineData(
+        "type Values: List<Integer>\ntype Work: Values",
+        "pure Change(value: Work): List<Integer> verify \"change\" { ([1, 2, 1]) == [1, 2] } { return value.distinct(); }",
+        "value.distinct()",
+        "value.Value.Value")]
+    [InlineData(
+        "type Work: List<Integer>",
+        "pure Change(value: Work): List<Integer> verify \"change\" { ([1, 2, 1]) == [1, 2] } { return value.distinct(); }",
+        "value.distinct()",
+        "value.Value")]
+    [InlineData(
+        "type Values: Map<String, Integer>\ntype Work: Values",
+        "pure Change(value: Work): Map<String, Integer> verify \"change\" { (Map<String, Integer> { \"a\": 1 }) == Map<String, Integer> { } } { return value.remove(\"a\"); }",
+        "value.remove(\"a\")",
+        "value.Value.Value")]
+    [InlineData(
+        "type Work: Map<String, Integer>",
+        "pure Change(value: Work): Map<String, Integer> verify \"change\" { (Map<String, Integer> { \"a\": 1 }) == Map<String, Integer> { } } { return value.remove(\"a\"); }",
+        "value.remove(\"a\")",
+        "value.Value")]
+    public void ReceiverReplacement_PreservesEveryOwnedAliasHop(
+        string aliases, string function, string original, string replacement)
+    {
+        var variants = Generate($$"""
+            module Probe.AliasReceiverMutation
+
+            {{aliases}}
+
+            {{function}}
+            """);
+
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.IntrinsicCallReplacement, variant.Op);
+        Assert.Equal(original, variant.Original);
+        Assert.Equal(replacement, variant.Replacement);
+    }
+
     [Fact]
     public void AggregateLambdaRoles_PreserveNestedIntrinsicMutationSites()
     {

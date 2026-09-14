@@ -132,7 +132,8 @@ internal static class MutationVariantGenerator
         AstNode? replacement = signature.MutationKind switch
         {
             IntrinsicMutationKind.ReplaceMember => RenameMember(site.Node, signature.MutationMember!),
-            IntrinsicMutationKind.ReplaceWithReceiver => member.Object,
+            IntrinsicMutationKind.ReplaceWithReceiver =>
+                UnwrapReceiver(member.Object, operation.AliasHops),
             IntrinsicMutationKind.ReplaceWithHead => RenameMember(site.Node, "head"),
             IntrinsicMutationKind.ReverseResult =>
                 new MemberAccessExpr(site.Node, "reverse", site.Node.Location),
@@ -160,6 +161,13 @@ internal static class MutationVariantGenerator
             call with { Target = target },
         _ => null,
     };
+
+    private static AstNode UnwrapReceiver(AstNode receiver, int aliasHops)
+    {
+        for (var i = 0; i < aliasHops; i++)
+            receiver = new MemberAccessExpr(receiver, "Value", receiver.Location);
+        return receiver;
+    }
 
     // ---- Operator swaps -------------------------------------------------------
 

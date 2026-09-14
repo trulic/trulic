@@ -112,9 +112,10 @@ public class NumericNarrowingAnalyzerTests
 
         Assert.Collection(
             diagnostics,
-            first => AssertListTargetDiagnostic(first, 6, 15, "First", "Second"),
-            second => AssertListTargetDiagnostic(second, 9, 17, "List<Integer>", "List<Decimal>"),
-            third => AssertListTargetDiagnostic(third, 12, 8, "Integer", "String"));
+            first => AssertListCompatibilityDiagnostic(first, 6, 15, "First", "Second"),
+            second => AssertListCompatibilityDiagnostic(
+                second, 9, 17, "List<Integer>", "List<Decimal>"),
+            third => AssertListCompatibilityDiagnostic(third, 12, 8, "Integer", "String"));
     }
 
     private static void AssertListTargetDiagnostic(
@@ -124,6 +125,19 @@ public class NumericNarrowingAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(
             $"List literal mixes `{first}` and `{second}`. Add a direct `List<{first}>` or `List<{second}>` type annotation.",
+            diagnostic.Message);
+        Assert.Equal(line, diagnostic.Location.Line);
+        Assert.Equal(10, diagnostic.Location.Column);
+        Assert.Equal(length, diagnostic.Length);
+    }
+
+    private static void AssertListCompatibilityDiagnostic(
+        Diagnostic diagnostic, int line, int length, string first, string second)
+    {
+        Assert.Equal(DiagnosticCodes.ListLiteralNeedsElementType, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            $"List literal mixes `{first}` and `{second}`. Make the elements compatible or add a compatible direct `List<T>` type annotation.",
             diagnostic.Message);
         Assert.Equal(line, diagnostic.Location.Line);
         Assert.Equal(10, diagnostic.Location.Column);

@@ -191,6 +191,53 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.Equal(2, strongVariant.ExecutedRowCount);
     }
 
+    [Fact]
+    public void AliasReceiverReplacements_AllReachTheOracleWithoutVariantLoss()
+    {
+        const string source = """
+            module Probe.AliasReceiverMutation
+
+            type Text: String
+            type WorkText: Text
+            type Values: List<Integer>
+            type WorkValues: Values
+            type Index: Map<String, Integer>
+            type WorkIndex: Index
+
+            pure Window(value: WorkText): String
+              verify "window" { ("abc") == "b" }
+            { return value.slice(1, 1); }
+
+            pure Unique(values: WorkValues): List<Integer>
+              verify "unique" { ([1, 2, 1]) == [1, 2] }
+            { return values.distinct(); }
+
+            pure Without(values: WorkIndex): Map<String, Integer>
+              verify "without" { (Map<String, Integer> { "a": 1 }) == Map<String, Integer> { } }
+            { return values.remove("a"); }
+            """;
+        using var runner = new MutationRunner();
+
+        var report = runner.Run(Baseline(source));
+
+        Assert.Equal(3, report.EffectiveOracleSize);
+        Assert.Equal(3, report.Variants.Count);
+        Assert.Equal(3, report.DenominatorSize);
+        Assert.Equal(3, report.DistinguishedCount);
+        Assert.Equal(0, report.IndistinguishableCount);
+        Assert.All(report.Variants, variant =>
+        {
+            Assert.Equal(MutationOp.IntrinsicCallReplacement, variant.Variant.Op);
+            Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, variant.Outcome);
+            Assert.True(variant.SiteReached);
+            Assert.Equal(1, variant.ExecutedRowCount);
+            Assert.True(variant.CountsInDenominator);
+        });
+        Assert.Equal(
+            ["value.Value.Value", "values.Value.Value", "values.Value.Value"],
+            report.Variants.Select(variant => variant.Variant.Replacement).ToList());
+    }
+
     // ---- (b) oracle closure ---------------------------------------------------
 
     [Fact]

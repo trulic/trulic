@@ -796,11 +796,20 @@ public static class NumericNarrowingAnalyzer
             .Distinct(System.StringComparer.Ordinal)
             .ToList();
         if (names.Count < 2) return;
-        var choices = string.Join(" or ", names.Select(name => $"`List<{name}>`"));
+        var choices = composition.ElementTypes
+            .GroupBy(type => type.Type.Format(), System.StringComparer.Ordinal)
+            .Select(group => group.First())
+            .Where(target => composition.ElementTypes.All(
+                source => analysis.ConversionFrom(source, target) is not null))
+            .Select(target => $"`List<{target.Type.Format()}>`")
+            .ToList();
+        var remedy = choices.Count > 0
+            ? $"Add a direct {string.Join(" or ", choices)} type annotation."
+            : "Make the elements compatible or add a compatible direct `List<T>` type annotation.";
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ListLiteralNeedsElementType,
             $"List literal mixes {string.Join(" and ", names.Select(name => $"`{name}`"))}. "
-            + $"Add a direct {choices} type annotation.",
+            + remedy,
             DiagnosticSeverity.Error,
             list.Location)
         {

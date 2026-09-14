@@ -57,7 +57,8 @@ one seam function into the AST's string operators (normalizing the dual
 type-invalid edits are never generated. v1 catalog: relational, arithmetic,
 and boolean operator swaps; rounding-mode flips on rounded division;
 rejection-kind substitution within the declared closed set; decision-table
-cell flips.
+cell flips; and typed intrinsic replacements through compatible member
+substitution, receiver replacement, or flattened-result reversal.
 
 **Classification: native outcomes over `(state, reason)`, dogfooded.** The
 fold from a variant run to an outcome consumes `(VerificationState, Reason)`

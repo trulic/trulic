@@ -21,6 +21,9 @@ internal static class IntrinsicOperations
         IReadOnlyList<BoundType?> ArgumentTypes,
         IReadOnlyList<BoundTypeConversion?> Conversions)
     {
+        public int AliasHops =>
+            ResolvedReceiver?.AliasHops ?? ResolvedCollectionReceiver?.AliasHops ?? 0;
+
         public bool IsKnown =>
             (Signature is not null
              && (Called || Signature.AllowsProperty)

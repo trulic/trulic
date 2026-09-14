@@ -2678,10 +2678,11 @@ verify "Process Order" {
 
 A list literal preserves one owned element type when all elements agree.
 An `Integer` and a `Decimal` infer `Decimal` in either order. Other known
-different types require a direct `List<T>` target. For example, `[1, q]` where
-`q: Quantity` requires `List<Quantity>` or `List<Integer>`; that target selects
-alias validation or base unwrapping. `TRULIC2121` reports an untargeted mix.
-Unknown elements remain untyped, and nested containers do not widen recursively.
+different types require compatible elements or a compatible direct `List<T>`
+target. For example, `[1, q]` where `q: Quantity` accepts `List<Quantity>` or
+`List<Integer>`; that target selects alias validation or base unwrapping.
+`TRULIC2121` names those exact choices only when all elements fit them. Unknown
+elements remain untyped, and nested containers do not widen recursively.
 
 ```trulic ignore
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
@@ -5332,7 +5333,7 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 
 ## 6.12 Mutation Analysis (`compile mutate`)
 
-Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. `compile mutate` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. `compile mutate` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips, or a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
 
 The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
 
