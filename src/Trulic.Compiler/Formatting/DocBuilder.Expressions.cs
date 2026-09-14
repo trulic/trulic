@@ -182,29 +182,35 @@ internal sealed partial class DocBuilder
         ComparisonPatterns.AsLeadingOperatorPattern(pattern) is { } leading
             ? Doc.Concat(
                 T(leading.Operator + " "),
-                ParenIf(leading.Operand, NeedsParenthesesAsPrimaryAtom(leading.Operand)))
+                ParenIf(leading.Operand, NeedsParenthesesAsComparisonOperand(leading.Operand)))
             : Expr(pattern);
 
     /// <summary>
     /// A comparison pattern's operand that needs parentheses.
-    /// <c>ParseComparisonPattern</c> reads the operand with
-    /// <c>ParsePrimaryAtom</c>, which is TIGHTER than every level
-    /// <see cref="Prec"/> names. It reads a literal, a plain name, a type name
-    /// with the constructor and call forms after it. It also reads a
-    /// parenthesized expression. Nothing else. The grid's
-    /// comparison-pattern-operand position crosses each shape and atom here.
+    /// <c>ParseComparisonPattern</c> reads a postfix chain over the atoms
+    /// <c>ParsePrimaryAtom</c> admits, which is tighter than every level
+    /// <see cref="Prec"/> names, so a chain is spellable exactly when its own
+    /// HEAD is. A head the printer already wraps needs nothing here:
+    /// <c>(1 + 2).length</c> carries the pair <c>ParsePrimaryAtom</c> reads as
+    /// its atom. <c>ComparisonPatternOperandTests</c> crosses head kind against
+    /// chain kind; the parenthesis grid crosses each shape and atom.
     /// </summary>
-    private static bool NeedsParenthesesAsPrimaryAtom(AstNode operand) => operand switch
+    private static bool NeedsParenthesesAsComparisonOperand(AstNode operand) => operand switch
     {
+        MemberAccessExpr m =>
+            !(NeedsParenthesesAsPostfixTarget(m.Object) || AbsorbsAFollowingDot(m.Object))
+            && NeedsParenthesesAsComparisonOperand(m.Object),
+        IndexExpr ix =>
+            !NeedsParenthesesAsPostfixTarget(ix.Collection)
+            && NeedsParenthesesAsComparisonOperand(ix.Collection),
+        CallExpr c =>
+            !(Prec(c.Target) < PostfixLevel)
+            && NeedsParenthesesAsComparisonOperand(c.Target),
         // `None` prints as a word `ParsePrimaryAtom` has no case for.
         LiteralExpr l => l.Kind is LiteralKind.None,
         IdentifierExpr id => !ReadsAsAPlainOrTypeName(id.Name),
         QualifiedIdentifierExpr => false,
         ConstructExpr => false,
-        // The call form belongs to ParseTypeIdentExpr, thus a type-name head
-        // only. `ParsePrimaryAtom` answers a lower-case name with the name
-        // alone, and leaves the argument list unread.
-        CallExpr c => !AbsorbsAFollowingDot(c.Target),
         _ => true,
     };
 

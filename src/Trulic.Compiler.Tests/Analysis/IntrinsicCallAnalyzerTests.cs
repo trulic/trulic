@@ -59,7 +59,7 @@ public sealed class IntrinsicCallAnalyzerTests
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2119", diagnostic.Code);
+        Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal(
             "`startsWith` requires a `String` receiver, and `Subject.Sample.Items` has type `List<Integer>`.",
             diagnostic.Message);
@@ -98,7 +98,7 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             match =>
             {
-                Assert.Equal("TRULIC2119", match.Code);
+                Assert.Equal("TRULIC2120", match.Code);
                 Assert.Equal(
                     "`startsWith` requires a `String` argument, and `match …` has type `Integer`.",
                     match.Message);
@@ -107,7 +107,7 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             table =>
             {
-                Assert.Equal("TRULIC2119", table.Code);
+                Assert.Equal("TRULIC2120", table.Code);
                 Assert.Equal(
                     "`startsWith` requires a `String` argument, and `table (…)` has type `Integer`.",
                     table.Message);
@@ -153,7 +153,7 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             receiver =>
             {
-                Assert.Equal("TRULIC2119", receiver.Code);
+                Assert.Equal("TRULIC2120", receiver.Code);
                 Assert.Equal(
                     "`startsWith` requires a `String` receiver, and `if (…)` has type `Integer`.",
                     receiver.Message);
@@ -162,7 +162,7 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             argument =>
             {
-                Assert.Equal("TRULIC2119", argument.Code);
+                Assert.Equal("TRULIC2120", argument.Code);
                 Assert.Equal(
                     "`startsWith` requires a `String` argument, and `if (…)` has type `Integer`.",
                     argument.Message);
@@ -194,7 +194,7 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             diagnostic =>
             {
-                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("TRULIC2120", diagnostic.Code);
                 Assert.Equal("`startsWith` requires a `String` receiver, and `n` has type `Integer`.", diagnostic.Message);
                 Assert.Equal(6, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
@@ -202,7 +202,7 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("TRULIC2120", diagnostic.Code);
                 Assert.Equal("`endsWith` requires a `String` argument, and `1` has type `Integer`.", diagnostic.Message);
                 Assert.Equal(12, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
@@ -235,14 +235,14 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             diagnostic =>
             {
-                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("TRULIC2120", diagnostic.Code);
                 Assert.Equal("`distinct` requires a `List<T>` receiver, and `\"a\"` has type `String`.", diagnostic.Message);
                 Assert.Equal(new Ast.SourceLocation(8, 10), diagnostic.Location);
                 Assert.Equal(14, diagnostic.Length);
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("TRULIC2120", diagnostic.Code);
                 Assert.Equal("`startsWith` requires a `String` argument, and `value` has type `String`.", diagnostic.Message);
                 Assert.Equal(new Ast.SourceLocation(14, 10), diagnostic.Location);
                 Assert.Equal(21, diagnostic.Length);
@@ -272,21 +272,21 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             diagnostic =>
             {
-                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("TRULIC2120", diagnostic.Code);
                 Assert.Equal("`slice` takes 2 arguments, and this call passes 1.", diagnostic.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
                 Assert.Equal(10, diagnostic.Length);
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("TRULIC2120", diagnostic.Code);
                 Assert.Equal("`slice` requires an `Integer` argument at position 1, and `\"one\"` has type `String`.", diagnostic.Message);
                 Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
                 Assert.Equal(21, diagnostic.Length);
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2119", diagnostic.Code);
+                Assert.Equal("TRULIC2120", diagnostic.Code);
                 Assert.Equal("`slice` requires an `Integer` argument at position 2, and `false` has type `Boolean`.", diagnostic.Message);
                 Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
                 Assert.Equal(21, diagnostic.Length);
@@ -335,7 +335,7 @@ public sealed class IntrinsicCallAnalyzerTests
             """);
 
         Assert.Equal(5, diagnostics.Count);
-        Assert.All(diagnostics, diagnostic => Assert.Equal("TRULIC2119", diagnostic.Code));
+        Assert.All(diagnostics, diagnostic => Assert.Equal("TRULIC2120", diagnostic.Code));
         Assert.Equal(
             [
                 "`last` takes 0 arguments, and this call passes 1.",
@@ -364,7 +364,7 @@ public sealed class IntrinsicCallAnalyzerTests
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2119", diagnostic.Code);
+        Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal("`distinct` must be called with parentheses.", diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
         Assert.Equal(14, diagnostic.Length);
@@ -389,7 +389,7 @@ public sealed class IntrinsicCallAnalyzerTests
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2119", diagnostic.Code);
+        Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal(
             "`last` requires a `List<T>` receiver, and `Subject.Sample.Label` has type `String`.",
             diagnostic.Message);
@@ -442,7 +442,7 @@ public sealed class IntrinsicCallAnalyzerTests
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2119", diagnostic.Code);
+        Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal("`remove` requires a `CustomerId` key, and `key` has type `OrderId`.", diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(17, 10), diagnostic.Location);
         Assert.Equal(18, diagnostic.Length);
@@ -475,7 +475,7 @@ public sealed class IntrinsicCallAnalyzerTests
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2119", diagnostic.Code);
+        Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal("`distinct` requires an element type with declared equality, and `Auditable` has none.", diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(20, 10), diagnostic.Location);
         Assert.Equal(17, diagnostic.Length);
@@ -511,7 +511,7 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             indexed =>
             {
-                Assert.Equal("TRULIC2119", indexed.Code);
+                Assert.Equal("TRULIC2120", indexed.Code);
                 Assert.Equal("`last` requires a `List<T>` receiver, and `rows[0]` has type `Integer`.", indexed.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 10), indexed.Location);
                 Assert.Equal(12, indexed.Length);
@@ -562,14 +562,14 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             equality =>
             {
-                Assert.Equal("TRULIC2119", equality.Code);
+                Assert.Equal("TRULIC2120", equality.Code);
                 Assert.Equal("`distinct` requires an element type with declared equality, and `Auditable` has none.", equality.Message);
                 Assert.Equal(new Ast.SourceLocation(9, 10), equality.Location);
                 Assert.Equal(15, equality.Length);
             },
             identity =>
             {
-                Assert.Equal("TRULIC2119", identity.Code);
+                Assert.Equal("TRULIC2120", identity.Code);
                 Assert.Equal("`remove` requires a `Key` key, and `key` has type `Key`.", identity.Message);
                 Assert.Equal(new Ast.SourceLocation(15, 10), identity.Location);
                 Assert.Equal(18, identity.Length);

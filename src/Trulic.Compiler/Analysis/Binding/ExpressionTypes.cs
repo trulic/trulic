@@ -1283,6 +1283,23 @@ internal static class ExpressionTypes
         op is "<" or "<=" or ">" or ">=";
 
     /// <summary>
+    /// Whether the language defines a binary expression whose LEFT operand is a
+    /// <c>String</c> and whose operator is <paramref name="op"/>. The table
+    /// above answers for what it governs; equality is added because the table
+    /// declines that pair to <c>TRULIC2116</c> rather than refusing it.
+    /// <para>
+    /// Asked by <c>Parser.StringContinuesAsCondition</c>: a leading string in a
+    /// <c>check</c> clause is the condition's left operand exactly when an
+    /// expression continues from it, and a label otherwise (#210). Reading the
+    /// answer here rather than listing the operators keeps the two in step when
+    /// the table gains a <c>String</c> pair.
+    /// </para>
+    /// </summary>
+    public static bool StringTakesOperator(string op) =>
+        op is "==" or "!="
+        || ClassifyScalarArithmetic(op, "String", "String").Result is not null;
+
+    /// <summary>
     /// A governed name that is neither a number nor temporal: one the table
     /// above refuses every operator over.
     /// </summary>

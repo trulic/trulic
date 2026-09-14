@@ -159,10 +159,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   points. `List.last` returns an `Option`. `List.distinct()` keeps the first
   value under declared equality. `List.flatten` removes one list level.
   `Map.remove(key)` returns a new map and accepts an absent key. The binder
-  reports `TRULIC2119` when a receiver, argument, call form, or equality
+  reports `TRULIC2120` when a receiver, argument, call form, or equality
   contract is invalid. Mutation analysis now perturbs each operation. The
   mutation-run artifact schema is `0.3` because its operation enum adds
   `IntrinsicCallReplacement`.
+- **`TRULIC2119` refuses a call whose `contextual` callee needs a capability the
+  caller does not hold.** A capability is a parameter, so a call must supply it,
+  and only the caller's own `using [...]` clause can. A `pure` caller holds
+  none, and a `contextual` caller holds exactly what it declares; both left the
+  emitter nothing to thread, so the call reached Roslyn as `CS7036` with
+  `compile check` clean (#655's last paragraph, #657). One code covers both,
+  because both ask whether the caller's capability set covers the callee's. The
+  message names the caller, the callee and every capability the caller cannot
+  supply, and the `help:` line names the remedy. The rule reads one relation, so
+  the bare, qualified and member-call spellings are one call site, and a
+  `contextual` callee that declares no capability stays callable from anywhere.
+  An `extern` caller holds none either, and takes its own remedy: an `extern`
+  cannot declare a capability without ceasing to be host-implemented (ADR-0005).
+  A pattern head is a binder, so a variant that shares a callee's name stays
+  legal, and a member spelling is read by the bare name the emitted call binds.
+  The caller is the declaration that CONTAINS the call: a `shape` and a
+  function may share a name, and the shape's `check` keeps the shape's scope.
+  `docs/language-reference.md` §4.4 states the rule and where it stops.
+  **Breaking:** a program that wrote such a call no longer passes
+  `compile check` — it did not emit before either.
 - **`TRULIC2118` refuses an intrinsic a `Bytes` receiver does not carry.** A
   byte string answers `length`, `get`, `contains`, `take`, `drop` and
   `reverse`, and the three truncations give a `Bytes` back. `map`, `fold`,
@@ -193,7 +213,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A `with` expression keeps its base type, and established operators keep their
   built-in result identity. List literals infer built-in numeric widening in
   either order. Other known element-type mixtures require an explicit direct
-  `List<T>` target and report `TRULIC2120` without one.
+  `List<T>` target and report `TRULIC2121` without one.
 - **Type identity now survives intrinsic binding and boundary-parser emission.**
   The binder keeps each built-in, declaration, type parameter, and nested type
   argument tied to its declaring module. Intrinsic analysis, emission,
@@ -202,6 +222,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   generic, and alias-base dispatch. Generated parse calls now qualify their
   declared target, including scalar and list fields that share the target
   type's name (#731).
+- **A comparison pattern's operand stopped at its head, and a labelled `check`
+  lost its label to a parenthesis (#979, #880).** Two productions read less than
+  the author wrote.
+  - **The operand of `> value` is a postfix expression.** The parser read the
+    operand at the atom alone, and the caller's postfix loop then attached the
+    suffixes to the COMPARISON: `(> limits.Heavy) => 100` became
+    `(_ > limits).Heavy`, which `compile check` accepted and the host compiler
+    refused. The operand now takes its own `.member`, `[index]` and `(args)`
+    suffixes, so `> limits.Heavy`, `> cap(zone)` and `> rows[0].Qty` each read
+    as one operand, and `compile format` writes them back without the
+    parentheses it needed before. The heads the operand admits do not move, and
+    every other form keeps the parse diagnostic it had. A `match` over such an
+    operand now draws TRULIC2030, the same code the same match over a literal
+    draws, in place of TRULIC2102. §4.7.2 states the grammar, and the two limits
+    below it that nothing enforces: a non-constant operand reaches the host
+    compiler, which is the wider pattern-constantness gap #880 owns, and so does
+    a comparison predicate over a `String` subject.
+  - **`check "at-least-18" (value >= 18)` keeps its label.** A leading string is
+    the label only when the token after it cannot continue the condition, and
+    that list was hand-written. It now asks one question — does the language
+    define an expression that continues from a `String` through the token — and
+    reads the binary half from the scalar table TRULIC2117 raises on, so a
+    `String` pair added there reaches the parser with no second edit. The
+    readings that move: a `(` opens the condition, because nothing is callable
+    through a string literal, so the label survives where before it became a
+    call head and the emitted C# called a string; a `&&` or a `||` leaves the
+    string as the label and the parse reports the operator, where before
+    `check "lbl" && (value > 0)` passed `compile check` and emitted
+    `("lbl" && (value > 0))`, which the host compiler refuses; a `*` or a `/`
+    is refused at the same position rather than by TRULIC2117; and a `rejects`
+    straight after the label is a parse error naming the missing condition,
+    where before the label became a `String` condition the emitted guard
+    negated. The tokens a `String` genuinely continues through — `+`, the
+    comparisons, `.` and `[` — keep the string as the condition, so
+    `check "US" == country` and `check "x".length > 0` are unchanged, and the
+    question is asked of an OPERATOR rather than of a token whose text spells
+    one, so a second string literal after the label leaves it alone. A `-` is
+    held against the rule while a `check` condition may hold a non-`Boolean`.
+    §3.6.4 states all of it.
+  - **`compile format` writes the label back with the condition it had.** The
+    printer wrote the label and then the bare condition, so a condition the
+    parser reads as a continuation of the label string came back bound to the
+    label: `check "in-range" (-value < 0)` — the form §3.6.4 prescribes — became
+    `check "in-range" -value < 0`, which the same CLI then refused with
+    TRULIC2117, and a second pass moved the bytes again. The printer now asks
+    the parser's own question of the first token it is about to write, and
+    parenthesizes a condition that question claims. One rule, both directions.
 - **`Decimal` overflow reached no verdict, in either tier (#979, #910).** A
   `Decimal` throws when a result leaves its range, and neither tier said so.
   - **A conjecture over an overflowing body ended the run.** The sampler caught

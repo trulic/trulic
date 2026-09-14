@@ -981,6 +981,35 @@ public class TransitionAnalyzerTests
         Assert.Contains("wildcard", warning.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// The code a comparison-pattern match answers does not depend on the
+    /// operand's shape. <c>ComparisonPatterns.IsLeadingOperatorPattern</c> reads
+    /// the arm's node kind, so an operand that changes that kind changes which
+    /// rule reaches the match.
+    /// </summary>
+    [Theory]
+    [InlineData("100.00")]
+    [InlineData("limits.Heavy")]
+    [InlineData("cap(1)")]
+    [InlineData("rows[0]")]
+    public void Match_ComparisonPatterns_AnswerTheSameCode_WhateverTheOperand(string operand)
+    {
+        var (func, symbols) = ParseFunctionWithSymbols($$"""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                > {{operand}} => "high"
+                <= {{operand}} => "low"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.NotNull(warning);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("wildcard", warning.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void Match_ComparisonPatterns_GuardedWildcard_DoesNotSuppressWarning()
     {

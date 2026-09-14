@@ -3264,6 +3264,44 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// The capabilities each <c>contextual</c> callee this module can SEE
+    /// declares (ADR-0011), by BARE name, first declaration wins.
+    /// <para>
+    /// This is the map <c>ExpressionEmitter</c> threads capability arguments
+    /// from, so it is the answer to "does this spelling name a capability-bearing
+    /// callee" — and both the emitter and
+    /// <see cref="ModuleAnalysis.CallCallee"/> read it FROM HERE. Two builders
+    /// over one fact is the drift #648 names; a rule more precise than this one
+    /// declines a spelling the emitter still lowers, which ADR-0030 calls the
+    /// bug rather than the caution.
+    /// </para>
+    /// <para>
+    /// The key is the bare name and nothing else, because that is the key the
+    /// emitter uses. A member spelling carries no receiver test here for the
+    /// same reason: <see cref="TryRewriteUfcsCall"/> never reaches its receiver
+    /// check for a <c>contextual</c> callee — the kind gate above it returns
+    /// first — so the emitted call binds the spelling whatever the receiver is.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> VisibleCalleeCapabilities(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        var capabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var (decl, _) in VisibleDeclarations(module, allModules, moduleLookup))
+        {
+            if (decl is FunctionDecl { Kind: FunctionKind.Contextual } contextual
+                && contextual.Capabilities.Count > 0
+                && !capabilities.ContainsKey(contextual.Name))
+            {
+                capabilities[contextual.Name] = contextual.Capabilities;
+            }
+        }
+        return capabilities;
+    }
+
+    /// <summary>
     /// The declared name of a kind the visibility indexes in this method key on
     /// — field owners, aliases and pure functions — or null for anything else,
     /// which the import filter then never admits.

@@ -99,7 +99,7 @@ pure Area(s: Shape): Integer
 
 ### A `pure` function may call a `contextual` one; nothing reports it [run]
 
-```trulic
+```trulic fails TRULIC2119
 module Probe.PureCallsContextual
 
 contextual Stamp(s: String): String using [Moment]
@@ -115,7 +115,7 @@ pure Caller(s: String): String
 }
 ```
 
-`compile check` passes. Emission fails in Roslyn with CS7036 (`no argument for 'moment'`); pinned by `probes/979-pure-calls-contextual`. `CONTEXT.md` says a contextual function "Cannot be called from a pure function"; `docs/language-reference.md` never states the rule, and no diagnostic code names it. Issue #655's title covers contextual-to-contextual threading; its last paragraph says the pure-caller case should be a `compile check` failure. The #655 probe is now `clean`, so the titled half is fixed and the untitled half is not. #655 is underspecified: the remaining defect needs its own title, and the reference needs the rule.
+**Fixed.** `compile check` now refuses the block above as TRULIC2119, which is the code the fence flag re-measures, and `docs/language-reference.md` §4.4 states the rule the code holds. `probes/979-pure-calls-contextual` is `rejected TRULIC2119` and cites #655. The finding as measured: `compile check` passed and emission failed in Roslyn with CS7036 (`no argument for 'moment'`); `CONTEXT.md` said a contextual function "Cannot be called from a pure function" while the reference stated nothing and no diagnostic code named it. Issue #655's title covers contextual-to-contextual threading and its last paragraph named this half; one code now covers the pure caller and #657's contextual caller together, because both ask whether the caller's capability set covers the callee's.
 
 ### `tag … blocks` cannot express what the reference §9 says it does [run]
 

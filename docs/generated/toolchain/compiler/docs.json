@@ -2625,6 +2625,26 @@
                 },
                 {
                   "inputs": [
+                    "2",
+                    "\"TRULIC2120\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "\"TRULIC2121\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
                     "3",
                     "\"TRULIC3002\""
                   ],

@@ -2875,4 +2875,75 @@ pure Greet(user: User): String
         var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
         Assert.Null(check.Label);
     }
+
+    [Fact]
+    public void CheckLabel_ParenthesizedCondition_KeepsTheLabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            type Age: Integer
+              check "at-least-18" (value >= 18) rejects InvalidAge
+            """);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        Assert.Equal("at-least-18", check.Label);
+        var condition = Assert.IsType<BinaryExpr>(check.Condition);
+        Assert.Equal(">=", condition.Operator);
+        Assert.Equal("value", Assert.IsType<IdentifierExpr>(condition.Left).Name);
+    }
+
+    [Theory]
+    [InlineData("(value >= 18)")]
+    [InlineData("(value >= 18) && (value < 130)")]
+    [InlineData("(value + 1) > 19")]
+    [InlineData("(value).length > 0")]
+    public void CheckLabel_ParenthesizedCondition_KeepsTheLabelInEveryShape(string condition)
+    {
+        var module = Parse($"""
+            module Test.Labels
+
+            type Age: Integer
+              check "bounded" {condition} rejects InvalidAge
+            """);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        Assert.Equal("bounded", check.Label);
+        Assert.IsType<BinaryExpr>(check.Condition);
+    }
+
+    [Fact]
+    public void CheckCondition_StringIndex_IsNotAlabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            type Code: String
+              check "ABC"[0] == value rejects InvalidCode
+            """);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        Assert.Null(check.Label);
+        var condition = Assert.IsType<BinaryExpr>(check.Condition);
+        Assert.IsType<IndexExpr>(condition.Left);
+    }
+
+    [Fact]
+    public void CheckLabel_ParenthesizedConditionOnAFunction_KeepsTheLabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            error OrderError {
+              TooLong
+            }
+
+            pure Trim(order: String): String
+              rejects OrderError
+              check "within-cap" (order.length < 10) rejects OrderError.TooLong
+            {
+              return order;
+            }
+            """);
+        var check = Assert.Single(module.Declarations.OfType<FunctionDecl>().Single().Checks);
+        Assert.Equal("within-cap", check.Label);
+        Assert.IsType<BinaryExpr>(check.Condition);
+    }
 }

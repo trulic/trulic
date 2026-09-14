@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Parsing;
 
 namespace Trulic.Compiler.Formatting;
 
@@ -80,17 +82,45 @@ internal sealed partial class DocBuilder
     private Doc BuildCheckClause(CheckClause c)
     {
         // The optional label (#210) renders as a leading string literal between
-        // `check` and the condition so `compile format` round-trips it.
+        // `check` and the condition. A condition whose first token the parser
+        // would read as a continuation of that string takes parentheses, or the
+        // re-parse binds it to the label instead.
         var head = c.Label is null ? T("check ") : T("check " + Quote(c.Label) + " ");
+        var condition = c.Label is not null && ContinuesTheLabel(c.Condition)
+            ? Doc.Concat(T("("), Expr(c.Condition), T(")"))
+            : Expr(c.Condition);
         var main = Doc.Group(Doc.Concat(
             head,
-            Expr(c.Condition),
+            condition,
             Doc.Indent(Doc.Concat(Doc.Line, T("rejects "), Expr(c.RejectsExpr)))));
 
         if (c.Because is null)
             return main;
 
         return Doc.Concat(main, Doc.Indent(Doc.Concat(Doc.Hardline, T("because " + Quote(c.Because)))));
+    }
+
+    /// <summary>
+    /// Whether the first token of the printed condition is one
+    /// <see cref="Syntax.Parsing.Parser.StringContinuesAsCondition"/> reads as a
+    /// continuation of the label's string literal. The printer asks the parser's
+    /// own question, on the bytes it is about to write, rather than keeping a
+    /// second list that the two owners could drift apart.
+    /// <para>
+    /// Text the lexer cannot read answers YES. Parentheses always re-parse as a
+    /// labelled check and a bare condition may not, so the answer this method
+    /// cannot determine is the one that keeps the program. The input is a render
+    /// of an expression the parser already produced, so no source reaches that
+    /// branch: it is unreachable rather than conservative, and
+    /// <c>CheckLabelContinuationTests</c> covers the determined answers only.
+    /// </para>
+    /// </summary>
+    private static bool ContinuesTheLabel(AstNode condition)
+    {
+        var lexed = Lexer.Tokenize(Formatter.FormatExpression(condition));
+        return lexed.Diagnostics.Count > 0
+            || lexed.Tokens.Count == 0
+            || Parser.StringContinuesAsCondition(lexed.Tokens[0]);
     }
 
     // -------------------------------------------------------------------------

@@ -612,6 +612,18 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 ScalarArithmeticAnalyzer.Analyze(module, analyses.For(module)));
 
+        // Phase 28: a call whose contextual callee needs a capability the
+        // calling function does not hold (#655 last paragraph, #657,
+        // TRULIC2119). `FunctionEmitter` appends one required parameter per
+        // declared capability, and only the caller's own `using [...]` list can
+        // fill them, so the emitted call reached Roslyn as CS7036 with
+        // `compile check` clean. Runs on the rewritten AST that codegen sees:
+        // the UFCS lowering moves a primitive-receiver call between spellings,
+        // and the rule must read the one the emitter lowers.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                CallCapabilityAnalyzer.Analyze(module, analyses.For(module)));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no

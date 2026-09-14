@@ -240,7 +240,7 @@ Characteristics:
 - Must declare required capabilities with `using [...]` clause after return type
 - Capabilities are parameters, not global context
 - Used only for system boundary interactions
-- Cannot be called from pure functions
+- Callable only from a scope that holds the capabilities it declares — see [§4.4](#44-capability-access-in-contextual-functions)
 
 ### Available Capabilities
 
@@ -2096,6 +2096,16 @@ Labels apply uniformly to all four check surfaces (type aliases, shape/entity in
 - **Optional everywhere.** Omitting a label is never a diagnostic; unlabelled checks fall back to a positional documentation anchor.
 - **Unique within the containing declaration** (a type alias, a shape/entity's invariants, a function's preconditions, or a transitions block as one scope). A duplicate is **`TRULIC2074`**.
 - **Format**: `[a-zA-Z][a-zA-Z0-9_-]*`, 1–48 characters, so a label works as an anchor fragment and a localization key. A malformed label is **`TRULIC2075`**.
+- **Which leading string is the label.** A condition can itself begin with a string, so one question decides: does the language define an expression that *continues* from a `String` through the next token? A `String` joins with `+`, orders, compares with `==` and `!=`, and takes the `.` and `[` postfixes (§3.1.2). So `check "US" == country` and `check "x".length > 0` each read the string as the condition's left operand. The question is asked of an *operator*, not of a token whose text spells one: after `check "lbl"`, a second string literal `"+"` leaves the label alone. Every other token makes the string the **label**, and that includes a condition in parentheses — nothing is callable through a string literal, so a `(` never continues one:
+
+```trulic
+type Age: Integer
+  check "at-least-18" (value >= 18) rejects InvalidAge
+```
+
+- **One token is held against that rule.** A `-` keeps the string as the condition, although no expression continues a `String` through it: `check "x" - 1` is `String - Integer`, which **`TRULIC2117`** refuses. A `check` condition is not required to hold a `Boolean` (`probes/996-check-condition-is-never-boolean`), so reading the string as a label there would accept `check "high" - 1`, whose emitted guard negates a number. To label a condition that opens with a minus, write the parenthesized form: `check "in-range" (-value < 0) rejects InvalidAge`.
+- **A label with no condition is a parse error.** `check "at-least-18" rejects InvalidAge` names the check and states nothing, and the parser reports the missing condition at `rejects`.
+- **The `[` continuation has no compiling program behind it.** A `String` takes an index in the grammar and in analysis, and the emitted C# does not resolve it, so `check "ABC"[0] == value` passes `compile check` and reaches the host compiler (`probes/996-string-index-reaches-the-host`). The label rule reads `[` as a continuation because the *parser* accepts that reading; use `.contains` or a comparison until the index has a lowering.
 
 ---
 
@@ -2670,7 +2680,7 @@ A list literal preserves one owned element type when all elements agree.
 An `Integer` and a `Decimal` infer `Decimal` in either order. Other known
 different types require a direct `List<T>` target. For example, `[1, q]` where
 `q: Quantity` requires `List<Quantity>` or `List<Integer>`; that target selects
-alias validation or base unwrapping. `TRULIC2120` reports an untargeted mix.
+alias validation or base unwrapping. `TRULIC2121` reports an untargeted mix.
 Unknown elements remain untyped, and nested containers do not widen recursively.
 
 ```trulic ignore
@@ -2797,7 +2807,7 @@ member vocabulary, not because they are collection operations. A member with
 arguments requires parentheses. The zero-argument projections accept the
 property and call spellings, except `distinct`, which requires `x.distinct()`.
 
-The compiler reports `TRULIC2119` when `startsWith`, `endsWith`, `slice`,
+The compiler reports `TRULIC2120` when `startsWith`, `endsWith`, `slice`,
 `last`, `distinct`, `flatten`, or `remove` has a wrong receiver, argument,
 arity, or call form. The diagnostic names the operation and the offending
 type. `slice` accepts numeric values that fill an `Integer` slot. `remove`
@@ -3198,6 +3208,100 @@ Each capability provides specific functionality:
 - **Moment**: Current UTC time as `DateTimeOffset`
 - **CauseId**: Correlation/causality ID as `Guid`
 
+### Who may call a contextual function
+
+A capability is a **parameter**, so a call must supply it. The generated code
+appends one required parameter per declared capability (ADR-0011), and a call
+site fills those parameters from the capabilities the **caller** declares. That
+gives one rule with two halves:
+
+- A `pure` function declares no capability, so it cannot call a `contextual`
+  function that declares one.
+- A `contextual` function may call only a `contextual` function whose `using`
+  set its own `using` set covers.
+- An `extern` function declares no capability either, and it cannot take one:
+  its `check` clauses must call only functions that require none. An `extern`
+  that became `contextual` would stop being host-implemented ([ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md)).
+
+`compile check` refuses all three as the error **TRULIC2119**, which names the
+caller, the callee and every capability the caller cannot supply. For a `pure`
+or a `contextual` caller the remedy is that caller's own `using [...]` clause:
+declare the caller `contextual` with the capability, or call a function that
+requires none. For an `extern` caller only the second remedy applies.
+
+```trulic fails TRULIC2119
+module Docs.CapabilityScope
+
+contextual Stamp(s: String): String
+  using [Moment]
+  verify "stamp" {
+    ("x") == "x"
+  }
+{
+  return s;
+}
+
+pure Caller(s: String): String
+  verify "caller" {
+    ("p") == "p"
+  }
+{
+  return Stamp(s);
+}
+```
+
+A `contextual` function that declares **no** capability is callable from
+anywhere: it takes no capability parameter, so there is nothing to supply.
+
+The rule is over the capability relation, not over where the text sits, so the
+call spelling does not change it: a bare call, a qualified call through an
+import and the member-call spelling `s.Stamp()` are one call site. A **pattern**
+is not a call site. `Ready(a) =>` in a `match` arm or a `table` row binds a
+payload, so a variant that shares a `contextual` function's name is legal.
+
+One spelling escapes the rule today. A receiver whose name is **capitalised** —
+`Settings.Read()` over a parameter named `Settings` — parses as a qualified name
+rather than a member path, so TRULIC2119 does not see it and the host compiler
+reports the missing argument instead. Resolving a dotted head as a value is
+#694's rule; `probes/979-a-capitalised-receiver-parses-as-a-qualified-name`
+records the case.
+
+#### Where the rule stops
+
+TRULIC2119 reads the capability set of the calling **function** — the
+declaration that CONTAINS the call, not one that shares its name. A `shape`, an
+`entity` and a refined `type` alias each share a namespace with nothing, so a
+`shape Guard` and a `pure Guard` both answer to `App.Guard`, and the shape's
+`check` keeps the shape's scope. A `projection` is the exception: it takes the
+function namespace, so `projection Guard` beside `pure Guard` is `TRULIC2003`.
+
+Every other place that lowers a call is outside the rule, and the host compiler
+reports the missing argument there instead. The six places below each keep a
+probe and a compiled test cell:
+
+| Place | What happens today |
+| :--- | :--- |
+| A `verify` row's expected value | The host compiler reports the missing argument. |
+| An `example` value | The host compiler reports the missing argument. |
+| A `shape` or `entity` declaration `check` | The host compiler reports the missing argument. |
+| A refined `type` alias `check` | The host compiler reports the missing argument. |
+| A `projection` handler | The host compiler reports the missing argument. |
+| A `transitions` arrow's `check` | The host compiler reports the missing argument, even when the block declares `using [...]`. |
+
+Do not call a `contextual` function from any of them. Every place above except
+the last holds no `using [...]` clause, so nothing can supply the capability.
+A `transitions` block does hold one, and the generated code does not yet read it.
+
+The table is not the whole list. A projection's `init` block, a transition
+arrow's `with`-update and a `verify` row's **inputs** are outside for the same
+reason, and each was measured once as `CS7036`; none of the three keeps a probe.
+A tag argument is different again: it lowers no call at all, so a `contextual`
+call written there reaches neither this rule nor the host compiler.
+
+A `proof` or a `conjecture` row is different again. Neither becomes host code,
+so a `contextual` call in one runs on the frozen capability values §6.5
+describes.
+
 ## 4.6 Implicit Input Binding (The Facade)
 
 Trulic keeps function signatures clean by emitting a **facade** — a generated
@@ -3301,6 +3405,12 @@ Tables support:
 - **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`, `== value`
 - **Literal Matches**: Exact value comparisons
 
+**The operand of a comparison predicate.** The parser reads a **postfix expression**: a literal, a name, a qualified name, a construction (`Row { X: 1 }`), or a parenthesized expression, followed by any number of `.member`, `[index]` and `(args)` suffixes. So `> limits.Heavy`, `> cap(zone)`, `> rows[0].Qty` and `> (base + margin)` are each one operand. An operand that opens with any other form — `-1`, a list literal, `None`, `Some(x)`, an `if`, a `match` or a `table` — is a parse error, and parentheses give it a spelling the parser reads: `> (-1)`.
+
+The operand is a postfix expression and **not** an arithmetic one. An infix operator after it belongs to the *enclosing* expression, so `> limits.Heavy + 1` reads as `(_ > limits.Heavy) + 1` and reaches the host compiler as a reference to the synthetic placeholder (`probes/996-comparison-operand-reassociates-a-trailing-operator`). Parenthesize to keep the arithmetic inside the operand: `> (limits.Heavy + 1)`. That fixes the *association* only — the result is a non-constant operand, which the next paragraph's first limit covers, so it does not yet build either.
+
+Two limits sit below this grammar, and no rule enforces either. The emitted C# is a relational pattern, which the host compiler requires to be **constant**, so a non-constant operand reaches the host unrefused ([#880](https://github.com/trulic/trulic/issues/880)). A relational pattern also applies to ordered primitives only, so a comparison predicate over a `String` subject reaches the host as well (`probes/996-comparison-pattern-over-a-string-subject`), which is the restriction §4.7.6 states and nothing checks.
+
 ### 4.7.3 Semantics & Tooling Guarantees
 
 Tooling enforces three critical properties across two tiers: `compile check` runs fast syntactic warnings (a fully-wildcard shadow row, the open-domain "add a wildcard" reminder), and `compile verify` discharges the exact guarantees below through the SMT solver — exactly as `match`-under-guards works (a structural warning in the compiler plus a verification condition in the verifier).
@@ -3400,7 +3510,7 @@ When to use `match`:
 Beyond union variants, `match` arms admit the same non-variant pattern grammar as `table` rows, so a single input can be classified by predicate without a degenerate one-column `table`:
 
 - **Wildcards**: `_` matches any value
-- **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`
+- **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value` — the operand grammar is the one §4.7.2 states
 - **Literal Matches**: exact value comparisons
 
 ```trulic
