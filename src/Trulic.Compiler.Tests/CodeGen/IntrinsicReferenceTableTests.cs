@@ -44,7 +44,7 @@ public class IntrinsicReferenceTableTests
             ["set"] = "Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts",
             ["map"] = "Transform each element → a sequence of results",
             ["filter"] = "Keep elements matching a predicate → a sequence",
-            ["sort"] = "Stable ascending order by a key selector → a sequence; string keys by code point (§3.1.2)",
+            ["sort"] = "Stable ascending order by a key selector → a sequence; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034)",
             ["split"] = "Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it with `let` or index it (§3.1.2)",
             ["fold"] = "Left fold with a seed → scalar",
             ["reduce"] = "Left fold without a seed → scalar",

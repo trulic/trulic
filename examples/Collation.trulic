@@ -1,0 +1,23 @@
+module Examples.Collation
+
+rationale {
+  A contextual rule names the linguistic order it needs. The host supplies
+  the table for that order. A verify row names the order with a BCP 47
+  collation identifier.
+}
+
+/// Sorts names through the order supplied for this invocation.
+contextual SortNames(names: List<String>): List<String>
+  using [Collation]
+  verify "å follows z in Swedish" {
+    (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"]
+  }
+  verify "Swedish differs from ordinal" {
+    (["Zed", "aron"], "sv-SE") == ["aron", "Zed"]
+  }
+  verify "English differs from ordinal" {
+    (["Zed", "Åke"], "en") == ["Åke", "Zed"]
+  }
+{
+  return names.sort(name => name, Collation);
+}

@@ -136,3 +136,14 @@
   - `"every"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
   - `"last"` == CollectionOperationLookup.Unknown
 
+### `pure IsCollatedSort(name: String, arity: Integer): Boolean`
+
+Whether this call shape is the contextual linguistic sort overload.
+
+**Verified behaviors:**
+
+- **only the collated sort form** _[verified]_
+  - `("sort", 2)` == true
+  - `("sort", 1)` == false
+  - `("map", 2)` == false
+

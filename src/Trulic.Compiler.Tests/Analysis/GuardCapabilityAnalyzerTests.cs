@@ -5,7 +5,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// TRULIC2085 (#377, wave 1): capability access (`Moment`, `CauseId`) is
+/// TRULIC2085 (#377, wave 1): contextual capability access is
 /// forbidden inside a `match` arm's `when` guard. Ordered first-match makes arm
 /// order a specification detail, sound only while guards are pure functions of
 /// already-bound values.
@@ -84,6 +84,29 @@ public class GuardCapabilityAnalyzerTests
         var diags = GuardCapabilityAnalyzer.Analyze(module);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
         Assert.Contains("CauseId", error.Message);
+    }
+
+    [Fact]
+    public void CollationInGuard_ProducesTRULIC2085_NamingIt()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.CollationGuard
+            contextual Describe(n: Integer): String
+              using [Collation] {
+              return match n {
+                _ when Collation == Collation => "ordered"
+              };
+            }
+            """);
+
+        var errors = GuardCapabilityAnalyzer.Analyze(module)
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.GuardCapabilityAccess)
+            .ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.All(errors, error => Assert.Contains("Collation", error.Message));
+        Assert.Equal(
+            [new Ast.SourceLocation(5, 12), new Ast.SourceLocation(5, 25)],
+            errors.Select(error => error.Location).ToList());
     }
 
     [Fact]

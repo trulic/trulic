@@ -19,6 +19,9 @@ public static class CapabilityDefaults
     /// <summary>The default <c>CauseId</c> observed by <c>contextual</c> verifies.</summary>
     public static Guid CauseId => Canonical.CauseId;
 
+    /// <summary>The default <c>Collation</c> observed by contextual verifies.</summary>
+    public static Trulic.Runtime.Collation Collation => Canonical.Collation;
+
     /// <summary>
     /// Default seed for stochastic operations. The conjecture sampler
     /// overrides this per block by deriving from <c>{logicHash, trulicVersion}</c>

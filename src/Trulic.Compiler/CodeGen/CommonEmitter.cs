@@ -182,6 +182,7 @@ public static class CommonEmitter
             // rule and the boundary parser both call this method. No text
             // reaches a TimeSpan through a looser reading.
             ["Duration"] = "TrulicDuration.Parse({0})",
+            ["Collation"] = "Trulic.Runtime.Collation.For({0})",
         };
 
     private const string InvariantCulture = "System.Globalization.CultureInfo.InvariantCulture";
@@ -191,7 +192,7 @@ public static class CommonEmitter
     /// set from the owner rather than scrape it out of a consumer's source.
     /// </summary>
     public static System.Collections.Generic.IEnumerable<string> StringLiteralScalarNames =>
-        StringLiteralScalars.Keys;
+        StringLiteralScalars.Keys.Where(name => !Analysis.Capabilities.IsCapabilityOnlyType(name));
 
     /// <summary>
     /// The C# type a string literal in a <paramref name="trulicType"/> position
@@ -230,7 +231,12 @@ public static class CommonEmitter
     /// lowers to a host primitive" and "this name happens to spell one".
     /// </para>
     /// </summary>
-    public static bool IsHostScalarType(string csType) => HostScalarTypes.Contains(csType);
+    public static bool IsHostScalarType(string csType) =>
+        HostScalarTypes.Contains(csType)
+        && !Analysis.Capabilities.Declared.Any(capability =>
+            Analysis.Capabilities.DeclaredType(capability) is { } type
+            && Analysis.Capabilities.IsCapabilityOnlyType(type.Name)
+            && string.Equals(MapType(type.Name), csType, System.StringComparison.Ordinal));
 
     /// <summary>
     /// The built-in TRULIC names the scalar ABI lowers to a different host
@@ -245,7 +251,7 @@ public static class CommonEmitter
     /// </para>
     /// </summary>
     public static System.Collections.Generic.IReadOnlyList<string> HostMappedScalarNames =>
-        HostMapped;
+        HostMapped.Where(name => !Analysis.Capabilities.IsCapabilityOnlyType(name)).ToArray();
 
     private static readonly System.Collections.Generic.List<string> HostMapped = new();
 
@@ -364,6 +370,7 @@ public static class CommonEmitter
     {
         "Moment" => "DateTimeOffset",
         "CauseId" => "Guid",
+        "Collation" => "Trulic.Runtime.Collation",
         _ => "object"
     };
 

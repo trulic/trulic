@@ -496,3 +496,14 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
     _ => CollectionOperationLookup.Unknown
   };
 }
+
+/// Whether this call shape is the contextual linguistic sort overload.
+pure IsCollatedSort(name: String, arity: Integer): Boolean
+  verify "only the collated sort form" {
+    ("sort", 2) == true
+    ("sort", 1) == false
+    ("map", 2) == false
+  }
+{
+  return name == "sort" && arity == 2;
+}

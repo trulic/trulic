@@ -147,6 +147,39 @@ public sealed class MutationRunnerTests : IDisposable
     }
 
     [Fact]
+    public void CollationElision_SwedishBoundaryRowDistinguishesTheOrdinalMutation()
+    {
+        const string weakSource = """
+            module Probe.CollationMutation
+
+            contextual Rank(values: List<String>): List<String>
+              using [Collation]
+              verify "same order" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
+            { return values.sort(value => value, Collation); }
+            """;
+        const string strongSource = """
+            module Probe.CollationMutation
+
+            contextual Rank(values: List<String>): List<String>
+              using [Collation]
+              verify "same order" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
+              verify "different order" { (["Zed", "aron"], "sv-SE") == ["aron", "Zed"] }
+            { return values.sort(value => value, Collation); }
+            """;
+        using var runner = new MutationRunner();
+
+        var weak = Assert.Single(runner.Run(Baseline(weakSource)).Variants);
+        Assert.Equal(MutationOp.CollationCapabilityElision, weak.Variant.Op);
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, weak.Outcome);
+        Assert.Equal(1, weak.ExecutedRowCount);
+
+        var strong = Assert.Single(runner.Run(Baseline(strongSource)).Variants);
+        Assert.Equal(weak.Variant.Op, strong.Variant.Op);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, strong.Outcome);
+        Assert.Equal(2, strong.ExecutedRowCount);
+    }
+
+    [Fact]
     public void SliceDifferential_PartialRangeRow_DistinguishesReceiverReplacement()
     {
         const string weakSource = """

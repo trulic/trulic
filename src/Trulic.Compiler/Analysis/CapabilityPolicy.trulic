@@ -16,10 +16,10 @@ rationale {
 /// which is the order a row's positional capability inputs pair against.
 pure DeclaredCapabilities(): List<String>
   verify "the closed set" {
-    () == ["Moment", "CauseId"]
+    () == ["Moment", "CauseId", "Collation"]
   }
 {
-  return ["Moment", "CauseId"];
+  return ["Moment", "CauseId", "Collation"];
 }
 
 /// The declared capability a written spelling names, or "" when it names none.
@@ -30,6 +30,8 @@ pure DeclaredCapability(spelling: String): String
     ("MOMENT") == "Moment"
     ("CauseId") == "CauseId"
     ("causeid") == "CauseId"
+    ("Collation") == "Collation"
+    ("collation") == "Collation"
     ("Seed") == ""
     ("NotACapability") == ""
   }
@@ -37,6 +39,7 @@ pure DeclaredCapability(spelling: String): String
   return match spelling.toLower(Locale.Invariant) {
     "moment" => "Moment"
     "causeid" => "CauseId"
+    "collation" => "Collation"
     _ => ""
   };
 }
@@ -49,12 +52,26 @@ pure SlotType(spelling: String): String
     ("Moment") == "Instant"
     ("moment") == "Instant"
     ("CauseId") == "Uuid"
+    ("Collation") == "Collation"
     ("NotACapability") == ""
   }
 {
   return match DeclaredCapability(spelling) {
     "Moment" => "Instant"
     "CauseId" => "Uuid"
+    "Collation" => "Collation"
     _ => ""
   };
+}
+
+/// Whether a built-in type exists only as a synthesized capability slot.
+pure IsCapabilityOnlyType(typeName: String): Boolean
+  verify "only Collation is capability-only" {
+    ("Collation") == true
+    ("Instant") == false
+    ("Uuid") == false
+    ("String") == false
+  }
+{
+  return typeName == "Collation";
 }

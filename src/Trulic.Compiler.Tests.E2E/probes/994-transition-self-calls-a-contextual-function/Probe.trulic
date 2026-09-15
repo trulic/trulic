@@ -1,0 +1,50 @@
+module Probe
+
+// A DECLINE SITE (ADR-0030). `Stamped` takes the host first, so the receiver
+// spelling `self.Stamped()` reads like a call the arrow makes — and the walk
+// refuses it.
+//
+// The reason is the emitted form, not a rule about `contextual`. A contextual
+// function emits as an EXTENSION METHOD carrying its capabilities
+// (`FunctionEmitter.EmitsAsExtensionMethod`), and the arrow's lowering supplies
+// no capability arguments, so the call the receiver spelling would make is not
+// the call the emitted form accepts. `UfcsRewriter.LowersUfcsCall` is the owner
+// of that question and answers no; the walk keeps that answer rather than
+// deciding for itself.
+//
+// The cost is that a contextual callee is reachable in the arrow only by its
+// bare spelling, `Stamped(self)` — which the walk also refuses today, because
+// the bare receiver is not a value (`994-bare-self-as-an-argument`). The owner's
+// question is whether the arrow should lower capability arguments into a
+// receiver call, which is #658's half of the mechanism rather than #979's.
+
+union St {
+  Draft
+  Cancelled(Reason: String)
+}
+
+contextual Stamped(o: Order): String
+  using [Moment]
+  verify "takes the host first" {
+    (Order.Open) == "n"
+  }
+{
+  return o.Note;
+}
+
+shape Order {
+  Status: St
+  Note: String
+
+  example Open {
+    Status: St.Draft
+    Note: "n"
+  }
+
+  transitions on Status {
+    using [Moment]
+    Cancel() {
+      Draft => Cancelled(self.Stamped())
+    }
+  }
+}

@@ -233,6 +233,39 @@ jobs:
           path: coverage/*.xml
           retention-days: 1
 
+  # The Linux suites exercise the versioned host-ICU loader. This narrow cell
+  # exercises the unsuffixed Windows ICU exports on every review head.
+  windows-collation:
+    if: github.event.pull_request.draft == false
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Create crash-dump directory
+        run: mkdir -p dumps
+
+      - name: Windows host ICU loader tests
+        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests"
+
+      - name: Upload crash dumps
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-windows-collation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The emit-and-execute suite re-run under three machine time zones. A Trulic
   # instant takes its offset from the value, never from the machine (#724), so
   # every emitted answer must be identical in all three. The axis is the zone,
@@ -412,7 +445,7 @@ jobs:
     runs-on: ubuntu-latest
     # `workflow-gates` is here so the dependency lives in this file rather than
     # only in branch-protection settings.
-    needs: [suites, verification, no-solver-probe, workflow-gates]
+    needs: [suites, verification, windows-collation, no-solver-probe, workflow-gates]
 
     steps:
       - name: Every job this one waits on must have succeeded

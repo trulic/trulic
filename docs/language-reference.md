@@ -250,6 +250,7 @@ The following capabilities can be declared:
 | :--------- | :---------- | :--------------- | :---------------------------------------------------------------------------- |
 | `Moment`   | `Instant`   | `DateTimeOffset` | Frozen "now" time (UTC) for the execution                                     |
 | `CauseId`  | `Uuid`      | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
+| `Collation` | `Collation` | `Trulic.Runtime.Collation` | Host-supplied linguistic text order |
 
 The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause names the capability exactly as declared, while a verify row's **label** is matched case-insensitively (`moment:`, `Moment:`) and reaches the host under the declared name either way. A row may also supply a capability **positionally**: inputs past the declared parameters pair with the capability list in declaration order, and answer to the same declared type as the labelled form — so `("u", "2026-01-20T12:00:00")` on a `using [Moment]` function is refused by `TRULIC2105` exactly as `("u", moment: "2026-01-20T12:00:00")` is.
 
@@ -263,7 +264,7 @@ Capabilities are:
 
 Verifications must be deterministic, so a row observes frozen capability values rather than a live clock. A row supplies them by **label** or **positionally**, both described above.
 
-- **Implicit injection:** a row that supplies nothing observes the canonical defaults — `Moment` is `2026-01-01T00:00:00Z`, `CauseId` is `00000000-0000-0000-0000-000000000001`. `CanonicalCapabilityDefaultsTests` pins them, and changing one changes a shipped verification outcome.
+- **Implicit injection:** a row that supplies nothing observes the canonical defaults — `Moment` is `2026-01-01T00:00:00Z`, `CauseId` is `00000000-0000-0000-0000-000000000001`, and `Collation` is the Unicode code-point order. `CanonicalCapabilityDefaultsTests` pins them, and changing one changes a shipped verification outcome.
 - **Explicit override:** a labelled input, or an input past the declared parameters, replaces the default for that row alone.
 
 ```trulic emit
@@ -1361,10 +1362,16 @@ aliases order the same way (their comparison operators and `IComparable` order
 by code point), and `.sort` with a `String` (or string-alias) key sorts in that
 order. This ordinal order is suitable for a canonical form or a deterministic
 tie-break. It is not alphabetical order in any language. Linguistic order can
-affect a business decision, but it requires explicit, versioned collation data.
-[#932](https://github.com/trulic/trulic/issues/932) records a planned contextual
-`sort(key, Collation)` operation with a host-supplied comparer. That operation
-is not part of the current language surface.
+affect a business decision. A contextual function declares `using [Collation]`
+and calls `sort(key, Collation)`. The selector must return `String`, and the host
+supplies the collation table. A verify row supplies a BCP 47 identifier such as
+`sv-SE` or `zh-u-co-stroke`; omission uses the ordinal default. Analysis validates
+the identifier against its current host data, while the runtime retains the same
+check for a moved manifest. The proof tier refuses this operation because it has
+no pinned host table ([ADR-0034](adr/0034-collation-is-a-capability.md)).
+The runtime API makes `Collation.For` caller-owned and disposable. A `Collation.From`
+wrapper leaves its comparer under host ownership, while the shared `Collation.Ordinal`
+ignores disposal.
 
 A supplementary character therefore sorts **above** every character in the
 Basic Multilingual Plane. `"😀"` is U+1F600, which is 128,512, so `"😀" > "￿"`
@@ -1822,7 +1829,7 @@ While Trulic supports Sum Types (Unions) to model states, developers traditional
 The `transitions on <StateField>` block uses a concise arrow syntax (`From => To`) to define valid state transition paths declaratively:
 
 ```trulic ignore
-union OrderStatus { Draft, Submitted, Paid, Shipped, Cancelled }
+union OrderStatus { Draft, Submitted, Paid, Shipped, Cancelled(Reason: String) }
 
 shape Order {
   // Data Fields
@@ -1854,9 +1861,9 @@ shape Order {
       Paid => Shipped
     }
 
-    // Transition: Cancel order (multiple source states)
+    // Transition: Cancel order (the target carries a payload)
     Cancel(reason: String) {
-      [Draft, Submitted, Paid] => Cancelled
+      [Draft, Submitted, Paid] => Cancelled(reason)
     }
   }
 }
@@ -1904,6 +1911,7 @@ shape Order {
 9. **Reserved Names**: The generated entry method reads members off two types. It reaches the state machine through the target field's declared type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
 10. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
 11. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and typed collection callback or result positions — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
+12. **Target Payload**: A target may carry a payload: `[Draft, Paid] => Cancelled(reason)`. Its arguments are ordinary expressions, and the arrow's scope binds four things, each written bare: the transition's parameters, the host's fields, the block's capabilities, and the module's functions. The host is also reachable as a receiver — `self.Note` reads one of its fields, and `self.Summarize()` calls a function that takes the host first, the same UFCS spelling any other value accepts, including one that takes a trait the host implements. What may follow that dot is a question about the host TYPE, and the emitter answers it: the receiver reaches exactly what the emitted form accepts on it. The limits follow from that answer rather than from a rule about receivers. `self.<parameter>`, `self.<capability>` and `self.<unknown>` name nothing, and `self` alone is not a value, because no payload, guard or update slot has a type for the host — passing it to a function that takes the host (`Describe(self)`) is refused with the rest. `self.<field>` is a read rather than a call target. A member a transition parameter or a capability shadows by name is withheld. And a function the emitted form will not take the receiver for is refused: a `contextual` callee, whose emitted extension method carries capabilities the arrow's lowering supplies none of, and a callee whose first parameter is an ALIAS of the host rather than the host itself. Each refusal names the MEMBER and points at it. An argument that names nothing is a compile-time error (`TRULIC2002`), the same error the name gets in any other position. Only the call form carries a payload; a target that is not a call enters its variant with none. A variant with two or more payload fields therefore has no arrow spelling today: ADR-0013 requires the named form for those (`TRULIC2067` refuses the positional one), and the named form is not a shape the transition graph can place (`TRULIC2066`).
 
 **Tooling Behavior:**
 
@@ -2920,7 +2928,7 @@ this language can name.
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
-| `sort` | List / Map / String | Stable ascending order by a key selector → a sequence; string keys by code point (§3.1.2) |
+| `sort` | List / Map / String | Stable ascending order by a key selector → a sequence; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
 | `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it with `let` or index it (§3.1.2) |
 | `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
 | `take` | Bytes / List / Map / String | First `n` elements, or bytes → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; total — a count past the length keeps all of it, a non-positive one keeps none |
@@ -3631,7 +3639,7 @@ pure Timeliness(booking: Booking, cutoff: Integer): String
 }
 ```
 
-Guards are pure functions of already-bound values. **Capability access (`Moment`, `CauseId`) is forbidden inside a guard** — a capability read would make arm order observable and defeat the reorderability the ordered-first-match rule relies on. Bind the capability in a `let` before the match and reference the binding:
+Guards are pure functions of already-bound values. **Capability access (`Moment`, `CauseId`, `Collation`) is forbidden inside a guard** — a capability read would make arm order observable and defeat the reorderability the ordered-first-match rule relies on. Bind the capability in a `let` before the match and reference the binding:
 
 ```trulic emit
 module Docs.BookingNow
@@ -4827,7 +4835,7 @@ pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal
 
 ## 6.5 Contextual Capabilities in Verifications
 
-For `contextual` functions, capabilities (like `Moment`, `CauseId`) are supplied by **label** or **positionally** within the input tuple — see [Available Capabilities](#available-capabilities) for the two forms and [Handling Contextual Logic in Verifications](#handling-contextual-logic-in-verifications) for the values a row observes when it supplies neither.
+For `contextual` functions, capabilities (like `Moment`, `CauseId`, `Collation`) are supplied by **label** or **positionally** within the input tuple — see [Available Capabilities](#available-capabilities) for the two forms and [Handling Contextual Logic in Verifications](#handling-contextual-logic-in-verifications) for the values a row observes when it supplies neither.
 
 ```trulic ignore
 contextual ProcessOrder(order: Order): Receipt
@@ -5394,7 +5402,7 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 
 ## 6.12 Mutation Analysis (`compile mutate`)
 
-Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. `compile mutate` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips, or a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. `compile mutate` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips, a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
 
 The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
 

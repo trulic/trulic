@@ -1862,11 +1862,11 @@ public static class ExpressionEmitter
         "None" => "default",
         "true" => "true",
         "false" => "false",
-        // Contextual capabilities (a closed set: Moment, CauseId) lower to the
+        // Contextual capabilities lower to the
         // required host-supplied parameter directly (ADR-0011). Seed is not a
         // capability (withdrawn, ADR-0017).
-        "Moment" => CommonEmitter.CapabilityReference("Moment"),
-        "CauseId" => CommonEmitter.CapabilityReference("CauseId"),
+        _ when Analysis.Capabilities.Resolve(id.Name) is { } capability =>
+            CommonEmitter.CapabilityReference(capability),
         _ => CommonEmitter.EscapeCSharpIdentifier(id.Name)
     };
 

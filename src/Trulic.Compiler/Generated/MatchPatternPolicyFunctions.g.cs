@@ -77,6 +77,7 @@ public static class MatchPatternPolicyFunctions
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;ExternFault&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;DaylightSavingFault&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;CalendarShiftFault&quot; == ScalarClass.Unclassified</description></item>
+    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Collation&quot; == ScalarClass.Unclassified</description></item>
     /// </list>
     /// </remarks>
     public static ScalarClass ClassOfType(string name)
@@ -84,7 +85,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 121 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 122 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return name switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 0, ScalarClass.Bool),
@@ -129,7 +130,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
-        #line 155 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 156 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return kind switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 0, ScalarClass.Bool),
@@ -210,7 +211,7 @@ public static class MatchPatternPolicyFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "literal", literal);
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "subject", subject);
-        #line 223 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 224 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return (literal, subject) switch
         {
             (ScalarClass.Variants.Unclassified, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 0, LiteralPatternFit.Undetermined),
@@ -257,7 +258,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 259 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 260 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Unclassified => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 0, false),
@@ -306,7 +307,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 297 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 298 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Integral => Trulic.Runtime.Verification.VerificationContext.WithBranch(8, 0, LiteralRemedy.LiteralOrComparison),

@@ -98,6 +98,7 @@ internal static class CodeRootEnumerator
             {
                 var scope = ParamScope(fn.Params);
                 var types = ParamTypes(fn.Params);
+                AddCapabilities(fn.Capabilities, scope, types);
                 var target = $"{module.Name}.{fn.Name}";
                 // A function's `check` preconditions gate its body: the body runs
                 // only when every check passed, so expression semantics under the
@@ -200,6 +201,7 @@ internal static class CodeRootEnumerator
                 scope[p.Name] = p.Type.Name;
                 types[p.Name] = p.Type;
             }
+            AddCapabilities(transitions.Capabilities, scope, types);
             foreach (var arrow in entry.Arrows)
             {
                 // The arrow's own `check`s sequence like a function's: check_i is
@@ -270,6 +272,19 @@ internal static class CodeRootEnumerator
         foreach (var p in parameters)
             scope[p.Name] = p.Type.Name;
         return scope;
+    }
+
+    private static void AddCapabilities(
+        IReadOnlyList<string> capabilities,
+        Dictionary<string, string> scope,
+        Dictionary<string, TypeRef> types)
+    {
+        foreach (var capability in capabilities)
+        {
+            if (Capabilities.DeclaredType(capability) is not { } type) continue;
+            scope[capability] = type.Name;
+            types[capability] = type;
+        }
     }
 
     private static Dictionary<string, string> FieldScope(IReadOnlyList<FieldDecl> fields)
