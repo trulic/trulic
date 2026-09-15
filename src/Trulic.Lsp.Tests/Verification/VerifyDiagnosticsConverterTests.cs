@@ -139,6 +139,30 @@ public class VerifyDiagnosticsConverterTests
     }
 
     [Fact]
+    public void Convert_VerifiedProofWithAssumptionEvidence_ReturnsInfoDiagnostic()
+    {
+        var result = new VerificationResult(
+            "proof_F_domain",
+            "src.trulic", 12, 1,
+            VerificationState.Verified,
+            Message: "obligation at line 13 is vacuously verified",
+            TargetFunction: "M.F",
+            ProofEvidence: new ProofEvidenceReport(
+                ProofEvidenceAvailability.Available,
+                [
+                    new ProofObligationEvidence(
+                        13, 3, true,
+                        [new ProofAssumption("where clause", 12, 20)],
+                        [])
+                ]));
+
+        var diagnostic = Assert.IsType<Diagnostic>(VerifyDiagnosticsConverter.Convert(result));
+        Assert.Equal(DiagnosticCodes.ProofAssumptionEvidence, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Info, diagnostic.Severity);
+        Assert.Equal(result.Message, diagnostic.Message);
+    }
+
+    [Fact]
     public void Convert_BatchFilters_VerifiedRowsOut()
     {
         var results = new[]

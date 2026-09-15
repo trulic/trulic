@@ -20,6 +20,7 @@ public static class VerificationDischargePolicy
 {
     public static Trulic.Compiler.Diagnostics.DiagnosticSeverity FromPolicy(PolicySeverity severity) => severity switch
     {
+        PolicySeverity.Variants.Info => Trulic.Compiler.Diagnostics.DiagnosticSeverity.Info,
         PolicySeverity.Variants.Warning => Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning,
         PolicySeverity.Variants.Error => Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
         _ => throw new ArgumentOutOfRangeException(nameof(severity), severity, "unmapped policy severity"),

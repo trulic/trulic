@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.14";
+    internal const string ArtifactVersion = "0.15";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -1048,6 +1048,7 @@ public static class DocumentationJsonEmitter
             foreach (var p in func.ProofBlocks)
                 WritePropertyBlock(w, p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills,
                     StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Proof, p.Location),
+                    EvidenceFor(verificationStatus, targetFunction, DocVerificationStatus.Proof, p.Location),
                     redactedInputIndexes);
             w.WriteEndArray();
         }
@@ -1057,6 +1058,7 @@ public static class DocumentationJsonEmitter
             foreach (var c in func.ConjectureBlocks)
                 WritePropertyBlock(w, c.Name, c.Bindings, c.Where, c.Assertions, c.Fulfills,
                     StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Conjecture, c.Location),
+                    null,
                     redactedInputIndexes);
             w.WriteEndArray();
         }
@@ -1096,12 +1098,15 @@ public static class DocumentationJsonEmitter
         IReadOnlyList<VerifyAssertion> assertions,
         IReadOnlyList<string> fulfills,
         string? status = null,
+        string? assumptionEvidence = null,
         IReadOnlyCollection<int>? redactedInputIndexes = null)
     {
         w.WriteStartObject();
         w.WriteString("name", name);
         if (status is not null)
             w.WriteString("status", status);
+        if (assumptionEvidence is not null)
+            w.WriteString("assumptionEvidence", assumptionEvidence);
 
         w.WriteStartArray("bindings");
         foreach (var binding in bindings)
@@ -1155,6 +1160,17 @@ public static class DocumentationJsonEmitter
             DocVerificationStatus.KeyFor(targetFunction, claimKind, location.Line, location.Column),
             out var status);
         return status;
+    }
+
+    private static string? EvidenceFor(
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        string targetFunction, string claimKind, SourceLocation location)
+    {
+        if (verificationStatus is null) return null;
+        verificationStatus.TryGetValue(
+            DocVerificationStatus.EvidenceKeyFor(targetFunction, claimKind, location.Line, location.Column),
+            out var evidence);
+        return evidence;
     }
 
     private static void WriteStatus(

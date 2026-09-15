@@ -14,7 +14,14 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.14 — 2026-09 (current)
+## 0.15 — 2026-09 (current)
+
+An opted-in verified proof gains `assumptionEvidence`. The Markdown emitter
+shows the same per-obligation evidence below the proof. The field is absent
+when collection is disabled. An unavailable evidence solve reports that state
+without claiming that the assumptions are clean (#899).
+
+## 0.14 — 2026-09
 
 ### 2026-09 — Per-claim status for transition and projection claims (#787, #504)
 

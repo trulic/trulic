@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/proof-status.schema.json",
   "title": "Trulic Proof Status Sidecar",
-  "description": "Schema for `proof-status.json`, the committable sidecar `compile proof export-cache` writes from the discharge cache (#207, ADR-0016). It is deliberately narrow: claim identity, logic hash, four-state status, and the two versions a discharged proof depends on. A pull request that breaks a proof flips an entry, and one that changes logic flips the hash, so `git diff --exit-code` gates both. `zoneDataVersion` names the bundled time zone release the discharge ran against (ADR-0029): purity closes the ambient-zone hole and not the data-version hole, so two releases can put one payment on different days while every rule stays pure. Property names are camelCase, matching the runtime's `System.Text.Json` serialization. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`proof-status.CHANGELOG.md`).",
-  "schemaVersion": "0.2",
+  "description": "Schema for `proof-status.json`, the committable sidecar `compile proof export-cache` writes from the discharge cache (#207, ADR-0016). It carries claim identity, logic hash, four-state status, optional proof evidence, and the two versions a discharge depends on. Property names are camelCase. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`proof-status.CHANGELOG.md`).",
+  "schemaVersion": "0.3",
   "type": "object",
   "required": [
     "trulicVersion",
@@ -29,7 +29,8 @@
         "required": [
           "target",
           "claimHash",
-          "state"
+          "state",
+          "proofEvidence"
         ],
         "additionalProperties": false,
         "properties": {
@@ -51,8 +52,55 @@
               "Refused",
               "Unverified"
             ]
+          },
+          "proofEvidence": {
+            "oneOf": [
+              { "type": "null" },
+              { "$ref": "#/$defs/proofEvidenceReport" }
+            ],
+            "description": "The optional evidence solve. Null means it was not requested; `unavailable` means it returned unknown."
           }
         }
+      }
+    }
+  },
+  "$defs": {
+    "proofAssumption": {
+      "type": "object",
+      "required": ["name", "line", "column"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "line": { "type": "integer" },
+        "column": { "type": "integer" }
+      }
+    },
+    "proofEvidenceAvailability": {
+      "type": "string",
+      "enum": ["Available", "Unavailable"]
+    },
+    "proofEvidenceReport": {
+      "type": "object",
+      "required": ["availability", "obligations"],
+      "additionalProperties": false,
+      "properties": {
+        "availability": { "$ref": "#/$defs/proofEvidenceAvailability" },
+        "obligations": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/proofObligationEvidence" }
+        }
+      }
+    },
+    "proofObligationEvidence": {
+      "type": "object",
+      "required": ["line", "column", "isVacuous", "coreAssumptions", "unusedAssumptions"],
+      "additionalProperties": false,
+      "properties": {
+        "line": { "type": "integer" },
+        "column": { "type": "integer" },
+        "isVacuous": { "type": "boolean" },
+        "coreAssumptions": { "type": "array", "items": { "$ref": "#/$defs/proofAssumption" } },
+        "unusedAssumptions": { "type": "array", "items": { "$ref": "#/$defs/proofAssumption" } }
       }
     }
   }

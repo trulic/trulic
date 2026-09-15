@@ -42,6 +42,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private IReadOnlyList<EntryDescriptor> _entries;
     private readonly Microsoft.CodeAnalysis.MetadataReference[] _references;
     private readonly string? _cacheRoot;
+    private readonly bool _collectProofEvidence;
 
     private ExecutionStage? _stage;
     private bool _stale = true;
@@ -55,13 +56,15 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
     private IncrementalDriver(
         List<ModuleSnapshot> modules,
-        string? cacheRoot)
+        string? cacheRoot,
+        bool collectProofEvidence)
     {
         _modules = modules;
         _cacheRoot = cacheRoot;
+        _collectProofEvidence = collectProofEvidence;
         _references = VerificationPipeline.BuildReferences();
         _targetHashes = LogicHasher.ComputeTargetHashes(_modules.Select(m => m.Module).ToList());
-        _entries = BuildEntries(_modules, _targetHashes);
+        _entries = BuildEntries(_modules, _targetHashes, _collectProofEvidence);
     }
 
     /// <summary>
@@ -80,15 +83,19 @@ public sealed class IncrementalDriver : IIncrementalDriver
     /// <c>{transitive Logic Hash, trulicVersion}</c>; when null, every
     /// discharge runs fresh and nothing is written to disk.
     /// </param>
+    /// <param name="collectProofEvidence">
+    /// Runs the separate proof-evidence solve after a verified discharge.
+    /// </param>
     public static IncrementalDriver Create(
         IReadOnlyList<(string FilePath, ModuleDecl Module)> modules,
-        string? cacheRoot = null)
+        string? cacheRoot = null,
+        bool collectProofEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(modules);
         var snapshots = modules
             .Select(p => new ModuleSnapshot(p.FilePath, p.Module))
             .ToList();
-        return new IncrementalDriver(snapshots, cacheRoot);
+        return new IncrementalDriver(snapshots, cacheRoot, collectProofEvidence);
     }
 
     /// <summary>
@@ -134,7 +141,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private void Reindex()
     {
         _targetHashes = LogicHasher.ComputeTargetHashes(_modules.Select(m => m.Module).ToList());
-        _entries = BuildEntries(_modules, _targetHashes);
+        _entries = BuildEntries(_modules, _targetHashes, _collectProofEvidence);
         _stale = true;
     }
 
@@ -342,7 +349,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
             // the current function's proofs.
             var cache = _cacheRoot is not null ? ProofCache.ForRoot(_cacheRoot) : null;
             var propOutput = ProofConjectureDispatcher.Run(
-                moduleList, pathList, cache, _targetHashes, requestedModules, cancellationToken);
+                moduleList, pathList, cache, _targetHashes, requestedModules,
+                _collectProofEvidence, cancellationToken);
             cache?.Flush();
             diagnostics.AddRange(propOutput.Diagnostics);
             results.AddRange(propOutput.Results.Where(r => requestedKeys.Contains((r.EntryName, r.TargetFunction))));
@@ -421,9 +429,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
     private static List<EntryDescriptor> BuildEntries(
         IReadOnlyList<ModuleSnapshot> modules,
-        IReadOnlyDictionary<string, ulong> targetHashes)
+        IReadOnlyDictionary<string, ulong> targetHashes,
+        bool collectProofEvidence)
     {
         var entries = new List<EntryDescriptor>();
+        var evidenceLocationFingerprint = collectProofEvidence
+            ? EvidenceLocationFingerprint.Compute(modules.Select(module => module.Module).ToList())
+            : (ulong?)null;
         foreach (var snapshot in modules)
         {
             var module = snapshot.Module;
@@ -436,7 +448,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
                         // manifest splits multi-assertion blocks with a
                         // _CaseN suffix), matching ManifestEmitter exactly.
                         AddVerifyEntries(entries, snapshot.FilePath, module.Name, fn.Name, fn.VerifyBlocks, targetHashes);
-                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, fn, targetHashes);
+                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, fn, targetHashes,
+                            evidenceLocationFingerprint);
                         break;
 
                     // Transition verifies group under the declaring shape /
@@ -615,7 +628,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
         string file,
         string moduleName,
         FunctionDecl fn,
-        IReadOnlyDictionary<string, ulong> targetHashes)
+        IReadOnlyDictionary<string, ulong> targetHashes,
+        ulong? evidenceLocationFingerprint)
     {
         var fqn = $"{moduleName}.{fn.Name}";
 
@@ -633,7 +647,9 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 TargetFunction: fqn,
                 Kind: EntryKind.Proof,
                 Tier: VcTier.Fast,
-                LogicHash: ProofClaimKeys.For(moduleName, fn.Name, proof, targetHashes)));
+                LogicHash: evidenceLocationFingerprint is ulong locations
+                    ? LogicHasher.Combine(ProofClaimKeys.For(moduleName, fn.Name, proof, targetHashes), locations)
+                    : ProofClaimKeys.For(moduleName, fn.Name, proof, targetHashes)));
         }
 
         foreach (var conjecture in fn.ConjectureBlocks)

@@ -45,6 +45,7 @@ internal sealed class SmtEncoder : IDisposable
     // path guard gates contributes `guard ⇒ check` rather than `check`, so what
     // is assumed is true wherever the call is reached and nowhere else (#979).
     private readonly List<BoolExpr> _calleeCheckAssumptions = new();
+    private readonly List<UnsatCoreAssumption> _calleeCheckEvidence = new();
 
     // Parallel to _calleeCheckAssumptions: the overflow-obligation index at which
     // each callee check becomes assumable — the count of obligations right AFTER
@@ -130,7 +131,8 @@ internal sealed class SmtEncoder : IDisposable
         DischargeStatus Status,
         string? Detail,
         VerificationFailureReason? Reason = null,
-        WitnessModel? Witness = null);
+        WitnessModel? Witness = null,
+        ProofEvidenceReport? ProofEvidence = null);
 
     public enum DischargeStatus
     {
@@ -155,13 +157,13 @@ internal sealed class SmtEncoder : IDisposable
     /// run <see cref="ProofRefusalPredicate"/> first; this method assumes the
     /// proof passed the refusal gate.
     /// </summary>
-    public DischargeResult Discharge(ProofBlock proof)
+    public DischargeResult Discharge(ProofBlock proof, bool collectProofEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(proof);
 
         try
         {
-            return DischargeInternal(proof);
+            return DischargeInternal(proof, collectProofEvidence);
         }
         catch (SlotObligationRefusalException ex)
         {
@@ -203,13 +205,14 @@ internal sealed class SmtEncoder : IDisposable
         }
     }
 
-    private DischargeResult DischargeInternal(ProofBlock proof)
+    private DischargeResult DischargeInternal(ProofBlock proof, bool collectProofEvidence)
     {
         // Discharge may be called more than once on the same encoder; a
         // previous proof's callee assumptions must not leak into this one.
         // (The expression encoder's domain axioms are universally-true facts
         // and de-duplicated, so they carry over safely.)
         _calleeCheckAssumptions.Clear();
+        _calleeCheckEvidence.Clear();
         _calleeCheckFloors.Clear();
         _inputWidthBounds.Clear();
         _representableInputBounds.Clear();
@@ -262,6 +265,7 @@ internal sealed class SmtEncoder : IDisposable
         // goal is checked, so the proof holds iff the goal holds for every
         // input satisfying all of them.
         var assumptions = new List<BoolExpr>();
+        var trackedAssumptions = new List<UnsatCoreAssumption>();
         // Goal side AND, through `DischargeDefectFreedom(assumptions, …)`,
         // defect-freedom side. One list, one place — a timeline domain
         // (ADR-0029) and a Decimal value bound (#910) are one question, and the
@@ -286,6 +290,8 @@ internal sealed class SmtEncoder : IDisposable
                     throw new EncoderUnknownException("`where` clause did not encode as Boolean");
                 }
                 assumptions.Add(w);
+                trackedAssumptions.Add(new UnsatCoreAssumption(
+                    w, new ProofAssumption("where clause", proof.Where.Location.Line, proof.Where.Location.Column)));
             }
 
             // #458(b) — assume the refined-alias `check` constraints carried by
@@ -293,7 +299,7 @@ internal sealed class SmtEncoder : IDisposable
             // check value > 0` restricts `q: Quantity` to positive integers;
             // the encoder must assert `q > 0` or Z3 returns impossible
             // counter-examples like `q = -1` the type excludes.
-            AssumeBindingAliasChecks(proof, env, assumptions);
+            AssumeBindingAliasChecks(proof, env, assumptions, trackedAssumptions);
 
             AssumeAntecedentObligations(antecedentMark, assumptions);
         }
@@ -336,6 +342,7 @@ internal sealed class SmtEncoder : IDisposable
         // row's domain); anything left here was generated encoding `where`,
         // whose evaluation is a global antecedent already.
         assumptions.AddRange(_calleeCheckAssumptions);
+        trackedAssumptions.AddRange(_calleeCheckEvidence);
 
         // #500 — domain axioms accumulated while encoding (e.g. `length >= 0`
         // for a `.length` projection encoded as an uninterpreted function) are
@@ -364,9 +371,8 @@ internal sealed class SmtEncoder : IDisposable
             // The claim holds over ℤ — but `Verified` must also mean
             // defect-free (ADR-0009). Discharge the overflow side-conditions
             // before promising it; a reachable defect downgrades to Refused.
-            Status.UNSATISFIABLE =>
-                DischargeDefectFreedom(assumptions, rows, globalObEnd)
-                    ?? new DischargeResult(DischargeStatus.Verified, null),
+            Status.UNSATISFIABLE => BuildVerifiedResult(
+                assumptions, trackedAssumptions, rows, globalObEnd, collectProofEvidence),
             Status.SATISFIABLE => BuildFailure(solver.Model, goals, proof),
             // #482 — distinguish a transient resource/time abort (retriable)
             // from the solver genuinely being unable to decide the goal, and
@@ -378,11 +384,50 @@ internal sealed class SmtEncoder : IDisposable
         };
     }
 
+    private DischargeResult BuildVerifiedResult(
+        IReadOnlyList<BoolExpr> assumptions,
+        IReadOnlyList<UnsatCoreAssumption> trackedAssumptions,
+        IReadOnlyList<RowEncoding> rows,
+        int globalObEnd,
+        bool collectProofEvidence)
+    {
+        var defect = DischargeDefectFreedom(assumptions, rows, globalObEnd);
+        if (defect is not null) return defect.Value;
+
+        return new DischargeResult(
+            DischargeStatus.Verified,
+            null,
+            ProofEvidence: collectProofEvidence
+                ? ToEvidenceReport(UnsatCoreAnalyzer.Analyze(
+                    _ctx,
+                    assumptions,
+                    trackedAssumptions,
+                    rows.Select(r => new UnsatCoreObligation(
+                        r.Comparison,
+                        r.Assumptions,
+                        r.TrackedAssumptions,
+                        r.Line,
+                        r.Column)).ToList()))
+                : null);
+    }
+
+    private static ProofEvidenceReport ToEvidenceReport(
+        IReadOnlyList<ProofObligationEvidence>? obligations) =>
+        obligations is null
+            ? new ProofEvidenceReport(ProofEvidenceAvailability.Unavailable, [])
+            : new ProofEvidenceReport(ProofEvidenceAvailability.Available, obligations);
+
     /// <summary>Per-row encoding: the goal, the row's assumed preconditions, and
     /// the half-open slice of <see cref="SmtExprEncoder.OverflowObligations"/>
     /// this row's encoding produced.</summary>
     private readonly record struct RowEncoding(
-        BoolExpr Goal, IReadOnlyList<DefectRegion> Regions);
+        BoolExpr Goal,
+        BoolExpr Comparison,
+        IReadOnlyList<BoolExpr> Assumptions,
+        IReadOnlyList<UnsatCoreAssumption> TrackedAssumptions,
+        int Line,
+        int Column,
+        IReadOnlyList<DefectRegion> Regions);
 
     /// <summary>A half-open slice of the overflow obligations plus the antecedent
     /// under which that slice's expressions are actually <em>evaluated</em> at
@@ -658,7 +703,8 @@ internal sealed class SmtEncoder : IDisposable
     // guarded path the fact is `guard ⇒ check` and nothing stronger (#979).
     private void AssumeChecks(
         IReadOnlyList<CheckClause> checks, Environment env, List<BoolExpr> assumptions,
-        List<int>? floors = null, BoolExpr? guard = null)
+        List<int>? floors = null, BoolExpr? guard = null,
+        List<UnsatCoreAssumption>? tracked = null)
     {
         foreach (var check in checks)
         {
@@ -668,7 +714,14 @@ internal sealed class SmtEncoder : IDisposable
                 throw new EncoderUnknownException(
                     "`check` precondition did not encode as Boolean");
             }
-            assumptions.Add(guard is null ? b : (BoolExpr)_ctx.MkImplies(guard, b));
+            var assumption = guard is null ? b : (BoolExpr)_ctx.MkImplies(guard, b);
+            assumptions.Add(assumption);
+            tracked?.Add(new UnsatCoreAssumption(
+                assumption,
+                new ProofAssumption(
+                    check.Label is null ? "check clause" : $"check '{check.Label}'",
+                    check.Location.Line,
+                    check.Location.Column)));
             // Floor = obligation count AFTER this condition's arithmetic, so the
             // check guards everything encoded later (later checks, the body) but
             // not its own condition.
@@ -680,7 +733,8 @@ internal sealed class SmtEncoder : IDisposable
     // alias, assert the alias chain's inherited `check` clauses (each expressed
     // against a `value` binding) against that binding's Z3 const. #458(b).
     private void AssumeBindingAliasChecks(
-        ProofBlock proof, Environment env, List<BoolExpr> assumptions)
+        ProofBlock proof, Environment env, List<BoolExpr> assumptions,
+        List<UnsatCoreAssumption> tracked)
     {
         void AssumeFor(string name, string? typeName)
         {
@@ -688,7 +742,7 @@ internal sealed class SmtEncoder : IDisposable
             if (!env.TryGet(name, out var z3Const)) return;
             var aliasEnv = new Environment();
             aliasEnv.Bind("value", z3Const);
-            AssumeChecks(_analysis.CollectInheritedChecks(typeName), aliasEnv, assumptions);
+            AssumeChecks(_analysis.CollectInheritedChecks(typeName), aliasEnv, assumptions, tracked: tracked);
         }
 
         foreach (var binding in proof.Bindings)
@@ -759,6 +813,7 @@ internal sealed class SmtEncoder : IDisposable
         // overflow the runtime throws on) and not under later checks. The
         // refusal predicate already screened these conditions.
         var rowPreconditions = new List<BoolExpr>();
+        var trackedRowPreconditions = new List<UnsatCoreAssumption>();
         foreach (var check in _function.Checks)
         {
             var earlier = new List<BoolExpr>(rowPreconditions);
@@ -770,6 +825,12 @@ internal sealed class SmtEncoder : IDisposable
             }
             regions.Add(new DefectRegion(cStart, _exprEncoder.OverflowObligations.Count, earlier, emptyGated));
             rowPreconditions.Add(b);
+            trackedRowPreconditions.Add(new UnsatCoreAssumption(
+                b,
+                new ProofAssumption(
+                    check.Label is null ? "check clause" : $"check '{check.Label}'",
+                    check.Location.Line,
+                    check.Location.Column)));
         }
 
         // The body runs only when every check passed, so its arithmetic is
@@ -815,6 +876,9 @@ internal sealed class SmtEncoder : IDisposable
                 _calleeCheckAssumptions.GetRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark));
             _calleeCheckAssumptions.RemoveRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark);
             _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
+            trackedRowPreconditions.AddRange(
+                _calleeCheckEvidence.GetRange(calleeMark, _calleeCheckEvidence.Count - calleeMark));
+            _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
         }
 
         var comparison = BuildComparison(lhsValue, rhsValue, expectation.ComparisonOp);
@@ -824,7 +888,14 @@ internal sealed class SmtEncoder : IDisposable
             1 => _ctx.MkImplies(rowPreconditions[0], comparison),
             _ => _ctx.MkImplies(_ctx.MkAnd(rowPreconditions.ToArray()), comparison),
         };
-        return new RowEncoding(goal, regions);
+        return new RowEncoding(
+            goal,
+            comparison,
+            rowPreconditions,
+            trackedRowPreconditions,
+            assertion.Location.Line,
+            assertion.Location.Column,
+            regions);
     }
 
     // A parameter SLOT owns its type, and the caller may write any expression
@@ -1204,7 +1275,7 @@ internal sealed class SmtEncoder : IDisposable
         // call under no branch has a null guard and assumes the check itself.
         AssumeChecks(
             callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors,
-            _exprEncoder.CurrentPathGuard());
+            _exprEncoder.CurrentPathGuard(), _calleeCheckEvidence);
 
         // #836 — the RETURN is a slot, and it was the one slot never guarded.
         // Every argument and every row input is checked against its declared

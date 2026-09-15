@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.14; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.15; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.14",
-      "description": "Artifact schema version. Pinned to `0.14` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.15",
+      "description": "Artifact schema version. Pinned to `0.15` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -424,6 +424,7 @@
       "properties": {
         "name": { "type": "string", "description": "Label string written after the `proof` / `conjecture` keyword." },
         "status": { "$ref": "#/$defs/verificationStatus" },
+        "assumptionEvidence": { "type": "string", "description": "Assumption evidence for an opted-in verified proof, including an explicit unavailable result. Omitted for conjectures and when collection is disabled." },
         "bindings": {
           "type": "array",
           "items": { "$ref": "#/$defs/forallBinding" },

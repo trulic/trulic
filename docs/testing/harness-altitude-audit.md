@@ -87,6 +87,7 @@ remediation guidance below is where it is named.
 | `DecimalDomainTests` | 1 | none | high | Same shape: the differential runs `ProofDischargeEngine.Discharge` and asserts `Verified` against `Refused`. The bound rows beside it are pure-component and would be `low` on their own |
 | `SamplerBoundaryTests` | 1 | named | high | Runs both quantified tiers and asserts the verdict pair per fixture. Every fixture goes through `Analysed`, which runs `SemanticAnalyzer` and asserts it reports no error, so the gate production applies is applied here too; the risk stays `high` because the assertions are still discharge outcomes |
 | `ProofDischargeEngineTests` | 1 | none | low | Same |
+| `UnsatCoreEvidenceTests` | 3 | named | high | Gates its source fixture with `SemanticAnalyzer` before it asserts the discharge verdict; its direct two-obligation solver fixture isolates core membership |
 | `DocClaimStatusMapTests` | 2 | named | low | Gates every fixture with `SemanticAnalyzer.Analyze` before folding rows; the gate refused three proof-only fixtures for having no happy-path verification when it was added |
 | `ProofRefusalPredicateTests` | 5 | none | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; its fixtures are ungated like the rows above |
 | `SmtEncoderTests` | 3 | none | low | Unit-tests the component itself — the encoder takes built VCs |

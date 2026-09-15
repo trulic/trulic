@@ -81,7 +81,13 @@ public sealed record ModuleNamesConfig(
 /// When null the scheduler picks its own default
 /// (<c>min(8, ProcessorCount - 1)</c>).
 /// </param>
-public sealed record VerifyConfig(int? MaxParallelSmt = null);
+/// <param name="CollectProofEvidence">
+/// When true, verified proofs run a separate unsat-core solve and report
+/// per-obligation assumption evidence. False by default.
+/// </param>
+public sealed record VerifyConfig(
+    int? MaxParallelSmt = null,
+    bool CollectProofEvidence = false);
 
 /// <summary>
 /// Severity value that a diagnostic code may be overridden to in <c>trulic.json</c>.

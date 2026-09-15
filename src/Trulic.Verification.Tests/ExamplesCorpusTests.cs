@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Xunit;
 
@@ -74,5 +76,55 @@ public class ExamplesCorpusTests
             Assert.Equal(VerificationState.Refused, r.State);
             Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason);
         });
+    }
+
+    [Fact]
+    public void Examples_Corpus_ProofEvidencePreservesEveryVerdict()
+    {
+        var files = ExampleFiles();
+        var baseline = VerifyRunner.RunFiles(files);
+        var optedIn = VerifyRunner.RunFiles(
+            files,
+            config: new TrulicProjectConfig(
+                new Dictionary<string, string>(),
+                new Dictionary<string, ConfigSeverityOverride>(),
+                Verify: new VerifyConfig(CollectProofEvidence: true)));
+
+        static string Identity(VerificationResult r) =>
+            $"{r.SourceFile}|{r.EntryName}|{r.TargetFunction}|{r.Claim}";
+        var baselineVerdicts = baseline.Results
+            .OrderBy(Identity, StringComparer.Ordinal)
+            .Select(r => (Identity(r), r.State, r.Reason))
+            .ToArray();
+        var optedInVerdicts = optedIn.Results
+            .OrderBy(Identity, StringComparer.Ordinal)
+            .Select(r => (Identity(r), r.State, r.Reason))
+            .ToArray();
+
+        Assert.Equal(baselineVerdicts.Length, optedInVerdicts.Length);
+        Assert.Equal(115, baselineVerdicts.Length);
+        Assert.Equal(baselineVerdicts, optedInVerdicts);
+        var expectedCounts = new Dictionary<VerificationState, int>
+        {
+            [VerificationState.Verified] = 110,
+            [VerificationState.Failed] = 0,
+            [VerificationState.Unverified] = 0,
+            [VerificationState.Refused] = 5,
+        };
+        foreach (var (state, expected) in expectedCounts)
+        {
+            Assert.Equal(expected, baseline.Results.Count(r => r.State == state));
+            Assert.Equal(
+                baseline.Results.Count(r => r.State == state),
+                optedIn.Results.Count(r => r.State == state));
+        }
+
+        var verifiedProofs = optedIn.Results
+            .Where(r => r.State == VerificationState.Verified
+                && r.EntryName.StartsWith("proof_", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(6, verifiedProofs.Length);
+        Assert.All(verifiedProofs, r => Assert.NotNull(r.ProofEvidence));
+        Assert.All(optedIn.Results.Except(verifiedProofs), r => Assert.Null(r.ProofEvidence));
     }
 }

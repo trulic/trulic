@@ -233,6 +233,13 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IndistinguishableMutationVariant = "TRULIC3017";
 
+    /// <summary>
+    /// A verified proof has per-obligation unsat-core evidence. The diagnostic
+    /// reports contradictory assumptions or assumptions absent from that core.
+    /// Default severity <c>info</c>; overridable per #899.
+    /// </summary>
+    public const string ProofAssumptionEvidence = "TRULIC3018";
+
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
 

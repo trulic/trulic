@@ -206,12 +206,9 @@ public sealed class VerificationScheduler : IDisposable
             var entries = _driver.ListEntries();
             _lastEntries = entries;
 
-            // An entry is dirty when its target function's logic changed
-            // (body / dependency edit, caught by the target-hash diff) OR its
-            // own descriptor hash changed (the verify row / proof / conjecture
-            // text itself was edited). Function-level hashes deliberately
-            // exclude spec blocks, so without the per-entry diff a claim edit
-            // would keep rendering the previous claim's outcome.
+            // An entry is dirty when its target function's logic changed or its
+            // own descriptor hash changed. Evidence-enabled proof descriptors
+            // fold source positions into that hash so nested locations refresh.
             //
             // Last-wins on duplicate keys: un-analyzed source can carry two
             // same-named verify blocks on one function (e.g. a copy-pasted

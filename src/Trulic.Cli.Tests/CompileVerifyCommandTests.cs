@@ -121,6 +121,19 @@ public sealed class CompileVerifyCommandTests
         }
         """;
 
+    private const string VacuousProofModule = """
+        module Test.Verify.Vacuous
+
+        pure Identity(n: Integer): Integer
+          verify "identity" { (1) == 1 }
+          proof "contradictory domain" forall (n) where n > 0 && n < 0 {
+            (n) == n
+          }
+        {
+          return n;
+        }
+        """;
+
     private static string WorkspaceWith(string? moduleSource)
     {
         var dir = Path.Combine(Path.GetTempPath(), "trulic-verify-" + Guid.NewGuid().ToString("N"));
@@ -166,6 +179,24 @@ public sealed class CompileVerifyCommandTests
             var (exit, output) = RunVerify(dir);
             Assert.Equal(0, exit);
             Assert.Contains("All verifications passed", output);
+        });
+    }
+
+    [Fact]
+    public void OptedInVacuousProof_ReportsInformationalEvidenceAndExitsZero()
+    {
+        InTempWorkspace(VacuousProofModule, dir =>
+        {
+            File.WriteAllText(
+                Path.Combine(dir, "trulic.json"),
+                """{ "verify": { "collectProofEvidence": true } }""");
+
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.Equal(1, Occurrences(output, "TRULIC3018"));
+            Assert.Contains("vacuously verified", output, StringComparison.Ordinal);
+            Assert.Contains("All verifications passed", output, StringComparison.Ordinal);
         });
     }
 

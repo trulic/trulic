@@ -70,16 +70,26 @@ public class DocumentationMarkdownEmitterTests
         var proof = module.Declarations.OfType<FunctionDecl>().Single().ProofBlocks.Single();
         var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Proof,
             proof.Location.Line, proof.Location.Column);
+        var evidenceKey = DocVerificationStatus.EvidenceKeyFor(
+            "Test.Doc.Id", DocVerificationStatus.Proof, proof.Location.Line, proof.Location.Column);
 
         // Without a status map the badge is absent (AST-only docs unchanged).
         var plain = DocumentationMarkdownEmitter.Emit(module, config: null, externTaint: null, out _);
         Assert.DoesNotContain("_[", plain);
+        Assert.DoesNotContain("Assumption evidence:", plain);
 
         // With a status map the proof carries its outcome.
         var withStatus = DocumentationMarkdownEmitter.Emit(
             module, config: null, externTaint: null, out _,
-            new Dictionary<string, string> { [key] = "refused" });
-        Assert.Contains("_[refused]_", withStatus);
+            new Dictionary<string, string>
+            {
+                [key] = "verified",
+                [evidenceKey] = "obligation at line 3: bounded input at line 2",
+            });
+        Assert.Contains("_[verified]_", withStatus);
+        Assert.Equal(
+            "  - Assumption evidence: obligation at line 3: bounded input at line 2",
+            Assert.Single(withStatus.Split('\n'), line => line.Contains("Assumption evidence:")));
     }
 
     [Fact]

@@ -726,6 +726,16 @@ public static class DocumentationMarkdownEmitter
                 sb.Append(" — fulfills ").Append(string.Join(", ", rendered));
             }
             sb.Append('\n');
+            if (targetFunction is not null
+                && claimKind == DocVerificationStatus.Proof
+                && verificationStatus is not null
+                && verificationStatus.TryGetValue(
+                    DocVerificationStatus.EvidenceKeyFor(
+                        targetFunction, claimKind, block.Location.Line, block.Location.Column),
+                    out var evidence))
+            {
+                sb.Append("  - Assumption evidence: ").Append(evidence).Append('\n');
+            }
             foreach (var assertion in block.Assertions)
                 sb.Append("  - ").Append(FormatVerifyAssertion(assertion, redactedInputIndexes)).Append('\n');
         }

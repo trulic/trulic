@@ -102,6 +102,99 @@ public class LiveVerificationEndToEndTests
     }
 
     [Fact]
+    public async Task OptedInVacuousProof_ReachesTheProblemsWireWithEvidence()
+    {
+        const string uri = "e2e-vacuous.trulic";
+        const string source = """
+            module E2E.Vacuous
+
+            pure Identity(n: Integer): Integer
+              verify "identity" { (1) == 1 }
+              proof "contradictory domain" forall (n) where n > 0 && n < 0 {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(
+            publisher, collectProofEvidence: true);
+
+        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+        await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal) && r.ProofEvidence is not null));
+
+        var proof = Assert.Single(coordinator.States.SnapshotForFile(uri), r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Equal(ProofEvidenceAvailability.Available, proof.ProofEvidence!.Availability);
+        var diagnostic = Assert.Single(
+            TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri),
+            d => d.Code == "TRULIC3018");
+        Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Information,
+            diagnostic.Severity);
+        Assert.Contains("vacuously verified", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OptedInVacuousProof_AfterLineShift_RefreshesNestedEvidenceLocations()
+    {
+        const string uri = "e2e-vacuous-shift.trulic";
+        const string source = """
+            module E2E.VacuousShift
+
+            pure Identity(n: Integer): Integer
+              verify "identity" { (1) == 1 }
+              proof "contradictory domain" forall (n) where n > 0 && n < 0 {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """;
+        var cacheRoot = Path.Combine(Path.GetTempPath(), "trulic-lsp-evidence-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(cacheRoot);
+        try
+        {
+            var workspace = new TrulicWorkspace();
+            workspace.OpenDocument(uri, source);
+            var publisher = new RecordingPublisher();
+            using var coordinator = new LiveVerificationCoordinator(
+                publisher, cacheRoot: cacheRoot, collectProofEvidence: true);
+
+            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+            await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
+                r.EntryName.StartsWith("proof_", StringComparison.Ordinal) && r.ProofEvidence is not null));
+            var before = Assert.Single(coordinator.States.SnapshotForFile(uri), r =>
+                r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+            var beforeObligation = Assert.Single(before.ProofEvidence!.Obligations);
+            var beforeAssumption = Assert.Single(beforeObligation.CoreAssumptions);
+
+            const int shift = 2;
+            workspace.UpdateDocument(uri, new string('\n', shift) + source);
+            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+            await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
+                r.EntryName.StartsWith("proof_", StringComparison.Ordinal)
+                && r.ProofEvidence?.Obligations.Single().Line == beforeObligation.Line + shift));
+            var after = Assert.Single(coordinator.States.SnapshotForFile(uri), r =>
+                r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+            var afterObligation = Assert.Single(after.ProofEvidence!.Obligations);
+            var afterAssumption = Assert.Single(afterObligation.CoreAssumptions);
+
+            Assert.Equal(before.Line + shift, after.Line);
+            Assert.Equal(beforeObligation.Line + shift, afterObligation.Line);
+            Assert.Equal(beforeAssumption.Line + shift, afterAssumption.Line);
+        }
+        finally
+        {
+            Directory.Delete(cacheRoot, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task FailingVerify_ReachesTheMergedPublishWire_NotJustTheConverter()
     {
         // The "converter exists but isn't wired" bug class: a failing verify was
@@ -293,5 +386,13 @@ public class LiveVerificationEndToEndTests
         var (module, _) = TrulicParser.TryParse(source);
         Assert.NotNull(module);
         return module;
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!condition() && DateTime.UtcNow < deadline)
+            await Task.Delay(20);
+        Assert.True(condition(), "Timed out waiting for live verification.");
     }
 }

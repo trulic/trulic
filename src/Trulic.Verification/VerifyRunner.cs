@@ -204,7 +204,9 @@ public static class VerifyRunner
         // The cold runner discharges the whole workspace, so no limitToModules
         // filter — pass the token by name past the new optional parameter.
         var propertyOutput = ProofConjectureDispatcher.Run(
-            parsedModules, modulePaths, cache, targetHashes, cancellationToken: cancellationToken);
+            parsedModules, modulePaths, cache, targetHashes,
+            collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
+            cancellationToken: cancellationToken);
         cache?.Flush();
         AddDiagnostics(null, propertyOutput.Diagnostics);
         if (propertyOutput.Results.Count > 0)

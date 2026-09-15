@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Config;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -72,6 +74,114 @@ public sealed class ProofCacheIntegrationTests : IDisposable
         Assert.Equal(firstProof.State, secondProof.State);
         Assert.Equal(firstProof.EntryName, secondProof.EntryName);
         Assert.Equal(VerificationState.Verified, secondProof.State);
+    }
+
+    [Fact]
+    public void EvidenceRequest_ReplacesCachedVerdictWithoutEvidence()
+    {
+        var files = WriteSource(ProofSource);
+        var first = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
+        Assert.Null(Assert.Single(first.Results, r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal)).ProofEvidence);
+
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, ConfigSeverityOverride>(),
+            Verify: new VerifyConfig(CollectProofEvidence: true));
+        var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
+        var proof = Assert.Single(second.Results, r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.NotNull(proof.ProofEvidence);
+
+        var third = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
+        Assert.Equal(proof, Assert.Single(third.Results, r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void EvidenceRequest_AfterLineShift_RegeneratesEvidenceLocations()
+    {
+        const string source = """
+            module Test.EvidenceLocation
+
+            pure Identity(n: Integer): Integer
+              verify "identity" { (1) == 1 }
+              proof "contradictory" forall (n) where n > 0 && n < 0 {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """;
+        var files = WriteSource(source);
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, ConfigSeverityOverride>(),
+            Verify: new VerifyConfig(CollectProofEvidence: true));
+
+        var first = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
+        var firstProof = Assert.Single(first.Results, r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var firstObligation = Assert.Single(firstProof.ProofEvidence!.Obligations);
+        var firstAssumption = Assert.Single(firstObligation.CoreAssumptions);
+
+        const int shift = 3;
+        File.WriteAllText(files[0], new string('\n', shift) + source);
+
+        var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
+        var secondProof = Assert.Single(second.Results, r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var secondObligation = Assert.Single(secondProof.ProofEvidence!.Obligations);
+        var secondAssumption = Assert.Single(secondObligation.CoreAssumptions);
+
+        Assert.Equal(firstProof.Line + shift, secondProof.Line);
+        Assert.Equal(firstObligation.Line + shift, secondObligation.Line);
+        Assert.Equal(firstAssumption.Line + shift, secondAssumption.Line);
+        Assert.Equal(firstObligation.Column, secondObligation.Column);
+        Assert.Equal(firstAssumption.Column, secondAssumption.Column);
+    }
+
+    [Fact]
+    public void EvidenceRequest_AfterNestedLocationShift_RegeneratesWithUnchangedProofAnchor()
+    {
+        const string source = """
+            module Test.NestedEvidenceLocation
+
+            pure Identity(n: Integer): Integer
+              verify "identity" { (1) == 1 }
+              proof "contradictory" forall (n) where n > 0 && n < 0 {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """;
+        var files = WriteSource(source);
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, ConfigSeverityOverride>(),
+            Verify: new VerifyConfig(CollectProofEvidence: true));
+
+        var first = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
+        var firstProof = Assert.Single(first.Results, r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var firstAssumption = Assert.Single(
+            Assert.Single(firstProof.ProofEvidence!.Obligations).CoreAssumptions);
+
+        File.WriteAllText(files[0], source.Replace("where n > 0", "where   n > 0"));
+
+        var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
+        var secondProof = Assert.Single(second.Results, r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var secondAssumption = Assert.Single(
+            Assert.Single(secondProof.ProofEvidence!.Obligations).CoreAssumptions);
+
+        Assert.Equal(firstProof.Line, secondProof.Line);
+        Assert.Equal(firstProof.Column, secondProof.Column);
+        Assert.Equal(firstAssumption.Line, secondAssumption.Line);
+        Assert.Equal(firstAssumption.Column + 2, secondAssumption.Column);
     }
 
     [Fact]

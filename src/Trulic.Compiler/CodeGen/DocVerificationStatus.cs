@@ -34,4 +34,7 @@ public static class DocVerificationStatus
     /// </summary>
     public static string KeyFor(string targetFunction, string claimKind, int line, int column) =>
         targetFunction + Sep + claimKind + Sep + line + ":" + column;
+
+    public static string EvidenceKeyFor(string targetFunction, string claimKind, int line, int column) =>
+        KeyFor(targetFunction, claimKind, line, column) + Sep + "evidence";
 }

@@ -194,7 +194,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         {
             var run = VerifyRunner.Run(
                 settings.InputDir,
-                cacheRoot: null,
+                cacheRoot: settings.InputDir,
                 config: config,
                 cancellationToken: cancellationToken);
             verificationStatus = DocClaimStatusMap.Build(parsedModules, run.Results);

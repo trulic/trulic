@@ -1,5 +1,5 @@
 {
-  "version": "0.14",
+  "version": "0.15",
   "modules": [
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy",
@@ -2842,6 +2842,16 @@
                   "inputs": [
                     "3",
                     "\"TRULIC3005\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "3",
+                    "\"TRULIC3018\""
                   ],
                   "expected": {
                     "kind": "equality",
