@@ -468,6 +468,126 @@ internal static class __TrulicVerificationManifest
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"),
+        new VerifyEntry(
+            Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+            Line: 70,
+            Column: 5,
+            Block: "only Collation is capability-only",
+            LogicHash: 9231342511408467728UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("Collation");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
+        new VerifyEntry(
+            Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+            Line: 71,
+            Column: 5,
+            Block: "only Collation is capability-only",
+            LogicHash: 9231342511408467728UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("Instant");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
+        new VerifyEntry(
+            Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+            Line: 72,
+            Column: 5,
+            Block: "only Collation is capability-only",
+            LogicHash: 9231342511408467728UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("Uuid");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
+        new VerifyEntry(
+            Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+            Line: 73,
+            Column: 5,
+            Block: "only Collation is capability-only",
+            LogicHash: 9231342511408467728UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("String");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
     };
 
     public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]

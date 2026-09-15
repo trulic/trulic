@@ -107,6 +107,7 @@ public class DeclaredEqualityGateTests : IDisposable
         ["ExternFault"] = "an error type, not a value type a parameter can take",
         ["DaylightSavingFault"] = "an error type, not a value type a parameter can take",
         ["CalendarShiftFault"] = "an error type, not a value type a parameter can take",
+        ["Collation"] = "a capability-only host value, not a domain parameter type",
         // Covered as instantiations over Bytes below, which is the only
         // instantiation that can hide a reference comparison.
         ["List"] = "covered over Bytes by AGenericContainerOverBytes_ComparesByContent",

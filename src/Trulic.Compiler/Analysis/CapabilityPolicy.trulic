@@ -63,3 +63,15 @@ pure SlotType(spelling: String): String
     _ => ""
   };
 }
+
+/// Whether a built-in type exists only as a synthesized capability slot.
+pure IsCapabilityOnlyType(typeName: String): Boolean
+  verify "only Collation is capability-only" {
+    ("Collation") == true
+    ("Instant") == false
+    ("Uuid") == false
+    ("String") == false
+  }
+{
+  return typeName == "Collation";
+}

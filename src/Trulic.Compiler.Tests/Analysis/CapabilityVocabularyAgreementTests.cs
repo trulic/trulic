@@ -74,6 +74,16 @@ public class CapabilityVocabularyAgreementTests
             CommonEmitter.MapType(declared!.Name));
     }
 
+    [Fact]
+    public void OnlyTheCapabilityOnlySlotType_IsOutsideTheScalarAbi()
+    {
+        Assert.True(Capabilities.IsCapabilityOnlyType("Collation"));
+        Assert.False(Capabilities.IsCapabilityOnlyType("Instant"));
+        Assert.False(Capabilities.IsCapabilityOnlyType("Uuid"));
+        Assert.DoesNotContain("Collation", CommonEmitter.HostMappedScalarNames);
+        Assert.False(CommonEmitter.IsHostScalarType(CommonEmitter.MapType("Collation")));
+    }
+
     /// <summary>
     /// Every casing a row may write resolves to the capability's DECLARED type.
     /// <para>

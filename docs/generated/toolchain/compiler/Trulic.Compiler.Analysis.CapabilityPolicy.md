@@ -56,3 +56,15 @@ parameter's host type is the mapping of.
   - `"Collation"` == "Collation"
   - `"NotACapability"` == ""
 
+### `pure IsCapabilityOnlyType(typeName: String): Boolean`
+
+Whether a built-in type exists only as a synthesized capability slot.
+
+**Verified behaviors:**
+
+- **only Collation is capability-only** _[verified]_
+  - `"Collation"` == true
+  - `"Instant"` == false
+  - `"Uuid"` == false
+  - `"String"` == false
+

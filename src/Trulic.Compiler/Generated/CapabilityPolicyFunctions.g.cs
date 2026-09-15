@@ -93,4 +93,26 @@ public static class CapabilityPolicyFunctions
         #line default
     }
 
+    /// <summary>
+    /// Whether a built-in type exists only as a synthesized capability slot.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>only Collation is capability-only: &quot;Collation&quot; == true</description></item>
+    ///   <item><description>only Collation is capability-only: &quot;Instant&quot; == false</description></item>
+    ///   <item><description>only Collation is capability-only: &quot;Uuid&quot; == false</description></item>
+    ///   <item><description>only Collation is capability-only: &quot;String&quot; == false</description></item>
+    /// </list>
+    /// </remarks>
+    public static bool IsCapabilityOnlyType(string typeName)
+    {
+        #line default
+        #line default
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "typeName", typeName);
+        #line 76 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        return (global::Trulic.Runtime.TrulicEquality.AreEqual(typeName, "Collation"));
+        #line default
+    }
+
 }

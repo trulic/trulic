@@ -50,8 +50,7 @@ internal static class Capabilities
 
     /// <summary>Whether a built-in type exists only as a synthesized capability slot.</summary>
     public static bool IsCapabilityOnlyType(string name) =>
-        Declared.Any(capability =>
-            string.Equals(DeclaredType(capability)?.Name, name, StringComparison.Ordinal));
+        CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType(name);
 
     /// <summary>The policy spells a decline as the empty name, because a closed
     /// table returns a name of the same type it is asked for. C# spells one as

@@ -47,6 +47,9 @@ public class SmtEncodingPolicyScalarTableTests
         "Locale",
         // And a DayOfWeek is a closed union of seven days (#795, ADR-0029).
         "DayOfWeek",
+        // A Collation exists only as a host-supplied capability. Collated sort
+        // refuses before scalar equality encoding can ask about the value.
+        "Collation",
         // `CalendarDuration` is NOT an exception (#798, ADR-0029). It is a
         // scalar whose value rides in the sort element, exactly as `Zone` and
         // `Duration` do, so it carries a name-table row. What refuses over it

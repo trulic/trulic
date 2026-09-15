@@ -201,6 +201,62 @@
               ]
             }
           ]
+        },
+        {
+          "name": "IsCapabilityOnlyType",
+          "docs": "Whether a built-in type exists only as a synthesized capability slot.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "typeName",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "only Collation is capability-only",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Uuid\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "projections": []

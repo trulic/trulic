@@ -22,3 +22,4 @@ Sorts names through the order supplied for this invocation.
   - `(["Zed", "aron"], "sv-SE")` == ["aron", "Zed"]
 - **English differs from ordinal** _[verified]_
   - `(["Zed", "Åke"], "en")` == ["Åke", "Zed"]
+
