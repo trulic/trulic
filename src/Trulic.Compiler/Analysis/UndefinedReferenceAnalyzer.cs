@@ -793,14 +793,8 @@ public static class UndefinedReferenceAnalyzer
         }
         else if (context.IsFunction(name))
         {
-            // A visible function the receiver cannot head. WHY it cannot is the
-            // emitter's business and it has several answers — the first
-            // parameter is another type, or an alias of the host rather than
-            // the host, or the emitted form is an extension method carrying
-            // capabilities the arrow supplies none of — so the text states the
-            // one fact the builder actually answered rather than picking one of
-            // them and being wrong about the others
-            // (`probes/994-transition-self-calls-a-contextual-function`).
+            // Receiver membership comes from the emitted form, including its
+            // first parameter type and whether the receiver implements it.
             message = $"'{name}' is a function, but the receiver does not reach it: '{name}' "
                 + $"on a '{host}' is not a call its emitted form accepts";
         }

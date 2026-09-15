@@ -1298,83 +1298,11 @@ public class CallCapabilityAnalyzerTests
             }
             """);
 
-        // probes/979-a-contextual-call-in-a-transition-arrow
-        data.Add("a transition arrow's check", """
-            module Probe
-
-            union Status {
-              Draft
-              Live
-            }
-
-            error GoError {
-              NotReady
-            }
-
-            contextual Ready(n: Integer): Boolean
-              using [Moment]
-            {
-              return n > 0;
-            }
-
-            entity Item {
-              Id: Uuid
-              N: Integer
-              Status: Status
-
-              transitions on Status {
-                Go() {
-                  Draft => Live
-                    check Ready(N)
-                      rejects GoError.NotReady
-                }
-              }
-            }
-            """);
-
-        // The `using` variant is its own row, not a note about the one above:
-        // this block DOES hold a clause, and the rule is silent all the same.
-        // probes/979-a-contextual-call-in-a-transition-arrow-with-a-clause
-        data.Add("a transition arrow's check, block declaring the capability", """
-            module Probe
-
-            union Status {
-              Draft
-              Live
-            }
-
-            error GoError {
-              NotReady
-            }
-
-            contextual Ready(n: Integer): Boolean
-              using [Moment]
-            {
-              return n > 0;
-            }
-
-            entity Item {
-              Id: Uuid
-              N: Integer
-              Status: Status
-
-              transitions on Status {
-                using [Moment]
-
-                Go() {
-                  Draft => Live
-                    check Ready(N)
-                      rejects GoError.NotReady
-                }
-              }
-            }
-            """);
-
         return data;
     }
 
     /// <summary>
-    /// A declaration outside the rule keeps its own roots when a FUNCTION
+    /// A declaration keeps its own capability scope when a FUNCTION
     /// shares its name. <c>shape Guard</c> and <c>pure Guard</c> both exist
     /// and both answer to the same fully-qualified spelling; the caller of a
     /// call is the declaration that contains it, never the one that spells the
@@ -1382,8 +1310,7 @@ public class CallCapabilityAnalyzerTests
     /// <para>
     /// The cross is complete on both axes. Every declaration kind that MAY
     /// carry a function's name is a row — a shape, an entity, a refined alias,
-    /// and the transition arrow an entity holds, which is the one outside
-    /// scope that declares <c>using [...]</c> of its own. A projection is
+    /// and a transition whose own capability set covers the call. A projection is
     /// absent because it cannot collide: it takes the function namespace, and
     /// <c>projection Guard</c> beside <c>pure Guard</c> is TRULIC2003. The
     /// twin is written both ways, so neither an empty capability set nor a
@@ -1475,9 +1402,8 @@ public class CallCapabilityAnalyzerTests
                 {{twin}}
                 """);
 
-            // The transition arrow is the one outside scope that declares a
-            // clause of its own, so the collision has somewhere else to read a
-            // capability set from. It reads neither.
+            // The transition must read its own capability set despite the
+            // same-named function holding a different set.
             data.Add($"a transition arrow's check, {kind} function of that name", $$"""
                 module Probe
 

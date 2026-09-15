@@ -3634,14 +3634,9 @@ internal static class UfcsRewriter
     /// <list type="bullet">
     ///   <item><see cref="LowersUfcsCall"/> — the rewriter turns it into
     ///   <c>F(receiver, …)</c>.</item>
-    ///   <item>The receiver's TRAIT. A shape that implements <c>Named</c> takes
-    ///   <c>self.Shout()</c> over <c>pure Shout(n: Named)</c> with no lowering:
-    ///   <see cref="CodeGen.FunctionEmitter.EmitsAsExtensionMethod"/> gives the
-    ///   callee a <c>this INamed</c> parameter and C# binds the receiver through
-    ///   the interface. A <c>contextual</c> callee does not join this arm — its
-    ///   emitted form carries <c>this</c> too, but the capability arguments are
-    ///   threaded by the LOWERING, so the spelling reaches Roslyn without
-    ///   them.</item>
+    ///   <item>An extension method over the receiver's type or an implemented
+    ///   trait. <see cref="CodeGen.ExpressionEmitter"/> threads capabilities;
+    ///   <see cref="CallCapabilityAnalyzer"/> checks that the caller holds them.</item>
     /// </list>
     /// <paramref name="receiverTraits"/> is the relation the declaration owns
     /// (<c>ShapeDecl.TraitImpls</c> / <c>EntityDecl.TraitImpls</c>), so the
@@ -3652,10 +3647,12 @@ internal static class UfcsRewriter
     {
         if (LowersUfcsCall(function, receiverType))
             return true;
-        if (function.Kind != FunctionKind.Pure || function.Params.Count == 0)
+        if (function.Kind == FunctionKind.Extern || function.Params.Count == 0)
             return false;
         if (!CodeGen.FunctionEmitter.EmitsAsExtensionMethod(function))
             return false;
+        if (TypeMatches(receiverType, function.Params[0].Type))
+            return true;
         foreach (var trait in receiverTraits)
             if (TypeMatches(trait, function.Params[0].Type))
                 return true;

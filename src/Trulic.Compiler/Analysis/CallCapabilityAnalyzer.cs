@@ -6,56 +6,11 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Refuses a call whose <c>contextual</c> callee declares a capability the
-/// CALLING FUNCTION does not hold (TRULIC2119, #655's last paragraph and #657).
-/// <c>docs/language-reference.md</c> §4.4 states the rule and where it stops;
-/// this is the code that holds it.
-/// <para>
-/// SCOPE. The rule reaches a call in a FUNCTION — the roots
-/// <see cref="Binding.CodeRootEnumerator"/> gives THAT DECLARATION, which
-/// <c>FunctionEmitter</c> lowers into one emitted method under one capability
-/// scope, because that emitter is the only site that calls
-/// <c>ExpressionEmitter.SetCapabilityContext</c>. The caller is the
-/// declaration node, never its name: a shape, an entity and a refined alias
-/// may each carry a function's fully-qualified spelling, and their roots stay
-/// their own. A projection may not — it takes the function namespace, so a
-/// same-named function is <c>TRULIC2003</c> before this rule runs.
-/// </para>
-/// <para>
-/// The enumerator owns the roots the VERIFICATION tier walks, not the root
-/// list of <c>FunctionEmitter</c>. Its function arm and that emitter's lowered
-/// positions coincide today, and no gate holds them together, so a position
-/// the emitter grows and the enumerator does not carry would go unread here.
-/// </para>
-/// <para>
-/// Every OTHER place that lowers a call is outside, categorically, and there
-/// the host compiler reports the missing argument. SIX of them are pinned —
-/// a declaration check, a <c>verify</c> row's expectation, an <c>example</c>
-/// value, a refined alias's check, a projection handler and a transition
-/// arrow's check: <c>ContextualCapabilityThreadingTests</c> measures each in
-/// both directions and each keeps a probe. They are outside for two different
-/// reasons, and the difference matters to whoever closes them: five hold no
-/// <c>using [...]</c> clause at all, so refusing there is a language decision;
-/// a transition arrow DOES hold one and <c>TransitionEmitter</c> never reads
-/// it, which is a mechanism gap in that emitter.
-/// <c>docs/language-reference.md</c> §4.4 names three further places, each
-/// measured once by hand and pinned nowhere.
-/// </para>
-/// <para>
-/// A <c>proof</c> or <c>conjecture</c> row is outside for a third reason and
-/// stays outside even if the scopes above are taken in: no emitter lowers one.
-/// </para>
-/// <para>
-/// Two questions this rule does not answer itself, and must not.
-/// <see cref="ModuleAnalysis.CallCallee"/> says what a target names, from the
-/// map the emitter threads capabilities out of
-/// (<c>UfcsRewriter.VisibleCalleeCapabilities</c>) — so this rule refuses
-/// exactly the spellings the emitter binds, never a subset of them, which is
-/// what ADR-0030 asks of a rule that reads a shared spelling.
-/// <see cref="AstWalk.EvaluatedChildren"/> says which positions are evaluated,
-/// so a pattern head — syntactically a <see cref="Ast.CallExpr"/> — is a binder
-/// here as everywhere.
-/// </para>
+/// Refuses calls whose required capabilities the enclosing function or
+/// transition block does not hold (TRULIC2119). The language reference 4.4
+/// states the scope boundary; ContextualCapabilityThreadingTests pins it.
+/// <see cref="Binding.CodeRootEnumerator"/> owns evaluated roots and
+/// <see cref="ModuleAnalysis.CallCallee"/> resolves the callee.
 /// </summary>
 public static class CallCapabilityAnalyzer
 {
@@ -77,7 +32,27 @@ public static class CallCapabilityAnalyzer
 
             foreach (var root in Binding.CodeRootEnumerator.Enumerate(module, function))
                 foreach (var call in Calls(root.Node))
-                    Check(function, held, call, analysis, diagnostics);
+                    Check(function, function.Name, held, call, analysis, diagnostics);
+        }
+
+        foreach (var declaration in module.Declarations)
+        {
+            var host = declaration switch
+            {
+                ShapeDecl shape => (shape.Name, shape.Fields, shape.Transitions),
+                EntityDecl entity => (entity.Name, entity.Fields, entity.Transitions),
+                _ => default,
+            };
+            if (host.Transitions is not { } transitions) continue;
+            foreach (var root in Binding.CodeRootEnumerator.TransitionRoots(module, host.Name, host.Fields, transitions))
+                foreach (var call in Calls(root.Node))
+                {
+                    // The target head constructs a state variant; only its payload can call a function.
+                    if (root.Kind == Binding.CodeRootKind.TransitionTarget && ReferenceEquals(call, root.Node))
+                        continue;
+                    Check(transitions, $"{host.Name}.{transitions.TargetField}", transitions.Capabilities,
+                        call, analysis, diagnostics);
+                }
         }
 
         return diagnostics;
@@ -105,7 +80,8 @@ public static class CallCapabilityAnalyzer
     }
 
     private static void Check(
-        FunctionDecl caller,
+        AstNode caller,
+        string callerName,
         IReadOnlyList<string> held,
         CallExpr call,
         ModuleAnalysis analysis,
@@ -123,15 +99,23 @@ public static class CallCapabilityAnalyzer
         if (missing.Count == 0)
             return;
 
+        var function = caller as FunctionDecl;
+        var subject = function is not null ? $"Function '{callerName}' calls" : $"Transitions on '{callerName}' call";
+        var holder = function is not null ? HolderClause(function)
+            : held.Count == 0 ? "The block declares no capability."
+            : $"The block declares `using [{string.Join(", ", held)}]`.";
+
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.CallerLacksCalleeCapability,
-            $"Function '{caller.Name}' calls contextual function '{callee.Name}', which requires "
+            $"{subject} contextual function '{callee.Name}', which requires "
             + $"{(missing.Count == 1 ? "capability " : "capabilities ")}{Quoted(missing)}. "
-            + HolderClause(caller),
+            + holder,
             DiagnosticSeverity.Error,
             call.Location)
         {
-            Help = Remedy(caller, missing),
+            Help = function is not null ? Remedy(function, missing)
+                : $"Add {Quoted(missing)} to the `using [...]` clause of '{callerName}', or call a "
+                + "function that requires no capability.",
         });
     }
 
