@@ -334,7 +334,7 @@ These are places where two shipped surfaces disagree. The reference is `docs/lan
 | Capability parameters are "optional … `DateTimeOffset? moment = null`" | The reference §4.1, `:2862-2871` | ADR-0011, `:2992-2994`, `FacadeEmitter.cs:102-108`: required and non-nullable. |
 | The facade answers through `Result<T, ValidationError>` | `docs/architecture.md:41` | `:3004-3012`, `FacadeEmitter.cs:126-132`: `string` or `object`. |
 | A proof reaching an extern is turned away at the boundary | The reference §6.9.2, `:4570` | `:2915` and `ProofDischargeEngine.cs:28-35`: `Unverified` with `ExternTaint`, which stops the build. |
-| "Division by zero cannot reach runtime" | The reference §3.11, `:2587-2589` | `:2576-2578` lists it as a defect that throws; #887 shows a path. Both sentences cannot hold. |
+| "Division by zero cannot reach runtime" | The reference §3.11, `:2587-2589` | Fixed by #887: the zero rule now reads every shared expression root. |
 | Date aliases are allowed as bounded table columns | The reference §4.7.2, `:3074` | `:3103` and `DecisionTableGenerator.cs:131-148` decline date columns. Both mention "enums", which the language does not have (#353). |
 | The one `conjecture` example quantifies over `Bytes` | The reference §6.10, `:4639` | `:4649` and `:2914`: `Bytes` and `String` bindings are declined. |
 | Replay Tokens "`TRULIC-v1::{ModuleHash}::…`" are a runtime feature | The reference §6.7, `:4469-4479`, `CONTEXT.md:161` | No occurrence in `src/`. Issue #202 asks to promote tokens into fixtures; there is nothing to promote. |
@@ -384,7 +384,7 @@ Smaller drift, listed for the sweep: ADR-0003 `:98-101` lists `isEmpty`, `first`
 - Probes for #652, #655 and #725 are already `clean` while the issues stay open [read].
 - Four `961-*` probes cite a PR where issues #969, #856 and #810 now exist [read].
 - `OperandTypeGridTests.cs:102-104` types a decline as a `Defect` against closed #789 [read].
-- The probe turnstile has no status for a runtime defect: `887-*`, `716-*` and `739-*` are `clean` [read], so a regression that changes emitted semantics without breaking Roslyn moves no manifest.
+- The probe turnstile has no status for a runtime defect: `716-*` and `739-*` are `clean` [read], so a regression that changes emitted semantics without breaking Roslyn moves no manifest.
 - `samples/bad` accepts parse failures only (`BadSamplesDiagnosticTests.cs:51-58`), while `AGENTS.md:142` routes every must-fail program there [read].
 - The purity denylist bans `CultureInfo.CurrentCulture` and the current-culture comparers, and not the overloads that read them: `string.ToLower()`, `string.Compare(a, b)`, `StartsWith(string)`, numeric `ToString()`/`Parse(string)`, `string.Normalize()` [read] (`BannedSymbols.txt:91-104`). An extern `s.ToLower()` passes the purity gate and answers differently under `tr-TR`.
 - Stdlib externs throw on inputs their signatures admit and the `///` says nothing: `checked((int)iterations)` in `Security.impl.cs:50-51`; `Pbkdf2` with `iterations < 1`; `ToUtf8` on an unpaired surrogate where `Encoding.trulic:61` says "All valid Unicode strings can be encoded" [read].

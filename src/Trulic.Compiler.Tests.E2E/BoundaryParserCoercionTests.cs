@@ -66,7 +66,7 @@ public sealed class BoundaryParserCoercionTests
         shape Ratio {
           Total: Decimal
           Count: Integer
-          check (Total / Count rounded HalfUp to 2) >= 0.0 rejects BadRatio because "ratio must be non-negative"
+          check Count != 0 && (Total / Count rounded HalfUp to 2) >= 0.0 rejects BadRatio because "ratio must be non-negative"
         }
 
         shape Page<T> {

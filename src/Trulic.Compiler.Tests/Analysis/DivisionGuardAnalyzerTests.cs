@@ -1,8 +1,10 @@
 using System;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Tests.Formatting;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -1366,6 +1368,703 @@ public class DivisionGuardAnalyzerTests
             """);
 
         Assert.Single(DivisionGuardAnalyzer.Analyze(RespellTheSpine(module, keyword)));
+    }
+
+    /// <summary>
+    /// The source-position matrix. Function verifies cover every branch of
+    /// <c>AssertionRoots</c>. Proof and conjecture repeat input, where, and
+    /// expectation positions to exercise their distinct scopes. Transition and
+    /// projection verifies cover input, equality, rejection, field-pattern, and
+    /// predicate-pattern positions. Their grammars reject emits and tagged
+    /// expectations; <c>NegativeParserTests</c> pins those exclusions.
+    /// </summary>
+    public enum SharedRootPosition
+    {
+        FunctionBody,
+        FunctionCheckCondition,
+        FunctionCheckRejectsPayload,
+        AliasCheckCondition,
+        AliasCheckRejectsPayload,
+        ShapeCheckCondition,
+        ShapeCheckRejectsPayload,
+        TransitionCheckCondition,
+        TransitionCheckRejectsPayload,
+        TransitionTarget,
+        TransitionWithUpdate,
+        ProjectionInit,
+        ProjectionHandler,
+        ExampleValue,
+        VerifyInput,
+        VerifyEqualityExpectation,
+        VerifyRejectsExpectation,
+        VerifyEmitsExpectation,
+        VerifyIsValueExpectation,
+        VerifyPatternField,
+        VerifyPatternPredicate,
+        VerifyTagArgumentExpectation,
+        ProofInput,
+        ProofWhere,
+        ProofExpectation,
+        ConjectureInput,
+        ConjectureWhere,
+        ConjectureExpectation,
+        ShapeFieldTagArgument,
+        EntityFieldTagArgument,
+        FunctionParameterTagArgument,
+        ShapeTransitionParameterTagArgument,
+        EntityTransitionParameterTagArgument,
+        TransitionVerifyInput,
+        TransitionVerifyEqualityExpectation,
+        TransitionVerifyPatternExpectation,
+        TransitionVerifyPatternPredicate,
+        TransitionVerifyRejectsExpectation,
+        ProjectionVerifyInput,
+        ProjectionVerifyEqualityExpectation,
+        ProjectionVerifyPatternExpectation,
+        ProjectionVerifyPatternPredicate,
+        ProjectionVerifyRejectsExpectation,
+    }
+
+    public static TheoryData<SharedRootPosition, bool> SharedRootPositions()
+    {
+        var data = new TheoryData<SharedRootPosition, bool>();
+        foreach (SharedRootPosition position in Enum.GetValues<SharedRootPosition>())
+        {
+            data.Add(position, true);
+            data.Add(position, false);
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// Every measured root crosses an unsafe zero divisor with a safe non-zero
+    /// literal. The enum supplies the population, so every position contributes
+    /// exactly one fire case and one silence case.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SharedRootPositions))]
+    public void EverySharedRootPosition_ChecksItsDivisor(
+        SharedRootPosition position, bool zero)
+    {
+        var diagnostics = Analyze(SharedRootFixture(position, zero ? "0.0" : "2.0"));
+
+        Assert.Equal(zero ? 1 : 0, diagnostics.Count);
+        if (zero)
+            Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostics[0].Code);
+    }
+
+    /// <summary>
+    /// The fixture side is parsed and walked reflectively, independent of the
+    /// root enumerator. Each matrix position must contain one division, and the
+    /// production owner must expose that division through exactly one root.
+    /// </summary>
+    [Fact]
+    public void EveryMatrixPosition_IsOwnedByExactlyOneExpressionRoot()
+    {
+        foreach (SharedRootPosition position in Enum.GetValues<SharedRootPosition>())
+        {
+            var module = TrulicParser.Parse(SharedRootFixture(position, "0.0"));
+            var division = Assert.Single(FormatterCorpus.Walk(module).OfType<BinaryExpr>(),
+                binary => binary.Operator == "/");
+
+            var owners = ExpressionRootEnumerator.Enumerate(module)
+                .Count(root => FormatterCorpus.Walk(root.Node)
+                    .Any(node => ReferenceEquals(node, division)));
+
+            Assert.True(owners == 1,
+                $"{position} belongs to {owners} expression roots; expected exactly one.");
+        }
+    }
+
+    /// <summary>
+    /// The tag sub-cube is independent of <see cref="SharedRootPosition"/>.
+    /// It spells every declaration route that can emit a tag argument. Shape
+    /// and entity fields share <c>FieldTagRoots</c>; both transition owners
+    /// share <c>TransitionParamTagRoots</c>; function and facade parameters
+    /// share the function-parameter route. All three helpers return empty
+    /// scope with no executable entry guards. Meanwhile,
+    /// <see cref="BindingWalkConvergenceTests.TagAttributes_AreEmittedOnlyForFieldsAndParameters"/>
+    /// derives the emitter-side population and
+    /// <see cref="BindingWalkConvergenceTests.EveryAstEdgeAnEmitterLowers_IsReachableFromTheBinderRoots"/>
+    /// derives the broader lowered-edge population.
+    /// </summary>
+    [Fact]
+    public void EveryEmittedTagArgumentRoute_IsAnExpressionRoot()
+    {
+        var module = TrulicParser.Parse(TagArgumentRouteFixture("0.0"));
+        var shape = module.Declarations.OfType<ShapeDecl>().Single(d => d.Name == "ShapeOwner");
+        var entity = module.Declarations.OfType<EntityDecl>().Single(d => d.Name == "EntityOwner");
+        var shapeTransition = module.Declarations.OfType<ShapeDecl>()
+            .Single(d => d.Name == "ShapeTransitionOwner");
+        var entityTransition = module.Declarations.OfType<EntityDecl>()
+            .Single(d => d.Name == "EntityTransitionOwner");
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+
+        var expected = new AstNode[]
+        {
+            shape.Fields.Single().Tags.Single().Args.Single().Value,
+            entity.Fields.Single(f => f.Name == "Amount").Tags.Single().Args.Single().Value,
+            function.Params.Single().Tags.Single().Args.Single().Value,
+            shapeTransition.Transitions!.Entries.Single().Params.Single().Tags.Single().Args.Single().Value,
+            entityTransition.Transitions!.Entries.Single().Params.Single().Tags.Single().Args.Single().Value,
+        };
+        Assert.Equal(5, expected.Length);
+
+        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        Assert.All(expected, value =>
+        {
+            var root = Assert.Single(roots, candidate => ReferenceEquals(candidate.Node, value));
+            Assert.Empty(root.Scope);
+            Assert.Null(root.Types);
+        });
+
+        var diagnostics = DivisionGuardAnalyzer.Analyze(module).ToList();
+        Assert.Equal(5, diagnostics.Count);
+        Assert.All(diagnostics, diagnostic =>
+            Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code));
+    }
+
+    [Fact]
+    public void EntryGuards_FollowEachOwnersRuntimeSequence()
+    {
+        var diagnostics = Analyze("""
+            module Test.DivisionRoots
+            error E { Bad }
+
+            type Ratio: Decimal
+              check value != 0.0 rejects E.Bad
+              check 1.0 / value > 0.0 rejects E.Bad
+
+            pure F(a: Decimal, b: Decimal): Decimal
+              rejects E
+              check b != 0.0 rejects E.Bad
+              check a / b > 0.0 rejects E.Bad
+            { return a / b; }
+
+            shape S {
+              A: Decimal
+              B: Decimal
+              check B != 0.0 rejects E.Bad
+              check A / B > 0.0 rejects E.Bad
+            }
+
+            union St {
+              Draft
+              Done(Amount: Decimal)
+            }
+            entity Ent {
+              Id: Uuid
+              Status: St
+              Amount: Decimal
+              transitions on Status {
+                Go(a: Decimal, b: Decimal) {
+                  Draft => Done(a / b)
+                    check b != 0.0 rejects E.Bad
+                    check a / b > 0.0 rejects E.Bad
+                    with { Amount: a / b }
+                }
+              }
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
+        Assert.Contains("`B`", diagnostic.Message);
+    }
+
+    [Fact]
+    public void ARejectionPayload_UsesTheFailedCurrentCheck()
+    {
+        Assert.Empty(Analyze("""
+            module Test.DivisionRoots
+            error E { Bad(Amount: Decimal) }
+
+            type Ratio: Decimal
+              check value == 0.0 rejects E.Bad(1.0 / value)
+
+            pure F(a: Decimal, b: Decimal): Decimal
+              rejects E
+              check b == 0.0 rejects E.Bad(a / b)
+            { return a; }
+
+            shape S {
+              A: Decimal
+              B: Decimal
+              check B == 0.0 rejects E.Bad(A / B)
+            }
+
+            union St {
+              Draft
+              Done
+            }
+            entity Ent {
+              Id: Uuid
+              Status: St
+              Amount: Decimal
+              transitions on Status {
+                Go(a: Decimal, b: Decimal) {
+                  Draft => Done
+                    check b == 0.0 rejects E.Bad(a / b)
+                }
+              }
+            }
+            """));
+    }
+
+    [Fact]
+    public void ATransitionParameter_ShadowingANonNumericField_TakesItsOwnType()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Test.DivisionRoots
+            union St {
+              Draft
+              Done(Amount: Decimal)
+            }
+            entity Ent {
+              Id: Uuid
+              Status: St
+              Divisor: DateTime
+              transitions on Status {
+                Go(Divisor: Decimal) {
+                  Draft => Done(1.0 / Divisor)
+                }
+              }
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
+        Assert.Contains("`Divisor`", diagnostic.Message);
+    }
+
+    [Fact]
+    public void ClaimScopes_DistinguishAProofParameterFromAnUnboundConjectureName()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Test.DivisionRoots
+            pure F(d: DateTime): Decimal
+              proof "solver scope" forall (x: Decimal) { (x) == 1.0 / d }
+              conjecture "sample scope" forall (x: Decimal) { (x) == 1.0 / d }
+            { return 1.0; }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
+        Assert.Contains("`d`", diagnostic.Message);
+    }
+
+    [Fact]
+    public void ClaimBindings_ShadowANonNumericParameterInBothTiers()
+    {
+        var diagnostics = Analyze("""
+            module Test.DivisionRoots
+            pure F(d: DateTime): Decimal
+              proof "solver scope" forall (d: Decimal) { (d) == 1.0 / d }
+              conjecture "sample scope" forall (d: Decimal) { (d) == 1.0 / d }
+            { return 1.0; }
+            """);
+
+        Assert.Equal(2, diagnostics.Count);
+        Assert.All(diagnostics, diagnostic =>
+        {
+            Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
+            Assert.Contains("`d`", diagnostic.Message);
+        });
+    }
+
+    private static string SharedRootFixture(SharedRootPosition position, string divisor) => position switch
+    {
+        SharedRootPosition.FunctionBody => $$"""
+            module Test.DivisionRoots
+            pure F(): Decimal { return 1.0 / {{divisor}}; }
+            """,
+        SharedRootPosition.FunctionCheckCondition => $$"""
+            module Test.DivisionRoots
+            error E { Bad }
+            pure F(): Decimal rejects E
+              check 1.0 / {{divisor}} > 0.0 rejects E.Bad
+            { return 1.0; }
+            """,
+        SharedRootPosition.FunctionCheckRejectsPayload => $$"""
+            module Test.DivisionRoots
+            error E { Bad(Amount: Decimal) }
+            pure F(a: Decimal): Decimal rejects E
+              check a > 0.0 rejects E.Bad(1.0 / {{divisor}})
+            { return a; }
+            """,
+        SharedRootPosition.AliasCheckCondition => $$"""
+            module Test.DivisionRoots
+            error E { Bad }
+            type Ratio: Decimal
+              check 1.0 / {{divisor}} > 0.0 rejects E.Bad
+            """,
+        SharedRootPosition.AliasCheckRejectsPayload => $$"""
+            module Test.DivisionRoots
+            error E { Bad(Amount: Decimal) }
+            type Ratio: Decimal
+              check value > 0.0 rejects E.Bad(1.0 / {{divisor}})
+            """,
+        SharedRootPosition.ShapeCheckCondition => $$"""
+            module Test.DivisionRoots
+            error E { Bad }
+            shape S {
+              Amount: Decimal
+              check 1.0 / {{divisor}} > 0.0 rejects E.Bad
+            }
+            """,
+        SharedRootPosition.ShapeCheckRejectsPayload => $$"""
+            module Test.DivisionRoots
+            error E { Bad(Amount: Decimal) }
+            shape S {
+              Amount: Decimal
+              check Amount > 0.0 rejects E.Bad(1.0 / {{divisor}})
+            }
+            """,
+        SharedRootPosition.TransitionCheckCondition => TransitionFixture(
+            $"check 1.0 / {divisor} > 0.0 rejects E.Bad"),
+        SharedRootPosition.TransitionCheckRejectsPayload => TransitionFixture(
+            $"check a > 0.0 rejects E.Amount(1.0 / {divisor})"),
+        SharedRootPosition.TransitionTarget => TransitionFixture(
+            $"target {divisor}"),
+        SharedRootPosition.TransitionWithUpdate => TransitionFixture(
+            $"with {divisor}"),
+        SharedRootPosition.ProjectionInit => $$"""
+            module Test.DivisionRoots
+            union Ev { Bumped(Amount: Decimal) }
+            shape Tally { Count: Decimal }
+            projection Tally handles Ev {
+              init { Count: 1.0 / {{divisor}} }
+              when Bumped(evt) { return state; }
+            }
+            """,
+        SharedRootPosition.ProjectionHandler => $$"""
+            module Test.DivisionRoots
+            union Ev { Bumped(Amount: Decimal) }
+            shape Tally { Count: Decimal }
+            projection Tally handles Ev {
+              init { Count: 0.0 }
+              when Bumped(evt) { return state with { Count: 1.0 / {{divisor}} }; }
+            }
+            """,
+        SharedRootPosition.ExampleValue => $$"""
+            module Test.DivisionRoots
+            shape S {
+              Amount: Decimal
+              example X { Amount: 1.0 / {{divisor}} }
+            }
+            """,
+        SharedRootPosition.VerifyInput => $$"""
+            module Test.DivisionRoots
+            pure F(a: Decimal): Decimal
+              verify "row" { (1.0 / {{divisor}}) == 1.0 }
+            { return a; }
+            """,
+        SharedRootPosition.VerifyEqualityExpectation => $$"""
+            module Test.DivisionRoots
+            pure F(a: Decimal): Decimal
+              verify "row" { (1.0) == 1.0 / {{divisor}} }
+            { return a; }
+            """,
+        SharedRootPosition.VerifyRejectsExpectation => $$"""
+            module Test.DivisionRoots
+            error E { Bad(Amount: Decimal) }
+            pure F(a: Decimal): Decimal rejects E
+              verify "row" { (a) rejects E.Bad(1.0 / {{divisor}}) }
+            { return a; }
+            """,
+        SharedRootPosition.VerifyEmitsExpectation => $$"""
+            module Test.DivisionRoots
+            union Ev { Done(Amount: Decimal) }
+            pure F(a: Decimal): Decimal
+              verify "row" { (a) == a emits [Ev.Done(1.0 / {{divisor}})] }
+            { return a; }
+            """,
+        SharedRootPosition.VerifyIsValueExpectation => $$"""
+            module Test.DivisionRoots
+            union Outcome {
+              Value(Amount: Decimal)
+              Empty
+            }
+            pure F(a: Decimal): Outcome
+              verify "row" { (1.0) is Outcome.Value(1.0 / {{divisor}}) }
+            { return Outcome.Value(a); }
+            """,
+        SharedRootPosition.VerifyPatternField => $$"""
+            module Test.DivisionRoots
+            shape Outcome {
+              Amount: Decimal
+            }
+            pure F(a: Decimal): Outcome
+              verify "row" { (a) is { Amount: 1.0 / {{divisor}} } }
+            { return Outcome { Amount: a }; }
+            """,
+        SharedRootPosition.VerifyPatternPredicate => $$"""
+            module Test.DivisionRoots
+            pure F(a: Decimal): Decimal
+              verify "row" { (a) is { 1.0 / {{divisor}} > 0.0 } }
+            { return a; }
+            """,
+        SharedRootPosition.VerifyTagArgumentExpectation => $$"""
+            module Test.DivisionRoots
+            tag Owner { Amount: Decimal }
+            pure F(a: Decimal): Decimal
+              verify "row" { (a) is a tagged [@Owner(Amount: 1.0 / {{divisor}})] }
+            { return a; }
+            """,
+        SharedRootPosition.ProofInput => $$"""
+            module Test.DivisionRoots
+            pure F(a: Decimal): Decimal
+              proof "row" forall (d: Decimal) { (1.0 / {{divisor}}) == d }
+            { return a; }
+            """,
+        SharedRootPosition.ProofWhere => $$"""
+            module Test.DivisionRoots
+            pure F(a: Decimal): Decimal
+              proof "row" forall (d: Decimal) where 1.0 / {{divisor}} > 0.0 { (d) == d }
+            { return a; }
+            """,
+        SharedRootPosition.ProofExpectation => $$"""
+            module Test.DivisionRoots
+            pure F(a: Decimal): Decimal
+              proof "row" forall (a: Decimal) { (a) == 1.0 / {{divisor}} }
+            { return a; }
+            """,
+        SharedRootPosition.ConjectureInput => $$"""
+            module Test.DivisionRoots
+            pure F(a: Decimal): Decimal
+              conjecture "row" forall (d: Decimal) { (1.0 / {{divisor}}) == d }
+            { return a; }
+            """,
+        SharedRootPosition.ConjectureWhere => $$"""
+            module Test.DivisionRoots
+            pure F(a: Decimal): Decimal
+              conjecture "row" forall (d: Decimal) where 1.0 / {{divisor}} > 0.0 { (d) == d }
+            { return a; }
+            """,
+        SharedRootPosition.ConjectureExpectation => $$"""
+            module Test.DivisionRoots
+            pure F(a: Decimal): Decimal
+              conjecture "row" forall (a: Decimal) { (a) == 1.0 / {{divisor}} }
+            { return a; }
+            """,
+        SharedRootPosition.ShapeFieldTagArgument => TagArgumentFixture("shape-field", divisor),
+        SharedRootPosition.EntityFieldTagArgument => TagArgumentFixture("entity-field", divisor),
+        SharedRootPosition.FunctionParameterTagArgument => TagArgumentFixture("function-parameter", divisor),
+        SharedRootPosition.ShapeTransitionParameterTagArgument =>
+            TagArgumentFixture("shape-transition-parameter", divisor),
+        SharedRootPosition.EntityTransitionParameterTagArgument =>
+            TagArgumentFixture("entity-transition-parameter", divisor),
+        SharedRootPosition.TransitionVerifyInput => $$"""
+            module Test.DivisionRoots
+            union St {
+              Draft
+              Done(Amount: Decimal)
+            }
+            entity Ent {
+              Id: Uuid
+              Status: St
+              Amount: Decimal
+              example Start {
+                Id: "11111111-1111-1111-1111-111111111111"
+                Status: St.Draft
+                Amount: 0.0
+              }
+              transitions on Status {
+                Go(a: Decimal) { Draft => Done(a) }
+                verify "row" { Go(Ent.Start, 1.0 / {{divisor}}) is { Amount: 1.0 } }
+              }
+            }
+            """,
+        SharedRootPosition.TransitionVerifyEqualityExpectation => TransitionVerifyFixture(
+            $"Go(Ent.Start, 1.0) == 1.0 / {divisor}"),
+        SharedRootPosition.TransitionVerifyPatternExpectation => TransitionVerifyFixture(
+            $"Go(Ent.Start, 1.0) is {{ Amount: 1.0 / {divisor} }}"),
+        SharedRootPosition.TransitionVerifyPatternPredicate => TransitionVerifyFixture(
+            $"Go(Ent.Start, 1.0) is {{ Amount: > 1.0 / {divisor} }}"),
+        SharedRootPosition.TransitionVerifyRejectsExpectation => TransitionVerifyFixture(
+            $"Go(Ent.Start, 1.0) rejects E.Amount(1.0 / {divisor})"),
+        SharedRootPosition.ProjectionVerifyInput => $$"""
+            module Test.DivisionRoots
+            union Ev { Bumped(Amount: Decimal) }
+            shape Tally { Count: Decimal }
+            projection Tally handles Ev {
+              init { Count: 0.0 }
+              when Bumped(evt) { return state; }
+              verify "row" { [Ev.Bumped(1.0 / {{divisor}})] is { Count: 1.0 } }
+            }
+            """,
+        SharedRootPosition.ProjectionVerifyEqualityExpectation => ProjectionVerifyFixture(
+            $"[Ev.Bumped(1.0)] == 1.0 / {divisor}"),
+        SharedRootPosition.ProjectionVerifyPatternExpectation => ProjectionVerifyFixture(
+            $"[Ev.Bumped(1.0)] is {{ Count: 1.0 / {divisor} }}"),
+        SharedRootPosition.ProjectionVerifyPatternPredicate => ProjectionVerifyFixture(
+            $"[Ev.Bumped(1.0)] is {{ Count: > 1.0 / {divisor} }}"),
+        SharedRootPosition.ProjectionVerifyRejectsExpectation => ProjectionVerifyFixture(
+            $"[Ev.Bumped(1.0)] rejects E.Amount(1.0 / {divisor})"),
+        _ => throw new ArgumentOutOfRangeException(nameof(position)),
+    };
+
+    private static string TagArgumentFixture(string route, string divisor) => route switch
+    {
+        "shape-field" => $$"""
+            module Test.DivisionRoots
+            tag Owner { Amount: Decimal }
+            shape S {
+              @Owner(Amount: 1.0 / {{divisor}})
+              Amount: Decimal
+            }
+            """,
+        "entity-field" => $$"""
+            module Test.DivisionRoots
+            tag Owner { Amount: Decimal }
+            entity E {
+              Id: Uuid
+              @Owner(Amount: 1.0 / {{divisor}})
+              Amount: Decimal
+            }
+            """,
+        "function-parameter" => $$"""
+            module Test.DivisionRoots
+            tag Owner { Amount: Decimal }
+            pure F(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal): Decimal
+            { return a; }
+            """,
+        "shape-transition-parameter" => TagArgumentTransitionFixture("shape", divisor),
+        "entity-transition-parameter" => TagArgumentTransitionFixture("entity", divisor),
+        _ => throw new ArgumentOutOfRangeException(nameof(route)),
+    };
+
+    private static string TagArgumentTransitionFixture(string owner, string divisor)
+    {
+        var declaration = owner switch
+        {
+            "shape" => "shape S {",
+            "entity" => "entity S {\n  Id: Uuid",
+            _ => throw new ArgumentOutOfRangeException(nameof(owner)),
+        };
+
+        return $$"""
+            module Test.DivisionRoots
+            tag Owner { Amount: Decimal }
+            union St {
+              Draft
+              Done
+            }
+            {{declaration}}
+              Status: St
+              transitions on Status {
+                Go(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal) { Draft => Done }
+              }
+            }
+            """;
+    }
+
+    private static string TagArgumentRouteFixture(string divisor) => $$"""
+        module Test.DivisionRoots
+        tag Owner { Amount: Decimal }
+        union St {
+          Draft
+          Done
+        }
+        shape ShapeOwner {
+          @Owner(Amount: 1.0 / {{divisor}})
+          Amount: Decimal
+        }
+        entity EntityOwner {
+          Id: Uuid
+          Status: St
+          @Owner(Amount: 1.0 / {{divisor}})
+          Amount: Decimal
+        }
+        pure FunctionOwner(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal): Decimal
+        { return a; }
+        shape ShapeTransitionOwner {
+          Status: St
+          transitions on Status {
+            Go(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal) { Draft => Done }
+          }
+        }
+        entity EntityTransitionOwner {
+          Id: Uuid
+          Status: St
+          transitions on Status {
+            Go(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal) { Draft => Done }
+          }
+        }
+        """;
+
+    private static string TransitionVerifyFixture(string assertion) => $$"""
+        module Test.DivisionRoots
+        error E { Amount(Value: Decimal) }
+        union St {
+          Draft
+          Done(Amount: Decimal)
+        }
+        entity Ent {
+          Id: Uuid
+          Status: St
+          Amount: Decimal
+          example Start {
+            Id: "11111111-1111-1111-1111-111111111111"
+            Status: St.Draft
+            Amount: 0.0
+          }
+          transitions on Status {
+            Go(a: Decimal) { Draft => Done(a) }
+            verify "row" { {{assertion}} }
+          }
+        }
+        """;
+
+    private static string ProjectionVerifyFixture(string assertion) => $$"""
+        module Test.DivisionRoots
+        error E { Amount(Value: Decimal) }
+        union Ev { Bumped(Amount: Decimal) }
+        shape Tally { Count: Decimal }
+        projection Tally handles Ev rejects E {
+          init { Count: 0.0 }
+          when Bumped(evt) { return state; }
+          verify "row" { {{assertion}} }
+        }
+        """;
+
+    private static string TransitionFixture(string position)
+    {
+        var arrow = position switch
+        {
+            var value when value.StartsWith("check ", StringComparison.Ordinal) =>
+                $"Draft => Done(1.0)\n        {value}",
+            var value when value.StartsWith("target ", StringComparison.Ordinal) =>
+                $"Draft => Done(1.0 / {value.Substring(7)})",
+            var value when value.StartsWith("with ", StringComparison.Ordinal) =>
+                $"Draft => Done(1.0)\n        with {{ Amount: 1.0 / {value.Substring(5)} }}",
+            _ => throw new ArgumentOutOfRangeException(nameof(position)),
+        };
+
+        return $$"""
+            module Test.DivisionRoots
+            error E {
+              Bad
+              Amount(Value: Decimal)
+            }
+            union St {
+              Draft
+              Done(Amount: Decimal)
+            }
+            entity Ent {
+              Id: Uuid
+              Status: St
+              Amount: Decimal
+              example Start {
+                Id: "11111111-1111-1111-1111-111111111111"
+                Status: St.Draft
+                Amount: 0.0
+              }
+              transitions on Status {
+                Go(a: Decimal) {
+                  {{arrow}}
+                }
+              }
+            }
+            """;
     }
 
     /// <summary>

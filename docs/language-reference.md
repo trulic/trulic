@@ -3979,6 +3979,8 @@ Of the two expression forms, the `if` expression is the one every expression pos
 
 The author chooses the rejection error, so a divisor guard composes with any domain error the function already rejects. An unguarded divisor is a compile-time error (`TRULIC2053`).
 
+The rule checks every shared expression root. These roots include function bodies, declaration checks, transition arrows, projection blocks, examples, tag arguments, and specification rows. Function and alias checks run in order, so a passed earlier check guards a later root. Shape and entity checks run independently, so one check does not guard another. A proof or conjecture uses the scope of its own verification tier.
+
 ```trulic
 error SplitError {
   DivideByZero

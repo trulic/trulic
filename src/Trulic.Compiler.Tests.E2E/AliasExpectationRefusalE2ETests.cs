@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Verification;
 
@@ -38,9 +39,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The scope is a STATEMENT, not a set of exception types. Only the assignment
 /// the manifest guards is caught, and everything that assignment can raise says
-/// one thing: the row wrote a value the alias does not admit. A refusal, an
-/// index inside a <c>check</c>, and a division by the expected value itself all
-/// fall back the same way. A row that throws ANYWHERE ELSE reports
+/// one thing: the row wrote a value the alias does not admit. A refusal and an
+/// index inside a <c>check</c> both fall back the same way. A row that throws
+/// ANYWHERE ELSE reports
 /// <c>Unverified</c>: its own call raises the same exception one statement
 /// earlier and the row keeps that verdict, which is the line between a claim
 /// the values decide and a row that could not run.
@@ -394,36 +395,24 @@ public class AliasExpectationRefusalE2ETests
         Assert.Equal("2", row.Expected);
     }
 
-    /// <summary>
-    /// The same rule for a throw that is no <c>ArgumentException</c> at all:
-    /// the <c>check</c> divides BY the expected value, so lifting <c>0</c>
-    /// raises <c>DivideByZeroException</c>. The row states a false claim either
-    /// way — <c>0</c> is no <c>NonZero</c> — and the merge-base reports it as a
-    /// mismatch, so an exception-type bound here would move that verdict.
-    /// </summary>
     [Fact]
-    public void AnExpectationWhoseCheckDividesByIt_ReportsFailedWithTheRawValues()
+    public void AnAliasCheckThatCanDivideByZero_IsRejectedBeforeManifestEmission()
     {
-        var entries = CompileManifest("""
+        var module = TrulicParser.Parse("""
             module Probe.NonZero
 
             type NonZero: Integer
               check 100 / value > 0 rejects InvalidNonZero("must not be zero")
 
             pure Five(): NonZero
-              verify "an expectation the check divides by" {
-                () == 0
-              }
-            {
-              return 5;
-            }
+              verify "an expectation the check divides by" { () == 0 }
+            { return 5; }
             """);
 
-        var row = Run(Assert.Single(entries));
-
-        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
-        Assert.Equal("5", row.Actual);
-        Assert.Equal("0", row.Expected);
+        var diagnostic = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.DivisionByZeroNotGuarded);
+        Assert.Contains("`value`", diagnostic.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

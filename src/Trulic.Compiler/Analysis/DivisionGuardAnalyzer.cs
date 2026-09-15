@@ -9,8 +9,9 @@ using Trulic.Compiler.Formatting;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Requires every divisor reachable in a function body to be provably non-zero
-/// (#355). Trulic does not make <c>/</c> implicitly fallible; instead the author
+/// Requires every divisor reachable in a shared expression root to be provably
+/// non-zero (#355, #883, #887). Trulic does not make <c>/</c> implicitly
+/// fallible; instead the author
 /// guards the divisor — a function-level <c>check d != 0 rejects E</c>
 /// precondition, an enclosing <c>if</c> branch, an early-return guard
 /// (<c>if d == 0 { reject E }</c> before dividing), an <c>if</c> EXPRESSION
@@ -25,7 +26,7 @@ namespace Trulic.Compiler.Analysis;
 /// numeric literal divisor, or a comparison in scope that pins the divisor's
 /// sign (<c>d != 0</c>, <c>d &gt; 0</c>, <c>d &gt;= 1</c>, <c>d &lt; 0</c>,
 /// <c>d &lt;= -1</c>, <c>d == 5</c>, and their mirrors). Facts flow through the
-/// body: check clauses hold everywhere, an <c>if</c> condition holds in its
+/// root: entry preconditions hold throughout it, an <c>if</c> condition holds in its
 /// then-branch (its negation in the else-branch), a diverging guard
 /// (<c>if C { return/reject }</c>) makes <c>!C</c> hold for the statements that
 /// follow it, and a short-circuit operator's left operand holds entering its
@@ -36,12 +37,10 @@ namespace Trulic.Compiler.Analysis;
 /// </para>
 ///
 /// <para>
-/// WHAT IT REACHES: function BODIES, and nothing else. A division written in a
-/// function <c>check</c> clause, an alias <c>check</c>, or a verify row's
-/// expectation is not seen, and those DO throw at run time on a program
-/// <c>compile check</c> passed (#883, #887). Every sibling rule takes its
-/// roots from <c>CodeRootEnumerator</c>; this one does not. So "never lets an
-/// unguarded divisor through" is a property of the BODY walk, not of the rule.
+/// The root set comes from <see cref="ExpressionRootEnumerator"/>. Executable
+/// roots retain the entry preconditions from <see cref="CodeRootEnumerator"/>.
+/// Thus function and alias checks sequence, shape and entity checks remain
+/// independent, and specification roots use the scope of their own tier.
 /// </para>
 /// </summary>
 public static class DivisionGuardAnalyzer
@@ -64,20 +63,38 @@ public static class DivisionGuardAnalyzer
         // binding drops out, reads as unknown, and the rule demands a guard
         // that is itself TRULIC2116. The reduced tier cannot answer that, and
         // the difference is silent.
-        foreach (var func in module.Declarations.OfType<FunctionDecl>())
+        var codeRoots = CodeRootEnumerator.Enumerate(module).ToList();
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            if (func.Body is not { } body)
-                continue;
-
-            // Check clauses are preconditions: their conditions hold throughout
-            // the body, so they seed the fact set.
-            var entryFacts = func.Checks
-                .SelectMany(c => FactsOf(c.Condition))
-                .ToList();
-
-            WalkBlock(body, entryFacts, diagnostics, DivisorTypes.Of(func, body, analysis));
+            var divisors = DivisorTypes.Of(root, analysis);
+            var entryFacts = EntryFacts(root, codeRoots);
+            if (divisors.WalkRoot is Block block)
+                WalkBlock(block, entryFacts, diagnostics, divisors);
+            else
+                WalkExpr(divisors.WalkRoot, entryFacts, diagnostics, divisors);
         }
         return diagnostics;
+    }
+
+    private static IReadOnlyList<AstNode> EntryFacts(
+        ExpressionRoot expressionRoot, IReadOnlyList<CodeRoot> codeRoots)
+    {
+        foreach (var root in codeRoots)
+        {
+            if (!ReferenceEquals(root.Node, expressionRoot.Node)) continue;
+
+            var facts = new List<AstNode>();
+            foreach (var guard in root.InitialGuards)
+            {
+                var node = !expressionRoot.Scope.ContainsKey("self")
+                    && FreeIdentifiers.ReferencesName(guard.Node, "self")
+                        ? SelfFieldNormalizer.Normalize(guard.Node)
+                        : guard.Node;
+                facts.AddRange(guard.Negated ? FactsOfNegated(node) : FactsOf(node));
+            }
+            return facts;
+        }
+        return System.Array.Empty<AstNode>();
     }
 
     // -------------------------------------------------------------------------
@@ -199,7 +216,7 @@ public static class DivisionGuardAnalyzer
     /// the same one evaluated positions get — a divisor must be provably
     /// non-zero — but the divisor's TYPE is resolved differently, because the
     /// binder walk does not enter a pattern and so has no site to answer from.
-    /// Here the name is read against the parameter list, which is the whole
+    /// Here the name is read against the root scope, which is the whole
     /// resolution a pattern position has.
     /// <para>
     /// Refining it further would be answering a question the host has already
@@ -222,7 +239,7 @@ public static class DivisionGuardAnalyzer
                 _ => null,
             };
             if (divisor is null) continue;
-            if (divisors.ParameterIsKnownNonNumeric(divisor)) continue;
+            if (divisors.RootNameIsKnownNonNumeric(divisor)) continue;
             if (ProvesNonZero(divisor, facts)) continue;
             Report(divisor, diagnostics);
         }
@@ -298,43 +315,40 @@ public static class DivisionGuardAnalyzer
     /// <para>
     /// Two answers per site, and BOTH are needed.
     /// <see cref="BoundSite.Binders"/> is SYNTACTIC: it says whether the name
-    /// is bound here at all, and so whether the parameter list may be consulted
-    /// for it. <see cref="BoundSite.Scope"/> is TYPED: it says what a bound
-    /// name holds. Reading `Scope` alone would fall back to the parameter for
-    /// an unowned lambda parameter, which `Scope` leaves untyped — the shadow
-    /// would go unseen and the guard would be dropped.
+    /// is bound here at all, and so whether the root scope may be consulted for
+    /// it. <see cref="BoundSite.Scope"/> is TYPED: it says what a bound name
+    /// holds. Reading `Scope` alone would fall back to the root for an unowned
+    /// lambda parameter, which `Scope` leaves untyped — the shadow would go
+    /// unseen and the guard would be dropped.
     /// </para>
     /// <para>
     /// So a rebound name takes the binder's OWN type, and a binding `Scope`
     /// could not resolve reads as unknown, which requires the guard. That is
     /// the direction to be wrong in: a demanded guard costs a second code on a
     /// program the operand-type rules already refuse, where a dropped guard
-    /// costs a `DivideByZeroException` at runtime. A name NOT bound here is
-    /// the parameter it names — including a declared `self`, which the walk
-    /// seeds into the base scope for `SelfFieldNormalizer`'s contract and
-    /// which therefore carries its own declared type into every `Scope`.
+    /// costs a `DivideByZeroException` at runtime. A name NOT bound here takes
+    /// the declared type from its root. A declared `self` is one such root
+    /// binding and therefore carries its own type into every `Scope`.
     /// `DivisionGuardAnalyzerTests` crosses the binder kinds and
     /// `probes/789-divisor-shadowed-by-an-arm-binder` pins the reachable one.
     /// </para>
     /// </summary>
     private readonly record struct DivisorTypes(
-        IReadOnlyDictionary<string, string> Parameters,
-        IReadOnlyDictionary<AstNode, SiteBinders> At)
+        IReadOnlyDictionary<string, string> RootTypes,
+        IReadOnlyDictionary<AstNode, SiteBinders> At,
+        AstNode WalkRoot)
     {
-        public static DivisorTypes Of(FunctionDecl func, Block body, ModuleAnalysis analysis)
+        public static DivisorTypes Of(ExpressionRoot root, ModuleAnalysis analysis)
         {
-            var parameters = new Dictionary<string, string>(System.StringComparer.Ordinal);
-            foreach (var param in func.Params)
-                parameters[param.Name] = param.Type.Name;
-
             // Keyed by the NODE, and by reference. A `SourceLocation` cannot
             // key this: a chained `a / b / c` starts both its divisions at the
             // same token, so the two carry the same line and column.
             var at = new Dictionary<AstNode, SiteBinders>(ByIdentity.Instance);
-            foreach (var site in BoundSites.Collect(body, WalkScopeFor(func), analysis, [], IsDivision, null, WalkTypesFor(func)))
+            var sites = BoundSites.Collect(root, analysis, IsDivision);
+            foreach (var site in sites)
                 at[site.Node] = new SiteBinders(site.Binders, site.Scope);
 
-            return new DivisorTypes(parameters, at);
+            return new DivisorTypes(root.Scope, at, sites.Count == 0 ? root.Node : sites[0].Root);
         }
 
         /// <summary>Reference identity. netstandard2.0 has no
@@ -371,15 +385,15 @@ public static class DivisionGuardAnalyzer
             return IsGovernedNonNumeric(
                 site.Rebound.Contains(id.Name)
                     ? Lookup(site.Types, id.Name)
-                    : Lookup(Parameters, id.Name));
+                    : Lookup(RootTypes, id.Name));
         }
 
         /// <summary>
         /// The same question with no binder in play — a divisor written in a
         /// PATTERN, where <see cref="BoundSites"/> collects no site at all.
         /// </summary>
-        public bool ParameterIsKnownNonNumeric(AstNode divisor) =>
-            divisor is IdentifierExpr id && IsGovernedNonNumeric(Lookup(Parameters, id.Name));
+        public bool RootNameIsKnownNonNumeric(AstNode divisor) =>
+            divisor is IdentifierExpr id && IsGovernedNonNumeric(Lookup(RootTypes, id.Name));
 
         private static string? Lookup(IReadOnlyDictionary<string, string> types, string name) =>
             types.TryGetValue(name, out var declared) ? declared : null;
@@ -388,46 +402,6 @@ public static class DivisionGuardAnalyzer
             name is not null
             && ScalarSlotFit.Governs(name, name)
             && !ScalarSlotFit.IsNumeric(name);
-    }
-
-    /// <summary>
-    /// The base scope the divisor walk runs under: EVERY parameter, with its
-    /// declared type. Anything less cannot type a `let` — not even a trivial
-    /// alias of a parameter — so the binding drops out of the typed scope and
-    /// the rule demands a guard that is itself TRULIC2116.
-    /// <para>
-    /// <c>Collect</c> normalizes <c>self.&lt;field&gt;</c> whenever the base scope
-    /// lacks the key, and <c>SelfFieldNormalizer</c> requires its callers to
-    /// gate on <c>self</c> not being a real binding — a genuine
-    /// <c>self: Order</c> parameter keeps its accesses. Violating that hands
-    /// every consumer on this path a rewritten tree.
-    /// </para>
-    /// <para>
-    /// Internal because the convergence gate crosses the walks under THIS
-    /// scope. A gate holding its own copy of the rule cannot fail when the
-    /// rule here changes.
-    /// </para>
-    /// </summary>
-    internal static IReadOnlyDictionary<string, string> WalkScopeFor(FunctionDecl func)
-    {
-        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
-        if (func is null) return scope;
-        foreach (var param in func.Params)
-            scope[param.Name] = param.Type.Name;
-        return scope;
-    }
-
-    /// <summary>The declared <see cref="TypeRef"/> of each parameter — the
-    /// same names as <see cref="WalkScopeFor"/>, carried whole so the walk can
-    /// type a generic's argument (<c>Option&lt;T&gt;</c>) that the name-keyed
-    /// scope records as <c>Option</c> alone.</summary>
-    internal static IReadOnlyDictionary<string, TypeRef> WalkTypesFor(FunctionDecl func)
-    {
-        var types = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
-        if (func is null) return types;
-        foreach (var param in func.Params)
-            types[param.Name] = param.Type;
-        return types;
     }
 
     // -------------------------------------------------------------------------
