@@ -1,4 +1,5 @@
 using BenchmarkDotNet.Attributes;
+using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
@@ -23,6 +24,18 @@ namespace Trulic.Benchmarks;
 [ShortRunJob]
 public class ProofDischargeBenchmarks : IDisposable
 {
+    private const string IncrementalSimplifierName = "propagate-ineqs";
+
+    public enum SolverStrategy
+    {
+        Bare,
+        IncrementalSimplifier,
+        InitialValues,
+    }
+
+    [ParamsAllValues]
+    public SolverStrategy Strategy { get; set; }
+
     private ModuleDecl _proofModule = null!;
     private string[] _modulePaths = null!;
     private IReadOnlyDictionary<string, ulong> _targetHashes = null!;
@@ -58,17 +71,22 @@ public class ProofDischargeBenchmarks : IDisposable
         _decimalProof = FindProof("Sum");
         _refusedProof = FindProof("SplitBill");
 
-        // Sanity: each engine benchmark must measure the path its name claims.
-        AssertOutcome(_integerProof, ProofDischargeEngine.Outcome.Verified);
-        AssertOutcome(_decimalProof, ProofDischargeEngine.Outcome.Verified);
-        AssertOutcome(_refusedProof, ProofDischargeEngine.Outcome.Refused);
+        // The smoke gate injects only the first parameter. Exercise every
+        // strategy here so a broken experiment branch still fails CI.
+        foreach (var strategy in Enum.GetValues<SolverStrategy>())
+        {
+            AssertOutcome(strategy, _integerProof, ProofDischargeEngine.Outcome.Verified);
+            AssertOutcome(strategy, _decimalProof, ProofDischargeEngine.Outcome.Verified);
+            AssertOutcome(strategy, _refusedProof, ProofDischargeEngine.Outcome.Refused);
+        }
 
         // Warm cache: discharge once through the dispatcher so every claim
         // key is stored; the warm benchmark then measures pure hits.
         _warmCacheDir = Path.Combine(_cacheParentDir, "warm");
         Directory.CreateDirectory(_warmCacheDir);
         var warmCache = ProofCache.ForRoot(_warmCacheDir);
-        ProofConjectureDispatcher.Run([_proofModule], _modulePaths, warmCache, _targetHashes);
+        RunWithStrategy(() =>
+            ProofConjectureDispatcher.Run([_proofModule], _modulePaths, warmCache, _targetHashes));
         warmCache.Flush();
     }
 
@@ -87,12 +105,14 @@ public class ProofDischargeBenchmarks : IDisposable
     /// <summary>Linear integer arithmetic: the SMT tier's bread and butter.</summary>
     [Benchmark(Description = "Z3 discharge: integer linear proof")]
     public ProofDischargeEngine.Result Smt_IntegerLinearProof() =>
-        ProofDischargeEngine.Discharge(_integerProof.Proof, _integerProof.Function, _proofModule);
+        RunWithStrategy(() =>
+            ProofDischargeEngine.Discharge(_integerProof.Proof, _integerProof.Function, _proofModule));
 
     /// <summary>Decimal-as-Real encoding (#268): exact decimal arithmetic via Z3 Reals.</summary>
     [Benchmark(Description = "Z3 discharge: decimal Real proof (#268)")]
     public ProofDischargeEngine.Result Smt_DecimalRealProof() =>
-        ProofDischargeEngine.Discharge(_decimalProof.Proof, _decimalProof.Function, _proofModule);
+        RunWithStrategy(() =>
+            ProofDischargeEngine.Discharge(_decimalProof.Proof, _decimalProof.Function, _proofModule));
 
     /// <summary>
     /// The #268 refusal predicate: a proof over <c>rounded</c> division must be
@@ -100,21 +120,24 @@ public class ProofDischargeBenchmarks : IDisposable
     /// </summary>
     [Benchmark(Description = "Refusal predicate: rounded division (#268)")]
     public ProofDischargeEngine.Result Smt_DecimalRefusal() =>
-        ProofDischargeEngine.Discharge(_refusedProof.Proof, _refusedProof.Function, _proofModule);
+        RunWithStrategy(() =>
+            ProofDischargeEngine.Discharge(_refusedProof.Proof, _refusedProof.Function, _proofModule));
 
     // ----- Dispatcher with and without the proof cache (#207)
 
     /// <summary>Every claim discharged, nothing cached: the upper bound per run.</summary>
     [Benchmark(Baseline = true, Description = "Dispatcher: no cache")]
     public ProofConjectureDispatcher.Output Dispatcher_NoCache() =>
-        ProofConjectureDispatcher.Run([_proofModule], _modulePaths, cache: null, _targetHashes);
+        RunWithStrategy(() =>
+            ProofConjectureDispatcher.Run([_proofModule], _modulePaths, cache: null, _targetHashes));
 
     /// <summary>Cold cache: every claim misses, discharges, and is written + flushed to disk.</summary>
     [Benchmark(Description = "Dispatcher: cold cache (miss + write)")]
     public ProofConjectureDispatcher.Output Dispatcher_ColdCache()
     {
         var cache = ProofCache.ForRoot(_coldCacheDir);
-        var output = ProofConjectureDispatcher.Run([_proofModule], _modulePaths, cache, _targetHashes);
+        var output = RunWithStrategy(() =>
+            ProofConjectureDispatcher.Run([_proofModule], _modulePaths, cache, _targetHashes));
         cache.Flush();
         return output;
     }
@@ -128,7 +151,8 @@ public class ProofDischargeBenchmarks : IDisposable
     public ProofConjectureDispatcher.Output Dispatcher_WarmCache()
     {
         var cache = ProofCache.ForRoot(_warmCacheDir);
-        return ProofConjectureDispatcher.Run([_proofModule], _modulePaths, cache, _targetHashes);
+        return RunWithStrategy(() =>
+            ProofConjectureDispatcher.Run([_proofModule], _modulePaths, cache, _targetHashes));
     }
 
     [IterationSetup(Target = nameof(Dispatcher_ColdCache))]
@@ -151,13 +175,61 @@ public class ProofDischargeBenchmarks : IDisposable
         return (fn.ProofBlocks[0], fn);
     }
 
-    private void AssertOutcome((ProofBlock Proof, FunctionDecl Function) claim, ProofDischargeEngine.Outcome expected)
+    private void AssertOutcome(
+        SolverStrategy strategy,
+        (ProofBlock Proof, FunctionDecl Function) claim,
+        ProofDischargeEngine.Outcome expected)
     {
-        var result = ProofDischargeEngine.Discharge(claim.Proof, claim.Function, _proofModule);
+        var result = RunWithStrategy(strategy, () =>
+            ProofDischargeEngine.Discharge(claim.Proof, claim.Function, _proofModule));
         if (result.Outcome != expected)
             throw new InvalidOperationException(
                 $"Proof '{claim.Proof.Name}' on '{claim.Function.Name}' discharged as {result.Outcome}, " +
                 $"expected {expected} ({result.Detail}); the benchmark would measure the wrong path.");
+    }
+
+    private T RunWithStrategy<T>(Func<T> run) => RunWithStrategy(Strategy, run);
+
+    private static T RunWithStrategy<T>(SolverStrategy strategy, Func<T> run)
+    {
+        using var experiment = SolverBounds.UseSolverSetupForExperiment((ctx, target) =>
+            ConfigureSolver(ctx, target, strategy));
+        return run();
+    }
+
+    private static void ConfigureSolver(
+        Context ctx,
+        SolverBounds.SolverExperimentTarget target,
+        SolverStrategy strategy)
+    {
+        if (strategy == SolverStrategy.IncrementalSimplifier)
+        {
+            if (!ctx.SimplifierNames.Contains(IncrementalSimplifierName, StringComparer.Ordinal))
+                throw new InvalidOperationException(
+                    $"Z3 does not register the '{IncrementalSimplifierName}' incremental simplifier.");
+
+            using var simplifier = ctx.MkSimplifier(IncrementalSimplifierName);
+            target.Replace(ctx.MkSolver(target.Solver, simplifier));
+            return;
+        }
+
+        if (strategy == SolverStrategy.InitialValues)
+        {
+            SetInitialValue(target.Solver, ctx.MkIntConst("n"), ctx.MkInt(0));
+            SetInitialValue(target.Solver, ctx.MkRealConst("a"), ctx.MkReal(0));
+            SetInitialValue(target.Solver, ctx.MkRealConst("b"), ctx.MkReal(0));
+            SetInitialValue(target.Solver, ctx.MkRealConst("amount"), ctx.MkReal(0));
+            SetInitialValue(target.Solver, ctx.MkRealConst("rate"), ctx.MkReal(0));
+            SetInitialValue(target.Solver, ctx.MkRealConst("total"), ctx.MkReal(0));
+            SetInitialValue(target.Solver, ctx.MkIntConst("parts"), ctx.MkInt(2));
+        }
+    }
+
+    private static void SetInitialValue(Solver solver, Expr variable, Expr value)
+    {
+        using (variable)
+        using (value)
+            solver.SetInitialValue(variable, value);
     }
 
     // ----- Source: one module covering all three encoding classes plus a
