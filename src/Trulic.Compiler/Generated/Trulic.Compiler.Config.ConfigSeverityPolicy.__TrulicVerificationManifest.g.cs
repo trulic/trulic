@@ -1080,6 +1080,36 @@ internal static class __TrulicVerificationManifest
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
+                    var __result = ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3018");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
+        new VerifyEntry(
+            Name: "IsOverridable_Override_bands_Case24",
+            SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
+            Line: 136,
+            Column: 5,
+            Block: "Override bands",
+            LogicHash: 13424151413444866536UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(9, "TRULIC9001");
                     var __actual = __result;
                     var __expected = true;

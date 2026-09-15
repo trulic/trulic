@@ -24,7 +24,15 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
-## 0.3 — 2026-07 (current)
+## 0.4 — 2026-09 (current)
+
+Adds optional `ProofEvidence` to a verification result. Each entry names one
+proof obligation, whether its assumptions are contradictory, and which encoded
+source assumptions occur in or are absent from the returned unsat core. The
+report distinguishes an unavailable solve from evidence that was not requested
+(#899).
+
+## 0.3 — 2026-07
 
 ### 2026-09 — Encoder errors use Trulic type names (#954)
 

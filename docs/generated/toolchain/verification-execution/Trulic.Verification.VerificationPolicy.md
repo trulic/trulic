@@ -43,6 +43,7 @@ The claim kinds that produce verification result rows.
 
 Severity a policy-selected diagnostic is reported at.
 
+- **`Info`**
 - **`Warning`**
 - **`Error`**
 
@@ -272,11 +273,11 @@ until the logic changes (#392).
   - `VerificationState.Refused` == true
   - `VerificationState.Unverified` == false
 
-### `pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean, transient: Boolean, defectReachable: Boolean): DiagnosticChoice`
+### `pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean, transient: Boolean, defectReachable: Boolean, assumptionEvidence: Boolean): DiagnosticChoice`
 
-Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016).
-Verified outcomes and module-VC rows surface nothing here: Verified is a
-non-event, and module-VC diagnostics are owned by the VC generator.
+Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018).
+A Verified proof with assumption evidence emits an informational diagnostic.
+Other Verified outcomes and module-VC rows surface nothing here.
 Failed proofs and conjectures render through the result-failure path.
 `transient` splits an Unverified caused by a Z3 resource/time abort
 (retriable — reported at warning as TRULIC3015) from a genuinely
@@ -288,17 +289,18 @@ ordinary non-exact-operation refusal (TRULIC3006).
 **Verified behaviors:**
 
 - **Diagnostic selection** _[verified]_
-  - `(ClaimKind.Proof, VerificationState.Verified, false, false, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.ModuleVc, VerificationState.Failed, false, false, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.Proof, VerificationState.Refused, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.Proof, VerificationState.Refused, false, false, true)` == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.Conjecture, VerificationState.Refused, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3008", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.Proof, VerificationState.Unverified, true, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error }
-  - `(ClaimKind.Proof, VerificationState.Unverified, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }
-  - `(ClaimKind.Proof, VerificationState.Unverified, false, true, false)` == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.Conjecture, VerificationState.Unverified, false, true, false)` == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.Proof, VerificationState.Failed, false, false, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.Verify, VerificationState.Failed, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }
+  - `(ClaimKind.Proof, VerificationState.Verified, false, false, false, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Proof, VerificationState.Verified, false, false, false, true)` == DiagnosticChoice.Emit { Code: "TRULIC3018", Severity: DiagnosticSeverity.Info }
+  - `(ClaimKind.ModuleVc, VerificationState.Failed, false, false, false, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Proof, VerificationState.Refused, false, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }
+  - `(ClaimKind.Proof, VerificationState.Refused, false, false, true, false)` == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }
+  - `(ClaimKind.Conjecture, VerificationState.Refused, false, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3008", Severity: DiagnosticSeverity.Warning }
+  - `(ClaimKind.Proof, VerificationState.Unverified, true, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error }
+  - `(ClaimKind.Proof, VerificationState.Unverified, false, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }
+  - `(ClaimKind.Proof, VerificationState.Unverified, false, true, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }
+  - `(ClaimKind.Conjecture, VerificationState.Unverified, false, true, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }
+  - `(ClaimKind.Proof, VerificationState.Failed, false, false, false, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Verify, VerificationState.Failed, false, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }
 
 ### `pure RejectionVerdict(hasWitness: Boolean, hasSite: Boolean, prod: Producibility): RejectionDischarge`
 

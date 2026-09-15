@@ -36,7 +36,8 @@ public static class ProofStatus
         string SourceFile,
         VerificationState? State,
         bool IsStale,
-        VerificationFailureReason? Reason = null);
+        VerificationFailureReason? Reason = null,
+        ProofEvidenceReport? ProofEvidence = null);
 
     /// <summary>
     /// Reconcile the cache under <paramref name="rootDir"/> against the claims
@@ -69,7 +70,8 @@ public static class ProofStatus
                 entry.Claim.SourceFile,
                 entry.Claim.State,
                 isStale,
-                entry.Claim.Reason));
+                entry.Claim.Reason,
+                entry.Claim.ProofEvidence));
         }
 
         // Claims present in source but absent from the cache: never discharged.
@@ -92,9 +94,8 @@ public static class ProofStatus
 
     /// <summary>
     /// Write the committable <c>proof-status.json</c> sidecar from the cache
-    /// under <paramref name="rootDir"/>. Deliberately narrow — claim identity,
-    /// hash, and four-state status only — so it is safe to commit before the
-    /// full <c>VerificationResult</c> schema freeze (#293) and diffs cleanly:
+    /// under <paramref name="rootDir"/>. It carries claim identity, hash,
+    /// four-state status, and requested proof evidence, so it diffs cleanly:
     /// a PR that breaks a proof flips an entry, a PR that changes logic flips
     /// the hash, and either way <c>git diff --exit-code</c> catches it.
     /// Returns the number of claims written.
@@ -124,6 +125,7 @@ public static class ProofStatus
                 Target = entry.Claim.TargetFunction,
                 ClaimHash = entry.ClaimKey.ToString("x16", CultureInfo.InvariantCulture),
                 State = entry.Claim.State,
+                ProofEvidence = entry.Claim.ProofEvidence,
             };
         }
 
@@ -163,5 +165,6 @@ public static class ProofStatus
         public string Target { get; set; } = "";
         public string ClaimHash { get; set; } = "";
         public VerificationState State { get; set; }
+        public ProofEvidenceReport? ProofEvidence { get; set; }
     }
 }

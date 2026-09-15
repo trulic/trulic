@@ -99,7 +99,7 @@ public class ProofStatusSidecarSchemaTests : IDisposable
             .Select(pair => pair.Key)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(["claimHash", "state", "target"], declared);
+        Assert.Equal(["claimHash", "proofEvidence", "state", "target"], declared);
 
         var required = claim["required"]!.AsArray()
             .Select(n => n!.GetValue<string>())
@@ -115,6 +115,14 @@ public class ProofStatusSidecarSchemaTests : IDisposable
         Assert.Equal(
             Enum.GetNames<VerificationState>().OrderBy(n => n, StringComparer.Ordinal).ToArray(),
             states);
+
+        var availability = Document()["$defs"]!["proofEvidenceAvailability"]!["enum"]!.AsArray()
+            .Select(n => n!.GetValue<string>())
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(
+            Enum.GetNames<ProofEvidenceAvailability>().OrderBy(n => n, StringComparer.Ordinal).ToArray(),
+            availability);
     }
 
     /// <summary>The version literal, so a shape change without a bump fails
@@ -122,7 +130,7 @@ public class ProofStatusSidecarSchemaTests : IDisposable
     [Fact]
     public void TheSchemaVersion_IsPinned()
     {
-        Assert.Equal("0.2", Document()["schemaVersion"]!.GetValue<string>());
+        Assert.Equal("0.3", Document()["schemaVersion"]!.GetValue<string>());
     }
 
     /// <summary>Every sibling schema carries the bump-and-changelog clause, and
@@ -224,7 +232,15 @@ public class ProofStatusSidecarSchemaTests : IDisposable
                     Column: 1,
                     State: states[i],
                     Message: null,
-                    TargetFunction: "Test.Claims.Rule"));
+                    TargetFunction: "Test.Claims.Rule",
+                    ProofEvidence: i == 0
+                        ? new ProofEvidenceReport(
+                            ProofEvidenceAvailability.Available,
+                            [new ProofObligationEvidence(
+                                3, 5, false,
+                                [new ProofAssumption("where clause", 2, 7)],
+                                [])])
+                        : null));
         }
         cache.Flush();
         return states.Length;

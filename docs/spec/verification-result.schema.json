@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per proof / conjecture claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums — the form the committed `proof-status.json` sidecar already emits). Frozen at schemaVersion 0.3; external consumers (the equivalence harness, the TRX / JUnit exporters, editor / CI integrations that read `compile verify` output, and #207's proof-apply round-trip) can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
-  "schemaVersion": "0.3",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per proof / conjecture claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums — the form the committed `proof-status.json` sidecar already emits). Frozen at schemaVersion 0.4; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.4",
   "type": "object",
   "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],
   "additionalProperties": false,
@@ -76,6 +76,13 @@
       "type": ["array", "null"],
       "items": { "$ref": "#/$defs/consumedRef" },
       "description": "Verified proofs whose conclusions were asserted as axioms during this discharge (ADR-0003 — proofs as axioms, verified only). Compared as a multi-set."
+    },
+    "ProofEvidence": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/proofEvidenceReport" }
+      ],
+      "description": "The optional separate evidence solve. Null means it was not requested; `Unavailable` means it returned unknown."
     },
     "Tier": {
       "oneOf": [
@@ -154,6 +161,44 @@
         }
       },
       "description": "A reference to a symbol or proof a VC's discharge depended on."
+    },
+    "proofAssumption": {
+      "type": "object",
+      "required": ["Name", "Line", "Column"],
+      "additionalProperties": false,
+      "properties": {
+        "Name": { "type": "string" },
+        "Line": { "type": "integer" },
+        "Column": { "type": "integer" }
+      }
+    },
+    "proofEvidenceAvailability": {
+      "type": "string",
+      "enum": ["Available", "Unavailable"]
+    },
+    "proofEvidenceReport": {
+      "type": "object",
+      "required": ["Availability", "Obligations"],
+      "additionalProperties": false,
+      "properties": {
+        "Availability": { "$ref": "#/$defs/proofEvidenceAvailability" },
+        "Obligations": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/proofObligationEvidence" }
+        }
+      }
+    },
+    "proofObligationEvidence": {
+      "type": "object",
+      "required": ["Line", "Column", "IsVacuous", "CoreAssumptions", "UnusedAssumptions"],
+      "additionalProperties": false,
+      "properties": {
+        "Line": { "type": "integer" },
+        "Column": { "type": "integer" },
+        "IsVacuous": { "type": "boolean" },
+        "CoreAssumptions": { "type": "array", "items": { "$ref": "#/$defs/proofAssumption" } },
+        "UnusedAssumptions": { "type": "array", "items": { "$ref": "#/$defs/proofAssumption" } }
+      }
     },
     "branchStep": {
       "type": "object",

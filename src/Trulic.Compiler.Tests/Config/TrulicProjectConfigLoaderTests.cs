@@ -624,6 +624,23 @@ public class TrulicProjectConfigLoaderTests
         Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC3017"]);
     }
 
+    [Fact]
+    public void Load_OverridableCode_TRULIC3018_ProofAssumptionEvidence_IsAccepted()
+    {
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC3018": "none"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC3018"]);
+    }
+
     [Theory]
     [InlineData("none")]
     [InlineData("info")]
@@ -894,6 +911,30 @@ public class TrulicProjectConfigLoaderTests
         Assert.Empty(diags);
         Assert.NotNull(config.Verify);
         Assert.Equal(4, config.Verify!.MaxParallelSmt);
+        Assert.False(config.Verify.CollectProofEvidence);
+    }
+
+    [Fact]
+    public void Load_VerifyCollectProofEvidence_ParsesBoolean()
+    {
+        using var tmp = TempJson("""{ "verify": { "collectProofEvidence": true } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.True(config.Verify!.CollectProofEvidence);
+    }
+
+    [Fact]
+    public void Load_VerifyCollectProofEvidenceNonBoolean_EmitsErrorAndDefaultsFalse()
+    {
+        using var tmp = TempJson("""{ "verify": { "collectProofEvidence": "yes" } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diagnostic = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diagnostic.Code);
+        Assert.False(config.Verify!.CollectProofEvidence);
     }
 
     [Fact]

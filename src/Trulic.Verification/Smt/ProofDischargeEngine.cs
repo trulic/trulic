@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Verification.VerificationPolicy;
@@ -41,10 +42,17 @@ public static class ProofDischargeEngine
         SourceLocation? RefusedAt,
         string? ReachedExtern = null,
         VerificationFailureReason? Reason = null,
-        WitnessModel? Witness = null);
+        WitnessModel? Witness = null,
+        ProofEvidenceReport? ProofEvidence = null);
 
-    public static Result Discharge(ProofBlock proof, FunctionDecl enclosingFunction, ModuleDecl module)
-        => Discharge(proof, enclosingFunction, module, ModuleAnalysis.Build(module));
+    public static Result Discharge(
+        ProofBlock proof,
+        FunctionDecl enclosingFunction,
+        ModuleDecl module,
+        bool collectProofEvidence = false)
+        => Discharge(
+            proof, enclosingFunction, module, ModuleAnalysis.Build(module),
+            collectProofEvidence: collectProofEvidence);
 
     /// <summary>
     /// Internal overload that reuses pre-built per-module lookups. Called
@@ -56,7 +64,8 @@ public static class ProofDischargeEngine
     /// </summary>
     internal static Result Discharge(
         ProofBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis,
-        ExternTaintAnalyzer? externTaint = null)
+        ExternTaintAnalyzer? externTaint = null,
+        bool collectProofEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
@@ -80,11 +89,12 @@ public static class ProofDischargeEngine
         }
 
         using var encoder = new SmtEncoder(enclosingFunction, module, analysis);
-        var discharge = encoder.Discharge(proof);
+        var discharge = encoder.Discharge(proof, collectProofEvidence);
 
         return discharge.Status switch
         {
-            SmtEncoder.DischargeStatus.Verified => new Result(Outcome.Verified, null, null),
+            SmtEncoder.DischargeStatus.Verified => new Result(
+                Outcome.Verified, null, null, ProofEvidence: discharge.ProofEvidence),
             SmtEncoder.DischargeStatus.Failed => new Result(
                 Outcome.Failed, discharge.Detail, null,
                 Reason: discharge.Reason, Witness: discharge.Witness),

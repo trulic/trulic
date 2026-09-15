@@ -82,6 +82,8 @@ public static class ProofConjectureDispatcher
     /// pays only their discharge cost and never surfaces an unrelated module's
     /// proof/conjecture diagnostics.
     /// </para>
+    /// <para><paramref name="collectProofEvidence"/> requests a separate
+    /// evidence solve only after a proof has verified.</para>
     /// </summary>
     public static Output Run(
         IReadOnlyList<ModuleDecl> modules,
@@ -89,10 +91,14 @@ public static class ProofConjectureDispatcher
         ProofCache? cache = null,
         IReadOnlyDictionary<string, ulong>? targetHashes = null,
         IReadOnlySet<string>? limitToModules = null,
+        bool collectProofEvidence = false,
         CancellationToken cancellationToken = default)
     {
         var results = new List<VerificationResult>();
         var diagnostics = new List<Diagnostic>();
+        var evidenceLocationFingerprint = collectProofEvidence
+            ? EvidenceLocationFingerprint.Compute(modules)
+            : (ulong?)null;
 
         // Cross-module extern-taint set, computed once over the whole module
         // set: a proof whose call graph reaches an extern can never be
@@ -184,19 +190,29 @@ public static class ProofConjectureDispatcher
 
                     VerificationResult result;
                     var blockName = proof.Name;
-                    if (cache is not null && cache.TryGetClaim(module.Name, claimKey, out var cached))
+                    if (cache is not null
+                        && cache.TryGetClaim(module.Name, claimKey, out var cached)
+                        && (!collectProofEvidence
+                            || (cached.ProofEvidence is not null
+                                && cached.ProofEvidenceLocationFingerprint == evidenceLocationFingerprint)))
                     {
                         // Use the current AST location, not the cached one: the
                         // Logic Hash strips locations, so a content-identical
                         // block hits the cache even after its lines shifted.
                         // Reusing the stored location would point the diagnostic
                         // at a stale line.
-                        result = FromCache(cached, sourceFile, proof.Location.Line, proof.Location.Column);
+                        result = FromCache(
+                            cached,
+                            sourceFile,
+                            proof.Location.Line,
+                            proof.Location.Column,
+                            collectProofEvidence);
                         blockName = cached.BlockName;
                     }
                     else
                     {
-                        var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module, analysis, externTaint);
+                        var dischargeResult = ProofDischargeEngine.Discharge(
+                            proof, fn, module, analysis, externTaint, collectProofEvidence);
                         var state = MapProofOutcome(dischargeResult.Outcome);
                         // Extern taint owns its reason (it is not a discharge
                         // outcome); otherwise carry the engine's classification —
@@ -206,18 +222,23 @@ public static class ProofConjectureDispatcher
                         var reason = dischargeResult.Outcome == ProofDischargeEngine.Outcome.ExternTainted
                             ? VerificationFailureReason.ExternTaint
                             : dischargeResult.Reason;
+                        var evidenceMessage = ProofEvidenceFormatter.HasReportableEvidence(dischargeResult.ProofEvidence)
+                            ? ProofEvidenceFormatter.Format(blockName, targetFunction, dischargeResult.ProofEvidence!)
+                            : null;
                         result = new VerificationResult(
                             EntryName: entryName,
                             SourceFile: sourceFile,
                             Line: proof.Location.Line,
                             Column: proof.Location.Column,
                             State: state,
-                            Message: dischargeResult.Detail,
+                            Message: dischargeResult.Detail ?? evidenceMessage,
                             TargetFunction: targetFunction,
                             Reason: reason,
-                            Witness: dischargeResult.Witness);
+                            Witness: dischargeResult.Witness,
+                            ProofEvidence: dischargeResult.ProofEvidence);
                         if (IsCacheable(result.State))
-                            cache?.PutClaim(module.Name, claimKey, ToCache(result, blockName));
+                            cache?.PutClaim(module.Name, claimKey,
+                                ToCache(result, blockName, evidenceLocationFingerprint));
                     }
 
                     results.Add(result);
@@ -343,11 +364,20 @@ public static class ProofConjectureDispatcher
             r.State.ToPolicy(),
             r.Reason == VerificationFailureReason.ExternTaint,
             r.Reason == VerificationFailureReason.TimeoutInDischarge,
-            r.Reason == VerificationFailureReason.DefectFreedomUnproven);
+            r.Reason == VerificationFailureReason.DefectFreedomUnproven,
+            ProofEvidenceFormatter.HasReportableEvidence(r.ProofEvidence));
         if (choice is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
             return null;
 
         var kind = r.EntryName.StartsWith("conjecture_", System.StringComparison.Ordinal) ? "Conjecture" : "Proof";
+        if (emit.Code == DiagnosticCodes.ProofAssumptionEvidence)
+        {
+            return new Diagnostic(
+                emit.Code,
+                r.Message ?? $"{kind} '{blockName}' has unsat-core assumption evidence",
+                VerificationDischargePolicy.FromPolicy(emit.Severity),
+                new SourceLocation(r.Line, r.Column));
+        }
         var verb = emit.Code switch
         {
             // Extern taint is reported distinctly: a permanent can't-ever,
@@ -375,22 +405,41 @@ public static class ProofConjectureDispatcher
     internal static bool IsCacheable(VerificationState state) =>
         state.ToPolicy().IsCacheable();
 
-    private static CachedClaim ToCache(VerificationResult r, string blockName) =>
-        new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason);
+    private static CachedClaim ToCache(
+        VerificationResult r,
+        string blockName,
+        ulong? evidenceLocationFingerprint = null) =>
+        new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason,
+            r.ProofEvidence, evidenceLocationFingerprint);
 
     // The location comes from the live AST, not the cached claim: the cache
     // key is location-independent (the Logic Hash strips locations), so a hit
     // can occur on a block whose lines moved since the entry was written. The
     // cached location is retained only for `compile proof status`, which reads
     // the cache with no live AST to consult.
-    private static VerificationResult FromCache(CachedClaim c, string sourceFile, int line, int column) =>
-        new(
+    private static VerificationResult FromCache(
+        CachedClaim c,
+        string sourceFile,
+        int line,
+        int column,
+        bool collectProofEvidence = false)
+    {
+        var evidenceMessage = c.ProofEvidence is not null
+            && ProofEvidenceFormatter.HasReportableEvidence(c.ProofEvidence)
+                ? ProofEvidenceFormatter.Format(c.BlockName, c.TargetFunction, c.ProofEvidence)
+                : null;
+        return new(
             EntryName: c.EntryName,
             SourceFile: sourceFile,
             Line: line,
             Column: column,
             State: c.State,
-            Message: c.Message,
+            Message: !collectProofEvidence
+                && string.Equals(c.Message, evidenceMessage, System.StringComparison.Ordinal)
+                    ? null
+                    : c.Message,
             TargetFunction: c.TargetFunction,
-            Reason: c.Reason);
+            Reason: c.Reason,
+            ProofEvidence: collectProofEvidence ? c.ProofEvidence : null);
+    }
 }

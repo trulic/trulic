@@ -1,5 +1,5 @@
 {
-  "version": "0.14",
+  "version": "0.15",
   "modules": [
     {
       "name": "Trulic.Verification.VerificationPolicy",
@@ -65,6 +65,9 @@
           "name": "DiagnosticSeverity",
           "docs": "Severity a policy-selected diagnostic is reported at.",
           "variants": [
+            {
+              "name": "Info"
+            },
             {
               "name": "Warning"
             },
@@ -845,7 +848,7 @@
         },
         {
           "name": "DiagnosticFor",
-          "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016).\nVerified outcomes and module-VC rows surface nothing here: Verified is a\nnon-event, and module-VC diagnostics are owned by the VC generator.\nFailed proofs and conjectures render through the result-failure path.\n`transient` splits an Unverified caused by a Z3 resource/time abort\n(retriable — reported at warning as TRULIC3015) from a genuinely\nundischarged proof (error, TRULIC3007). Extern taint dominates both.\n`defectReachable` splits a proof Refused because defect-freedom could not\nbe established (ADR-0009 — TRULIC3016, bound-the-input hint) from an\nordinary non-exact-operation refusal (TRULIC3006).",
+          "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018).\nA Verified proof with assumption evidence emits an informational diagnostic.\nOther Verified outcomes and module-VC rows surface nothing here.\nFailed proofs and conjectures render through the result-failure path.\n`transient` splits an Unverified caused by a Z3 resource/time abort\n(retriable — reported at warning as TRULIC3015) from a genuinely\nundischarged proof (error, TRULIC3007). Extern taint dominates both.\n`defectReachable` splits a proof Refused because defect-freedom could not\nbe established (ADR-0009 — TRULIC3016, bound-the-input hint) from an\nordinary non-exact-operation refusal (TRULIC3006).",
           "kind": "pure",
           "returns": "DiagnosticChoice",
           "params": [
@@ -868,6 +871,10 @@
             {
               "name": "defectReachable",
               "type": "Boolean"
+            },
+            {
+              "name": "assumptionEvidence",
+              "type": "Boolean"
             }
           ],
           "verifications": [
@@ -881,6 +888,7 @@
                     "VerificationState.Verified",
                     "false",
                     "false",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -890,8 +898,23 @@
                 },
                 {
                   "inputs": [
+                    "ClaimKind.Proof",
+                    "VerificationState.Verified",
+                    "false",
+                    "false",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3018\", Severity: DiagnosticSeverity.Info }"
+                  }
+                },
+                {
+                  "inputs": [
                     "ClaimKind.ModuleVc",
                     "VerificationState.Failed",
+                    "false",
                     "false",
                     "false",
                     "false"
@@ -905,6 +928,7 @@
                   "inputs": [
                     "ClaimKind.Proof",
                     "VerificationState.Refused",
+                    "false",
                     "false",
                     "false",
                     "false"
@@ -920,7 +944,8 @@
                     "VerificationState.Refused",
                     "false",
                     "false",
-                    "true"
+                    "true",
+                    "false"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -931,6 +956,7 @@
                   "inputs": [
                     "ClaimKind.Conjecture",
                     "VerificationState.Refused",
+                    "false",
                     "false",
                     "false",
                     "false"
@@ -946,6 +972,7 @@
                     "VerificationState.Unverified",
                     "true",
                     "false",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -957,6 +984,7 @@
                   "inputs": [
                     "ClaimKind.Proof",
                     "VerificationState.Unverified",
+                    "false",
                     "false",
                     "false",
                     "false"
@@ -972,6 +1000,7 @@
                     "VerificationState.Unverified",
                     "false",
                     "true",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -985,6 +1014,7 @@
                     "VerificationState.Unverified",
                     "false",
                     "true",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -998,6 +1028,7 @@
                     "VerificationState.Failed",
                     "false",
                     "false",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -1009,6 +1040,7 @@
                   "inputs": [
                     "ClaimKind.Verify",
                     "VerificationState.Failed",
+                    "false",
                     "false",
                     "false",
                     "false"

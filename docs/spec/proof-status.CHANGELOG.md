@@ -13,6 +13,13 @@ When the shape changes:
    asserts a bijection between the schema's properties and the writer's output.
    So a change with no bump fails the build.
 
+## 0.3
+
+Each cached claim gains `proofEvidence`. It is null unless the project requests
+the separate unsat-core solve. A requested result records evidence per proof
+obligation, or records that the solve was unavailable, so cache hits preserve
+the same reports as fresh discharges (#899).
+
 ## 0.2
 
 Adds `zoneDataVersion`, the bundled IANA time zone release a discharge ran

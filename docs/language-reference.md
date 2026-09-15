@@ -5234,7 +5234,10 @@ The enclosing function's OWN `check` preconditions are not conditional on anythi
 
 A `conjecture` (§6.10) reaches its answer by a different route: the sampler evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. Both tiers therefore answer under the same precondition, which is what makes one claim written twice worth comparing.
 
-One shape parts them, and it is worth knowing before the two verdicts are read side by side. Where the guards leave **no** input — a row whose branches call two callees with contradictory `check` clauses — the proof's goal is vacuously true and reports `Verified`, while the sampler finds no admissible sample, evaluates no row, and reports `Refused` with **TRULIC3008**. Both answers are honest about an empty domain, and neither tier claims the law was exercised.
+One shape parts them. Where the guards leave **no** input, the proof's goal is
+vacuously true and stays `Verified`. With proof evidence enabled, the toolchain
+also reports the empty domain with **TRULIC3018**. The sampler finds no sample
+and reports `Refused` with **TRULIC3008**.
 
 `Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges. Those refusals are consequences of §3.1.4's precision model, which is the surface they cite.
 
@@ -5282,6 +5285,27 @@ The rules divide by who owns the answer, in three cases and not two. Where the l
 | `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition | warning |
 
 Severities are overridable via `trulic.json` per the #194 policy.
+
+Set `verify.collectProofEvidence` to `true` in `trulic.json` to inspect a
+verified proof's assumptions. After the primary solver returns unsatisfiable
+and the defect-freedom checks pass, Trulic runs a separate tracked solve for
+each assertion. This second solve cannot change the verdict. It reports an
+informational **TRULIC3018** when the assumptions are contradictory or when an
+encoded source assumption is absent from that assertion's returned core.
+If the evidence solve returns `unknown`, the report says that evidence is
+unavailable. It does not present the assumptions as clean. With collection
+disabled, the result has no evidence report.
+
+Evidence-enabled verification and `compile docs` reuse the proof cache. A run
+with collection disabled ignores cached evidence, and default documentation
+generation does not create a proof cache.
+
+The report is per assertion. Absence from one core means that the remaining
+formula already establishes that assertion; it does not mean the assumption is
+unused by another assertion, caller, runtime check, or defect-freedom check.
+The toolchain reports only assumptions that the encoder encoded. The result,
+proof cache, proof-status sidecar, LSP Problems panel, and generated Markdown
+and JSON documentation carry the same evidence.
 
 **`Verified` means defect-free (ADR-0009).** A quantified `Verified` claim
 asserts the law holds *and* that no defect (overflow, division by zero,

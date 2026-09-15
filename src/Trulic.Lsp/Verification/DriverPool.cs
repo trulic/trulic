@@ -37,6 +37,7 @@ namespace Trulic.Lsp.Verification;
 internal sealed class DriverPool : IDisposable
 {
     private readonly string? _cacheRoot;
+    private readonly bool _collectProofEvidence;
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
     private readonly Action<string, IReadOnlyList<CompilerDiagnostic>> _publishRunDiagnostics;
@@ -71,19 +72,22 @@ internal sealed class DriverPool : IDisposable
         Action<LiveDecoration> publishDecoration,
         Action<VerificationResult> publishResult,
         Action<string, IReadOnlyList<CompilerDiagnostic>> publishRunDiagnostics,
-        Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? driverFactory = null)
+        Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? driverFactory = null,
+        bool collectProofEvidence = false)
     {
         var count = maxParallelSmt ?? VerificationScheduler.DefaultWorkerCount;
         if (count <= 0)
             throw new ArgumentOutOfRangeException(nameof(maxParallelSmt), "must be positive");
         _smtPool = new SemaphoreSlim(count, count);
         _cacheRoot = cacheRoot;
+        _collectProofEvidence = collectProofEvidence;
         _publishDecoration = publishDecoration;
         _publishResult = publishResult;
         _publishRunDiagnostics = publishRunDiagnostics;
         // Default: real warm-state drivers sharing the CLI proof cache. Tests
         // inject a fake to drive the concurrency / disposal paths deterministically.
-        _driverFactory = driverFactory ?? (modules => IncrementalDriver.Create(modules, cacheRoot: _cacheRoot));
+        _driverFactory = driverFactory ?? (modules => IncrementalDriver.Create(
+            modules, cacheRoot: _cacheRoot, collectProofEvidence: _collectProofEvidence));
     }
 
     /// <summary>

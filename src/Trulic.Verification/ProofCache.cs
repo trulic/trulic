@@ -22,7 +22,9 @@ public sealed record CachedClaim(
     string? Message,
     string TargetFunction,
     string BlockName = "",
-    VerificationFailureReason? Reason = null);
+    VerificationFailureReason? Reason = null,
+    ProofEvidenceReport? ProofEvidence = null,
+    ulong? ProofEvidenceLocationFingerprint = null);
 
 /// <summary>A cached claim paired with its cache key (the claim hash).</summary>
 public sealed record CachedEntry(ulong ClaimKey, CachedClaim Claim);
