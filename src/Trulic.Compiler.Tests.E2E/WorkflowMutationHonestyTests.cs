@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using YamlDotNet.RepresentationModel;
 
@@ -336,20 +337,15 @@ public class WorkflowMutationHonestyTests
         try
         {
             WriteRuntimeReport(work.FullName, reportKind);
-            var start = new ProcessStartInfo(PythonExecutable(), "-")
-            {
-                WorkingDirectory = work.FullName,
-                RedirectStandardInput = true,
-                RedirectStandardError = true,
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-            };
+            var start = PythonStart(work.FullName);
             using var process = Process.Start(start)!;
             var errors = process.StandardError.ReadToEndAsync();
+            var output = process.StandardOutput.ReadToEndAsync();
             process.StandardInput.Write(RuntimeValidatorScript());
             process.StandardInput.Close();
             await process.WaitForExitAsync().WaitAsync(ScriptTimeout);
             var errorText = await errors;
+            await output;
             Assert.Equal(succeeds ? 0 : 1, process.ExitCode);
             if (!succeeds)
             {
@@ -821,14 +817,7 @@ public class WorkflowMutationHonestyTests
                 WriteShardReport(work.FullName, shard, scored);
             }
 
-            var start = new ProcessStartInfo(PythonExecutable(), "-")
-            {
-                WorkingDirectory = work.FullName,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
+            var start = PythonStart(work.FullName);
             start.Environment[ResultVariable] = matrixResult;
             start.Environment["GITHUB_REPOSITORY"] = "trulic/trulic";
             start.Environment["GITHUB_STEP_SUMMARY"] = Path.Combine(work.FullName, "summary.md");
@@ -1048,10 +1037,27 @@ public class WorkflowMutationHonestyTests
     }
 
     /// <summary>
-    /// The interpreter the workflow itself names. A machine that cannot run it
-    /// cannot run the workflow either, so this fails rather than skipping.
+    /// Python 3 uses the unversioned executable name on Windows.
     /// </summary>
-    private static string PythonExecutable() => HeredocOpen.Split(' ')[0];
+    private static string PythonExecutable() =>
+        OperatingSystem.IsWindows() ? "python" : HeredocOpen.Split(' ')[0];
+
+    private static ProcessStartInfo PythonStart(string directory)
+    {
+        var start = new ProcessStartInfo(PythonExecutable(), "-")
+        {
+            WorkingDirectory = directory,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+        };
+        start.Environment["PYTHONUTF8"] = "1";
+        return start;
+    }
 
     // ---- The workflow --------------------------------------------------------
 

@@ -1024,6 +1024,11 @@ internal static class GateProvenanceAudit
                 + "against the sibling grid, but the OPERATOR axis is a table the class holds. "
                 + "The operators the language has belong to the lexer, which nothing here asks, "
                 + "so an operator it misses is a temporal combination the grid never refuses"),
+            ["TaintWithUpdateE2ETests"] = new(
+                NoClaim, "",
+                "named update-base fixtures cross field tags, source tags, and imports, "
+                + "with exact diagnostics and emitted execution. These fixtures do not "
+                + "claim to enumerate all expression forms or binding scopes"),
             ["TemporalAddHostSemanticsTests"] = new(
                 NoClaim, "",
                 "one named receiver per test, each pinning what the host does at the edge of "

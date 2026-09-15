@@ -158,11 +158,11 @@ public class RejectionObligationIsBindingTests
     public void SupplyingTheRow_ClearsTheObligation()
     {
         const string happyRow = "    (1, 4) == 0.25\n";
-        var source = FunctionSite.Replace(
+        var source = FunctionSite.ReplaceLineEndings("\n").Replace(
             happyRow,
             happyRow + "    (1, 0) rejects DivisionError.DivideByZero\n",
             System.StringComparison.Ordinal);
-        Assert.NotEqual(FunctionSite, source);
+        Assert.NotEqual(FunctionSite.ReplaceLineEndings("\n"), source);
 
         var errors = Analyze(source)
             .Where(d => d.Severity == DiagnosticSeverity.Error)

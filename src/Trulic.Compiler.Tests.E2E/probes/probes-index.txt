@@ -1,3 +1,5 @@
+1000-taint-constructed-base
+1000-taint-update-index
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
@@ -273,12 +275,14 @@
 979-a-member-call-a-transition-entry-owns
 979-a-member-call-an-unrelated-entry-shadows
 979-a-pattern-head-spelled-like-a-contextual-function
+979-a-with-update-in-a-transition-arrow
 979-comparison-pattern-swallows-member-access
 979-labelled-check-with-parenthesised-condition
 979-map-contains-passes-check
 979-pattern-head-spelled-like-the-function
 979-pure-calls-contextual
 979-short-circuit-guard-not-threaded
+979-taint-with-update-untyped-base
 979-transition-target-payload-unresolved
 979-verify-row-edge-closes-a-cycle
 989-bare-event-head-is-not-credited

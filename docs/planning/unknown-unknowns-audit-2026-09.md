@@ -151,6 +151,8 @@ No diagnostic. The same flow written as `User { Email: u.Email, Note: u.Email }`
 
 Pinned by `TaintAnalyzerTests`, which pairs the silent `with` against the construction that draws the diagnostic. Taint never walks transition arrows or projection bodies either (`TaintAnalyzer.Analyze` iterates `FunctionDecl` only, `:57-60`) [read]. Related: none.
 
+**Fixed (#1000):** one check answers a construction and a `with` update, so both spellings of the flow above draw TRULIC2023 at their own site, and `docs/language-reference.md` §9.3 states the rule. `TaintAnalyzerTests` keeps the retired pin as the paired assertion and crosses the update with every position a function body gives it; `TaintWithUpdateE2ETests` is the executing twin. The shared binder resolves the updated value's type; `TaintWithUpdateE2ETests` checks constructed and conditional bases, local and imported types, and legal flows. `probes/979-taint-with-update-untyped-base` preserves the conditional-base regression. The `[read]` half stands: a `with` inside a transition arrow still launders taint, which `probes/979-a-with-update-in-a-transition-arrow` now measures, and the remediation plan's Phase 4 owns the walk.
+
 ### Defects outside the closed defect set
 
 The reference §3.11 says the defect category "is closed: exactly arithmetic overflow, division by zero, and out-of-bounds indexing".

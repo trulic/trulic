@@ -198,10 +198,12 @@ public class MutationBlindSpotMapTests
     public void MapsRuntimeStrykerScope_IsExactlyTheConfiguredScope() =>
         AssertBlockMatches("derived:runtime-stryker-scope", ConfiguredScope("stryker-runtime-config.json"));
 
-    [Fact]
-    public void SummaryNamesBothStrykerMeasurementsAndTheirPublishedSurfaces()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void SummaryNamesBothStrykerMeasurementsAndTheirPublishedSurfaces(string newline)
     {
-        var rows = SummaryRows();
+        var rows = SummaryRows(File.ReadAllText(RepoFile(MapPath)).ReplaceLineEndings(newline));
 
         Assert.Equal("C# source of `Trulic.Compiler` and `Trulic.Runtime`", rows["Mutates"][0]);
         Assert.Equal(
@@ -213,9 +215,9 @@ public class MutationBlindSpotMapTests
             rows["Can fail the build"][0]);
     }
 
-    private static Dictionary<string, string[]> SummaryRows()
+    private static Dictionary<string, string[]> SummaryRows(string source)
     {
-        var map = File.ReadAllText(RepoFile(MapPath));
+        var map = source.ReplaceLineEndings("\n");
         var tableStart = map.IndexOf("| | Stryker.NET |", StringComparison.Ordinal);
         var tableEnd = map.IndexOf("\n\n", tableStart, StringComparison.Ordinal);
         Assert.True(tableStart >= 0 && tableEnd > tableStart, "The mutation summary table is absent or unterminated.");

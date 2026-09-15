@@ -42,11 +42,12 @@ internal static class FormatterLayoutInvariants
     public static List<string> Faults(string rendered, FormattingOptions options)
     {
         var faults = new List<string>();
+        var text = rendered.Replace("\r\n", "\n", StringComparison.Ordinal);
 
-        if (!rendered.EndsWith('\n') || rendered.EndsWith("\n\n", StringComparison.Ordinal))
+        if (!text.EndsWith('\n') || text.EndsWith("\n\n", StringComparison.Ordinal))
             faults.Add("the output does not end in exactly one newline");
 
-        var lines = rendered.Split('\n');
+        var lines = text.Split('\n');
         var body = lines[..^1];
         if (body.Length == 0)
             return ["the output is empty"];
