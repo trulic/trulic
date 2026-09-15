@@ -40,7 +40,8 @@ public static class IntrinsicCallAnalyzer
 
         if (IntrinsicCallSignatures.IsCollatedSort(member.MemberName, arguments.Count))
         {
-            CheckCollatedSort(site, analysis, attempt, diagnostics);
+            if (!IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, analysis))
+                CheckCollatedSort(site, analysis, attempt, diagnostics);
             return;
         }
         if (named.Count == 0) return;
@@ -51,6 +52,11 @@ public static class IntrinsicCallAnalyzer
         {
             return;
         }
+
+        // Subtract the whole site when TRULIC2122 will report it. Arity and
+        // parentheses are this rule's only on a kind that carries the member.
+        if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, analysis))
+            return;
 
         var signature = attempt.Signature;
         if (signature is null)
@@ -153,5 +159,4 @@ public static class IntrinsicCallAnalyzer
     }
 
     private static string Arguments(int count) => count == 1 ? "argument" : "arguments";
-
 }

@@ -578,6 +578,19 @@ internal static class GateProvenanceAudit
                 + "byte string carries and the refusals derived from the remainder, and the "
                 + "closure test asserts the three sets sum to the vocabulary",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["IntrinsicReceiverGridTests"] = new(
+                Derived, "TheGrid_CoversEveryJudgedReceiverKind",
+                "both axes come from their owners — the member axis is IntrinsicMemberCalls.All "
+                + "and the receiver axis is IntrinsicReceivers.JudgedKinds — and the closure "
+                + "test fails on a receiver kind the rule judges and no cell declares",
+                Owner.Crossing(
+                    "Trulic.Compiler.Analysis.IntrinsicReceivers", "JudgedKinds",
+                    typeof(IntrinsicReceiverGridTests), "CrossedKinds",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["Result"] = "an explicit `Result` slot is extern-only (TRULIC2044), so "
+                            + "no function can take one as a parameter",
+                    })),
             ["BytesValueSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over named fixtures; each mutates a host array after "
@@ -1011,6 +1024,11 @@ internal static class GateProvenanceAudit
                 + "against the sibling grid, but the OPERATOR axis is a table the class holds. "
                 + "The operators the language has belong to the lexer, which nothing here asks, "
                 + "so an operator it misses is a temporal combination the grid never refuses"),
+            ["TemporalAddHostSemanticsTests"] = new(
+                NoClaim, "",
+                "one named receiver per test, each pinning what the host does at the edge of "
+                + "its own type. A fifth time type gaining the shift is not pinned by this "
+                + "class; the receiver-typed grid is what covers every kind"),
             ["TemporalMemberTableTests"] = new(
                 Closed, "TheExpectations_CoverTheTableExactly",
                 "the expectations are hand-written and compared as an exact set against "

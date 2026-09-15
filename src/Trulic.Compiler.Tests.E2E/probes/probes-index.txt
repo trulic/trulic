@@ -328,6 +328,9 @@
 994-transition-self-path-with-update
 994-transition-target-payload-bare-field
 994-transition-verify-row-unresolved
+995-intrinsic-result-receiver-untyped
+995-map-entry-contains
+995-qualified-example-path-time-member
 996-check-condition-is-never-boolean
 996-comparison-operand-reassociates-a-trailing-operator
 996-comparison-pattern-over-a-string-subject
