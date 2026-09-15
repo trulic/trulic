@@ -208,7 +208,6 @@ ModuleDecl @1:1-191:3
                 RawValue: "2"
               Key: <null>
               IsMapEntry: false
-          Description: <null>
           Doc: <null>
       Tags: []
       ImplementBlocks: []
@@ -327,7 +326,6 @@ ModuleDecl @1:1-191:3
                 TrailingComma: false
               Key: <null>
               IsMapEntry: false
-          Description: <null>
           Doc: <null>
       Tags: []
       ImplementBlocks: []
