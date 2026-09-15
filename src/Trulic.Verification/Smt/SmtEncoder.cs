@@ -1023,9 +1023,18 @@ internal sealed class SmtEncoder : IDisposable
 
     private Expr EncodeBlock(Block block, Environment env, string? resultBaseType = null)
     {
-        var localEnv = env.Fork();
-        foreach (var stmt in block.Statements)
+        return EncodeBlock(block, env.Fork(), resultBaseType, startIndex: 0);
+    }
+
+    private Expr EncodeBlock(
+        Block block,
+        Environment localEnv,
+        string? resultBaseType,
+        int startIndex)
+    {
+        for (var index = startIndex; index < block.Statements.Count; index++)
         {
+            var stmt = block.Statements[index];
             switch (stmt)
             {
                 case LetStatement let:
@@ -1043,10 +1052,9 @@ internal sealed class SmtEncoder : IDisposable
                 case ReturnStatement ret:
                     return Encode(ret.Value, localEnv, resultBaseType);
                 case IfStatement ifs:
-                    // Day-one encoder treats an if-statement at body level
-                    // as a value-producing if-then-else, by requiring both
-                    // branches to be Block expressions whose tail value is
-                    // returned.
+                    // A returning guard's false branch is the rest of this
+                    // block. This is the value-producing form of
+                    // `if (c) { return a; } return b;`.
                     // Condition first (outside the branch guards), so its own
                     // arithmetic is not guarded by itself.
                     var cond = Encode(ifs.Condition, localEnv);
@@ -1054,8 +1062,6 @@ internal sealed class SmtEncoder : IDisposable
                     {
                         throw new EncoderUnknownException("if condition is not Boolean");
                     }
-                    if (ifs.ElseBlock is null)
-                        throw new EncoderUnknownException("if without else cannot be encoded");
                     // Guard each branch's overflow obligations by its reachability
                     // condition so an unreachable branch's arithmetic can't refuse a
                     // real proof (ADR-0009); mirrors EncodeIfExpr.
@@ -1066,7 +1072,12 @@ internal sealed class SmtEncoder : IDisposable
 
                     _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(bcond));
                     Expr elseE;
-                    try { elseE = EncodeBlock(ifs.ElseBlock, localEnv, resultBaseType); }
+                    try
+                    {
+                        elseE = ifs.ElseBlock is { } elseBlock
+                            ? EncodeBlock(elseBlock, localEnv, resultBaseType)
+                            : EncodeBlock(block, localEnv.Fork(), resultBaseType, index + 1);
+                    }
                     finally { _exprEncoder.PopPathGuard(); }
 
                     // Propagate the branches' integer width to the ITE result so
