@@ -42,6 +42,46 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Fact]
+    public void CollatedSort_OnAKindThatDoesNotCarrySort_IsTheReceiverRuleAlone()
+    {
+        var diagnostics = Errors("""
+            module Test.IntegerCollatedSort
+
+            contextual Sort(n: Integer): Integer
+              using [Collation]
+              verify "sample" { (1, "sv-SE") == 1 }
+            {
+              return n.sort(value => value, Collation);
+            }
+            """);
+
+        var atCall = diagnostics.Where(d => d.Location.Line == 7).ToList();
+        var diagnostic = Assert.Single(atCall);
+        Assert.Equal("TRULIC2122", diagnostic.Code);
+        Assert.Contains("'sort' is not a member of 'Integer'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(diagnostics, d => d.Code == "TRULIC2120");
+    }
+
+    [Fact]
+    public void CollatedSort_OnAMap_IsTheCallContract()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.MapCollatedSort
+
+            contextual Sort(values: Map<String, String>): Map<String, String>
+              using [Collation]
+              verify "sample" { (Map<String, String> { }, "sv-SE") == Map<String, String> { } }
+            {
+              return values.sort(value => value, Collation);
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`sort` with a collation requires a `List` receiver.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(7, 10), diagnostic.Location);
+    }
+
+    [Fact]
     public void Collation_CannotBeAnOrdinaryParameter()
     {
         var diagnostic = Assert.Single(Errors("""

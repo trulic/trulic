@@ -322,6 +322,21 @@ public class IntrinsicReceiverAnalyzerTests
     }
 
     /// <summary>
+    /// <c>Collation</c> is a capability, not domain data
+    /// (<see cref="Capabilities.IsCapabilityOnlyType"/>). No expression has
+    /// one as a receiver, so this table declines it rather than refusing
+    /// members on a type the author cannot declare.
+    /// </summary>
+    [Fact]
+    public void Collation_IsDeclinedAsACapabilityNotAValueReceiver()
+    {
+        Assert.True(Capabilities.IsCapabilityOnlyType("Collation"));
+        Assert.Equal(
+            "a capability, not a value receiver",
+            IntrinsicReceivers.NotJudgedBecause("Collation"));
+    }
+
+    /// <summary>
     /// The domain names an author writes are aliases, not the built-ins. The
     /// reference and <c>examples/Governance.trulic</c> both declare
     /// <c>type Email: String</c> and import it, so the receiver resolves to

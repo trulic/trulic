@@ -253,7 +253,9 @@ public static class IntrinsicReceivers
     /// </para>
     /// <para>
     /// The three error names are not value receivers: each is nameable only in
-    /// a <c>rejects</c> clause, so no expression has one.
+    /// a <c>rejects</c> clause, so no expression has one. <c>Collation</c> is
+    /// the same kind of absence: it is a capability
+    /// (<see cref="Capabilities.IsCapabilityOnlyType"/>), not domain data.
     /// </para>
     /// </summary>
     private static readonly Dictionary<string, string> NotJudged =
@@ -269,6 +271,7 @@ public static class IntrinsicReceivers
             ["ExternFault"] = "an error name, nameable only in a `rejects` clause",
             ["DaylightSavingFault"] = "an error name, nameable only in a `rejects` clause",
             ["CalendarShiftFault"] = "an error name, nameable only in a `rejects` clause",
+            ["Collation"] = "a capability, not a value receiver",
             [Bytes] = "TRULIC2118 owns every member on a byte string",
         };
 
