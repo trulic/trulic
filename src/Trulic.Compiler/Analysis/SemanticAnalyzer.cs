@@ -334,7 +334,7 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
-            AddModuleDiagnostics(module.Name, TaintAnalyzer.Analyze(module, table, tables));
+            AddModuleDiagnostics(module.Name, TaintAnalyzer.Analyze(module, table, tables, rewrittenModules));
         }
 
         // Phase 9: projection when-handler exhaustiveness

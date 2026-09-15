@@ -17,6 +17,93 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class TaintWithUpdateE2ETests
 {
+    public static IEnumerable<object[]> UpdateBases()
+    {
+        string[] bases = [
+            "User { Email: email, Note: clean }",
+            "u",
+            "(u with { Email: email })",
+            "box.User",
+            "Identity(u)",
+            "(if (true) { u } else { u })",
+        ];
+        foreach (var expression in bases)
+        foreach (var field in new[] { "Email", "Note" })
+        foreach (var value in new[] { "email", "clean" })
+        foreach (var imported in new[] { false, true })
+            yield return [expression, field, value, imported];
+    }
+
+    [Theory]
+    [MemberData(nameof(UpdateBases))]
+    public void WithUpdate_BaseResolution_PreservesFieldTaint(
+        string expression, string field, string value, bool imported)
+    {
+        const string declarations = """
+            tag PII propagates
+            shape User {
+              @PII
+              Email: String
+              Note: String
+            }
+            shape Box { @PII User: User }
+            pure Identity(u: User): User
+              verify "identity" { (User { Email: "private", Note: "public" }) is { Note: "public" } }
+            { return u; }
+            """;
+        var source = $$"""
+            module Test.Update
+            {{(imported ? "import Test.Types" : declarations)}}
+            pure Run(email: @PII String, clean: String): User
+              verify "update" { ("private", "public") is { {{field}}: "{{(value == "email" ? "private" : "public")}}" } }
+            {
+              let u: User = User { Email: email, Note: clean };
+              let box: Box = Box { User: u };
+              return {{expression}} with { {{field}}: {{value}} };
+            }
+            """;
+        var modules = imported
+            ? new[] { TrulicParser.Parse("module Test.Types\n" + declarations), TrulicParser.Parse(source) }
+            : new[] { TrulicParser.Parse(source) };
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        var expected = field == "Note" && value == "email";
+        var diagnostics = analysis.Diagnostics;
+        if (expected)
+        {
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal(DiagnosticCodes.TagPropagationViolation, diagnostic.Code);
+            Assert.Equal("Propagating tag '@PII' on data flows into field 'Note' of 'User' which is not tagged with '@PII'", diagnostic.Message);
+            Assert.Equal(Compiler.Diagnostics.DiagnosticSeverity.Warning, diagnostic.Severity);
+            var lines = source.Split('\n');
+            var line = Array.FindIndex(lines, text => text.Contains("return " + expression + " with", StringComparison.Ordinal));
+            Assert.Equal(line + 1, diagnostic.Location.Line);
+            Assert.Equal(lines[line].LastIndexOf(field + ": " + value, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
+        }
+        else
+        {
+            Assert.Empty(diagnostics);
+        }
+        var assembly = CompileUpdate(analysis.Modules);
+        var result = assembly.GetType("Test.Update.UpdateFunctions")!.GetMethod("Run")!.Invoke(null, ["private", "public"]);
+        Assert.NotNull(result);
+        Assert.Equal(field == "Email" && value == "clean" ? "public" : "private", result.GetType().GetProperty("Email")!.GetValue(result));
+        Assert.Equal(expected ? "private" : "public", result.GetType().GetProperty("Note")!.GetValue(result));
+    }
+
+    private static Assembly CompileUpdate(IReadOnlyList<Compiler.Ast.ModuleDecl> modules)
+    {
+        var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
+        var compilation = CSharpCompilation.Create(
+            "Update_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+        return Assembly.Load(stream.ToArray());
+    }
+
     private const string Module = """
         module Test.WithTaint
 

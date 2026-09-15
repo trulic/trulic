@@ -1,3 +1,4 @@
+1000-taint-constructed-base
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

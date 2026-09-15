@@ -1,10 +1,7 @@
 module Probe
 
-// The decline side of the `with`-update taint check. `Analysis/TaintAnalyzer`
-// reads the base's declared type to name the fields it writes; an `if`
-// expression has no declared type there, so the check reports nothing rather
-// than name a type it never resolved. The decline costs a warning, never a
-// build: the program passes check and the emitted C# compiles.
+// TaintWithUpdateE2ETests pins the warning for this conditional base and its
+// direct twin; the warning still permits emitted code to compile.
 
 tag PII propagates
 

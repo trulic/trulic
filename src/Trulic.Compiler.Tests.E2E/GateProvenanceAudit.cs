@@ -1026,9 +1026,9 @@ internal static class GateProvenanceAudit
                 + "so an operator it misses is a temporal combination the grid never refuses"),
             ["TaintWithUpdateE2ETests"] = new(
                 NoClaim, "",
-                "one fixture carrying both spellings of one flow: the analysis pin reads its "
-                + "two diagnostics and the execution pin runs both emitted functions. The "
-                + "position axis belongs to TaintAnalyzerTests"),
+                "named update-base fixtures cross field tags, source tags, and imports, "
+                + "with exact diagnostics and emitted execution. These fixtures do not "
+                + "claim to enumerate all expression forms or binding scopes"),
             ["TemporalAddHostSemanticsTests"] = new(
                 NoClaim, "",
                 "one named receiver per test, each pinning what the host does at the edge of "

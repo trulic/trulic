@@ -1,5 +1,6 @@
 using System;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
@@ -29,23 +30,36 @@ public static class TaintAnalyzer
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols)
-        => Analyze(module, symbols, allModuleTables: null);
+        => Analyze(module, symbols, allModuleTables: null, new[] { module });
 
     /// <summary>
-    /// Overload taking every module's symbol table so imported callees can be
+    /// Overload taking every module and symbol table so imported callees can be
     /// inferred against their <em>defining</em> module's visibility — a callee
     /// imported selectively (without the tags/shapes its body references) is
     /// otherwise under-inferred.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols,
-        IReadOnlyDictionary<string, SymbolTable>? allModuleTables)
+        IReadOnlyDictionary<string, SymbolTable>? allModuleTables,
+        IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (symbols is null) throw new ArgumentNullException(nameof(symbols));
+        if (allModules is null) throw new ArgumentNullException(nameof(allModules));
 
         var diagnostics = new List<Diagnostic>();
         var ctx = new TaintContext(module, symbols, allModuleTables);
+        var analysis = ModuleAnalysis.Build(module, allModules);
+        foreach (var root in CodeRootEnumerator.Enumerate(module)
+                     .Where(root => root.Kind == CodeRootKind.FunctionBody))
+        foreach (var site in BoundSites.Collect(root, analysis, node => node is WithExpr))
+        {
+            var update = (WithExpr)site.Node;
+            var target = ExpressionTypes.ResolveBoundType(
+                update.Base, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            if (target?.Identity is BoundTypeIdentity.Declared declared)
+                ctx.UpdateTargets[(update.Location, update.End)] = (declared.ModuleName, declared.Name);
+        }
 
         // A tag application naming no declared/imported tag silently disables
         // tracking, so every reference is validated first (TRULIC2047).
@@ -141,6 +155,7 @@ public static class TaintAnalyzer
     /// </summary>
     private sealed class TaintContext
     {
+        public Dictionary<(SourceLocation, SourceLocation?), (string ModuleName, string Name)> UpdateTargets { get; } = new();
         private readonly SymbolTable _symbols;
         private readonly Dictionary<string, TagDecl> _tagDecls = new();
         private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _fieldTagsCache = new();
@@ -670,14 +685,9 @@ public static class TaintAnalyzer
 
             case WithExpr with:
                 WalkExpression(with.Base, func, ctx, locals, declaredReturnTags, diagnostics);
-                // An update writes the base's own fields, so it answers to the
-                // construction rule (#979). The base's declared type names
-                // those fields; where none resolves, the check declines rather
-                // than report against a type it never resolved
-                // (probes/979-taint-with-update-untyped-base).
-                if (ResolveSubjectTypeName(with.Base, func, ctx, locals) is { } baseTypeName)
-                    CheckFieldAssignments(baseTypeName, with.Assignments,
-                        func, ctx, locals, diagnostics);
+                if (ctx.UpdateTargets.TryGetValue((with.Location, with.End), out var target))
+                    CheckFieldAssignments(target.Name, with.Assignments,
+                        func, ctx, locals, diagnostics, ctx.ContextForModule(target.ModuleName));
                 foreach (var assignment in with.Assignments)
                 {
                     if (AssignedField(assignment) is { } assigned)
@@ -1012,10 +1022,11 @@ public static class TaintAnalyzer
         FunctionDecl func,
         TaintContext ctx,
         LocalScope locals,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        TaintContext? targetContext = null)
     {
         // Check if the target shape has field-level tag annotations
-        var targetFieldTags = ctx.GetFieldTags(targetTypeName);
+        var targetFieldTags = (targetContext ?? ctx).GetFieldTags(targetTypeName);
 
         foreach (var assignment in assignments)
         {

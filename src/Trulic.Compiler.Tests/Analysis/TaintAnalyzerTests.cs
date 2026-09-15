@@ -42,7 +42,7 @@ public class TaintAnalyzerTests
         }
 
         var target = modules[modules.Count - 1];
-        return TaintAnalyzer.Analyze(target, tables[target.Name], tables);
+        return TaintAnalyzer.Analyze(target, tables[target.Name], tables, modules);
     }
 
     // =========================================================================
@@ -3069,14 +3069,11 @@ public class TaintAnalyzerTests
     }
 
     /// <summary>
-    /// The check reads the base's declared type, and reports nothing when it
-    /// cannot name one. An <c>extern</c> callee's result is such a base: the
-    /// analysis knows the tags of the value, and not the fields of the shape,
-    /// so a positive claim here would name a type it never resolved. The
-    /// decline is recorded by <c>probes/979-taint-with-update-untyped-base</c>.
+    /// <c>probes/979-taint-with-update-untyped-base</c> exercises the same
+    /// conditional base through the emit pipeline.
     /// </summary>
     [Fact]
-    public void WithUpdate_OnAnUntypedBase_Declines()
+    public void WithUpdate_OnAConditionalBase_DrawsTRULIC2023()
     {
         var diags = AnalyzeModule("""
             module Test.Taint
@@ -3095,7 +3092,9 @@ public class TaintAnalyzerTests
             }
             """);
 
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        var diagnostic = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.TagPropagationViolation, diagnostic.Code);
+        Assert.Equal("Propagating tag '@PII' on data flows into field 'Note' of 'User' which is not tagged with '@PII'", diagnostic.Message);
     }
 
     /// <summary>
