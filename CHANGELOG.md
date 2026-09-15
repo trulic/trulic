@@ -202,6 +202,89 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A transition target's payload is checked, and it lowers (#979).**
+  `Draft => Cancelled(reasn)` passed `compile check` and reached the host
+  compiler as a raw CS0103. Two owners walked an arrow's guards and its `with`
+  updates and skipped the target: `UndefinedReferenceAnalyzer`, so a name that
+  resolved to nothing was never reported, and `UfcsRewriter`, so a name that DID
+  resolve emitted verbatim — `Cancelled(Note)` over a host field, and
+  `Cancelled(Describe(reason))` over a module function, both CS0103.
+  `Binding.CodeRootEnumerator` already roots the payload as executable code.
+  Both owners now read it. An argument that names nothing is **TRULIC2002** at
+  the argument — the same error the name gets in any other position — and an
+  argument that names a field, a capability or a parameter, or that calls a
+  function the module binds, lowers and runs. The target's NAME stays the state owner's: **TRULIC2006** and
+  **TRULIC2066** answer for it, so one typo is not reported twice.
+- **`self.<field>` is a legal read in a transition arrow, and `self` alone is
+  not a value.** The emitted entry method takes the host as a parameter named
+  `self`, so the written-out receiver lowers wherever the bare field does. The
+  arrow scope carried the bare names only, which refused the explicit spelling
+  in a guard and in a `with` update with **TRULIC2002**. What may follow the dot
+  is a question about the HOST TYPE, and #658 settled it: a name resolves on a
+  receiver when it is one of the receiver's fields, or a function the emitted
+  form accepts there — lowered to `F(receiver, …)`, or reached through a trait
+  the receiver implements. `UfcsRewriter.MembersResolvingOn` is that answer, and
+  the analyzer KEEPS it rather than rewriting `self.X` to a bare `X` for the
+  arrow's scope to resolve a second time. `self.Summarize()` over
+  `pure Summarize(o: Order)` and `self.Shout()` over `pure Shout(n: Named)` are
+  therefore calls the arrow makes; `self.<parameter>`, `self.<capability>` and
+  `self.<unknown>` are refused, each with a reason of its own and reported at the
+  MEMBER rather than at `self`, which is the token the author wrote correctly.
+  `SelfReceiverMemberAgreementTests` crosses the builder's answer against an
+  independent oracle — the same member spelled on an ordinary parameter of the
+  host type, where the arrow's rule never runs at all. The receiver ITSELF stays
+  a name no slot has a type for: `Cancelled(self)`, `check self == …` and
+  `Cancelled(Describe(self))` are **TRULIC2002**. **Breaking:** the last of those
+  lowered and ran before this walk reached the target payload, so an arrow that
+  passed the bare receiver to a function taking the host now fails
+  `compile check` (`probes/994-bare-self-as-an-argument`).
+  Five limits ride with the answer, and each is the emitter's rather than this
+  walk's. A field is a read and not a call target, because the answer carries
+  the member's KIND. A `contextual` callee taking the host first is not reached
+  through the receiver: it emits as an extension method carrying capabilities
+  the arrow's lowering supplies none of
+  (`probes/994-transition-self-calls-a-contextual-function`). A callee whose
+  first parameter is an ALIAS of the host is not reached either, because the
+  UFCS spelling does not lower through an alias for ANY receiver — the same
+  spelling on an ordinary parameter reaches the host compiler as CS1061
+  (`probes/994-transition-self-calls-an-alias-first-function`). A GENERIC host
+  reaches none of its host-first functions, because the receiver's type is the
+  host's bare name and a signature may only mention a concrete instantiation —
+  `TRULIC2091` forbids a generic function — so the two never meet structurally
+  (`probes/994-transition-self-on-a-generic-host`). And a member a transition
+  parameter or a capability shadows by name is WITHHELD.
+  **Breaking:** that last one refuses an arrow that compiled before, where the
+  shadowing parameter and the field share a type. Its cause is the typing owner
+  rather than this walk: `Binding.ExpressionTypes.PeelValueAccess` peels the
+  receiver to a bare name the parameter has already won, so admitting the
+  spelling would ship a program the equality rule types from the PARAMETER and
+  the emitter types from the FIELD. Binding `self` in the arrow's scope — the
+  change that would stop the peel — costs the SMT tier its decision-table
+  narrowing over `self.<field>` columns, which the three
+  `DecisionTableGeneratorTests` narrowing properties measure as Verified →
+  Refused, so the withhold is kept and recorded
+  (`probes/994-transition-self-path-shadowed-by-a-parameter`).
+  Writing through the receiver is a question the language does not answer —
+  `with { self.Note: … }` reads its path as field names that no walk validates,
+  and only the host compiler refuses the emitted update
+  (`probes/994-transition-self-path-with-update`). A REJECTING call in an arrow
+  is another: `compile check` passes and the emitted C# does not compile, in the
+  payload and in the guard alike, because `TRULIC2027` walks function bodies and
+  a transition entry carries no rejects clause for the rule to compare against
+  (`probes/994-a-rejecting-call-in-an-arrow`).
+- **An expression-shaped match arm body is checked (#594).**
+  `match s { Point => zzzUndefined  _ => 0 }` passed `compile check` while the
+  block-bodied spelling of the same arm was refused. `ParseMatchArmBody` wraps a
+  plain expression arm in an `ExprStatement`, and the undefined-reference walk
+  reached no statement at all, so every name under such an arm went unchecked at
+  every position the analyzer reads. The walk now routes a node it does not name
+  to the statement walk, which is also what makes a `match` inside a transition
+  target payload reachable. The issue asked for a warning-first rollout; the
+  corpus sweep over `examples/`, `stdlib/`, `patterns/`, `samples/`, the
+  dogfooded modules and every probe moves one verdict, which is the probe #594
+  filed, so the rule ships as the error it always was in the block-bodied
+  spelling. **Breaking:** a downstream tree with a typo under an
+  expression-shaped arm now fails `compile check` instead of the host compiler.
 - **Branch results retain their owned type through intrinsic and UFCS calls.**
   An `if`, `match`, or decision table now supplies a result type when every
   branch resolves to the same declaration and nested arguments. Match arms and

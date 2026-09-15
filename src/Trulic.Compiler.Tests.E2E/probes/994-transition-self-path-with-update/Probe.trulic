@@ -1,0 +1,37 @@
+module Probe
+
+// A `with` update names a FIELD, and the analyzer reads only the value beside
+// the name: `FieldAssignment.Path` is a list of strings that no walk validates.
+// A path written off the receiver therefore passes `compile check`, and
+// `TransitionEmitter` builds the update from the path verbatim — `self = self.self
+// with { … }` — which the host compiler refuses.
+//
+// So `self` is not writable, and the language does not say so: the refusal comes
+// from Roslyn. `UndefinedReferenceAnalyzer` admits `self.<field>` as a READ
+// (#979), and a read is the only position the two owners agree on.
+
+union St {
+  Draft
+  Cancelled(Reason: String)
+}
+
+shape Order {
+  Status: St
+  Note: String
+
+  example Open {
+    Status: St.Draft
+    Note: "n"
+  }
+
+  transitions on Status {
+    verify "the update names a path off the receiver" {
+      Rename(Order.Open) is { Note: "y" }
+    }
+
+    Rename() {
+      Draft => Cancelled("x")
+        with { self.Note: "y" }
+    }
+  }
+}
