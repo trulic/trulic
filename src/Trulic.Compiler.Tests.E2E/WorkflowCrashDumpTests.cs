@@ -572,6 +572,7 @@ public class WorkflowCrashDumpTests
             "analyzer.yml job 'analyzer'",
             "docs-snippets.yml job 'docs-snippets'",
             "dotnet-tests.yml job 'suites'",
+            "dotnet-tests.yml job 'windows-collation'",
             "dotnet-tests.yml job 'timezone'",
             "dotnet-tests.yml job 'verification'",
             "dotnet-tests.yml job 'workflow-gates'",
@@ -621,8 +622,8 @@ public class WorkflowCrashDumpTests
     {
         string[] expected =
         [
-            "suites", "timezone", "verification", "test", "benchmark-smoke", "no-solver-probe",
-            "workflow-gates",
+            "suites", "windows-collation", "timezone", "verification", "test", "benchmark-smoke",
+            "no-solver-probe", "workflow-gates",
         ];
 
         var actual = WorkflowCrashDumps.JobNames(CommittedWorkflow());

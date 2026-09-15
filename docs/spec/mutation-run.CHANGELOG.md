@@ -1,5 +1,10 @@
 # mutation-run schema changelog
 
+## 0.4
+
+Adds `CollationCapabilityElision` to the mutation-operation vocabulary. The
+operation replaces a contextual linguistic sort with its ordinal form.
+
 ## 0.3
 
 Adds `IntrinsicCallReplacement` to the mutation-operation vocabulary. The new

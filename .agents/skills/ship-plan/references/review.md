@@ -46,6 +46,11 @@ or an unresolved finding needs that source's follow-up. Local review can verify
 a bot finding's fix unless the repository requires that bot's approval on the
 final head. Skill invocation alone does not authorize external messages.
 
+A completed local review report satisfies that source's obligation when it
+covers the required diff and findings. Record its evidence and advance the phase;
+do not wait for a GitHub review badge or request another bot round to make the
+local review visible. Separate mandatory external approvals remain required.
+
 For each relevant bot response, read new threads, the review body, and suppressed
 findings. Track review/comment IDs and reviewed SHAs so subsequent reads retrieve
 new material. Empty threads alone do not establish a clean bot result.

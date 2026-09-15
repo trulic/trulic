@@ -183,6 +183,41 @@ public class DocSurfacingAndRedactionTests
         Assert.Contains("  - `Activate(Job.Fresh)` is { Status: Status.Active }", md);
     }
 
+    [Fact]
+    public void Collation_IsSurfacedForFunctionsAndTransitions()
+    {
+        const string source = """
+            module Test.CollationDocs
+
+            union Status {
+              Draft
+              Active
+            }
+
+            contextual Sort(values: List<String>): List<String>
+              using [Collation]
+            { return values.sort(value => value, Collation); }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                using [Collation]
+                Activate() { Draft => Active }
+              }
+            }
+            """;
+
+        var markdown = EmitMarkdown(source);
+        Assert.Equal(2, markdown.Split("**Uses capabilities:** `Collation`").Length - 1);
+
+        using var json = JsonDocument.Parse(EmitJson(source));
+        var module = json.RootElement.GetProperty("modules")[0];
+        Assert.Equal("Collation", module.GetProperty("functions")[0]
+            .GetProperty("capabilities")[0].GetString());
+        Assert.Equal("Collation", FindShape(json, "Order").GetProperty("transitionGraph")
+            .GetProperty("capabilities")[0].GetString());
+    }
+
     // =========================================================================
     // #408 — shape/entity-level tags and implement blocks
     // =========================================================================

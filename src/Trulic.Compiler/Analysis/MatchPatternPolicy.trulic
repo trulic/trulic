@@ -116,6 +116,7 @@ pure ClassOfType(name: String): ScalarClass
     ("ExternFault") == ScalarClass.Unclassified
     ("DaylightSavingFault") == ScalarClass.Unclassified
     ("CalendarShiftFault") == ScalarClass.Unclassified
+    ("Collation") == ScalarClass.Unclassified
   }
 {
   return match name {

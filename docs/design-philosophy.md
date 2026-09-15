@@ -11,7 +11,7 @@ Trulic operates on a **Correct by Construction** philosophy focused on preventin
 Logic in Trulic is deterministic. Trulic separates domain logic into three function kinds:
 
 - **`pure` functions**: the default for business rules. They cannot access time, randomness, IDs, or any external systems.
-- **`contextual` functions**: boundary adapters that may access explicitly declared **capabilities** (`Moment`, `CauseId`) via a `using [...]` clause.
+- **`contextual` functions**: boundary adapters that may access explicitly declared **capabilities** (`Moment`, `CauseId`, `Collation`) via a `using [...]` clause.
 - **`extern` functions**: signature-only declarations for **domain primitives** — operations that are conceptually pure but whose body cannot be expressed in Trulic source (e.g., cryptographic hashes, encoding routines). Extern declarations are only legal inside dedicated `extern module Foo` files; application code does not declare extern (see [ADR-0001](adr/0001-extern-restricted-to-extern-modules.md)).
 
 Capabilities are never global or ambient. They are explicitly declared per `contextual` function and supplied by the host/runtime.
@@ -270,4 +270,3 @@ Trulic generates **product-owner-friendly documentation** directly from the same
 Trulic unifies the mechanism, distinguishes the meaning. Two constructs that share an underlying mechanism but expose a distinction the language is **about** — capability contract, refusal tier, equality semantics, verification metric — stay distinct, because the distinction is the value. Two constructs that share both mechanism **and** user-visible meaning collapse to one. New features are evaluated on both axes before being added: does this introduce a new mechanism, a new meaning, or just a sibling of something we already have?
 
 This explains, for example, why `pure` / `contextual` / `extern` stay three keywords (distinct capability contracts), why `verify` / `proof` / `conjecture` stay three keywords (distinct refusal tiers), and why `shape` / `entity` stay distinct (distinct equality semantics) — while `check` collapses across attachment sites, intents flatten into a single `IDomainIntent` bag, and division modes coexist under one `/` operator.
-

@@ -126,6 +126,7 @@ through unnoticed.
   - `"ExternFault"` == ScalarClass.Unclassified
   - `"DaylightSavingFault"` == ScalarClass.Unclassified
   - `"CalendarShiftFault"` == ScalarClass.Unclassified
+  - `"Collation"` == ScalarClass.Unclassified
 
 ### `pure ClassOfLiteral(kind: String): ScalarClass`
 

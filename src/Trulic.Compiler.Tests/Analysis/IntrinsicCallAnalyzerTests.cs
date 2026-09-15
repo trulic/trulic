@@ -6,6 +6,103 @@ namespace Trulic.Compiler.Tests.Analysis;
 public sealed class IntrinsicCallAnalyzerTests
 {
     [Fact]
+    public void CollatedSort_UsesTheDeclaredCapabilityAndAStringSelector()
+    {
+        var diagnostics = Errors("""
+            module Test.CollatedSort
+
+            contextual Sort(values: List<String>): List<String>
+              using [Collation]
+              verify "Swedish" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
+            {
+              return values.sort(value => value, Collation);
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void CollatedSort_RefusesANonStringSelector()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.BadCollatedSort
+
+            contextual Sort(values: List<Integer>): List<Integer>
+              using [Collation]
+              verify "sample" { ([2, 1], "sv-SE") == [1, 2] }
+            {
+              return values.sort(value => value, Collation);
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`sort` with a collation requires a selector that returns `String`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(7, 10), diagnostic.Location);
+    }
+
+    [Fact]
+    public void Collation_CannotBeAnOrdinaryParameter()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.CollationParameter
+
+            pure Wrong(value: Collation): String
+              verify "sample" { ("sv-SE") == "x" }
+            {
+              return "x";
+            }
+            """));
+
+        Assert.Equal("TRULIC2004", diagnostic.Code);
+        Assert.Contains("contextual capability", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(new Ast.SourceLocation(3, 19), diagnostic.Location);
+    }
+
+    [Fact]
+    public void Collation_CannotBeAnExplicitContextualParameter()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.ContextualCollationParameter
+
+            contextual Wrong(value: Collation): String
+              using [Collation]
+              verify "sample" { ("sv-SE", "sv-SE") == "x" }
+            {
+              return "x";
+            }
+            """));
+
+        Assert.Equal("TRULIC2004", diagnostic.Code);
+        Assert.Equal("Type 'Collation' is a contextual capability and cannot be declared as domain data", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(3, 25), diagnostic.Location);
+    }
+
+    [Theory]
+    [InlineData("xx-XX", "locale is unavailable")]
+    [InlineData("sv-u-co-fake", "keyword 'fake' is unavailable")]
+    [InlineData("sv-SE-!", "identifier is malformed")]
+    public void CollationRow_RejectsAnIdentifierTheHostCannotResolve(
+        string identifier,
+        string reason)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.BadCollationRow
+
+            contextual Sort(values: List<String>): List<String>
+              using [Collation]
+              verify "bad" { (["a"], "{{identifier}}") == ["a"] }
+            {
+              return values.sort(value => value, Collation);
+            }
+            """));
+
+        Assert.Equal("TRULIC2114", diagnostic.Code);
+        Assert.Contains(reason, diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(new Ast.SourceLocation(5, 26), diagnostic.Location);
+    }
+
+    [Fact]
     public void QualifiedValuePath_DoesNotRebindAnUntypedPatternBinderAsAnExample()
     {
         var diagnostics = Errors("""

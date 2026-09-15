@@ -1078,6 +1078,10 @@ internal sealed class SmtEncoder : IDisposable
     {
         switch (member.MemberName)
         {
+            case "sort" when arguments.Count == 2:
+                throw new EncoderRefusalException(
+                    "`sort` with linguistic collation is refused: the host supplies the collation table, and the proof tier has no pinned table to encode");
+
             // `seq.len` is a mathematical integer with no upper bound, so a
             // length is an UNBOUNDED intermediate. Comparing two lengths is
             // free; doing arithmetic on one meets ADR-0009's Int64-range

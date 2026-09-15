@@ -59,8 +59,28 @@ public static class ScalarLiteralTextRules
             text, "Uuid", System.Guid.TryParse(text, out _),
             "thirty-two hexadecimal digits, as in "
             + "'11111111-1111-1111-1111-111111111111'", position, location),
+        "Collation" => CheckCollation(text, position, location),
         _ => null,
     };
+
+    private static Diagnostic? CheckCollation(
+        string text, string position, SourceLocation location)
+    {
+        try
+        {
+            using var collation = Runtime.Collation.For(text);
+            return null;
+        }
+        catch (System.Exception error) when (error is System.ArgumentException
+                                             or System.PlatformNotSupportedException)
+        {
+            return new Diagnostic(
+                DiagnosticCodes.ScalarLiteralNamesNoValue,
+                $"Literal \"{text}\" cannot be a `Collation` — {position}. {error.Message}",
+                DiagnosticSeverity.Error,
+                location);
+        }
+    }
 
     /// <summary>
     /// Whether <paramref name="text"/> names a date or a time of day at all —

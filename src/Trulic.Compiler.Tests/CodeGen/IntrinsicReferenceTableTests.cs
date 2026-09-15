@@ -32,7 +32,7 @@ public class IntrinsicReferenceTableTests
             ["set"] = ("List / Map", "Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts"),
             ["map"] = ("List", "Transform each element → `List`"),
             ["filter"] = ("List", "Keep elements matching a predicate → `List`"),
-            ["sort"] = ("List", "Stable ascending order by a key selector → `List`; string keys use ordinal code-point order, which is not alphabetical (§3.1.2)"),
+            ["sort"] = ("List", "Stable ascending order by a key selector → `List`; string keys use ordinal code-point order, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034)"),
             ["split"] = ("String", "Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2)"),
             ["fold"] = ("List", "Left fold with a seed → scalar"),
             ["reduce"] = ("List", "Left fold without a seed → scalar"),

@@ -126,7 +126,7 @@ its consumers — is structurally prevented by the "verified only" rule.
 
 ### Capabilities — fresh Z3 constants, no axioms
 
-`Moment`, `Seed`, `CauseId` arguments on `contextual` functions are bound
+`Moment`, `Seed`, `CauseId`, and `Collation` arguments on `contextual` functions are bound
 as fresh Z3 constants of the appropriate sort per VC. No monotonicity
 axioms on `Moment.Now()`, no determinism axioms on `Seed.Next()`. Adopters
 who need such axioms write them as `proof` blocks (#200) and they enter

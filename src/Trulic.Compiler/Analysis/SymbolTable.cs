@@ -35,6 +35,8 @@ public sealed class SymbolTable
         // A SCALAR, not a union: nothing closes the zone set, so no module
         // writes a `match` over a zone.
         "Zone",
+        // The linguistic order supplied by a contextual host (#932).
+        "Collation",
         // The day a `Date` falls on (#795, ADR-0029). A built-in union: the
         // calendar closes it at seven.
         "DayOfWeek",

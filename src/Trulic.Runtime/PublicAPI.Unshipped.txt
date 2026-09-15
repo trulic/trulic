@@ -39,6 +39,11 @@ override Trulic.Runtime.ParseResult<T>.ToString() -> string!
 static Trulic.Runtime.ParseResult<T>.operator ==(Trulic.Runtime.ParseResult<T> left, Trulic.Runtime.ParseResult<T> right) -> bool
 static Trulic.Runtime.ParseResult<T>.operator !=(Trulic.Runtime.ParseResult<T> left, Trulic.Runtime.ParseResult<T> right) -> bool
 Trulic.Runtime.ExternFault
+Trulic.Runtime.Collation
+Trulic.Runtime.Collation.Dispose() -> void
+static Trulic.Runtime.Collation.For(string! identifier) -> Trulic.Runtime.Collation!
+static Trulic.Runtime.Collation.From(System.Collections.Generic.IComparer<string!>! comparer) -> Trulic.Runtime.Collation!
+static Trulic.Runtime.Collation.Ordinal.get -> Trulic.Runtime.Collation!
 static Trulic.Runtime.ExternFault.Unexpected(string! externName, string! exceptionType, string! detail) -> Trulic.Runtime.ExternFault!
 Trulic.Runtime.ExternFault.Variants
 Trulic.Runtime.ExternFault.Variants.Unexpected
@@ -58,6 +63,7 @@ Trulic.Runtime.Verification.IVerificationRunContext
 Trulic.Runtime.Verification.IVerificationRunContext.CancellationToken.get -> System.Threading.CancellationToken
 Trulic.Runtime.Verification.IVerificationRunContext.CapturesBindings.get -> bool
 Trulic.Runtime.Verification.IVerificationRunContext.CauseId.get -> System.Guid
+Trulic.Runtime.Verification.IVerificationRunContext.Collation.get -> Trulic.Runtime.Collation!
 Trulic.Runtime.Verification.IVerificationRunContext.Fail(string! actual, string! expected, string? message = null) -> void
 Trulic.Runtime.Verification.IVerificationRunContext.RecordBinding(int bindingId, string! name, string! renderedValue, bool pii) -> void
 Trulic.Runtime.Verification.IVerificationRunContext.Now.get -> System.DateTimeOffset
@@ -134,6 +140,7 @@ static Trulic.Runtime.TrulicString.StartsWith(string! value, string! prefix) -> 
 static Trulic.Runtime.TrulicString.TryNfc(string! value, out string! normalized) -> bool
 Trulic.Runtime.TrulicSort
 static Trulic.Runtime.TrulicSort.TrulicSortBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> System.Collections.Generic.IEnumerable<TSource>!
+static Trulic.Runtime.TrulicSort.TrulicSortBy<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, string!>! keySelector, Trulic.Runtime.Collation! collation) -> System.Collections.Generic.IEnumerable<TSource>!
 Trulic.Runtime.TrulicEquality
 static Trulic.Runtime.TrulicEquality.AreEqual<T>(T? left, T? right) -> bool
 static Trulic.Runtime.TrulicEquality.HashOf<T>(T? value) -> int
@@ -144,6 +151,7 @@ Trulic.Runtime.TrulicRender
 static Trulic.Runtime.TrulicRender.Describe(object? value) -> string?
 Trulic.Runtime.Verification.CanonicalCapabilityDefaults
 static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.CauseId -> System.Guid
+static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Collation -> Trulic.Runtime.Collation!
 static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Moment -> System.DateTimeOffset
 const Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Seed = 13897790337926033421 -> ulong
 Trulic.Runtime.Verification.ClaimKind

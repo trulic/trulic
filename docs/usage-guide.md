@@ -661,11 +661,11 @@ pure ExtractEmailDomain(email: @PII Email): String
 
 ## 15. Boundary Patterns
 
-Some domain rules depend on facts that Trulic functions cannot compute themselves — uniqueness across an aggregate boundary, an authorization check against an identity service, an availability lookup. These facts require I/O, and Trulic's capability set is deliberately closed at `Moment` / `CauseId`. The patterns in this section show how the host supplies the missing data so the rule itself still lives in Trulic.
+Some domain rules depend on facts that Trulic functions cannot compute themselves — uniqueness across an aggregate boundary, an authorization check against an identity service, an availability lookup. These facts require I/O, and the closed capability set contains only `Moment`, `CauseId`, and `Collation`. The patterns in this section show how the host supplies the missing data so the rule itself still lives in Trulic.
 
 ### 15.1 Preconditions for Cross-Aggregate Facts
 
-Uniqueness, authorization, availability, rate limits, fraud signals — the most common kind of real-world domain rule cannot be expressed inside a `pure` or `contextual` function because the lookup it depends on is outside the closed capability set. The canonical pattern is:
+Uniqueness, authorization, availability, rate limits, and fraud signals cannot be expressed inside a `pure` or `contextual` function because their lookups are outside the closed capability set. The canonical pattern is:
 
 **The host pre-computes the fact and passes it as an input; the rule itself lives in Trulic as a `check`.**
 

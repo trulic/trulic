@@ -29,7 +29,7 @@
                   "inputs": [],
                   "expected": {
                     "kind": "equality",
-                    "value": "[\"Moment\", \"CauseId\"]"
+                    "value": "[\"Moment\", \"CauseId\", \"Collation\"]"
                   }
                 }
               ]
@@ -99,6 +99,24 @@
                 },
                 {
                   "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Collation\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Collation\""
+                  }
+                },
+                {
+                  "inputs": [
                     "\"Seed\""
                   ],
                   "expected": {
@@ -164,11 +182,76 @@
                 },
                 {
                   "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Collation\""
+                  }
+                },
+                {
+                  "inputs": [
                     "\"NotACapability\""
                   ],
                   "expected": {
                     "kind": "equality",
                     "value": "\"\""
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "IsCapabilityOnlyType",
+          "docs": "Whether a built-in type exists only as a synthesized capability slot.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "typeName",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "only Collation is capability-only",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Uuid\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
                   }
                 }
               ]
@@ -766,6 +849,60 @@
               ]
             }
           ]
+        },
+        {
+          "name": "IsCollatedSort",
+          "docs": "Whether this call shape is the contextual linguistic sort overload.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "name": "arity",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "only the collated sort form",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"sort\"",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"sort\"",
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"map\"",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "projections": []
@@ -1115,6 +1252,15 @@
                 {
                   "inputs": [
                     "\"CalendarShiftFault\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Collation\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -2157,6 +2303,15 @@
                   "expected": {
                     "kind": "equality",
                     "value": "\"Trulic.Runtime.Zone\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Trulic.Runtime.Collation\""
                   }
                 },
                 {

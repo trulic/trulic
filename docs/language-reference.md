@@ -250,6 +250,7 @@ The following capabilities can be declared:
 | :--------- | :---------- | :--------------- | :---------------------------------------------------------------------------- |
 | `Moment`   | `Instant`   | `DateTimeOffset` | Frozen "now" time (UTC) for the execution                                     |
 | `CauseId`  | `Uuid`      | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
+| `Collation` | `Collation` | `Trulic.Runtime.Collation` | Host-supplied linguistic text order |
 
 The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause names the capability exactly as declared, while a verify row's **label** is matched case-insensitively (`moment:`, `Moment:`) and reaches the host under the declared name either way. A row may also supply a capability **positionally**: inputs past the declared parameters pair with the capability list in declaration order, and answer to the same declared type as the labelled form — so `("u", "2026-01-20T12:00:00")` on a `using [Moment]` function is refused by `TRULIC2105` exactly as `("u", moment: "2026-01-20T12:00:00")` is.
 
@@ -263,7 +264,7 @@ Capabilities are:
 
 Verifications must be deterministic, so a row observes frozen capability values rather than a live clock. A row supplies them by **label** or **positionally**, both described above.
 
-- **Implicit injection:** a row that supplies nothing observes the canonical defaults — `Moment` is `2026-01-01T00:00:00Z`, `CauseId` is `00000000-0000-0000-0000-000000000001`. `CanonicalCapabilityDefaultsTests` pins them, and changing one changes a shipped verification outcome.
+- **Implicit injection:** a row that supplies nothing observes the canonical defaults — `Moment` is `2026-01-01T00:00:00Z`, `CauseId` is `00000000-0000-0000-0000-000000000001`, and `Collation` is the Unicode code-point order. `CanonicalCapabilityDefaultsTests` pins them, and changing one changes a shipped verification outcome.
 - **Explicit override:** a labelled input, or an input past the declared parameters, replaces the default for that row alone.
 
 ```trulic emit
@@ -1339,10 +1340,16 @@ aliases order the same way (their comparison operators and `IComparable` order
 by code point), and `.sort` with a `String` (or string-alias) key sorts in that
 order. This ordinal order is suitable for a canonical form or a deterministic
 tie-break. It is not alphabetical order in any language. Linguistic order can
-affect a business decision, but it requires explicit, versioned collation data.
-[#932](https://github.com/trulic/trulic/issues/932) records a planned contextual
-`sort(key, Collation)` operation with a host-supplied comparer. That operation
-is not part of the current language surface.
+affect a business decision. A contextual function declares `using [Collation]`
+and calls `sort(key, Collation)`. The selector must return `String`, and the host
+supplies the collation table. A verify row supplies a BCP 47 identifier such as
+`sv-SE` or `zh-u-co-stroke`; omission uses the ordinal default. Analysis validates
+the identifier against its current host data, while the runtime retains the same
+check for a moved manifest. The proof tier refuses this operation because it has
+no pinned host table ([ADR-0034](adr/0034-collation-is-a-capability.md)).
+The runtime API makes `Collation.For` caller-owned and disposable. A `Collation.From`
+wrapper leaves its comparer under host ownership, while the shared `Collation.Ordinal`
+ignores disposal.
 
 A supplementary character therefore sorts **above** every character in the
 Basic Multilingual Plane. `"😀"` is U+1F600, which is 128,512, so `"😀" > "￿"`
@@ -2861,7 +2868,7 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List | Alias of `any` |
-| `sort` | List | Stable ascending order by a key selector → `List`; string keys use ordinal code-point order, which is not alphabetical (§3.1.2) |
+| `sort` | List | Stable ascending order by a key selector → `List`; string keys use ordinal code-point order, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
 | `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
 | `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
 | `take` | List | First `n` elements → `List`; total — a count past the length keeps the whole list, a non-positive one keeps none |
@@ -3571,7 +3578,7 @@ pure Timeliness(booking: Booking, cutoff: Integer): String
 }
 ```
 
-Guards are pure functions of already-bound values. **Capability access (`Moment`, `CauseId`) is forbidden inside a guard** — a capability read would make arm order observable and defeat the reorderability the ordered-first-match rule relies on. Bind the capability in a `let` before the match and reference the binding:
+Guards are pure functions of already-bound values. **Capability access (`Moment`, `CauseId`, `Collation`) is forbidden inside a guard** — a capability read would make arm order observable and defeat the reorderability the ordered-first-match rule relies on. Bind the capability in a `let` before the match and reference the binding:
 
 ```trulic emit
 module Docs.BookingNow
@@ -4767,7 +4774,7 @@ pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal
 
 ## 6.5 Contextual Capabilities in Verifications
 
-For `contextual` functions, capabilities (like `Moment`, `CauseId`) are supplied by **label** or **positionally** within the input tuple — see [Available Capabilities](#available-capabilities) for the two forms and [Handling Contextual Logic in Verifications](#handling-contextual-logic-in-verifications) for the values a row observes when it supplies neither.
+For `contextual` functions, capabilities (like `Moment`, `CauseId`, `Collation`) are supplied by **label** or **positionally** within the input tuple — see [Available Capabilities](#available-capabilities) for the two forms and [Handling Contextual Logic in Verifications](#handling-contextual-logic-in-verifications) for the values a row observes when it supplies neither.
 
 ```trulic ignore
 contextual ProcessOrder(order: Order): Receipt
@@ -5334,7 +5341,7 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 
 ## 6.12 Mutation Analysis (`compile mutate`)
 
-Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. `compile mutate` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips, or a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. `compile mutate` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips, a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
 
 The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
 

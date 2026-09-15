@@ -24,7 +24,7 @@ internal static class __TrulicVerificationManifest
             Line: 19,
             Column: 5,
             Block: "the closed set",
-            LogicHash: 15899081055359771149UL,
+            LogicHash: 11590897665046309966UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -32,7 +32,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = CapabilityPolicyFunctions.DeclaredCapabilities();
                     var __actual = __result;
-                    var __expected = TrulicList.Of<string>("Moment", "CauseId");
+                    var __expected = TrulicList.Of<string>("Moment", "CauseId", "Collation");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -54,7 +54,7 @@ internal static class __TrulicVerificationManifest
             Line: 28,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 466356106563718483UL,
+            LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -84,7 +84,7 @@ internal static class __TrulicVerificationManifest
             Line: 29,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 466356106563718483UL,
+            LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -114,7 +114,7 @@ internal static class __TrulicVerificationManifest
             Line: 30,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 466356106563718483UL,
+            LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -144,7 +144,7 @@ internal static class __TrulicVerificationManifest
             Line: 31,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 466356106563718483UL,
+            LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -174,7 +174,7 @@ internal static class __TrulicVerificationManifest
             Line: 32,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 466356106563718483UL,
+            LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -204,7 +204,67 @@ internal static class __TrulicVerificationManifest
             Line: 33,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 466356106563718483UL,
+            LogicHash: 17462099787638024217UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = CapabilityPolicyFunctions.DeclaredCapability("Collation");
+                    var __actual = __result;
+                    var __expected = "Collation";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
+        new VerifyEntry(
+            Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case7",
+            SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+            Line: 34,
+            Column: 5,
+            Block: "a spelling resolves to the declared name",
+            LogicHash: 17462099787638024217UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = CapabilityPolicyFunctions.DeclaredCapability("collation");
+                    var __actual = __result;
+                    var __expected = "Collation";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
+        new VerifyEntry(
+            Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case8",
+            SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+            Line: 35,
+            Column: 5,
+            Block: "a spelling resolves to the declared name",
+            LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -229,12 +289,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
         new VerifyEntry(
-            Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case7",
+            Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
-            Line: 34,
+            Line: 36,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 466356106563718483UL,
+            LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -261,10 +321,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "SlotType_a_capabilitys_slot_type_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
-            Line: 49,
+            Line: 52,
             Column: 5,
             Block: "a capability's slot type",
-            LogicHash: 5152724070121451715UL,
+            LogicHash: 12338321778346502187UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -291,10 +351,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "SlotType_a_capabilitys_slot_type_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
-            Line: 50,
+            Line: 53,
             Column: 5,
             Block: "a capability's slot type",
-            LogicHash: 5152724070121451715UL,
+            LogicHash: 12338321778346502187UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -321,10 +381,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "SlotType_a_capabilitys_slot_type_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
-            Line: 51,
+            Line: 54,
             Column: 5,
             Block: "a capability's slot type",
-            LogicHash: 5152724070121451715UL,
+            LogicHash: 12338321778346502187UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -351,10 +411,40 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "SlotType_a_capabilitys_slot_type_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
-            Line: 52,
+            Line: 55,
             Column: 5,
             Block: "a capability's slot type",
-            LogicHash: 5152724070121451715UL,
+            LogicHash: 12338321778346502187UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = CapabilityPolicyFunctions.SlotType("Collation");
+                    var __actual = __result;
+                    var __expected = "Collation";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"),
+        new VerifyEntry(
+            Name: "SlotType_a_capabilitys_slot_type_Case5",
+            SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+            Line: 56,
+            Column: 5,
+            Block: "a capability's slot type",
+            LogicHash: 12338321778346502187UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -378,6 +468,126 @@ internal static class __TrulicVerificationManifest
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"),
+        new VerifyEntry(
+            Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+            Line: 70,
+            Column: 5,
+            Block: "only Collation is capability-only",
+            LogicHash: 9231342511408467728UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("Collation");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
+        new VerifyEntry(
+            Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+            Line: 71,
+            Column: 5,
+            Block: "only Collation is capability-only",
+            LogicHash: 9231342511408467728UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("Instant");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
+        new VerifyEntry(
+            Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+            Line: 72,
+            Column: 5,
+            Block: "only Collation is capability-only",
+            LogicHash: 9231342511408467728UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("Uuid");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
+        new VerifyEntry(
+            Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+            Line: 73,
+            Column: 5,
+            Block: "only Collation is capability-only",
+            LogicHash: 9231342511408467728UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("String");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
     };
 
     public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]

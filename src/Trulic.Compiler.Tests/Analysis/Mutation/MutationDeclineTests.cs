@@ -16,6 +16,26 @@ public class MutationDeclineTests
     private static IReadOnlyList<MutationVariant> Generate(string source) =>
         MutationVariantGenerator.Generate(MutationVariantGoldenTests.ParseAnalysisClean(source));
 
+    [Fact]
+    public void CollatedSort_ElidesOnlyTheDeclaredCapability()
+    {
+        var variants = Generate("""
+            module Probe.CollationMutation
+
+            contextual Sort(values: List<String>): List<String>
+              using [Collation]
+              verify "Swedish" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
+            {
+              return values.sort(value => value, Collation);
+            }
+            """);
+
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.CollationCapabilityElision, variant.Op);
+        Assert.Equal("values.sort(value => value, Collation)", variant.Original);
+        Assert.Equal("values.sort(value => value)", variant.Replacement);
+    }
+
     // ---- Type-aware arithmetic declines ---------------------------------------
 
     [Fact]
