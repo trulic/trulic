@@ -13,7 +13,7 @@ public sealed class ProofLogCheckerTests : IDisposable
     public async Task CheckAsync_RequiresThePrivateCompletionArtifact()
     {
         var (query, proof) = FixturePair("invalid");
-        var checker = new ProofLogChecker(ProofCheckProcessFactory.ForAssembly(typeof(CliApp).Assembly.Location));
+        var checker = new ProofLogChecker(ProofWorkerProcessFactory.ForAssembly(typeof(CliApp).Assembly.Location));
 
         var result = await checker.CheckAsync(query, proof, CancellationToken.None, CancellationToken.None);
 
@@ -27,7 +27,7 @@ public sealed class ProofLogCheckerTests : IDisposable
     public async Task CheckAsync_AcceptsCanonicalProofAfterTheWorkerReturns(string fixture)
     {
         var (query, proof) = FixturePair(fixture);
-        var checker = new ProofLogChecker(ProofCheckProcessFactory.ForAssembly(typeof(CliApp).Assembly.Location));
+        var checker = new ProofLogChecker(ProofWorkerProcessFactory.ForAssembly(typeof(CliApp).Assembly.Location));
 
         var result = await checker.CheckAsync(query, proof, CancellationToken.None, CancellationToken.None);
 
@@ -124,19 +124,22 @@ public sealed class ProofLogCheckerTests : IDisposable
         return (Path.Combine(root, $"{name}-query.smt2"), Path.Combine(root, $"{name}-proof.smt2"));
     }
 
-    private sealed class RecordingProcessFactory(Func<ProofCheckWorkerRequest, IProofCheckWorkerProcess> create)
-        : IProofCheckWorkerProcessFactory
+    private sealed class RecordingProcessFactory(Func<ProofCheckWorkerRequest, IProofWorkerProcess> create)
+        : IProofWorkerProcessFactory
     {
         public List<ProofCheckWorkerRequest> Requests { get; } = [];
 
-        public IProofCheckWorkerProcess Start(ProofCheckWorkerRequest request)
+        public IProofWorkerProcess StartCheck(ProofCheckWorkerRequest request)
         {
             Requests.Add(request);
             return create(request);
         }
+
+        public IProofWorkerProcess StartGeneration(ProofGenerationWorkerRequest request) =>
+            throw new InvalidOperationException("This test factory supports only proof checking.");
     }
 
-    private class CompletedProcess : IProofCheckWorkerProcess
+    private class CompletedProcess : IProofWorkerProcess
     {
         public virtual Task WaitForExitAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public virtual void Kill() => throw new InvalidOperationException("A completed worker must not be killed.");
@@ -161,7 +164,7 @@ public sealed class ProofLogCheckerTests : IDisposable
         }
     }
 
-    private sealed class GatedProcess : IProofCheckWorkerProcess
+    private sealed class GatedProcess : IProofWorkerProcess
     {
         private readonly TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 

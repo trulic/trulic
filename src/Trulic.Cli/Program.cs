@@ -4,7 +4,7 @@ using Trulic.Cli;
 using Trulic.Cli.Output;
 using Trulic.Cli.ProofChecking;
 
-if (InternalProofCheckWorker.TryRun(args) is { } workerExitCode)
+if (InternalProofWorker.TryRun(args) is { } workerExitCode)
     return workerExitCode;
 
 // Spectre (≥ 0.55) disables color/ANSI itself when stdout is redirected, but
