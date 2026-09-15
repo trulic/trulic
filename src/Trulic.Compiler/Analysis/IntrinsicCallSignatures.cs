@@ -109,6 +109,11 @@ internal sealed record ResolvedBoundIntrinsicReceiver(
 
 internal static class IntrinsicCallSignatures
 {
+    public static bool IsCollatedSort(string name, int arity) =>
+        Policy.IntrinsicCallPolicyFunctions.IsCollatedSort(name, arity);
+
+    public static bool Accepts(CollectionOperationContract contract, int arity) =>
+        contract.Arity == arity || IsCollatedSort(contract.Name, arity);
     public static IReadOnlyList<IntrinsicCallSignature> Named(string name) =>
         Policy.IntrinsicCallPolicyFunctions.Lookup(name) is Policy.SignatureLookup.Variants.Found found
             ? [FromPolicy(name, found.Value)]

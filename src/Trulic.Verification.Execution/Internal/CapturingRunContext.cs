@@ -44,10 +44,12 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         Guid causeId,
         ulong seed,
         CancellationToken cancellationToken,
-        bool captureBindings = false)
+        bool captureBindings = false,
+        Trulic.Runtime.Collation? collation = null)
     {
         Now = now;
         CauseId = causeId;
+        Collation = collation ?? Trulic.Runtime.Collation.Ordinal;
         Seed = seed;
         CancellationToken = cancellationToken;
         _captureBindings = captureBindings;
@@ -57,6 +59,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext
 
     public DateTimeOffset Now { get; }
     public Guid CauseId { get; }
+    public Trulic.Runtime.Collation Collation { get; }
     public ulong Seed { get; }
     public CancellationToken CancellationToken { get; }
     public bool CapturesBindings => _captureBindings;

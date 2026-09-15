@@ -578,6 +578,19 @@ internal static class GateProvenanceAudit
                 + "byte string carries and the refusals derived from the remainder, and the "
                 + "closure test asserts the three sets sum to the vocabulary",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["IntrinsicReceiverGridTests"] = new(
+                Derived, "TheGrid_CoversEveryJudgedReceiverKind",
+                "both axes come from their owners — the member axis is IntrinsicMemberCalls.All "
+                + "and the receiver axis is IntrinsicReceivers.JudgedKinds — and the closure "
+                + "test fails on a receiver kind the rule judges and no cell declares",
+                Owner.Crossing(
+                    "Trulic.Compiler.Analysis.IntrinsicReceivers", "JudgedKinds",
+                    typeof(IntrinsicReceiverGridTests), "CrossedKinds",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["Result"] = "an explicit `Result` slot is extern-only (TRULIC2044), so "
+                            + "no function can take one as a parameter",
+                    })),
             ["BytesValueSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over named fixtures; each mutates a host array after "
@@ -1016,6 +1029,11 @@ internal static class GateProvenanceAudit
                 "one fixture carrying both spellings of one flow: the analysis pin reads its "
                 + "two diagnostics and the execution pin runs both emitted functions. The "
                 + "position axis belongs to TaintAnalyzerTests"),
+            ["TemporalAddHostSemanticsTests"] = new(
+                NoClaim, "",
+                "one named receiver per test, each pinning what the host does at the edge of "
+                + "its own type. A fifth time type gaining the shift is not pinned by this "
+                + "class; the receiver-typed grid is what covers every kind"),
             ["TemporalMemberTableTests"] = new(
                 Closed, "TheExpectations_CoverTheTableExactly",
                 "the expectations are hand-written and compared as an exact set against "
@@ -1031,6 +1049,22 @@ internal static class GateProvenanceAudit
                 "Positions is the axis the fix turns on — where a field path appears — and it is "
                 + "hand-kept. The positions a transition body can hold belong to the self "
                 + "rewrite's own walk, which nothing here asks"),
+            ["TransitionTargetPayloadScopeTests"] = new(
+                StatedUnowned, "UnresolvablePayload_IsRefusedInTrulic",
+                "the payload-shape grids are hand-kept, and the class says so: the target "
+                + "grammar is ParsePostfixExpr and no owner enumerates the expression forms "
+                + "under it, so a shape missing from the grids is one this gate does not judge"),
+            ["SelfReceiverMemberAgreementTests"] = new(
+                Closed, "TheBuilderAndTheToolchainAgree",
+                "the spellings after `self.`, and the KIND each position requires, are hand-kept; "
+                + "the VERDICTS are derived from two owners that do not move together. "
+                + "UfcsRewriter.MembersResolvingOn answers for the arrow, and the SAME member "
+                + "spelled on an ordinary parameter of the host — where the arrow's rule never "
+                + "runs — answers independently, so a builder mutated to admit or decline "
+                + "everything still fails. A spelling missing from the table is a receiver form "
+                + "this gate does not judge, and the contextual cell's oracle is non-clean for "
+                + "the purity rule rather than for the receiver, which the class says",
+                Owner.Resolving("Trulic.Compiler.Analysis.UfcsRewriter", "MembersResolvingOn")),
             ["UfcsEmitTargetE2ETests"] = new(
                 NoClaim, "",
                 "four emit sites, each pinned by emitted text and by execution"),

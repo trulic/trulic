@@ -48,4 +48,7 @@ internal enum MutationOp
     /// <summary>Replace a typed intrinsic member with a compatible sibling or
     /// receiver expression, or reverse a flattened result.</summary>
     IntrinsicCallReplacement,
+
+    /// <summary>Remove the contextual capability from a collated sort.</summary>
+    CollationCapabilityElision,
 }

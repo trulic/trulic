@@ -113,6 +113,10 @@ public class OrderingSeamConvergenceTests
             "the hash that comparer computes, which no order reads"),
         ("ZoneDatabase.Load", "StringComparer.get_Ordinal",
             "StringComparer.Ordinal as an EQUALITY comparer, for a dictionary's keys"),
+        ("HostIcu.Load", "CultureInfo.get_CompareInfo",
+            "forces the runtime to load its host ICU module before the loader discovers that module"),
+        ("HostIcu.Load", "CompareInfo.Compare",
+            "forces the runtime to load its host ICU module; the result does not order a domain value"),
     ];
 
     [Fact]

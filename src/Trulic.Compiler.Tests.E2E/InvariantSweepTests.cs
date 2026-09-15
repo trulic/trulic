@@ -52,8 +52,13 @@ public class InvariantSweepTests
     /// would delete a legend written into it. The cell-id patterns are NOT
     /// declared. The regenerated header counts the rows for each issue, so the
     /// legend cannot claim a coverage the rows lack.
+    /// <para>
+    /// <c>IntrinsicReceiverGridTests</c> baselines cells against two of these
+    /// and reads the sentence from here, so one mechanism is stated once and
+    /// cited twice.
+    /// </para>
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
+    internal static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["#629"] = "an alias-qualified variant value emits no member",
@@ -68,6 +73,11 @@ public class InvariantSweepTests
             // semantic pass. Nothing downstream of it compiles either.
             ["#830"] = "the emitter writes a member name that is a C# keyword, so the file "
                        + "does not parse",
+            // This grid writes every member parenless, so an argument-taking
+            // member on a receiver that DOES carry it names no complete
+            // operation and reaches the emitter's fallthrough.
+            ["#834"] = "an argument-taking intrinsic written without parentheses lowers as a "
+                       + "host member access",
         };
 
     /// <summary>
@@ -83,22 +93,23 @@ public class InvariantSweepTests
     /// </summary>
     private static readonly string[] BaselineNotes =
     [
-        "The 6 member/{take,drop}/* rows are red because this grid writes every member",
-        "parenless. #810 lists both as compiling, and they do — with an argument.",
+        "The legend's own `#810 N cells` line is the count; it is derived from the rows",
+        "and no sentence here restates it.",
         "",
-        "The 3 member/daysUntil/* rows are red in the parenless spelling only.",
-        "TRULIC2111 refuses the call spelling on a String receiver. So only the",
-        "parenless spelling reaches the emitter. #834 tracks that spelling, and it",
-        "covers the take and drop rows above.",
+        "TRULIC2122 (#810) took two groups off this list. A member the receiver's type",
+        "does not carry is refused in Trulic vocabulary, in either spelling — including",
+        "the parenless form of a time member, which TemporalMemberAnalyzer never saw",
+        "because it takes calls only.",
         "",
-        "The 9 member/{at,atEarlier,atLater}/* rows are the same case one tier on",
-        "(#797). Each takes a `Zone`, so TRULIC2111 refuses the call spelling on a",
-        "String receiver and only the parenless one reaches the emitter.",
+        "What is left under #810 is ONE axis: member/*/constructor-path. The receiver is",
+        "a path rooted in a declaration name, which the binder does not type, so the",
+        "rule declines and the emitter's fallthrough answers. #810's own second comment",
+        "names that root as the discriminator.",
         "",
-        "The 9 member/{plus,plusClamping,calendarDurationUntil}/* rows are the same",
-        "case one tier on (#798). Each takes an argument, so TRULIC2111 refuses the",
-        "call spelling on a String receiver and only the parenless one reaches the",
-        "emitter.",
+        "The member/{contains,split,toLower,toUpper}/* rows are a String receiver's own",
+        "members, red in the parenless spelling only, and they are #834's rather than",
+        "#810's: each takes an argument, so parenless it names no complete operation and",
+        "reaches the emitter's fallthrough on a receiver that DOES carry it.",
     ];
 
     private static string SweepDir => Path.Combine(

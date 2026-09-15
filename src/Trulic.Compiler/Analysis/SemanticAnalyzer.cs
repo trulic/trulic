@@ -504,6 +504,16 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 BytesReceiverAnalyzer.Analyze(module, analyses.For(module)));
 
+        // Phase 17c: an intrinsic member the receiver's TYPE does not carry
+        // (TRULIC2122, #810). `IntrinsicReceivers` owns the receiver axis and
+        // subtracts the receivers and spellings the two rules above own.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                IntrinsicReceiverAnalyzer.Analyze(module, analyses.For(module)));
+
+        // Phase 17d: an intrinsic call whose receiver SHAPE, arity, argument
+        // type or call form the contract table refuses (TRULIC2120). A member
+        // the receiver's kind does not carry stays TRULIC2122's.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 IntrinsicCallAnalyzer.Analyze(module, analyses.For(module)));

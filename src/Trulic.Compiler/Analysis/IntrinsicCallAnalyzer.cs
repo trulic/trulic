@@ -36,8 +36,15 @@ public static class IntrinsicCallAnalyzer
         if (attempt is null) return;
         var member = attempt.Member;
         var named = attempt.Named;
-        if (named.Count == 0) return;
         var arguments = attempt.Arguments;
+
+        if (IntrinsicCallSignatures.IsCollatedSort(member.MemberName, arguments.Count))
+        {
+            if (!IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, analysis))
+                CheckCollatedSort(site, analysis, attempt, diagnostics);
+            return;
+        }
+        if (named.Count == 0) return;
 
         var receiver = attempt.Receiver;
         if (receiver is not null
@@ -45,6 +52,11 @@ public static class IntrinsicCallAnalyzer
         {
             return;
         }
+
+        // Subtract the whole site when TRULIC2122 will report it. Arity and
+        // parentheses are this rule's only on a kind that carries the member.
+        if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, analysis))
+            return;
 
         var signature = attempt.Signature;
         if (signature is null)
@@ -107,6 +119,44 @@ public static class IntrinsicCallAnalyzer
         }
     }
 
-    private static string Arguments(int count) => count == 1 ? "argument" : "arguments";
+    private static void CheckCollatedSort(
+        BoundSite site,
+        ModuleAnalysis analysis,
+        IntrinsicOperations.Attempt attempt,
+        List<Diagnostic> diagnostics)
+    {
+        var receiver = attempt.ResolvedCollectionReceiver;
+        string? message = null;
+        if (receiver?.Element is not { } element)
+        {
+            message = "`sort` with a collation requires a `List` receiver.";
+        }
+        else if (attempt.Arguments[0] is not LambdaExpr selector
+                 || ExpressionTypes.CollectionLambdaResult(selector, element, site, analysis) is not { } result
+                 || analysis.ResolveBaseType(result)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "String" })
+        {
+            message = "`sort` with a collation requires a selector that returns `String`.";
+        }
+        else if (attempt.Arguments[1] is not IdentifierExpr { Name: "Collation" }
+                 || attempt.ArgumentTypes[1] is not { } capability
+                 || analysis.ResolveBaseType(capability)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Collation" })
+        {
+            message = "`sort` with a collation requires the declared `Collation` capability.";
+        }
 
+        if (message is null) return;
+        var end = site.Node.End;
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.IntrinsicCallTypeMismatch,
+            message,
+            DiagnosticSeverity.Error,
+            site.Node.Location)
+        {
+            Length = end is not null && site.Node.Location.Line == end.Line
+                ? Math.Max(1, end.Column - site.Node.Location.Column)
+                : 1,
+        });
+    }
+
+    private static string Arguments(int count) => count == 1 ? "argument" : "arguments";
 }

@@ -125,6 +125,25 @@ internal static class MutationVariantGenerator
     private static void AddIntrinsicReplacement(Context ctx, BoundSite site, string targetFqn)
     {
         var operation = IntrinsicOperations.Resolve(site, ctx.Analysis);
+        if (operation is { CollectionContract: not null, ResolvedCollectionReceiver.Element: { } element }
+            && IntrinsicCallSignatures.IsCollatedSort(operation.Member.MemberName, operation.Arguments.Count)
+            && site.Node is CallExpr call
+            && call.Arguments[0] is LambdaExpr selector
+            && ExpressionTypes.CollectionLambdaResult(selector, element, site, ctx.Analysis) is { } selectorResult
+            && ctx.Analysis.ResolveBaseType(selectorResult)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "String" }
+            && call.Arguments[1] is IdentifierExpr { Name: "Collation" }
+            && operation.ArgumentTypes[1] is { } capability
+            && ctx.Analysis.ResolveBaseType(capability)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Collation" })
+        {
+            var target = TrulicExpressionFormatter.Format(call.Target);
+            var selectorText = $"{selector.Parameter} => {TrulicExpressionFormatter.Format(selector.Body)}";
+            Emit(
+                ctx, call, call with { Arguments = [call.Arguments[0]] },
+                MutationOp.CollationCapabilityElision, targetFqn,
+                $"{target}({selectorText}, {TrulicExpressionFormatter.Format(call.Arguments[1])})",
+                $"{target}({selectorText})");
+            return;
+        }
         if (operation is not { IsAccepted: true, Signature: not null }) return;
         var member = operation.Member;
         var signature = operation.Signature;

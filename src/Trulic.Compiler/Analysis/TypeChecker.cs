@@ -136,6 +136,14 @@ public sealed partial class TypeChecker
     private void CheckTypeRef(TypeRef typeRef, bool includeErrorTypes = false)
     {
         var resolved = _symbols.ResolveType(typeRef.Name, includeErrorTypes);
+        if (Capabilities.IsCapabilityOnlyType(typeRef.Name))
+        {
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.TypeMismatch,
+                $"Type '{typeRef.Name}' is a contextual capability and cannot be declared as domain data",
+                DiagnosticSeverity.Error,
+                typeRef.Location));
+        }
         if (resolved is null && !_typeParamsInScope.Contains(typeRef.Name))
         {
             // #391: offer a Damerau-Levenshtein "did you mean?" over every

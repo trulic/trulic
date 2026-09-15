@@ -77,6 +77,7 @@ public static class VerificationExecutor
         var ctx = new CapturingRunContext(
             now: CapabilityDefaults.Moment,
             causeId: CapabilityDefaults.CauseId,
+            collation: CapabilityDefaults.Collation,
             seed: CapabilityDefaults.Seed,
             cancellationToken: cancellationToken,
             captureBindings: captureBindings);

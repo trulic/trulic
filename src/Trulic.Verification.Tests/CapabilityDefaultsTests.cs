@@ -25,6 +25,10 @@ public class CapabilityDefaultsTests
         Assert.Equal(CanonicalCapabilityDefaults.Seed, CapabilityDefaults.Seed);
 
     [Fact]
+    public void Collation_ForwardsToTheCanonicalValue() =>
+        Assert.Same(CanonicalCapabilityDefaults.Collation, CapabilityDefaults.Collation);
+
+    [Fact]
     public void Moment_IsDeterministicUtc()
     {
         Assert.Equal(TimeSpan.Zero, CapabilityDefaults.Moment.Offset);

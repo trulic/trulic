@@ -91,6 +91,8 @@ public class BuiltInScalarClassTests
             ["Zone"] = (ScalarClass.Unclassified,
                 "zone rules from the bundled release; no literal spells one, and its three "
                 + "constructors are the whole surface (ADR-0029)"),
+            ["Collation"] = (ScalarClass.Unclassified,
+                "a capability-only host order that cannot appear as domain data (ADR-0034)"),
             ["List"] = (ScalarClass.Unclassified, "generic container"),
             ["Map"] = (ScalarClass.Unclassified, "generic container"),
             ["Option"] = (ScalarClass.Unclassified, "generic container closed by Some/None arms"),

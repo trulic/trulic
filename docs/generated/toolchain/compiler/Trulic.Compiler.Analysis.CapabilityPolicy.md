@@ -22,7 +22,7 @@ which is the order a row's positional capability inputs pair against.
 **Verified behaviors:**
 
 - **the closed set** _[verified]_
-  - `()` == ["Moment", "CauseId"]
+  - `()` == ["Moment", "CauseId", "Collation"]
 
 ### `pure DeclaredCapability(spelling: String): String`
 
@@ -36,6 +36,8 @@ The declared capability a written spelling names, or "" when it names none.
   - `"MOMENT"` == "Moment"
   - `"CauseId"` == "CauseId"
   - `"causeid"` == "CauseId"
+  - `"Collation"` == "Collation"
+  - `"collation"` == "Collation"
   - `"Seed"` == ""
   - `"NotACapability"` == ""
 
@@ -51,5 +53,18 @@ parameter's host type is the mapping of.
   - `"Moment"` == "Instant"
   - `"moment"` == "Instant"
   - `"CauseId"` == "Uuid"
+  - `"Collation"` == "Collation"
   - `"NotACapability"` == ""
+
+### `pure IsCapabilityOnlyType(typeName: String): Boolean`
+
+Whether a built-in type exists only as a synthesized capability slot.
+
+**Verified behaviors:**
+
+- **only Collation is capability-only** _[verified]_
+  - `"Collation"` == true
+  - `"Instant"` == false
+  - `"Uuid"` == false
+  - `"String"` == false
 

@@ -132,6 +132,7 @@ public class VerificationContextFlowTests
 
         public DateTimeOffset Now => DateTimeOffset.MinValue;
         public Guid CauseId => Guid.Empty;
+        public Trulic.Runtime.Collation Collation => Trulic.Runtime.Collation.Ordinal;
         public ulong Seed => 0;
         public System.Threading.CancellationToken CancellationToken => default;
         public void Pass() { }

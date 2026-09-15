@@ -55,12 +55,14 @@ public sealed class BytesReceiverGridTests
     /// spelling, not only of the name.</summary>
     public static readonly string[] Spellings = ["call", "parenless"];
 
+    /// <summary>Derived from the SPELLING set, not from the names crossed with
+    /// both spellings: a time member is refused in the parenless spelling only,
+    /// and crossing names would leave those cells uncommitted.</summary>
     public static TheoryData<string, string> RefusedBySpelling()
     {
         var data = new TheoryData<string, string>();
-        foreach (var name in BytesMembers.RefusedNames)
-            foreach (var spelling in Spellings)
-                data.Add(name, spelling);
+        foreach (var (member, spelling) in BytesMembers.RefusedSpellings)
+            data.Add(member, spelling);
         return data;
     }
 
@@ -955,6 +957,18 @@ public sealed class BytesReceiverGridTests
         {
             Assert.Empty(errors);
             CompileOrFail(module, $"A `{kind}` receiver's member does not compile");
+            return;
+        }
+
+        // A receiver that is not a byte string, and whose OWN type refuses the
+        // member, is TRULIC2122's (#810). That refusal answers this cell in
+        // full: the byte-string rule stayed silent, asserted above, and the
+        // receiver never reaches the host for the delta below to read.
+        if (cell.Classification == "not-a-byte-string"
+            && errors.Any(d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver))
+        {
+            var refusal = Assert.Single(errors);
+            Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
             return;
         }
 

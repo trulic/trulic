@@ -572,6 +572,87 @@
       "projections": []
     },
     {
+      "name": "Examples.Collation",
+      "isExtern": false,
+      "rationale": "A contextual rule names the linguistic order it needs. The host supplies\nthe table for that order. A verify row names the order with a BCP 47\ncollation identifier.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "SortNames",
+          "docs": "Sorts names through the order supplied for this invocation.",
+          "kind": "contextual",
+          "returns": "List<String>",
+          "params": [
+            {
+              "name": "names",
+              "type": "List<String>"
+            }
+          ],
+          "capabilities": [
+            "Collation"
+          ],
+          "verifications": [
+            {
+              "name": "å follows z in Swedish",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[\"Åke\", \"Zed\"]",
+                    "\"sv-SE\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[\"Zed\", \"Åke\"]"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Swedish differs from ordinal",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[\"Zed\", \"aron\"]",
+                    "\"sv-SE\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[\"aron\", \"Zed\"]"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "English differs from ordinal",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[\"Zed\", \"Åke\"]",
+                    "\"en\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[\"Åke\", \"Zed\"]"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
       "name": "Examples.Core",
       "isExtern": false,
       "rationale": "This file groups core Trulic modeling patterns in one place:\ntraits, constrained types, attached examples, declarative state\ntransitions, decision-table logic, deep path immutable updates,\nand division/rounding strategies.\n\nThe goal is clarity over coverage: this is intentionally concise,\nnot an exhaustive catalog.",

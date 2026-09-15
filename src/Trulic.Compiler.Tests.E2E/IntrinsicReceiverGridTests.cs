@@ -1,0 +1,1056 @@
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The intrinsic vocabulary crossed against the receiver vocabulary, with
+/// emit → Roslyn as the oracle (#810).
+///
+/// <para>Both axes are DERIVED from their owners. The member axis is
+/// <see cref="IntrinsicMemberCalls.All"/>; the receiver axis is
+/// <see cref="IntrinsicReceivers"/>'s own kinds. A name added to the vocabulary,
+/// or a kind added to the table, crosses this grid with no edit here.</para>
+///
+/// <para>The two halves are the fire corpus and the silence corpus of
+/// <c>TRULIC2122</c>. The refused half asks for the code, the message, the
+/// location and the COUNT. The carried half asks that the member is silent AND
+/// that its emitted C# compiles in a TYPED slot — which is what makes the table
+/// gated against the emitter rather than merely beside it: a row the emitter
+/// cannot lower for that receiver fails here.</para>
+///
+/// <para>Two cells belong to a neighbouring owner and are crossed there: a
+/// <c>Bytes</c> receiver in <see cref="BytesReceiverGridTests"/>
+/// (<c>TRULIC2118</c>) and a call-spelled time member in
+/// <c>TemporalMemberTableTests</c> (<c>TRULIC2111</c>). This grid pins the
+/// PARTITION between the three rather than restating their cells.</para>
+/// </summary>
+public sealed class IntrinsicReceiverGridTests
+{
+    /// <summary>How a receiver of each judged kind is declared, and the value a
+    /// carried member is applied to. A kind with no entry is not crossed by the
+    /// refusal theory, and <see cref="TheGrid_CoversEveryJudgedReceiverKind"/>
+    /// is what says which ones those are.</summary>
+    private static readonly IReadOnlyDictionary<string, string> Declared =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["String"] = "String",
+            ["List"] = "List<Integer>",
+            ["Map"] = "Map<String, Integer>",
+            ["Option"] = "Option<Integer>",
+            ["Integer"] = "Integer",
+            ["Decimal"] = "Decimal",
+            ["Boolean"] = "Boolean",
+            ["Uuid"] = "Uuid",
+            ["Instant"] = "Instant",
+            ["Duration"] = "Duration",
+            ["Date"] = "Date",
+            ["DateTime"] = "DateTime",
+            ["Time"] = "Time",
+            ["Int32"] = "Int32",
+            ["Int64"] = "Int64",
+            ["Byte"] = "Byte",
+            ["Locale"] = "Locale",
+            ["Zone"] = "Zone",
+            ["DayOfWeek"] = "DayOfWeek",
+            ["CalendarDuration"] = "CalendarDuration",
+        };
+
+    /// <summary>The receiver kinds this grid actually crosses, so the gate
+    /// provenance audit reads them rather than trusting the class name.</summary>
+    internal static IReadOnlyCollection<string> CrossedKinds => Declared.Keys.ToList();
+
+    /// <summary>
+    /// The judged kinds this grid declares no receiver of, each with the reason
+    /// no function can take one as a parameter. Stated rather than derived,
+    /// because the reason is what a reader needs; the sum below is what keeps
+    /// the list from growing silently.
+    /// </summary>
+    private static readonly Dictionary<string, string> NotDeclarable =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Result"] = "an explicit `Result` slot is extern-only (TRULIC2044)",
+        };
+
+    /// <summary>
+    /// Every carried member of a kind this grid crosses: the Trulic type the
+    /// result goes into, and the expression that produces it. The slot is
+    /// DECLARED, because a member whose lowering produces a value no Trulic
+    /// type names is the half an untyped <c>let</c> cannot see.
+    /// <para>
+    /// A cell whose result no Trulic type names takes <see cref="Unslotted"/>
+    /// and MUST name a reason in <see cref="UnslottedBecause"/>. Weakening the
+    /// oracle is then a decision with a sentence beside it, the shape
+    /// <see cref="NotDeclarable"/> already has, and
+    /// <see cref="EveryUnslottedCell_SaysWhy"/> is what keeps a second one from
+    /// arriving quietly.
+    /// </para>
+    /// </summary>
+    private const string Unslotted = "";
+
+    /// <summary>Why a carried cell binds to a <c>let</c> instead of a declared
+    /// slot. One entry per <see cref="Unslotted"/> cell, asserted.</summary>
+    private static readonly Dictionary<(string Kind, string Member), string> UnslottedBecause =
+        new()
+        {
+            [("String", "split")] =
+                "lowers to a host `string[]`, which no `List<String>` slot accepts (CS0029) "
+                + "though §3.12 documents that result — parked for the owner",
+            [("String", "map")] = SequenceResult,
+            [("String", "filter")] = SequenceResult,
+            [("String", "sort")] = SequenceResult,
+            [("String", "reduce")] = SequenceResult,
+            [("String", "head")] = SequenceResult,
+            [("String", "firstOrNone")] = SequenceResult,
+            [("String", "take")] = SequenceResult,
+            [("String", "drop")] = SequenceResult,
+            [("String", "reverse")] = SequenceResult,
+            [("Map", "map")] = SequenceResult,
+            [("Map", "filter")] = SequenceResult,
+            [("Map", "sort")] = SequenceResult,
+            [("Map", "reduce")] = SequenceResult,
+            [("Map", "head")] = SequenceResult,
+            [("Map", "firstOrNone")] = SequenceResult,
+            [("Map", "take")] = SequenceResult,
+            [("Map", "drop")] = SequenceResult,
+            [("Map", "reverse")] = SequenceResult,
+        };
+
+    /// <summary>The reason eighteen cells share: the member binds and runs over
+    /// the host's own sequence, and what it gives back — a sequence of code
+    /// units or of entries — is a value no Trulic type names, so it can be bound
+    /// and passed on and not declared. §3.12 says so beside the table.</summary>
+    private const string SequenceResult =
+        "the result is a host sequence of code units or of entries, which no Trulic type names";
+
+    private static readonly IReadOnlyDictionary<(string Kind, string Member), (string Result, string Apply)> Carried =
+        new Dictionary<(string, string), (string, string)>()
+        {
+            [("String", "startsWith")] = ("Boolean", "r.startsWith(\"a\")"),
+            [("String", "endsWith")] = ("Boolean", "r.endsWith(\"a\")"),
+            [("String", "slice")] = ("String", "r.slice(0, 1)"),
+            [("String", "contains")] = ("Boolean", "r.contains(\"a\")"),
+            [("String", "length")] = ("Integer", "r.length"),
+            [("String", "split")] = (Unslotted, "r.split(\",\")"),
+            [("String", "toLower")] = ("String", "r.toLower(Locale.Invariant)"),
+            [("String", "toUpper")] = ("String", "r.toUpper(Locale.Invariant)"),
+            [("String", "map")] = (Unslotted, "r.map(c => c)"),
+            [("String", "filter")] = (Unslotted, "r.filter(c => true)"),
+            [("String", "sort")] = (Unslotted, "r.sort(c => c)"),
+            [("String", "fold")] = ("Integer", "r.fold(0, acc => c => acc)"),
+            [("String", "reduce")] = (Unslotted, "r.reduce(acc => c => acc)"),
+            [("String", "any")] = ("Boolean", "r.any(c => true)"),
+            [("String", "exists")] = ("Boolean", "r.exists(c => true)"),
+            [("String", "some")] = ("Boolean", "r.some(c => true)"),
+            [("String", "all")] = ("Boolean", "r.all(c => true)"),
+            [("String", "forall")] = ("Boolean", "r.forall(c => true)"),
+            [("String", "every")] = ("Boolean", "r.every(c => true)"),
+            [("String", "head")] = (Unslotted, "r.head"),
+            [("String", "firstOrNone")] = (Unslotted, "r.firstOrNone"),
+            [("String", "take")] = (Unslotted, "r.take(1)"),
+            [("String", "drop")] = (Unslotted, "r.drop(1)"),
+            [("String", "reverse")] = (Unslotted, "r.reverse"),
+
+            [("Map", "map")] = (Unslotted, "r.map(kv => kv)"),
+            [("Map", "filter")] = (Unslotted, "r.filter(kv => true)"),
+            [("Map", "sort")] = (Unslotted, "r.sort(kv => 1)"),
+            [("Map", "fold")] = ("Integer", "r.fold(0, acc => kv => acc)"),
+            [("Map", "reduce")] = (Unslotted, "r.reduce(acc => kv => acc)"),
+            [("Map", "any")] = ("Boolean", "r.any(kv => true)"),
+            [("Map", "exists")] = ("Boolean", "r.exists(kv => true)"),
+            [("Map", "some")] = ("Boolean", "r.some(kv => true)"),
+            [("Map", "all")] = ("Boolean", "r.all(kv => true)"),
+            [("Map", "forall")] = ("Boolean", "r.forall(kv => true)"),
+            [("Map", "every")] = ("Boolean", "r.every(kv => true)"),
+            [("Map", "head")] = (Unslotted, "r.head"),
+            [("Map", "firstOrNone")] = (Unslotted, "r.firstOrNone"),
+            [("Map", "take")] = (Unslotted, "r.take(1)"),
+            [("Map", "drop")] = (Unslotted, "r.drop(1)"),
+            [("Map", "reverse")] = (Unslotted, "r.reverse"),
+
+            [("List", "last")] = ("Option<Integer>", "r.last"),
+            [("List", "distinct")] = ("List<Integer>", "r.distinct()"),
+            [("List", "flatten")] = ("List<Integer>", "[r].flatten"),
+            [("List", "add")] = ("List<Integer>", "r.add(1)"),
+            [("List", "contains")] = ("Boolean", "r.contains(1)"),
+            [("List", "get")] = ("Option<Integer>", "r.get(0)"),
+            [("List", "set")] = ("List<Integer>", "r.set(0, 1)"),
+            [("List", "map")] = ("List<Integer>", "r.map(x => x + 1)"),
+            [("List", "filter")] = ("List<Integer>", "r.filter(x => x > 0)"),
+            [("List", "sort")] = ("List<Integer>", "r.sort(x => x)"),
+            [("List", "fold")] = ("Integer", "r.fold(0, acc => x => acc + x)"),
+            [("List", "reduce")] = ("Integer", "r.reduce(acc => x => acc + x)"),
+            [("List", "any")] = ("Boolean", "r.any(x => x > 0)"),
+            [("List", "exists")] = ("Boolean", "r.exists(x => x > 0)"),
+            [("List", "some")] = ("Boolean", "r.some(x => x > 0)"),
+            [("List", "all")] = ("Boolean", "r.all(x => x > 0)"),
+            [("List", "forall")] = ("Boolean", "r.forall(x => x > 0)"),
+            [("List", "every")] = ("Boolean", "r.every(x => x > 0)"),
+            [("List", "head")] = ("Option<Integer>", "r.head"),
+            [("List", "firstOrNone")] = ("Option<Integer>", "r.firstOrNone"),
+            [("List", "length")] = ("Integer", "r.length"),
+            [("List", "take")] = ("List<Integer>", "r.take(1)"),
+            [("List", "drop")] = ("List<Integer>", "r.drop(1)"),
+            [("List", "reverse")] = ("List<Integer>", "r.reverse"),
+
+            // A map's ELEMENT is an entry, and an entry has no literal spelling
+            // — a map lambda is where one comes from. So this cell writes the
+            // only program that reaches the member, rather than a bare
+            // application the completion vocabulary cannot build.
+            [("Map", "remove")] = ("Map<String, Integer>", "r.remove(\"a\")"),
+            [("Map", "contains")] = ("Boolean", "r.any(kv => r.contains(kv))"),
+            [("Map", "containsKey")] = ("Boolean", "r.containsKey(\"a\")"),
+            [("Map", "get")] = ("Option<Integer>", "r.get(\"a\")"),
+            [("Map", "set")] = ("Map<String, Integer>", "r.set(\"a\", 1)"),
+            [("Map", "keys")] = ("List<String>", "r.keys"),
+            [("Map", "values")] = ("List<Integer>", "r.values"),
+            [("Map", "length")] = ("Integer", "r.length"),
+
+            [("Instant", "add")] = ("Instant", "r.add(dur)"),
+            [("DateTime", "add")] = ("DateTime", "r.add(dur)"),
+            [("Time", "add")] = ("Time", "r.add(dur)"),
+            [("Duration", "add")] = ("Duration", "r.add(dur)"),
+        };
+
+    /// <summary>
+    /// Every receiver kind the rule judges is crossed here, or it is one no
+    /// function can take as a parameter and the reason is written down. Without
+    /// this sum a built-in added to the language would join no theory here and
+    /// the grid would stay green over a receiver it never measured.
+    /// </summary>
+    [Fact]
+    public void TheGrid_CoversEveryJudgedReceiverKind()
+    {
+        var uncrossed = IntrinsicReceivers.JudgedKinds
+            .Where(kind => !Declared.ContainsKey(kind))
+            .Where(kind => !NotDeclarable.ContainsKey(kind))
+            .OrderBy(kind => kind, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(uncrossed.Count == 0,
+            "TRULIC2122 judges a receiver kind no cell in this grid declares a "
+            + $"receiver of: {string.Join(", ", uncrossed)}");
+    }
+
+    /// <summary>
+    /// Every carried cell is silent, and its emitted C# compiles into a slot
+    /// declared with the member's result type. This is the receiver axis's
+    /// oracle: the emitter dispatches on the member NAME over the emitted text
+    /// and reads no receiver type, so only the host can say whether a row the
+    /// table admits actually lowers.
+    /// </summary>
+    public static TheoryData<string, string> CarriedCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var (kind, member) in Carried.Keys.OrderBy(k => k.Kind + k.Member, StringComparer.Ordinal))
+            data.Add(kind, member);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(CarriedCells))]
+    public void AMemberTheReceiverCarries_IsSilentAndCompiles(string kind, string member)
+    {
+        var (result, apply) = Carried[(kind, member)];
+        var body = result == Unslotted
+            ? $"  let x = {apply};\n  return 0;"
+            : $"  return {apply};";
+        var module = TrulicParser.Parse($$"""
+            module Probe.IntrinsicSilence
+
+            pure F(r: {{Declared[kind]}}, dur: Duration): {{(result == Unslotted ? "Integer" : result)}} {
+            {{body}}
+            }
+            """);
+
+        // Zero diagnostics, not merely zero of this rule's: a carried pair is a
+        // legal program, and a neighbour firing on one is the same defect one
+        // rule over. The contract rule is the one exclusion — these fixtures
+        // carry no verify block, which is a property of the harness and not of
+        // the pair under test.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error
+                 && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        CompileOrFail(module, $"`{apply}` on a `{kind}` does not compile");
+    }
+
+    /// <summary>
+    /// The carried cells and the refused ones together account for the whole
+    /// vocabulary on every kind this grid declares. So a name added to the
+    /// vocabulary lands in one of the two halves, and the sum is what says it
+    /// landed in neither.
+    /// </summary>
+    [Fact]
+    public void EveryCrossedKind_HasEveryMemberInOneHalf()
+    {
+        foreach (var kind in Declared.Keys)
+        {
+            foreach (var member in IntrinsicMemberCalls.All)
+            {
+                var carried = IntrinsicReceivers.Carries(kind, member);
+                Assert.True(
+                    carried == Carried.ContainsKey((kind, member))
+                    || IntrinsicMemberCalls.UniversalProjection(member)
+                    || TemporalMembers.CallNames.Contains(member),
+                    $"`{member}` on a `{kind}` is {(carried ? "carried" : "refused")} by the "
+                    + "table and the grid's carried corpus says otherwise.");
+            }
+        }
+    }
+
+    /// <summary>How the member is SPELLED. A member the receiver does not carry
+    /// names no operation on it in either spelling, and the emitter writes the
+    /// Trulic name into C# for both.</summary>
+    private static readonly string[] SpellingAxis = ["call", "parenless"];
+
+    public static TheoryData<string, string, string> RefusedCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var kind in Declared.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            foreach (var member in IntrinsicMemberCalls.All.OrderBy(m => m, StringComparer.Ordinal))
+            {
+                if (IntrinsicReceivers.Carries(kind, member)) continue;
+                foreach (var spelling in SpellingAxis)
+                {
+                    // The CALL spelling of a time member is TRULIC2111's on
+                    // every receiver, and that rule names where the member does
+                    // live. The parenless spelling is this rule's, because the
+                    // temporal analyzer takes a call and nothing else; skipping
+                    // both spellings leaves `xs.at` with no owner.
+                    if (spelling == "call" && TemporalMembers.CallNames.Contains(member))
+                        continue;
+                    data.Add(kind, member, spelling);
+                }
+            }
+        return data;
+    }
+
+    /// <summary>
+    /// The refused cells whose emitted C# names a HOST operation, so Roslyn's
+    /// answer is about the receiver rather than about the emitter's spelling
+    /// fallthrough. <see cref="UnloweredSpelling"/> states the subtraction and
+    /// why it is not a narrowing of the rule — every cell here is still refused
+    /// by TRULIC2122 and still pinned by
+    /// <see cref="AMemberTheReceiverDoesNotCarry_IsRefusedOnce"/>.
+    /// </summary>
+    public static TheoryData<string, string, string> RefusedCellsTheEmitterLowers()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var cell in RefusedCells())
+        {
+            var (kind, member, spelling) =
+                ((string)cell[0], (string)cell[1], (string)cell[2]);
+            if (UnloweredSpelling(member, spelling) is null) data.Add(kind, member, spelling);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(RefusedCells))]
+    public void AMemberTheReceiverDoesNotCarry_IsRefusedOnce(
+        string kind, string member, string spelling)
+    {
+        var applied = spelling == "call" ? $"{member}()" : member;
+        var diagnostics = Analyze($$"""
+            module Probe.IntrinsicRefusal
+
+            pure F(r: {{Declared[kind]}}): Integer {
+              let x = r.{{applied}};
+              return 0;
+            }
+            """);
+
+        // Every diagnostic AT THE SITE, not only this rule's. One mistake earns
+        // one report: a second rule firing at the same line is two errors for
+        // one fault, and the narrower observable cannot see it.
+        var atSite = diagnostics
+            .Where(d => d.Location.Line == 4 && d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        var refusal = Assert.Single(atSite);
+        Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
+        // The whole message but its optional tail. What the receiver carries is
+        // pinned here exactly, for every cell, from a clause written down rather
+        // than composed from the accessor under test; the "did you mean" that
+        // follows depends on the two names, and
+        // `IntrinsicReceiverAnalyzerTests` pins that whole message on the cells
+        // it matters for.
+        Assert.StartsWith(
+            $"'{member}' is not a member of '{kind}'. {Carries(kind)}",
+            refusal.Message, StringComparison.Ordinal);
+        Assert.True(refusal.Location.Column > 0);
+    }
+
+    /// <summary>
+    /// The tail of the message, WRITTEN DOWN rather than read from the accessor
+    /// the message is built from: composing it there would make both sides of
+    /// the correspondence one subject, and the assertion would hold whatever
+    /// that accessor said. These strings come from §3.1's temporal table and
+    /// §3.12's intrinsic table, read by a person;
+    /// <see cref="EveryCrossedKind_HasACarriesClause"/> keeps the two sets in
+    /// step.
+    /// </summary>
+    private static readonly Dictionary<string, string> CarriesClause =
+        new(StringComparer.Ordinal)
+        {
+            ["String"] = "'String' carries all, any, contains, drop, endsWith, every "
+                + "and 18 more (the reference lists them).",
+            ["List"] = "'List' carries add, all, any, contains, distinct, drop "
+                + "and 18 more (the reference lists them).",
+            ["Map"] = "'Map' carries all, any, contains, containsKey, drop, every "
+                + "and 18 more (the reference lists them).",
+            ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil "
+                + "and 6 more (the reference lists them).",
+            ["DateTime"] = "'DateTime' carries Date, Time, add, at, atEarlier, atLater "
+                + "and 4 more (the reference lists them).",
+            ["Instant"] = "'Instant' carries add, in.",
+            ["Time"] = "'Time' carries Hour, Minute, Second, add.",
+            ["Duration"] = "'Duration' carries add.",
+            ["Boolean"] = null!,
+            ["Byte"] = null!,
+            ["CalendarDuration"] = null!,
+            ["DayOfWeek"] = null!,
+            ["Decimal"] = null!,
+            ["Int32"] = null!,
+            ["Int64"] = null!,
+            ["Integer"] = null!,
+            ["Locale"] = null!,
+            ["Option"] = null!,
+            ["Uuid"] = null!,
+            ["Zone"] = null!,
+        };
+
+    /// <summary>
+    /// Every crossed kind has a written clause, and every clause names a crossed
+    /// kind. Without this the independent side above could silently lose an
+    /// entry and fall back on nothing.
+    /// </summary>
+    [Fact]
+    public void EveryCrossedKind_HasACarriesClause()
+    {
+        Assert.Equal(
+            Declared.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList(),
+            CarriesClause.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>Every cell that leaves the typed-slot oracle names its
+    /// reason.</summary>
+    [Fact]
+    public void EveryUnslottedCell_SaysWhy()
+    {
+        var unslotted = Carried
+            .Where(cell => cell.Value.Result == Unslotted)
+            .Select(cell => cell.Key)
+            .OrderBy(k => k.Kind + k.Member, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(
+            unslotted,
+            UnslottedBecause.Keys.OrderBy(k => k.Kind + k.Member, StringComparer.Ordinal).ToList());
+        Assert.All(unslotted, cell => Assert.False(string.IsNullOrWhiteSpace(UnslottedBecause[cell])));
+    }
+
+    private static string Carries(string kind) =>
+        CarriesClause[kind]
+        ?? $"'{kind}' carries no intrinsic member; every value carries 'text'.";
+
+    /// <summary>
+    /// The partition between the three owners, on the receivers where two of
+    /// them could both speak. Each cell earns exactly one diagnostic, and it is
+    /// the one whose rule can say what the other cannot.
+    /// </summary>
+    [Theory]
+    [InlineData("List<Integer>", "in(Zone.Of(\"UTC\"))", DiagnosticCodes.TemporalMemberReceiver)]
+    [InlineData("Bytes", "map(b => b)", DiagnosticCodes.BytesMemberReceiver)]
+    [InlineData("Map<String, Integer>", "split(\",\")", DiagnosticCodes.IntrinsicMemberReceiver)]
+    public void ACellTwoOwnersCouldClaim_EarnsOneDiagnostic(
+        string declared, string applied, string expected)
+    {
+        var atSite = Analyze($$"""
+            module Probe.Partition
+
+            pure F(r: {{declared}}): Integer {
+              let x = r.{{applied}};
+              return 0;
+            }
+            """)
+            .Where(d => d.Location.Line == 4 && d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        Assert.Equal(expected, Assert.Single(atSite).Code);
+    }
+
+    /// <summary>
+    /// The universal projection is on every receiver this grid judges, and it
+    /// is the one member the refusal axis must never reach. Crossed rather than
+    /// argued, because it is the silence corpus's smallest complete row.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(JudgedDeclarations))]
+    public void TheUniversalProjection_IsSilentOnEveryCrossedReceiver(string declared)
+    {
+        Assert.DoesNotContain(
+            Analyze($$"""
+                module Probe.Universal
+
+                pure F(r: {{declared}}): String {
+                  return r.text;
+                }
+                """),
+            d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
+    }
+
+    public static TheoryData<string> JudgedDeclarations()
+    {
+        var data = new TheoryData<string>();
+        foreach (var declared in Declared.Values.OrderBy(v => v, StringComparer.Ordinal))
+            data.Add(declared);
+        return data;
+    }
+
+    /// <summary>
+    /// Every member's arguments come from the vocabulary, not from this file,
+    /// and every member the grid crosses has them. Without this the gate below
+    /// silently reverts to the vacuous form the moment a name is added.
+    /// </summary>
+    [Fact]
+    public void EveryIntrinsic_HasACompletionWhoseArityItsOwnerAgreesWith()
+    {
+        var missing = IntrinsicMemberCalls.All
+            .Where(name => IntrinsicReceivers.CompletionsFor(name).Count == 0)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+        Assert.True(missing.Count == 0,
+            "Intrinsics with no argument template, so a refused cell of one is emitted "
+            + $"with no arguments and fails on arity: {string.Join(", ", missing)}");
+
+        foreach (var name in IntrinsicMemberCalls.All)
+        foreach (var way in IntrinsicReceivers.CompletionsFor(name))
+        {
+            // The PARSER counts the arguments, so a separator inside a string
+            // literal — `split(",")` — counts as the text it is.
+            Assert.Equal(way.Arity, ParsedArgumentCount(way.Arguments));
+            if (BytesMembers.Of(name) is { } bytes) Assert.Equal(bytes.Arity, way.Arity);
+            if (TemporalMembers.ArityOf(name) is { } temporal) Assert.Equal(temporal, way.Arity);
+        }
+    }
+
+    /// <summary>How many arguments a template passes, read off the parsed call
+    /// rather than counted over its text.</summary>
+    private static int ParsedArgumentCount(string arguments)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Probe.Arity
+
+            pure F(r: String): Integer {
+              let x = r.m{{arguments}};
+              return 0;
+            }
+            """);
+        // The parser folds `r.m(…)` into either spelling, so both are accepted.
+        var call = Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.Enumerate(module)
+            .SelectMany(root => Descendants(root.Node).Prepend(root.Node))
+            .OfType<Trulic.Compiler.Ast.CallExpr>()
+            .FirstOrDefault(c => c.Target is Trulic.Compiler.Ast.MemberAccessExpr { MemberName: "m" }
+                or Trulic.Compiler.Ast.QualifiedIdentifierExpr { Parts: ["r", "m"] });
+        Assert.NotNull(call);
+        return call.Arguments.Count;
+    }
+
+    private static IEnumerable<Trulic.Compiler.Ast.AstNode> Descendants(
+        Trulic.Compiler.Ast.AstNode node)
+    {
+        foreach (var child in AstWalk.Children(node))
+        {
+            yield return child;
+            foreach (var deeper in Descendants(child)) yield return deeper;
+        }
+    }
+
+    /// <summary>
+    /// Every template is exercised on a receiver that HAS the member, so a
+    /// template that does not type goes red on its own row rather than making
+    /// the refusal gate below pass for the wrong reason. The arity cross above
+    /// reaches only the names a second table states an arity for; this reaches
+    /// every one.
+    /// </summary>
+    public static TheoryData<string, string, string> TemplatePositiveControls()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var member in IntrinsicMemberCalls.All.OrderBy(m => m, StringComparer.Ordinal))
+        {
+            if (!Carriers(member).Any()) continue;
+            foreach (var spelling in SpellingAxis)
+                foreach (var applied in WaysOfWriting(member, spelling))
+                    data.Add(member, spelling, applied);
+        }
+        return data;
+    }
+
+    private static IEnumerable<string> Carriers(string member) =>
+        Declared.Keys
+            .Where(kind => IntrinsicReceivers.Carries(kind, member))
+            .OrderBy(kind => kind, StringComparer.Ordinal);
+
+    [Theory]
+    [MemberData(nameof(TemplatePositiveControls))]
+    public void EveryTemplate_TypesOnAReceiverThatCarriesTheMember(
+        string member, string spelling, string applied)
+    {
+        // EACH way, not any way. A name that is two operations carries a way
+        // for each, and asking only whether SOME way types lets the other one
+        // rot: `contains(1)` types on a `List`, and a `contains("a")` that
+        // types nowhere would still certify every refusal it produces.
+        var home = Carriers(member).FirstOrDefault(kind => Compiles(Probe(kind, applied)));
+        var owner = UnloweredSpelling(member, spelling);
+
+        if (owner is not null)
+        {
+            Assert.True(home is null,
+                $"`r.{applied}` over a `{home}` now COMPILES, so {owner} "
+                + $"({InvariantSweepTests.BaselineMechanisms[owner]}) no longer describes "
+                + "it. Drop it from the baseline and let the refusal gate assert this "
+                + "spelling for real.");
+            return;
+        }
+
+        Assert.True(home is not null,
+            $"`r.{applied}` types on no receiver that carries `{member}` — so every failure "
+            + $"the refusal gate sees for this template is the template's rather than the "
+            + $"table's. Carriers tried: {string.Join(", ", Carriers(member))}.");
+    }
+
+    /// <summary>
+    /// The spellings no receiver can write, carrier or not, and the issue that
+    /// owns each — this grid's half of <c>sweep-baseline.txt</c>'s two rows.
+    /// <para>
+    /// <c>ExpressionEmitter</c> keys its intrinsic lowering on the NAME over
+    /// emitted text, and routes only <see cref="IntrinsicMemberCalls.ZeroArgument"/>
+    /// names through it when they are written without parentheses. Every other
+    /// name reaches the <c>MemberAccessExpr</c> passthrough and emits
+    /// <c>r.&lt;name&gt;</c> verbatim, which the host rejects on a receiver that
+    /// CARRIES the member just as loudly as on one that does not.
+    /// </para>
+    /// <para>
+    /// So a refusal in that spelling proves nothing about this table: the host's
+    /// objection is the emitter's shape. Those cells are baselined here instead
+    /// of asserted, and <see cref="EveryTemplate_TypesOnAReceiverThatCarriesTheMember"/>
+    /// holds the other direction — the day one of them compiles, the baseline
+    /// fails rather than going quiet.
+    /// </para>
+    /// <para>
+    /// Fixing it is the receiver-keyed lowering table #810's third comment
+    /// names, which replaces the suffix fallback. It is feature-sized and it is
+    /// not this table's.
+    /// </para>
+    /// </summary>
+    private static string? UnloweredSpelling(string member, string spelling) =>
+        spelling != "parenless" || IntrinsicMemberCalls.ZeroArgument(member)
+            ? null
+            : SyntaxFacts.GetKeywordKind(member) != SyntaxKind.None ? "#830" : "#834";
+
+    [Fact]
+    public void TheBaselinedSpellings_CiteMechanismsTheSweepAlreadyOwns()
+    {
+        var cited = IntrinsicMemberCalls.All
+            .SelectMany(member => SpellingAxis.Select(s => UnloweredSpelling(member, s)))
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(cited);
+        foreach (var issue in cited)
+            Assert.True(InvariantSweepTests.BaselineMechanisms.ContainsKey(issue),
+                $"This grid baselines cells against {issue}, and `InvariantSweepTests` "
+                + "states no mechanism for it. One list of mechanisms, read twice.");
+    }
+
+    [Fact]
+    public void NoKind_IsBothARowAndABlank()
+    {
+        var both = IntrinsicReceivers.KindsCarryingNothing
+            .Where(kind => IntrinsicReceivers.AdmittedIntrinsicsOf(kind).Count > 0)
+            .OrderBy(kind => kind, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(both.Count == 0,
+            $"{string.Join(", ", both)} answer 'no intrinsic member' AND carry one. Only "
+            + "the row is read, so the blank is a claim with nothing behind it.");
+    }
+
+    /// <summary>
+    /// EVERY refusal must be a program the host refuses BECAUSE THE MEMBER IS
+    /// NOT THERE.
+    /// <para>
+    /// This is the constraint the table's rows exist under: #810's acceptance
+    /// asks both that <c>"abc".map</c> be refused and that every
+    /// currently-compiling pair still compiles, and where the two disagree the
+    /// second wins. A cell this rule refuses whose emitted C# COMPILES is a
+    /// working program turned away, and it fails here rather than in an
+    /// adopter's build.
+    /// </para>
+    /// <para>
+    /// "Does not compile" is not enough on its own. One argument shape lets the
+    /// assertion pass on the ARGUMENT — <c>r.add(1)</c> over an <c>Instant</c>
+    /// is CS1503 because <c>Add</c> takes a <c>Duration</c>, and the member is
+    /// present. So every way the vocabulary gives the member must fail, and
+    /// each failure must be a code from <see cref="MemberAbsence"/>.
+    /// </para>
+    /// <para>
+    /// The emitter reads no diagnostics, so a refused program still lowers and
+    /// Roslyn can be asked about it. That is what makes the constraint
+    /// mechanical instead of a promise in the body.
+    /// </para>
+    /// <para>
+    /// It reaches the cells the emitter LOWERS, and no further. Roslyn is asked
+    /// about emitted text, so it cannot tell "this receiver has no such
+    /// operation" from "the emitter wrote the Trulic name verbatim" — and
+    /// <see cref="UnloweredSpelling"/> names the spellings where the second is
+    /// what happens. Those are baselined there rather than counted here, which
+    /// is why this theory's cell count is smaller than
+    /// <see cref="RefusedCells"/>'s.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RefusedCellsTheEmitterLowers))]
+    public void ARefusedCell_IsAProgramTheHostRefusesToo(
+        string kind, string member, string spelling)
+    {
+        foreach (var applied in WaysOfWriting(member, spelling))
+        {
+            var refusals = HostRefusals(Probe(kind, applied));
+            if (ArgumentCodeStandsForAbsence.ContainsKey((kind, member)))
+            {
+                Assert.NotEmpty(refusals);
+                continue;
+            }
+            Assert.True(refusals.Count > 0,
+                $"`r.{applied}` over a `{kind}` is refused by TRULIC2122 and its emitted C# "
+                + "COMPILES, so the rule turns away a working program. The row belongs in "
+                + "`IntrinsicReceivers.Owned` — the table admits what the host accepts.");
+            Assert.True(refusals.All(MemberAbsence.Contains),
+                $"`r.{applied}` over a `{kind}` is refused by TRULIC2122, and the host's "
+                + $"objection is {string.Join(", ", refusals)} rather than a missing member. "
+                + "An argument or arity code means the member IS there and this template is "
+                + "wrong for this receiver, so the refusal is not proven.");
+        }
+    }
+
+    /// <summary>
+    /// The host codes that mean THIS RECEIVER HAS NO SUCH OPERATION: no member
+    /// and no extension method (CS1061), an extension whose receiver does not
+    /// fit (CS1929), and no static overload the receiver can reach (CS1503 —
+    /// over the helper lowerings the "member" IS an overload set keyed on the
+    /// receiver). CS0030 joins them because three members lower by CASTING the
+    /// receiver to <c>string</c>; a receiver that cannot be one has no string
+    /// operation, and the failed cast is how the host says so.
+    /// <para>
+    /// CS7036 is deliberately ABSENT: a missing required argument means the
+    /// member was found. So is CS0029, which means it was found and returned.
+    /// </para>
+    /// <para>
+    /// Every code here is drawn by a cell and none is spare —
+    /// <see cref="TheAbsenceSetAndItsExemptions_AreHeldToACell"/> holds that,
+    /// so the set cannot widen quietly. The parse-failure codes a C# keyword in
+    /// member position produces are not here: those cells are the emitter's,
+    /// baselined by <see cref="UnloweredSpelling"/> against #830.
+    /// </para>
+    /// </summary>
+    private static readonly HashSet<string> MemberAbsence =
+        new(StringComparer.Ordinal) { "CS1061", "CS1929", "CS1503", "CS0030" };
+
+    /// <summary>
+    /// The cells where the host's objection names an ARGUMENT and the member is
+    /// absent anyway, each with the reason. Asserted and exhaustive, so a second
+    /// one cannot arrive quietly: this is the escape hatch the rule above exists
+    /// to close, and it is only honest with a sentence beside it.
+    /// </summary>
+    private static readonly Dictionary<(string Kind, string Member), string> ArgumentCodeStandsForAbsence =
+        new()
+        {
+            [("Decimal", "add")] =
+                "a `decimal` carries a STATIC two-argument `Add`, so the host reports the "
+                + "missing second argument before it reports that the name cannot be reached "
+                + "through an instance. The operation a Decimal has is `+`.",
+        };
+
+    /// <summary>
+    /// Both halves of the two sets above are held to a CELL. A code in
+    /// <see cref="MemberAbsence"/> that no cell draws widens the gate for free,
+    /// and an exemption in <see cref="ArgumentCodeStandsForAbsence"/> that no
+    /// cell needs is a hole that closed and stayed open. Each is measured over
+    /// the same cells and the same emit → Roslyn call the theory above makes,
+    /// so neither is a second oracle.
+    /// </summary>
+    [Fact]
+    public void TheAbsenceSetAndItsExemptions_AreHeldToACell()
+    {
+        var drawn = new HashSet<string>(StringComparer.Ordinal);
+        var exemptionsUsed = new HashSet<(string, string)>();
+
+        foreach (var cell in RefusedCellsTheEmitterLowers())
+        {
+            var (kind, member) = ((string)cell[0], (string)cell[1]);
+            foreach (var applied in WaysOfWriting(member, (string)cell[2]))
+            {
+                var refusals = HostRefusals(Probe(kind, applied));
+                if (refusals.All(MemberAbsence.Contains)) drawn.UnionWith(refusals);
+                else exemptionsUsed.Add((kind, member));
+            }
+        }
+
+        var unusedCodes = MemberAbsence.Except(drawn).OrderBy(c => c, StringComparer.Ordinal);
+        Assert.True(!unusedCodes.Any(),
+            $"{string.Join(", ", unusedCodes)} stand for a missing member here and no cell "
+            + "draws one. A code nothing reaches widens what counts as a proven refusal "
+            + "without ever being read: drop it, or add the cell that needs it.");
+
+        var unusedExemptions = ArgumentCodeStandsForAbsence.Keys
+            .Where(cell => !exemptionsUsed.Contains(cell))
+            .OrderBy(cell => cell.Kind, StringComparer.Ordinal);
+        Assert.True(!unusedExemptions.Any(),
+            $"{string.Join(", ", unusedExemptions.Select(c => $"{c.Kind}.{c.Member}"))} are "
+            + "exempted from the absence set and draw an absence code anyway. The hole "
+            + "closed; delete the exemption so the cell is asserted like the rest.");
+    }
+
+    /// <summary>How the member is written, over every way the vocabulary gives
+    /// it. The parenless spelling has one form whatever the arity.</summary>
+    private static IEnumerable<string> WaysOfWriting(string member, string spelling) =>
+        spelling == "call"
+            ? IntrinsicReceivers.CompletionsFor(member).Select(way => member + way.Arguments)
+            : [member];
+
+    private static Trulic.Compiler.Ast.ModuleDecl Probe(string kind, string applied)
+    {
+        // `flatten` is a `List` member whose shape is nested: `List<Integer>`
+        // is the grid's List receiver, and the call analyzer refuses that
+        // shape. A completion that is asked to type must stand on a carrier
+        // that actually accepts it.
+        var declared = kind == "List" && applied.StartsWith("flatten", StringComparison.Ordinal)
+            ? "List<List<Integer>>"
+            : Declared[kind];
+        return TrulicParser.Parse($$"""
+            module Probe.RefusedCompiles
+
+            pure F(r: {{declared}}, other: {{declared}}, dur: Duration): Integer {
+              let x = r.{{applied}};
+              return 0;
+            }
+            """);
+    }
+    /// <summary>
+    /// The receiver shape the table's alias walk exists to serve, and the one
+    /// the built-in rows above cannot express. Each cell is a member the base
+    /// type CARRIES, written on an alias over it.
+    /// <para>
+    /// This is a BASELINE, not a silence corpus. The general lowering peels no
+    /// alias wrapper: a member lowering to a static helper survives one hop
+    /// (C# spends its one user-defined conversion on the argument) and nothing
+    /// survives two, and an instance or extension call survives none, because
+    /// C# converts no invocation receiver. Every cell below is identical at the
+    /// merge-base, so this change moves none of it — what it adds is the axis
+    /// itself, which no gate crossed, so a fix for #631 fails here instead of
+    /// passing quietly.
+    /// </para>
+    /// <para>
+    /// Every judged kind that carries something appears: <c>String</c>,
+    /// <c>List</c>, <c>Map</c>, <c>Bytes</c> and the three time kinds.
+    /// <see cref="TheAliasAxis_CoversEveryCarryingKind"/> holds that.
+    /// </para>
+    /// <para>
+    /// Each expectation was taken by measuring, not by predicting: the cells
+    /// were written with the opposite value first and the ones that disagreed
+    /// with the host are the ones recorded here. A one-hop alias over an
+    /// <c>Instant</c> or a <c>DateTime</c> builds. A List <c>map</c> and a Map
+    /// <c>keys</c> member now build too; <c>length</c> and <c>get</c> on a
+    /// <c>List</c> still do not.
+    /// </para>
+    /// </summary>
+    public static TheoryData<string, string, string, bool> AliasCells()
+    {
+        var data = new TheoryData<string, string, string, bool>();
+        // declared chain, receiver type, applied member, compiles today
+        data.Add("type A: String", "A", "r.length", true);
+        data.Add("type A: String", "A", "r.toLower(Locale.Invariant)", true);
+        data.Add("type A: String", "A", "r.split(\",\")", true);
+        data.Add("type A: String", "A", "r.contains(\"a\")", false);
+        data.Add("type A: String\ntype B: A", "B", "r.length", false);
+        data.Add("type A: String\ntype B: A", "B", "r.contains(\"a\")", false);
+        data.Add("type A: List<Integer>", "A", "r.length", false);
+        data.Add("type A: List<Integer>", "A", "r.map(x => x + 1)", true);
+        data.Add("type A: List<Integer>", "A", "r.get(0)", false);
+        data.Add("type A: Map<String, Integer>", "A", "r.containsKey(\"a\")", false);
+        data.Add("type A: Map<String, Integer>", "A", "r.keys", true);
+        // A `Bytes` alias is the one that works, because `BytesMembers` peels
+        // each hop by hand — which is what a fix for the rest would look like.
+        data.Add("type A: Bytes", "A", "r.length", true);
+        data.Add("type A: Bytes\ntype B: A", "B", "r.take(1)", true);
+        // The three time kinds, so the axis covers every judged kind that
+        // carries something rather than the four it is easiest to reach.
+        data.Add("type A: Instant", "A", "r.in(Zone.Of(\"UTC\"))", true);
+        data.Add("type A: Date", "A", "r.daysUntil(other)", false);
+        data.Add("type A: DateTime", "A", "r.atEarlier(Zone.Of(\"UTC\"))", true);
+        data.Add("type A: Time\ntype B: A", "B", "r.text", true);
+        data.Add("type A: Duration", "A", "r.add(dur)", false);
+        return data;
+    }
+
+    /// <summary>
+    /// The alias axis reaches every kind that carries something. A kind left out
+    /// has alias cells that pass `compile check` and cannot be built, with no
+    /// gate over them — which is the state this axis exists to end.
+    /// </summary>
+    [Fact]
+    public void TheAliasAxis_CoversEveryCarryingKind()
+    {
+        var crossed = AliasCells()
+            .Select(cell => (string)cell[0])
+            .Select(aliases => aliases[(aliases.IndexOf(": ", StringComparison.Ordinal) + 2)..])
+            .Select(name => name.Split('\n')[0])
+            .Select(name => name.Contains('<', StringComparison.Ordinal)
+                ? name[..name.IndexOf('<', StringComparison.Ordinal)]
+                : name)
+            .Distinct(StringComparer.Ordinal)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var uncrossed = IntrinsicReceivers.Kinds
+            .Where(kind => !crossed.Contains(kind))
+            .OrderBy(kind => kind, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(uncrossed.Count == 0,
+            "A receiver kind carries intrinsic members and no alias cell declares an alias "
+            + $"over it, so its alias sites have no gate: {string.Join(", ", uncrossed)}");
+    }
+
+    [Theory]
+    [MemberData(nameof(AliasCells))]
+    public void AnAliasTypedReceiver_IsSilentAndBaselinedAgainst631(
+        string aliases, string declared, string apply, bool compiles)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Probe.AliasAxis
+
+            {{aliases}}
+
+            pure F(r: {{declared}}, other: {{declared}}, dur: Duration): Integer {
+              let x = {{apply}};
+              return 0;
+            }
+            """);
+
+        // The rule resolves through the alias to answer what the receiver
+        // CARRIES, so a carried member draws no refusal on any chain depth.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
+
+        Assert.True(Compiles(module) == compiles,
+            $"`{apply}` over `{declared}` {(compiles ? "no longer compiles" : "now compiles")}. "
+            + "The alias hop is #631: the general lowering peels no wrapper. A cell that "
+            + "starts compiling is that issue closing — flip the expectation and re-cite it.");
+    }
+
+    /// <summary>
+    /// Which built-ins the table declines is measured, not asserted. A name the
+    /// host has no type for is CS0246 wherever it appears, whatever member is
+    /// written, so refusing the MEMBER on one would name the wrong fault. The
+    /// oracle is Roslyn, and the declined set must be exactly what it cannot
+    /// name.
+    /// </summary>
+    [Fact]
+    public void TheDeclinedBuiltIns_AreExactlyTheOnesTheHostCannotName()
+    {
+        var unnameable = new List<string>();
+        foreach (var name in SymbolTable.AllBuiltInTypeNames().OrderBy(n => n, StringComparer.Ordinal))
+        {
+            var module = TrulicParser.Parse($$"""
+                module Probe.HostName
+
+                pure F(r: {{Spelled(name)}}): String {
+                  return r.text;
+                }
+                """);
+            if (SemanticAnalyzer.Analyze([module]).Diagnostics
+                .Any(d => d.Severity == DiagnosticSeverity.Error
+                          && d.Code != DiagnosticCodes.MissingHappyPathVerification))
+            {
+                continue;
+            }
+            if (!Compiles(module)) unnameable.Add(name);
+        }
+
+        var declinedForThatReason = SymbolTable.AllBuiltInTypeNames()
+            .Where(name => IntrinsicReceivers.NotJudgedBecause(name) is { } why
+                           && why.Contains("CsType", StringComparison.Ordinal))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(unnameable, declinedForThatReason);
+    }
+
+    /// <summary>A generic built-in needs its arguments to stand in a parameter
+    /// slot; every other built-in stands alone.</summary>
+    private static string Spelled(string name) => name switch
+    {
+        "List" or "Option" => $"{name}<Integer>",
+        "Map" => "Map<String, Integer>",
+        "Result" => "Result<Integer, ExternFault>",
+        _ => name,
+    };
+
+    /// <summary>The distinct host error ids the module's emitted C# draws,
+    /// empty when it builds.</summary>
+    private static List<string> HostRefusals(Trulic.Compiler.Ast.ModuleDecl module)
+    {
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = CSharpCompilation.Create(
+            "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(
+                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var peStream = new MemoryStream();
+        return compilation.Emit(peStream).Diagnostics
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static bool Compiles(Trulic.Compiler.Ast.ModuleDecl module)
+    {
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = CSharpCompilation.Create(
+            "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(
+                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var peStream = new MemoryStream();
+        return compilation.Emit(peStream).Success;
+    }
+
+    private static IReadOnlyList<Diagnostic> Analyze(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+
+    private static void CompileOrFail(Trulic.Compiler.Ast.ModuleDecl module, string because)
+    {
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = CSharpCompilation.Create(
+            "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(
+                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var peStream = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, because);
+    }
+}

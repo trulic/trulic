@@ -143,6 +143,7 @@
 | TRULIC2119 | CallerLacksCalleeCapability |
 | TRULIC2120 | IntrinsicCallTypeMismatch |
 | TRULIC2121 | ListLiteralNeedsElementType |
+| TRULIC2122 | IntrinsicMemberReceiver |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

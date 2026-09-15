@@ -118,9 +118,28 @@ public static class BytesMembers
             .OrderBy(name => name, StringComparer.Ordinal),
     ];
 
-    /// <summary>The call-spelled time members, which this table subtracts from
-    /// its refusals: <c>TemporalMemberAnalyzer</c> owns them. Published so the
-    /// grid can account for the whole vocabulary in one sum.</summary>
+    /// <summary>
+    /// Every (member, spelling) a byte string refuses, which is wider than
+    /// <see cref="RefusedNames"/> crossed with both spellings: a time member is
+    /// subtracted in the CALL spelling only, so its parenless spelling is
+    /// refused here. Read by the grid, so a spelling this rule takes cannot go
+    /// uncrossed.
+    /// </summary>
+    public static IReadOnlyCollection<(string Member, string Spelling)> RefusedSpellings { get; } =
+    [
+        .. RefusedNames.SelectMany(name =>
+            new[] { (name, "call"), (name, "parenless") }),
+        .. IntrinsicMemberCalls.All
+            .Where(name => !ByName.ContainsKey(name))
+            .Where(name => TemporalMembers.CallNames.Contains(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .Select(name => (name, "parenless")),
+    ];
+
+    /// <summary>The time members this table subtracts from its refusals in the
+    /// CALL spelling: <c>TemporalMemberAnalyzer</c> owns that spelling.
+    /// Published so the grid can account for the whole vocabulary in one
+    /// sum.</summary>
     public static IReadOnlyCollection<string> DeferredToTimeMembers { get; } =
         [.. TemporalMembers.CallNames.Where(name => !ByName.ContainsKey(name))];
 
@@ -249,10 +268,10 @@ public static class BytesMembers
         switch (node)
         {
             case CallExpr call when AsMemberPath(call.Target, scope) is { } callPath:
-                Add(call, callPath, call.Arguments.Count, scope, types, analysis, sites);
+                Add(call, callPath, call.Arguments.Count, called: true, scope, types, analysis, sites);
                 return;
             case QualifiedIdentifierExpr qualified when AsMemberPath(qualified, scope) is { } path:
-                Add(qualified, path, 0, scope, types, analysis, sites);
+                Add(qualified, path, 0, called: false, scope, types, analysis, sites);
                 return;
             case MemberAccessExpr access:
                 // Every parenless spelling is a site at zero arguments, and the
@@ -261,7 +280,7 @@ public static class BytesMembers
                 // carry is refused whether or not it is spelled as a call. The
                 // receiver decides which sites exist at all — `Add` records
                 // nothing above a type that is not a byte string.
-                Add(access, access, 0, scope, types, analysis, sites);
+                Add(access, access, 0, called: false, scope, types, analysis, sites);
                 return;
         }
     }
@@ -270,6 +289,7 @@ public static class BytesMembers
         AstNode site,
         MemberAccessExpr access,
         int arguments,
+        bool called,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
@@ -277,7 +297,11 @@ public static class BytesMembers
     {
         if (!IntrinsicMemberCalls.IsReserved(access.MemberName)) return;
         if (IntrinsicMemberCalls.UniversalProjection(access.MemberName)) return;
-        if (TemporalMembers.CallNames.Contains(access.MemberName)) return;
+        // The time neighbour is subtracted by SPELLING. `TemporalMemberAnalyzer`
+        // takes a `CallExpr` only, so a parenless `d.at` reached neither rule
+        // and the emitted member access did not even parse
+        // (`probes/961-parenless-time-member-on-a-byte-string`).
+        if (called && TemporalMembers.CallNames.Contains(access.MemberName)) return;
         var declared = ExpressionTypes.ResolveBoundType(access.Object, scope, types, null, analysis);
         var resolved = declared is null ? null : analysis.ResolveBaseType(declared);
         if (resolved?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Bytes" }) return;

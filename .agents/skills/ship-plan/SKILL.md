@@ -158,14 +158,31 @@ Do not chase successive clean verdicts from every source after every push.
 
 ## Coordinate only when something changes
 
+Treat a worker completion or a user status/continue message as a reconciliation
+trigger. Consume completed reports, compare their SHAs with the current head,
+and take the next authorized action in the same turn unless the user asks only
+for information or pauses the work:
+
+- Build complete: collect the expected review sources.
+- Review complete: send unresolved findings to the builder within the repair
+  allowance, or apply publication checks and publish.
+- Published reviews and required CI complete: apply merge checks and merge.
+
+Continue through ready transitions until the plan is complete or a specific
+prerequisite remains pending. Do not end with a status-only handoff when the
+next action is authorized and its prerequisites are satisfied. Name any pending
+recheck by reviewer, assigned delta, and reviewed/target SHAs; a completed
+reviewer's idle state is not work in progress.
+
 Use agent completions and host-supported event or scheduled wakeups. Fetch
 minimal PR state after a relevant event or a due reconciliation. Read logs only
 for a current-head failure. A timer belongs outside model inference; repeated
 short waits, status prompts, and unchanged tracker reads spend the budget.
 
-Respect host wait limits. If the host cannot resume on events without repeated
-model calls, finish available work and leave a resumable handoff for the next
-external event. Record any still-running worker and its bounded assignment.
+Respect host wait limits. Only after advancing all ready work, if a prerequisite
+remains pending and the host cannot resume on events without repeated model
+calls, leave a resumable handoff for the next external event. Record the pending
+prerequisite, its owner, completion evidence to collect, and the next action.
 Say explicitly whether monitoring is active, what can wake it, and what needs
 manual resumption. Never promise an automatic wakeup the host cannot deliver.
 

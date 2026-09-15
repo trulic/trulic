@@ -1,7 +1,9 @@
 using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 
@@ -105,6 +107,50 @@ public class CollectionMapIntrinsicsE2ETests
 
         Assert.True((bool)method.Invoke(null, [input, "a"])!);
         Assert.False((bool)method.Invoke(null, [input, "missing"])!);
+    }
+
+    /// <summary>
+    /// The twin of <see cref="ContainsKey_ReturnsTrueWhenKeyPresent"/>, on a
+    /// member a map does carry (#810). <c>contains</c> is the ELEMENT test and
+    /// a map's element is an ENTRY, so the entry form RUNS — this executes it
+    /// rather than reasoning about it, because the receiver-typed rule admits
+    /// the pair on the strength of exactly this program.
+    /// </summary>
+    [Fact]
+    public void Contains_OnAMap_AnswersForAnEntry()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure EveryEntryIsItsOwn(m: Map<String, Int32>): Boolean
+            {
+              return m.any(kv => m.contains(kv));
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "EveryEntryIsItsOwn");
+
+        Assert.True((bool)method.Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
+    }
+
+    /// <summary>
+    /// The half the receiver axis cannot take, and the reason. A KEY-shaped
+    /// argument names no operation on a map, and separating it from the entry
+    /// form above reads the ARGUMENT — so this one stays the host's, as CS1929
+    /// (<c>probes/979-map-contains-passes-check</c>).
+    /// </summary>
+    [Fact]
+    public void Contains_OnAMapWithAKey_IsNotRefusedHere()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.Coll
+            pure Has(m: Map<String, Int32>, k: String): Boolean
+            {
+              return m.contains(k);
+            }
+            """)]).Diagnostics;
+
+        Assert.DoesNotContain(
+            diagnostics, d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
     }
 
     [Fact]

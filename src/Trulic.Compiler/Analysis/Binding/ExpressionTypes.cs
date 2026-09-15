@@ -408,7 +408,7 @@ internal static class ExpressionTypes
     {
         var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
         if (contract is null
-            || contract.Arity != arguments.Count
+            || !IntrinsicCallSignatures.Accepts(contract, arguments.Count)
             || !called && !contract.AllowsProperty)
             return null;
         var receiver = ResolveBoundType(member.Object, scope, types, boundTypes, analysis, binders);
@@ -493,7 +493,7 @@ internal static class ExpressionTypes
         if (member is null) return Array.Empty<BoundType?>();
         var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
         if (contract is null
-            || contract.Arity != call.Arguments.Count
+            || !IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)
             || contract.CallbackArgumentIndex != argumentIndex)
             return Array.Empty<BoundType?>();
         var receiver = ResolveBoundType(member.Object, scope, types, boundTypes, analysis);
@@ -514,6 +514,15 @@ internal static class ExpressionTypes
             _ => Array.Empty<BoundType?>(),
         };
     }
+
+    internal static BoundType? CollectionLambdaResult(
+        LambdaExpr lambda,
+        BoundType parameterType,
+        BoundSite site,
+        ModuleAnalysis analysis) =>
+        LambdaBoundResult(
+            lambda, parameterType, site.Scope, site.Types, site.BoundTypes,
+            analysis, site.Binders);
 
     public static MemberAccessExpr? ResolveMemberPath(
         AstNode node,
