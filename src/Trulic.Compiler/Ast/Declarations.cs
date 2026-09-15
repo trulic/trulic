@@ -402,7 +402,10 @@ public record ProofBlock(
     IReadOnlyList<VerifyAssertion> Assertions,
     IReadOnlyList<string> Fulfills,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    internal SourceLocation? OpeningBraceLocation { get; init; }
+}
 
 /// <summary>
 /// A universally-quantified claim discharged by randomized sampling within the
@@ -416,7 +419,10 @@ public record ConjectureBlock(
     IReadOnlyList<VerifyAssertion> Assertions,
     IReadOnlyList<string> Fulfills,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    internal SourceLocation? OpeningBraceLocation { get; init; }
+}
 
 /// <summary>
 /// A name bound by a <c>forall (...)</c> quantifier. A null <see cref="Type"/>

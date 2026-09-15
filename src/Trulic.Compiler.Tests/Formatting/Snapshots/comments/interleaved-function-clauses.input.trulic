@@ -25,11 +25,13 @@ pure Interleaved(value: Integer): Integer
 
 pure Claims(value: Integer): Integer
   // belongs to conjecture
-  conjecture "identity conjecture" forall (value) {
+  conjecture "identity conjecture" forall (value)
+  { // conjecture header stays here
     (value) == value
   }
   // belongs to proof
-  proof "identity proof" forall (value) {
+  proof "identity proof" forall (value)
+  { // proof header stays here
     (value) == value
   }
 {

@@ -1916,20 +1916,27 @@ public sealed partial class Parser
     {
         var loc = Loc;
         Advance(); // proof
-        var (name, bindings, where, assertions, fulfills) = ParseQuantifiedBlock("proof");
-        return Spanned(new ProofBlock(name, bindings, where, assertions, fulfills, loc));
+        var (name, bindings, where, assertions, fulfills, openingBrace) = ParseQuantifiedBlock("proof");
+        return Spanned(new ProofBlock(name, bindings, where, assertions, fulfills, loc)
+        {
+            OpeningBraceLocation = openingBrace,
+        });
     }
 
     private ConjectureBlock ParseConjectureBlock()
     {
         var loc = Loc;
         Advance(); // conjecture
-        var (name, bindings, where, assertions, fulfills) = ParseQuantifiedBlock("conjecture");
-        return Spanned(new ConjectureBlock(name, bindings, where, assertions, fulfills, loc));
+        var (name, bindings, where, assertions, fulfills, openingBrace) = ParseQuantifiedBlock("conjecture");
+        return Spanned(new ConjectureBlock(name, bindings, where, assertions, fulfills, loc)
+        {
+            OpeningBraceLocation = openingBrace,
+        });
     }
 
     private (string Name, IReadOnlyList<ForallBinding> Bindings, AstNode? Where,
-        IReadOnlyList<VerifyAssertion> Assertions, IReadOnlyList<string> Fulfills)
+        IReadOnlyList<VerifyAssertion> Assertions, IReadOnlyList<string> Fulfills,
+        SourceLocation OpeningBrace)
         ParseQuantifiedBlock(string keyword)
     {
         var name = Expect(TokenKind.StringLiteral, $"after `{keyword}` to label it",
@@ -1954,7 +1961,7 @@ public sealed partial class Parser
             SkipNewlines();
         }
 
-        Expect(TokenKind.LBrace, $"to open the {keyword} body");
+        var openingBrace = Expect(TokenKind.LBrace, $"to open the {keyword} body");
         SkipNewlines();
 
         var assertions = new List<VerifyAssertion>();
@@ -1969,7 +1976,8 @@ public sealed partial class Parser
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close the {keyword} body");
 
-        return (name, bindings, where, assertions, fulfills);
+        return (name, bindings, where, assertions, fulfills,
+            new SourceLocation(openingBrace.Line, openingBrace.Column));
     }
 
     private ForallBinding ParseForallBinding()

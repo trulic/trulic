@@ -69,11 +69,11 @@ internal sealed partial class DocBuilder
         foreach (var p in f.ProofBlocks)
             AddSpec(p.Location.Line, FunctionSpecCategory.Proof, p.Location.Line, true,
                 () => BuildQuantified("proof", p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills,
-                    p.Location.Line, p.End?.Line ?? p.Location.Line));
+                    p.OpeningBraceLocation?.Line ?? p.Location.Line, p.End?.Line ?? p.Location.Line));
         foreach (var cj in f.ConjectureBlocks)
             AddSpec(cj.Location.Line, FunctionSpecCategory.Conjecture, cj.Location.Line, true,
                 () => BuildQuantified("conjecture", cj.Name, cj.Bindings, cj.Where, cj.Assertions, cj.Fulfills,
-                    cj.Location.Line, cj.End?.Line ?? cj.Location.Line));
+                    cj.OpeningBraceLocation?.Line ?? cj.Location.Line, cj.End?.Line ?? cj.Location.Line));
 
         var captured = new List<(FunctionSpecCategory Category, int Sequence, List<LeadingLine> Leading, Doc Content)>();
         foreach (var item in pending.OrderBy(item => item.SourceLine).ThenBy(item => item.Sequence))
