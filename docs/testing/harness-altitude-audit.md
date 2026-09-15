@@ -76,6 +76,7 @@ remediation guidance below is where it is named.
 | `ModuleVcEnumerationConsistencyTests` | 6 | none | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
 | `EntityIdentityProjectionTests` | 6 | none | medium | Identity projection over raw entity decls |
 | `FunctionCheckAssumptionTests` | 5 | named | medium | Check clauses are code roots the analyzer touches; the #979 fixtures go through `DischargeAnalysed`, which runs `SemanticAnalyzer` and asserts the fixture is error-free, while the older #499 fixtures still parse alone |
+| `GuardClauseProofPipelineTests` | 2 | named | high | Gates both source fixtures with `SemanticAnalyzer`, then uses `VerifyRunner` over files and asserts exact proof states and failure reasons |
 | `FieldAliasCheckAssumptionTests` | 2 | none | medium | Alias checks reached through a field projection (#946) are the same code roots, over fixtures no gate admits |
 | `CrossModuleAliasDischargeTests` | 1 | none | medium | Cross-module resolution is analysis work |
 | `ExternTaintDischargeTests` | 1 | none | medium | Same, over extern taint |
