@@ -1408,7 +1408,11 @@ public class DivisionGuardAnalyzerTests
         ConjectureInput,
         ConjectureWhere,
         ConjectureExpectation,
-        FieldTagArgument,
+        ShapeFieldTagArgument,
+        EntityFieldTagArgument,
+        FunctionParameterTagArgument,
+        ShapeTransitionParameterTagArgument,
+        EntityTransitionParameterTagArgument,
         TransitionVerifyInput,
         TransitionVerifyEqualityExpectation,
         TransitionVerifyPatternExpectation,
@@ -1470,6 +1474,54 @@ public class DivisionGuardAnalyzerTests
             Assert.True(owners == 1,
                 $"{position} belongs to {owners} expression roots; expected exactly one.");
         }
+    }
+
+    /// <summary>
+    /// The tag sub-cube is independent of <see cref="SharedRootPosition"/>.
+    /// It spells every declaration route that can emit a tag argument. Shape
+    /// and entity fields share <c>FieldTagRoots</c>; both transition owners
+    /// share <c>TransitionParamTagRoots</c>; function and facade parameters
+    /// share the function-parameter route. All three helpers return empty
+    /// scope with no executable entry guards. Meanwhile,
+    /// <see cref="BindingWalkConvergenceTests.TagAttributes_AreEmittedOnlyForFieldsAndParameters"/>
+    /// derives the emitter-side population and
+    /// <see cref="BindingWalkConvergenceTests.EveryAstEdgeAnEmitterLowers_IsReachableFromTheBinderRoots"/>
+    /// derives the broader lowered-edge population.
+    /// </summary>
+    [Fact]
+    public void EveryEmittedTagArgumentRoute_IsAnExpressionRoot()
+    {
+        var module = TrulicParser.Parse(TagArgumentRouteFixture("0.0"));
+        var shape = module.Declarations.OfType<ShapeDecl>().Single(d => d.Name == "ShapeOwner");
+        var entity = module.Declarations.OfType<EntityDecl>().Single(d => d.Name == "EntityOwner");
+        var shapeTransition = module.Declarations.OfType<ShapeDecl>()
+            .Single(d => d.Name == "ShapeTransitionOwner");
+        var entityTransition = module.Declarations.OfType<EntityDecl>()
+            .Single(d => d.Name == "EntityTransitionOwner");
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+
+        var expected = new AstNode[]
+        {
+            shape.Fields.Single().Tags.Single().Args.Single().Value,
+            entity.Fields.Single(f => f.Name == "Amount").Tags.Single().Args.Single().Value,
+            function.Params.Single().Tags.Single().Args.Single().Value,
+            shapeTransition.Transitions!.Entries.Single().Params.Single().Tags.Single().Args.Single().Value,
+            entityTransition.Transitions!.Entries.Single().Params.Single().Tags.Single().Args.Single().Value,
+        };
+        Assert.Equal(5, expected.Length);
+
+        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        Assert.All(expected, value =>
+        {
+            var root = Assert.Single(roots, candidate => ReferenceEquals(candidate.Node, value));
+            Assert.Empty(root.Scope);
+            Assert.Null(root.Types);
+        });
+
+        var diagnostics = DivisionGuardAnalyzer.Analyze(module).ToList();
+        Assert.Equal(5, diagnostics.Count);
+        Assert.All(diagnostics, diagnostic =>
+            Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code));
     }
 
     [Fact]
@@ -1793,14 +1845,13 @@ public class DivisionGuardAnalyzerTests
               conjecture "row" forall (a: Decimal) { (a) == 1.0 / {{divisor}} }
             { return a; }
             """,
-        SharedRootPosition.FieldTagArgument => $$"""
-            module Test.DivisionRoots
-            tag Owner { Amount: Decimal }
-            shape S {
-              @Owner(Amount: 1.0 / {{divisor}})
-              Amount: Decimal
-            }
-            """,
+        SharedRootPosition.ShapeFieldTagArgument => TagArgumentFixture("shape-field", divisor),
+        SharedRootPosition.EntityFieldTagArgument => TagArgumentFixture("entity-field", divisor),
+        SharedRootPosition.FunctionParameterTagArgument => TagArgumentFixture("function-parameter", divisor),
+        SharedRootPosition.ShapeTransitionParameterTagArgument =>
+            TagArgumentFixture("shape-transition-parameter", divisor),
+        SharedRootPosition.EntityTransitionParameterTagArgument =>
+            TagArgumentFixture("entity-transition-parameter", divisor),
         SharedRootPosition.TransitionVerifyInput => $$"""
             module Test.DivisionRoots
             union St {
@@ -1850,6 +1901,95 @@ public class DivisionGuardAnalyzerTests
             $"[Ev.Bumped(1.0)] rejects E.Amount(1.0 / {divisor})"),
         _ => throw new ArgumentOutOfRangeException(nameof(position)),
     };
+
+    private static string TagArgumentFixture(string route, string divisor) => route switch
+    {
+        "shape-field" => $$"""
+            module Test.DivisionRoots
+            tag Owner { Amount: Decimal }
+            shape S {
+              @Owner(Amount: 1.0 / {{divisor}})
+              Amount: Decimal
+            }
+            """,
+        "entity-field" => $$"""
+            module Test.DivisionRoots
+            tag Owner { Amount: Decimal }
+            entity E {
+              Id: Uuid
+              @Owner(Amount: 1.0 / {{divisor}})
+              Amount: Decimal
+            }
+            """,
+        "function-parameter" => $$"""
+            module Test.DivisionRoots
+            tag Owner { Amount: Decimal }
+            pure F(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal): Decimal
+            { return a; }
+            """,
+        "shape-transition-parameter" => TagArgumentTransitionFixture("shape", divisor),
+        "entity-transition-parameter" => TagArgumentTransitionFixture("entity", divisor),
+        _ => throw new ArgumentOutOfRangeException(nameof(route)),
+    };
+
+    private static string TagArgumentTransitionFixture(string owner, string divisor)
+    {
+        var declaration = owner switch
+        {
+            "shape" => "shape S {",
+            "entity" => "entity S {\n  Id: Uuid",
+            _ => throw new ArgumentOutOfRangeException(nameof(owner)),
+        };
+
+        return $$"""
+            module Test.DivisionRoots
+            tag Owner { Amount: Decimal }
+            union St {
+              Draft
+              Done
+            }
+            {{declaration}}
+              Status: St
+              transitions on Status {
+                Go(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal) { Draft => Done }
+              }
+            }
+            """;
+    }
+
+    private static string TagArgumentRouteFixture(string divisor) => $$"""
+        module Test.DivisionRoots
+        tag Owner { Amount: Decimal }
+        union St {
+          Draft
+          Done
+        }
+        shape ShapeOwner {
+          @Owner(Amount: 1.0 / {{divisor}})
+          Amount: Decimal
+        }
+        entity EntityOwner {
+          Id: Uuid
+          Status: St
+          @Owner(Amount: 1.0 / {{divisor}})
+          Amount: Decimal
+        }
+        pure FunctionOwner(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal): Decimal
+        { return a; }
+        shape ShapeTransitionOwner {
+          Status: St
+          transitions on Status {
+            Go(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal) { Draft => Done }
+          }
+        }
+        entity EntityTransitionOwner {
+          Id: Uuid
+          Status: St
+          transitions on Status {
+            Go(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal) { Draft => Done }
+          }
+        }
+        """;
 
     private static string TransitionVerifyFixture(string assertion) => $$"""
         module Test.DivisionRoots
