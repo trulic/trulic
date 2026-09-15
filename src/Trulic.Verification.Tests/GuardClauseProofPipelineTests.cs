@@ -89,25 +89,93 @@ public sealed class GuardClauseProofPipelineTests : IDisposable
         Assert.Equal(6, run.Results.Count(r =>
             r.EntryName.Contains("proof_", StringComparison.Ordinal)));
         AssertProof(run, "proof_Clamp_clamp_is_non_negative", VerificationState.Verified);
-        AssertProof(run, "proof_Clamp_clamp_is_always_zero", VerificationState.Failed);
+        AssertProof(run, "proof_Clamp_clamp_is_always_zero", VerificationState.Failed,
+            VerificationFailureReason.ProofDisproven);
         AssertProof(run, "proof_Nested_nested_guards_keep_the_lower_bound", VerificationState.Verified);
-        AssertProof(run, "proof_Nested_nested_guards_always_return_minus_two", VerificationState.Failed);
+        AssertProof(run, "proof_Nested_nested_guards_always_return_minus_two", VerificationState.Failed,
+            VerificationFailureReason.ProofDisproven);
         AssertProof(run, "proof_SafeSuccessor_the_result_stays_in_range", VerificationState.Verified);
-        AssertProof(run, "proof_SafeSuccessor_the_result_is_the_input", VerificationState.Failed);
+        AssertProof(run, "proof_SafeSuccessor_the_result_is_the_input", VerificationState.Failed,
+            VerificationFailureReason.ProofDisproven);
     }
 
-    private static void AssertProof(VerifyRun run, string entryName, VerificationState expected)
+    [Fact]
+    public void GuardBoundaries_PreserveLocals_AndDeclineUnsafeOrNonReturningPaths()
+    {
+        const string source = """
+            module Test.GuardBoundaries
+
+            pure LocalBeforeGuard(n: Integer): Integer
+              verify "then uses local" { (-2) == -1 }
+              verify "fallthrough uses local" { (0) == 2 }
+              proof "the local stays bound on both paths" forall (n) where n >= -10 && n <= 10 {
+                (n) >= -9
+              }
+            {
+              let shifted = n + 1;
+              if (shifted < 0) {
+                return shifted;
+              }
+              return shifted + 1;
+            }
+
+            pure ReachableOverflow(n: Integer): Integer
+              verify "negative guard" { (-1) == 0 }
+              verify "ordinary fallthrough" { (0) == 1 }
+              proof "the reachable addition stays positive" forall (n)
+                where n >= 0 && n <= 9223372036854775807 {
+                (n) >= 1
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n + 1;
+            }
+
+            pure NonReturningBranch(n: Integer): Integer
+              verify "negative" { (-1) == -1 }
+              verify "positive" { (1) == 1 }
+              proof "identity" forall (n) {
+                (n) == n
+              }
+            {
+              if (n < 0) {
+                let seen = n;
+              }
+              return n;
+            }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        File.WriteAllText(Path.Combine(_tempDir, "boundaries.trulic"), source);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(3, run.Results.Count(r =>
+            r.EntryName.Contains("proof_", StringComparison.Ordinal)));
+        AssertProof(run, "proof_LocalBeforeGuard_the_local_stays_bound_on_both_paths",
+            VerificationState.Verified);
+        AssertProof(run, "proof_ReachableOverflow_the_reachable_addition_stays_positive",
+            VerificationState.Refused, VerificationFailureReason.DefectFreedomUnproven);
+        AssertProof(run, "proof_NonReturningBranch_identity",
+            VerificationState.Unverified, VerificationFailureReason.EncoderError);
+    }
+
+    private static void AssertProof(
+        VerifyRun run,
+        string entryName,
+        VerificationState expected,
+        VerificationFailureReason? expectedReason = null)
     {
         var result = Assert.Single(run.Results, r =>
             r.EntryName.Contains(entryName, StringComparison.Ordinal));
         Assert.True(
             result.State == expected,
             $"expected {entryName} to be {expected}, got {result.State}: {result.Message}");
-        Assert.Equal(
-            expected == VerificationState.Failed
-                ? VerificationFailureReason.ProofDisproven
-                : null,
-            result.Reason);
+        Assert.Equal(expectedReason, result.Reason);
     }
 
     public void Dispose()
