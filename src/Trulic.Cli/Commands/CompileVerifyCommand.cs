@@ -221,21 +221,30 @@ public sealed class CompileVerifyCommand : AsyncCommand<CompileVerifyCommand.Set
         var proofArtifactFailure = false;
         if (settings.ProofArtifacts is not null)
         {
-            var artifactResult = await ProofArtifactWriter.WriteAsync(
-                settings.ProofArtifacts,
-                proofQueries!,
-                cancellationToken).ConfigureAwait(false);
-            foreach (var failure in artifactResult.Failures)
+            try
+            {
+                var artifactResult = await ProofArtifactWriter.WriteAsync(
+                    settings.ProofArtifacts,
+                    proofQueries!,
+                    cancellationToken).ConfigureAwait(false);
+                foreach (var failure in artifactResult.Failures)
+                {
+                    proofArtifactFailure = true;
+                    AnsiConsole.MarkupLine(
+                        $"[red]Proof artifact failed:[/] {Markup.Escape(failure.Claim)} ({failure.Status}).");
+                }
+
+                if (artifactResult.CheckedCount > 0)
+                {
+                    AnsiConsole.MarkupLine(
+                        $"Checked proof artifacts written to [blue]{Markup.Escape(settings.ProofArtifacts)}[/].");
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
                 proofArtifactFailure = true;
                 AnsiConsole.MarkupLine(
-                    $"[red]Proof artifact failed:[/] {Markup.Escape(failure.Claim)} ({failure.Status}).");
-            }
-
-            if (artifactResult.CheckedCount > 0)
-            {
-                AnsiConsole.MarkupLine(
-                    $"Checked proof artifacts written to [blue]{Markup.Escape(settings.ProofArtifacts)}[/].");
+                    $"[red]Proof artifact failed:[/] {Markup.Escape(ex.Message)}");
             }
         }
 

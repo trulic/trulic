@@ -238,7 +238,7 @@ Scheduled and local Stryker measurements are separate from the per-change gates.
 - Accepted source compiles. Trulic never emits C# that fails to build or means something other than the source.
 - Every public function carries the verifications its contract requires, or the build fails.
 - A verdict is Verified, Failed, Unverified, or Refused. Trulic refuses out loud rather than reporting a weaker check as green.
-- Verified means the claim holds and no defect is reachable.
+- Verified means the claim holds and no defect is reachable. Optional Z3 proof artifacts preserve the primary proof query without changing this verdict ([ADR-0035](docs/adr/0035-opt-in-z3-proof-artifacts.md)).
 - The verifications are themselves checked. `compile mutate` rewrites the logic and reports every edit it derives that the verifications fail to catch.
 - The documentation is rendered from the same model as the code.
 

@@ -5378,6 +5378,15 @@ name, or names under a different short-circuit guard, keeps its obligation, so
 
 Neither `proof` nor `conjecture` discharges a contract obligation (§6.6.1); the obligation checker reads `verify` blocks alone. A happy-path obligation is judged on execution traces, which a proof never produces, and a universal claim is vacuously satisfiable by a function that rejects every input, so at least one concrete `verify` row must demonstrate a reachable success. A rejection obligation is not discharged by a `proof` either: the SMT tier does not encode a `rejects` expectation, so a proof row written with one is reported undischarged (`TRULIC3007`), and every declared rejection kind still owes a `verify` row (`TRULIC3002`).
 
+### 6.9.5 Checked proof artifacts
+
+`compile verify --proof-artifacts <DIR>` can preserve the canonical primary SMT
+query, its Z3 proof log, and a check result for each verified proof. This opt-in
+artifact covers the claim query. It does not cover the separate defect-freedom
+solve and does not strengthen the `Verified` verdict.
+[ADR-0035](adr/0035-opt-in-z3-proof-artifacts.md) defines the format and trust
+boundary.
+
 ## 6.10 The `conjecture` Block (Sampled Claims)
 
 A `conjecture` is the explicit fallback when no discharge tier closes the claim. Same syntax as `proof`, with the `conjecture` keyword:

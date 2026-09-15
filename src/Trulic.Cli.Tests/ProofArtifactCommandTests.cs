@@ -1,6 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Json.Schema;
 using Trulic.Cli.Commands;
+using Trulic.Cli.ProofChecking;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -131,6 +133,60 @@ public sealed class ProofArtifactCommandTests : IDisposable
         Assert.Contains("Verification passed, but the requested proof artifact operation failed.", output, StringComparison.Ordinal);
         Assert.Contains("Verified", output, StringComparison.Ordinal);
         Assert.Empty(Directory.GetDirectories(outputDirectory));
+    }
+
+    [Fact]
+    public void ProofArtifacts_FailsSeparatelyWhenTheOutputPathIsAFile()
+    {
+        WriteSource(ThreeProofs);
+        var outputPath = Path.Combine(_workspace, "occupied");
+        File.WriteAllText(outputPath, "not a directory");
+
+        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
+            "verify", "--input", _workspace, "--proof-artifacts", outputPath);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("Proof artifact failed:", output, StringComparison.Ordinal);
+        Assert.Contains("Verification passed, but the requested proof artifact operation failed.", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", output, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ProofCheckResultSchema_MatchesTheCompleteSerializedShape()
+    {
+        var schemaPath = Path.Combine(
+            AppContext.BaseDirectory, "spec", "proof-check-result.schema.json");
+        using var document = JsonDocument.Parse(File.ReadAllText(schemaPath));
+        var root = document.RootElement;
+        var schemaProperties = root.GetProperty("properties").EnumerateObject()
+            .Select(property => property.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+        var recordProperties = typeof(ProofCheckArtifact).GetProperties()
+            .Select(property => JsonNamingPolicy.CamelCase.ConvertName(property.Name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+        var required = root.GetProperty("required").EnumerateArray()
+            .Select(value => value.GetString()!)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+        var statuses = root.GetProperty("properties").GetProperty("status").GetProperty("enum")
+            .EnumerateArray().Select(value => value.GetString()!).ToArray();
+
+        Assert.Equal("0.1", root.GetProperty("schemaVersion").GetString());
+        Assert.Contains("MUST bump `schemaVersion`", root.GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.Equal(recordProperties, schemaProperties);
+        Assert.Equal(recordProperties, required);
+        Assert.Equal(new[]
+        {
+            "Checked", "Generated", "ArtifactPathCollision",
+            "GenerationRejected", "ProofRejected", "TimedOut",
+        }, statuses);
+        Assert.Equal(6, statuses.Length);
+
+        var changelog = File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "spec", "proof-check-result.CHANGELOG.md"));
+        Assert.Contains("## 0.1", changelog, StringComparison.Ordinal);
     }
 
     private void WriteSource(string source) =>

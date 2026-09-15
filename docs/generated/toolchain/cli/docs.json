@@ -65,6 +65,30 @@
           ]
         },
         {
+          "name": "ProofArtifactStatus",
+          "docs": "The result of a requested proof artifact operation.",
+          "variants": [
+            {
+              "name": "Generated"
+            },
+            {
+              "name": "GeneratedAndChecked"
+            },
+            {
+              "name": "ArtifactPathCollision"
+            },
+            {
+              "name": "GenerationRejected"
+            },
+            {
+              "name": "ProofRejected"
+            },
+            {
+              "name": "TimedOut"
+            }
+          ]
+        },
+        {
           "name": "FailOnSet",
           "docs": "The set of verification states that fails the build.",
           "variants": [
@@ -133,6 +157,80 @@
       "shapes": [],
       "entities": [],
       "functions": [
+        {
+          "name": "ProofArtifactIsChecked",
+          "docs": "Whether the operation produced a proof log that passed inspection and\nthe Z3 proof checker. Generation alone cannot satisfy the request.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "status",
+              "type": "ProofArtifactStatus"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Artifact result mapping",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "ProofArtifactStatus.Generated"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ProofArtifactStatus.GeneratedAndChecked"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ProofArtifactStatus.ArtifactPathCollision"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ProofArtifactStatus.GenerationRejected"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ProofArtifactStatus.ProofRejected"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ProofArtifactStatus.TimedOut"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
         {
           "name": "LoggerSelection",
           "docs": "Validate the `--logger` selection. An unknown format is rejected\nregardless of `--logger-file`; a `--logger-file` with no `--logger` is\nrejected because it would otherwise be dropped without effect.",

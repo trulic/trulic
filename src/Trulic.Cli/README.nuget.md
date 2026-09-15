@@ -22,6 +22,9 @@ trulic compile verify --input ./domain
 trulic compile verify --input ./domain --logger trx
 trulic compile verify --input ./domain --logger junit
 
+# Export checked Z3 proof artifacts for verified proof claims
+trulic compile verify --input ./domain --proof-artifacts ./proof-artifacts
+
 # Parse and analyze without executing verifications
 trulic compile check --input ./domain
 
