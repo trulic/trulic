@@ -629,7 +629,8 @@ public static class TaintAnalyzer
                 CheckFieldAssignments(construct.Type.Name, construct.Assignments,
                     func, ctx, locals, diagnostics);
                 foreach (var assignment in construct.Assignments)
-                    WalkExpression(assignment.Value, func, ctx, locals, declaredReturnTags, diagnostics);
+                    foreach (var child in AstWalk.EvaluatedChildren(assignment))
+                        WalkExpression(child, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
             case BinaryExpr bin:
@@ -690,8 +691,8 @@ public static class TaintAnalyzer
                         func, ctx, locals, diagnostics, ctx.ContextForModule(target.ModuleName));
                 foreach (var assignment in with.Assignments)
                 {
-                    if (AssignedField(assignment) is { } assigned)
-                        WalkExpression(assigned.Value, func, ctx, locals, declaredReturnTags, diagnostics);
+                    foreach (var child in AstWalk.EvaluatedChildren(assignment))
+                        WalkExpression(child, func, ctx, locals, declaredReturnTags, diagnostics);
                 }
                 break;
 

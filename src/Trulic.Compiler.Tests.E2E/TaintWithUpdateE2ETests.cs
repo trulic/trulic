@@ -104,6 +104,75 @@ public class TaintWithUpdateE2ETests
         return Assembly.Load(stream.ToArray());
     }
 
+    public static IEnumerable<object[]> UpdateIndexes()
+    {
+        foreach (var prefix in new[] { "Items", "Groups[0].Items" })
+        foreach (var expression in new[] { "u", "User { Email: email, Note: clean }" })
+        foreach (var field in new[] { "Email", "Note" })
+        foreach (var value in new[] { "email", "clean" })
+            yield return [prefix, expression, field, value];
+    }
+
+    [Theory]
+    [MemberData(nameof(UpdateIndexes))]
+    public void WithUpdate_IndexExpressions_VisitNestedUpdates(
+        string prefix, string expression, string field, string value)
+    {
+        var source = $$"""
+            module Test.Update
+            tag PII propagates
+            shape User {
+              @PII
+              Email: String
+              Note: String
+            }
+            shape Group { @PII Items: List<User> }
+            shape Basket {
+              @PII Items: List<User>
+              @PII Groups: List<Group>
+            }
+            pure IndexOf(u: User): Integer
+              verify "first item" { (User { Email: "", Note: "" }) == 0 }
+            { return 0; }
+            pure Run(email: @PII String, clean: String): Basket
+              verify "indexed update" {
+                ("private", "public") is { Items: [User { Email: "private", Note: "{{(prefix == "Items" ? "x" : "public")}}" }] }
+              }
+            {
+              let u: User = User { Email: email, Note: clean };
+              let group: Group = Group { Items: [u] };
+              let basket: Basket = Basket { Items: [u], Groups: [group] };
+              return basket with { {{prefix}}[IndexOf({{expression}} with { {{field}}: {{value}} })].Note: "x" };
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        if (field == "Note" && value == "email")
+        {
+            var diagnostic = Assert.Single(analysis.Diagnostics);
+            Assert.Equal(DiagnosticCodes.TagPropagationViolation, diagnostic.Code);
+            Assert.Equal("Propagating tag '@PII' on data flows into field 'Note' of 'User' which is not tagged with '@PII'", diagnostic.Message);
+            Assert.Equal(Compiler.Diagnostics.DiagnosticSeverity.Warning, diagnostic.Severity);
+            var lines = source.Split('\n');
+            var line = Array.FindIndex(lines, text => text.Contains("return basket with", StringComparison.Ordinal));
+            Assert.Equal(line + 1, diagnostic.Location.Line);
+            Assert.Equal(lines[line].LastIndexOf(field + ": " + value, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
+        }
+        else
+        {
+            Assert.Empty(analysis.Diagnostics);
+        }
+        var assembly = CompileUpdate(analysis.Modules);
+        var basket = assembly.GetType("Test.Update.UpdateFunctions")!.GetMethod("Run")!.Invoke(null, ["private", "public"]);
+        Assert.NotNull(basket);
+        var item = FirstFieldItem(basket, "Items");
+        var nestedItem = FirstFieldItem(FirstFieldItem(basket, "Groups"), "Items");
+        Assert.Equal(prefix == "Items" ? "x" : "public", item.GetType().GetProperty("Note")!.GetValue(item));
+        Assert.Equal(prefix == "Items" ? "public" : "x", nestedItem.GetType().GetProperty("Note")!.GetValue(nestedItem));
+    }
+
+    private static object FirstFieldItem(object instance, string field) =>
+        Assert.Single(((System.Collections.IEnumerable)instance.GetType().GetProperty(field)!.GetValue(instance)!).Cast<object>());
+
     private const string Module = """
         module Test.WithTaint
 
