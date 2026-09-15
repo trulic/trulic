@@ -334,6 +334,9 @@ pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
 - Shape / entity fields
 - Union variants
 - Error variants
+- Named `example` blocks
+- Named transition entries
+- Named `verify` blocks on functions, transitions, and projections
 
 **Host Mapping (Illustrative):**
 

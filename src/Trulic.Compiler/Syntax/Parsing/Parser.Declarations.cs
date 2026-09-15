@@ -530,9 +530,9 @@ public sealed partial class Parser
     // Fields and parameters
     // -------------------------------------------------------------------------
 
-    internal FieldDecl ParseFieldDeclInternal()
+    internal FieldDecl ParseFieldDeclInternal(DocComment? leadingDoc = null)
     {
-        var doc = ParseDocComments();
+        var doc = leadingDoc ?? ParseDocComments();
 
         var tags = new List<TagApplication>();
         while (Kind == TokenKind.At)
@@ -1006,20 +1006,29 @@ public sealed partial class Parser
         return members;
     }
 
-    private AstNode ParseShapeMember() => Kind switch
+    private AstNode ParseShapeMember()
     {
-        TokenKind.Transitions => ParseTransitionsBlock(),
-        TokenKind.Example => ParseExampleBlock(),
-        TokenKind.Implement => ParseImplementBlock(),
-        TokenKind.Check => ParseCheckClause(),
-        _ => ParseFieldDeclInternal(),
-    };
+        var doc = ParseDocComments();
+        return Kind switch
+        {
+            TokenKind.Transitions when doc is null => ParseTransitionsBlock(),
+            TokenKind.Example => ParseExampleBlock(doc),
+            TokenKind.Implement when doc is null => ParseImplementBlock(),
+            TokenKind.Check when doc is null => ParseCheckClause(),
+            _ when doc is not null && (IsAnyName(Kind) || Kind == TokenKind.At) => ParseFieldDeclInternal(doc),
+            _ when doc is not null => throw Error(
+                "a doc comment in a shape or entity must describe a field or example",
+                Current,
+                help: "move the comment before a field or an `example` block, or use `//` for a regular comment"),
+            _ => ParseFieldDeclInternal(),
+        };
+    }
 
     // -------------------------------------------------------------------------
     // Example blocks
     // -------------------------------------------------------------------------
 
-    private ExampleBlock ParseExampleBlock()
+    private ExampleBlock ParseExampleBlock(DocComment? doc = null)
     {
         var loc = Loc;
         Advance(); // example
@@ -1039,7 +1048,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close example `{name.Value}`");
-        return Spanned(new ExampleBlock(name.Value, fields, null, loc));
+        return Spanned(new ExampleBlock(name.Value, fields, null, loc) { Doc = doc });
     }
 
     // -------------------------------------------------------------------------
@@ -1185,7 +1194,10 @@ public sealed partial class Parser
         var initBlock = new Block(
             Array.Empty<AstNode>(),
             new ConstructExpr(TypeRef.Simple("_Init"), initFields, initLoc),
-            initLoc);
+            initLoc)
+        {
+            End = PrevEnd,
+        };
 
         SkipNewlines();
 
@@ -1202,9 +1214,15 @@ public sealed partial class Parser
 
         // Verify blocks.
         var verifies = new List<VerifyBlock>();
-        while (Kind == TokenKind.Verify)
+        while (Kind is TokenKind.Verify or TokenKind.DocComment)
         {
-            verifies.Add(ParseProjectionVerifyBlock(name.Value, eventType, rejects));
+            var verifyDoc = ParseDocComments();
+            if (Kind != TokenKind.Verify)
+                throw Error(
+                    "a doc comment in a projection must describe a verify block",
+                    Current,
+                    help: "move the comment before a `verify` block, or use `//` for a regular comment");
+            verifies.Add(ParseProjectionVerifyBlock(name.Value, eventType, rejects, verifyDoc));
             SkipNewlines();
         }
 
@@ -1287,9 +1305,15 @@ public sealed partial class Parser
             {
                 checks.Add(ParseCheckClause());
             }
-            else if (Kind == TokenKind.Verify)
+            else if (Kind is TokenKind.Verify or TokenKind.DocComment)
             {
-                verifies.Add(ParseFunctionVerifyBlock());
+                var verifyDoc = ParseDocComments();
+                if (Kind != TokenKind.Verify)
+                    throw Error(
+                        "a doc comment in a function signature must describe a verify block",
+                        Current,
+                        help: "move the comment before a `verify` block, or use `//` for a regular comment");
+                verifies.Add(ParseFunctionVerifyBlock(verifyDoc));
             }
             else if (Kind == TokenKind.Proof)
             {
@@ -1393,8 +1417,17 @@ public sealed partial class Parser
         {
             if (Kind == TokenKind.Check)
                 checks.Add(ParseCheckClause());
-            else if (Kind == TokenKind.Verify)
-                verifies.Add(ParseFunctionVerifyBlock());
+            else if (Kind is TokenKind.Verify or TokenKind.DocComment)
+            {
+                var beforeDoc = _pos;
+                var verifyDoc = ParseDocComments();
+                if (Kind != TokenKind.Verify)
+                {
+                    _pos = beforeDoc;
+                    break;
+                }
+                verifies.Add(ParseFunctionVerifyBlock(verifyDoc));
+            }
             else if (Kind == TokenKind.Proof)
                 proofs.Add(ParseProofBlock());
             else if (Kind == TokenKind.Conjecture)
@@ -1457,7 +1490,7 @@ public sealed partial class Parser
     private readonly record struct ProjectionVerifyContext(
         string Name, TypeRef EventUnion, TypeRef? Rejects);
 
-    private VerifyBlock ParseFunctionVerifyBlock()
+    private VerifyBlock ParseFunctionVerifyBlock(DocComment? doc = null)
     {
         var loc = Loc;
         Advance(); // verify
@@ -1477,7 +1510,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
-        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc));
+        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc) { Doc = doc });
     }
 
     private string ExpectVerifyName() =>
@@ -1982,17 +2015,25 @@ public sealed partial class Parser
 
         while (true)
         {
-            if (Kind == TokenKind.Forbidden)
+            var doc = ParseDocComments();
+            if (Kind == TokenKind.Forbidden && doc is null)
             {
                 ParseForbiddenMember(forbidden);
             }
             else if (Kind == TokenKind.Verify)
             {
-                verifies.Add(ParseTransitionVerifyBlock());
+                verifies.Add(ParseTransitionVerifyBlock(doc));
             }
             else if (Kind == TokenKind.TypeIdentifier)
             {
-                entries.Add(ParseTransitionEntry());
+                entries.Add(ParseTransitionEntry(doc));
+            }
+            else if (doc is not null)
+            {
+                throw Error(
+                    "a doc comment in a transitions block must describe a named transition or verify block",
+                    Current,
+                    help: "move the comment before a named transition or `verify` block, or use `//` for a regular comment");
             }
             else
             {
@@ -2042,6 +2083,7 @@ public sealed partial class Parser
 
             SkipNewlines();
             ExpectTerminator(TokenKind.RBrace, "to close the `forbidden` block");
+            forbidden[^1] = forbidden[^1] with { End = PrevEnd };
             return;
         }
 
@@ -2086,7 +2128,7 @@ public sealed partial class Parser
         return [name.Value];
     }
 
-    private TransitionEntry ParseTransitionEntry()
+    private TransitionEntry ParseTransitionEntry(DocComment? doc = null)
     {
         var loc = Loc;
         var name = Advance(); // TypeIdentifier (dispatched by caller)
@@ -2104,7 +2146,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close the transition `{name.Value}`");
-        return Spanned(new TransitionEntry(name.Value, parameters, arrows, loc));
+        return Spanned(new TransitionEntry(name.Value, parameters, arrows, loc) { Doc = doc });
     }
 
     /// <summary>
@@ -2169,7 +2211,7 @@ public sealed partial class Parser
         });
     }
 
-    private VerifyBlock ParseTransitionVerifyBlock()
+    private VerifyBlock ParseTransitionVerifyBlock(DocComment? doc = null)
     {
         var loc = Loc;
         Advance(); // verify
@@ -2189,7 +2231,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
-        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc));
+        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc) { Doc = doc });
     }
 
     private VerifyAssertion ParseTransitionVerifyAssertion()
@@ -2213,7 +2255,7 @@ public sealed partial class Parser
     }
 
     private VerifyBlock ParseProjectionVerifyBlock(
-        string projectionName, TypeRef eventUnion, TypeRef? rejects)
+        string projectionName, TypeRef eventUnion, TypeRef? rejects, DocComment? doc = null)
     {
         var context = new ProjectionVerifyContext(projectionName, eventUnion, rejects);
         var loc = Loc;
@@ -2234,7 +2276,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
-        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc));
+        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc) { Doc = doc });
     }
 
     private VerifyAssertion ParseProjectionVerifyAssertion(ProjectionVerifyContext context)

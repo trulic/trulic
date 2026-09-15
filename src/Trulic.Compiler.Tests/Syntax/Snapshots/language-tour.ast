@@ -209,6 +209,7 @@ ModuleDecl @1:1-191:3
               Key: <null>
               IsMapEntry: false
           Description: <null>
+          Doc: <null>
       Tags: []
       ImplementBlocks: []
       Doc: DocComment @69:1-69:28
@@ -273,6 +274,7 @@ ModuleDecl @1:1-191:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
+            Doc: <null>
           [1] TransitionEntry @95:5-97:6
             Name: "Pay"
             Params: []
@@ -285,8 +287,9 @@ ModuleDecl @1:1-191:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
+            Doc: <null>
         Forbidden: [1]
-          [0] ForbiddenTransitionEntry @100:7-100:55
+          [0] ForbiddenTransitionEntry @100:7-101:6
             SourceVariants: ["Paid"]
             TargetVariant: "Draft"
             Because: "Payment cannot be undone"
@@ -325,6 +328,7 @@ ModuleDecl @1:1-191:3
               Key: <null>
               IsMapEntry: false
           Description: <null>
+          Doc: <null>
       Tags: []
       ImplementBlocks: []
       ExplicitIdentityFields: <null>
@@ -382,6 +386,7 @@ ModuleDecl @1:1-191:3
                 NotTagged: false
               SubjectExplicit: false
           Fulfills: []
+          Doc: <null>
       Body: Block @123:1-129:2
         Statements: []
         TrailingExpr: MatchExpr @124:3-128:4
@@ -589,6 +594,7 @@ ModuleDecl @1:1-191:3
                 NotTagged: true
               SubjectExplicit: false
           Fulfills: []
+          Doc: <null>
       Body: Block @167:1-169:2
         Statements: [1]
           [0] ReturnStatement @168:3-168:20
@@ -631,7 +637,7 @@ ModuleDecl @1:1-191:3
         Name: "OrderEvent"
         TypeArgs: []
       Rejects: <null>
-      InitBlock: Block @180:3
+      InitBlock: Block @180:3-182:4
         Statements: []
         TrailingExpr: ConstructExpr @180:3
           Type: TypeRef @0:0
@@ -716,6 +722,7 @@ ModuleDecl @1:1-191:3
                 NotTagged: false
               SubjectExplicit: false
           Fulfills: []
+          Doc: <null>
   Rationale: RationaleBlock @8:1-12:2
     Text: "Full-coverage fixture for the documentation pipeline.\nEvery construct declared below should round-trip through the emitter\nwith its docs, fields, and verify assertions intact."
   IsExtern: false

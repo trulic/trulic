@@ -13,32 +13,17 @@ internal sealed partial class DocBuilder
 
     private Doc BuildBlock(Block block)
     {
-        var items = new List<Doc>();
-
-        void Append(AstNode node, Doc doc)
-        {
-            // Re-attach comments that sit around this statement (#216): leading
-            // comments on their own line above it, and a trailing comment on its
-            // line. Without this the trivia would be pulled out of the block.
-            var leading = _trivia.TakeLeadingBefore(node.Location.Line);
-            AppendMemberLeading(items, leading, isFirst: items.Count == 0);
-            var trailing = _trivia.TakeTrailing(node.Location.Line);
-            items.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
-        }
-
+        var items = new List<MemberItem>();
         foreach (var s in block.Statements)
-            Append(s, BuildStatement(s, semicolon: true));
+            items.Add(new MemberItem(s.Location.Line, s.Location.Line, () => BuildStatement(s, semicolon: true)));
         if (block.TrailingExpr is not null)
-            Append(block.TrailingExpr, Doc.Concat(Expr(block.TrailingExpr), T(";")));
-
-        while (items.Count > 0 && IsBlankEntry(items[items.Count - 1]))
-            items.RemoveAt(items.Count - 1);
-
-        if (items.Count == 0)
-            return T("{ }");
-
-        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, items)));
-        return Doc.Concat(T("{"), body, Doc.Hardline, T("}"));
+        {
+            var trailing = block.TrailingExpr;
+            items.Add(new MemberItem(trailing.Location.Line, trailing.Location.Line,
+                () => Doc.Concat(Expr(trailing), T(";"))));
+        }
+        return BracedMembers(
+            Doc.Nil, items, block.End?.Line ?? block.Location.Line, spaceBeforeBrace: false);
     }
 
     private Doc BuildStatement(AstNode node, bool semicolon)
@@ -143,9 +128,10 @@ internal sealed partial class DocBuilder
     private Doc BuildMatch(MatchExpr mt)
     {
         var header = Doc.Concat(T("match "), Expr(mt.Subject));
-        var arms = mt.Arms.Select(BuildMatchArm).ToList();
-        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, arms)));
-        return Doc.Concat(header, T(" {"), body, Doc.Hardline, T("}"));
+        var arms = mt.Arms
+            .Select(a => new MemberItem(a.Location.Line, a.Location.Line, () => BuildMatchArm(a)))
+            .ToList();
+        return BracedMembers(header, arms, mt.End?.Line ?? mt.Location.Line);
     }
 
     private Doc BuildMatchArm(MatchArm arm)
@@ -162,9 +148,10 @@ internal sealed partial class DocBuilder
     {
         var inputs = string.Join(", ", tb.InputVars.Select(i => i is IdentifierExpr id ? id.Name : ""));
         var header = T("table (" + inputs + ")");
-        var rows = tb.Rows.Select(BuildTableRow).ToList();
-        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, rows)));
-        return Doc.Concat(header, T(" {"), body, Doc.Hardline, T("}"));
+        var rows = tb.Rows
+            .Select(r => new MemberItem(r.Location.Line, r.Location.Line, () => BuildTableRow(r)))
+            .ToList();
+        return BracedMembers(header, rows, tb.End?.Line ?? tb.Location.Line);
     }
 
     private Doc BuildTableRow(TableRow row)

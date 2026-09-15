@@ -171,15 +171,24 @@ internal sealed partial class DocBuilder
     /// blank lines preserved (runs collapsed to one) and leading/trailing
     /// comments re-attached. Empty blocks render as <c>{ }</c>.
     /// </summary>
-    private Doc BracedMembers(Doc header, List<MemberItem> items)
+    private Doc BracedMembers(
+        Doc header,
+        List<MemberItem> items,
+        int closingLine,
+        bool blankBetween = false,
+        bool spaceBeforeBrace = true)
     {
-        if (items.Count == 0)
-            return Doc.Concat(header, T(" { }"));
-
         var entries = new List<Doc>();
-        foreach (var item in items)
+        for (var i = 0; i < items.Count; i++)
         {
+            var item = items[i];
             var leading = _trivia.TakeLeadingBefore(item.TopLine);
+            if (blankBetween && i > 0)
+            {
+                while (leading.Count > 0 && leading[0].IsBlank)
+                    leading.RemoveAt(0);
+                entries.Add(Doc.Nil);
+            }
             AppendMemberLeading(entries, leading, isFirst: entries.Count == 0);
 
             var doc = item.Build();
@@ -187,11 +196,17 @@ internal sealed partial class DocBuilder
             entries.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
         }
 
+        if (closingLine > 0)
+            AppendMemberLeading(entries, _trivia.TakeLeadingBefore(closingLine), isFirst: entries.Count == 0);
+
         while (entries.Count > 0 && IsBlankEntry(entries[entries.Count - 1]))
             entries.RemoveAt(entries.Count - 1);
 
+        if (entries.Count == 0)
+            return Doc.Concat(header, T(spaceBeforeBrace ? " { }" : "{ }"));
+
         var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries)));
-        return Doc.Concat(header, T(" {"), body, Doc.Hardline, T("}"));
+        return Doc.Concat(header, T(spaceBeforeBrace ? " {" : "{"), body, Doc.Hardline, T("}"));
     }
 
     private static void AppendMemberLeading(List<Doc> entries, List<LeadingLine> leading, bool isFirst)

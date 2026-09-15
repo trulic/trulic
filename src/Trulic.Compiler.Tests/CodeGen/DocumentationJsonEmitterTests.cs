@@ -270,7 +270,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.15", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.16", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -545,6 +545,43 @@ public class DocumentationJsonEmitterTests
         Assert.True(examples.GetArrayLength() > 0);
     }
 
+    [Fact]
+    public void NestedBlockDocs_ArePresentAtEveryNamedOwner()
+    {
+        var json = EmitJson("""
+            module Test.NestedDocs
+            union State {
+              A
+              B
+            }
+            shape Sample {
+              Status: State
+              /// The standard fixture.
+              example Standard { Status: State.A }
+              transitions on Status {
+                /// Advances the state.
+                Go() { A => B }
+                /// Checks the transition.
+                verify "go" { Go(Sample.Standard) is { Status: State.B } }
+              }
+            }
+            pure Identity(n: Integer): Integer
+              /// Checks the function.
+              verify "identity" { (1) == 1 }
+            { return n; }
+            """);
+        using var doc = ParseJson(json);
+        var module = doc.RootElement.GetProperty("modules")[0];
+        var shape = module.GetProperty("shapes")[0];
+
+        Assert.Equal("The standard fixture.", shape.GetProperty("examples")[0].GetProperty("docs").GetString());
+        var graph = shape.GetProperty("transitionGraph");
+        Assert.Equal("Advances the state.", graph.GetProperty("transitions")[0].GetProperty("docs").GetString());
+        Assert.Equal("Checks the transition.", graph.GetProperty("verifications")[0].GetProperty("docs").GetString());
+        Assert.Equal("Checks the function.", module.GetProperty("functions")[0]
+            .GetProperty("verifications")[0].GetProperty("docs").GetString());
+    }
+
     // =========================================================================
     // #159/#160/#161 — doc comment coverage and trait emission
     // =========================================================================
@@ -757,7 +794,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.15", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.16", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]

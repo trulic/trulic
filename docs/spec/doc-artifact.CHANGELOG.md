@@ -14,7 +14,12 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.15 — 2026-09 (current)
+## 0.16 — 2026-09 (current)
+
+Examples, named transitions, and verify blocks gain optional `docs` fields.
+The fields preserve documentation from nested `///` comments (#742, #754).
+
+## 0.15 — 2026-09
 
 An opted-in verified proof gains `assumptionEvidence`. The Markdown emitter
 shows the same per-obligation evidence below the proof. The field is absent

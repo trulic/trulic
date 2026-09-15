@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.15; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.16; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.15",
-      "description": "Artifact schema version. Pinned to `0.15` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.16",
+      "description": "Artifact schema version. Pinned to `0.16` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -239,6 +239,7 @@
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
+        "docs": { "type": "string", "description": "Documentation from a `///` comment on the example." },
         "description": { "type": "string" },
         "assignments": {
           "type": "array",
@@ -308,6 +309,7 @@
             "additionalProperties": false,
             "properties": {
               "name": { "type": "string" },
+              "docs": { "type": "string", "description": "Documentation from a `///` comment on the verify block." },
               "status": { "$ref": "#/$defs/verificationStatus" },
               "assertions": { "type": "array", "items": { "$ref": "#/$defs/verifyAssertion" } },
               "fulfills": { "type": "array", "items": { "type": "string" } }
@@ -325,6 +327,7 @@
               "from": { "type": "string" },
               "to": { "type": "string" },
               "name": { "type": "string", "description": "Named transition (e.g. `Confirm`)." },
+              "docs": { "type": "string", "description": "Documentation from a `///` comment on the named transition." },
               "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
               "fulfills": { "type": "array", "items": { "type": "string" } }
             }
@@ -393,6 +396,7 @@
             "additionalProperties": false,
             "properties": {
               "name": { "type": "string" },
+              "docs": { "type": "string", "description": "Documentation from a `///` comment on the verify block." },
               "status": { "$ref": "#/$defs/verificationStatus" },
               "assertions": { "type": "array", "items": { "$ref": "#/$defs/verifyAssertion" } },
               "fulfills": { "type": "array", "items": { "type": "string" } }
@@ -537,6 +541,7 @@
             "additionalProperties": false,
             "properties": {
               "name": { "type": "string", "description": "Verify block name as written in the source." },
+              "docs": { "type": "string", "description": "Documentation from a `///` comment on the verify block." },
               "status": { "$ref": "#/$defs/verificationStatus" },
               "assertions": {
                 "type": "array",

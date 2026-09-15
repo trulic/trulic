@@ -227,7 +227,10 @@ public record TransitionEntry(
     IReadOnlyList<ParamDecl> Params,
     IReadOnlyList<TransitionArrow> Arrows,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    public DocComment? Doc { get; init; }
+}
 
 public record TransitionArrow(
     IReadOnlyList<string> SourceVariants,
@@ -265,7 +268,10 @@ public record ExampleBlock(
     IReadOnlyList<FieldAssignment> Assignments,
     string? Description,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    public DocComment? Doc { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // Verify
@@ -276,7 +282,10 @@ public record VerifyBlock(
     IReadOnlyList<VerifyAssertion> Assertions,
     IReadOnlyList<string> Fulfills,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    public DocComment? Doc { get; init; }
+}
 
 public record VerifyAssertion(
     IReadOnlyList<AstNode> Inputs,

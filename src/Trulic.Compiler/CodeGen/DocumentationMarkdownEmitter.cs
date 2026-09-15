@@ -647,6 +647,8 @@ public static class DocumentationMarkdownEmitter
                 foreach (var v in f.VerifyBlocks)
                 {
                     sb.Append("- **").Append(v.Name).Append("**");
+                    if (v.Doc is not null)
+                        sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
                     AppendStatus(sb, verificationStatus, targetFunction, DocVerificationStatus.Verify, v.Location);
                     if (v.Fulfills.Count > 0)
                     {
@@ -870,6 +872,8 @@ public static class DocumentationMarkdownEmitter
                 foreach (var v in p.VerifyBlocks)
                 {
                     sb.Append("- **").Append(v.Name).Append("**");
+                    if (v.Doc is not null)
+                        sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
                     AppendStatus(sb, verificationStatus, TargetOf(moduleName, p.Name), DocVerificationStatus.Verify, v.Location);
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
@@ -954,7 +958,9 @@ public static class DocumentationMarkdownEmitter
         foreach (var ex in examples)
         {
             sb.Append("**Example `").Append(ex.Name).Append("`**");
-            if (ex.Description is not null)
+            if (ex.Doc is not null)
+                sb.Append(" — ").Append(EscapePipe(SummarizeDoc(ex.Doc)));
+            else if (ex.Description is not null)
                 sb.Append(" — ").Append(EscapePipe(ex.Description));
             sb.Append("\n\n");
 
@@ -1037,6 +1043,16 @@ public static class DocumentationMarkdownEmitter
               .Append(string.Join(", ", transitions.Capabilities.Select(c => $"`{c}`")))
               .Append("\n\n");
 
+        var documentedEntries = transitions.Entries.Where(e => e.Doc is not null).ToList();
+        if (documentedEntries.Count > 0)
+        {
+            sb.Append("**Transition notes:**\n\n");
+            foreach (var entry in documentedEntries)
+                sb.Append("- **").Append(entry.Name).Append("** — ")
+                  .Append(EscapePipe(SummarizeDoc(entry.Doc!))).Append('\n');
+            sb.Append('\n');
+        }
+
         sb.Append("```mermaid\n").Append(mermaid);
         // Guaranteed non-whitespace by the IsNullOrWhiteSpace check above; just
         // ensure the closing fence sits on its own line.
@@ -1063,6 +1079,8 @@ public static class DocumentationMarkdownEmitter
             foreach (var v in transitions.VerifyBlocks)
             {
                 sb.Append("- **").Append(v.Name).Append("**");
+                if (v.Doc is not null)
+                    sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
                 AppendStatus(sb, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
                 if (v.Fulfills.Count > 0)
                     sb.Append(" — fulfills ")

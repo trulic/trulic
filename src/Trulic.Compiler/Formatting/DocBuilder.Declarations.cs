@@ -114,7 +114,7 @@ internal sealed partial class DocBuilder
     {
         var header = T("shape " + s.Name + FormatTypeParams(s.TypeParams) + FormatTraitImpls(s.TraitImpls));
         var members = ShapeMembers(s.Fields, s.Checks, s.Transitions, s.Examples, s.ImplementBlocks);
-        var body = BracedMembers(header, members);
+        var body = BracedMembers(header, members, s.End?.Line ?? s.Location.Line);
         return WithDocAndTags(s.Doc, s.Tags, body);
     }
 
@@ -125,7 +125,7 @@ internal sealed partial class DocBuilder
             : string.Empty;
         var header = T("entity " + e.Name + FormatTypeParams(e.TypeParams) + identity + FormatTraitImpls(e.TraitImpls));
         var members = ShapeMembers(e.Fields, e.Checks, e.Transitions, e.Examples, e.ImplementBlocks);
-        var body = BracedMembers(header, members);
+        var body = BracedMembers(header, members, e.End?.Line ?? e.Location.Line);
         return WithDocAndTags(e.Doc, e.Tags, body);
     }
 
@@ -146,7 +146,7 @@ internal sealed partial class DocBuilder
         if (transitions is not null)
             items.Add(new MemberItem(transitions.Location.Line, transitions.Location.Line, () => BuildTransitions(transitions)));
         foreach (var ex in examples)
-            items.Add(new MemberItem(ex.Location.Line, ex.Location.Line, () => BuildExample(ex)));
+            items.Add(new MemberItem(ex.Doc?.Location.Line ?? ex.Location.Line, ex.Location.Line, () => BuildExample(ex)));
 
         items.Sort((a, b) => a.TopLine.CompareTo(b.TopLine));
         return items;
@@ -165,11 +165,11 @@ internal sealed partial class DocBuilder
     private Doc BuildExample(ExampleBlock ex)
     {
         var header = T("example " + ex.Name);
-        if (ex.Assignments.Count == 0)
-            return Doc.Concat(header, T(" { }"));
-        var fields = ex.Assignments.Select(BuildFieldAssignment).ToList();
-        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, fields)));
-        return Doc.Concat(header, T(" {"), body, Doc.Hardline, T("}"));
+        var fields = ex.Assignments
+            .Select(f => new MemberItem(f.Location.Line, f.Location.Line, () => BuildFieldAssignment(f)))
+            .ToList();
+        return WithDocAndTags(ex.Doc, System.Array.Empty<TagApplication>(),
+            BracedMembers(header, fields, ex.End?.Line ?? ex.Location.Line));
     }
 
     private static Doc BuildImplementBlock(ImplementBlock b)
@@ -194,7 +194,7 @@ internal sealed partial class DocBuilder
         var members = u.Variants
             .Select(v => new MemberItem(EffectiveTopLine(v), v.Location.Line, () => BuildVariant(v)))
             .ToList();
-        var body = BracedMembers(header, members);
+        var body = BracedMembers(header, members, u.End?.Line ?? u.Location.Line);
         return WithDocAndTags(u.Doc, Array.Empty<TagApplication>(), body);
     }
 
@@ -204,7 +204,7 @@ internal sealed partial class DocBuilder
         var members = e.Variants
             .Select(v => new MemberItem(EffectiveTopLine(v), v.Location.Line, () => BuildVariant(v)))
             .ToList();
-        var body = BracedMembers(header, members);
+        var body = BracedMembers(header, members, e.End?.Line ?? e.Location.Line);
         return WithDocAndTags(e.Doc, Array.Empty<TagApplication>(), body);
     }
 
@@ -238,7 +238,7 @@ internal sealed partial class DocBuilder
         var members = tr.Fields
             .Select(f => new MemberItem(EffectiveTopLine(f), f.Location.Line, () => BuildField(f)))
             .ToList();
-        var body = BracedMembers(header, members);
+        var body = BracedMembers(header, members, tr.End?.Line ?? tr.Location.Line);
         return WithDocAndTags(tr.Doc, Array.Empty<TagApplication>(), body);
     }
 
@@ -272,20 +272,16 @@ internal sealed partial class DocBuilder
         var rejects = p.Rejects is null ? "" : " rejects " + TypeRefText(p.Rejects);
         var header = T("projection " + p.Name + " handles " + TypeRefText(p.EventUnion) + rejects);
 
-        var entries = new List<Doc> { BuildInitBlock(p.InitBlock) };
+        var entries = new List<MemberItem>
+        {
+            new(p.InitBlock.Location.Line, p.InitBlock.Location.Line, () => BuildInitBlock(p.InitBlock))
+        };
         foreach (var h in p.Handlers)
-        {
-            entries.Add(Doc.Nil);
-            entries.Add(BuildWhenHandler(h));
-        }
+            entries.Add(new MemberItem(h.Location.Line, h.Location.Line, () => BuildWhenHandler(h)));
         foreach (var v in p.VerifyBlocks)
-        {
-            entries.Add(Doc.Nil);
-            entries.Add(BuildVerifyBlock(v, VerifyInputStyle.Projection));
-        }
-
-        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries)));
-        return Doc.Concat(header, T(" {"), body, Doc.Hardline, T("}"));
+            entries.Add(new MemberItem(v.Doc?.Location.Line ?? v.Location.Line, v.Location.Line,
+                () => BuildVerifyBlock(v, VerifyInputStyle.Projection)));
+        return BracedMembers(header, entries, p.End?.Line ?? p.Location.Line, blankBetween: true);
     }
 
     private Doc BuildInitBlock(Block init)
@@ -295,11 +291,11 @@ internal sealed partial class DocBuilder
         var fields = init.TrailingExpr is ConstructExpr c
             ? c.Assignments
             : Array.Empty<FieldAssignment>();
-        if (fields.Count == 0)
-            return T("init { }");
-        var docs = fields.Select(f => Doc.Concat(BuildFieldAssignment(f), T(","))).ToList();
-        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, docs)));
-        return Doc.Concat(T("init {"), body, Doc.Hardline, T("}"));
+        var docs = fields
+            .Select(f => new MemberItem(f.Location.Line, f.Location.Line,
+                () => Doc.Concat(BuildFieldAssignment(f), T(","))))
+            .ToList();
+        return BracedMembers(T("init"), docs, init.End?.Line ?? init.Location.Line);
     }
 
     private Doc BuildWhenHandler(WhenHandler h)

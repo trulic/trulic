@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.15";
+    internal const string ArtifactVersion = "0.16";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -467,6 +467,7 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("name", v.Name);
+            WriteDoc(w, v.Doc);
             WriteStatus(w, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
             w.WriteStartArray("assertions");
             foreach (var a in v.Assertions)
@@ -492,6 +493,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", ex.Name);
+        WriteDoc(w, ex.Doc);
         if (ex.Description is not null)
             w.WriteString("description", ex.Description);
         if (ex.Assignments.Count > 0)
@@ -850,6 +852,7 @@ public static class DocumentationJsonEmitter
                     w.WriteString("from", source);
                     w.WriteString("to", target);
                     w.WriteString("name", entry.Name);
+                    WriteDoc(w, entry.Doc);
                     // Arrow-level guards carry any `because` rationale
                     // attached to a transition check. Emit them alongside
                     // the edge so consumers can show "why" next to "what".
@@ -900,6 +903,7 @@ public static class DocumentationJsonEmitter
             {
                 w.WriteStartObject();
                 w.WriteString("name", v.Name);
+                WriteDoc(w, v.Doc);
                 WriteStatus(w, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
                 w.WriteStartArray("assertions");
                 foreach (var a in v.Assertions)
@@ -1023,6 +1027,7 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("name", v.Name);
+            WriteDoc(w, v.Doc);
             WriteStatus(w, verificationStatus, targetFunction, DocVerificationStatus.Verify, v.Location);
             w.WriteStartArray("assertions");
             foreach (var a in v.Assertions)
