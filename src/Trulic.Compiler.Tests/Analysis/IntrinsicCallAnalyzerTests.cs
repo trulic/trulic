@@ -340,6 +340,16 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             diagnostic =>
             {
+                Assert.Equal("TRULIC2122", diagnostic.Code);
+                Assert.Equal(
+                    "'remove' is not a member of 'List'. 'List' carries add, all, any, contains, distinct, drop and 18 more (the reference lists them).",
+                    diagnostic.Message);
+                Assert.Equal(28, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(1, diagnostic.Length);
+            },
+            diagnostic =>
+            {
                 Assert.Equal("TRULIC2120", diagnostic.Code);
                 Assert.Equal("`last` takes 0 arguments, and this call passes 1.", diagnostic.Message);
                 Assert.Equal(10, diagnostic.Location.Line);
@@ -365,16 +375,6 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal(22, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
                 Assert.Equal(13, diagnostic.Length);
-            },
-            diagnostic =>
-            {
-                Assert.Equal("TRULIC2122", diagnostic.Code);
-                Assert.Equal(
-                    "'remove' is not a member of 'List'. 'List' carries add, all, any, contains, distinct, drop and 18 more (the reference lists them).",
-                    diagnostic.Message);
-                Assert.Equal(28, diagnostic.Location.Line);
-                Assert.Equal(10, diagnostic.Location.Column);
-                Assert.Equal(1, diagnostic.Length);
             },
             diagnostic =>
             {
