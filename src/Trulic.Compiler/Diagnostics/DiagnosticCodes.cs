@@ -1546,7 +1546,6 @@ public static class DiagnosticCodes
     public const string BytesMemberReceiver = "TRULIC2118";
 
     /// <summary>
-    /// <summary>
     /// A function calls a <c>contextual</c> function whose declared
     /// capabilities its own scope does not cover (#655 last paragraph, #657).
     /// <para>

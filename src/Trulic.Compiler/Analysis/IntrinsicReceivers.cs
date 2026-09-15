@@ -458,6 +458,23 @@ public static class IntrinsicReceivers
             or QualifiedIdentifierExpr { Parts.Count: 2 }
             or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: 2 } };
 
+    /// <summary>
+    /// Whether <see cref="Collect"/> would refuse this site. The call-contract
+    /// analyzer subtracts those sites so one mistake earns one report. A
+    /// receiver that analyzer types and this table cannot — a longer qualified
+    /// path — stays the call-contract's.
+    /// </summary>
+    internal static bool WouldRefuse(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis)
+    {
+        if (!IsCandidate(node)) return false;
+        var sites = new Dictionary<BytesMembers.Site, Refusal>();
+        Record(node, scope, analysis, sites);
+        return sites.Count > 0;
+    }
+
     private static void Record(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,

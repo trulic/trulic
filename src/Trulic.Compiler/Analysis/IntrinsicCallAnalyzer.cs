@@ -62,17 +62,11 @@ public static class IntrinsicCallAnalyzer
         var resolvedReceiver = attempt.ResolvedReceiver;
         if (receiver is not null && resolvedReceiver is null)
         {
-            // A judged built-in that does not carry this member is TRULIC2122's.
-            // This rule keeps the shape, arity and argument questions on a
-            // kind that does carry it — `flatten` on `List<Integer>` is this
-            // code's, `flatten` on `Integer` is not.
-            var kind = KindName(receiver, analysis);
-            if (kind is not null
-                && IntrinsicReceivers.JudgedKinds.Contains(kind)
-                && !IntrinsicReceivers.Carries(kind, member.MemberName))
-            {
+            // Subtract only the sites TRULIC2122 will report. A receiver this
+            // analyzer types and that one cannot — an index, an example path —
+            // stays this code's, so the site is not silent.
+            if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, analysis))
                 return;
-            }
             Add($"`{signature.Name}` requires a `{signature.ReceiverType}` receiver, and "
                 + $"`{ExpressionTypes.DescribeInput(member.Object)}` has type `{receiver.Type.Format()}`.");
             return;
@@ -119,9 +113,4 @@ public static class IntrinsicCallAnalyzer
     }
 
     private static string Arguments(int count) => count == 1 ? "argument" : "arguments";
-
-    private static string? KindName(BoundType receiver, ModuleAnalysis analysis) =>
-        analysis.ResolveBaseType(receiver)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
-            ? builtIn.Name
-            : null;
 }

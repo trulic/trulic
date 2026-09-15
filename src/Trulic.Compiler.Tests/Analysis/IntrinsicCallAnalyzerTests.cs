@@ -194,11 +194,13 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             diagnostic =>
             {
-                Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`startsWith` requires a `String` receiver, and `n` has type `Integer`.", diagnostic.Message);
+                Assert.Equal("TRULIC2122", diagnostic.Code);
+                Assert.Equal(
+                    "'startsWith' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
+                    diagnostic.Message);
                 Assert.Equal(6, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
-                Assert.Equal(17, diagnostic.Length);
+                Assert.Equal(1, diagnostic.Length);
             },
             diagnostic =>
             {
@@ -334,20 +336,54 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """);
 
-        Assert.Equal(5, diagnostics.Count);
-        Assert.All(diagnostics, diagnostic => Assert.Equal("TRULIC2120", diagnostic.Code));
-        Assert.Equal(
-            [
-                "`last` takes 0 arguments, and this call passes 1.",
-                "`distinct` requires an element type with declared equality, and `Auditable` has none.",
-                "`flatten` requires a `List<List<T>>` receiver, and `items` has type `List<Integer>`.",
-                "`remove` requires a `Map<K, V>` receiver, and `items` has type `List<Integer>`.",
-                "`remove` requires a `String` key, and `1` has type `Integer`.",
-            ],
-            diagnostics.Select(diagnostic => diagnostic.Message));
-        Assert.Equal([10, 16, 22, 28, 34], diagnostics.Select(diagnostic => diagnostic.Location.Line));
-        Assert.All(diagnostics, diagnostic => Assert.Equal(10, diagnostic.Location.Column));
-        Assert.Equal([13, 16, 13, 15, 15], diagnostics.Select(diagnostic => diagnostic.Length));
+        Assert.Collection(
+            diagnostics,
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal("`last` takes 0 arguments, and this call passes 1.", diagnostic.Message);
+                Assert.Equal(10, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(13, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal(
+                    "`distinct` requires an element type with declared equality, and `Auditable` has none.",
+                    diagnostic.Message);
+                Assert.Equal(16, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(16, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal(
+                    "`flatten` requires a `List<List<T>>` receiver, and `items` has type `List<Integer>`.",
+                    diagnostic.Message);
+                Assert.Equal(22, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(13, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2122", diagnostic.Code);
+                Assert.Equal(
+                    "'remove' is not a member of 'List'. 'List' carries add, all, any, contains, distinct, drop and 18 more (the reference lists them).",
+                    diagnostic.Message);
+                Assert.Equal(28, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(1, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal("`remove` requires a `String` key, and `1` has type `Integer`.", diagnostic.Message);
+                Assert.Equal(34, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(15, diagnostic.Length);
+            });
     }
 
     [Fact]
