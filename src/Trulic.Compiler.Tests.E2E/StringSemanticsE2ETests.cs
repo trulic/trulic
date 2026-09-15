@@ -488,11 +488,16 @@ public sealed class StringSemanticsE2ETests
             ((System.Collections.IEnumerable)method.Invoke(null, [TrulicList.Of(values), collation])!)
                 .Cast<string>().ToList();
 
+        using var swedish = Collation.For("sv-SE");
+        using var english = Collation.For("en");
+        using var pinyin = Collation.For("zh-u-co-pinyin");
+        using var stroke = Collation.For("zh-u-co-stroke");
+
         Assert.Equal(new[] { "\uE000", "𐀀" }, Run(sorted, Collation.Ordinal, "𐀀", "\uE000"));
-        Assert.Equal(new[] { "aron", "Zed", "Åke" }, Run(sorted, Collation.For("sv-SE"), "Åke", "Zed", "aron"));
-        Assert.Equal(new[] { "Åke", "Zed" }, Run(sorted, Collation.For("en"), "Zed", "Åke"));
-        Assert.Equal(new[] { "陈", "李", "王", "张" }, Run(sorted, Collation.For("zh-u-co-pinyin"), "张", "王", "李", "陈"));
-        Assert.Equal(new[] { "王", "张", "李", "陈" }, Run(sorted, Collation.For("zh-u-co-stroke"), "陈", "李", "张", "王"));
+        Assert.Equal(new[] { "aron", "Zed", "Åke" }, Run(sorted, swedish, "Åke", "Zed", "aron"));
+        Assert.Equal(new[] { "Åke", "Zed" }, Run(sorted, english, "Zed", "Åke"));
+        Assert.Equal(new[] { "陈", "李", "王", "张" }, Run(sorted, pinyin, "张", "王", "李", "陈"));
+        Assert.Equal(new[] { "王", "张", "李", "陈" }, Run(sorted, stroke, "陈", "李", "张", "王"));
     }
 
     /// <summary>Builds a <c>TrulicList&lt;T&gt;</c> for a reflection-only element type.</summary>
