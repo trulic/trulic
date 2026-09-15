@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
 using Trulic.Verification;
@@ -187,6 +188,58 @@ public class LiveVerificationEndToEndTests
             Assert.Equal(before.Line + shift, after.Line);
             Assert.Equal(beforeObligation.Line + shift, afterObligation.Line);
             Assert.Equal(beforeAssumption.Line + shift, afterAssumption.Line);
+        }
+        finally
+        {
+            Directory.Delete(cacheRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DefaultCoordinator_StripsEvidenceWrittenByOptedInCliRun()
+    {
+        const string source = """
+            module E2E.CacheProjection
+
+            pure Identity(n: Integer): Integer
+              verify "identity" { (1) == 1 }
+              proof "contradictory domain" forall (n) where n > 0 && n < 0 {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """;
+        var cacheRoot = Path.Combine(Path.GetTempPath(), "trulic-lsp-cache-projection-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(cacheRoot);
+        try
+        {
+            var file = Path.Combine(cacheRoot, "Module.trulic");
+            File.WriteAllText(file, source);
+            var optedInConfig = new TrulicProjectConfig(
+                new Dictionary<string, string>(),
+                new Dictionary<string, ConfigSeverityOverride>(),
+                Verify: new VerifyConfig(CollectProofEvidence: true));
+            var seeded = VerifyRunner.RunFiles([file], cacheRoot: cacheRoot, config: optedInConfig);
+            Assert.NotNull(Assert.Single(seeded.Results, r =>
+                r.EntryName.StartsWith("proof_", StringComparison.Ordinal)).ProofEvidence);
+
+            var workspace = new TrulicWorkspace();
+            workspace.OpenDocument(file, source);
+            var publisher = new RecordingPublisher();
+            using var coordinator = new LiveVerificationCoordinator(publisher, cacheRoot: cacheRoot);
+            await coordinator.OnDocumentChangedAsync(file, workspace.GetDocumentModule(file)!);
+            await WaitUntilAsync(() => coordinator.States.SnapshotForFile(file).Any(r =>
+                r.EntryName.StartsWith("proof_", StringComparison.Ordinal)));
+
+            var proof = Assert.Single(coordinator.States.SnapshotForFile(file), r =>
+                r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+            Assert.Equal(VerificationState.Verified, proof.State);
+            Assert.Null(proof.Message);
+            Assert.Null(proof.ProofEvidence);
+            Assert.DoesNotContain(
+                TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, file),
+                diagnostic => diagnostic.Code == "TRULIC3018");
         }
         finally
         {

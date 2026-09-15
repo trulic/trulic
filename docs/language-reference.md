@@ -5296,6 +5296,10 @@ If the evidence solve returns `unknown`, the report says that evidence is
 unavailable. It does not present the assumptions as clean. With collection
 disabled, the result has no evidence report.
 
+Evidence-enabled verification and `compile docs` reuse the proof cache. A run
+with collection disabled ignores cached evidence, and default documentation
+generation does not create a proof cache.
+
 The report is per assertion. Absence from one core means that the remaining
 formula already establishes that assertion; it does not mean the assumption is
 unused by another assertion, caller, runtime check, or defect-freedom check.

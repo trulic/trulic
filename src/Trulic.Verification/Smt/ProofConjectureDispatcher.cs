@@ -201,7 +201,12 @@ public static class ProofConjectureDispatcher
                         // block hits the cache even after its lines shifted.
                         // Reusing the stored location would point the diagnostic
                         // at a stale line.
-                        result = FromCache(cached, sourceFile, proof.Location.Line, proof.Location.Column);
+                        result = FromCache(
+                            cached,
+                            sourceFile,
+                            proof.Location.Line,
+                            proof.Location.Column,
+                            collectProofEvidence);
                         blockName = cached.BlockName;
                     }
                     else
@@ -412,15 +417,29 @@ public static class ProofConjectureDispatcher
     // can occur on a block whose lines moved since the entry was written. The
     // cached location is retained only for `compile proof status`, which reads
     // the cache with no live AST to consult.
-    private static VerificationResult FromCache(CachedClaim c, string sourceFile, int line, int column) =>
-        new(
+    private static VerificationResult FromCache(
+        CachedClaim c,
+        string sourceFile,
+        int line,
+        int column,
+        bool collectProofEvidence = false)
+    {
+        var evidenceMessage = c.ProofEvidence is not null
+            && ProofEvidenceFormatter.HasReportableEvidence(c.ProofEvidence)
+                ? ProofEvidenceFormatter.Format(c.BlockName, c.TargetFunction, c.ProofEvidence)
+                : null;
+        return new(
             EntryName: c.EntryName,
             SourceFile: sourceFile,
             Line: line,
             Column: column,
             State: c.State,
-            Message: c.Message,
+            Message: !collectProofEvidence
+                && string.Equals(c.Message, evidenceMessage, System.StringComparison.Ordinal)
+                    ? null
+                    : c.Message,
             TargetFunction: c.TargetFunction,
             Reason: c.Reason,
-            ProofEvidence: c.ProofEvidence);
+            ProofEvidence: collectProofEvidence ? c.ProofEvidence : null);
+    }
 }

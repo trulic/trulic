@@ -100,6 +100,48 @@ public sealed class ProofCacheIntegrationTests : IDisposable
             r.EntryName.StartsWith("proof_", StringComparison.Ordinal)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DefaultRequest_StripsCachedEvidenceAndMatchesColdDefault(bool vacuous)
+    {
+        var where = vacuous ? " where n > 0 && n < 0" : "";
+        var source = $$"""
+            module Test.CacheProjection
+
+            pure Identity(n: Integer): Integer
+              verify "identity" { (1) == 1 }
+              proof "identity law" forall (n){{where}} {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """;
+        var files = WriteSource(source);
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, ConfigSeverityOverride>(),
+            Verify: new VerifyConfig(CollectProofEvidence: true));
+
+        var optedIn = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
+        Assert.NotNull(Assert.Single(optedIn.Results, r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal)).ProofEvidence);
+
+        var cachedDefault = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
+        var coldDefault = VerifyRunner.RunFiles(files);
+        var cachedProof = Assert.Single(cachedDefault.Results, r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var coldProof = Assert.Single(coldDefault.Results, r =>
+            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+
+        Assert.Equal(coldProof, cachedProof);
+        Assert.Equal(VerificationState.Verified, cachedProof.State);
+        Assert.Null(cachedProof.Message);
+        Assert.Null(cachedProof.ProofEvidence);
+        Assert.DoesNotContain(cachedDefault.Diagnostics, d => d.Code == "TRULIC3018");
+    }
+
     [Fact]
     public void EvidenceRequest_AfterLineShift_RegeneratesEvidenceLocations()
     {

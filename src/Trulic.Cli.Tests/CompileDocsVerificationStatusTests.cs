@@ -77,6 +77,7 @@ public sealed class CompileDocsVerificationStatusTests
         var proof = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("functions")[0].GetProperty("proofs")[0];
         Assert.Equal("refused", proof.GetProperty("status").GetString());
+        Assert.False(Directory.Exists(Path.Combine(input, ".trulic", "proof-cache")));
     }
 
     [Fact]
@@ -100,12 +101,26 @@ public sealed class CompileDocsVerificationStatusTests
         var proof = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("functions")[0].GetProperty("proofs")[0];
         Assert.Contains("vacuously verified", proof.GetProperty("assumptionEvidence").GetString());
+        Assert.NotEmpty(Directory.GetFiles(
+            Path.Combine(input, ".trulic", "proof-cache"), "*.json"));
 
         var (cachedExit, _) = CliCommandHarness.Run<CompileDocsCommand>(
             "docs", "--input", input, "--output", output, "--format", "all", "--deterministic");
         Assert.Equal(0, cachedExit);
         Assert.Equal(md, File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md")));
         Assert.Equal(json, File.ReadAllText(Path.Combine(output, "docs.json")));
+
+        File.WriteAllText(Path.Combine(input, "trulic.json"),
+            """{ "verify": { "collectProofEvidence": false } }""");
+        var (defaultExit, _) = CliCommandHarness.Run<CompileDocsCommand>(
+            "docs", "--input", input, "--output", output, "--format", "all", "--deterministic");
+        Assert.Equal(0, defaultExit);
+        Assert.DoesNotContain("Assumption evidence:",
+            File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md")));
+        using var defaultDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
+        var defaultProof = defaultDoc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0].GetProperty("proofs")[0];
+        Assert.False(defaultProof.TryGetProperty("assumptionEvidence", out _));
     }
 
     [Fact]
