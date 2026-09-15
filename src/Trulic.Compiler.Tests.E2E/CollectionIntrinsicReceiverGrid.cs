@@ -15,7 +15,7 @@ internal static class CollectionIntrinsicReceiverGrid
     /// The last four are the list-producing intrinsics, whose result type is
     /// what #728 is about.</summary>
     public static readonly string[] Source =
-        ["param", "literal", "filter", "map", "sort", "chain"];
+        ["param", "literal", "filter", "map", "sort", "chain", "flatten", "flatten-call"];
 
     /// <summary>Whether the receiver is used inline or bound to a local first.
     /// A discriminator the fix turns on: the emitted type of the intrinsic
@@ -33,11 +33,11 @@ internal static class CollectionIntrinsicReceiverGrid
     [
         "length", "length-call", "text", "text-call", "contains", "any",
         "index", "return", "arg", "add", "get", "set", "fold", "head",
-        "take", "drop", "reverse",
+        "take", "drop", "reverse", "distinct", "last",
         // The PARENLESS spelling of every zero-argument member. `length` and
         // `text` already carry both; the rest reached the emitter's verbatim
         // member-access fallthrough and emitted C# that does not exist (#729).
-        "head-prop", "firstOrNone-prop", "reverse-prop",
+        "head-prop", "firstOrNone-prop", "last-prop", "reverse-prop",
     ];
 
     private static string SourceExpr(string source) => source switch
@@ -48,6 +48,8 @@ internal static class CollectionIntrinsicReceiverGrid
         "map" => "xs.map(x => x + 1)",
         "sort" => "xs.sort(x => x)",
         "chain" => "xs.filter(x => x > 0).map(x => x + 1)",
+        "flatten" => "[[1, 2, 3]].flatten",
+        "flatten-call" => "[[1, 2, 3]].flatten()",
         _ => throw new ArgumentOutOfRangeException(nameof(source), source, "unknown source axis value"),
     };
 
@@ -80,8 +82,11 @@ internal static class CollectionIntrinsicReceiverGrid
         "take" => ("List<Integer>", "{0}.take(2)", "[1, 2]"),
         "drop" => ("List<Integer>", "{0}.drop(1)", "[2, 3]"),
         "reverse" => ("List<Integer>", "{0}.reverse()", "[3, 2, 1]"),
+        "distinct" => ("List<Integer>", "{0}.distinct()", "[1, 2, 3]"),
+        "last" => ("Option<Integer>", "{0}.last()", "Some(3)"),
         "head-prop" => ("Option<Integer>", "{0}.head", "Some(1)"),
         "firstOrNone-prop" => ("Option<Integer>", "{0}.firstOrNone", "Some(1)"),
+        "last-prop" => ("Option<Integer>", "{0}.last", "Some(3)"),
         "reverse-prop" => ("List<Integer>", "{0}.reverse", "[3, 2, 1]"),
         _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, "unknown operation axis value"),
     };

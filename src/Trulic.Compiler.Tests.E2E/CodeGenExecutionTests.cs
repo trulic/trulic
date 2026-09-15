@@ -16,10 +16,126 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CodeGenExecutionTests
 {
+    [Fact]
+    public void ListComposition_EmitsNumericWideningAndBothExplicitNominalTargets()
+    {
+        var asm = CompileToAssembly("""
+            module Test.ListComposition
+            type Quantity: Integer
+
+            pure ReadSecond(values: List<Decimal>): Decimal { return values[1]; }
+            pure Numeric(): Decimal { return match [1, 2.5].last { Some(value) => value, None => 0.0 }; }
+            pure NumericReverse(): Decimal { return match [2.5, 1].last { Some(value) => value, None => 0.0 }; }
+            pure NumericUfcs(): Decimal { return [1, 2.5].ReadSecond(); }
+            pure Alias(): Integer {
+              let q: Quantity = 2;
+              let values: List<Quantity> = [1, q];
+              return match values.last { Some(value) => value.Value, None => 0 };
+            }
+            pure Base(): Integer {
+              let q: Quantity = 2;
+              let values: List<Integer> = [1, q];
+              return values[1];
+            }
+            """);
+
+        Assert.Equal(2.5m, GetFunction(asm, "Test.ListComposition", "Numeric").Invoke(null, null));
+        Assert.Equal(1m, GetFunction(asm, "Test.ListComposition", "NumericReverse").Invoke(null, null));
+        Assert.Equal(2.5m, GetFunction(asm, "Test.ListComposition", "NumericUfcs").Invoke(null, null));
+        Assert.Equal(2L, GetFunction(asm, "Test.ListComposition", "Alias").Invoke(null, null));
+        Assert.Equal(2L, GetFunction(asm, "Test.ListComposition", "Base").Invoke(null, null));
+    }
+
+    [Fact]
+    public void ExplicitAliasListTarget_RunsItsElementValidation()
+    {
+        var asm = CompileToAssembly("""
+            module Test.ListValidation
+
+            error QuantityError { NotPositive }
+            type Positive: Integer
+              check value > 0 rejects QuantityError.NotPositive
+
+            pure Valid(): Integer {
+              let q: Positive = 2;
+              let values: List<Positive> = [1, q];
+              return values[0].Value;
+            }
+            pure Invalid(): Integer {
+              let q: Positive = 2;
+              let values: List<Positive> = [0, q];
+              return values[0].Value;
+            }
+            """);
+
+        Assert.Equal(1L, GetFunction(asm, "Test.ListValidation", "Valid").Invoke(null, null));
+        var invalid = Assert.Throws<TargetInvocationException>(() =>
+            GetFunction(asm, "Test.ListValidation", "Invalid").Invoke(null, null));
+        var validation = Assert.IsType<ArgumentException>(invalid.InnerException);
+        Assert.Equal("Value '0' is not a valid Positive (Parameter 'value')", validation.Message);
+    }
+
+    [Fact]
+    public void OwnedOperatorAndWithResultsComposeThroughIntrinsicsAndUserUfcs()
+    {
+        var operatorAsm = CompileToAssembly("""
+            module Test.OperatorResults
+            type String: Integer
+
+            pure DirectOperator(): Boolean { return ("a" + "b").startsWith("a"); }
+            """);
+        Assert.Equal(true, GetFunction(
+            operatorAsm, "Test.OperatorResults", "DirectOperator").Invoke(null, null));
+
+        var withAsm = CompileToAssembly("""
+            module Test.WithResults
+
+            shape Box {
+              Text: String
+              example Sample { Text: "old" }
+            }
+            pure HasPrefix(value: String, prefix: String): Boolean {
+              return value.startsWith(prefix);
+            }
+            pure UfcsOperator(): Boolean { return ("a" + "b").HasPrefix("a"); }
+            pure DirectWith(): Boolean {
+              return (Box.Sample with { Text: "new" }).Text.startsWith("n");
+            }
+            pure UfcsWith(): Boolean {
+              return (Box.Sample with { Text: "new" }).Text.HasPrefix("n");
+            }
+            """);
+
+        Assert.Equal(true, GetFunction(
+            withAsm, "Test.WithResults", "UfcsOperator").Invoke(null, null));
+        Assert.Equal(true, GetFunction(
+            withAsm, "Test.WithResults", "DirectWith").Invoke(null, null));
+        Assert.Equal(true, GetFunction(
+            withAsm, "Test.WithResults", "UfcsWith").Invoke(null, null));
+    }
+
     private static Assembly CompileToAssembly(string trulicSource, params string[] csharpSources)
+        => CompileToAssembly(trulicSource, withManifest: false, csharpSources);
+
+    private static Assembly CompileToAssembly(
+        string trulicSource,
+        bool withManifest,
+        params string[] csharpSources)
     {
         var module = TrulicParser.Parse(trulicSource);
-        var emitted = CSharpEmitter.Emit(module).ToList();
+        if (withManifest)
+        {
+            var analysisErrors = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics
+                .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+                .ToList();
+            Assert.True(analysisErrors.Count == 0,
+                "The fixture must be analysis-clean:\n"
+                + string.Join("\n", analysisErrors.Select(d => $"{d.Code}: {d.Message}")));
+        }
+
+        var emitted = CSharpEmitter.Emit(module)
+            .Concat(withManifest ? ManifestEmitter.Emit(module) : [])
+            .ToList();
         Assert.NotEmpty(emitted);
 
         var syntaxTrees = emitted
@@ -672,7 +788,10 @@ public class CodeGenExecutionTests
             "Semantic analysis reported errors:\n" + string.Join(
                 Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
 
-        var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
+        var paths = Enumerable.Range(0, modules.Count)
+            .Select(index => $"Module{index}.trulic")
+            .ToList();
+        var emitted = CodeGenPipeline.EmitProject(modules, paths, config: null).ToList();
         Assert.NotEmpty(emitted);
 
         var syntaxTrees = emitted
@@ -690,6 +809,57 @@ public class CodeGenExecutionTests
 
         peStream.Seek(0, SeekOrigin.Begin);
         return Assembly.Load(peStream.ToArray());
+    }
+
+    [Fact]
+    public void ImportedUnionPayloadMatch_UsesItsDeclaringUnionAcrossALocalNameCollision()
+    {
+        var asm = CompileModulesToAssembly(
+            """
+            module Lib
+
+            union Status {
+              Draft
+              Sent
+            }
+
+            union Envelope {
+              Holds(State: Status)
+              Empty
+            }
+            """,
+            """
+            module App
+
+            import Lib { Envelope }
+
+            union Status { Local }
+
+            pure Pick(e: Envelope): Integer
+              verify "the empty envelope uses the fallback" {
+                (Envelope.Empty) == 3
+              }
+            {
+              return match e {
+                Holds(state) => match state {
+                  Draft => 1
+                  Sent => 2
+                }
+                _ => 3
+              };
+            }
+            """);
+
+        var status = EmittedType(asm, "Lib.Status");
+        var envelope = EmittedType(asm, "Lib.Envelope");
+        var pick = EmittedType(asm, "App.AppFunctions");
+
+        var draft = InvokeStatic(envelope, "Holds", StaticMember(status, "Draft"))!;
+        var sent = InvokeStatic(envelope, "Holds", StaticMember(status, "Sent"))!;
+
+        Assert.Equal(1L, InvokeStatic(pick, "Pick", draft));
+        Assert.Equal(2L, InvokeStatic(pick, "Pick", sent));
+        Assert.Equal(3L, InvokeStatic(pick, "Pick", StaticMember(envelope, "Empty")));
     }
 
     [Fact]
@@ -822,6 +992,529 @@ public class CodeGenExecutionTests
 
         state = Apply(state, StaticMember(countEvent, "Reset")!);
         Assert.Equal(0, PropertyOf(state, "Total"));
+    }
+
+    [Fact]
+    public void ProjectionHandler_PreservesGenericPayloadTypeForIntrinsics()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Payload
+
+            union Event {
+              Added(Items: List<Integer>)
+            }
+            shape State {
+              Final: Option<Integer>
+            }
+            projection State handles Event {
+              init { Final: None }
+              when Added(evt) {
+                return state with { Final: evt.Items.last };
+              }
+            }
+            """);
+
+        var reducer = EmittedType(asm, "Test.Payload.StateProjection");
+        var eventType = EmittedType(asm, "Test.Payload.Event");
+        var initial = StaticMember(reducer, "Initial")!;
+        var added = InvokeStatic(eventType, "Added", TrulicList.Of(1L, 2L, 3L))!;
+        var state = InvokeStatic(reducer, "Apply", initial, added)!;
+        var final = PropertyOf(state, "Final")!;
+
+        Assert.True((bool)PropertyOf(final, "IsSome")!);
+        Assert.Equal(3L, PropertyOf(final, "Value"));
+    }
+
+    [Fact]
+    public void StringLiteralIntrinsic_RemainsResolvedWhenStringIsShadowed()
+    {
+        var asm = CompileToAssembly("""
+            module Test.StringShadow
+
+            type String: Integer
+
+            pure HasPrefix(): Boolean {
+              return "alphabet".startsWith("alpha");
+            }
+            """);
+
+        Assert.True((bool)GetFunction(asm, "Test.StringShadow", "HasPrefix").Invoke(null, [])!);
+    }
+
+    [Fact]
+    public void ConditionalIntrinsicFacts_ComposeThroughDirectLetAndArgumentPositions()
+    {
+        var asm = CompileToAssembly("""
+            module Test.ConditionalIntrinsics
+
+            pure Inspect(value: Boolean): Integer {
+              return if (value) { 1 } else { 0 };
+            }
+            pure Direct(flag: Boolean): Boolean {
+              return (if (flag) { "alpha" } else { "beta" }).startsWith("a");
+            }
+            pure Let(flag: Boolean): String {
+              let selected = if (flag) { "alpha" } else { "beta" };
+              return selected.slice(0, 1);
+            }
+            pure Argument(flag: Boolean): Boolean {
+              return "alpha".startsWith(if (flag) { "a" } else { "z" });
+            }
+            pure DirectInspect(flag: Boolean): Integer {
+              return (if (flag) { "alpha" } else { "beta" }).startsWith("a").Inspect();
+            }
+            pure CollectionInspect(values: List<Integer>): Integer {
+              return values.any(value => value > 0).Inspect();
+            }
+            """);
+
+        var direct = GetFunction(asm, "Test.ConditionalIntrinsics", "Direct");
+        var let = GetFunction(asm, "Test.ConditionalIntrinsics", "Let");
+        var argument = GetFunction(asm, "Test.ConditionalIntrinsics", "Argument");
+        var directInspect = GetFunction(asm, "Test.ConditionalIntrinsics", "DirectInspect");
+        var collectionInspect = GetFunction(asm, "Test.ConditionalIntrinsics", "CollectionInspect");
+
+        Assert.True((bool)direct.Invoke(null, [true])!);
+        Assert.False((bool)direct.Invoke(null, [false])!);
+        Assert.Equal("a", let.Invoke(null, [true]));
+        Assert.Equal("b", let.Invoke(null, [false]));
+        Assert.True((bool)argument.Invoke(null, [true])!);
+        Assert.False((bool)argument.Invoke(null, [false])!);
+        Assert.Equal(1L, directInspect.Invoke(null, [true]));
+        Assert.Equal(0L, directInspect.Invoke(null, [false]));
+        Assert.Equal(1L, collectionInspect.Invoke(null, [TrulicList.Of(0L, 2L)]));
+        Assert.Equal(0L, collectionInspect.Invoke(null, [TrulicList.Of(0L)]));
+    }
+
+    [Fact]
+    public void MatchAndTableResults_ComposeThroughIntrinsicArgumentsAndUserUfcs()
+    {
+        var asm = CompileToAssembly("""
+            module Test.BranchResultIntrinsics
+
+            type Prefix: String
+            type WorkPrefix: Prefix
+            shape Settings { Enabled: Boolean }
+            shape TextSource { Value: String }
+
+            pure Read(value: Settings): Boolean { return value.Enabled; }
+            pure ReadText(value: TextSource): String { return value.Value; }
+            pure MatchArgument(flag: Boolean): Boolean {
+              return "alpha".startsWith(match flag {
+                true => "a"
+                false => "z"
+              });
+            }
+            pure TableArgument(flag: Boolean): Boolean {
+              return "alpha".startsWith(table (flag) {
+                (true) => "a"
+                (false) => "z"
+              });
+            }
+            pure AliasArgument(flag: Boolean, left: WorkPrefix, right: WorkPrefix): Boolean {
+              return "alpha".startsWith(match flag {
+                true => left
+                false => right
+              });
+            }
+            pure ConditionalUfcs(flag: Boolean, left: Settings, right: Settings): Boolean {
+              return match if (flag) { left.Read() } else { right.Read() } {
+                true => true
+                false => false
+              };
+            }
+            pure MatchArgumentUfcs(flag: Boolean, left: TextSource, right: TextSource): Boolean {
+              return "alpha".startsWith(match flag {
+                true => left.ReadText()
+                false => right.ReadText()
+              });
+            }
+            pure TableArgumentUfcs(flag: Boolean, left: TextSource, right: TextSource): Boolean {
+              return "alpha".startsWith(table (flag) {
+                (true) => left.ReadText()
+                (false) => right.ReadText()
+              });
+            }
+            """);
+
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgument")
+            .Invoke(null, [true])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgument")
+            .Invoke(null, [false])!);
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgument")
+            .Invoke(null, [true])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgument")
+            .Invoke(null, [false])!);
+
+        var prefix = EmittedType(asm, "Test.BranchResultIntrinsics.Prefix");
+        var workPrefix = EmittedType(asm, "Test.BranchResultIntrinsics.WorkPrefix");
+        object Wrap(string value) => Activator.CreateInstance(
+            workPrefix, Activator.CreateInstance(prefix, value))!;
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "AliasArgument")
+            .Invoke(null, [true, Wrap("a"), Wrap("z")])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "AliasArgument")
+            .Invoke(null, [false, Wrap("a"), Wrap("z")])!);
+
+        var settings = EmittedType(asm, "Test.BranchResultIntrinsics.Settings");
+        var enabled = Activator.CreateInstance(settings, [true])!;
+        var disabled = Activator.CreateInstance(settings, [false])!;
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "ConditionalUfcs")
+            .Invoke(null, [true, enabled, disabled])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "ConditionalUfcs")
+            .Invoke(null, [false, enabled, disabled])!);
+
+        var textSource = EmittedType(asm, "Test.BranchResultIntrinsics.TextSource");
+        var a = Activator.CreateInstance(textSource, ["a"])!;
+        var z = Activator.CreateInstance(textSource, ["z"])!;
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgumentUfcs")
+            .Invoke(null, [true, a, z])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgumentUfcs")
+            .Invoke(null, [false, a, z])!);
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgumentUfcs")
+            .Invoke(null, [true, a, z])!);
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgumentUfcs")
+            .Invoke(null, [false, a, z])!);
+    }
+
+    [Fact]
+    public void QualifiedExampleField_RetainsItsOwnedGenericArguments()
+    {
+        var asm = CompileToAssembly("""
+            module Test.QualifiedExampleField
+
+            shape Subject {
+              Items: List<Integer>
+
+              example Sample {
+                Items: [1, 2]
+              }
+            }
+
+            pure LastSample(): Option<Integer> {
+              return Subject.Sample.Items.last;
+            }
+            """);
+
+        var result = GetFunction(asm, "Test.QualifiedExampleField", "LastSample")
+            .Invoke(null, [])!;
+        Assert.True((bool)PropertyOf(result, "IsSome")!);
+        Assert.Equal(2L, PropertyOf(result, "Value"));
+    }
+
+    [Fact]
+    public void LiteralReceiverUfcs_ExecutesInBodyAndRejectionExpectation()
+    {
+        var asm = CompileToAssembly("""
+            module Probe.LiteralReceiverPayload
+
+            error E {
+              Wrap(N: Integer)
+            }
+
+            pure Double(x: Integer): Integer
+              verify "doubles" { (2) == 4 }
+            {
+              return x * 2;
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              verify "a call over a literal receiver in a payload" {
+                (0) == 0
+                (9) == 9
+                (1) rejects Wrap { N: 3.Double() }
+              }
+            {
+              if (n == 1) { reject E.Wrap { N: 3.Double() }; }
+              return n;
+            }
+            """, withManifest: true);
+
+        var rows = EmittedManifest.EntriesIn(asm);
+        Assert.Equal(4, rows.Count);
+        var outcomes = rows.Select(row =>
+        {
+            var context = new RecordingRunContext();
+            row.Run(context);
+            return context.Outcome;
+        }).ToList();
+        Assert.Equal([VerifyOutcome.Pass, VerifyOutcome.Pass, VerifyOutcome.Pass, VerifyOutcome.Pass], outcomes);
+
+        var rejected = GetFunction(asm, "Probe.LiteralReceiverPayload", "F").Invoke(null, [1L])!;
+        Assert.True((bool)PropertyOf(rejected, "IsError")!);
+        var error = PropertyOf(rejected, "Error")!;
+        Assert.Equal(6L, PropertyOf(error, "N"));
+    }
+
+    [Fact]
+    public void IntrinsicArguments_UnwrapTheirSourceAliasChain()
+    {
+        var asm = CompileToAssembly("""
+            module Test.IntrinsicArgumentAliases
+
+            type Prefix: String
+            type WorkPrefix: Prefix
+            type Offset: Integer
+            type WorkOffset: Offset
+
+            pure HasPrefix(text: String, prefix: WorkPrefix): Boolean
+              verify "matches" { ("alpha", "al") == true }
+            { return text.startsWith(prefix); }
+
+            pure Piece(text: String, start: WorkOffset): String
+              verify "slice" { ("abc", 1) == "b" }
+            { return text.slice(start, 1); }
+
+            pure Without(values: Map<String, Integer>, key: WorkPrefix): Map<String, Integer>
+              verify "remove" { (Map<String, Integer> { "a": 1 }, "a") == Map<String, Integer> { } }
+            { return values.remove(key); }
+
+            pure RemoveAliasKey(): Map<Prefix, Integer> {
+              return Map<Prefix, Integer> { "a": 1 }.remove("a");
+            }
+            """);
+
+        var prefixType = EmittedType(asm, "Test.IntrinsicArgumentAliases.Prefix");
+        var workPrefixType = EmittedType(asm, "Test.IntrinsicArgumentAliases.WorkPrefix");
+        var offsetType = EmittedType(asm, "Test.IntrinsicArgumentAliases.Offset");
+        var workOffsetType = EmittedType(asm, "Test.IntrinsicArgumentAliases.WorkOffset");
+        var prefix = Activator.CreateInstance(prefixType, "al")!;
+        var workPrefix = Activator.CreateInstance(workPrefixType, prefix)!;
+        var offset = Activator.CreateInstance(offsetType, 1L)!;
+        var workOffset = Activator.CreateInstance(workOffsetType, offset)!;
+
+        Assert.True((bool)GetFunction(asm, "Test.IntrinsicArgumentAliases", "HasPrefix")
+            .Invoke(null, ["alpha", workPrefix])!);
+        Assert.Equal("b", GetFunction(asm, "Test.IntrinsicArgumentAliases", "Piece")
+            .Invoke(null, ["abc", workOffset]));
+        Assert.Equal(TrulicMap.Empty<string, long>(),
+            GetFunction(asm, "Test.IntrinsicArgumentAliases", "Without")
+                .Invoke(null, [TrulicMap.Of(("al", 1L)), workPrefix]));
+        Assert.Empty((System.Collections.IEnumerable)GetFunction(
+            asm, "Test.IntrinsicArgumentAliases", "RemoveAliasKey").Invoke(null, [])!);
+    }
+
+    [Fact]
+    public void IntrinsicArgumentTarget_KeepsItsImportedAliasIdentity()
+    {
+        var asm = CompileModulesToAssembly(
+            """
+            module Test.KeyLibrary
+
+            type Key: String
+            type Values: Map<Key, Integer>
+
+            pure Seed(): Values
+              verify "seed" { () == Map<Key, Integer> { "a": 1 } }
+            { return Map<Key, Integer> { "a": 1 }; }
+            """,
+            """
+            module Test.KeyConsumer
+
+            import Test.KeyLibrary { Values, Seed }
+            type Key: Bytes
+
+            pure WithoutA(): Values
+              verify "removes" { () == Seed().remove("a") }
+            { return Seed().remove("a"); }
+            """);
+
+        var without = GetFunction(asm, "Test.KeyConsumer", "WithoutA")
+            .Invoke(null, [])!;
+        Assert.Empty((System.Collections.IEnumerable)PropertyOf(without, "Value")!);
+    }
+
+    [Fact]
+    public void ImportedReduceElement_KeepsItsDeclaringTypeIdentity()
+    {
+        var asm = CompileModulesToAssembly(
+            """
+            module Test.ReduceLibrary
+
+            type Texts: List<String>
+
+            pure Values(): Texts
+              verify "values" { () == ["alpha", "beta"] }
+            { return ["alpha", "beta"]; }
+            """,
+            """
+            module Test.ReduceConsumer
+
+            import Test.ReduceLibrary { Texts, Values }
+            type String: Bytes
+
+            pure StartsWithA(): Boolean
+              verify "starts" { () == true }
+            {
+              return Values().reduce(left => _ => left).startsWith("a");
+            }
+            """);
+
+        Assert.True((bool)GetFunction(asm, "Test.ReduceConsumer", "StartsWithA")
+            .Invoke(null, [])!);
+
+        var texts = EmittedType(asm, "Test.ReduceLibrary.Texts");
+        var parsed = ParseBoundary(texts, new List<object?> { "alpha", "beta" });
+        Assert.True(parsed.IsSuccess, string.Join("; ", parsed.Errors));
+        Assert.Equal(
+            ["alpha", "beta"],
+            ((System.Collections.IEnumerable)PropertyOf(parsed.Value!, "Value")!)
+                .Cast<string>()
+                .ToArray());
+
+        var refused = ParseBoundary(texts, new List<object?> { 1L, true });
+        Assert.False(refused.IsSuccess);
+        Assert.Equal(
+            [("[0]", "InvalidFormat"), ("[1]", "InvalidFormat")],
+            refused.Errors.Select(error => (error.Path, error.Code)).ToArray());
+    }
+
+    [Fact]
+    public void BoundaryParserDispatch_PreservesOccurrenceIdentityAcrossSupportedCompositions()
+    {
+        var asm = CompileModulesToAssembly(
+            """
+            module Test.ParserCore
+
+            type Token: String
+              check value.length > 0 rejects InvalidToken("a token is required")
+            """,
+            """
+            module Test.ParserLibrary
+
+            import Test.ParserCore { Token }
+
+            shape Box<T> { Value: T }
+
+            type BuiltInTexts: List<String>
+            type TokenTexts: List<Token>
+            type BuiltInBox: Box<String>
+            type TokenBox: Box<Token>
+            type BuiltInText: String
+            type TokenCopy: Token
+            """,
+            """
+            module Test.ParserConsumer
+
+            import Test.ParserLibrary {
+              BuiltInTexts,
+              TokenTexts,
+              BuiltInBox,
+              TokenBox,
+              BuiltInText,
+              TokenCopy
+            }
+
+            type String: Bytes
+            type Token: Bytes
+            """);
+
+        var builtInTexts = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.BuiltInTexts"),
+            new List<object?> { "alpha", "beta" });
+        Assert.True(builtInTexts.IsSuccess, string.Join("; ", builtInTexts.Errors));
+        Assert.Equal(
+            ["alpha", "beta"],
+            ((System.Collections.IEnumerable)PropertyOf(builtInTexts.Value!, "Value")!)
+                .Cast<string>()
+                .ToArray());
+
+        var tokenTexts = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.TokenTexts"),
+            new List<object?> { "alpha", "beta" });
+        Assert.True(tokenTexts.IsSuccess, string.Join("; ", tokenTexts.Errors));
+        Assert.Equal(
+            ["alpha", "beta"],
+            ((System.Collections.IEnumerable)PropertyOf(tokenTexts.Value!, "Value")!)
+                .Cast<object>()
+                .Select(token => (string)PropertyOf(token, "Value")!)
+                .ToArray());
+
+        var builtInBox = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.BuiltInBox"),
+            new Dictionary<string, object?> { ["Value"] = "alpha" });
+        Assert.True(builtInBox.IsSuccess, string.Join("; ", builtInBox.Errors));
+        Assert.Equal("alpha", PropertyOf(PropertyOf(builtInBox.Value!, "Value")!, "Value"));
+
+        var tokenBox = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.TokenBox"),
+            new Dictionary<string, object?> { ["Value"] = "alpha" });
+        Assert.True(tokenBox.IsSuccess, string.Join("; ", tokenBox.Errors));
+        Assert.Equal(
+            "alpha",
+            PropertyOf(PropertyOf(PropertyOf(tokenBox.Value!, "Value")!, "Value")!, "Value"));
+
+        var builtInText = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.BuiltInText"), "alpha");
+        Assert.True(builtInText.IsSuccess, string.Join("; ", builtInText.Errors));
+        Assert.Equal("alpha", PropertyOf(builtInText.Value!, "Value"));
+
+        var tokenCopy = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.TokenCopy"), "alpha");
+        Assert.True(tokenCopy.IsSuccess, string.Join("; ", tokenCopy.Errors));
+        Assert.Equal("alpha", PropertyOf(PropertyOf(tokenCopy.Value!, "Value")!, "Value"));
+
+        var invalidTokens = ParseBoundary(
+            EmittedType(asm, "Test.ParserLibrary.TokenTexts"),
+            new List<object?> { "", "" });
+        Assert.False(invalidTokens.IsSuccess);
+        Assert.Equal(
+            [("[0]", "InvalidToken"), ("[1]", "InvalidToken")],
+            invalidTokens.Errors.Select(error => (error.Path, error.Code)).ToArray());
+    }
+
+    [Fact]
+    public void BoundaryParserTargetQualification_ExecutesScalarAndListFieldNameCollisions()
+    {
+        var asm = CompileToAssembly("""
+            module Test.ParserFieldCollision
+
+            shape Entry { Amount: Decimal }
+            shape ScalarShadow { Entry: Entry }
+            shape ListShadow { Entry: List<Entry> }
+            """);
+
+        var scalar = ParseBoundary(
+            EmittedType(asm, "Test.ParserFieldCollision.ScalarShadow"),
+            new Dictionary<string, object?>
+            {
+                ["Entry"] = new Dictionary<string, object?> { ["Amount"] = 1.5m },
+            });
+        Assert.True(scalar.IsSuccess, string.Join("; ", scalar.Errors));
+        Assert.Equal(
+            1.5m,
+            PropertyOf(PropertyOf(scalar.Value!, "Entry")!, "Amount"));
+
+        var list = ParseBoundary(
+            EmittedType(asm, "Test.ParserFieldCollision.ListShadow"),
+            new Dictionary<string, object?>
+            {
+                ["Entry"] = new List<object?>
+                {
+                    new Dictionary<string, object?> { ["Amount"] = 1.5m },
+                    new Dictionary<string, object?> { ["Amount"] = 2.5m },
+                },
+            });
+        Assert.True(list.IsSuccess, string.Join("; ", list.Errors));
+        Assert.Equal(
+            [1.5m, 2.5m],
+            ((System.Collections.IEnumerable)PropertyOf(list.Value!, "Entry")!)
+                .Cast<object>()
+                .Select(entry => (decimal)PropertyOf(entry, "Amount")!)
+                .ToArray());
+    }
+
+    private static (bool IsSuccess, object? Value, IReadOnlyList<ParseError> Errors) ParseBoundary(
+        Type type, object? input)
+    {
+        var result = InvokeStatic(type, "Parse", input)!;
+        var isSuccess = (bool)PropertyOf(result, "IsSuccess")!;
+        return (
+            isSuccess,
+            isSuccess ? PropertyOf(result, "Value") : null,
+            ((System.Collections.IEnumerable)PropertyOf(result, "Errors")!)
+                .Cast<ParseError>()
+                .ToList());
     }
 
     private static Type EmittedType(Assembly asm, string fullName) =>

@@ -141,9 +141,8 @@ public class ParserEmitterTests
             shape Crate { Boxed: Box<Order> }
             """);
         var crate = Type(files, "Crate");
-        // Box<Order>.ParseAt is called with Order.ParseAt as the element parser.
-        Assert.Contains("Box<Order>.ParseAt(", crate);
-        Assert.Contains("Order.ParseAt", crate);
+        Assert.Contains("global::Test.Generic.Box<global::Test.Generic.Order>.ParseAt(", crate);
+        Assert.Contains("global::Test.Generic.Order.ParseAt", crate);
     }
 
     [Fact]

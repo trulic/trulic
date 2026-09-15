@@ -44,6 +44,34 @@ public class IntrinsicVocabularyConvergenceTests
             + "codegen emits raw member-access C# that does not compile.");
     }
 
+    [Fact]
+    public void EveryEmittedCollectionCallbackOrResult_HasOneTypedContract()
+    {
+        var emitted = ExpressionEmitter.CollectionContractMethodNames
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+        var contracted = IntrinsicMemberCalls.All
+            .Where(name => IntrinsicCallSignatures.CollectionOperation(name) is not null)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(emitted, contracted);
+    }
+
+    [Fact]
+    public void A_NewMaterializedLowering_CannotOptOutOfTheTypedContractPopulation()
+    {
+        var lowering = new ExpressionEmitter.MemberLowering(
+            ".scan",
+            ".Scan",
+            ExpressionEmitter.MemberLoweringRoute.Materialized,
+            ExpressionEmitter.MemberContractOwner.Other);
+
+        Assert.Equal(
+            ["scan"],
+            ExpressionEmitter.CollectionContractMethodNamesFor([lowering]));
+    }
+
     /// <summary>
     /// <see cref="IntrinsicMemberCalls.IsReserved"/> exists to stop the UFCS
     /// rewriter lowering a user function that shares an intrinsic's name. The

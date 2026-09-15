@@ -219,13 +219,13 @@ public sealed record Line(
         if (input is null) map = ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Line>(errors); }
         // Code
-        Code Code = default!;
+        global::Snapshot.Parsers.Code Code = default!;
         var __present_Code = map.TryGetValue("Code", out var __raw_Code);
         var __has_Code = __present_Code && __raw_Code is not null;
         if (!__has_Code) { if (!draft || __present_Code) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Code"), "MissingRequired")); }
         else
         {
-            var __r_0 = Code.ParseAt(__raw_Code, __TrulicParseSupport.Combine(path, "Code"), draft);
+            var __r_0 = global::Snapshot.Parsers.Code.ParseAt(__raw_Code, __TrulicParseSupport.Combine(path, "Code"), draft);
             if (__r_0.IsSuccess) { Code = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
@@ -347,7 +347,7 @@ public sealed record Basket(
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Owner"), "InvalidFormat"));
         }
         // Lines
-        TrulicList<Line> Lines = default!;
+        TrulicList<global::Snapshot.Parsers.Line> Lines = default!;
         var __present_Lines = map.TryGetValue("Lines", out var __raw_Lines);
         var __has_Lines = __present_Lines && __raw_Lines is not null;
         if (!__has_Lines) { if (!draft || __present_Lines) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Lines"), "MissingRequired")); }
@@ -356,17 +356,17 @@ public sealed record Basket(
             if (!__TrulicParseSupport.AsList(__raw_Lines, out var __list_1)) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Lines"), "InvalidFormat"));
             else
             {
-                var __acc_1 = new List<Line>();
+                var __acc_1 = new List<global::Snapshot.Parsers.Line>();
                 bool __listOk_1 = true;
                 for (int __i_1 = 0; __i_1 < __list_1.Count; __i_1++)
                 {
                     var __elemPath_1 = __TrulicParseSupport.Index(__TrulicParseSupport.Combine(path, "Lines"), __i_1);
-                    Line __elem_1 = default!;
+                    global::Snapshot.Parsers.Line __elem_1 = default!;
                     bool __elemOk_1 = false;
                     if (__list_1[__i_1] is null) errors.Add(new ParseError(__elemPath_1, "MissingRequired"));
                     else
                     {
-                        var __r_2 = Line.ParseAt(__list_1[__i_1], __elemPath_1, draft);
+                        var __r_2 = global::Snapshot.Parsers.Line.ParseAt(__list_1[__i_1], __elemPath_1, draft);
                         if (__r_2.IsSuccess) { __elem_1 = __r_2.Value; __elemOk_1 = true; }
                         else foreach (var __e_2 in __r_2.Errors) errors.Add(__e_2);
                     }
@@ -421,13 +421,13 @@ public sealed record Basket(
             if (__ok_Note) Note = Option.Some(__opt_Note);
         }
         // Pay
-        Method Pay = default!;
+        global::Snapshot.Parsers.Method Pay = default!;
         var __present_Pay = map.TryGetValue("Pay", out var __raw_Pay);
         var __has_Pay = __present_Pay && __raw_Pay is not null;
         if (!__has_Pay) { if (!draft || __present_Pay) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Pay"), "MissingRequired")); }
         else
         {
-            var __r_0 = Method.ParseAt(__raw_Pay, __TrulicParseSupport.Combine(path, "Pay"), draft);
+            var __r_0 = global::Snapshot.Parsers.Method.ParseAt(__raw_Pay, __TrulicParseSupport.Combine(path, "Pay"), draft);
             if (__r_0.IsSuccess) { Pay = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }

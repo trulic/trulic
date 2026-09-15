@@ -297,12 +297,12 @@ public abstract record ReviewEvent
             case "Scored":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Scored");
-                Grade G = default!;
+                global::Test.ProjectionMatch.Grade G = default!;
                 var __present_G = map.TryGetValue("G", out var __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    var __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
@@ -311,12 +311,12 @@ public abstract record ReviewEvent
             case "Weighted":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Weighted");
-                Grade G = default!;
+                global::Test.ProjectionMatch.Grade G = default!;
                 var __present_G = map.TryGetValue("G", out var __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    var __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
@@ -333,12 +333,12 @@ public abstract record ReviewEvent
             case "Tabled":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Tabled");
-                Grade G = default!;
+                global::Test.ProjectionMatch.Grade G = default!;
                 var __present_G = map.TryGetValue("G", out var __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    var __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
@@ -347,12 +347,12 @@ public abstract record ReviewEvent
             case "Bound":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Bound");
-                Grade G = default!;
+                global::Test.ProjectionMatch.Grade G = default!;
                 var __present_G = map.TryGetValue("G", out var __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    var __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
@@ -445,13 +445,13 @@ public sealed record Tally(
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Failed"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Failed)));
         }
         // Stage
-        Phase Stage = default!;
+        global::Test.ProjectionMatch.Phase Stage = default!;
         var __present_Stage = map.TryGetValue("Stage", out var __raw_Stage);
         var __has_Stage = __present_Stage && __raw_Stage is not null;
         if (!__has_Stage) { if (!draft || __present_Stage) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Stage"), "MissingRequired")); }
         else
         {
-            var __r_0 = Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
+            var __r_0 = global::Test.ProjectionMatch.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
             if (__r_0.IsSuccess) { Stage = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }

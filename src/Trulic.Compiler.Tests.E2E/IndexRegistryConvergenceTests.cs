@@ -69,9 +69,9 @@ public class IndexRegistryConvergenceTests
             "the filter IS the question: an aggregate with no examples has no Owner.Example to name"),
         ["_variantDomains"] = new(
             "imports on codegen; module-only on analysis", "domains visible to this module",
-            "may a bare pattern name this variant; what is a payload's declared type", false,
-            "NOT FIXED — #654. Visibility belongs to the first question and not to the second: "
-            + "a payload's type is internal to the domain that declares it."),
+            "may a bare pattern name this variant; what is the selected domain's payload type", true,
+            "both questions start from a visible subject domain; its owned payload occurrence can "
+            + "name a type hidden from the consumer"),
         ["_visibleModuleQualifiers"] = new(
             "this module's name, its import paths, explicit aliases, and each import's IMPLICIT "
             + "last-segment alias", "as scope",
@@ -106,6 +106,11 @@ public class IndexRegistryConvergenceTests
             "(alias, function) pairs from this module's imports", "none",
             "which C# class hosts this alias-qualified function", true,
             "as _importedFunctionClasses, keyed by the alias the consumer wrote"),
+        ["_declaringNamespaces"] = new(
+            "every module in the compilation, keyed by declared module identity", "none",
+            "which emitted C# namespace owns a resolved imported union pattern", true,
+            "the map is derived once by CSharpEmitter through EmitNamespaceResolver and shared with "
+            + "ExpressionEmitter; semantic rewrites do not receive it"),
         ["_unionVariants"] = new(
             "unions visible to the emitter", "none",
             "which variants does this union name", true,
@@ -148,8 +153,8 @@ public class IndexRegistryConvergenceTests
             + "fallback differently"),
         ["variantDomains"] = new(
             "as _variantDomains, which it is assigned to", "as _variantDomains",
-            "as _variantDomains", false,
-            "the local that seeds the field — #654 tracks the same misfilter"),
+            "as _variantDomains", true,
+            "the local that seeds the field and therefore carries the same scope and filter contract"),
 
         // ---- InferEmits locals ---------------------------------------------
         ["directEmits"] = new(
@@ -252,7 +257,7 @@ public class IndexRegistryConvergenceTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("RewriteModuleCore", 13)]
+    [InlineData("RewriteModuleCore", 14)]
     [InlineData("InferEmits", 6)]
     public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)
     {
@@ -310,7 +315,7 @@ public class IndexRegistryConvergenceTests
             .OrderBy(k => k, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(new[] { "_variantDomains", "variantDomains" }, misfiltered);
+        Assert.Empty(misfiltered);
 
         foreach (var (index, entry) in Registry)
         {

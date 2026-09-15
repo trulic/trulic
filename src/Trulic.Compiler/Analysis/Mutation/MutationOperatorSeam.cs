@@ -67,7 +67,8 @@ internal static class MutationOperatorSeam
                     default: return null;
                 }
             default:
-                // NegationRemoval, RejectionKindSwap, and TableCellFlip are
+                // NegationRemoval, RejectionKindSwap, TableCellFlip, and
+                // IntrinsicCallReplacement are
                 // node-shape edits, not operator-string edits — they own no
                 // string mapping, so the seam declines them.
                 return null;

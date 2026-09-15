@@ -50,22 +50,22 @@ public readonly record struct Mid(
     {
         var errors = new List<ParseError>();
         if (input is null) { errors.Add(new ParseError(path, "MissingRequired")); return ParseResult.Failure<Mid>(errors); }
-        TrulicList<Foo> value = default!;
+        TrulicList<global::P.Gen.B.Foo> value = default!;
         bool __covok = false;
         if (!__TrulicParseSupport.AsList(input, out var __list_1)) errors.Add(new ParseError(path, "InvalidFormat"));
         else
         {
-            var __acc_1 = new List<Foo>();
+            var __acc_1 = new List<global::P.Gen.B.Foo>();
             bool __listOk_1 = true;
             for (int __i_1 = 0; __i_1 < __list_1.Count; __i_1++)
             {
                 var __elemPath_1 = __TrulicParseSupport.Index(path, __i_1);
-                Foo __elem_1 = default!;
+                global::P.Gen.B.Foo __elem_1 = default!;
                 bool __elemOk_1 = false;
                 if (__list_1[__i_1] is null) errors.Add(new ParseError(__elemPath_1, "MissingRequired"));
                 else
                 {
-                    var __r_2 = Foo.ParseAt(__list_1[__i_1], __elemPath_1, draft);
+                    var __r_2 = global::P.Gen.B.Foo.ParseAt(__list_1[__i_1], __elemPath_1, draft);
                     if (__r_2.IsSuccess) { __elem_1 = __r_2.Value; __elemOk_1 = true; }
                     else foreach (var __e_2 in __r_2.Errors) errors.Add(__e_2);
                 }
@@ -835,7 +835,7 @@ public readonly record struct Public(
     {
         var errors = new List<ParseError>();
         if (input is null) { errors.Add(new ParseError(path, "MissingRequired")); return ParseResult.Failure<Public>(errors); }
-        var __bv = Mid.ParseAt(input, path, draft);
+        var __bv = global::P.Gen.A.Mid.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return ParseResult.Failure<Public>(errors); }
         var value = __bv.Value;
         return errors.Count == 0 ? ParseResult.Success(new Public(value)) : ParseResult.Failure<Public>(errors);

@@ -141,6 +141,8 @@
 | TRULIC2117 | UndefinedScalarArithmetic |
 | TRULIC2118 | BytesMemberReceiver |
 | TRULIC2119 | CallerLacksCalleeCapability |
+| TRULIC2120 | IntrinsicCallTypeMismatch |
+| TRULIC2121 | ListLiteralNeedsElementType |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

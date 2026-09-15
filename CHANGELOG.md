@@ -153,6 +153,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **String, List, and Map values have seven new intrinsic operations.**
+  `String.startsWith` and `String.endsWith` compare ordinal code points.
+  `String.slice(start, count)` clamps both bounds and counts Unicode code
+  points. `List.last` returns an `Option`. `List.distinct()` keeps the first
+  value under declared equality. `List.flatten` removes one list level.
+  `Map.remove(key)` returns a new map and accepts an absent key. The binder
+  reports `TRULIC2120` when a receiver, argument, call form, or equality
+  contract is invalid. Mutation analysis now perturbs each operation. The
+  mutation-run artifact schema is `0.3` because its operation enum adds
+  `IntrinsicCallReplacement`.
 - **`TRULIC2119` refuses a call whose `contextual` callee needs a capability the
   caller does not hold.** A capability is a parameter, so a call must supply it,
   and only the caller's own `using [...]` clause can. A `pure` caller holds
@@ -192,6 +202,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Branch results retain their owned type through intrinsic and UFCS calls.**
+  An `if`, `match`, or decision table now supplies a result type when every
+  branch resolves to the same declaration and nested arguments. Match arms and
+  table rows use their binder-owned payload scope. A known intrinsic keeps its
+  identity when an argument conversion cannot be planned, so emission stops at
+  that intrinsic instead of treating it as a declared host member. Qualified
+  example fields also retain their generic type arguments.
+- **Expression results preserve their owned type through later consumers.**
+  A `with` expression keeps its base type, and established operators keep their
+  built-in result identity. List literals infer built-in numeric widening in
+  either order. Alias/base mixtures name each compatible direct `List<T>`
+  target. Other known mixtures require compatible elements or a compatible
+  direct target. Untargeted known mixtures report `TRULIC2121`.
+- **Type identity now survives intrinsic binding and boundary-parser emission.**
+  The binder keeps each built-in, declaration, type parameter, and nested type
+  argument tied to its declaring module. Intrinsic analysis, emission,
+  mutation, completion, and governed-write checks consume the same resolved
+  site facts. Boundary parsers use that identity for scalar, collection,
+  generic, and alias-base dispatch. Generated parse calls now qualify their
+  declared target, including scalar and list fields that share the target
+  type's name (#731).
 - **A comparison pattern's operand stopped at its head, and a labelled `check`
   lost its label to a parenthesis (#979, #880).** Two productions read less than
   the author wrote.

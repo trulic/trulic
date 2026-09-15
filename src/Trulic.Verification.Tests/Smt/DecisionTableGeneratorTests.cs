@@ -2249,16 +2249,15 @@ pure Dup(x: Integer): String {
     }
 
     // ------------------------------------------------------------------
-    // Review-7 — a `let` with an untypeable initializer that SHADOWS an outer
-    // binding must un-type the name, never inherit the outer (wrong) refined
-    // type, which would produce a false unreachable / gap.
+    // Review-7 — a `let` with an owned arithmetic initializer that SHADOWS an
+    // outer binding takes the arithmetic result, not the outer refined type.
     // ------------------------------------------------------------------
 
     [Fact]
-    public void ShadowingLet_UntypeableInitializer_DoesNotInheritOuterRefinedType()
+    public void ShadowingLet_UsesTheOwnedArithmeticResultInsteadOfTheOuterRefinedType()
     {
         // The outer `x` is PositiveInt (value > 0); the shadowing `let x` binds
-        // an untypeable arithmetic expression. The column must NOT be typed as
+        // an arithmetic expression whose owned result is Integer. The column must NOT be typed as
         // PositiveInt — otherwise `(< 0)` would be falsely flagged unreachable.
         var results = RunResults(@"
 module Test.Tables
@@ -2273,12 +2272,10 @@ pure Shadow(x: PositiveInt): String {
   };
 }
 ");
-        // The column is un-typed (the untypeable `let` un-binds the shadowed
-        // param), so with no all-wildcard catch-all the table refuses honestly
-        // rather than reasoning over PositiveInt's domain.
+        // The column is Integer, so the two rows cover its whole domain.
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+        Assert.Equal(VerificationState.Verified, cov.State);
+        Assert.Null(cov.Reason);
 
         // Crucially, no row is falsely reported unreachable.
         Assert.DoesNotContain(Reachability(results),
