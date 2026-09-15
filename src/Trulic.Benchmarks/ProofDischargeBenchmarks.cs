@@ -1,5 +1,7 @@
 using BenchmarkDotNet.Attributes;
 using Microsoft.Z3;
+using Trulic.Cli;
+using Trulic.Cli.ProofChecking;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
@@ -38,6 +40,9 @@ public class ProofDischargeBenchmarks : IDisposable
     private string _cacheParentDir = null!;
     private string _warmCacheDir = null!;
     private string _coldCacheDir = null!;
+    private readonly Dictionary<string, string> _exportedQueries = new(StringComparer.Ordinal);
+    private ProofLogGenerator _proofLogGenerator = null!;
+    private string _queryCaptureDetails = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -58,10 +63,36 @@ public class ProofDischargeBenchmarks : IDisposable
         _modulePaths = [proofsPath];
         _targetHashes = LogicHasher.ComputeTargetHashes([_proofModule]);
 
+        var pipelineDirectory = Path.Combine(_cacheParentDir, "pipeline");
+        Directory.CreateDirectory(pipelineDirectory);
+        File.WriteAllText(Path.Combine(pipelineDirectory, "proofs.trulic"), ExportedProofModuleSource);
+        var capturedQueries = new List<VerifiedProofQuery>();
+        var captureRun = VerifyRunner.RunWithProofQueries(
+            pipelineDirectory, config: null, capturedQueries.Add, CancellationToken.None);
+        _queryCaptureDetails = "diagnostics="
+            + string.Join(" | ", captureRun.Diagnostics.Select(diagnostic =>
+                $"{diagnostic.Code}: {diagnostic.Message}"))
+            + "; results="
+            + string.Join(" | ", captureRun.Results.Select(result =>
+                $"{result.EntryName}: {result.State}"));
+        foreach (var captured in capturedQueries)
+        {
+            var key = $"{captured.FunctionName}/{captured.ProofName}";
+            var path = Path.Combine(_cacheParentDir, $"query-{captured.ClaimKey:x16}.smt2");
+            File.WriteAllText(path, captured.SmtQuery);
+            _exportedQueries.Add(key, path);
+        }
+        _proofLogGenerator = new ProofLogGenerator(
+            ProofWorkerProcessFactory.ForAssembly(typeof(CliApp).Assembly.Location));
+
         _integerProof = FindProof("Double");
         _decimalProof = FindProof("Sum");
         _refusedProof = FindProof("SplitBill");
         _falseProof = FindProof("WrongDouble");
+
+        RequireExportedQuery("Double/doubling equals self addition");
+        RequireExportedQuery("Sum/addition commutes");
+        RequireExportedQuery("MultirowIdentity/two goals");
 
         using var registryContext = new Context();
         if (!registryContext.SimplifierNames.Contains(IncrementalSimplifierName, StringComparer.Ordinal))
@@ -140,6 +171,44 @@ public class ProofDischargeBenchmarks : IDisposable
     [Benchmark(Description = "Refusal predicate: rounded division (#268)")]
     public ProofDischargeEngine.Result Smt_DecimalRefusal() =>
         ProofDischargeEngine.Discharge(_refusedProof.Proof, _refusedProof.Function, _proofModule);
+
+    // ----- Checked proof artifacts over canonical queries exported by the runner
+
+    [Benchmark(Description = "Proof artifact: integer query, bare solver")]
+    public int ProofArtifact_Integer_Bare() =>
+        RunBareExportedQuery("Double/doubling equals self addition");
+
+    [Benchmark(Description = "Proof artifact: integer query, generate log")]
+    public Task<long> ProofArtifact_Integer_GenerateAsync() =>
+        GenerateExportedProofAsync("Double/doubling equals self addition", check: false);
+
+    [Benchmark(Description = "Proof artifact: integer query, generate and check")]
+    public Task<long> ProofArtifact_Integer_GenerateAndCheckAsync() =>
+        GenerateExportedProofAsync("Double/doubling equals self addition", check: true);
+
+    [Benchmark(Description = "Proof artifact: decimal query, bare solver")]
+    public int ProofArtifact_Decimal_Bare() =>
+        RunBareExportedQuery("Sum/addition commutes");
+
+    [Benchmark(Description = "Proof artifact: decimal query, generate log")]
+    public Task<long> ProofArtifact_Decimal_GenerateAsync() =>
+        GenerateExportedProofAsync("Sum/addition commutes", check: false);
+
+    [Benchmark(Description = "Proof artifact: decimal query, generate and check")]
+    public Task<long> ProofArtifact_Decimal_GenerateAndCheckAsync() =>
+        GenerateExportedProofAsync("Sum/addition commutes", check: true);
+
+    [Benchmark(Description = "Proof artifact: multirow query, bare solver")]
+    public int ProofArtifact_Multirow_Bare() =>
+        RunBareExportedQuery("MultirowIdentity/two goals");
+
+    [Benchmark(Description = "Proof artifact: multirow query, generate log")]
+    public Task<long> ProofArtifact_Multirow_GenerateAsync() =>
+        GenerateExportedProofAsync("MultirowIdentity/two goals", check: false);
+
+    [Benchmark(Description = "Proof artifact: multirow query, generate and check")]
+    public Task<long> ProofArtifact_Multirow_GenerateAndCheckAsync() =>
+        GenerateExportedProofAsync("MultirowIdentity/two goals", check: true);
 
     // ----- Dispatcher with and without the proof cache (#207)
 
@@ -230,6 +299,54 @@ public class ProofDischargeBenchmarks : IDisposable
             solver.SetInitialValue(variable, value);
     }
 
+    private void RequireExportedQuery(string key)
+    {
+        if (!_exportedQueries.ContainsKey(key))
+            throw new InvalidOperationException(
+                $"Verification did not export benchmark query '{key}'. Available: "
+                + string.Join(", ", _exportedQueries.Keys)
+                + $". {_queryCaptureDetails}");
+    }
+
+    private int RunBareExportedQuery(string key)
+    {
+        using var context = new Context();
+        using var solver = SolverBounds.NewSolver(context);
+        var assertions = context.ParseSMTLIB2String(File.ReadAllText(_exportedQueries[key]));
+        solver.Assert(assertions);
+        var status = solver.Check();
+        if (status != Status.UNSATISFIABLE)
+            throw new InvalidOperationException($"Bare exported query '{key}' returned {status}.");
+        return assertions.Length;
+    }
+
+    private async Task<long> GenerateExportedProofAsync(string key, bool check)
+    {
+        var proofPath = Path.Combine(_cacheParentDir, $"proof-{Guid.NewGuid():N}.smt2");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            var result = check
+                ? await _proofLogGenerator.GenerateAndCheckAsync(
+                    _exportedQueries[key], proofPath, deadline.Token, CancellationToken.None).ConfigureAwait(false)
+                : await _proofLogGenerator.GenerateAsync(
+                    _exportedQueries[key], proofPath, deadline.Token, CancellationToken.None).ConfigureAwait(false);
+            var expected = check
+                ? ProofLogGenerationStatus.GeneratedAndChecked
+                : ProofLogGenerationStatus.Generated;
+            if (result.Status != expected)
+            {
+                throw new InvalidOperationException(
+                    $"Proof artifact query '{key}' returned {result.Status}, expected {expected}.");
+            }
+            return result.ProofLogBytes;
+        }
+        finally
+        {
+            if (File.Exists(proofPath)) File.Delete(proofPath);
+        }
+    }
+
     // ----- Source: one module covering all three encoding classes plus a
     // conjecture, so the dispatcher benchmarks exercise both claim kinds.
     //
@@ -259,6 +376,15 @@ public class ProofDischargeBenchmarks : IDisposable
           }
         {
           return n * 2;
+        }
+
+        pure MultirowIdentity(n: Integer): Integer
+          proof "two goals" forall (n) where n >= -1000000000 && n <= 1000000000 {
+            (n) == n
+            (n + 1) == n + 1
+          }
+        {
+          return n;
         }
 
         pure Sum(a: Decimal, b: Decimal): Decimal
@@ -291,6 +417,38 @@ public class ProofDischargeBenchmarks : IDisposable
           }
         {
           return amount * (1.0 - rate);
+        }
+        """;
+
+    private const string ExportedProofModuleSource = """
+        module Bench.ExportedProofs
+
+        pure Double(n: Integer): Integer
+          verify "integer" { (3) == 6 }
+          proof "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
+            (n) == n + n
+          }
+        {
+          return n * 2;
+        }
+
+        pure Sum(a: Decimal, b: Decimal): Decimal
+          verify "decimal" { (1.25, 2.50) == 3.75 }
+          proof "addition commutes" forall (a, b) where a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0 {
+            (a, b) == b + a
+          }
+        {
+          return a + b;
+        }
+
+        pure MultirowIdentity(n: Integer): Integer
+          verify "multirow" { (4) == 4 }
+          proof "two goals" forall (n) where n >= -1000000000 && n <= 1000000000 {
+            (n) == n
+            (n + 1) == n + 1
+          }
+        {
+          return n;
         }
         """;
 }
