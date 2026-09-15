@@ -95,57 +95,60 @@ public class TransitionCapabilityThreadingTests
         foreach (var host in new[] { "shape", "entity" })
         foreach (var position in new[] { "check", "rejection", "target", "update", "all" })
         foreach (var relation in new[] { "held", "missing", "empty" })
-        foreach (var spelling in new[] { "bare", "ufcs", "qualified", "self", "trait" })
+        foreach (var spelling in new[] { "bare", "ufcs", "qualified", "self", "trait", "shadowed-trait" })
         foreach (var targetSharesFunctionName in new[] { false, true })
             cells.Add(host, position, relation, spelling, targetSharesFunctionName);
         return cells;
     }
 
     [Fact]
-    public void Grid_HasEveryCombinationOfItsDeclaredAxes() => Assert.Equal(300, Cells().Count);
+    public void Grid_HasEveryCombinationOfItsDeclaredAxes() => Assert.Equal(360, Cells().Count);
 
     [Theory]
     [MemberData(nameof(Cells))]
     public void EveryTransitionPosition_ThreadsOrRefuses(
         string host, string position, string relation, string spelling, bool targetSharesFunctionName)
     {
+        var isTrait = spelling is "trait" or "shadowed-trait";
+        var traitName = spelling == "shadowed-trait" ? "Integer" : "HasN";
+        var numberType = spelling == "shadowed-trait" ? "Decimal" : "Integer";
         var call = spelling switch
         {
             "ufcs" => "n.Read()",
             "qualified" => "Lib.Read(n)",
-            "self" or "trait" => "self.Read()",
+            "self" or "trait" or "shadowed-trait" => "self.Read()",
             _ => "Read(n)",
         };
         var callee = $$"""
-            contextual Read({{(spelling == "self" ? "item: Item" : spelling == "trait" ? "item: HasN" : "n: Integer")}}): Integer
+            contextual Read({{(spelling == "self" ? "item: Item" : isTrait ? $"item: {traitName}" : $"n: {numberType}")}}): {{numberType}}
               {{(relation == "empty" ? "" : "using [Moment, CauseId]")}}
-              verify "reads" { ({{(spelling is "self" or "trait" ? "Item.Start" : "1")}}) == 1 }
+              verify "reads" { ({{(spelling == "self" || isTrait ? "Item.Start" : "1")}}) == 1 }
             {
-              return {{(spelling is "self" or "trait" ? "item.N" : "n")}};
+              return {{(spelling == "self" || isTrait ? "item.N" : "n")}};
             }
             """;
         var source = $$"""
             module App
             {{(spelling == "qualified" ? "import Lib" : callee)}}
 
-            {{(targetSharesFunctionName ? "contextual Live(n: Integer): Integer using [Collation] verify \"live\" { (1) == 1 } { return n; }" : "")}}
+            {{(targetSharesFunctionName ? $"contextual Live(n: {numberType}): {numberType} using [Collation] verify \"live\" {{ (1) == 1 }} {{ return n; }}" : "")}}
 
-            {{(spelling == "trait" ? "trait HasN { N: Integer }" : "")}}
+            {{(isTrait ? $"trait {traitName} {{ N: {numberType} }}" : "")}}
 
             union Status {
               Draft
-              Live(Value: Integer)
+              Live(Value: {{numberType}})
             }
-            error GoError { Bad(Value: Integer) }
+            error GoError { Bad(Value: {{numberType}}) }
 
-            {{host}} Item {{(spelling == "trait" ? ": HasN" : "")}} {
+            {{host}} Item {{(isTrait ? $": {traitName}" : "")}} {
               {{(host == "entity" ? "Id: Uuid" : "")}}
-              N: Integer
+              N: {{numberType}}
               Status: Status
 
               transitions on Status {
                 {{(relation == "missing" ? "using [Moment]" : "using [CauseId, Moment]")}}
-                Go(n: Integer) {
+                Go(n: {{numberType}}) {
                   Draft => Live({{(position is "target" or "all" ? call : "n")}})
                     check n > 0 && {{(position is "check" or "all" ? call : "n")}} > 0
                       rejects GoError.Bad({{(position is "rejection" or "all" ? call : "n")}})

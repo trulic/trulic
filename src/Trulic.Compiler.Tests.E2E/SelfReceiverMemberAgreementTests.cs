@@ -1,3 +1,4 @@
+using Trulic.Compiler.CodeGen;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -223,7 +224,8 @@ public class SelfReceiverMemberAgreementTests
             TypeRef.Simple(host.Name, host.Location),
             host.TraitImpls,
             host.Fields,
-            module.Declarations.OfType<FunctionDecl>());
+            module.Declarations.OfType<FunctionDecl>(),
+            EmitContext.Build([module]));
         members.TryGetValue(member, out var kind);
         return kind;
     }

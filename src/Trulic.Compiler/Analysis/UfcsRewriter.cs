@@ -3643,13 +3643,14 @@ internal static class UfcsRewriter
     /// widening comes from the type system rather than from a list kept here.
     /// </summary>
     internal static bool ResolvesOnReceiver(
-        FunctionDecl function, TypeRef receiverType, IReadOnlyList<TypeRef> receiverTraits)
+        FunctionDecl function, TypeRef receiverType, IReadOnlyList<TypeRef> receiverTraits,
+        CodeGen.EmitContext emitContext)
     {
         if (LowersUfcsCall(function, receiverType))
             return true;
         if (function.Kind == FunctionKind.Extern || function.Params.Count == 0)
             return false;
-        if (!CodeGen.FunctionEmitter.EmitsAsExtensionMethod(function))
+        if (!CodeGen.FunctionEmitter.EmitsAsExtensionMethod(function, emitContext))
             return false;
         if (TypeMatches(receiverType, function.Params[0].Type))
             return true;
@@ -3676,7 +3677,8 @@ internal static class UfcsRewriter
         TypeRef receiverType,
         IReadOnlyList<TypeRef> receiverTraits,
         IReadOnlyList<FieldDecl> receiverFields,
-        IEnumerable<FunctionDecl> visibleFunctions)
+        IEnumerable<FunctionDecl> visibleFunctions,
+        CodeGen.EmitContext emitContext)
     {
         // A name can be BOTH. A field and a function occupy different
         // declaration scopes, so `Note` may be a field the value position reads
@@ -3686,7 +3688,7 @@ internal static class UfcsRewriter
         foreach (var field in receiverFields)
             members[field.Name] = Add(members, field.Name, ReceiverMember.Field);
         foreach (var function in visibleFunctions)
-            if (ResolvesOnReceiver(function, receiverType, receiverTraits))
+            if (ResolvesOnReceiver(function, receiverType, receiverTraits, emitContext))
                 members[function.Name] = Add(members, function.Name, ReceiverMember.Function);
         return members;
 
