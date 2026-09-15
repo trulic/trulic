@@ -943,7 +943,7 @@ public static class DocumentationMarkdownEmitter
 
     /// <summary>
     /// Renders every <c>example</c> block. A header line labels the example
-    /// (with an optional description). Examples that carry field assignments
+    /// (with optional documentation). Examples that carry field assignments
     /// render them as a fenced <c>trulic</c> block; examples without any
     /// assignments emit only the header line (no placeholder is inserted).
     /// A value assigned to a field carrying a redacting tag (<c>@Secret</c> /
@@ -960,8 +960,6 @@ public static class DocumentationMarkdownEmitter
             sb.Append("**Example `").Append(ex.Name).Append("`**");
             if (ex.Doc is not null)
                 sb.Append(" — ").Append(EscapePipe(SummarizeDoc(ex.Doc)));
-            else if (ex.Description is not null)
-                sb.Append(" — ").Append(EscapePipe(ex.Description));
             sb.Append("\n\n");
 
             if (ex.Assignments.Count == 0)

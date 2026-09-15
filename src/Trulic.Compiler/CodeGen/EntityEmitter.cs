@@ -104,7 +104,8 @@ public static class EntityEmitter
             [.. (docChecks ?? decl.Checks).Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]));
         sections.Add(new RemarksBulletSection(
             "Examples",
-            [.. decl.Examples.Select(e => new RemarkBullet(e.Name, e.Description ?? ""))]));
+            [.. decl.Examples.Select(e => new RemarkBullet(
+                e.Name, e.Doc is null ? "" : DocCommentNormalizer.Normalize(e.Doc.Text)))]));
         if (decl.Transitions is not null)
         {
             var bullets = new List<RemarkBullet>();
@@ -212,12 +213,13 @@ public static class EntityEmitter
     private static void EmitExample(StringBuilder sb, string entityName, ExampleBlock example,
         IReadOnlyList<FieldDecl> fields)
     {
-        // Name/description flow into an XML `<summary>`; route both through the
+        // Name/docs flow into an XML `<summary>`; route both through the
         // XML-escape helper (#503) so a `<`, `>`, or `&` cannot produce malformed
         // generated doc comments.
-        var exampleDesc = example.Description is not null
-            ? $" - {CommonEmitter.EscapeXmlText(example.Description)}"
-            : "";
+        var exampleDoc = example.Doc is null ? "" : DocCommentNormalizer.Normalize(example.Doc.Text);
+        var exampleDesc = exampleDoc.Length == 0
+            ? ""
+            : $" - {CommonEmitter.EscapeXmlText(exampleDoc)}";
         sb.AppendLine($"    /// <summary>Example: {CommonEmitter.EscapeXmlText(example.Name)}{exampleDesc}</summary>");
         sb.AppendLine($"    public static readonly {entityName} {example.Name} = new(");
 

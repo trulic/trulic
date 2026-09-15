@@ -397,6 +397,18 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
+    public void Example_AcceptsDocs_RejectsLegacyDescription()
+    {
+        var schema = LoadSchema();
+        SchemaRegistry.Global.Register(schema);
+        var item = JsonSchema.FromText(
+            "{\"$ref\": \"https://trulic.dev/spec/doc-artifact.schema.json#/$defs/example\"}");
+
+        Assert.True(item.Evaluate(JsonNode.Parse("{\"name\":\"Standard\",\"docs\":\"Canonical fixture.\"}")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("{\"name\":\"Standard\",\"description\":\"Legacy fixture.\"}")).IsValid);
+    }
+
+    [Fact]
     public void SchemaVersion_MatchesEmitterVersion()
     {
         // Force a test failure when the version constant in the emitter is

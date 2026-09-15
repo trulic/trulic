@@ -172,6 +172,10 @@ public record FunctionDecl(
     public IReadOnlyList<ProofBlock> ProofBlocks { get; init; } = Array.Empty<ProofBlock>();
     public IReadOnlyList<ConjectureBlock> ConjectureBlocks { get; init; } = Array.Empty<ConjectureBlock>();
 
+    internal SourceLocation? RejectsClauseLocation { get; init; }
+    internal SourceLocation? CapabilitiesClauseLocation { get; init; }
+    internal SourceLocation? FulfillsClauseLocation { get; init; }
+
     /// <summary>
     /// Tag annotations on the return type (`): @Tag* TypeRef`), kept separate
     /// from <see cref="ReturnType"/> the same way <see cref="ParamDecl"/> keeps
@@ -266,7 +270,6 @@ public record ForbiddenTransitionEntry(
 public record ExampleBlock(
     string Name,
     IReadOnlyList<FieldAssignment> Assignments,
-    string? Description,
     SourceLocation Location
 ) : AstNode(Location)
 {

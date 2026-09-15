@@ -1048,7 +1048,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close example `{name.Value}`");
-        return Spanned(new ExampleBlock(name.Value, fields, null, loc) { Doc = doc });
+        return Spanned(new ExampleBlock(name.Value, fields, loc) { Doc = doc });
     }
 
     // -------------------------------------------------------------------------
@@ -1272,6 +1272,9 @@ public sealed partial class Parser
         TypeRef? rejects = null;
         IReadOnlyList<string>? capabilities = null;
         IReadOnlyList<string>? fulfills = null;
+        SourceLocation? rejectsClauseLocation = null;
+        SourceLocation? capabilitiesClauseLocation = null;
+        SourceLocation? fulfillsClauseLocation = null;
         var checks = new List<CheckClause>();
         var verifies = new List<VerifyBlock>();
         var proofs = new List<ProofBlock>();
@@ -1284,6 +1287,7 @@ public sealed partial class Parser
                 if (rejects is not null)
                     throw DuplicateSignatureClause("rejects");
 
+                rejectsClauseLocation = Loc;
                 Advance();
                 rejects = ParseTypeRefInternal();
             }
@@ -1292,6 +1296,7 @@ public sealed partial class Parser
                 if (capabilities is not null)
                     throw DuplicateSignatureClause("using");
 
+                capabilitiesClauseLocation = Loc;
                 capabilities = ParseUsingCapabilities();
             }
             else if (Kind == TokenKind.Fulfills)
@@ -1299,6 +1304,7 @@ public sealed partial class Parser
                 if (fulfills is not null)
                     throw DuplicateSignatureClause("fulfills");
 
+                fulfillsClauseLocation = Loc;
                 fulfills = ParseFulfillsClause();
             }
             else if (Kind == TokenKind.Check)
@@ -1348,6 +1354,9 @@ public sealed partial class Parser
             ProofBlocks = proofs,
             ConjectureBlocks = conjectures,
             ReturnTags = returnTags,
+            RejectsClauseLocation = rejectsClauseLocation,
+            CapabilitiesClauseLocation = capabilitiesClauseLocation,
+            FulfillsClauseLocation = fulfillsClauseLocation,
         });
     }
 

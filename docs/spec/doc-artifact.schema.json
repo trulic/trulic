@@ -240,7 +240,6 @@
       "properties": {
         "name": { "type": "string" },
         "docs": { "type": "string", "description": "Documentation from a `///` comment on the example." },
-        "description": { "type": "string" },
         "assignments": {
           "type": "array",
           "items": { "$ref": "#/$defs/exampleAssignment" },

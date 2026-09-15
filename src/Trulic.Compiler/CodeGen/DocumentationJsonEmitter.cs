@@ -494,8 +494,6 @@ public static class DocumentationJsonEmitter
         w.WriteStartObject();
         w.WriteString("name", ex.Name);
         WriteDoc(w, ex.Doc);
-        if (ex.Description is not null)
-            w.WriteString("description", ex.Description);
         if (ex.Assignments.Count > 0)
         {
             w.WriteStartArray("assignments");

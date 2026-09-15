@@ -574,7 +574,9 @@ public class DocumentationJsonEmitterTests
         var module = doc.RootElement.GetProperty("modules")[0];
         var shape = module.GetProperty("shapes")[0];
 
-        Assert.Equal("The standard fixture.", shape.GetProperty("examples")[0].GetProperty("docs").GetString());
+        var example = shape.GetProperty("examples")[0];
+        Assert.Equal("The standard fixture.", example.GetProperty("docs").GetString());
+        Assert.False(example.TryGetProperty("description", out _));
         var graph = shape.GetProperty("transitionGraph");
         Assert.Equal("Advances the state.", graph.GetProperty("transitions")[0].GetProperty("docs").GetString());
         Assert.Equal("Checks the transition.", graph.GetProperty("verifications")[0].GetProperty("docs").GetString());

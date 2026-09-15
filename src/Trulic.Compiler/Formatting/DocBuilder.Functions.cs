@@ -9,6 +9,17 @@ namespace Trulic.Compiler.Formatting;
 
 internal sealed partial class DocBuilder
 {
+    private enum FunctionSpecCategory
+    {
+        Rejects,
+        Capabilities,
+        Fulfills,
+        Check,
+        Verify,
+        Proof,
+        Conjecture,
+    }
+
     // -------------------------------------------------------------------------
     // Functions
     // -------------------------------------------------------------------------
@@ -28,32 +39,56 @@ internal sealed partial class DocBuilder
             ParamList(f.Params),
             T(": " + returnTags + TypeRefText(f.ReturnType)));
 
-        var spec = new List<Doc>();
-        void AppendSpec(AstNode node, System.Func<Doc> build)
-        {
-            AppendMemberLeading(spec, _trivia.TakeLeadingBefore(node.Location.Line), isFirst: spec.Count == 0);
-            var doc = build();
-            var trailing = _trivia.TakeTrailing(node.Location.Line);
-            spec.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
-        }
+        var pending = new List<(int SourceLine, FunctionSpecCategory Category, int Sequence,
+            int SelfLine, bool TakesTrailing, System.Func<Doc> Build)>();
+        var sequence = 0;
+        void AddSpec(int sourceLine, FunctionSpecCategory category, int selfLine,
+            bool takesTrailing, System.Func<Doc> build) =>
+            pending.Add((sourceLine, category, sequence++, selfLine, takesTrailing, build));
+
         if (f.Rejects is not null)
-            spec.Add(T("rejects " + TypeRefText(f.Rejects)));
+            AddSpec(f.RejectsClauseLocation?.Line ?? f.Rejects.Location.Line, FunctionSpecCategory.Rejects,
+                f.RejectsClauseLocation?.Line ?? f.Rejects.Location.Line, true,
+                () => T("rejects " + TypeRefText(f.Rejects)));
         if (f.Capabilities.Count > 0)
-            spec.Add(T("using [" + string.Join(", ", f.Capabilities) + "]"));
+            AddSpec(f.CapabilitiesClauseLocation?.Line ?? f.Location.Line, FunctionSpecCategory.Capabilities,
+                f.CapabilitiesClauseLocation?.Line ?? f.Location.Line, true,
+                () => T("using [" + string.Join(", ", f.Capabilities) + "]"));
         if (f.Fulfills.Count > 0)
-            spec.Add(FulfillsClause(f.Fulfills));
+            AddSpec(f.FulfillsClauseLocation?.Line ?? f.Location.Line, FunctionSpecCategory.Fulfills,
+                f.FulfillsClauseLocation?.Line ?? f.Location.Line, true,
+                () => FulfillsClause(f.Fulfills));
         foreach (var c in f.Checks)
-            AppendSpec(c, () => BuildCheckClause(c));
+            AddSpec(c.Location.Line, FunctionSpecCategory.Check, c.Location.Line, true, () => BuildCheckClause(c));
         foreach (var v in f.VerifyBlocks)
         {
             var topLine = v.Doc?.Location.Line ?? v.Location.Line;
-            AppendMemberLeading(spec, _trivia.TakeLeadingBefore(topLine), isFirst: spec.Count == 0);
-            spec.Add(BuildVerifyBlock(v, VerifyInputStyle.Function));
+            AddSpec(topLine, FunctionSpecCategory.Verify, v.Location.Line, false,
+                () => BuildVerifyBlock(v, VerifyInputStyle.Function));
         }
         foreach (var p in f.ProofBlocks)
-            AppendSpec(p, () => BuildQuantified("proof", p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills, p.End?.Line ?? p.Location.Line));
+            AddSpec(p.Location.Line, FunctionSpecCategory.Proof, p.Location.Line, true,
+                () => BuildQuantified("proof", p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills, p.End?.Line ?? p.Location.Line));
         foreach (var cj in f.ConjectureBlocks)
-            AppendSpec(cj, () => BuildQuantified("conjecture", cj.Name, cj.Bindings, cj.Where, cj.Assertions, cj.Fulfills, cj.End?.Line ?? cj.Location.Line));
+            AddSpec(cj.Location.Line, FunctionSpecCategory.Conjecture, cj.Location.Line, true,
+                () => BuildQuantified("conjecture", cj.Name, cj.Bindings, cj.Where, cj.Assertions, cj.Fulfills, cj.End?.Line ?? cj.Location.Line));
+
+        var captured = new List<(FunctionSpecCategory Category, int Sequence, List<LeadingLine> Leading, Doc Content)>();
+        foreach (var item in pending.OrderBy(item => item.SourceLine).ThenBy(item => item.Sequence))
+        {
+            var leading = _trivia.TakeLeadingBefore(item.SourceLine);
+            var content = item.Build();
+            if (item.TakesTrailing && _trivia.TakeTrailing(item.SelfLine) is { } trailing)
+                content = Doc.Concat(content, T("  "), trailing);
+            captured.Add((item.Category, item.Sequence, leading, content));
+        }
+
+        var spec = new List<Doc>();
+        foreach (var item in captured.OrderBy(item => item.Category).ThenBy(item => item.Sequence))
+        {
+            AppendMemberLeading(spec, item.Leading, isFirst: spec.Count == 0);
+            spec.Add(item.Content);
+        }
 
         var doc = header;
         if (spec.Count > 0)
