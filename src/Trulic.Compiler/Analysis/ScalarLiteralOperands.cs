@@ -89,11 +89,12 @@ public static class ScalarLiteralOperands
     /// three separate builds would answer the same question three times.
     /// </para>
     /// </summary>
-    public static (IReadOnlyDictionary<SourceLocation, string> Spellings,
+    internal static (IReadOnlyDictionary<SourceLocation, string> Spellings,
                    IReadOnlyDictionary<SourceLocation, string> Operands,
                    IReadOnlyDictionary<TemporalMembers.Site, string> TimeComponents,
                    IReadOnlyDictionary<TemporalMembers.Site, string> TimeRejections,
-                   IReadOnlyDictionary<BytesMembers.Site, string> BytesMemberShapes) EmitMaps(
+                   IReadOnlyDictionary<BytesMembers.Site, string> BytesMemberShapes,
+                   IReadOnlyDictionary<IntrinsicOperations.Site, IntrinsicOperations.Found> IntrinsicOperations) EmitMaps(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
@@ -130,7 +131,8 @@ public static class ScalarLiteralOperands
         {
             if (entry.Value.Shape is { } shape) bytesMembers[entry.Key] = shape;
         }
-        return (spellings, operands, temporal, rejections, bytesMembers);
+        return (spellings, operands, temporal, rejections, bytesMembers,
+            IntrinsicOperations.Collect(module, analysis));
     }
 
     private static bool IsCandidate(AstNode node) =>

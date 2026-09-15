@@ -301,8 +301,8 @@ public static class DivisionGuardAnalyzer
     /// is bound here at all, and so whether the parameter list may be consulted
     /// for it. <see cref="BoundSite.Scope"/> is TYPED: it says what a bound
     /// name holds. Reading `Scope` alone would fall back to the parameter for
-    /// a lambda parameter, which `Scope` deliberately leaves untyped — the
-    /// shadow would go unseen and the guard would be dropped.
+    /// an unowned lambda parameter, which `Scope` leaves untyped — the shadow
+    /// would go unseen and the guard would be dropped.
     /// </para>
     /// <para>
     /// So a rebound name takes the binder's OWN type, and a binding `Scope`

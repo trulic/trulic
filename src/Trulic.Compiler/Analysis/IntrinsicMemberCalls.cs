@@ -18,10 +18,10 @@ public static class IntrinsicMemberCalls
 {
     private static readonly string[] CollectionAndStringNames =
     [
-        "add", "contains", "containsKey", "get", "set",
-        "map", "filter", "sort", "split",
+        "add", "contains", "containsKey", "get", "set", "remove",
+        "map", "filter", "sort", "distinct", "flatten", "split", "slice", "startsWith", "endsWith",
         "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
-        "head", "firstOrNone", "length", "text",
+        "head", "firstOrNone", "last", "length", "text",
         "take", "drop", "reverse",
         "keys", "values",
         "toLower", "toUpper",
@@ -52,7 +52,7 @@ public static class IntrinsicMemberCalls
     /// </summary>
     private static readonly HashSet<string> BooleanResults = new(StringComparer.Ordinal)
     {
-        "contains", "containsKey",
+        "contains", "containsKey", "startsWith", "endsWith",
         "any", "exists", "some", "all", "forall", "every",
     };
 
@@ -76,7 +76,7 @@ public static class IntrinsicMemberCalls
     /// </summary>
     private static readonly HashSet<string> ZeroArity = new(StringComparer.Ordinal)
     {
-        "head", "firstOrNone", "length", "text", "reverse",
+        "head", "firstOrNone", "last", "flatten", "length", "text", "reverse",
         "keys", "values",
     };
 
@@ -168,4 +168,5 @@ public static class IntrinsicMemberCalls
     /// for the unknown-member-call diagnostic (#391).
     /// </summary>
     public static IReadOnlyCollection<string> All => NamesView;
+
 }

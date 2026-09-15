@@ -12,26 +12,15 @@ articles. AGENTS.md ("Pull requests") states the rule.
 ## Problem
 
 <!--
-What is wrong today, and why it matters. Show it in Trulic — the module that
-fails, or that gives the wrong result:
-
-```trulic
-pure AddItem(order: Order, item: LineItem): Order
-  rejects ItemLimitError
-  verify "Item limit rejects" {
-    (Order.Full, LineItem.Standard) rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
-  }
-{
-  return order with { Items: order.Items.add(item) };
-}
-```
+Describe the problem and its effect. Choose evidence as specified in
+AGENTS.md ("Pull requests").
 -->
 
 ## Solution
 
 <!--
-What the change does. Show the same module after the change, and the `verify`
-block or the diagnostic that moves.
+Describe the change and its result. Use the corresponding evidence from
+the Problem section, as specified in AGENTS.md ("Pull requests").
 -->
 
 ## Linked issues

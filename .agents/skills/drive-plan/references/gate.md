@@ -34,8 +34,8 @@ builder unless marked coordinator.
   the head and base SHA it compared, so the builder reads every source in
   one place and each finding has a durable record. One agent per pick,
   each its own lens:
-  - **Standards & spec** → the repo's own review skill (`/code-review` or
-    equivalent): its documented conventions, plus the originating issue
+  - **Standards & spec** → the repo's documented review conventions, plus
+    the originating issue
     or, for an issue-less item, the specification the brief designates.
   - **Expert perspectives** → `/review-with-personas`: several specialist
     lenses over one diff.

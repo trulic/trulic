@@ -403,6 +403,36 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<Analysis.BytesMembers.Site, string>? shapesBySite) =>
         _bytesMembers = shapesBySite;
 
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.IntrinsicOperations.Site, Analysis.IntrinsicOperations.Found>?
+        _intrinsicOperations;
+
+    internal static void SetIntrinsicOperations(
+        IReadOnlyDictionary<Analysis.IntrinsicOperations.Site, Analysis.IntrinsicOperations.Found>? operations) =>
+        _intrinsicOperations = operations;
+
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>?
+        _numericListElementTargets;
+
+    internal static void SetNumericListElementTargets(
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? targets) =>
+        _numericListElementTargets = targets;
+
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, string>? _boundTypeNamespaces;
+
+    internal static void SetBoundTypeNamespaces(
+        IReadOnlyDictionary<string, string>? namespaces) =>
+        _boundTypeNamespaces = namespaces;
+
+    private static Analysis.IntrinsicOperations.Found? IntrinsicOperationOf(AstNode node) =>
+        _intrinsicOperations is { } operations
+        && operations.TryGetValue(
+            new Analysis.IntrinsicOperations.Site(node.Location, node.End), out var operation)
+            ? operation
+            : null;
+
     /// <summary>The C# shape this node lowers to as a member on a byte string,
     /// or null when it names none.</summary>
     private static string? BytesShapeOf(AstNode node) =>
@@ -642,6 +672,8 @@ public static class ExpressionEmitter
         _calleeParamsFromBuild = null;
         _aliasBases = null;
         _bytesMembers = null;
+        _intrinsicOperations = null;
+        _boundTypeNamespaces = null;
         _liftableAliases = null;
     }
 
@@ -1301,6 +1333,10 @@ public static class ExpressionEmitter
             when BytesShapeOf(bytesQualified) is { } qualifiedShape
                  && BytesReceiverOf(bytesQualified) is { } qualifiedReceiver
             => FormatTemporal(qualifiedShape, Emit(qualifiedReceiver)),
+        QualifiedIdentifierExpr intrinsicQualified
+            when IntrinsicOperationOf(intrinsicQualified) is { } operation
+                 && IntrinsicReceiverOf(intrinsicQualified) is { } receiver
+            => EmitIntrinsicOperation(operation, receiver, []),
         QualifiedIdentifierExpr qid => EmitQualifiedIdentifier(qid),
         BinaryExpr bin => EmitBinary(bin),
         UnaryExpr un => EmitUnary(un),
@@ -1938,56 +1974,69 @@ public static class ExpressionEmitter
     // without taking a dependency on CodeGen. Codegen's intrinsic dispatch
     // is driven by the maps below; the set is kept in sync by convention.
 
-    /// <summary>Methods that map directly to TrulicList/TrulicMap native methods.</summary>
-    private static readonly Dictionary<string, string> NativeMethodMap = new()
+    internal enum MemberLoweringRoute
     {
-        { ".add", ".Add" },
-        { ".contains", ".Contains" },
-        { ".containsKey", ".ContainsKey" },
-        { ".get", ".Get" },
-        { ".set", ".Set" },
-    };
+        Native,
+        Materialized,
+        Scalar,
+        Option,
+        Case,
+        Split,
+        Slice,
+        StartsWith,
+        EndsWith,
+        Flatten,
+    }
 
-    /// <summary>LINQ(-shaped) methods that return collections — must be
-    /// materialized as TrulicList, the one list type the emitted surface uses
-    /// (#728). `.sort` lowers to the runtime's TrulicSortBy extension rather
-    /// than raw OrderBy: the default comparer for a string key is
-    /// CurrentCulture, and Trulic orders a string by code point (§3.1.2,
-    /// ADR-0032).</summary>
-    private static readonly Dictionary<string, string> CollectionLinqMap = new()
+    internal enum MemberContractOwner
     {
-        { ".map", ".Select" },
-        { ".filter", ".Where" },
-        { ".sort", ".TrulicSortBy" },
-        // `.take` / `.drop` count in `long`, which LINQ's int-counted Take and
-        // Skip cannot accept; the runtime extensions carry the clamp that makes
-        // both members total (#729).
-        { ".take", ".TrulicTake" },
-        { ".drop", ".TrulicDrop" },
-        { ".reverse", ".Reverse" },
-        // Map read-back. Both enumerate in ascending key order, which §3.12
-        // promises and the sorted store already gives (#729).
-        { ".keys", ".TrulicKeys" },
-        { ".values", ".TrulicValues" },
-    };
+        CollectionOperation,
+        IntrinsicSignature,
+        Other,
+    }
 
-    /// <summary>LINQ methods that return scalars — no wrapping needed.</summary>
-    private static readonly Dictionary<string, string> ScalarLinqMap = new()
-    {
-        { ".fold", ".Aggregate" },
-        { ".reduce", ".Aggregate" },
-        { ".any", ".Any" },
-        { ".exists", ".Any" },
-        { ".some", ".Any" },
-        { ".all", ".All" },
-        { ".forall", ".All" },
-        { ".every", ".All" },
-    };
+    internal sealed record MemberLowering(
+        string Suffix,
+        string? HostMember,
+        MemberLoweringRoute Route,
+        MemberContractOwner ContractOwner);
 
-    private static readonly HashSet<string> OptionWrappedMethods = new()
-    {
-        ".head", ".firstOrNone"
-    };
+    private static readonly MemberLowering[] MemberLowerings =
+    [
+        new(".add", ".Add", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
+        new(".contains", ".Contains", MemberLoweringRoute.Native, MemberContractOwner.Other),
+        new(".containsKey", ".ContainsKey", MemberLoweringRoute.Native, MemberContractOwner.Other),
+        new(".get", ".Get", MemberLoweringRoute.Native, MemberContractOwner.Other),
+        new(".set", ".Set", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
+        new(".remove", ".Remove", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
+        new(".distinct", ".Distinct", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
+        new(".map", ".Select", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".filter", ".Where", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".sort", ".TrulicSortBy", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".take", ".TrulicTake", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".drop", ".TrulicDrop", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".reverse", ".Reverse", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".keys", ".TrulicKeys", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".values", ".TrulicValues", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".fold", ".Aggregate", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".reduce", ".Aggregate", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".any", ".Any", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".exists", ".Any", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".some", ".Any", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".all", ".All", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".forall", ".All", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".every", ".All", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".head", ".First", MemberLoweringRoute.Option, MemberContractOwner.Other),
+        new(".firstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.Other),
+        new(".last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
+        new(".toLower", "ToLower", MemberLoweringRoute.Case, MemberContractOwner.Other),
+        new(".toUpper", "ToUpper", MemberLoweringRoute.Case, MemberContractOwner.Other),
+        new(".split", null, MemberLoweringRoute.Split, MemberContractOwner.CollectionOperation),
+        new(".slice", null, MemberLoweringRoute.Slice, MemberContractOwner.IntrinsicSignature),
+        new(".startsWith", null, MemberLoweringRoute.StartsWith, MemberContractOwner.IntrinsicSignature),
+        new(".endsWith", null, MemberLoweringRoute.EndsWith, MemberContractOwner.IntrinsicSignature),
+        new(".flatten", null, MemberLoweringRoute.Flatten, MemberContractOwner.IntrinsicSignature),
+    ];
 
     /// <summary>How one compile-time constructor lowers: the argument count it
     /// requires (<c>null</c> accepts any, which is what the <c>Bytes</c> forms
@@ -2113,19 +2162,6 @@ public static class ExpressionEmitter
             ? constructor
             : null;
 
-    /// <summary>The names <see cref="EmitCall"/> lowers through a branch of its
-    /// own rather than a dispatch table.</summary>
-    private static readonly string[] BespokeLoweredMethods =
-        [.. new[] { "split", "length", "text", "toLower", "toUpper" }
-            .Concat(Analysis.TemporalMembers.CallNames)];
-
-    /// <summary>The case mappings and the runtime member each lowers to.</summary>
-    private static readonly Dictionary<string, string> CaseMappingMethods = new()
-    {
-        { ".toLower", "ToLower" },
-        { ".toUpper", "ToUpper" },
-    };
-
     /// <summary>
     /// Every method name <see cref="EmitCall"/> lowers as an intrinsic, READ OFF
     /// the tables it dispatches on rather than listed again.
@@ -2143,12 +2179,9 @@ public static class ExpressionEmitter
     /// </para>
     /// </summary>
     private static readonly HashSet<string> IntrinsicMethodNames = new(
-        NativeMethodMap.Keys
-            .Concat(CollectionLinqMap.Keys)
-            .Concat(ScalarLinqMap.Keys)
-            .Concat(OptionWrappedMethods)
-            .Select(name => name.TrimStart('.'))
-            .Concat(BespokeLoweredMethods),
+        MemberLowerings.Select(lowering => lowering.Suffix.TrimStart('.'))
+            .Concat(new[] { "length", "text" })
+            .Concat(Analysis.TemporalMembers.CallNames),
         StringComparer.Ordinal);
 
     /// <summary>
@@ -2160,6 +2193,22 @@ public static class ExpressionEmitter
     /// </summary>
     internal static IReadOnlyCollection<string> LoweredMethodNames { get; } =
         new ReadOnlyCollection<string>([.. IntrinsicMethodNames]);
+
+    internal static IReadOnlyCollection<string> CollectionContractMethodNames { get; } =
+        CollectionContractMethodNamesFor(MemberLowerings);
+
+    internal static IReadOnlyCollection<string> CollectionContractMethodNamesFor(
+        IEnumerable<MemberLowering> lowerings) =>
+        new ReadOnlyCollection<string>(lowerings
+            .Where(RequiresCollectionContract)
+            .Select(lowering => lowering.Suffix.TrimStart('.'))
+            .ToList());
+
+    private static bool RequiresCollectionContract(MemberLowering lowering) =>
+        lowering.ContractOwner == MemberContractOwner.CollectionOperation
+        || lowering.Route is MemberLoweringRoute.Materialized
+            or MemberLoweringRoute.Scalar
+            or MemberLoweringRoute.Split;
 
     /// <summary>
     /// Whether <see cref="EmitCall"/> lowers this call through an intrinsic rule
@@ -2225,6 +2274,12 @@ public static class ExpressionEmitter
                 call.Arguments.Count == 1 ? Emit(call.Arguments[0]) : null);
         }
 
+        if (IntrinsicOperationOf(call) is { } operation
+            && IntrinsicReceiverOf(call.Target) is { } intrinsicReceiver)
+        {
+            return EmitIntrinsicOperation(operation, intrinsicReceiver, call.Arguments, foldSeedWidth);
+        }
+
         // `at.in(zone)` — the one projection that takes a zone (#795,
         // ADR-0029). Lowered from the same table the parenless components come
         // from, so the type the analysis tier reads and the C# an author gets
@@ -2258,6 +2313,9 @@ public static class ExpressionEmitter
                 : Emit(call.Target);
         var args = string.Join(", ", call.Arguments.Select(Emit));
 
+        if (TypedIntrinsicName(call.Target) is not null)
+            return EmitDeclaredCall(call, target, args);
+
         if (TryEmitMemberIntrinsic(target, args, call.Arguments, foldSeedWidth) is { } memberIntrinsic)
             return memberIntrinsic;
 
@@ -2287,87 +2345,133 @@ public static class ExpressionEmitter
         IReadOnlyList<AstNode> arguments,
         string? foldSeedWidth)
     {
-        // Native TrulicList/TrulicMap methods — direct call
-        foreach (var kvp in NativeMethodMap)
+        foreach (var lowering in MemberLowerings)
         {
-            if (target.EndsWith(kvp.Key))
+            if (!target.EndsWith(lowering.Suffix)) continue;
+            var obj = target.Substring(0, target.Length - lowering.Suffix.Length);
+            switch (lowering.Route)
             {
-                var obj = target.Substring(0, target.Length - kvp.Key.Length);
-                return string.IsNullOrEmpty(args)
-                    ? $"{obj}{kvp.Value}()"
-                    : $"{obj}{kvp.Value}({args})";
+                case MemberLoweringRoute.Native:
+                    return string.IsNullOrEmpty(args)
+                        ? $"{obj}{lowering.HostMember}()"
+                        : $"{obj}{lowering.HostMember}({args})";
+                case MemberLoweringRoute.Materialized:
+                {
+                    var call = string.IsNullOrEmpty(args)
+                        ? $"{obj}{lowering.HostMember}()"
+                        : $"{obj}{lowering.HostMember}({args})";
+                    return $"TrulicList.From({call})";
+                }
+                case MemberLoweringRoute.Scalar:
+                {
+                    var scalarArgs = lowering.HostMember == ".Aggregate"
+                        ? EmitAggregateArgs(arguments, foldSeedWidth)
+                        : args;
+                    return string.IsNullOrEmpty(scalarArgs)
+                        ? $"{obj}{lowering.HostMember}()"
+                        : $"{obj}{lowering.HostMember}({scalarArgs})";
+                }
+                case MemberLoweringRoute.Option:
+                {
+                    var seq = NextSeqTemp();
+                    return $"({obj} is var {seq} && {seq}.Any() ? Option.Some({seq}{lowering.HostMember}()) : default)";
+                }
+                case MemberLoweringRoute.Case:
+                    return $"TrulicCase.{lowering.HostMember}((string)({obj}), {args})";
+                case MemberLoweringRoute.Split:
+                    return $"((string)({obj})).Split({args})";
+                case MemberLoweringRoute.Slice:
+                    return $"TrulicString.Slice((string)({obj}), {args})";
+                case MemberLoweringRoute.StartsWith:
+                    return $"TrulicString.StartsWith((string)({obj}), {args})";
+                case MemberLoweringRoute.EndsWith:
+                    return $"TrulicString.EndsWith((string)({obj}), {args})";
+                case MemberLoweringRoute.Flatten:
+                    return $"TrulicList.Flatten({obj})";
+                default:
+                    throw new InvalidOperationException("Unknown intrinsic member lowering route.");
             }
-        }
-
-        // Collection-returning LINQ — materialize as TrulicList. An
-        // ImmutableList result reaches an intrinsic helper through a `var`
-        // binding with no declared type to convert it, and C# generic inference
-        // ignores the user-defined conversion, so the helper's TrulicList
-        // overload is dropped and the call binds elsewhere or not at all (#728).
-        foreach (var kvp in CollectionLinqMap)
-        {
-            if (target.EndsWith(kvp.Key))
-            {
-                var obj = target.Substring(0, target.Length - kvp.Key.Length);
-                var linqCall = string.IsNullOrEmpty(args)
-                    ? $"{obj}{kvp.Value}()"
-                    : $"{obj}{kvp.Value}({args})";
-                return $"TrulicList.From({linqCall})";
-            }
-        }
-
-        // Scalar-returning LINQ — no wrapping. Aggregate expects an
-        // uncurried (acc, x) => ... but .fold / .reduce parse the binder as
-        // nested LambdaExpr (acc => x => ...); flatten the trailing lambda
-        // arg so the emitted C# matches Aggregate's delegate signature.
-        foreach (var kvp in ScalarLinqMap)
-        {
-            if (target.EndsWith(kvp.Key))
-            {
-                var obj = target.Substring(0, target.Length - kvp.Key.Length);
-                var scalarArgs = kvp.Value == ".Aggregate"
-                    ? EmitAggregateArgs(arguments, foldSeedWidth)
-                    : args;
-                return string.IsNullOrEmpty(scalarArgs)
-                    ? $"{obj}{kvp.Value}()"
-                    : $"{obj}{kvp.Value}({scalarArgs})";
-            }
-        }
-
-        // Option-wrapped methods (.head, .firstOrNone). Each gets a unique
-        // pattern variable so two in one statement don't collide (#465).
-        foreach (var method in OptionWrappedMethods)
-        {
-            if (target.EndsWith(method))
-            {
-                var obj = target.Substring(0, target.Length - method.Length);
-                var seq = NextSeqTemp();
-                return $"({obj} is var {seq} && {seq}.Any() ? Option.Some({seq}.First()) : default)";
-            }
-        }
-
-        // String split — coerce the receiver to string so a constrained
-        // string-alias receiver (e.g. Email) resolves via its implicit
-        // conversion; a plain string receiver casts to itself.
-        // Case mapping under an EXPLICIT locale (#729). The receiver is cast
-        // to string so a constrained string alias resolves through its implicit
-        // conversion, exactly as `.split` does.
-        foreach (var name in CaseMappingMethods)
-        {
-            if (target.EndsWith(name.Key))
-            {
-                var obj = target.Substring(0, target.Length - name.Key.Length);
-                return $"TrulicCase.{name.Value}((string)({obj}), {args})";
-            }
-        }
-
-        if (target.EndsWith(".split"))
-        {
-            var obj = target.Substring(0, target.Length - ".split".Length);
-            return $"((string)({obj})).Split({args})";
         }
 
         return null;
+    }
+
+    private static AstNode? IntrinsicReceiverOf(AstNode target) => target switch
+    {
+        MemberAccessExpr member => member.Object,
+        QualifiedIdentifierExpr { Parts.Count: 2 } path =>
+            new IdentifierExpr(path.Parts[0], path.Location),
+        QualifiedIdentifierExpr { Parts.Count: > 2 } path =>
+            new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+        _ => null,
+    };
+
+    private static string EmitIntrinsicOperation(
+        Analysis.IntrinsicOperations.Found operation,
+        AstNode receiver,
+        IReadOnlyList<AstNode> arguments,
+        string? foldSeedWidth = null)
+    {
+        if (!operation.HasCompletePlan)
+            throw new InvalidOperationException(
+                $"Intrinsic '{operation.Name}' has no complete conversion plan.");
+        var value = UnwrapAlias(EmitReceiver(receiver), operation.AliasHops);
+        if (operation.Signature is null)
+        {
+            var target = value + "." + operation.Name;
+            var emittedArguments = string.Join(", ", arguments.Select(Emit));
+            return TryEmitMemberIntrinsic(target, emittedArguments, arguments, foldSeedWidth)
+                ?? throw new InvalidOperationException("Unknown collection operation.");
+        }
+        var args = arguments.Select((argument, index) =>
+            EmitIntrinsicArgument(argument, operation.Conversions[index]!)).ToList();
+        return operation.Name switch
+        {
+            "startsWith" => $"TrulicString.StartsWith({value}, {args[0]})",
+            "endsWith" => $"TrulicString.EndsWith({value}, {args[0]})",
+            "slice" => $"TrulicString.Slice({value}, {args[0]}, {args[1]})",
+            "last" => EmitOptionWrapped(value, ".Last"),
+            "distinct" => $"{value}.Distinct()",
+            "remove" => $"{value}.Remove({args[0]})",
+            "flatten" => EmitFlatten(value, operation.ElementAliasHops),
+            _ => throw new InvalidOperationException("Unknown intrinsic operation."),
+        };
+    }
+
+    private static string EmitIntrinsicArgument(
+        AstNode argument, Analysis.BoundTypeConversion conversion)
+    {
+        var value = EmitCoerced(argument, conversion.SourceResolution.Base.Type);
+        value = UnwrapAlias(value, conversion.SourceUnwrapHops);
+        foreach (var landing in conversion.TargetLandings)
+            value = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({value})";
+        return value;
+    }
+
+    private static string? BoundTypeNamespace(string moduleName) =>
+        _boundTypeNamespaces is { } namespaces
+        && namespaces.TryGetValue(moduleName, out var resolved)
+            ? resolved
+            : null;
+
+    private static string EmitOptionWrapped(string receiver, string method)
+    {
+        var sequence = NextSeqTemp();
+        return $"({receiver} is var {sequence} && {sequence}.Any() ? Option.Some({sequence}{method}()) : default)";
+    }
+
+    private static string EmitFlatten(string receiver, int elementAliasHops)
+    {
+        if (elementAliasHops == 0) return $"TrulicList.Flatten({receiver})";
+        var item = NextSeqTemp();
+        var inners = $"TrulicList.From(({receiver}).Select({item} => {UnwrapAlias(item, elementAliasHops)}))";
+        return $"TrulicList.Flatten({inners})";
+    }
+
+    private static string UnwrapAlias(string value, int hops)
+    {
+        for (var i = 0; i < hops; i++) value = $"({value}).Value";
+        return value;
     }
 
     private static string EmitDeclaredCall(CallExpr call, string target, string args)
@@ -2503,8 +2607,25 @@ public static class ExpressionEmitter
     /// </summary>
     private static string EmitZeroArgumentIntrinsic(MemberAccessExpr ma)
     {
+        if (IntrinsicOperationOf(ma) is { } operation)
+            return EmitIntrinsicOperation(operation, ma.Object, []);
         var target = $"{EmitReceiver(ma.Object)}.{ma.MemberName}";
+        if (Analysis.IntrinsicCallSignatures.Named(ma.MemberName).Count > 0)
+            return target;
         return TryEmitMemberIntrinsic(target, "", [], null) ?? target;
+    }
+
+    private static string? TypedIntrinsicName(AstNode target)
+    {
+        var name = target switch
+        {
+            MemberAccessExpr member => member.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified => qualified.Parts[^1],
+            _ => null,
+        };
+        return name is not null && Analysis.IntrinsicCallSignatures.Named(name).Count > 0
+            ? name
+            : null;
     }
 
     /// <summary>
@@ -3117,6 +3238,16 @@ public static class ExpressionEmitter
     /// </summary>
     private static string EmitList(ListExpr list)
     {
+        if (_numericListElementTargets is { } targets
+            && targets.TryGetValue(
+                new Analysis.Binding.ExpressionTypes.ExpressionSite(list.Location, list.End),
+                out var target))
+        {
+            var type = CommonEmitter.ResolveType(target.Type);
+            var coerced = string.Join(", ", list.Elements.Select(element =>
+                EmitCoerced(element, target.Type)));
+            return $"TrulicList.Of<{type}>({coerced})";
+        }
         var elements = string.Join(", ", list.Elements.Select(Emit));
         if (list.Elements.Count > 0 && list.Elements.All(IsIntegerLiteralShaped))
             return $"TrulicList.Of<long>({elements})";

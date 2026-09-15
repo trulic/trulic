@@ -229,12 +229,12 @@ public abstract record Payload
             case "Wrap":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Wrap");
-                Inner I = default!;
+                global::Test.TransitionNestedPatternShadow.Inner I = default!;
                 var __present_I = map.TryGetValue("I", out var __raw_I);
                 if (__raw_I is null) { if (!draft || __present_I) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "I"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = Inner.ParseAt(__raw_I, __TrulicParseSupport.Combine(__vp, "I"), draft);
+                    var __r_0 = global::Test.TransitionNestedPatternShadow.Inner.ParseAt(__raw_I, __TrulicParseSupport.Combine(__vp, "I"), draft);
                     if (__r_0.IsSuccess) { I = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
@@ -391,13 +391,13 @@ public sealed record Crate(
         if (input is null) map = ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Crate>(errors); }
         // Stage
-        Phase Stage = default!;
+        global::Test.TransitionNestedPatternShadow.Phase Stage = default!;
         var __present_Stage = map.TryGetValue("Stage", out var __raw_Stage);
         var __has_Stage = __present_Stage && __raw_Stage is not null;
         if (!__has_Stage) { if (!draft || __present_Stage) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Stage"), "MissingRequired")); }
         else
         {
-            var __r_0 = Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
+            var __r_0 = global::Test.TransitionNestedPatternShadow.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
             if (__r_0.IsSuccess) { Stage = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
@@ -412,13 +412,13 @@ public sealed record Crate(
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
         }
         // Body
-        Payload Body = default!;
+        global::Test.TransitionNestedPatternShadow.Payload Body = default!;
         var __present_Body = map.TryGetValue("Body", out var __raw_Body);
         var __has_Body = __present_Body && __raw_Body is not null;
         if (!__has_Body) { if (!draft || __present_Body) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Body"), "MissingRequired")); }
         else
         {
-            var __r_0 = Payload.ParseAt(__raw_Body, __TrulicParseSupport.Combine(path, "Body"), draft);
+            var __r_0 = global::Test.TransitionNestedPatternShadow.Payload.ParseAt(__raw_Body, __TrulicParseSupport.Combine(path, "Body"), draft);
             if (__r_0.IsSuccess) { Body = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }

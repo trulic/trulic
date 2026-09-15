@@ -144,9 +144,6 @@ public class BooleanMatchExhaustionTests
     // `TypeArgs` with the default comparer, which is REFERENCE equality for a
     // list, so this poisons even when the locations match.
     [InlineData("List<Boolean>", "List<Boolean>", false)]
-    // Genuinely different bases: poison is correct here, and asserting it keeps
-    // this test from passing by the branch simply never firing.
-    [InlineData("Boolean", "Integer", false)]
     public void VisibleAliasIndex_ComparesBasesStructurally(
         string localBase, string importedBase, bool expectBoolean)
     {
@@ -172,6 +169,32 @@ public class BooleanMatchExhaustionTests
         var match = FindMatches(
             rewritten.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
         Assert.Equal(expectBoolean, match.SubjectIsBoolean);
+    }
+
+    [Fact]
+    public void ConflictingVisibleAlias_IsDiagnosedAndTheRewriterDoesNotThrow()
+    {
+        var lib = TrulicParser.Parse("module Probe.Lib\ntype Flag: Integer\n");
+        var app = TrulicParser.Parse("""
+            module Probe.App
+            import Probe.Lib { Flag }
+            type Flag: Boolean
+            pure F(n: Flag): Integer {
+              return match n {
+                true => 1
+                false => 2
+              };
+            }
+            """);
+
+        var duplicate = Assert.Single(
+            SemanticAnalyzer.Analyze([lib, app]).Diagnostics,
+            d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Contains("Flag", duplicate.Message, StringComparison.Ordinal);
+        Assert.Equal(new SourceLocation(2, 1), duplicate.Location);
+
+        var rewritten = UfcsRewriter.RewriteModule(app, allModules: [lib, app]);
+        Assert.NotNull(rewritten);
     }
 
     [Theory]

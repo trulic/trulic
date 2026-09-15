@@ -7,6 +7,75 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TransitionAnalyzerTests
 {
+    [Fact]
+    public void ModeledConditionalDecline_DoesNotReviveAnArmNameUnionGuess()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.ModeledDecline
+
+            union Alpha { X, Y, Z }
+
+            pure Owned(flag: Boolean, left: Alpha, right: Alpha): String
+              verify "sample" { (true, Alpha.X, Alpha.Y) == "x" }
+            {
+              let selected = if (flag) { left } else { right };
+              return match selected {
+                X => "x"
+                Y => "y"
+              };
+            }
+
+            pure Mismatch(flag: Boolean): String
+              verify "sample" { (true) == "x" }
+            {
+              let mixed = if (flag) { 1 } else { "s" };
+              return match mixed {
+                X => "x"
+                Y => "y"
+              };
+            }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.NonExhaustiveVariantMatch)
+            .ToList();
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Match on 'Alpha' does not cover variant 'Z'", diagnostic.Message);
+        Assert.Equal(new SourceLocation(9, 10), diagnostic.Location);
+    }
+
+    [Fact]
+    public void ModeledConditionalDecline_SurvivesAliasCaptureAndLaterShadowing()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.ShadowedProvenance
+
+            union Alpha { X, Y, Z }
+
+            pure ThroughAliasThenShadow(flag: Boolean): String {
+              let source = if (flag) { 1 } else { "s" };
+              let selected = source;
+              let source = 1;
+              return match selected { X => "x", Y => "y" };
+            }
+            pure Known(value: Alpha): String {
+              let source = value;
+              let selected = source;
+              let source = 1;
+              return match selected { X => "x", Y => "y" };
+            }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.NonExhaustiveVariantMatch)
+            .ToList();
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Match on 'Alpha' does not cover variant 'Z'", diagnostic.Message);
+        Assert.Equal(new SourceLocation(15, 10), diagnostic.Location);
+    }
+
     private static (ShapeDecl Shape, SymbolTable Symbols) ParseShapeWithUnion(string source)
     {
         var module = TrulicParser.Parse(source);
@@ -902,6 +971,35 @@ public class TransitionAnalyzerTests
               return match amount {
                 > 100.00 => "high"
                 <= 100.00 => "low"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.NotNull(warning);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("wildcard", warning.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The code a comparison-pattern match answers does not depend on the
+    /// operand's shape. <c>ComparisonPatterns.IsLeadingOperatorPattern</c> reads
+    /// the arm's node kind, so an operand that changes that kind changes which
+    /// rule reaches the match.
+    /// </summary>
+    [Theory]
+    [InlineData("100.00")]
+    [InlineData("limits.Heavy")]
+    [InlineData("cap(1)")]
+    [InlineData("rows[0]")]
+    public void Match_ComparisonPatterns_AnswerTheSameCode_WhateverTheOperand(string operand)
+    {
+        var (func, symbols) = ParseFunctionWithSymbols($$"""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                > {{operand}} => "high"
+                <= {{operand}} => "low"
               };
             }
             """);
@@ -3745,13 +3843,196 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
+        var analysis = ModuleAnalysisSet.Build([module]).For(module);
         var resetAll = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "ResetAll");
 
-        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols);
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols, analysis);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Status", error.Message);
         Assert.Contains("Order", error.Message);
         Assert.Equal(15, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_FoldLambdaRoles_GovernedWrites_ProduceTRULIC2092()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            pure ResetAll(seed: Order, items: List<Order>): Order {
+              return items.fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status });
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var analysis = ModuleAnalysisSet.Build([module]).For(module);
+        var resetAll = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "ResetAll");
+
+        var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols, analysis)
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
+            .ToList();
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 12, 53),
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 12, 74));
+    }
+
+    [Fact]
+    public void With_ImportedAliasCollection_UsesTheDeclaringModulesAliasChain()
+    {
+        var shared = TrulicParser.Parse("""
+            module Shared
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            type Orders: List<Order>
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.With
+            import Shared { OrderStatus, Order, Orders }
+            pure ResetAll(seed: Order, items: Orders): Order {
+              return items.fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status });
+            }
+            """);
+
+        var sharedSymbols = new SymbolTable(shared.Name);
+        sharedSymbols.Register(shared);
+        var consumerSymbols = new SymbolTable(consumer.Name);
+        consumerSymbols.Register(consumer);
+        consumerSymbols.ImportFrom(sharedSymbols, consumer.Imports[0]);
+        var analysis = ModuleAnalysisSet.Build([shared, consumer]).For(consumer);
+        var resetAll = consumer.Declarations.OfType<FunctionDecl>()
+            .Single(function => function.Name == "ResetAll");
+
+        var diagnostics = TransitionAnalyzer
+            .CheckGovernedFieldWrites(resetAll, consumerSymbols, analysis)
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
+            .ToList();
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 4, 53),
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 4, 74));
+    }
+
+    [Fact]
+    public void With_ImportedAliasAndLocalNamesakes_KeepsEveryGovernedFieldOwner()
+    {
+        var shared = TrulicParser.Parse("""
+            module Shared
+            union State { Open, Closed }
+            shape Detail {
+              Status: State
+              transitions on Status {
+                Toggle() {
+                  Open => Closed
+                  Closed => Open
+                }
+              }
+            }
+            shape Order {
+              Status: State
+              Detail: Detail
+              transitions on Status {
+                Toggle() {
+                  Open => Closed
+                  Closed => Open
+                }
+              }
+            }
+            type Orders: List<Order>
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Consumer
+            import Shared { Orders }
+
+            shape Detail { Status: String }
+            shape Order { Status: String, Detail: Detail }
+
+            pure ResetAll(items: Orders): Orders {
+              return items.map(item => item with {
+                Status: item.Status,
+                Detail.Status: item.Detail.Status
+              });
+            }
+            """);
+        var symbols = new SymbolTable(consumer.Name);
+        symbols.Register(consumer);
+        var analysis = ModuleAnalysisSet.Build([shared, consumer]).For(consumer);
+        var resetAll = consumer.Declarations.OfType<FunctionDecl>().Single(candidate => candidate.Name == "ResetAll");
+
+        var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols, analysis)
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
+            .ToList();
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 9, 5),
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 10, 5, "Detail"));
+    }
+
+    [Fact]
+    public void With_MapThenFold_UsesTheMappedResultType()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            pure ResetAll(seed: Order, items: List<Order>): Order
+              verify "empty leaves seed" {
+                (Order { Status: OrderStatus.Draft }, []) == Order { Status: OrderStatus.Draft }
+              }
+            {
+              return items.map(item => item).fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status });
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var analysis = ModuleAnalysisSet.Build([module]).For(module);
+        var resetAll = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "ResetAll");
+
+        var diagnostics = TransitionAnalyzer
+            .CheckGovernedFieldWrites(resetAll, symbols, analysis)
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
+            .ToList();
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 16, 71),
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 16, 92));
+    }
+
+    private static void AssertGovernedStatusDiagnostic(
+        Diagnostic diagnostic, int line, int column, string declaration = "Order")
+    {
+        Assert.Equal(DiagnosticCodes.TransitionGovernedFieldWrite, diagnostic.Code);
+        Assert.Equal(
+            $"Field 'Status' of shape '{declaration}' is governed by its 'transitions on Status' block and cannot be assigned in a 'with' update; state changes must go through a declared transition — only construction ('{declaration} {{ … }}') may set the initial state",
+            diagnostic.Message);
+        Assert.Equal(new SourceLocation(line, column), diagnostic.Location);
+        Assert.Equal(1, diagnostic.Length);
     }
 
     [Fact]
@@ -4061,9 +4342,10 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
+        var analysis = ModuleAnalysisSet.Build([module]).For(module);
         var shipDrafts = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "ShipDrafts");
 
-        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(shipDrafts, symbols);
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(shipDrafts, symbols, analysis);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Status", error.Message);
         Assert.Contains("Order", error.Message);

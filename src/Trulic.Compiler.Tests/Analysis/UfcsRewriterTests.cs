@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -715,6 +716,129 @@ public class UfcsRewriterTests
         // shadowing is scoped to the arm, not switched off wholesale.
         var subject = Assert.IsType<MemberAccessExpr>(match.Subject);
         Assert.Equal("Body", subject.MemberName);
+    }
+
+    [Fact]
+    public void IntrinsicResults_KeepBuiltInIdentityWhenSelectingUfcsTargets()
+    {
+        var local = TrulicParser.Parse("""
+            module Local
+
+            union Boolean { Yes, No }
+
+            pure Inspect(value: Boolean): Integer { return 1; }
+            pure StringResult(): Integer {
+              return "alpha".startsWith("a").Inspect();
+            }
+            pure CollectionResult(values: List<Integer>): Integer {
+              return values.any(value => value > 0).Inspect();
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(local, allModules: [local]);
+
+        Assert.Equal(
+            "\"alpha\".startsWith(\"a\").Inspect()",
+            ReturnValue("StringResult"));
+        Assert.Equal(
+            "values.any(<LambdaExpr>).Inspect()",
+            ReturnValue("CollectionResult"));
+
+        string ReturnValue(string name)
+        {
+            var function = rewritten.Declarations.OfType<FunctionDecl>().Single(candidate => candidate.Name == name);
+            Assert.NotNull(function.Body);
+            var returned = Assert.IsType<ReturnStatement>(Assert.Single(function.Body.Statements));
+            return TrulicExpressionFormatter.Format(returned.Value);
+        }
+    }
+
+    [Fact]
+    public void ConditionalResult_DeclinesSameSpelledForeignAndUnknownBranches()
+    {
+        var shared = TrulicParser.Parse("""
+            module Shared
+            shape Token { RemoteOnly: String }
+            shape Box { Value: Token }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Consumer
+            import Shared { Box }
+
+            shape Token { LocalOnly: String }
+
+            pure Inspect(value: Token): Integer { return 1; }
+            pure Foreign(box: Box, local: Token, flag: Boolean): Integer {
+              return (if (flag) { box.Value } else { local }).Inspect();
+            }
+            pure Unknown(local: Token, flag: Boolean): Integer {
+              return (if (flag) { missing } else { local }).Inspect();
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(consumer, allModules: [shared, consumer]);
+
+        Assert.Equal(
+            "<IfExpr>.Inspect()",
+            ReturnValue("Foreign"));
+        Assert.Equal(
+            "<IfExpr>.Inspect()",
+            ReturnValue("Unknown"));
+
+        string ReturnValue(string name)
+        {
+            var function = rewritten.Declarations.OfType<FunctionDecl>()
+                .Single(candidate => candidate.Name == name);
+            Assert.NotNull(function.Body);
+            var returned = Assert.IsType<ReturnStatement>(Assert.Single(function.Body.Statements));
+            return TrulicExpressionFormatter.Format(returned.Value);
+        }
+    }
+
+    [Fact]
+    public void ImportedUfcsTarget_MatchesTheOwnedBuiltInIntrinsicResult()
+    {
+        var shared = TrulicParser.Parse("""
+            module Shared
+            pure Inspect(value: Boolean): Integer { return if (value) { 1 } else { 0 }; }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Consumer
+            import Shared { Inspect }
+
+            union Boolean { Yes, No }
+
+            pure Use(): Integer {
+              return "alpha".startsWith("a").Inspect();
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(consumer, allModules: [shared, consumer]);
+        var use = rewritten.Declarations.OfType<FunctionDecl>().Single(candidate => candidate.Name == "Use");
+        Assert.NotNull(use.Body);
+        var returned = Assert.IsType<ReturnStatement>(Assert.Single(use.Body.Statements));
+        var call = Assert.IsType<CallExpr>(returned.Value);
+
+        Assert.Equal("Inspect", Assert.IsType<IdentifierExpr>(call.Target).Name);
+        Assert.Single(call.Arguments);
+    }
+
+    [Fact]
+    public void LiteralReceiverUfcs_DeclinesAnIncompatibleBuiltInType()
+    {
+        var module = TrulicParser.Parse("""
+            module T
+
+            pure Double(value: Integer): Integer { return value * 2; }
+            pure Wrong(): Integer { return "3".Double(); }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module, allModules: [module]);
+        var wrong = rewritten.Declarations.OfType<FunctionDecl>()
+            .Single(candidate => candidate.Name == "Wrong");
+        var returned = Assert.IsType<ReturnStatement>(Assert.Single(wrong.Body!.Statements));
+
+        Assert.Equal("\"3\".Double()", TrulicExpressionFormatter.Format(returned.Value));
     }
 
     private static IReadOnlyList<CheckClause> ChecksOf(ModuleDecl module, string declName) =>

@@ -1,0 +1,19 @@
+module Probe
+
+// No rule requires a `check` condition to be `Boolean`. Analysis is silent and
+// the emitted guard negates a number. This is why `-` stays on
+// `StringContinuesAsCondition`: reading `check "high" - 1` as a labelled check
+// would route a second program here, from a TRULIC2117 refusal.
+
+error AgeError {
+  InvalidAge
+}
+
+type Age: Integer
+  check value rejects AgeError.InvalidAge
+
+pure Ok(a: Age): Age
+  verify "ok" { (20) == 20 }
+{
+  return a;
+}

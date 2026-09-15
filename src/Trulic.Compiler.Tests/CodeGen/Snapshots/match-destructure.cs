@@ -321,13 +321,13 @@ public sealed record Box(
         if (input is null) map = ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Box>(errors); }
         // Content
-        Shape Content = default!;
+        global::Test.MatchDestructure.Shape Content = default!;
         var __present_Content = map.TryGetValue("Content", out var __raw_Content);
         var __has_Content = __present_Content && __raw_Content is not null;
         if (!__has_Content) { if (!draft || __present_Content) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Content"), "MissingRequired")); }
         else
         {
-            var __r_0 = Shape.ParseAt(__raw_Content, __TrulicParseSupport.Combine(path, "Content"), draft);
+            var __r_0 = global::Test.MatchDestructure.Shape.ParseAt(__raw_Content, __TrulicParseSupport.Combine(path, "Content"), draft);
             if (__r_0.IsSuccess) { Content = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }

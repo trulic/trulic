@@ -1,3 +1,4 @@
+using System.Globalization;
 using Trulic.Runtime;
 
 namespace Trulic.Compiler.Tests.Runtime;
@@ -43,6 +44,53 @@ public class TrulicStringTests
     [Fact]
     public void Length_String_Null_Throws() =>
         Assert.Throws<ArgumentNullException>(() => TrulicString.Length((string)null!));
+
+    [Fact]
+    public void StartsWithAndEndsWith_AreOrdinalAcrossCultureAndSurrogates()
+    {
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+            Assert.True(TrulicString.StartsWith("Istanbul", "I"));
+            Assert.False(TrulicString.StartsWith("Istanbul", "ı"));
+            Assert.True(TrulicString.EndsWith("a\ud800", "\ud800"));
+            Assert.False(TrulicString.EndsWith("a\ud800", "\udc00"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    [Fact]
+    public void StartsWithAndEndsWith_DoNotSplitASurrogatePair()
+    {
+        Assert.False(TrulicString.StartsWith(ThumbsUp, "\ud83d"));
+        Assert.False(TrulicString.EndsWith(ThumbsUp, "\udc4d"));
+        Assert.True(TrulicString.StartsWith(ThumbsUp, ThumbsUp));
+        Assert.True(TrulicString.EndsWith(ThumbsUp, ThumbsUp));
+    }
+
+    [Fact]
+    public void StartsWithAndEndsWith_TotalBoundaryCases()
+    {
+        Assert.True(TrulicString.StartsWith("abc", ""));
+        Assert.True(TrulicString.EndsWith("abc", ""));
+        Assert.False(TrulicString.StartsWith("a", "ab"));
+        Assert.False(TrulicString.EndsWith("a", "ba"));
+    }
+
+    [Fact]
+    public void Slice_UsesCodePointsAndKeepsLoneSurrogates()
+    {
+        Assert.Equal(ThumbsUp, TrulicString.Slice("a" + ThumbsUp + "b", 1, 1));
+        Assert.Equal("a" + ThumbsUp + "b", TrulicString.Slice("a" + ThumbsUp + "b", 0, 3));
+        Assert.Equal("\ud800", TrulicString.Slice("a\ud800b", 1, 1));
+        Assert.Equal("", TrulicString.Slice("abc", 9, 2));
+        Assert.Equal("ab", TrulicString.Slice("abc", -9, 2));
+        Assert.Equal("", TrulicString.Slice("abc", 1, 0));
+    }
 
     // ------------------------------------------------------------------
     // Collection overloads: element count, so one emitted call form

@@ -177,12 +177,59 @@ public class MutationVariantGoldenTests
         }
         """;
 
+    private const string IntrinsicsFixture = """
+        module Probe.MutationIntrinsics
+
+        pure HasPrefix(value: String, prefix: String): Boolean
+          verify "prefix" { ("trulic", "tru") == true }
+        {
+          return value.startsWith(prefix);
+        }
+
+        pure HasSuffix(value: String, suffix: String): Boolean
+          verify "suffix" { ("trulic", "lic") == true }
+        {
+          return value.endsWith(suffix);
+        }
+
+        pure Window(value: String, start: Integer, count: Integer): String
+          verify "window" { ("trulic", 0, 3) == "tru" }
+        {
+          return value.slice(start, count);
+        }
+
+        pure Final(values: List<String>): Option<String>
+          verify "final" { (["a", "b"]) == Some("b") }
+        {
+          return values.last;
+        }
+
+        pure Unique(values: List<String>): List<String>
+          verify "unique" { (["a", "a"]) == ["a"] }
+        {
+          return values.distinct();
+        }
+
+        pure Joined(values: List<List<String>>): List<String>
+          verify "joined" { ([["a"], ["b"]]) == ["a", "b"] }
+        {
+          return values.flatten;
+        }
+
+        pure Without(values: Map<String, Integer>, key: String): Map<String, Integer>
+          verify "removed" { (Map<String, Integer> { "a": 1 }, "a") == Map<String, Integer> { } }
+        {
+          return values.remove(key);
+        }
+        """;
+
     [Theory]
     [InlineData("operators", OperatorsFixture)]
     [InlineData("rounding", RoundingFixture)]
     [InlineData("rejects", RejectsFixture)]
     [InlineData("table", TableFixture)]
     [InlineData("transitions", TransitionsFixture)]
+    [InlineData("intrinsics", IntrinsicsFixture)]
     public void Variants_MatchGolden(string fixture, string source)
     {
         var module = ParseAnalysisClean(source);
@@ -206,6 +253,7 @@ public class MutationVariantGoldenTests
     [InlineData(RejectsFixture)]
     [InlineData(TableFixture)]
     [InlineData(TransitionsFixture)]
+    [InlineData(IntrinsicsFixture)]
     public void EveryVariantModule_DiffersFromTheOriginal(string source)
     {
         var module = ParseAnalysisClean(source);
@@ -229,6 +277,7 @@ public class MutationVariantGoldenTests
     [InlineData(RejectsFixture)]
     [InlineData(TableFixture)]
     [InlineData(TransitionsFixture)]
+    [InlineData(IntrinsicsFixture)]
     public void Generation_IsDeterministic(string source)
     {
         var module = ParseAnalysisClean(source);
