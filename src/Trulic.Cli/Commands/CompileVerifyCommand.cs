@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Trulic.Cli.ProofChecking;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
@@ -18,7 +19,7 @@ namespace Trulic.Cli.Commands;
 /// failed verifications, or unverified outcomes; <c>refused</c> is
 /// warning-level by default.
 /// </summary>
-public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings>
+public sealed class CompileVerifyCommand : AsyncCommand<CompileVerifyCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
@@ -61,9 +62,16 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         [CommandOption("--coverage <PATH>")]
         [Description("Write a Cobertura XML report of .trulic source coverage (lines and decision outcomes exercised by the executed verifications) to PATH")]
         public string? Coverage { get; init; }
+
+        [CommandOption("--proof-artifacts <DIR>")]
+        [Description("Write checked Z3 proof artifacts for verified proof claims to DIR")]
+        public string? ProofArtifacts { get; init; }
     }
 
-    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    protected override async Task<int> ExecuteAsync(
+        CommandContext context,
+        Settings settings,
+        CancellationToken cancellationToken)
     {
         // Validate the logger selection before doing any expensive work. An
         // unknown --logger format (or --logger-file with no --logger) is a hard
@@ -158,11 +166,18 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         // Caching folds transparently into compile verify (#207): the cache
         // root is the input tree unless --no-cache is set. The config carries
         // namespace_prefix (#306) into emission.
-        var run = VerifyRunner.Run(
-            settings.InputDir,
-            cacheRoot: settings.NoCache ? null : settings.InputDir,
-            config: config,
-            cancellationToken: cancellationToken);
+        var proofQueries = settings.ProofArtifacts is null ? null : new List<VerifiedProofQuery>();
+        var run = proofQueries is null
+            ? VerifyRunner.Run(
+                settings.InputDir,
+                cacheRoot: settings.NoCache ? null : settings.InputDir,
+                config: config,
+                cancellationToken: cancellationToken)
+            : VerifyRunner.RunWithProofQueries(
+                settings.InputDir,
+                config,
+                proofQueries.Add,
+                cancellationToken);
         sw.Stop();
 
         var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config);
@@ -201,6 +216,27 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
                 first.Diagnostic.Location.Column);
             AnsiConsole.MarkupLine("[red]Verification aborted due to compilation errors.[/]");
             return 1;
+        }
+
+        var proofArtifactFailure = false;
+        if (settings.ProofArtifacts is not null)
+        {
+            var artifactResult = await ProofArtifactWriter.WriteAsync(
+                settings.ProofArtifacts,
+                proofQueries!,
+                cancellationToken).ConfigureAwait(false);
+            foreach (var failure in artifactResult.Failures)
+            {
+                proofArtifactFailure = true;
+                AnsiConsole.MarkupLine(
+                    $"[red]Proof artifact failed:[/] {Markup.Escape(failure.Claim)} ({failure.Status}).");
+            }
+
+            if (artifactResult.CheckedCount > 0)
+            {
+                AnsiConsole.MarkupLine(
+                    $"Checked proof artifacts written to [blue]{Markup.Escape(settings.ProofArtifacts)}[/].");
+            }
         }
 
         var (verified, failed, unverified, refused) = run.Counts();
@@ -281,6 +317,12 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         {
             AnsiConsole.MarkupLine($"[red]Verification failed[/]{note}.");
             return exitCode;
+        }
+
+        if (proofArtifactFailure)
+        {
+            AnsiConsole.MarkupLine("[red]Verification passed, but the requested proof artifact operation failed.[/]");
+            return 1;
         }
 
         AnsiConsole.MarkupLine($"[green]All verifications passed[/]{note}.");

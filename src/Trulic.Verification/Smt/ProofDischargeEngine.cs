@@ -52,7 +52,8 @@ public static class ProofDischargeEngine
         bool collectProofEvidence = false)
         => Discharge(
             proof, enclosingFunction, module, ModuleAnalysis.Build(module),
-            collectProofEvidence: collectProofEvidence);
+            collectProofEvidence: collectProofEvidence,
+            captureVerifiedQuery: null);
 
     /// <summary>
     /// Internal overload that reuses pre-built per-module lookups. Called
@@ -65,7 +66,8 @@ public static class ProofDischargeEngine
     internal static Result Discharge(
         ProofBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis,
         ExternTaintAnalyzer? externTaint = null,
-        bool collectProofEvidence = false)
+        bool collectProofEvidence = false,
+        Action<string>? captureVerifiedQuery = null)
     {
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
@@ -89,7 +91,7 @@ public static class ProofDischargeEngine
         }
 
         using var encoder = new SmtEncoder(enclosingFunction, module, analysis);
-        var discharge = encoder.Discharge(proof, collectProofEvidence);
+        var discharge = encoder.Discharge(proof, collectProofEvidence, captureVerifiedQuery);
 
         return discharge.Status switch
         {

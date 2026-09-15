@@ -52,6 +52,22 @@ public static class VerifyRunner
         return RunFiles(files, cacheRoot, config, configDirectory, cancellationToken);
     }
 
+    internal static VerifyRun RunWithProofQueries(
+        string inputDir,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        Action<VerifiedProofQuery> verifiedProofQuerySink,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(inputDir);
+        ArgumentNullException.ThrowIfNull(verifiedProofQuerySink);
+
+        var files = Directory.GetFiles(inputDir, "*.trulic", SearchOption.AllDirectories);
+        var configPath = Trulic.Compiler.Config.TrulicProjectConfigLoader.FindConfigFile(inputDir);
+        var configDirectory = configPath is not null ? Path.GetDirectoryName(configPath) : null;
+        return RunFilesCore(
+            files, cacheRoot: null, config, configDirectory, verifiedProofQuerySink, cancellationToken);
+    }
+
     /// <summary>
     /// Runs the pipeline on an explicit set of source file paths.
     /// Exposed primarily for tests.
@@ -69,6 +85,15 @@ public static class VerifyRunner
         Trulic.Compiler.Config.TrulicProjectConfig? config = null,
         string? configDirectory = null,
         CancellationToken cancellationToken = default)
+        => RunFilesCore(filePaths, cacheRoot, config, configDirectory, verifiedProofQuerySink: null, cancellationToken);
+
+    private static VerifyRun RunFilesCore(
+        IReadOnlyList<string> filePaths,
+        string? cacheRoot,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        string? configDirectory,
+        Action<VerifiedProofQuery>? verifiedProofQuerySink,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
 
@@ -203,10 +228,16 @@ public static class VerifyRunner
         var cache = cacheRoot is not null ? ProofCache.ForRoot(cacheRoot) : null;
         // The cold runner discharges the whole workspace, so no limitToModules
         // filter — pass the token by name past the new optional parameter.
-        var propertyOutput = ProofConjectureDispatcher.Run(
-            parsedModules, modulePaths, cache, targetHashes,
-            collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
-            cancellationToken: cancellationToken);
+        var propertyOutput = verifiedProofQuerySink is null
+            ? ProofConjectureDispatcher.Run(
+                parsedModules, modulePaths, cache, targetHashes,
+                collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
+                cancellationToken: cancellationToken)
+            : ProofConjectureDispatcher.RunWithProofQueries(
+                parsedModules, modulePaths, cache, targetHashes,
+                collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
+                verifiedProofQuerySink,
+                cancellationToken);
         cache?.Flush();
         AddDiagnostics(null, propertyOutput.Diagnostics);
         if (propertyOutput.Results.Count > 0)

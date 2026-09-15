@@ -157,13 +157,16 @@ internal sealed class SmtEncoder : IDisposable
     /// run <see cref="ProofRefusalPredicate"/> first; this method assumes the
     /// proof passed the refusal gate.
     /// </summary>
-    public DischargeResult Discharge(ProofBlock proof, bool collectProofEvidence = false)
+    public DischargeResult Discharge(
+        ProofBlock proof,
+        bool collectProofEvidence = false,
+        Action<string>? captureVerifiedQuery = null)
     {
         ArgumentNullException.ThrowIfNull(proof);
 
         try
         {
-            return DischargeInternal(proof, collectProofEvidence);
+            return DischargeInternal(proof, collectProofEvidence, captureVerifiedQuery);
         }
         catch (SlotObligationRefusalException ex)
         {
@@ -205,7 +208,10 @@ internal sealed class SmtEncoder : IDisposable
         }
     }
 
-    private DischargeResult DischargeInternal(ProofBlock proof, bool collectProofEvidence)
+    private DischargeResult DischargeInternal(
+        ProofBlock proof,
+        bool collectProofEvidence,
+        Action<string>? captureVerifiedQuery)
     {
         // Discharge may be called more than once on the same encoder; a
         // previous proof's callee assumptions must not leak into this one.
@@ -365,6 +371,9 @@ internal sealed class SmtEncoder : IDisposable
         using var solver = SolverBounds.NewSolver(_ctx);
         solver.Assert(_ctx.MkNot(fullGoal));
         var status = solver.Check();
+        var primaryQuery = status == Status.UNSATISFIABLE && captureVerifiedQuery is not null
+            ? solver.ToString()
+            : null;
 
         return status switch
         {
@@ -372,7 +381,8 @@ internal sealed class SmtEncoder : IDisposable
             // defect-free (ADR-0009). Discharge the overflow side-conditions
             // before promising it; a reachable defect downgrades to Refused.
             Status.UNSATISFIABLE => BuildVerifiedResult(
-                assumptions, trackedAssumptions, rows, globalObEnd, collectProofEvidence),
+                assumptions, trackedAssumptions, rows, globalObEnd, collectProofEvidence,
+                primaryQuery, captureVerifiedQuery),
             Status.SATISFIABLE => BuildFailure(solver.Model, goals, proof),
             // #482 — distinguish a transient resource/time abort (retriable)
             // from the solver genuinely being unable to decide the goal, and
@@ -389,12 +399,14 @@ internal sealed class SmtEncoder : IDisposable
         IReadOnlyList<UnsatCoreAssumption> trackedAssumptions,
         IReadOnlyList<RowEncoding> rows,
         int globalObEnd,
-        bool collectProofEvidence)
+        bool collectProofEvidence,
+        string? primaryQuery,
+        Action<string>? captureVerifiedQuery)
     {
         var defect = DischargeDefectFreedom(assumptions, rows, globalObEnd);
         if (defect is not null) return defect.Value;
 
-        return new DischargeResult(
+        var result = new DischargeResult(
             DischargeStatus.Verified,
             null,
             ProofEvidence: collectProofEvidence
@@ -409,6 +421,9 @@ internal sealed class SmtEncoder : IDisposable
                         r.Line,
                         r.Column)).ToList()))
                 : null);
+        if (primaryQuery is not null)
+            captureVerifiedQuery!(primaryQuery);
+        return result;
     }
 
     private static ProofEvidenceReport ToEvidenceReport(

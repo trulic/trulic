@@ -1,6 +1,8 @@
 using Trulic.Verification;
+using Trulic.Cli.ProofChecking;
 using PolicyCachedState = Trulic.Cli.CliPolicy.CachedProofState;
 using PolicyLoggerFormat = Trulic.Cli.CliPolicy.LoggerFormat;
+using PolicyProofArtifactStatus = Trulic.Cli.CliPolicy.ProofArtifactStatus;
 
 namespace Trulic.Cli;
 
@@ -34,6 +36,18 @@ internal static class CliPolicyAdapter
         VerificationState.Refused => PolicyCachedState.Refused,
         _ => PolicyCachedState.Uncached,
     };
+
+    public static bool ProofArtifactIsChecked(ProofLogGenerationStatus status) =>
+        CliPolicy.CliPolicyFunctions.ProofArtifactIsChecked(status switch
+        {
+            ProofLogGenerationStatus.Generated => PolicyProofArtifactStatus.Generated,
+            ProofLogGenerationStatus.GeneratedAndChecked => PolicyProofArtifactStatus.GeneratedAndChecked,
+            ProofLogGenerationStatus.ArtifactPathCollision => PolicyProofArtifactStatus.ArtifactPathCollision,
+            ProofLogGenerationStatus.GenerationRejected => PolicyProofArtifactStatus.GenerationRejected,
+            ProofLogGenerationStatus.ProofRejected => PolicyProofArtifactStatus.ProofRejected,
+            ProofLogGenerationStatus.TimedOut => PolicyProofArtifactStatus.TimedOut,
+            _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
+        });
 
     /// <summary>The status label rendered for one <c>proof status</c> row.</summary>
     public static string StatusLabelOf(ProofStatus.StatusRow row) =>
