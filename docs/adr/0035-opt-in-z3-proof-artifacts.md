@@ -1,7 +1,9 @@
 # ADR-0035: Opt-in Z3 proof artifacts
 
-**Status:** Accepted  
-**Date:** 2026-09-15  
+**Status:** Accepted
+
+**Date:** 2026-09-15
+
 **Issue:** #892
 
 ## Context
@@ -76,13 +78,16 @@ process and file output. Checking adds inspection and a second child process.
 | Multiple rows | 4.931 ± 0.005 ms | 74.179 ± 1.762 ms | 152.774 ± 3.260 ms | 2,080 bytes |
 
 The benchmark uses one launch, three warmups, and three measured iterations on
-.NET 10.0.12 and Z3 5.1.0. The process cost dominates these small queries.
-Keep artifacts opt-in for audit and CI evidence. Do not add checking to every
-discharge by default.
+.NET 10.0.12 and Z3 5.1.0. It does not allocate the added time among worker
+launch, proof work, inspection, checking, completion handling, and file I/O.
+The checked-replay minus bare-replay delta is neither isolated startup cost nor
+full CLI cost.
+Keep artifacts opt-in because the measured checked replay adds 143.8–156.8 ms
+to bare replay. Do not add checking to every discharge by default.
 
 ## Rejected alternatives
 
 - In-process generation would mutate global Z3 settings in the CLI and LSP.
 - Exit-code validation would accept the native checker's `exit(0)` failure.
 - One callback pass would disable Z3 self-checking.
-- Default artifact generation would add about 144–157 ms per measured proof.
+- The full CLI cost of default artifact generation was not measured.
