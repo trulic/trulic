@@ -541,11 +541,9 @@ public class BindingWalkConvergenceTests
     /// owner's answer and agreement is structural rather than maintained.
     /// This holds that.
     /// <para>
-    /// The scope comes from <see cref="DivisionGuardAnalyzer.WalkScopeFor"/>,
-    /// the analyzer's own — not a copy of it. A copy is what this gate held
-    /// first, and it could not fail when the rule it names changed: deleting
-    /// the <c>self</c> seeding from the analyzer leaves this green, and the
-    /// probe corpus is the only thing that catches it.
+    /// Each scope comes from <see cref="ExpressionRootEnumerator"/>, the same
+    /// owner the analyzer reads. The comparison therefore covers every root
+    /// and cannot stay green when only the function-body scope changes.
     /// </para>
     /// <para>
     /// EVALUATED divisions, which is the whole of what this rule asks the
@@ -568,21 +566,19 @@ public class BindingWalkConvergenceTests
             try { module = TrulicParser.Parse(File.ReadAllText(file)); }
             catch { continue; }
 
-            var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, [module]);
-            foreach (var func in module.Declarations.OfType<FunctionDecl>())
+            var analysis = ModuleAnalysis.Build(module, [module]);
+            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
             {
-                if (func.Body is not { } body) continue;
-
                 var collected = BoundSites
-                    .Collect(body, DivisionGuardAnalyzer.WalkScopeFor(func), analysis, [], IsDivision)
+                    .Collect(root, analysis, IsDivision)
                     .Select(site => site.Node)
                     .ToHashSet(ReferenceEqualityComparer.Instance);
 
-                foreach (var node in DescendEvaluated(body).Where(IsDivision))
+                foreach (var node in DescendEvaluated(root.Node).Where(IsDivision))
                 {
                     divisions++;
                     if (!collected.Contains(node))
-                        missed.Add($"{Path.GetFileName(file)}:{func.Name} @ {node.Location}");
+                        missed.Add($"{Path.GetFileName(file)}:{root.Node.GetType().Name} @ {node.Location}");
                 }
             }
         }
