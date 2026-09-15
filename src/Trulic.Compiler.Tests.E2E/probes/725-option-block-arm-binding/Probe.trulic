@@ -20,11 +20,20 @@ pure UserBlock(w: Wrapper): Decimal
   };
 }
 
-/// Under test: the same shape over `Option`. It refused with TRULIC2002 on
-/// `v` until `Some(x)`'s payload binder became visible to the readers of an
-/// arm's binders (#874) — `Some(x)` parses to its own node, and they switched
-/// on call shapes alone. The single-expression arm spelling resolves `v` by
-/// another route, which is why only this one ever refused.
+/// Control: the same user-union payload resolves in an inline arm.
+pure UserInline(w: Wrapper): Decimal
+  verify "user union, inline arm" {
+    (Wrapper.Wrapped(3.0)) == 3.0
+    (Wrapper.Empty) == 0.0
+  }
+{
+  return match w {
+    Wrapped(v) => v
+    Empty => 0.0
+  };
+}
+
+/// Under test: an `Option` payload resolves inside a block-bodied arm.
 pure OptionBlock(x: Option<Decimal>): Decimal
   verify "option, block arm" {
     (Some(3.0)) == 3.0
@@ -36,5 +45,18 @@ pure OptionBlock(x: Option<Decimal>): Decimal
       return v;
     }
     None => return 0.0
+  };
+}
+
+/// Under test: the same `Option` payload resolves in an inline arm.
+pure OptionInline(x: Option<Decimal>): Decimal
+  verify "option, inline arm" {
+    (Some(3.0)) == 3.0
+    (None) == 0.0
+  }
+{
+  return match x {
+    Some(v) => v
+    None => 0.0
   };
 }
