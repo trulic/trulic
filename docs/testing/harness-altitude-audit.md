@@ -71,6 +71,7 @@ remediation guidance below is where it is named.
 | `RejectionProducibilityTests` | 4 | none | high | Rejection contracts are easy to declare in analysis-refused shapes; the effective sets come from the generator's own helper, so the exposure is the gate, not a different AST |
 | `RejectionWitnessIndexTests` | 5 | none | high | Same exposure as the row above, over the witness index |
 | `ListSequenceSortTests` | 1 | none | high | Asserts `Verified` against `Refused` per encoder member (#729, ADR-0028) on ungated fixtures — the outcome pair production computes from analyzed modules |
+| `IntrinsicProofRefusalTests` | 1 | named | high | Gates its seven-intrinsic fixture with `SemanticAnalyzer` before asserting the exact `Refused` outcomes |
 | `ClaimScopeTierAgreementTests` | 2 | none | medium | Runs each discharge tier and asserts which names resolved, on fixtures no gate admits |
 | `ModuleVcEnumerationConsistencyTests` | 6 | none | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
 | `EntityIdentityProjectionTests` | 6 | none | medium | Identity projection over raw entity decls |

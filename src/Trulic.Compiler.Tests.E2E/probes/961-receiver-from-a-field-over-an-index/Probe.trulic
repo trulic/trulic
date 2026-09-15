@@ -1,8 +1,7 @@
 module Probe.FieldOverIndex
 
-// The second inheriting form: a FIELD hop off an indexed element. The field's
-// own declared type is a byte string, and the rule still says nothing, because
-// the subject the hop stands on is untyped. #810 owns the fallthrough.
+// A field hop off an indexed element keeps the element and field types. The
+// Bytes owner therefore refuses the sequence-only `sort` operation.
 
 shape Holder {
   Data: Bytes

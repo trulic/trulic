@@ -98,6 +98,7 @@ Trulic.Runtime.Verification.VerificationContext
 *REMOVED*Trulic.Runtime.TrulicList<T>.SetItem(int index, T value) -> Trulic.Runtime.TrulicList<T>
 *REMOVED*Trulic.Runtime.TrulicList<T>.UpdateItem(int index, System.Func<T, T>! update) -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicList<T>.Get(long index) -> Trulic.Runtime.Option<T>
+Trulic.Runtime.TrulicList<T>.Distinct() -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicList<T>.Set(long index, T value) -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicList<T>.this[long index].get -> T
 Trulic.Runtime.TrulicList<T>.SetItem(long index, T value) -> Trulic.Runtime.TrulicList<T>
@@ -115,17 +116,21 @@ static Trulic.Runtime.TrulicMath.Round(decimal value, int decimals, Trulic.Runti
 static Trulic.Runtime.TrulicMath.RoundToIncrement(decimal value, decimal increment, Trulic.Runtime.TrulicRounding mode) -> decimal
 static Trulic.Runtime.TrulicList.Repeat<T>(T item, long count) -> Trulic.Runtime.TrulicList<T>
 static Trulic.Runtime.TrulicList.From<T>(System.Collections.Generic.IEnumerable<T>! items) -> Trulic.Runtime.TrulicList<T>
+static Trulic.Runtime.TrulicList.Flatten<T>(Trulic.Runtime.TrulicList<Trulic.Runtime.TrulicList<T>> lists) -> Trulic.Runtime.TrulicList<T>
 *REMOVED*Trulic.Runtime.ValidationError.ValidationError(string! Path, string! Message, string! Code) -> void
 *REMOVED*Trulic.Runtime.ValidationError.Message.get -> string!
 Trulic.Runtime.ValidationError.ValidationError(string! Path, string! Code, string? Message = null) -> void
 Trulic.Runtime.ValidationError.Message.get -> string?
 override Trulic.Runtime.ValidationError.ToString() -> string!
 Trulic.Runtime.TrulicString
+static Trulic.Runtime.TrulicString.EndsWith(string! value, string! suffix) -> bool
 static Trulic.Runtime.TrulicString.Length(string! value) -> int
 static Trulic.Runtime.TrulicString.Length<T>(T[]! array) -> int
 static Trulic.Runtime.TrulicString.Length<T>(Trulic.Runtime.TrulicList<T> list) -> int
 static Trulic.Runtime.TrulicString.Length<TKey, TValue>(Trulic.Runtime.TrulicMap<TKey, TValue> map) -> int
 static Trulic.Runtime.TrulicString.Nfc(string! value) -> string!
+static Trulic.Runtime.TrulicString.Slice(string! value, long start, long count) -> string!
+static Trulic.Runtime.TrulicString.StartsWith(string! value, string! prefix) -> bool
 static Trulic.Runtime.TrulicString.TryNfc(string! value, out string! normalized) -> bool
 Trulic.Runtime.TrulicSort
 static Trulic.Runtime.TrulicSort.TrulicSortBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> System.Collections.Generic.IEnumerable<TSource>!

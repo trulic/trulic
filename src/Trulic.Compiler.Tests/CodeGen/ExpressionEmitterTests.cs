@@ -6,6 +6,14 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 public class ExpressionEmitterTests
 {
+    [Theory]
+    [InlineData("value.slice(0, 1)", "value.slice(0, 1)")]
+    [InlineData("value.last", "value.last")]
+    public void TypedIntrinsicWithoutAReceiverFact_RemainsVerbatim(string source, string expected)
+    {
+        Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(source)));
+    }
+
     private static string EmitFunction(string body)
     {
         var source = $$"""

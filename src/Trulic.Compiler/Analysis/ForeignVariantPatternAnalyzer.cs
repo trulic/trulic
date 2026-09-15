@@ -45,8 +45,8 @@ namespace Trulic.Compiler.Analysis;
 /// SCOPE — the load-bearing restriction inherited from #587/#598: a pattern is
 /// judged only against a subject whose union is <b>positively</b> determined
 /// from its declared type, resolved by the binder
-/// (<see cref="ExpressionTypes.ResolveDeclaredType"/>) over the scope
-/// <see cref="BoundSites"/> threads, so a <c>let</c> rebinding, a lambda
+/// (<see cref="ExpressionTypes.ResolveBoundType"/>) over the scope and owned
+/// type facts <see cref="BoundSites"/> threads, so a <c>let</c> rebinding, a lambda
 /// parameter, or an arm payload binding is honoured rather than shadowed by the
 /// root's parameter of the same name — and a call result types by the callee's
 /// declared return type (#603). Where the subject does not type — a
@@ -132,9 +132,11 @@ public static class ForeignVariantPatternAnalyzer
 
         var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
         var bindings = ImportBindings.For(module, moduleLookup);
+        var injectionScope = VariantDomains.InjectionScope.Build(allModules);
         foreach (var root in roots)
             foreach (var site in BoundSites.Collect(root, analysis, IsPatternSite))
-                CheckSite(site, analysis, symbols, bindings, moduleLookup, module.Name, diagnostics);
+                CheckSite(site, analysis, symbols, bindings, moduleLookup, module.Name,
+                    injectionScope, diagnostics);
         return diagnostics;
     }
 
@@ -147,6 +149,7 @@ public static class ForeignVariantPatternAnalyzer
         ImportBindings bindings,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
+        VariantDomains.InjectionScope injectionScope,
         List<Diagnostic> diagnostics)
     {
         switch (site.Node)
@@ -154,7 +157,8 @@ public static class ForeignVariantPatternAnalyzer
             case MatchExpr match:
             {
                 var union = SubjectUnionOf(
-                    match.Subject, site.Scope, analysis, symbols, moduleLookup, consumingModule);
+                    match.Subject, site.Scope, site.Types, site.BoundTypes,
+                    analysis, symbols, moduleLookup, consumingModule, injectionScope);
                 if (union is null) return;
                 foreach (var arm in match.Arms)
                     CheckPattern(
@@ -171,7 +175,8 @@ public static class ForeignVariantPatternAnalyzer
                     .Select(v => (
                         Subject: v,
                         Union: SubjectUnionOf(
-                            v, site.Scope, analysis, symbols, moduleLookup, consumingModule)))
+                            v, site.Scope, site.Types, site.BoundTypes,
+                            analysis, symbols, moduleLookup, consumingModule, injectionScope)))
                     .ToList();
                 foreach (var row in table.Rows)
                 {
@@ -197,8 +202,8 @@ public static class ForeignVariantPatternAnalyzer
     /// <summary>
     /// The union a subject expression denotes, or null when it does not
     /// positively type to one. Typing is the binder's
-    /// (<see cref="ExpressionTypes.ResolveDeclaredType"/>); turning the type
-    /// NAME into a variant domain is <c>VariantDomains.DomainOf</c>'s (#613),
+    /// (<see cref="ExpressionTypes.ResolveBoundType"/>); turning its resolved
+    /// identity into a variant domain is <c>ModuleAnalysis.VariantDomainOf</c>'s,
     /// so the effective error variants (extern faults, the injected
     /// <c>InvalidState</c>) are the same set the exhaustiveness tier sees.
     /// A refined alias over a union resolves THROUGH its chain to that union,
@@ -217,11 +222,21 @@ public static class ForeignVariantPatternAnalyzer
     private static VariantDomain? SubjectUnionOf(
         AstNode subject,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType> boundTypes,
         ModuleAnalysis analysis,
         SymbolTable symbols,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
-        string consumingModule)
+        string consumingModule,
+        VariantDomains.InjectionScope injectionScope)
     {
+        var bound = ExpressionTypes.ResolveBoundType(
+            subject, scope, types, boundTypes, analysis);
+        if (bound is not null)
+            return analysis.VariantDomainOf(bound, injectionScope);
+        if (ExpressionTypes.OwnsBoundResult(subject, scope))
+            return null;
+
         var declared = ExpressionTypes.ResolveDeclaredType(subject, scope, analysis);
         return declared is null
             ? null

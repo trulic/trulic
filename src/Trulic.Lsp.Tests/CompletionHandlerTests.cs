@@ -142,6 +142,338 @@ public class CompletionHandlerTests
         Assert.Contains(completions, c => c.Label == "CalculateTotal" && c.Kind == CompKind.Function);
     }
 
+    [Theory]
+    [InlineData("String", "startsWith()", "endsWith()", "slice()")]
+    [InlineData("List<Integer>", "last", "distinct()", null)]
+    [InlineData("List<List<Integer>>", "last", "flatten", "distinct()")]
+    [InlineData("Map<String, Integer>", "remove()", null, null)]
+    public void Handle_AfterDot_ReturnsIntrinsicCompletions(
+        string receiverType, string first, string? second, string? third)
+    {
+        var source = $$"""
+            module Test.IntrinsicComplete
+
+            pure Use(value: {{receiverType}}): Boolean {
+              return value.text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///intrinsics.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///intrinsics.trulic", 4, 16);
+
+        Assert.Contains(completions, c => c.Label == first && c.Kind == CompKind.Function);
+        if (second is not null)
+            Assert.Contains(completions, c => c.Label == second && c.Kind == CompKind.Function);
+        if (third is not null)
+            Assert.Contains(completions, c => c.Label == third && c.Kind == CompKind.Function);
+
+        IReadOnlyList<CompletionItem> expected = receiverType switch
+        {
+            "String" =>
+            [
+                new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("slice()", CompKind.Function, "String"),
+                new CompletionItem("startsWith()", CompKind.Function, "String"),
+            ],
+            "List<Integer>" =>
+            [
+                new CompletionItem("distinct()", CompKind.Function, "List<T>"),
+                new CompletionItem("last", CompKind.Function, "List<T>"),
+            ],
+            "List<List<Integer>>" =>
+            [
+                new CompletionItem("distinct()", CompKind.Function, "List<T>"),
+                new CompletionItem("flatten", CompKind.Function, "List<List<T>>"),
+                new CompletionItem("last", CompKind.Function, "List<T>"),
+            ],
+            "Map<String, Integer>" =>
+            [new CompletionItem("remove()", CompKind.Function, "Map<K, V>")],
+            _ => throw new InvalidOperationException(receiverType),
+        };
+        var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+        };
+        Assert.Equal(
+            expected,
+            completions.Where(c => intrinsicLabels.Contains(c.Label))
+                .OrderBy(c => c.Label, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    [Fact]
+    public void Handle_AfterDotInsideCollectionLambda_UsesTheElementType()
+    {
+        const string source = """
+            module Test.IntrinsicLambdaComplete
+
+            pure Use(values: List<String>): List<String> {
+              return values.map(value => value.slice(0, 1));
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///intrinsic-lambda.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///intrinsic-lambda.trulic", 4, 36);
+
+        Assert.Equal(
+            [
+                new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("slice()", CompKind.Function, "String"),
+                new CompletionItem("startsWith()", CompKind.Function, "String"),
+            ],
+            completions.Where(c => c.Detail == "String")
+                .OrderBy(c => c.Label, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    [Fact]
+    public void Handle_AfterDot_ReturnsIntrinsicCompletionsForAnAliasReceiver()
+    {
+        const string source = """
+            module Test.IntrinsicAliasComplete
+
+            type Numbers: List<Integer>
+
+            pure Use(value: Numbers): Boolean {
+              return value.text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///intrinsic-alias.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///intrinsic-alias.trulic", 6, 16);
+
+        var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+        };
+        Assert.Equal(
+            [
+                new CompletionItem("distinct()", CompKind.Function, "List<T>"),
+                new CompletionItem("last", CompKind.Function, "List<T>"),
+            ],
+            completions.Where(c => intrinsicLabels.Contains(c.Label))
+                .OrderBy(c => c.Label, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    [Fact]
+    public void Handle_InsideAggregateLambda_UsesEachParameterRole()
+    {
+        const string source = """
+            module Test.AggregateComplete
+
+            pure Use(values: List<String>): String {
+              return values.fold("", acc => item => item.text);
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///aggregate-complete.trulic", source);
+        var sourceLine = source.Split('\n')[3];
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///aggregate-complete.trulic", 4,
+            sourceLine.IndexOf("item.", StringComparison.Ordinal) + "item.".Length + 1);
+
+        Assert.Equal(
+            [
+                new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("slice()", CompKind.Function, "String"),
+                new CompletionItem("startsWith()", CompKind.Function, "String"),
+            ],
+            completions.Where(c => c.Detail == "String")
+                .OrderBy(c => c.Label, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    [Fact]
+    public void Handle_InsideLambda_PrefersTheCursorBindingOverAnOuterParameter()
+    {
+        const string source = """
+            module Test.ShadowComplete
+
+            pure Use(value: Bytes, values: List<String>): List<String> {
+              return values.map(value => value.text);
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///shadow-complete.trulic", source);
+        var sourceLine = source.Split('\n')[3];
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///shadow-complete.trulic", 4,
+            sourceLine.LastIndexOf("value.", StringComparison.Ordinal) + "value.".Length + 1);
+
+        Assert.Equal(
+            [
+                new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("slice()", CompKind.Function, "String"),
+                new CompletionItem("startsWith()", CompKind.Function, "String"),
+            ],
+            completions.Where(c => c.Detail is "String" or "Bytes")
+                .OrderBy(c => c.Label, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    [Fact]
+    public void Handle_AfterPredicateResult_DoesNotRebindBuiltInBoolean()
+    {
+        const string source = """
+            module Test.BooleanResultComplete
+
+            union Boolean { Yes, No }
+
+            pure Inspect(value: Boolean): Integer { return 1; }
+            pure Use(values: List<Integer>): Integer {
+              let predicate = values.any(value => value > 0);
+              return predicate.text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///boolean-result-complete.trulic", source);
+        var sourceLine = source.Split('\n')[7];
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///boolean-result-complete.trulic", 8,
+            sourceLine.IndexOf("predicate.", StringComparison.Ordinal) + "predicate.".Length + 1);
+
+        Assert.Equal(
+            Array.Empty<CompletionItem>(),
+            completions.Where(completion => completion.Label == "Inspect").ToList());
+    }
+
+    [Fact]
+    public void Handle_InsideImportedAliasLambda_KeepsTheElementDeclarationOwner()
+    {
+        const string shared = """
+            module Shared
+            shape Order { RemoteOnly: String }
+            type Orders: List<Order>
+            """;
+        const string consumer = """
+            module Consumer
+            import Shared { Orders }
+
+            shape Order { LocalOnly: String }
+
+            pure Use(items: Orders): List<String> {
+              return items.map(item => item.RemoteOnly);
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///shared.trulic", shared);
+        workspace.OpenDocument("file:///consumer.trulic", consumer);
+        var line = consumer.Split('\n')[6];
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///consumer.trulic", 7,
+            line.IndexOf("item.", StringComparison.Ordinal) + "item.".Length + 1);
+
+        Assert.Equal(
+            [new CompletionItem("RemoteOnly", CompKind.Field, null)],
+            completions.Where(completion => completion.Kind == CompKind.Field).ToList());
+    }
+
+    [Fact]
+    public void Handle_ListWithoutDeclaredElementEquality_HidesDistinct()
+    {
+        const string source = """
+            module Test.EqualityCompletion
+
+            trait Auditable { Key: String }
+
+            pure Use(items: List<Auditable>): Option<Auditable> {
+              return items.last;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///equality-completion.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///equality-completion.trulic", 6, 16);
+
+        Assert.Contains(completions, completion => completion.Label == "last");
+        Assert.DoesNotContain(completions, completion => completion.Label == "distinct()");
+    }
+
+    [Fact]
+    public void Handle_AfterConditionalLet_OffersTheOwnedReceiverIntrinsics()
+    {
+        const string source = """
+            module Test.ConditionalCompletion
+
+            pure Use(flag: Boolean): String {
+              let selected = if (flag) { "alpha" } else { "beta" };
+              return selected.text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///conditional-completion.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///conditional-completion.trulic", 5, 19);
+        var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+        };
+
+        Assert.Equal(
+            ["endsWith()", "slice()", "startsWith()"],
+            completions
+                .Where(completion => intrinsicLabels.Contains(completion.Label))
+                .Select(completion => completion.Label)
+                .OrderBy(label => label, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    [Fact]
+    public void Handle_AfterMatchAndTableLets_OffersTheOwnedReceiverIntrinsics()
+    {
+        const string source = """
+            module Test.BranchCompletion
+
+            pure Use(flag: Boolean): String {
+              let matched = match flag { true => "alpha", false => "beta" };
+              let tabulated = table (flag) { (true) => "alpha", (false) => "beta" };
+              return matched.text + tabulated.text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///branch-completion.trulic", source);
+        var lines = source.Split('\n');
+
+        AssertIntrinsicLabels(CompletionProvider.GetCompletions(
+            workspace,
+            "file:///branch-completion.trulic",
+            6,
+            lines[5].IndexOf("matched.", StringComparison.Ordinal) + "matched.".Length + 1));
+        AssertIntrinsicLabels(CompletionProvider.GetCompletions(
+            workspace,
+            "file:///branch-completion.trulic",
+            6,
+            lines[5].IndexOf("tabulated.", StringComparison.Ordinal) + "tabulated.".Length + 1));
+
+        static void AssertIntrinsicLabels(IReadOnlyList<CompletionItem> completions)
+        {
+            var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+            };
+            Assert.Equal(
+                ["endsWith()", "slice()", "startsWith()"],
+                completions
+                    .Where(completion => intrinsicLabels.Contains(completion.Label))
+                    .Select(completion => completion.Label)
+                    .OrderBy(label => label, StringComparer.Ordinal)
+                    .ToList());
+        }
+    }
+
     [Fact]
     public void Handle_PartialIdentifier_FiltersResults()
     {

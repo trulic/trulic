@@ -17,6 +17,20 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void KnownIntrinsicWithIncompleteConversionPlan_FailsBeforeDeclaredCallLowering()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => EmitAll("""
+            module Test.UnreadyIntrinsic
+
+            pure Use(flag: Boolean): Boolean {
+              return "alpha".startsWith(if (flag) { "a" } else { missing });
+            }
+            """));
+
+        Assert.Equal("Intrinsic 'startsWith' has no complete conversion plan.", error.Message);
+    }
+
+    [Fact]
     public void ModuleWithTypeAlias_EmitsAtLeastOneFile()
     {
         var results = EmitAll("""

@@ -27,13 +27,17 @@ shape ListShadow {
 }
 
 pure A(h: ScalarShadow): Decimal
-  verify "a" { (ScalarShadow.Std) == 1.0 }
+  verify "a" {
+    (ScalarShadow.Std) == 1.0
+  }
 {
   return h.Entry.Amount;
 }
 
 pure B(h: ListShadow): Boolean
-  verify "b" { (ListShadow.Std) == false }
+  verify "b" {
+    (ListShadow.Std) == false
+  }
 {
   return h.Entry.any(e => e.Amount > 0.0);
 }

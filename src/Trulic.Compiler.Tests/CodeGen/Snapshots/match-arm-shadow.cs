@@ -78,7 +78,7 @@ public readonly record struct Rating(
     {
         var errors = new List<ParseError>();
         if (input is null) { errors.Add(new ParseError(path, "MissingRequired")); return ParseResult.Failure<Rating>(errors); }
-        var __bv = Shape.ParseAt(input, path, draft);
+        var __bv = global::Test.MatchArmShadow.Shape.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return ParseResult.Failure<Rating>(errors); }
         var value = __bv.Value;
         if (!(value switch
@@ -561,12 +561,12 @@ public abstract record Wrapper
             case "Holds":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Holds");
-                Cell Slot = default!;
+                global::Test.MatchArmShadow.Cell Slot = default!;
                 var __present_Slot = map.TryGetValue("Slot", out var __raw_Slot);
                 if (__raw_Slot is null) { if (!draft || __present_Slot) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = Cell.ParseAt(__raw_Slot, __TrulicParseSupport.Combine(__vp, "Slot"), draft);
+                    var __r_0 = global::Test.MatchArmShadow.Cell.ParseAt(__raw_Slot, __TrulicParseSupport.Combine(__vp, "Slot"), draft);
                     if (__r_0.IsSuccess) { Slot = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
@@ -654,14 +654,14 @@ public sealed record Box(
         if (input is null) map = ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Box>(errors); }
         // Content
-        Shape Content = default!;
+        global::Test.MatchArmShadow.Shape Content = default!;
         bool __ok_Content = false;
         var __present_Content = map.TryGetValue("Content", out var __raw_Content);
         var __has_Content = __present_Content && __raw_Content is not null;
         if (!__has_Content) { if (!draft || __present_Content) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Content"), "MissingRequired")); }
         else
         {
-            var __r_0 = Shape.ParseAt(__raw_Content, __TrulicParseSupport.Combine(path, "Content"), draft);
+            var __r_0 = global::Test.MatchArmShadow.Shape.ParseAt(__raw_Content, __TrulicParseSupport.Combine(path, "Content"), draft);
             if (__r_0.IsSuccess) { Content = __r_0.Value; __ok_Content = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }

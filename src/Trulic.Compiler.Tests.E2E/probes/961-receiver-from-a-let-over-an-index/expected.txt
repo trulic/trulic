@@ -1,2 +1,2 @@
-status: invariant-violation CS7036
-issue: #810
+status: rejected TRULIC2118
+issue: #912

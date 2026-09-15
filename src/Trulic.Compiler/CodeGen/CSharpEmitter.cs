@@ -50,6 +50,12 @@ public static class CSharpEmitter
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
         var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
             BuildCrossModuleFunctionContext(module, allModules, lookupForNamespaces, config);
+        var boundTypeNamespaces = (allModules ?? [module])
+            .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => EmitNamespaceResolver.Resolve(group.First(), config),
+                StringComparer.Ordinal);
         // The rewrite below lowers UFCS calls and qualifies them into the class
         // they are emitted from — right for the emitted code, wrong for a doc
         // comment, which must read like the source. Keep the source spelling of
@@ -57,12 +63,17 @@ public static class CSharpEmitter
         // what the author wrote (and what the Markdown/JSON doc artifacts, which
         // never see this rewrite, already render).
         var sourceChecks = BuildSourceCheckIndex(module);
+        var sourceAnalysis = Analysis.ModuleAnalysis.Build(module, allModules ?? [module]);
+        var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(module, sourceAnalysis);
+        var sourceNumericListTargets = Analysis.Binding.ExpressionTypes.NumericListElementTargets(
+            module, sourceAnalysis);
         module = UfcsRewriter.RewriteModule(
             module,
             allModules: allModules,
             moduleLookup: lookupForNamespaces,
             importedFunctionClasses: importedFunctionClasses,
             aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
+            declaringNamespaces: boundTypeNamespaces,
             csharpEmission: true,
             // Precomputed by the whole-project orchestrator: the fallback runs
             // BuildCalleeEmits over the module set — an InferEmits per module —
@@ -102,13 +113,16 @@ public static class CSharpEmitter
         // the maps hold are the ones the emitter sees. Both are built where
         // names RESOLVE, because a module may declare a callable named
         // `DateTime` and own that call.
-        var (spellings, operands, timeComponents, timeRejections, bytesMembers) =
+        var (spellings, operands, timeComponents, timeRejections, bytesMembers, _) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, allModules ?? [module]);
         ExpressionEmitter.SetScalarLiteralSpellings(spellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(operands);
         ExpressionEmitter.SetTemporalMemberShapes(timeComponents);
         ExpressionEmitter.SetTemporalMemberRejections(timeRejections);
         ExpressionEmitter.SetBytesMemberShapes(bytesMembers);
+        ExpressionEmitter.SetIntrinsicOperations(sourceIntrinsicOperations);
+        ExpressionEmitter.SetNumericListElementTargets(sourceNumericListTargets);
+        ExpressionEmitter.SetBoundTypeNamespaces(boundTypeNamespaces);
         // The question here is what the EMITTED C# resolves, so it asks who
         // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
         // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).
@@ -193,7 +207,8 @@ public static class CSharpEmitter
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         // Registry of all visible parseable types so a field whose type is
         // imported still resolves to the right parser (#269/#270).
-        var parserRegistry = ParserEmitter.Registry.Build(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
+        var parserModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        var parserRegistry = ParserEmitter.Registry.Build(module, parserModules, config);
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         var entities = module.Declarations.OfType<EntityDecl>().ToList();

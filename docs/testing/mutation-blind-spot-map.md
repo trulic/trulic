@@ -218,7 +218,7 @@ incomplete.
 The native catalog is a closed union, and these are its members:
 
 <!-- derived:mutation-op begin -->
-`ArithmeticSwap` · `BooleanConnectiveSwap` · `NegationRemoval` · `RejectionKindSwap` · `RelationalSwap` · `RoundingModeFlip` · `TableCellFlip`
+`ArithmeticSwap` · `BooleanConnectiveSwap` · `IntrinsicCallReplacement` · `NegationRemoval` · `RejectionKindSwap` · `RelationalSwap` · `RoundingModeFlip` · `TableCellFlip`
 <!-- derived:mutation-op end -->
 
 What each one edits is stated once, on the member itself in

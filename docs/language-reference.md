@@ -1337,8 +1337,12 @@ every machine. The order of two values is the lexicographic order of their
 code-point sequences, in the same unit `.length` counts. Constrained string
 aliases order the same way (their comparison operators and `IComparable` order
 by code point), and `.sort` with a `String` (or string-alias) key sorts in that
-order. Collation — locale-aware ordering for display — is a presentation
-concern for the host boundary, not part of the domain contract.
+order. This ordinal order is suitable for a canonical form or a deterministic
+tie-break. It is not alphabetical order in any language. Linguistic order can
+affect a business decision, but it requires explicit, versioned collation data.
+[#932](https://github.com/trulic/trulic/issues/932) records a planned contextual
+`sort(key, Collation)` operation with a host-supplied comparer. That operation
+is not part of the current language surface.
 
 A supplementary character therefore sorts **above** every character in the
 Basic Multilingual Plane. `"😀"` is U+1F600, which is 128,512, so `"😀" > "￿"`
@@ -1877,7 +1881,7 @@ shape Order {
     Two consequences follow. You cannot declare an `error` purely to receive the injected member: an `error` with no variants is refused, and `InvalidState` is injected only into an error a `rejects` clause selects. And an `error` declared elsewhere in the module, which no arrow in the block rejects with, is not this block's channel — a row naming one of its members is `TRULIC3004`.
 9. **Reserved Names**: The generated entry method reads members off two types. It reaches the state machine through the target field's declared type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
 10. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
-11. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and `map`/`filter` lambda parameters — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute (for example an element of a `map` result, whose element type is not modeled) is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
+11. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and typed collection callback or result positions — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
 
 **Tooling Behavior:**
 
@@ -2672,6 +2676,14 @@ verify "Process Order" {
 **List<T> (Collections):** the operations are the intrinsic members of §3.12.
 `fold` is the aggregation idiom.
 
+A list literal preserves one owned element type when all elements agree.
+An `Integer` and a `Decimal` infer `Decimal` in either order. Other known
+different types require compatible elements or a compatible direct `List<T>`
+target. For example, `[1, q]` where `q: Quantity` accepts `List<Quantity>` or
+`List<Integer>`; that target selects alias validation or base unwrapping.
+`TRULIC2121` names those exact choices only when all elements fit them. Unknown
+elements remain untyped, and nested containers do not widen recursively.
+
 ```trulic ignore
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
 let emails = orders.map(o => o.CustomerEmail)
@@ -2792,8 +2804,17 @@ each hangs off one time type rather than applying to every receiver.
 Two rows reach past collections. `length` also counts a `String` in code
 points, and `text` is the invariant rendering of **any** value; §3.1.2
 specifies both. They are listed here because this table is the whole intrinsic
-member vocabulary, not because they are collection operations. Every member
-accepts both spellings: `x.length` and `x.length()` name the same projection.
+member vocabulary, not because they are collection operations. A member with
+arguments requires parentheses. The zero-argument projections accept the
+property and call spellings, except `distinct`, which requires `x.distinct()`.
+
+The compiler reports `TRULIC2120` when `startsWith`, `endsWith`, `slice`,
+`last`, `distinct`, `flatten`, or `remove` has a wrong receiver, argument,
+arity, or call form. The diagnostic names the operation and the offending
+type. `slice` accepts numeric values that fill an `Integer` slot. `remove`
+accepts values that fill the map's declared key slot and keeps sibling aliases
+nominally distinct. `distinct` refuses an element type for which §3.7.5 does
+not declare equality.
 
 A `Zone` written as a `Zone.` path is the one receiver this table does not
 describe. `text` renders a zone. Every other member here is `TRULIC2110` on
@@ -2814,27 +2835,34 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 | `contains` | List / String | Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
+| `distinct` | List | Keep the first of each element under declared equality (§3.7.5), in first-occurrence order → `List<T>`; written `x.distinct()` |
 | `drop` | List | Every element after the first `n` → `List`; total — a count past the length keeps none, a non-positive one keeps all |
+| `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
 | `every` | List | Alias of `all` |
 | `exists` | List | Alias of `any` |
 | `filter` | List | Keep elements matching a predicate → `List` |
 | `firstOrNone` | List | Alias of `head` |
+| `flatten` | List<List<T>> | Collapse exactly one level in outer-then-inner order → `List<T>`; terminates by the finite outer and inner lengths |
 | `fold` | List | Left fold with a seed → scalar |
 | `forall` | List | Alias of `all` |
 | `get` | List / Map | Look up an index / key → `Option<T>` / `Option<V>` |
 | `head` | List | First element → `Option<T>` |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
+| `last` | List | Final element → `Option<T>`; an empty list returns `None` |
 | `length` | String / List / Map | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) → `Integer`; written `x.length` or `x.length()` |
 | `map` | List | Transform each element → `List` |
 | `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List | Left fold without a seed → scalar |
+| `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
 | `reverse` | List | Elements in the opposite order → `List`; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
+| `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List | Alias of `any` |
-| `sort` | List | Stable ascending order by a key selector → `List`; string keys by code point (§3.1.2) |
+| `sort` | List | Stable ascending order by a key selector → `List`; string keys use ordinal code-point order, which is not alphabetical (§3.1.2) |
 | `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
+| `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
 | `take` | List | First `n` elements → `List`; total — a count past the length keeps the whole list, a non-positive one keeps none |
 | `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
 | `toLower` | String | Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
@@ -2845,6 +2873,9 @@ that spelling. A `Zone`-typed value receiver is #739's open route instead.
 Aliases share one implementation: `exists`/`some`/`any` are the same existential
 check, `forall`/`every`/`all` the same universal one, and `head`/`firstOrNone`
 both return the first element as an `Option`.
+
+`last` has no second alias. `flatten` removes one level and does not add a
+`flatMap` operation. `distinct` uses the explicit call form `x.distinct()`.
 
 **Count-driven construction**: `List.Repeat(item, count)` builds a list of `count` copies of `item` (empty for a non-positive count) — the bounded companion to the `[...]` literal when the length is a runtime value, e.g. equal allocation weights. `List.Repeat(item, 0)` also serves as the typed empty seed for a `.fold`, since a bare `[]` cannot infer its element type.
 
@@ -3636,7 +3667,7 @@ An arm that covers nothing still names its variant, so `TRULIC2077` says *"does 
 
 **`TRULIC2101` does not.** A literal arm is typed against the subject **as declared in the consuming scope**, so where a selective import hides the union an alias renames, a payload field types as whatever that name means locally — or as nothing at all. The compiler does not read the declaring module here, and the reason is the emitter rather than the rule: a variant pattern is emitted under the union's *simple* name, so a program these arms were accepted for would fail in the host instead. See "What a match does not check" below.
 
-Only where the binder types **no** union at all — a subject the binder cannot type, such as a `let` bound from an `if` — does the compiler fall back to INFERRING one from the arm names. That inference is not sound and cannot be made sound: it cannot separate two unions that declare the same variants, and it accepts an unrelated union whose variants are a *superset* of the arms, which reports `does not cover variant 'Extra'` about a union the match never mentions. It is what the compiler had before a binder existed; where it is wrong, the fix is to give the subject a declared type. `TransitionAnalyzerTests.Match_Strategy3_SingleCandidateUnion_StillWarns` and `Match_Strategy3_AmbiguousUnion_NoFalseWarning` re-take both halves.
+Only an expression form outside the binder's modeled result set can fall back to INFERRING a union from the arm names. A modeled `if`, `match`, decision table, `with`, operator, or list literal that declines does not use that fallback. The inference is not sound: it cannot separate two unions that declare the same variants, and it can select an unrelated union whose variants are a *superset* of the arms. `TransitionAnalyzerTests.Match_Strategy3_SingleCandidateUnion_StillWarns` and `Match_Strategy3_AmbiguousUnion_NoFalseWarning` re-take both legacy outcomes.
 
 `TRULIC2097` is checked only where the compiler can **positively type the subject**. What closes the match then depends on that type:
 
@@ -3660,7 +3691,7 @@ match n {              // n: Integer
 
 Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind.
 
-**What a match does not check.** Each row is a program `compile check` accepts whose emitted C# the host refuses, or a refusal whose reason is not the one the message gives. All four are the same defect underneath — a **name** identifies a type here and a name is unique only within its module — and none is closed by this rule alone, because the emitter renders a variant pattern under the union's *simple* name (#644's own fork: qualify the emit, or refuse at analysis; #691 is the keystone, with #654 for the emitter half and #765 for the emitted static type references).
+**What a match does not check.** Each row is a program `compile check` accepts whose emitted C# the host refuses, or a refusal whose reason is not the one the message gives. All four are the same defect underneath — a **name** identifies a type here and a name is unique only within its module. The compiler now preserves the declaring union for a bound imported payload and qualifies that union's emitted variant patterns. These rows remain because their literal and nested-field positions do not yet carry the same owned fact (#644's own fork: qualify the emit, or refuse at analysis; #691 is the keystone, with #765 for the emitted static type references).
 
 | the program | what happens | the shape |
 | :--- | :--- | :--- |
@@ -3713,9 +3744,10 @@ A subject's declared type propagates through the constructs that carry one, so a
 | a call result (`StatusOf(n)`) | the callee's declared return type, local or imported |
 | a comparison or connective (`x > 0`, `a && b`, `!a`) | `Boolean`, whatever the operands are |
 | a `let` binding (`let t = s;`) | its annotation, else its initializer's type — through as many hops as it takes |
+| a collection lambda parameter (`items.map(item => match item { ... })`) | the receiver's declared element type |
 | a variant value or construction (`Status.Draft(1)`) | its union, when the head names exactly one visible union declaring that variant |
 
-A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a generic return type (`Option<T>`, `Result<T, E>`), a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), any computed value whose type the compiler *synthesises* as a built-in name — a comparison, a connective, `!`, arithmetic, a literal — in a module that rebinds that built-in's name to a declaration of its own (`union Boolean { Yes No }` is legal, and the synthesised name carries no declaration to pin it), a division, a lambda parameter, or a `let` whose initializer is itself untypeable. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
+A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a return type with an unresolved nested type argument, a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), an arithmetic expression whose operands do not carry built-in numeric identity, a division, a lambda parameter without a declared collection element type, or a `let` whose initializer is itself untypeable. A concrete generic result such as `Option<Integer>` and a literal carry full built-in identity, even when the module declares another type with the same name. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
 
 A name meaning a different declaration in the two scopes is **not** in that list. An imported callee whose return type reaches a union — through a shadowed built-in name, or through a name a second module also declares — is typed by the union the binder named, resolved in the module that DECLARED it, so the match is checked against the variants the subject actually has. A union the consumer declares with a built-in's name is the consumer's own type and answers with its own variants.
 
@@ -3790,7 +3822,7 @@ match s {                      // s: Shape
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
-Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — a generic-returning or ambiguous callee, a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
+Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — an unresolved nested return type, an ambiguous callee, or a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
 
 **Identity is the declaration, not the name.** A qualifier resolves in the module that writes it, while an alias-typed subject resolves in the module that declared the alias, so the two can reach *different* unions that share a simple name — a dependency's `Status` reached through an alias, and an unrelated `Status` imported from elsewhere. Both codes compare declaring module plus name, so such an arm is refused rather than mistaken for a match on the subject's own union, and both unions are then written module-qualified: re-qualifying cannot help when the spelling is already right and the declaration is wrong. This reaches a bare pattern as readily as a qualified one: a module can hold only one `Status` in its own vocabulary — a second is refused, `TRULIC2003` against a local declaration and `TRULIC2082` between two imports — but the subject need not come from that vocabulary at all, so a consumer's own `Status` and a dependency's `Status` reached through an imported alias meet in one comparison.
 
@@ -5301,7 +5333,7 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 
 ## 6.12 Mutation Analysis (`compile mutate`)
 
-Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. `compile mutate` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. `compile mutate` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips, or a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
 
 The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
 
@@ -5913,23 +5945,33 @@ lowering on: `Data.take(1).reverse()` is three nodes with three spans, and
 all. The narrowing rule does not read a member's argument slot there either.
 Each edge is a probe: `probes/961-parenless-hop-in-a-check-chain` for the
 segment boundary, whose mechanism is **#810**, and
-`probes/961-check-clause-argument-narrowing` for the unread slot, which is a
-decision about the narrowing rule's site set. Both manifests key to this pull
-request. A `let` and a field hop are typed where the value beneath them is, and
-untyped where it is not: `let e = xs[0]; e.sort()` and `hs[0].Data.sort()` both
-draw nothing. A
-call result is the one inheriting form that survives an untyped subject,
-because the callee's declared return type answers whatever the argument was —
-`H(xs[0]).sort()` is refused.
+`probes/961-check-clause-argument-narrowing` for the unread slot. Both manifests
+key to this pull request. An index into a declared `List<T>` carries `T`.
+Collection callbacks carry the roles in their intrinsic contract: the element,
+the fold seed and element, or the two reduce elements. A collection result keeps
+the receiver, callback result, map key or value, fold seed, reduce element, or
+declared scalar result that its contract selects. A `let`
+or field hop inherits that type, so `let e = xs[0]; e.sort()` and
+`hs[0].Data.sort()` are refused when the declared element reaches `Bytes`. A
+call result takes the callee's declared return type, whatever its argument was,
+so `H(xs[0]).sort()` is also refused when `H` returns `Bytes`.
 
-The roots the binder does not type are an indexed element, a lambda's
-parameter, a match arm's payload binding over an untyped subject, a `with`
-result, an `if` result, a `match` result, a decision-table result and a
-qualified name such as `Bytes.Empty`. On one of those, no site is recorded and
-the rule says nothing — it determines positively
-or declines. What answers such a site instead is the emitter, which writes the
-member name into C# unchanged; that fallthrough is the mechanism issue **#810**
-owns, and closing it is what extends this rule to every provenance.
+The binder types an `if`, `match`, or decision-table result only when every
+branch or row resolves to the same owned type, including nested type arguments.
+It reads each match arm and table row in the binding environment established by
+that pattern. A `with` expression preserves its base type. Established scalar
+and temporal operators preserve their built-in result identity. A list literal
+preserves one owned element type or widens only built-in `Integer` and `Decimal`.
+An unknown branch or two different owned branch types leave the result untyped.
+A user UFCS call supplies a result only when the visible function,
+arity, and owned receiver slot all resolve. The other roots the binder does not
+type include an unowned lambda parameter, a match arm payload over an untyped
+subject, and a qualified value with no owned declaration or example. On one of
+those, no site is recorded and the rule says nothing: it determines positively
+or declines. The emitter writes an unclaimed member name into C# unchanged.
+Issue **#810** owns that remaining fallthrough. A known intrinsic with an
+incomplete argument conversion plan stops emission explicitly instead of
+falling through as a declared member call.
 
 ```trulic ignore
 pure Prefix(digest: Bytes): Bytes {

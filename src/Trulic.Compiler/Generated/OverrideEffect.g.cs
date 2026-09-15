@@ -79,12 +79,12 @@ public abstract record OverrideEffect
             case "Adjusted":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Adjusted");
-                RenderedSeverity Severity = default!;
+                global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity Severity = default!;
                 var __present_Severity = map.TryGetValue("Severity", out var __raw_Severity);
                 if (__raw_Severity is null) { if (!draft || __present_Severity) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Severity"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(__vp, "Severity"), draft);
+                    var __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(__vp, "Severity"), draft);
                     if (__r_0.IsSuccess) { Severity = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }

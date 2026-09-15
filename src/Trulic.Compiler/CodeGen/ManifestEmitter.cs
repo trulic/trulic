@@ -1,11 +1,11 @@
 using System;
 using System.Text;
 using Trulic.Compiler.Analysis;
-using RowInputSlots = Trulic.Compiler.Analysis.Binding.RowInputSlots;
-using RowInputSlotKind = Trulic.Compiler.Analysis.Binding.RowInputSlotKind;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Runtime.Verification;
+using RowInputSlotKind = Trulic.Compiler.Analysis.Binding.RowInputSlotKind;
+using RowInputSlots = Trulic.Compiler.Analysis.Binding.RowInputSlots;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -127,6 +127,8 @@ public static class ManifestEmitter
         var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
             CSharpEmitter.BuildCrossModuleFunctionContext(
                 module, rewriteScope, importLookup, config);
+        var sourceIntrinsicOperations = IntrinsicOperations.ForEmission(
+            module, rewriteScope ?? [module]);
         module = UfcsRewriter.RewriteModule(
             module,
             allModules: rewriteScope,
@@ -174,13 +176,21 @@ public static class ManifestEmitter
         // ADR-0029 and #794: a verify row lowers through the same
         // ExpressionEmitter as a function body. So it needs the same literal
         // spellings and target-typed operands.
-        var (rowSpellings, rowOperands, rowTimeComponents, rowTimeRejections, rowBytesMembers) =
+        var (rowSpellings, rowOperands, rowTimeComponents, rowTimeRejections, rowBytesMembers, _) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, [module, .. importedModules]);
         ExpressionEmitter.SetScalarLiteralSpellings(rowSpellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(rowOperands);
         ExpressionEmitter.SetTemporalMemberShapes(rowTimeComponents);
         ExpressionEmitter.SetTemporalMemberRejections(rowTimeRejections);
         ExpressionEmitter.SetBytesMemberShapes(rowBytesMembers);
+        ExpressionEmitter.SetIntrinsicOperations(sourceIntrinsicOperations);
+        ExpressionEmitter.SetBoundTypeNamespaces(
+            importedModules.Prepend(module)
+                .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
+                .ToDictionary(
+                    group => group.Key,
+                    group => EmitNamespaceResolver.Resolve(group.First(), config),
+                    StringComparer.Ordinal));
         // The question here is what the EMITTED C# resolves, so it asks who
         // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
         // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).

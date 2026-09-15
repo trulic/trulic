@@ -19,6 +19,8 @@ internal sealed record VariantDomain(
     bool IsError,
     IReadOnlyList<UnionVariant> EffectiveVariants)
 {
+    public IReadOnlyList<string> TypeParameters { get; init; } = [];
+
     /// <summary>
     /// The module that DECLARED this domain, when the producing lookup knew it
     /// (<c>"builtin"</c> for <c>ExternFault</c>). Null only where a caller built
@@ -523,6 +525,7 @@ internal static class VariantDomains
             UnionDecl unionDecl => new VariantDomain(unionDecl.Name, IsError: false, unionDecl.Variants)
             {
                 DeclaringModule = entry.ModuleName,
+                TypeParameters = unionDecl.TypeParams,
             },
             ErrorDecl errorDecl => new VariantDomain(
                 errorDecl.Name,
@@ -591,6 +594,7 @@ internal static class VariantDomains
             UnionDecl u => new VariantDomain(u.Name, IsError: false, u.Variants)
             {
                 DeclaringModule = declaringModule,
+                TypeParameters = u.TypeParams,
             },
             ErrorDecl e => new VariantDomain(
                 e.Name,
