@@ -2146,7 +2146,7 @@ public sealed partial class Parser
         var name = Advance(); // TypeIdentifier (dispatched by caller)
 
         var parameters = ParseParamListOrEmpty();
-        Expect(TokenKind.LBrace, $"to open the transition `{name.Value}`");
+        var openingBrace = Expect(TokenKind.LBrace, $"to open the transition `{name.Value}`");
         SkipNewlines();
 
         var arrows = new List<TransitionArrow>();
@@ -2158,7 +2158,11 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close the transition `{name.Value}`");
-        return Spanned(new TransitionEntry(name.Value, parameters, arrows, loc) { Doc = doc });
+        return Spanned(new TransitionEntry(name.Value, parameters, arrows, loc)
+        {
+            Doc = doc,
+            OpeningBraceLocation = new SourceLocation(openingBrace.Line, openingBrace.Column),
+        });
     }
 
     /// <summary>

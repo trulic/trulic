@@ -24,6 +24,11 @@ shape Sample {
       A => B
       // after the last arrow
     }
+    Move(
+      amount: Integer
+    ) { // multiline transition header stays here
+      A => B
+    }
     // before a transition verify group
     verify "go" {
       // before the transition row

@@ -234,6 +234,7 @@ public record TransitionEntry(
 ) : AstNode(Location)
 {
     public DocComment? Doc { get; init; }
+    internal SourceLocation? OpeningBraceLocation { get; init; }
 }
 
 public record TransitionArrow(

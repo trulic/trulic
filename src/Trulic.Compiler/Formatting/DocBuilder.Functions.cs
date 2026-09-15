@@ -385,7 +385,8 @@ internal sealed partial class DocBuilder
             .Select(a => new MemberItem(a.Location.Line, a.Location.Line, () => BuildTransitionArrow(a)))
             .ToList();
         return WithDocAndTags(e.Doc, System.Array.Empty<TagApplication>(),
-            BracedMembers(header, e.Location.Line, arrows, e.End?.Line ?? e.Location.Line));
+            BracedMembers(header, e.OpeningBraceLocation?.Line ?? e.Location.Line,
+                arrows, e.End?.Line ?? e.Location.Line));
     }
 
     private Doc BuildTransitionArrow(TransitionArrow arrow)
