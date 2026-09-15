@@ -132,6 +132,7 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "startsWith")] = ("Boolean", "r.startsWith(\"a\")"),
             [("String", "endsWith")] = ("Boolean", "r.endsWith(\"a\")"),
             [("String", "slice")] = ("String", "r.slice(0, 1)"),
+            [("String", "contains")] = ("Boolean", "r.contains(\"a\")"),
             [("String", "length")] = ("Integer", "r.length"),
             [("String", "split")] = (Unslotted, "r.split(\",\")"),
             [("String", "toLower")] = ("String", "r.toLower(Locale.Invariant)"),
@@ -865,9 +866,10 @@ public sealed class IntrinsicReceiverGridTests
     /// <para>
     /// Each expectation was taken by measuring, not by predicting: the cells
     /// were written with the opposite value first and the ones that disagreed
-    /// with the host are the ones recorded here — a one-hop alias over an
-    /// <c>Instant</c> or a <c>DateTime</c> builds, and one over a <c>List</c> or
-    /// a <c>Map</c> does not.
+    /// with the host are the ones recorded here. A one-hop alias over an
+    /// <c>Instant</c> or a <c>DateTime</c> builds. A List <c>map</c> and a Map
+    /// <c>keys</c> member now build too; <c>length</c> and <c>get</c> on a
+    /// <c>List</c> still do not.
     /// </para>
     /// </summary>
     public static TheoryData<string, string, string, bool> AliasCells()
@@ -881,10 +883,10 @@ public sealed class IntrinsicReceiverGridTests
         data.Add("type A: String\ntype B: A", "B", "r.length", false);
         data.Add("type A: String\ntype B: A", "B", "r.contains(\"a\")", false);
         data.Add("type A: List<Integer>", "A", "r.length", false);
-        data.Add("type A: List<Integer>", "A", "r.map(x => x + 1)", false);
+        data.Add("type A: List<Integer>", "A", "r.map(x => x + 1)", true);
         data.Add("type A: List<Integer>", "A", "r.get(0)", false);
         data.Add("type A: Map<String, Integer>", "A", "r.containsKey(\"a\")", false);
-        data.Add("type A: Map<String, Integer>", "A", "r.keys", false);
+        data.Add("type A: Map<String, Integer>", "A", "r.keys", true);
         // A `Bytes` alias is the one that works, because `BytesMembers` peels
         // each hop by hand — which is what a fix for the rest would look like.
         data.Add("type A: Bytes", "A", "r.length", true);

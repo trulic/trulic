@@ -46,6 +46,11 @@ public static class IntrinsicCallAnalyzer
             return;
         }
 
+        // Subtract the whole site when TRULIC2122 will report it. Arity and
+        // parentheses are this rule's only on a kind that carries the member.
+        if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, analysis))
+            return;
+
         var signature = attempt.Signature;
         if (signature is null)
         {
@@ -62,11 +67,6 @@ public static class IntrinsicCallAnalyzer
         var resolvedReceiver = attempt.ResolvedReceiver;
         if (receiver is not null && resolvedReceiver is null)
         {
-            // Subtract only the sites TRULIC2122 will report. A receiver this
-            // analyzer types and that one cannot — an index, an example path —
-            // stays this code's, so the site is not silent.
-            if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, analysis))
-                return;
             Add($"`{signature.Name}` requires a `{signature.ReceiverType}` receiver, and "
                 + $"`{ExpressionTypes.DescribeInput(member.Object)}` has type `{receiver.Type.Format()}`.");
             return;
