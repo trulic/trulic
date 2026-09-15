@@ -1,0 +1,5 @@
+(declare-fun x () Int)
+(define-const $7 Bool (> x 0))
+(assume $7)
+(declare-fun rup () Proof)
+(infer rup)

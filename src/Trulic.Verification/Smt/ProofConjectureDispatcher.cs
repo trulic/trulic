@@ -93,6 +93,31 @@ public static class ProofConjectureDispatcher
         IReadOnlySet<string>? limitToModules = null,
         bool collectProofEvidence = false,
         CancellationToken cancellationToken = default)
+        => RunCore(
+            modules, modulePaths, cache, targetHashes, limitToModules,
+            collectProofEvidence, verifiedProofQuerySink: null, cancellationToken);
+
+    internal static Output RunWithProofQueries(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        ProofCache? cache,
+        IReadOnlyDictionary<string, ulong>? targetHashes,
+        bool collectProofEvidence,
+        Action<VerifiedProofQuery> verifiedProofQuerySink,
+        CancellationToken cancellationToken)
+        => RunCore(
+            modules, modulePaths, cache, targetHashes, limitToModules: null,
+            collectProofEvidence, verifiedProofQuerySink, cancellationToken);
+
+    private static Output RunCore(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        ProofCache? cache,
+        IReadOnlyDictionary<string, ulong>? targetHashes,
+        IReadOnlySet<string>? limitToModules,
+        bool collectProofEvidence,
+        Action<VerifiedProofQuery>? verifiedProofQuerySink,
+        CancellationToken cancellationToken)
     {
         var results = new List<VerificationResult>();
         var diagnostics = new List<Diagnostic>();
@@ -190,7 +215,8 @@ public static class ProofConjectureDispatcher
 
                     VerificationResult result;
                     var blockName = proof.Name;
-                    if (cache is not null
+                    if (verifiedProofQuerySink is null
+                        && cache is not null
                         && cache.TryGetClaim(module.Name, claimKey, out var cached)
                         && (!collectProofEvidence
                             || (cached.ProofEvidence is not null
@@ -211,8 +237,10 @@ public static class ProofConjectureDispatcher
                     }
                     else
                     {
+                        string? verifiedProofQuery = null;
                         var dischargeResult = ProofDischargeEngine.Discharge(
-                            proof, fn, module, analysis, externTaint, collectProofEvidence);
+                            proof, fn, module, analysis, externTaint, collectProofEvidence,
+                            verifiedProofQuerySink is null ? null : query => verifiedProofQuery = query);
                         var state = MapProofOutcome(dischargeResult.Outcome);
                         // Extern taint owns its reason (it is not a discharge
                         // outcome); otherwise carry the engine's classification —
@@ -239,6 +267,12 @@ public static class ProofConjectureDispatcher
                         if (IsCacheable(result.State))
                             cache?.PutClaim(module.Name, claimKey,
                                 ToCache(result, blockName, evidenceLocationFingerprint));
+
+                        if (verifiedProofQuery is not null)
+                        {
+                            verifiedProofQuerySink!(new VerifiedProofQuery(
+                                module.Name, fn.Name, proof.Name, claimKey, verifiedProofQuery));
+                        }
                     }
 
                     results.Add(result);

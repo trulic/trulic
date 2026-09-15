@@ -172,6 +172,9 @@ trulic compile verify --input ./domain --allow-empty
 # Emit a Cobertura coverage report over the .trulic sources (see docs/coverage.md)
 trulic compile verify --input ./domain --coverage ./coverage/trulic.xml
 
+# Export checked Z3 proof artifacts for verified proof claims
+trulic compile verify --input ./domain --proof-artifacts ./proof-artifacts
+
 # Parse and analyze without executing verifications
 trulic compile check --input ./domain
 

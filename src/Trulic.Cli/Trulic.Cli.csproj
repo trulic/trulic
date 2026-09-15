@@ -24,6 +24,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Trulic.Cli.Tests" />
+    <InternalsVisibleTo Include="Trulic.Benchmarks" />
   </ItemGroup>
   <ItemGroup>
     <!-- OutputItemType=Analyzer on the two ordinary references additionally

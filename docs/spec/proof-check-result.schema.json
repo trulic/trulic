@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trulic.dev/spec/proof-check-result.schema.json",
+  "title": "Trulic Proof Check Result",
+  "description": "Schema for each `check-result.json` file that `compile verify --proof-artifacts` writes. Property names are camelCase. Any change MUST bump `schemaVersion` and add an entry to `proof-check-result.CHANGELOG.md`.",
+  "schemaVersion": "0.1",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "status",
+    "module",
+    "function",
+    "proof",
+    "queryFile",
+    "proofLogFile",
+    "proofLogBytes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": "0.1" },
+    "status": {
+      "enum": [
+        "Checked",
+        "Generated",
+        "ArtifactPathCollision",
+        "GenerationRejected",
+        "ProofRejected",
+        "TimedOut"
+      ]
+    },
+    "module": { "type": "string", "minLength": 1 },
+    "function": { "type": "string", "minLength": 1 },
+    "proof": { "type": "string", "minLength": 1 },
+    "queryFile": { "const": "query.smt2" },
+    "proofLogFile": {
+      "oneOf": [
+        { "const": "proof.smt2" },
+        { "type": "null" }
+      ]
+    },
+    "proofLogBytes": { "type": "integer", "minimum": 0 }
+  }
+}

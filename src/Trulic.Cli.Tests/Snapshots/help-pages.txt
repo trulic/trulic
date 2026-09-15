@@ -244,6 +244,7 @@ OPTIONS:
         --allow-empty              Exit 0 when the input directory holds no .trulic file; --logger then writes an empty passing suite and --coverage a 0-line report (without it, an empty tree fails
                                    the run)
         --coverage <PATH>          Write a Cobertura XML report of .trulic source coverage (lines and decision outcomes exercised by the executed verifications) to PATH
+        --proof-artifacts <DIR>    Write checked Z3 proof artifacts for verified proof claims to DIR
 
 === trulic init --help (exit 0) ===
 DESCRIPTION:

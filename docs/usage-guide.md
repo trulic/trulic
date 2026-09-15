@@ -354,6 +354,19 @@ Start at `verify` and climb only when a claim earns it.
 
 The README module is the smallest worked case: `AmountDue` keeps its two rows, gains one identity proof the solver discharges for every `Order`, and takes no conjecture, because the sampler has no generator for an entity.
 
+### Checked proof artifacts
+
+Use `compile verify --proof-artifacts <DIR>` when an audit needs the exact SMT
+query, the Z3 proof log, and its check result. The option writes artifacts only
+for verified proof claims and bypasses cached proof results. A requested
+artifact failure makes the command fail separately from the verification
+verdict.
+
+The check is Z3 self-validation. It covers the primary proof query and does not
+cover the separate defect-freedom solve. It does not change the meaning of
+`Verified`. [ADR-0035](adr/0035-opt-in-z3-proof-artifacts.md) defines the format,
+the trust boundary, and the measured cost.
+
 ## 8. State Machines
 
 Shapes can declare a `transitions` block on a union field to define a state machine. This is declarative: you specify which transitions are legal, what checks apply, and what fields update.
