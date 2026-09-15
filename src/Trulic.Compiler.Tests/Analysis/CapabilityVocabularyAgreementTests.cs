@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -82,6 +82,33 @@ public class CapabilityVocabularyAgreementTests
         Assert.False(Capabilities.IsCapabilityOnlyType("Uuid"));
         Assert.DoesNotContain("Collation", CommonEmitter.HostMappedScalarNames);
         Assert.False(CommonEmitter.IsHostScalarType(CommonEmitter.MapType("Collation")));
+        Assert.Contains("Instant", CommonEmitter.HostMappedScalarNames);
+        Assert.Contains("Uuid", CommonEmitter.HostMappedScalarNames);
+        Assert.True(CommonEmitter.IsHostScalarType(CommonEmitter.MapType("Instant")));
+        Assert.True(CommonEmitter.IsHostScalarType(CommonEmitter.MapType("Uuid")));
+    }
+
+    [Fact]
+    public void EveryCapabilityOnlySlotType_IsRejectedAsDomainData()
+    {
+        var capabilityOnlyTypes = Capabilities.Declared
+            .Select(Capabilities.DeclaredType)
+            .Where(type => type is not null && Capabilities.IsCapabilityOnlyType(type.Name))
+            .Select(type => type!.Name)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(capabilityOnlyTypes);
+        foreach (var type in capabilityOnlyTypes)
+        {
+            var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+                module Test.CapabilityOnlyDomainData
+                pure Wrong(value: {{type}}): String { return "x"; }
+                """)]).Diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
+            Assert.Equal(
+                $"Type '{type}' is a contextual capability and cannot be declared as domain data",
+                diagnostic.Message);
+        }
     }
 
     /// <summary>

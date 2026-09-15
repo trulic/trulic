@@ -6,29 +6,39 @@ namespace Trulic.Compiler.Tests.Runtime;
 public sealed class CollationTests
 {
     [Fact]
-    public void For_FailsLoudlyInAnInvariantGlobalizationProcess()
+    public void For_FailsLoudlyInEveryInvariantGlobalizationMode()
     {
-        if (Environment.GetEnvironmentVariable("TRULIC_COLLATION_INVARIANT_CHILD") == "1")
+        var mode = Environment.GetEnvironmentVariable("TRULIC_COLLATION_INVARIANT_CHILD");
+        if (mode is not null)
         {
+            if (mode == "runtime-switch")
+                AppContext.SetSwitch("System.Globalization.Invariant", true);
             var error = Assert.Throws<PlatformNotSupportedException>(() => Collation.For("sv-SE"));
             Assert.Equal("Collation is unavailable in invariant globalization mode.", error.Message);
             return;
         }
 
         var project = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Trulic.Compiler.Tests.csproj");
-        var start = new ProcessStartInfo("dotnet")
+        foreach (var invariantMode in new[] { "environment-one", "environment-true", "runtime-switch" })
         {
-            Arguments = $"test \"{project}\" --no-build -c Release --filter FullyQualifiedName={GetType().FullName}.{nameof(For_FailsLoudlyInAnInvariantGlobalizationProcess)}",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
-        start.Environment["TRULIC_COLLATION_INVARIANT_CHILD"] = "1";
-        using var child = Process.Start(start)!;
-        var output = child.StandardOutput.ReadToEnd() + child.StandardError.ReadToEnd();
-        child.WaitForExit();
-        Assert.True(child.ExitCode == 0, output);
+            var start = new ProcessStartInfo("dotnet")
+            {
+                Arguments = $"test \"{project}\" --no-build -c Release --filter FullyQualifiedName={GetType().FullName}.{nameof(For_FailsLoudlyInEveryInvariantGlobalizationMode)}",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            start.Environment.Remove("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT");
+            if (invariantMode == "environment-one")
+                start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
+            else if (invariantMode == "environment-true")
+                start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "true";
+            start.Environment["TRULIC_COLLATION_INVARIANT_CHILD"] = invariantMode;
+            using var child = Process.Start(start)!;
+            var output = child.StandardOutput.ReadToEnd() + child.StandardError.ReadToEnd();
+            child.WaitForExit();
+            Assert.True(child.ExitCode == 0, $"{invariantMode}: {output}");
+        }
     }
 
     [Fact]
@@ -46,7 +56,7 @@ public sealed class CollationTests
         Assert.Throws<ArgumentNullException>(() => Collation.From(null!));
 
     [Fact]
-    public async Task NativeHandle_DisposalWaitsForAnActiveComparison_AndClosesOnce()
+    public async Task OwnedCollation_DisposalWaitsForAnActiveComparison_AndClosesOnce()
     {
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
@@ -61,17 +71,32 @@ public sealed class CollationTests
             },
             _ => Interlocked.Increment(ref closes));
 
-        var comparison = Task.Run(() => comparer.Compare("a", "b"));
+        var collation = Collation.CreateOwnedForTests(comparer);
+        var comparison = Task.Run(() => new[] { "b", "a" }.TrulicSortBy(x => x, collation).ToArray());
         Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
-        comparer.Dispose();
+        collation.Dispose();
         Assert.Equal(0, Volatile.Read(ref closes));
 
         release.Set();
-        Assert.Equal(-1, await comparison);
+        Assert.Equal(new[] { "b", "a" }, await comparison);
         Assert.Equal(1, Volatile.Read(ref closes));
-        comparer.Dispose();
+        collation.Dispose();
         Assert.Equal(1, Volatile.Read(ref closes));
-        Assert.Throws<ObjectDisposedException>(() => comparer.Compare("a", "b"));
+        Assert.Throws<ObjectDisposedException>(() => new[] { "a" }.TrulicSortBy(x => x, collation));
+    }
+
+    [Fact]
+    public void From_IsCallerOwned_AndOrdinalRemainsShared()
+    {
+        var comparer = new DisposableComparer();
+        var wrapped = Collation.From(comparer);
+
+        wrapped.Dispose();
+
+        Assert.Equal(0, comparer.DisposeCount);
+        Assert.Throws<ObjectDisposedException>(() => new[] { "a" }.TrulicSortBy(x => x, wrapped));
+        Collation.Ordinal.Dispose();
+        Assert.Equal(new[] { "a" }, new[] { "a" }.TrulicSortBy(x => x, Collation.Ordinal));
     }
 
     [Fact]
@@ -95,14 +120,26 @@ public sealed class CollationTests
     [InlineData("zh-u-co-stroke", "王", "张")]
     public void For_UsesTheRequestedHostOrder(string identifier, string first, string second)
     {
+        using var collation = Collation.For(identifier);
         Assert.Equal(
             new[] { first, second },
-            new[] { second, first }.TrulicSortBy(x => x, Collation.For(identifier)));
+            new[] { second, first }.TrulicSortBy(x => x, collation));
+    }
+
+    [Theory]
+    [InlineData("zh-u-kf-upper-co-pinyin")]
+    [InlineData("de-u-co-phonebk")]
+    [InlineData("es-u-co-trad")]
+    public void For_UsesIcuKeywordParsingAndAliases(string identifier)
+    {
+        using var collation = Collation.For(identifier);
+        Assert.Equal(2, new[] { "b", "a" }.TrulicSortBy(x => x, collation).Count());
     }
 
     [Theory]
     [InlineData("xx-XX")]
     [InlineData("sv-u-co-fake")]
+    [InlineData("sv-u-kf-upper-co-fake")]
     [InlineData("sv-SE-!")]
     [InlineData("en-u-co-")]
     [InlineData("!en")]
@@ -110,5 +147,12 @@ public sealed class CollationTests
     {
         var error = Assert.Throws<ArgumentException>(() => Collation.For(identifier));
         Assert.Contains(identifier, error.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class DisposableComparer : IComparer<string>, IDisposable
+    {
+        public int DisposeCount { get; private set; }
+        public int Compare(string? x, string? y) => string.CompareOrdinal(x, y);
+        public void Dispose() => DisposeCount++;
     }
 }

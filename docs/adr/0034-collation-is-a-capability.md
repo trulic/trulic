@@ -24,6 +24,10 @@ Analysis validates an identifier against the current host ICU data. A moved prec
 
 `Collation.From` lets a host supply its own stable comparer for one invocation. Trulic does not bundle ICU or promise cross-host linguistic reproducibility.
 
+`Collation.For` returns a caller-owned value that the caller disposes. Generated rows and compiler services dispose each temporary value at the row or analysis scope.
+
+`Collation.From` does not own the supplied comparer. Disposing its wrapper ends wrapper use and leaves the comparer under host ownership. `Collation.Ordinal` is shared, so disposing it has no effect.
+
 ## Alternatives
 
 A bundled ICU payload would pin verification data but would add a distribution and update policy. This change leaves that work outside the language core.

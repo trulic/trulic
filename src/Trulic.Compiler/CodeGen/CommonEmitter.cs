@@ -235,6 +235,7 @@ public static class CommonEmitter
         HostScalarTypes.Contains(csType)
         && !Analysis.Capabilities.Declared.Any(capability =>
             Analysis.Capabilities.DeclaredType(capability) is { } type
+            && Analysis.Capabilities.IsCapabilityOnlyType(type.Name)
             && string.Equals(MapType(type.Name), csType, System.StringComparison.Ordinal));
 
     /// <summary>

@@ -40,6 +40,7 @@ static Trulic.Runtime.ParseResult<T>.operator ==(Trulic.Runtime.ParseResult<T> l
 static Trulic.Runtime.ParseResult<T>.operator !=(Trulic.Runtime.ParseResult<T> left, Trulic.Runtime.ParseResult<T> right) -> bool
 Trulic.Runtime.ExternFault
 Trulic.Runtime.Collation
+Trulic.Runtime.Collation.Dispose() -> void
 static Trulic.Runtime.Collation.For(string! identifier) -> Trulic.Runtime.Collation!
 static Trulic.Runtime.Collation.From(System.Collections.Generic.IComparer<string!>! comparer) -> Trulic.Runtime.Collation!
 static Trulic.Runtime.Collation.Ordinal.get -> Trulic.Runtime.Collation!

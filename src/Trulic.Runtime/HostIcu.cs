@@ -95,7 +95,6 @@ internal sealed class HostIcu
 
     private string ConvertTag(string identifier, out string? keyword)
     {
-        keyword = RequestedKeyword(identifier);
         var input = Encoding.UTF8.GetBytes(identifier + "\0");
         var output = Marshal.AllocHGlobal(256);
         try
@@ -105,7 +104,9 @@ internal sealed class HostIcu
             var length = _forLanguageTag(input, output, 256, out parsed, ref status);
             if (status > 0 || length <= 0 || parsed != input.Length - 1)
                 throw Invalid(identifier, "the identifier is malformed");
-            return Marshal.PtrToStringAnsi(output, length)!;
+            var locale = Marshal.PtrToStringAnsi(output, length)!;
+            keyword = RequestedKeyword(locale);
+            return locale;
         }
         finally
         {
@@ -159,14 +160,18 @@ internal sealed class HostIcu
         }
     }
 
-    private static string? RequestedKeyword(string identifier)
+    private static string? RequestedKeyword(string locale)
     {
-        var marker = identifier.IndexOf("-u-co-", StringComparison.OrdinalIgnoreCase);
+        var marker = locale.IndexOf('@');
         if (marker < 0) return null;
-        var start = marker + 6;
-        if (start >= identifier.Length) return string.Empty;
-        var end = identifier.IndexOf('-', start);
-        return end < 0 ? identifier.Substring(start) : identifier.Substring(start, end - start);
+        foreach (var assignment in locale.Substring(marker + 1).Split(';'))
+        {
+            var separator = assignment.IndexOf('=');
+            if (separator > 0
+                && string.Equals(assignment.Substring(0, separator), "collation", StringComparison.OrdinalIgnoreCase))
+                return assignment.Substring(separator + 1);
+        }
+        return null;
     }
 
     private static bool IsRootInheritingLocale(string locale) =>
@@ -184,7 +189,7 @@ internal sealed class HostIcu
 
     private static HostIcu Load()
     {
-        if (Environment.GetEnvironmentVariable("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT") == "1")
+        if (InvariantGlobalizationEnabled())
             throw new PlatformNotSupportedException("Collation is unavailable in invariant globalization mode.");
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
@@ -201,6 +206,15 @@ internal sealed class HostIcu
             return new HostIcu(module, LinuxSuffix(path));
         }
         throw new PlatformNotSupportedException("Collation requires a Windows or Linux host ICU library.");
+    }
+
+    private static bool InvariantGlobalizationEnabled()
+    {
+        if (AppContext.TryGetSwitch("System.Globalization.Invariant", out var configured) && configured)
+            return true;
+        var environment = Environment.GetEnvironmentVariable("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT");
+        return string.Equals(environment, "1", StringComparison.Ordinal)
+            || bool.TryParse(environment, out var enabled) && enabled;
     }
 
     private static string FindLinuxIcu()

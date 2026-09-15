@@ -801,6 +801,50 @@ public class ManifestEmitterTests
     }
 
     [Fact]
+    public void ExplicitCollationInputs_AreDisposedWithinEachGeneratedRow()
+    {
+        var functionCode = EmitManifest("""
+            module Test.FunctionCollation
+
+            contextual Rank(value: String): String
+              using [Collation]
+              verify "named" { ("a", collation: "en") == "a" }
+              verify "positional" { ("a", "sv-SE") == "a" }
+            { return value; }
+            """);
+        var transitionCode = EmitManifest("""
+            module Test.TransitionCollation
+
+            union State {
+              Draft
+              Done
+            }
+            entity Doc {
+              Id: Uuid
+              Status: State
+              example D {
+                Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                Status: State.Draft
+              }
+              transitions on Status {
+                using [Collation]
+                Finish() { Draft => Done }
+                verify "named" { Finish(Doc.D, collation: "en") is { Status: State.Done } }
+                verify "positional" { Finish(Doc.D, "sv-SE") is { Status: State.Done } }
+              }
+            }
+            """);
+
+        Assert.Equal(2, Count(functionCode, "using var __collationInput0 = Trulic.Runtime.Collation.For("));
+        Assert.Equal(2, Count(transitionCode, "using var __collationInput0 = Trulic.Runtime.Collation.For("));
+        Assert.DoesNotContain("collation: Trulic.Runtime.Collation.For(", functionCode);
+        Assert.DoesNotContain("collation: Trulic.Runtime.Collation.For(", transitionCode);
+    }
+
+    private static int Count(string text, string value) =>
+        text.Split(new[] { value }, StringSplitOptions.None).Length - 1;
+
+    [Fact]
     public void Match_Expression_Body_Includes_WithBranch_Wrappers()
     {
         // #42 instrumentation regression: match-as-expression arms with

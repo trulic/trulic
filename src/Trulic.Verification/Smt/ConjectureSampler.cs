@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;
@@ -521,12 +522,13 @@ public sealed class ConjectureSampler
         Dictionary<string, object> binding,
         Interpreter interp)
     {
-        // Build the implicit call site: bind each parameter to the
-        // corresponding tuple input expression's evaluated value.
-        if (assertion.Inputs.Count != fn.Params.Count)
+        var slots = RowInputSlots.Of(assertion, fn).ToList();
+        if (slots.Count != assertion.Inputs.Count
+            || slots.Count(slot => slot.Kind == RowInputSlotKind.Parameter) != fn.Params.Count)
         {
             throw new InterpreterUnknownException(
-                $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects {fn.Params.Count}");
+                $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects "
+                + $"{fn.Params.Count} parameter input(s) and optional declared capabilities");
         }
 
         // Tuple inputs evaluate in the conjecture's `binding` env (so a
@@ -535,28 +537,53 @@ public sealed class ConjectureSampler
         // only its own parameters — the function body must not see the
         // conjecture's forall bindings or unrelated names from the caller.
         var callEnv = new Dictionary<string, object>(StringComparer.Ordinal);
-        for (int i = 0; i < fn.Params.Count; i++)
+        var ownedCollations = new List<Runtime.Collation>();
+        try
         {
-            callEnv[fn.Params[i].Name] = interp.Eval(assertion.Inputs[i], binding);
+            foreach (var slot in slots)
+            {
+                var value = interp.Eval(slot.Input, binding);
+                if (slot.Kind == RowInputSlotKind.Capability)
+                {
+                    var capability = Capabilities.Resolve(slot.Name);
+                    if (!string.Equals(capability, "Collation", StringComparison.Ordinal)
+                        || value is not string identifier)
+                        throw new InterpreterUnknownException($"capability `{slot.Name}` is out of scope for conjecture sampling");
+                    var collation = Runtime.Collation.For(identifier);
+                    ownedCollations.Add(collation);
+                    callEnv[capability!] = collation;
+                }
+                else
+                {
+                    callEnv[slot.Name] = value;
+                }
+            }
+            if (fn.Capabilities.Any(capability =>
+                    string.Equals(Capabilities.Resolve(capability), "Collation", StringComparison.Ordinal))
+                && !callEnv.ContainsKey("Collation"))
+                callEnv["Collation"] = Runtime.Verification.CanonicalCapabilityDefaults.Collation;
+
+            // #499 — the function only returns for inputs its `check … rejects`
+            // preconditions accept; a rejected input can never witness a
+            // counter-example against the returned value.
+            Interpreter.RequireChecksPass(fn, callEnv, interp);
+
+            var lhs = interp.EvalBlock(fn.Body ?? throw new InterpreterUnknownException(
+                $"function `{fn.Name}` has no body"), callEnv);
+
+            if (assertion.Expected.EqualityValue is null)
+            {
+                throw new InterpreterUnknownException("non-equality / non-comparison expectations are out of scope for conjecture day-one");
+            }
+
+            var rhs = interp.Eval(assertion.Expected.EqualityValue, binding);
+            return Compare(lhs, rhs, assertion.Expected.ComparisonOp);
         }
-        if (fn.Capabilities.Contains("Collation", StringComparer.Ordinal))
-            callEnv["Collation"] = Runtime.Verification.CanonicalCapabilityDefaults.Collation;
-
-        // #499 — the function only returns for inputs its `check … rejects`
-        // preconditions accept; a rejected input can never witness a
-        // counter-example against the returned value.
-        Interpreter.RequireChecksPass(fn, callEnv, interp);
-
-        var lhs = interp.EvalBlock(fn.Body ?? throw new InterpreterUnknownException(
-            $"function `{fn.Name}` has no body"), callEnv);
-
-        if (assertion.Expected.EqualityValue is null)
+        finally
         {
-            throw new InterpreterUnknownException("non-equality / non-comparison expectations are out of scope for conjecture day-one");
+            foreach (var collation in ownedCollations)
+                collation.Dispose();
         }
-
-        var rhs = interp.Eval(assertion.Expected.EqualityValue, binding);
-        return Compare(lhs, rhs, assertion.Expected.ComparisonOp);
     }
 
     private static bool Compare(object lhs, object rhs, string op)

@@ -68,7 +68,7 @@ public static class ScalarLiteralTextRules
     {
         try
         {
-            _ = Runtime.Collation.For(text);
+            using var collation = Runtime.Collation.For(text);
             return null;
         }
         catch (System.Exception error) when (error is System.ArgumentException

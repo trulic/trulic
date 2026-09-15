@@ -40,6 +40,29 @@ public class ConjectureSamplerTests
         Assert.Contains("sampled 50 cases", r.Detail, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("n, \"en\"")]
+    [InlineData("n, collation: \"en\"")]
+    public void CollatedSort_UsesAPositionallyOrNamedSuppliedCapability(string inputs)
+    {
+        var r = Sample($$"""
+            module Test.SuppliedCollationConjecture
+
+            contextual Rank(n: Integer): List<String>
+              using [Collation]
+              conjecture "supplied capability" forall (n) {
+                ({{inputs}}) == ["Åke", "Zed"]
+              }
+            {
+              return ["Zed", "Åke"].sort(value => value, Collation);
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.Equal(50, r.CasesRun);
+        Assert.Contains("sampled 50 cases", r.Detail, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The sampler EVALUATES a row; its interpreter has no case for
     /// <c>RoundedDivisionExpr</c>, so a decorated division is reported

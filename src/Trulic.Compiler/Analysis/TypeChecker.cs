@@ -136,11 +136,11 @@ public sealed partial class TypeChecker
     private void CheckTypeRef(TypeRef typeRef, bool includeErrorTypes = false)
     {
         var resolved = _symbols.ResolveType(typeRef.Name, includeErrorTypes);
-        if (string.Equals(typeRef.Name, "Collation", StringComparison.Ordinal))
+        if (Capabilities.IsCapabilityOnlyType(typeRef.Name))
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.TypeMismatch,
-                "Type 'Collation' is a contextual capability and cannot be declared as domain data",
+                $"Type '{typeRef.Name}' is a contextual capability and cannot be declared as domain data",
                 DiagnosticSeverity.Error,
                 typeRef.Location));
         }
