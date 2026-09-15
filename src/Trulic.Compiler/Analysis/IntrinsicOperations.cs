@@ -29,7 +29,7 @@ internal static class IntrinsicOperations
              && (Called || Signature.AllowsProperty)
              && ResolvedReceiver is not null)
             || (CollectionContract is not null
-                && CollectionContract.Arity == Arguments.Count
+                && IntrinsicCallSignatures.Accepts(CollectionContract, Arguments.Count)
                 && (Called || CollectionContract.AllowsProperty)
                 && ResolvedCollectionReceiver is not null);
 
@@ -42,7 +42,7 @@ internal static class IntrinsicOperations
                  .All(known => known)
              && Conversions.All(conversion => conversion is not null))
             || (CollectionContract is not null
-                && CollectionContract.Arity == Arguments.Count
+                && IntrinsicCallSignatures.Accepts(CollectionContract, Arguments.Count)
                 && (Called || CollectionContract.AllowsProperty)
                 && ResolvedCollectionReceiver is not null);
     }

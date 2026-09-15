@@ -58,11 +58,12 @@ internal static class SweepAxes
 {
     /// <summary>
     /// Owner: <see cref="SymbolTable.AllBuiltInTypeNames"/>. It answers "which
-    /// names does the type vocabulary reserve". A cell asks that same question
-    /// when a declaration claims one of those names.
+    /// names can domain declarations use". Capability-only synthesized slot
+    /// types are excluded because every declaration of one is refused first.
     /// </summary>
     public static IReadOnlyList<string> BuiltInTypeNames { get; } =
         SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true)
+            .Where(name => !Capabilities.IsCapabilityOnlyType(name))
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 

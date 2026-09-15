@@ -32,6 +32,7 @@ public static class TypeMappingPolicyFunctions
     ///   <item><description>Scalar ABI mapping: &quot;CalendarDuration&quot; == &quot;Trulic.Runtime.CalendarDuration&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;DayOfWeek&quot; == &quot;Trulic.Runtime.DayOfWeek&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Zone&quot; == &quot;Trulic.Runtime.Zone&quot;</description></item>
+    ///   <item><description>Scalar ABI mapping: &quot;Collation&quot; == &quot;Trulic.Runtime.Collation&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Void&quot; == &quot;void&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Bytes&quot; == &quot;TrulicBytes&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Invoice&quot; == &quot;Invoice&quot;</description></item>
@@ -42,7 +43,7 @@ public static class TypeMappingPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 44 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        #line 45 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
         return name switch
         {
             "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 0, "long"),
@@ -60,9 +61,10 @@ public static class TypeMappingPolicyFunctions
             "CalendarDuration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 12, "Trulic.Runtime.CalendarDuration"),
             "DayOfWeek" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 13, "Trulic.Runtime.DayOfWeek"),
             "Zone" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 14, "Trulic.Runtime.Zone"),
-            "Void" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 15, "void"),
-            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 16, "TrulicBytes"),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 17, name),
+            "Collation" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 15, "Trulic.Runtime.Collation"),
+            "Void" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 16, "void"),
+            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 17, "TrulicBytes"),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 18, name),
         };
         #line default
     }

@@ -1,3 +1,4 @@
+using Trulic.Runtime;
 using Trulic.Runtime.Verification;
 
 namespace Trulic.Compiler.Tests.Runtime;
@@ -35,4 +36,8 @@ public class CanonicalCapabilityDefaultsTests
     [Fact]
     public void Seed_IsTheFixedSixtyFourBitConstant() =>
         Assert.Equal(0xC0DE_DEAD_BEEF_F00DUL, CanonicalCapabilityDefaults.Seed);
+
+    [Fact]
+    public void Collation_IsTheOrdinalSingleton() =>
+        Assert.Same(Collation.Ordinal, CanonicalCapabilityDefaults.Collation);
 }

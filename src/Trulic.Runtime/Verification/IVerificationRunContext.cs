@@ -32,6 +32,9 @@ public interface IVerificationRunContext
     /// <summary>Capability default for the <c>CauseId</c> input.</summary>
     Guid CauseId { get; }
 
+    /// <summary>Capability default for the <c>Collation</c> input.</summary>
+    Collation Collation { get; }
+
     /// <summary>
     /// Deterministic seed for any stochastic operation (e.g.
     /// <c>conjecture</c> sampling in #200). Derived from

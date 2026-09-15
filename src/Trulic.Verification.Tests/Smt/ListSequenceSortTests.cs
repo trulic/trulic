@@ -29,6 +29,27 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class ListSequenceSortTests
 {
+    [Fact]
+    public void Refuses_CollatedSortBeforeEncodingTheHostCapability()
+    {
+        var result = Discharge("""
+            module Test.CollatedProof
+
+            contextual Ordered(xs: List<String>): List<String>
+              using [Collation]
+              proof "host collation" forall (xs) {
+                (xs) == xs
+              }
+            {
+              return xs.sort(x => x, Collation);
+            }
+            """);
+
+        AssertRefused(result);
+        Assert.Contains("linguistic collation", result.Detail, StringComparison.Ordinal);
+        Assert.Contains("host supplies the collation table", result.Detail, StringComparison.Ordinal);
+    }
+
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);

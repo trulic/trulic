@@ -621,8 +621,8 @@ public class WorkflowCrashDumpTests
     {
         string[] expected =
         [
-            "suites", "timezone", "verification", "test", "benchmark-smoke", "no-solver-probe",
-            "workflow-gates",
+            "suites", "windows-collation", "timezone", "verification", "test", "benchmark-smoke",
+            "no-solver-probe", "workflow-gates",
         ];
 
         var actual = WorkflowCrashDumps.JobNames(CommittedWorkflow());

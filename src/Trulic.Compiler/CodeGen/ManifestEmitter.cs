@@ -1134,6 +1134,7 @@ public static class ManifestEmitter
     {
         "Moment" => "ctx.Now",
         "CauseId" => "ctx.CauseId",
+        "Collation" => "ctx.Collation",
         // Seed is withdrawn (ADR-0017) and is not a forwardable capability.
         _ => null,
     };

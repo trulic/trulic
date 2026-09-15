@@ -103,4 +103,27 @@ public static class IntrinsicCallPolicyFunctions
         #line default
     }
 
+    /// <summary>
+    /// Whether this call shape is the contextual linguistic sort overload.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>only the collated sort form: (&quot;sort&quot;, 2) == true</description></item>
+    ///   <item><description>only the collated sort form: (&quot;sort&quot;, 1) == false</description></item>
+    ///   <item><description>only the collated sort form: (&quot;map&quot;, 2) == false</description></item>
+    /// </list>
+    /// </remarks>
+    public static bool IsCollatedSort(string name, long arity)
+    {
+        #line default
+        #line default
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
+        #line default
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "arity", arity);
+        #line 508 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        return ((global::Trulic.Runtime.TrulicEquality.AreEqual(name, "sort")) && (global::Trulic.Runtime.TrulicEquality.AreEqual(arity, 2)));
+        #line default
+    }
+
 }

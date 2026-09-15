@@ -40,6 +40,7 @@ internal sealed class RecordingRunContext : IVerificationRunContext
 
     public DateTimeOffset Now => DateTimeOffset.UnixEpoch;
     public Guid CauseId => Guid.Empty;
+    public Trulic.Runtime.Collation Collation => Trulic.Runtime.Collation.Ordinal;
     public ulong Seed => 0;
     public CancellationToken CancellationToken => default;
     public bool CapturesBindings => false;

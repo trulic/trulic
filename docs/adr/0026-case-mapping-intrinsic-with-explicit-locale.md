@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-08-14
-amended: 2026-09-03
+amended: 2026-09-15
 ---
 
 # Case mapping is an intrinsic with an explicit locale, not a stdlib extern
@@ -23,9 +23,10 @@ ADR-0032). Those operators do not perform linguistic collation.
 
 `String` gets two intrinsics, `.toLower(locale)` and `.toUpper(locale)`. Each
 takes a `Locale`, a built-in union with the variants `Invariant`, `Turkic` and
-`Lithuanian`. Comparison never folds. The current language has no collation
-operation. #932 records a planned contextual `sort(key, Collation)` operation:
-the rule selects explicit collation data, and the host supplies its comparer.
+`Lithuanian`. Comparison never folds. Linguistic comparison stays outside these
+operators. [ADR-0034](0034-collation-is-a-capability.md) adds contextual
+`sort(key, Collation)`: the rule selects explicit collation data, and the host
+supplies its comparer.
 
 ## Why an intrinsic and not a stdlib extern
 

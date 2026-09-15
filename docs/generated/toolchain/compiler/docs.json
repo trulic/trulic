@@ -29,7 +29,7 @@
                   "inputs": [],
                   "expected": {
                     "kind": "equality",
-                    "value": "[\"Moment\", \"CauseId\"]"
+                    "value": "[\"Moment\", \"CauseId\", \"Collation\"]"
                   }
                 }
               ]
@@ -99,6 +99,24 @@
                 },
                 {
                   "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Collation\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Collation\""
+                  }
+                },
+                {
+                  "inputs": [
                     "\"Seed\""
                   ],
                   "expected": {
@@ -160,6 +178,15 @@
                   "expected": {
                     "kind": "equality",
                     "value": "\"Uuid\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Collation\""
                   }
                 },
                 {
@@ -766,6 +793,60 @@
               ]
             }
           ]
+        },
+        {
+          "name": "IsCollatedSort",
+          "docs": "Whether this call shape is the contextual linguistic sort overload.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "name": "arity",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "only the collated sort form",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"sort\"",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"sort\"",
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"map\"",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "projections": []
@@ -1115,6 +1196,15 @@
                 {
                   "inputs": [
                     "\"CalendarShiftFault\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Collation\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -2157,6 +2247,15 @@
                   "expected": {
                     "kind": "equality",
                     "value": "\"Trulic.Runtime.Zone\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Trulic.Runtime.Collation\""
                   }
                 },
                 {

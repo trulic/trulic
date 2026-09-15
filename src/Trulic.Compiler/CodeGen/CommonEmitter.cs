@@ -182,6 +182,7 @@ public static class CommonEmitter
             // rule and the boundary parser both call this method. No text
             // reaches a TimeSpan through a looser reading.
             ["Duration"] = "TrulicDuration.Parse({0})",
+            ["Collation"] = "Trulic.Runtime.Collation.For({0})",
         };
 
     private const string InvariantCulture = "System.Globalization.CultureInfo.InvariantCulture";
@@ -364,6 +365,7 @@ public static class CommonEmitter
     {
         "Moment" => "DateTimeOffset",
         "CauseId" => "Guid",
+        "Collation" => "Trulic.Runtime.Collation",
         _ => "object"
     };
 

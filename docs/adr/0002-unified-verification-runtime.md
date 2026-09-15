@@ -99,7 +99,7 @@ User-defined recursion in Trulic functions is rejected by semantic analysis. Ter
 
 ### Capability defaults — centralized
 
-Default values for `Moment` / `CauseId` / `Seed` during verification come from a single source in `Trulic.Verification` (`CapabilityDefaults`), enforced by tests in `Trulic.Verification.Tests`. Specific values are documented in `language-reference.md`, not here.
+Default values for `Moment`, `CauseId`, `Seed`, and `Collation` during verification come from a single source in `Trulic.Verification` (`CapabilityDefaults`), enforced by tests in `Trulic.Verification.Tests`. Specific values are documented in `language-reference.md`, not here.
 
 ### Source mapping — emitter responsibility
 

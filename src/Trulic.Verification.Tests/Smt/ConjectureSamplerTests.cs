@@ -20,6 +20,26 @@ public class ConjectureSamplerTests
         return ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed, caseCount: 50);
     }
 
+    [Fact]
+    public void CollatedSort_UsesTheCanonicalOrdinalCapability()
+    {
+        var r = Sample("""
+            module Test.CollationConjecture
+
+            contextual Rank(n: Integer): List<String>
+              using [Collation]
+              conjecture "ordinal capability" forall (n) {
+                (n) == ["\uE000", "𐀀"]
+              }
+            {
+              return ["𐀀", "\uE000"].sort(value => value, Collation);
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.Contains("sampled 50 cases", r.Detail, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The sampler EVALUATES a row; its interpreter has no case for
     /// <c>RoundedDivisionExpr</c>, so a decorated division is reported

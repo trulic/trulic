@@ -539,6 +539,8 @@ public sealed class ConjectureSampler
         {
             callEnv[fn.Params[i].Name] = interp.Eval(assertion.Inputs[i], binding);
         }
+        if (fn.Capabilities.Contains("Collation", StringComparer.Ordinal))
+            callEnv["Collation"] = Runtime.Verification.CanonicalCapabilityDefaults.Collation;
 
         // #499 — the function only returns for inputs its `check … rejects`
         // preconditions accept; a rejected input can never witness a
@@ -575,6 +577,15 @@ public sealed class ConjectureSampler
     private static bool ValueEquals(object a, object b)
     {
         if (a is bool ab && b is bool bb) return ab == bb;
+        if (a is string ats && b is string bts) return string.Equals(ats, bts, StringComparison.Ordinal);
+        if (a is System.Collections.IEnumerable ae && b is System.Collections.IEnumerable be
+            && a is not string && b is not string)
+        {
+            var left = ae.Cast<object?>().ToList();
+            var right = be.Cast<object?>().ToList();
+            return left.Count == right.Count
+                && left.Zip(right, (x, y) => x is null ? y is null : y is not null && ValueEquals(x, y)).All(x => x);
+        }
         return ValueCompare(a, b) == 0;
     }
 
@@ -1015,6 +1026,8 @@ public sealed class ConjectureSampler
             {
                 case LiteralExpr lit:
                     return EvalLiteral(lit);
+                case ListExpr list when _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal):
+                    return list.Elements.Select(element => Eval(element, env)).ToList();
                 case IdentifierExpr id:
                     if (!env.TryGetValue(id.Name, out var v))
                     {
@@ -1078,7 +1091,7 @@ public sealed class ConjectureSampler
         // A literal the host cannot read is a text this interpreter cannot
         // evaluate, never a defect: no operation ran. The seam reads the
         // exception TYPE, so the site that knows better says so here.
-        private static object EvalLiteral(LiteralExpr lit)
+        private object EvalLiteral(LiteralExpr lit)
         {
             try
             {
@@ -1087,6 +1100,7 @@ public sealed class ConjectureSampler
                     LiteralKind.Integer => (object)BigInteger.Parse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture),
                     LiteralKind.Decimal => decimal.Parse(lit.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture),
                     LiteralKind.Boolean => lit.RawValue is "true",
+                    LiteralKind.String when _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal) => lit.RawValue,
                     _ => throw new InterpreterUnknownException($"literal kind {lit.Kind}"),
                 };
             }
@@ -1149,6 +1163,8 @@ public sealed class ConjectureSampler
 
         private object EvalCall(CallExpr call, Dictionary<string, object> env)
         {
+            if (call.Target is MemberAccessExpr { MemberName: "sort" } member)
+                return EvalSort(member.Object, call.Arguments, env);
             var name = call.Target switch
             {
                 IdentifierExpr i => i.Name,
@@ -1181,11 +1197,42 @@ public sealed class ConjectureSampler
             {
                 callEnv[callee.Params[i].Name] = Eval(call.Arguments[i], env);
             }
+            foreach (var capability in callee.Capabilities)
+            {
+                if (env.TryGetValue(capability, out var value)) callEnv[capability] = value;
+            }
             // #499 — an inlined callee's preconditions gate its return the
             // same way the enclosing function's do: a rejected argument means
             // the whole evaluation rejects this sample.
             RequireChecksPass(callee, callEnv, this);
             return EvalBlock(callee.Body, callEnv);
+        }
+
+        private List<object> EvalSort(
+            AstNode receiver,
+            IReadOnlyList<AstNode> arguments,
+            Dictionary<string, object> env)
+        {
+            if (arguments.Count is < 1 or > 2 || arguments[0] is not LambdaExpr selector)
+                throw new InterpreterUnknownException("unsupported `sort` form");
+            if (Eval(receiver, env) is not IEnumerable<object> values)
+                throw new InterpreterUnknownException("`sort` receiver is not a list");
+
+            string Select(object value)
+            {
+                var local = new Dictionary<string, object>(env, StringComparer.Ordinal)
+                {
+                    [selector.Parameter] = value,
+                };
+                return Eval(selector.Body, local) as string
+                    ?? throw new InterpreterUnknownException("`sort` selector does not return text");
+            }
+
+            var collation = arguments.Count == 1
+                ? Runtime.Collation.Ordinal
+                : Eval(arguments[1], env) as Runtime.Collation
+                    ?? throw new InterpreterUnknownException("`sort` collation is unavailable");
+            return Trulic.Runtime.TrulicSort.TrulicSortBy(values, Select, collation).ToList();
         }
 
         /// <summary>

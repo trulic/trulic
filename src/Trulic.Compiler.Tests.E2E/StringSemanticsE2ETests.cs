@@ -470,6 +470,31 @@ public sealed class StringSemanticsE2ETests
         Assert.Equal(new[] { "B", "a" }, values);
     }
 
+    [Fact]
+    public void CollatedSort_UsesTheRequiredHostCapability()
+    {
+        var assembly = LoadAssembly("""
+            module Test.CollatedSort
+
+            contextual Sorted(items: List<String>): List<String>
+              using [Collation]
+              verify "Swedish" { (["Zed", "aron"], "sv-SE") == ["aron", "Zed"] }
+            { return items.sort(item => item, Collation); }
+            """);
+        var sorted = assembly.GetType("Test.CollatedSort.CollatedSortFunctions")!
+            .GetMethod("Sorted", BindingFlags.Public | BindingFlags.Static)!;
+
+        static IReadOnlyList<string> Run(MethodInfo method, Collation collation, params string[] values) =>
+            ((System.Collections.IEnumerable)method.Invoke(null, [TrulicList.Of(values), collation])!)
+                .Cast<string>().ToList();
+
+        Assert.Equal(new[] { "\uE000", "𐀀" }, Run(sorted, Collation.Ordinal, "𐀀", "\uE000"));
+        Assert.Equal(new[] { "aron", "Zed", "Åke" }, Run(sorted, Collation.For("sv-SE"), "Åke", "Zed", "aron"));
+        Assert.Equal(new[] { "Åke", "Zed" }, Run(sorted, Collation.For("en"), "Zed", "Åke"));
+        Assert.Equal(new[] { "陈", "李", "王", "张" }, Run(sorted, Collation.For("zh-u-co-pinyin"), "张", "王", "李", "陈"));
+        Assert.Equal(new[] { "王", "张", "李", "陈" }, Run(sorted, Collation.For("zh-u-co-stroke"), "陈", "李", "张", "王"));
+    }
+
     /// <summary>Builds a <c>TrulicList&lt;T&gt;</c> for a reflection-only element type.</summary>
     private static object TrulicListOf(Type elementType, params object[] elements)
     {
