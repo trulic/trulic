@@ -114,7 +114,7 @@ internal sealed partial class DocBuilder
     {
         var header = T("shape " + s.Name + FormatTypeParams(s.TypeParams) + FormatTraitImpls(s.TraitImpls));
         var members = ShapeMembers(s.Fields, s.Checks, s.Transitions, s.Examples, s.ImplementBlocks);
-        var body = BracedMembers(header, members, s.End?.Line ?? s.Location.Line);
+        var body = BracedMembers(header, s.Location.Line, members, s.End?.Line ?? s.Location.Line);
         return WithDocAndTags(s.Doc, s.Tags, body);
     }
 
@@ -125,7 +125,7 @@ internal sealed partial class DocBuilder
             : string.Empty;
         var header = T("entity " + e.Name + FormatTypeParams(e.TypeParams) + identity + FormatTraitImpls(e.TraitImpls));
         var members = ShapeMembers(e.Fields, e.Checks, e.Transitions, e.Examples, e.ImplementBlocks);
-        var body = BracedMembers(header, members, e.End?.Line ?? e.Location.Line);
+        var body = BracedMembers(header, e.Location.Line, members, e.End?.Line ?? e.Location.Line);
         return WithDocAndTags(e.Doc, e.Tags, body);
     }
 
@@ -169,7 +169,7 @@ internal sealed partial class DocBuilder
             .Select(f => new MemberItem(f.Location.Line, f.Location.Line, () => BuildFieldAssignment(f)))
             .ToList();
         return WithDocAndTags(ex.Doc, System.Array.Empty<TagApplication>(),
-            BracedMembers(header, fields, ex.End?.Line ?? ex.Location.Line));
+            BracedMembers(header, ex.Location.Line, fields, ex.End?.Line ?? ex.Location.Line));
     }
 
     private static Doc BuildImplementBlock(ImplementBlock b)
@@ -194,7 +194,7 @@ internal sealed partial class DocBuilder
         var members = u.Variants
             .Select(v => new MemberItem(EffectiveTopLine(v), v.Location.Line, () => BuildVariant(v)))
             .ToList();
-        var body = BracedMembers(header, members, u.End?.Line ?? u.Location.Line);
+        var body = BracedMembers(header, u.Location.Line, members, u.End?.Line ?? u.Location.Line);
         return WithDocAndTags(u.Doc, Array.Empty<TagApplication>(), body);
     }
 
@@ -204,7 +204,7 @@ internal sealed partial class DocBuilder
         var members = e.Variants
             .Select(v => new MemberItem(EffectiveTopLine(v), v.Location.Line, () => BuildVariant(v)))
             .ToList();
-        var body = BracedMembers(header, members, e.End?.Line ?? e.Location.Line);
+        var body = BracedMembers(header, e.Location.Line, members, e.End?.Line ?? e.Location.Line);
         return WithDocAndTags(e.Doc, Array.Empty<TagApplication>(), body);
     }
 
@@ -238,7 +238,7 @@ internal sealed partial class DocBuilder
         var members = tr.Fields
             .Select(f => new MemberItem(EffectiveTopLine(f), f.Location.Line, () => BuildField(f)))
             .ToList();
-        var body = BracedMembers(header, members, tr.End?.Line ?? tr.Location.Line);
+        var body = BracedMembers(header, tr.Location.Line, members, tr.End?.Line ?? tr.Location.Line);
         return WithDocAndTags(tr.Doc, Array.Empty<TagApplication>(), body);
     }
 
@@ -281,7 +281,7 @@ internal sealed partial class DocBuilder
         foreach (var v in p.VerifyBlocks)
             entries.Add(new MemberItem(v.Doc?.Location.Line ?? v.Location.Line, v.Location.Line,
                 () => BuildVerifyBlock(v, VerifyInputStyle.Projection)));
-        return BracedMembers(header, entries, p.End?.Line ?? p.Location.Line, blankBetween: true);
+        return BracedMembers(header, p.Location.Line, entries, p.End?.Line ?? p.Location.Line, blankBetween: true);
     }
 
     private Doc BuildInitBlock(Block init)
@@ -295,7 +295,7 @@ internal sealed partial class DocBuilder
             .Select(f => new MemberItem(f.Location.Line, f.Location.Line,
                 () => Doc.Concat(BuildFieldAssignment(f), T(","))))
             .ToList();
-        return BracedMembers(T("init"), docs, init.End?.Line ?? init.Location.Line);
+        return BracedMembers(T("init"), init.Location.Line, docs, init.End?.Line ?? init.Location.Line);
     }
 
     private Doc BuildWhenHandler(WhenHandler h)

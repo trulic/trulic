@@ -2071,6 +2071,7 @@ public sealed partial class Parser
         {
             Advance();
             SkipNewlines();
+            var firstEntry = forbidden.Count;
 
             if (Kind == TokenKind.RBrace)
             {
@@ -2093,11 +2094,13 @@ public sealed partial class Parser
             SkipNewlines();
             ExpectTerminator(TokenKind.RBrace, "to close the `forbidden` block");
             forbidden[^1] = forbidden[^1] with { End = PrevEnd };
+            for (var i = firstEntry; i < forbidden.Count; i++)
+                forbidden[i] = forbidden[i] with { HeaderLocation = keywordLoc };
             return;
         }
 
         // Flat form: forbidden A => B [because "..."]
-        forbidden.Add(ParseForbiddenEntry(keywordLoc));
+        forbidden.Add(ParseForbiddenEntry(keywordLoc) with { HeaderLocation = keywordLoc });
     }
 
     private ForbiddenTransitionEntry ParseForbiddenEntry(SourceLocation? entryLoc = null)

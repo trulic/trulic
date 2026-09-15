@@ -261,7 +261,10 @@ public record ForbiddenTransitionEntry(
     string TargetVariant,
     string? Because,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    internal SourceLocation? HeaderLocation { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // Examples

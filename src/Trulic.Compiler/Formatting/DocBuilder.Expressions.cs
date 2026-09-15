@@ -23,7 +23,7 @@ internal sealed partial class DocBuilder
                 () => Doc.Concat(Expr(trailing), T(";"))));
         }
         return BracedMembers(
-            Doc.Nil, items, block.End?.Line ?? block.Location.Line, spaceBeforeBrace: false);
+            Doc.Nil, block.Location.Line, items, block.End?.Line ?? block.Location.Line, spaceBeforeBrace: false);
     }
 
     private Doc BuildStatement(AstNode node, bool semicolon)
@@ -131,7 +131,7 @@ internal sealed partial class DocBuilder
         var arms = mt.Arms
             .Select(a => new MemberItem(a.Location.Line, a.Location.Line, () => BuildMatchArm(a)))
             .ToList();
-        return BracedMembers(header, arms, mt.End?.Line ?? mt.Location.Line);
+        return BracedMembers(header, mt.Location.Line, arms, mt.End?.Line ?? mt.Location.Line);
     }
 
     private Doc BuildMatchArm(MatchArm arm)
@@ -151,7 +151,7 @@ internal sealed partial class DocBuilder
         var rows = tb.Rows
             .Select(r => new MemberItem(r.Location.Line, r.Location.Line, () => BuildTableRow(r)))
             .ToList();
-        return BracedMembers(header, rows, tb.End?.Line ?? tb.Location.Line);
+        return BracedMembers(header, tb.Location.Line, rows, tb.End?.Line ?? tb.Location.Line);
     }
 
     private Doc BuildTableRow(TableRow row)

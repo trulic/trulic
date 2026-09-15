@@ -68,10 +68,12 @@ internal sealed partial class DocBuilder
         }
         foreach (var p in f.ProofBlocks)
             AddSpec(p.Location.Line, FunctionSpecCategory.Proof, p.Location.Line, true,
-                () => BuildQuantified("proof", p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills, p.End?.Line ?? p.Location.Line));
+                () => BuildQuantified("proof", p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills,
+                    p.Location.Line, p.End?.Line ?? p.Location.Line));
         foreach (var cj in f.ConjectureBlocks)
             AddSpec(cj.Location.Line, FunctionSpecCategory.Conjecture, cj.Location.Line, true,
-                () => BuildQuantified("conjecture", cj.Name, cj.Bindings, cj.Where, cj.Assertions, cj.Fulfills, cj.End?.Line ?? cj.Location.Line));
+                () => BuildQuantified("conjecture", cj.Name, cj.Bindings, cj.Where, cj.Assertions, cj.Fulfills,
+                    cj.Location.Line, cj.End?.Line ?? cj.Location.Line));
 
         var captured = new List<(FunctionSpecCategory Category, int Sequence, List<LeadingLine> Leading, Doc Content)>();
         foreach (var item in pending.OrderBy(item => item.SourceLine).ThenBy(item => item.Sequence))
@@ -182,7 +184,7 @@ internal sealed partial class DocBuilder
             .Select(a => new MemberItem(a.Location.Line, a.Location.Line, () => BuildAssertion(a, style)))
             .ToList();
         return WithDocAndTags(v.Doc, System.Array.Empty<TagApplication>(),
-            BracedMembers(header, assertions, v.End?.Line ?? v.Location.Line));
+            BracedMembers(header, v.Location.Line, assertions, v.End?.Line ?? v.Location.Line));
     }
 
     private Doc BuildAssertion(VerifyAssertion a, VerifyInputStyle style)
@@ -323,6 +325,7 @@ internal sealed partial class DocBuilder
         AstNode? where,
         IReadOnlyList<VerifyAssertion> assertions,
         IReadOnlyList<string> fulfills,
+        int headerLine,
         int closingLine)
     {
         var sb = new StringBuilder(keyword + " " + Quote(name) + " ");
@@ -340,7 +343,7 @@ internal sealed partial class DocBuilder
             .Select(a => new MemberItem(a.Location.Line, a.Location.Line,
                 () => BuildAssertion(a, VerifyInputStyle.Function)))
             .ToList();
-        return BracedMembers(header, rows, closingLine);
+        return BracedMembers(header, headerLine, rows, closingLine);
     }
 
     // -------------------------------------------------------------------------
@@ -358,16 +361,21 @@ internal sealed partial class DocBuilder
         foreach (var e in t.Entries)
             members.Add(new MemberItem(e.Doc?.Location.Line ?? e.Location.Line, e.Location.Line,
                 () => BuildTransitionEntry(e)));
-        if (t.Forbidden.Count > 0)
-            members.Add(new MemberItem(t.Forbidden[0].Location.Line, t.Forbidden[0].Location.Line,
+        foreach (var group in t.Forbidden.GroupBy(e => e.HeaderLocation?.Line ?? e.Location.Line))
+        {
+            var entries = group.ToList();
+            var headerLine = group.Key;
+            members.Add(new MemberItem(headerLine, headerLine,
                 () => BuildForbiddenBlock(
-                    t.Forbidden,
-                    t.Forbidden[^1].End?.Line ?? t.Forbidden[^1].Location.Line)));
+                    entries,
+                    headerLine,
+                    entries[^1].End?.Line ?? entries[^1].Location.Line)));
+        }
         foreach (var v in t.VerifyBlocks)
             members.Add(new MemberItem(v.Doc?.Location.Line ?? v.Location.Line, v.Location.Line,
                 () => BuildVerifyBlock(v, VerifyInputStyle.Transition)));
         members.Sort((a, b) => a.TopLine.CompareTo(b.TopLine));
-        return BracedMembers(header, members, t.End?.Line ?? t.Location.Line, blankBetween: true);
+        return BracedMembers(header, t.Location.Line, members, t.End?.Line ?? t.Location.Line, blankBetween: true);
     }
 
     private Doc BuildTransitionEntry(TransitionEntry e)
@@ -377,7 +385,7 @@ internal sealed partial class DocBuilder
             .Select(a => new MemberItem(a.Location.Line, a.Location.Line, () => BuildTransitionArrow(a)))
             .ToList();
         return WithDocAndTags(e.Doc, System.Array.Empty<TagApplication>(),
-            BracedMembers(header, arrows, e.End?.Line ?? e.Location.Line));
+            BracedMembers(header, e.Location.Line, arrows, e.End?.Line ?? e.Location.Line));
     }
 
     private Doc BuildTransitionArrow(TransitionArrow arrow)
@@ -403,12 +411,15 @@ internal sealed partial class DocBuilder
         return Doc.Concat(head, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
     }
 
-    private Doc BuildForbiddenBlock(IReadOnlyList<ForbiddenTransitionEntry> forbidden, int closingLine)
+    private Doc BuildForbiddenBlock(
+        IReadOnlyList<ForbiddenTransitionEntry> forbidden,
+        int headerLine,
+        int closingLine)
     {
         var rows = forbidden
             .Select(e => new MemberItem(e.Location.Line, e.Location.Line, () => BuildForbiddenEntry(e)))
             .ToList();
-        return BracedMembers(T("forbidden"), rows, closingLine);
+        return BracedMembers(T("forbidden"), headerLine, rows, closingLine);
     }
 
     private static Doc BuildForbiddenEntry(ForbiddenTransitionEntry e)

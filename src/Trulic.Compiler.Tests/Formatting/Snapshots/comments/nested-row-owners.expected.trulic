@@ -9,7 +9,7 @@ shape Sample {
     Status: State
     Value: Integer
 
-    example One {
+    example One {  // example header stays here
         // before the first example field
         Status: State.A
         // before the last example field
@@ -19,7 +19,7 @@ shape Sample {
 
     transitions on Status {
         // before a transition entry
-        Go() {
+        Go() {  // transition header stays here
             // before the first arrow
             A => B
             // after the last arrow
@@ -36,7 +36,7 @@ shape Sample {
 
 pure Name(state: State): String
     // before a verify group
-    verify "names" {
+    verify "names" {  // verify header stays here
         // before the first verify row
         (State.A) == "a"
         // before the last verify row

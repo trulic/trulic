@@ -173,11 +173,13 @@ internal sealed partial class DocBuilder
     /// </summary>
     private Doc BracedMembers(
         Doc header,
+        int headerLine,
         List<MemberItem> items,
         int closingLine,
         bool blankBetween = false,
         bool spaceBeforeBrace = true)
     {
+        var headerTrailing = headerLine > 0 ? _trivia.TakeTrailing(headerLine) : null;
         var entries = new List<Doc>();
         for (var i = 0; i < items.Count; i++)
         {
@@ -202,11 +204,17 @@ internal sealed partial class DocBuilder
         while (entries.Count > 0 && IsBlankEntry(entries[entries.Count - 1]))
             entries.RemoveAt(entries.Count - 1);
 
-        if (entries.Count == 0)
+        if (entries.Count == 0 && headerTrailing is null)
             return Doc.Concat(header, T(spaceBeforeBrace ? " { }" : "{ }"));
 
+        var opening = Doc.Concat(header, T(spaceBeforeBrace ? " {" : "{"));
+        if (headerTrailing is not null)
+            opening = Doc.Concat(opening, T("  "), headerTrailing);
+        if (entries.Count == 0)
+            return Doc.Concat(opening, Doc.Hardline, T("}"));
+
         var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries)));
-        return Doc.Concat(header, T(spaceBeforeBrace ? " {" : "{"), body, Doc.Hardline, T("}"));
+        return Doc.Concat(opening, body, Doc.Hardline, T("}"));
     }
 
     private static void AppendMemberLeading(List<Doc> entries, List<LeadingLine> leading, bool isFirst)
