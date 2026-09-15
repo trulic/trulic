@@ -1,5 +1,6 @@
 1000-taint-constructed-base
 1000-taint-update-index
+1002-transition-self-shadowed-trait
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

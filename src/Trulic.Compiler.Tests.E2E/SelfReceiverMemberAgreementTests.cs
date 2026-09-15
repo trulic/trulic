@@ -1,3 +1,4 @@
+using Trulic.Compiler.CodeGen;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,14 +38,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>Spellings</c> is one this gate never judges — it would be admitted or
 /// refused by whatever the walk happens to do, and no row would move. The
 /// derived half is the pair of verdicts, not the set of subjects.
-/// </para>
-/// <para>
-/// One cell's oracle answers for a REASON of its own. A <c>contextual</c>
-/// callee cannot be spelled inside the <c>pure</c> oracle at all — the purity
-/// rule refuses it before the receiver question is asked — so that row's
-/// "non-clean on the oracle" is weaker evidence than the others', and
-/// <c>probes/994-transition-self-calls-a-contextual-function</c> carries the
-/// decline with its actual reason instead.
 /// </para>
 /// </summary>
 public class SelfReceiverMemberAgreementTests
@@ -173,7 +166,7 @@ public class SelfReceiverMemberAgreementTests
           }
         }
 
-        pure Oracle(o: Order, reason: String): String
+        contextual Oracle(o: Order, reason: String): String using [Moment]
           verify "the oracle reads the member" {
             (Order.Ready, "r") == "n"
           }
@@ -231,7 +224,8 @@ public class SelfReceiverMemberAgreementTests
             TypeRef.Simple(host.Name, host.Location),
             host.TraitImpls,
             host.Fields,
-            module.Declarations.OfType<FunctionDecl>());
+            module.Declarations.OfType<FunctionDecl>(),
+            EmitContext.Build([module]));
         members.TryGetValue(member, out var kind);
         return kind;
     }

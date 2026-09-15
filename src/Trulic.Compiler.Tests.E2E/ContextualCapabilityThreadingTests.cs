@@ -334,14 +334,11 @@ public class ContextualCapabilityThreadingTests
 
         ["a transition arrow's check"] = new(
             TransitionCaller(""),
-            [], ["CS7036"], "probes/979-a-contextual-call-in-a-transition-arrow"),
+            ["TRULIC2119"], [], "probes/979-a-contextual-call-in-a-transition-arrow"),
 
-        // The block DECLARES the capability and the emitted entry method carries
-        // it. Nothing threads it, which is why this row's reason is not the
-        // other five's.
         ["a transition arrow's check, block declaring the capability"] = new(
             TransitionCaller("    using [Moment]\n"),
-            [], ["CS7036"],
+            [], [],
             "probes/979-a-contextual-call-in-a-transition-arrow-with-a-clause"),
 
         // The RECEIVER SHAPE axis. The answer does not depend on it: the

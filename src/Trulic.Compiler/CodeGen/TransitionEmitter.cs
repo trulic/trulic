@@ -14,21 +14,24 @@ public static class TransitionEmitter
     /// Emits transition methods for a shape's transitions block.
     /// These are generated as static methods that take the shape and return a Result.
     /// </summary>
-    public static string Emit(ShapeDecl shape, EmitContext? context = null) =>
-        EmitCore(shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, context);
+    public static string Emit(ShapeDecl shape, EmitContext? context = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null) =>
+        EmitCore(shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, context, calleeCapabilities);
 
     /// <summary>
     /// Emits transition methods for an entity's transitions block.
     /// </summary>
-    public static string Emit(EntityDecl entity, EmitContext? context = null) =>
-        EmitCore(entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, context);
+    public static string Emit(EntityDecl entity, EmitContext? context = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null) =>
+        EmitCore(entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, context, calleeCapabilities);
 
     private static string EmitCore(
         string declName,
         IReadOnlyList<string> typeParams,
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock? transitions,
-        EmitContext? context)
+        EmitContext? context,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities)
     {
         if (transitions is null) return "";
 
@@ -55,9 +58,17 @@ public static class TransitionEmitter
             var renames = RenamedTypeParams(typeParams, entry, trans.Capabilities);
             var typeParamList = TypeParameterList(typeParams, renames);
             var selfType = declName + typeParamList;
-            EmitTransitionMethod(
-                sb, selfType, typeParamList, statusField, statusFieldType, errorType,
-                entry, trans.Capabilities, renames, context);
+            ExpressionEmitter.SetCapabilityContext(calleeCapabilities, trans.Capabilities);
+            try
+            {
+                EmitTransitionMethod(
+                    sb, selfType, typeParamList, statusField, statusFieldType, errorType,
+                    entry, trans.Capabilities, renames, context);
+            }
+            finally
+            {
+                ExpressionEmitter.SetCapabilityContext(null, null);
+            }
         }
 
         return sb.ToString();

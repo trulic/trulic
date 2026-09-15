@@ -34,7 +34,7 @@ Most "passes check, fails Roslyn" findings, filed and unfiled, share one cause: 
 
 Instance fixes (S each):
 
-- A `pure` function calling a `contextual` one is a `compile check` diagnostic, and the reference states the rule. This is #655's untitled half.
+- **#655 capability calls:** function forwarding and missing-capability diagnostics landed in #671 and #993. Transition blocks use the same declared-capability rule, including `self` and trait receiver calls. `ContextualCapabilityThreadingTests` and `TransitionCapabilityThreadingTests` check the scope described in [the language reference §4.4](../language-reference.md#44-capability-access-in-contextual-functions). The retained transition probes now cite #655.
 - `UndefinedReferenceAnalyzer` walks transition target payload arguments (`probes/979-transition-target-payload-unresolved`).
 - Intrinsic member names are checked against the receiver type, so `map.add` is a diagnostic; #810 is the same defect on `String`. `map.contains(key)` is NOT, because a map's ELEMENT is an entry and the host resolves `contains` over one — separating the two reads the ARGUMENT, which this rule does not.
 - The parser reads a comparison pattern's operand as a full postfix expression, and a labelled check whose condition starts with `(` keeps its label.

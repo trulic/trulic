@@ -613,6 +613,10 @@ internal static class GateProvenanceAudit
                 Unowned, "EveryCapabilityRelationEmitsItsDeclaredResult",
                 "Cells is the capability-relation axis, hand-kept, and nothing crosses it "
                 + "against the relations FunctionEmitter can actually emit"),
+            ["TransitionCapabilityThreadingTests"] = new(
+                StatedUnowned, "Grid_HasEveryCombinationOfItsDeclaredAxes",
+                "the regression axes are hand-kept; the class states that a new call form "
+                + "or expression position needs an explicit addition to Cells"),
             ["CustomFactFixture"] = new(
                 NoClaim, "",
                 "the fixture that separates asking xunit from matching a name. Its one fact "

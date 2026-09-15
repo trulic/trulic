@@ -717,17 +717,14 @@ public static class ExpressionEmitter
     private static IReadOnlyDictionary<string, IReadOnlyList<string>>? _calleeCapabilities;
 
     /// <summary>
-    /// The capabilities the ENCLOSING function declares — the only capability
-    /// names that exist as parameters at this call site. Threading one the
-    /// caller does not hold would emit an identifier nothing binds, so a callee
-    /// needing a capability the caller lacks is left alone. That program has no
-    /// diagnostic today and keeps its CS7036; see the PR body.
+    /// The capabilities held by the enclosing function or transition block.
+    /// <see cref="Analysis.CallCapabilityAnalyzer"/> refuses calls that need more.
     /// </summary>
     [System.ThreadStatic]
     private static IReadOnlyCollection<string>? _enclosingCapabilities;
 
     /// <summary>Sets (or clears) the capability threading context for one
-    /// function body.</summary>
+    /// emitted method.</summary>
     public static void SetCapabilityContext(
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities,
         IReadOnlyCollection<string>? enclosingCapabilities)

@@ -97,7 +97,7 @@ pure Area(s: Shape): Integer
 
 `compile check` passes. `compile verify` reports the third row `Unverified` with `Non-exhaustive match` thrown at run time. `TransitionAnalyzer.CheckMatchRules` builds the covered set with `ExtractPatternVariantName`, which answers `Rect` for a literal-payload pattern regardless of totality (`src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs:1668-1687`, `:2914-2925`); `MatchArmSubsumption.IsTotalVariantPattern` knows the arm is partial and is not consulted here. Pinned by `AuditVerdictPinTests`. Issues #696 and #688 describe the opposite direction (a complete cover not recognised). Related: none for this direction.
 
-### A `pure` function may call a `contextual` one; nothing reports it [run]
+### Calls without the required capabilities [fixed]
 
 ```trulic fails TRULIC2119
 module Probe.PureCallsContextual
@@ -115,7 +115,7 @@ pure Caller(s: String): String
 }
 ```
 
-**Fixed.** `compile check` now refuses the block above as TRULIC2119, which is the code the fence flag re-measures, and `docs/language-reference.md` §4.4 states the rule the code holds. `probes/979-pure-calls-contextual` is `rejected TRULIC2119` and cites #655. The finding as measured: `compile check` passed and emission failed in Roslyn with CS7036 (`no argument for 'moment'`); `CONTEXT.md` said a contextual function "Cannot be called from a pure function" while the reference stated nothing and no diagnostic code named it. Issue #655's title covers contextual-to-contextual threading and its last paragraph named this half; one code now covers the pure caller and #657's contextual caller together, because both ask whether the caller's capability set covers the callee's.
+**Fixed.** `compile check` now refuses the block above as TRULIC2119, which is the code the fence flag re-measures, and `docs/language-reference.md` §4.4 states the rule the code holds. `probes/979-pure-calls-contextual` is `rejected TRULIC2119` and cites #655. The finding as measured: `compile check` passed and emission failed in Roslyn with CS7036 (`no argument for 'moment'`); `CONTEXT.md` said a contextual function "Cannot be called from a pure function" while the reference stated nothing and no diagnostic code named it. The function-call fixes landed in #671 and #993. `TransitionCapabilityThreadingTests` covers transition blocks, including contextual receiver calls; [reference §4.4](../language-reference.md#44-capability-access-in-contextual-functions) states the scope.
 
 ### `tag … blocks` cannot express what the reference §9 says it does [run]
 
@@ -123,7 +123,7 @@ The reference (`docs/language-reference.md:5084-5104`) shows `tag Secret blocks 
 
 - `tag Secret blocks [Logging]` does not parse. The parser accepts `blocks` only after `propagates` (`src/Trulic.Compiler/Syntax/Parsing/Parser.Declarations.cs:1070-1077`).
 - `Logging` is not a capability; the closed set is `Moment` and `CauseId` (`src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic:16-24`).
-- With `tag Secret propagates blocks [Moment]` and a `pure Leak(pwd: @Secret String)` that calls a `contextual` function `using [Moment]`, `compile check` reports nothing. `TaintAnalyzer.CheckBlockingViolations` reads only the function's own capability list (`src/Trulic.Compiler/Analysis/TaintAnalyzer.cs:363-387`); there is no call-graph walk and no tag-blocks-tag check. Pinned by `TaintAnalyzerTests`.
+- With `tag Secret propagates blocks [Moment]` and a `pure Leak(pwd: @Secret String)` that calls a `contextual` function `using [Moment]`, the taint analyzer reports no containment diagnostic. The capability-call rule in [reference §4.4](../language-reference.md#44-capability-access-in-contextual-functions) rejects the pure caller. `TaintAnalyzer.CheckBlockingViolations` reads only the function's own capability list (`src/Trulic.Compiler/Analysis/TaintAnalyzer.cs:363-387`); there is no call-graph walk and no tag-blocks-tag check. Pinned by `TaintAnalyzerTests`.
 
 A compliance reader trusts a containment rule the compiler cannot state. Related: none.
 
@@ -395,7 +395,7 @@ Smaller drift, listed for the sweep: ADR-0003 `:98-101` lists `isEmpty`, `first`
 
 | Issue | What the issue says | What the audit found |
 |---|---|---|
-| #655 | Contextual-to-contextual threading (CS7036) | The titled half is fixed (probe clean). The pure-caller half in its last paragraph is unfixed and untitled; the reference never states the rule. |
+| #655 | Contextual-to-contextual threading (CS7036) | Function-call cases are covered by `ContextualCapabilityThreadingTests`; transition-block cases by `TransitionCapabilityThreadingTests`. Reference §4.4 states the diagnostic scope. |
 | #967 | `rejects E.V { … }` compares the variant only | The braced form and the bare form compare nothing. |
 | #973 | `.length` typed `int` in a lambda (CS0029) | `.length` arithmetic overflows at Int32 at run time today. |
 | #974 | A constrained alias bypasses its `check` from C# | Every shape and entity does the same through the public record constructor and `with`. |

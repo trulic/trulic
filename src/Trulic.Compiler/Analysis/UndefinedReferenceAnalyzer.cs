@@ -87,7 +87,8 @@ public static class UndefinedReferenceAnalyzer
         // guards the emitted wrapper. Exempting the module wholesale would let
         // an unresolvable head in either position reach Roslyn as a raw CS0103.
         var context = new Context(
-            module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics);
+            module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics,
+            CodeGen.EmitContext.Build(allModules));
 
         // The specification rows, `example` values and `@Tag(…)` arguments an
         // emitter lowers (#616). Their bare-name rules are not this analyzer's,
@@ -132,7 +133,8 @@ public static class UndefinedReferenceAnalyzer
         ModuleDecl Module,
         SymbolTable Symbols,
         IReadOnlyDictionary<string, ModuleDecl> ModuleLookup,
-        List<Diagnostic> Diagnostics)
+        List<Diagnostic> Diagnostics,
+        CodeGen.EmitContext EmitContext)
     {
         /// <summary>
         /// What resolves on <c>self</c> inside the transition arrow being
@@ -405,7 +407,8 @@ public static class UndefinedReferenceAnalyzer
             TypeRef.Simple(hostName, transitions.Location),
             hostTraits,
             fields,
-            context.Symbols.AllFunctions.Select(f => f.Declaration).OfType<FunctionDecl>());
+            context.Symbols.AllFunctions.Select(f => f.Declaration).OfType<FunctionDecl>(),
+            context.EmitContext);
 
         foreach (var entry in transitions.Entries)
         {
@@ -793,14 +796,8 @@ public static class UndefinedReferenceAnalyzer
         }
         else if (context.IsFunction(name))
         {
-            // A visible function the receiver cannot head. WHY it cannot is the
-            // emitter's business and it has several answers — the first
-            // parameter is another type, or an alias of the host rather than
-            // the host, or the emitted form is an extension method carrying
-            // capabilities the arrow supplies none of — so the text states the
-            // one fact the builder actually answered rather than picking one of
-            // them and being wrong about the others
-            // (`probes/994-transition-self-calls-a-contextual-function`).
+            // Receiver membership comes from the emitted form, including its
+            // first parameter type and whether the receiver implements it.
             message = $"'{name}' is a function, but the receiver does not reach it: '{name}' "
                 + $"on a '{host}' is not a call its emitted form accepts";
         }

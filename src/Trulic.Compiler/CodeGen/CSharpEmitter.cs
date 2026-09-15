@@ -300,6 +300,9 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
+        var calleeCapabilities =
+            UfcsRewriter.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
+
         // Emit shapes
         // Build a tag lookup from all visible modules (first declaration wins for duplicate names)
         var tagLookup = (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
@@ -318,7 +321,7 @@ public static class CSharpEmitter
                 sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
                 sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
-                sb.Append(TransitionEmitter.Emit(decl, emitContext));
+                sb.Append(TransitionEmitter.Emit(decl, emitContext, calleeCapabilities));
                 sb.AppendLine("}");
             }
 
@@ -342,7 +345,7 @@ public static class CSharpEmitter
                 sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
                 sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
-                sb.Append(TransitionEmitter.Emit(decl, emitContext));
+                sb.Append(TransitionEmitter.Emit(decl, emitContext, calleeCapabilities));
                 sb.AppendLine("}");
             }
 
@@ -362,17 +365,6 @@ public static class CSharpEmitter
             if (effectiveRejects is not null && !rejectingFunctions.ContainsKey(f.Name))
                 rejectingFunctions[f.Name] = CommonEmitter.ResolveType(effectiveRejects);
         }
-
-        // Capabilities each contextual callee this module can SEE declares
-        // (ADR-0011). `UfcsRewriter.VisibleCalleeCapabilities` owns it, and
-        // `ModuleAnalysis.CallCallee` reads the same builder, so what this
-        // emitter threads and what TRULIC2119 refuses cannot disagree.
-        // The walk is handed `lookupForNamespaces` — the lookup this method
-        // already computed and every other index here reads. Passing `null`
-        // instead makes the walk rebuild it, which is a whole-project build run
-        // once per module.
-        var calleeCapabilities =
-            UfcsRewriter.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
 
         // Emit functions as a static class per module
         if (functions.Count > 0)

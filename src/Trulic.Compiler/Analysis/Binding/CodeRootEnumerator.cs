@@ -187,11 +187,22 @@ internal static class CodeRootEnumerator
         foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true, sequenced: false, fieldTypes))
             yield return root;
 
+        if (transitions is not null)
+            foreach (var root in TransitionRoots(module, name, fields, transitions))
+                yield return root;
+    }
+
+    public static IEnumerable<CodeRoot> TransitionRoots(
+        ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions)
+    {
+        var target = $"{module.Name}.{name}";
+        var fieldScope = FieldScope(fields);
+        var fieldTypes = FieldTypes(fields);
+
         // Transition arrows lower expression roots (guard/rejection checks and
         // `with`-update values) that the syntactic tier never runs table
         // exhaustiveness on. The scope adds the transition entry's params to the
         // fields.
-        if (transitions is null) yield break;
         foreach (var entry in transitions.Entries)
         {
             var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);

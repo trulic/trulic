@@ -1911,7 +1911,7 @@ shape Order {
 9. **Reserved Names**: The generated entry method reads members off two types. It reaches the state machine through the target field's declared type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
 10. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
 11. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and typed collection callback or result positions — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
-12. **Target Payload**: A target may carry a payload: `[Draft, Paid] => Cancelled(reason)`. Its arguments are ordinary expressions, and the arrow's scope binds four things, each written bare: the transition's parameters, the host's fields, the block's capabilities, and the module's functions. The host is also reachable as a receiver — `self.Note` reads one of its fields, and `self.Summarize()` calls a function that takes the host first, the same UFCS spelling any other value accepts, including one that takes a trait the host implements. What may follow that dot is a question about the host TYPE, and the emitter answers it: the receiver reaches exactly what the emitted form accepts on it. The limits follow from that answer rather than from a rule about receivers. `self.<parameter>`, `self.<capability>` and `self.<unknown>` name nothing, and `self` alone is not a value, because no payload, guard or update slot has a type for the host — passing it to a function that takes the host (`Describe(self)`) is refused with the rest. `self.<field>` is a read rather than a call target. A member a transition parameter or a capability shadows by name is withheld. And a function the emitted form will not take the receiver for is refused: a `contextual` callee, whose emitted extension method carries capabilities the arrow's lowering supplies none of, and a callee whose first parameter is an ALIAS of the host rather than the host itself. Each refusal names the MEMBER and points at it. An argument that names nothing is a compile-time error (`TRULIC2002`), the same error the name gets in any other position. Only the call form carries a payload; a target that is not a call enters its variant with none. A variant with two or more payload fields therefore has no arrow spelling today: ADR-0013 requires the named form for those (`TRULIC2067` refuses the positional one), and the named form is not a shape the transition graph can place (`TRULIC2066`).
+12. **Target Payload**: A target may carry a payload: `[Draft, Paid] => Cancelled(reason)`. Its arguments are ordinary expressions, and the arrow's scope binds four things, each written bare: the transition's parameters, the host's fields, the block's capabilities, and the module's functions. The host is also reachable as a receiver — `self.Note` reads one of its fields, and `self.Summarize()` calls a function that takes the host first, the same UFCS spelling any other value accepts, including one that takes a trait the host implements. What may follow that dot is a question about the host TYPE, and the emitter answers it: the receiver reaches exactly what the emitted form accepts on it. The limits follow from that answer rather than from a rule about receivers. `self.<parameter>`, `self.<capability>` and `self.<unknown>` name nothing, and `self` alone is not a value, because no payload, guard or update slot has a type for the host — passing it to a function that takes the host (`Describe(self)`) is refused with the rest. `self.<field>` is a read rather than a call target. A member a transition parameter or a capability shadows by name is withheld. A contextual receiver call receives the capabilities declared by the transition block; §4.4 defines the missing-capability diagnostic. A callee whose first parameter is an ALIAS of the host rather than the host itself remains refused. Each refusal names the MEMBER and points at it. An argument that names nothing is a compile-time error (`TRULIC2002`), the same error the name gets in any other position. Only the call form carries a payload; a target that is not a call enters its variant with none. A variant with two or more payload fields therefore has no arrow spelling today: ADR-0013 requires the named form for those (`TRULIC2067` refuses the positional one), and the named form is not a shape the transition graph can place (`TRULIC2066`).
 
 **Tooling Behavior:**
 
@@ -3338,15 +3338,18 @@ records the case.
 
 #### Where the rule stops
 
-TRULIC2119 reads the capability set of the calling **function** — the
-declaration that CONTAINS the call, not one that shares its name. A `shape`, an
+TRULIC2119 reads the capability set of the enclosing **function or transition
+block**, not a declaration that shares its name. Transition checks, rejection
+values, target payloads and field updates use the block's `using [...]` clause.
+`TransitionCapabilityThreadingTests` checks these positions for shape and entity
+hosts, including bare, qualified and receiver calls. A `shape`, an
 `entity` and a refined `type` alias each share a namespace with nothing, so a
 `shape Guard` and a `pure Guard` both answer to `App.Guard`, and the shape's
 `check` keeps the shape's scope. A `projection` is the exception: it takes the
 function namespace, so `projection Guard` beside `pure Guard` is `TRULIC2003`.
 
 Every other place that lowers a call is outside the rule, and the host compiler
-reports the missing argument there instead. The six places below each keep a
+reports the missing argument there instead. The places below each keep a
 probe and a compiled test cell:
 
 | Place | What happens today |
@@ -3356,15 +3359,13 @@ probe and a compiled test cell:
 | A `shape` or `entity` declaration `check` | The host compiler reports the missing argument. |
 | A refined `type` alias `check` | The host compiler reports the missing argument. |
 | A `projection` handler | The host compiler reports the missing argument. |
-| A `transitions` arrow's `check` | The host compiler reports the missing argument, even when the block declares `using [...]`. |
 
-Do not call a `contextual` function from any of them. Every place above except
-the last holds no `using [...]` clause, so nothing can supply the capability.
-A `transitions` block does hold one, and the generated code does not yet read it.
+Do not call a capability-bearing `contextual` function from these scopes.
+They hold no `using [...]` clause to supply its capabilities.
 
-The table is not the whole list. A projection's `init` block, a transition
-arrow's `with`-update and a `verify` row's **inputs** are outside for the same
-reason, and each was measured once as `CS7036`; none of the three keeps a probe.
+The table is not the whole list. A projection's `init` block and a `verify`
+row's **inputs** are outside for the same reason. Each was measured once as
+`CS7036`; neither keeps a probe.
 A tag argument is different again: it lowers no call at all, so a `contextual`
 call written there reaches neither this rule nor the host compiler.
 
