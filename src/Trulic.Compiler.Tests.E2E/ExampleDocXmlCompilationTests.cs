@@ -51,13 +51,13 @@ public class ExampleDocXmlCompilationTests
             compilation, emitted,
             $"The {owner} multiline example documentation emitted invalid C#");
 
-        Assert.Contains("""
-            ///   <item><description><c>Standard</c> — First &lt;line&gt;.
-            /// Second &amp; line.</description></item>
-            """, code);
-        Assert.Contains("""
-                /// <summary>Example: Standard - First &lt;line&gt;.
-                /// Second &amp; line.</summary>
-            """, code);
+        Assert.Contains(
+            "///   <item><description><c>Standard</c> — First &lt;line&gt;.\n" +
+            "/// Second &amp; line.</description></item>",
+            code);
+        Assert.Contains(
+            "    /// <summary>Example: Standard - First &lt;line&gt;.\n" +
+            "    /// Second &amp; line.</summary>",
+            code);
     }
 }
