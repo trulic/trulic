@@ -18,6 +18,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </remarks>
 internal static class WorkflowYaml
 {
+    /// <summary>Normalize fixture text before edits that use LF-delimited patterns.</summary>
+    public static string Fixture(string source) => source.ReplaceLineEndings("\n");
+
     /// <summary>
     /// One workflow document, given as text. Null when the text is not a single
     /// YAML mapping.

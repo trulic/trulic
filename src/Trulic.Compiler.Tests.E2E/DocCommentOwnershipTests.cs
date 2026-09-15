@@ -102,15 +102,20 @@ public class DocCommentOwnershipTests
                 continue;
             }
 
-            var docs = Directory.GetFiles(bin, $"{AssemblyNameOf(root, project)}.xml",
-                SearchOption.AllDirectories);
+            var docs = DocumentationPaths(bin, AssemblyNameOf(root, project));
             if (docs.Length == 0)
+            {
+                unbuilt.Add(project);
+                continue;
+            }
+            if (docs.Any(path => !File.Exists(path)))
             {
                 missingDocs.Add(project);
                 continue;
             }
 
-            foreach (var member in XDocument.Load(docs[0]).Descendants("member"))
+            foreach (var doc in docs)
+            foreach (var member in XDocument.Load(doc).Descendants("member"))
             {
                 var name = member.Attribute("name")?.Value;
                 if (name is null || name.Length < 2 || name[0] != MemberPrefix)
@@ -127,7 +132,7 @@ public class DocCommentOwnershipTests
         // repo-wide. One that has not been built at all is the accepted limit —
         // said out loud rather than left as a silent gap.
         Assert.True(missingDocs.Count == 0,
-            "These projects have a `bin` but no XML doc file, so this gate reads nothing for "
+            "These projects have an assembly without its XML doc file, so this gate cannot read "
             + "them: " + string.Join(", ", missingDocs)
             + ". `GenerateDocumentationFile` should be producing one.");
 
@@ -141,5 +146,39 @@ public class DocCommentOwnershipTests
             + "for one member is attached to another — and the member it was written for now "
             + "has none. Move the comment down onto its own declaration.\n  "
             + string.Join("\n  ", doubled));
+    }
+
+    private static string[] DocumentationPaths(string bin, string assemblyName) =>
+        Directory.GetFiles(bin, assemblyName + ".dll", SearchOption.AllDirectories)
+            .Where(path => !Path.GetRelativePath(bin, path).Split(Path.DirectorySeparatorChar)
+                .Any(part => part is "ref" or "refint"))
+            .Select(path => Path.ChangeExtension(path, ".xml"))
+            .ToArray();
+
+    [Fact]
+    public void DocumentationPopulation_FollowsEveryBuiltAssembly()
+    {
+        var work = Directory.CreateTempSubdirectory("trulic-doc-population-");
+        try
+        {
+            Assert.Empty(DocumentationPaths(work.FullName, "Owned"));
+            File.WriteAllText(Path.Combine(work.FullName, "Dependency.dll"), "");
+            File.WriteAllText(Path.Combine(work.FullName, "Owned.xml"), "stale");
+            Assert.Empty(DocumentationPaths(work.FullName, "Owned"));
+            foreach (var framework in new[] { "net10.0", "netstandard2.0" })
+            {
+                var target = Directory.CreateDirectory(Path.Combine(work.FullName, framework));
+                File.WriteAllText(Path.Combine(target.FullName, "Owned.dll"), "");
+            }
+            var expected = new[] { "net10.0", "netstandard2.0" }
+                .Select(framework => Path.Combine(work.FullName, framework, "Owned.xml"))
+                .Order(StringComparer.Ordinal).ToArray();
+            Assert.Equal(expected, DocumentationPaths(work.FullName, "Owned").Order(StringComparer.Ordinal));
+            Assert.All(expected, path => Assert.False(File.Exists(path)));
+        }
+        finally
+        {
+            work.Delete(recursive: true);
+        }
     }
 }

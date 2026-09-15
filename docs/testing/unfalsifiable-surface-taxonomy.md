@@ -55,6 +55,11 @@ this row describes the derived half only.
 
 ### Cannot generate the input
 
+Text edits can leave a fixture unchanged when its newline convention differs
+from the edit pattern. `WorkflowYaml.Fixture` normalizes workflow fixtures before
+edits; `WorkflowCrashDumpTests.FixtureEdits_RemoveTheCreateStep_WithEitherLineEnding`
+checks both newline conventions against the gate's exact refusal.
+
 Two answers, because the axis has two shapes and only one of them has an owner
 to ask.
 

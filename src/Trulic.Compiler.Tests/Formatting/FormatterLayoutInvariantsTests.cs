@@ -21,6 +21,19 @@ public class FormatterLayoutInvariantsTests
     private static List<string> Faults(string rendered, FormattingOptions? options = null) =>
         FormatterLayoutInvariants.Faults(rendered, options ?? Options);
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void LayoutRules_ReadLineContent_IndependentlyOfLineEndings(string newline)
+    {
+        var rendered = Formatter.FormatOrThrow(Source.ReplaceLineEndings(newline), Options);
+        Assert.Equal(Source.ReplaceLineEndings(newline), rendered);
+        Assert.Empty(Faults(rendered));
+        Assert.Contains("the output does not end in exactly one newline", Faults(rendered + newline));
+        Assert.Contains(Faults(rendered.Replace("X: Integer", "X: Integer ", StringComparison.Ordinal)),
+            fault => fault.Contains("ends in whitespace", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ARealRender_BreaksNoRule()
     {
