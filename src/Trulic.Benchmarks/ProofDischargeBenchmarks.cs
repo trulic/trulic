@@ -1,4 +1,5 @@
 using BenchmarkDotNet.Attributes;
+using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
@@ -23,6 +24,8 @@ namespace Trulic.Benchmarks;
 [ShortRunJob]
 public class ProofDischargeBenchmarks : IDisposable
 {
+    private const string IncrementalSimplifierName = "propagate-ineqs";
+
     private ModuleDecl _proofModule = null!;
     private string[] _modulePaths = null!;
     private IReadOnlyDictionary<string, ulong> _targetHashes = null!;
@@ -30,6 +33,7 @@ public class ProofDischargeBenchmarks : IDisposable
     private (ProofBlock Proof, FunctionDecl Function) _integerProof;
     private (ProofBlock Proof, FunctionDecl Function) _decimalProof;
     private (ProofBlock Proof, FunctionDecl Function) _refusedProof;
+    private (ProofBlock Proof, FunctionDecl Function) _falseProof;
 
     private string _cacheParentDir = null!;
     private string _warmCacheDir = null!;
@@ -57,11 +61,27 @@ public class ProofDischargeBenchmarks : IDisposable
         _integerProof = FindProof("Double");
         _decimalProof = FindProof("Sum");
         _refusedProof = FindProof("SplitBill");
+        _falseProof = FindProof("WrongDouble");
 
-        // Sanity: each engine benchmark must measure the path its name claims.
-        AssertOutcome(_integerProof, ProofDischargeEngine.Outcome.Verified);
-        AssertOutcome(_decimalProof, ProofDischargeEngine.Outcome.Verified);
-        AssertOutcome(_refusedProof, ProofDischargeEngine.Outcome.Refused);
+        using var registryContext = new Context();
+        if (!registryContext.SimplifierNames.Contains(IncrementalSimplifierName, StringComparer.Ordinal))
+            throw new InvalidOperationException(
+                $"Z3 does not register the '{IncrementalSimplifierName}' incremental simplifier.");
+
+        AssertOutcome(Smt_IntegerLinearProof_Bare(), ProofDischargeEngine.Outcome.Verified);
+        AssertOutcome(Smt_IntegerLinearProof_IncrementalSimplifier(), ProofDischargeEngine.Outcome.Verified);
+        AssertOutcome(Smt_IntegerLinearProof_InitialValues(), ProofDischargeEngine.Outcome.Verified);
+        AssertOutcome(Smt_DecimalRealProof_Bare(), ProofDischargeEngine.Outcome.Verified);
+        AssertOutcome(Smt_DecimalRealProof_IncrementalSimplifier(), ProofDischargeEngine.Outcome.Verified);
+        AssertOutcome(Smt_DecimalRealProof_InitialValues(), ProofDischargeEngine.Outcome.Verified);
+        AssertOutcome(Smt_DecimalRefusal(), ProofDischargeEngine.Outcome.Refused);
+
+        AssertOutcome(DischargeBare(_falseProof), ProofDischargeEngine.Outcome.Failed);
+        AssertOutcome(DischargeWithSimplifier(_falseProof), ProofDischargeEngine.Outcome.Failed);
+        AssertOutcome(
+            DischargeWithInitialValues(_falseProof, (solver, ctx) =>
+                SetInitialValue(solver, ctx.MkIntConst("n"), ctx.MkInt(0))),
+            ProofDischargeEngine.Outcome.Failed);
 
         // Warm cache: discharge once through the dispatcher so every claim
         // key is stored; the warm benchmark then measures pure hits.
@@ -85,14 +105,33 @@ public class ProofDischargeBenchmarks : IDisposable
     // ----- Raw SMT discharge per encoding class
 
     /// <summary>Linear integer arithmetic: the SMT tier's bread and butter.</summary>
-    [Benchmark(Description = "Z3 discharge: integer linear proof")]
-    public ProofDischargeEngine.Result Smt_IntegerLinearProof() =>
-        ProofDischargeEngine.Discharge(_integerProof.Proof, _integerProof.Function, _proofModule);
+    [Benchmark(Description = "Z3 discharge: integer proof, bare solver")]
+    public ProofDischargeEngine.Result Smt_IntegerLinearProof_Bare() => DischargeBare(_integerProof);
+
+    [Benchmark(Description = "Z3 discharge: integer proof, propagate-ineqs")]
+    public ProofDischargeEngine.Result Smt_IntegerLinearProof_IncrementalSimplifier() =>
+        DischargeWithSimplifier(_integerProof);
+
+    [Benchmark(Description = "Z3 discharge: integer proof, initial n=0")]
+    public ProofDischargeEngine.Result Smt_IntegerLinearProof_InitialValues() =>
+        DischargeWithInitialValues(_integerProof, (solver, ctx) =>
+            SetInitialValue(solver, ctx.MkIntConst("n"), ctx.MkInt(0)));
 
     /// <summary>Decimal-as-Real encoding (#268): exact decimal arithmetic via Z3 Reals.</summary>
-    [Benchmark(Description = "Z3 discharge: decimal Real proof (#268)")]
-    public ProofDischargeEngine.Result Smt_DecimalRealProof() =>
-        ProofDischargeEngine.Discharge(_decimalProof.Proof, _decimalProof.Function, _proofModule);
+    [Benchmark(Description = "Z3 discharge: decimal proof, bare solver (#268)")]
+    public ProofDischargeEngine.Result Smt_DecimalRealProof_Bare() => DischargeBare(_decimalProof);
+
+    [Benchmark(Description = "Z3 discharge: decimal proof, propagate-ineqs (#268)")]
+    public ProofDischargeEngine.Result Smt_DecimalRealProof_IncrementalSimplifier() =>
+        DischargeWithSimplifier(_decimalProof);
+
+    [Benchmark(Description = "Z3 discharge: decimal proof, initial a=0, b=0 (#268)")]
+    public ProofDischargeEngine.Result Smt_DecimalRealProof_InitialValues() =>
+        DischargeWithInitialValues(_decimalProof, (solver, ctx) =>
+        {
+            SetInitialValue(solver, ctx.MkRealConst("a"), ctx.MkReal(0));
+            SetInitialValue(solver, ctx.MkRealConst("b"), ctx.MkReal(0));
+        });
 
     /// <summary>
     /// The #268 refusal predicate: a proof over <c>rounded</c> division must be
@@ -151,13 +190,44 @@ public class ProofDischargeBenchmarks : IDisposable
         return (fn.ProofBlocks[0], fn);
     }
 
-    private void AssertOutcome((ProofBlock Proof, FunctionDecl Function) claim, ProofDischargeEngine.Outcome expected)
+    private static void AssertOutcome(
+        ProofDischargeEngine.Result result,
+        ProofDischargeEngine.Outcome expected)
     {
-        var result = ProofDischargeEngine.Discharge(claim.Proof, claim.Function, _proofModule);
         if (result.Outcome != expected)
             throw new InvalidOperationException(
-                $"Proof '{claim.Proof.Name}' on '{claim.Function.Name}' discharged as {result.Outcome}, " +
-                $"expected {expected} ({result.Detail}); the benchmark would measure the wrong path.");
+                $"Benchmark proof discharged as {result.Outcome}, expected {expected} ({result.Detail}).");
+    }
+
+    private ProofDischargeEngine.Result DischargeBare(
+        (ProofBlock Proof, FunctionDecl Function) claim) =>
+        ProofDischargeEngine.Discharge(claim.Proof, claim.Function, _proofModule);
+
+    private ProofDischargeEngine.Result DischargeWithSimplifier(
+        (ProofBlock Proof, FunctionDecl Function) claim)
+    {
+        using var experiment = SolverBounds.UseSolverSetupForExperiment((ctx, target) =>
+        {
+            using var simplifier = ctx.MkSimplifier(IncrementalSimplifierName);
+            target.Replace(ctx.MkSolver(target.Solver, simplifier));
+        });
+        return DischargeBare(claim);
+    }
+
+    private ProofDischargeEngine.Result DischargeWithInitialValues(
+        (ProofBlock Proof, FunctionDecl Function) claim,
+        Action<Solver, Context> setValues)
+    {
+        using var experiment = SolverBounds.UseSolverSetupForExperiment((ctx, target) =>
+            setValues(target.Solver, ctx));
+        return DischargeBare(claim);
+    }
+
+    private static void SetInitialValue(Solver solver, Expr variable, Expr value)
+    {
+        using (variable)
+        using (value)
+            solver.SetInitialValue(variable, value);
     }
 
     // ----- Source: one module covering all three encoding classes plus a
@@ -178,6 +248,14 @@ public class ProofDischargeBenchmarks : IDisposable
         pure Double(n: Integer): Integer
           proof "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
+          }
+        {
+          return n * 2;
+        }
+
+        pure WrongDouble(n: Integer): Integer
+          proof "doubling adds one" forall (n) where n >= -1000000000 && n <= 1000000000 {
+            (n) == n + n + 1
           }
         {
           return n * 2;

@@ -19,6 +19,26 @@ public class SolverBoundsTests
     // wall-clock backstop starts deciding verdicts.
     private const int ContentionMargin = 10;
 
+    [Fact]
+    public void AnExperimentSetup_AppliesOnlyInsideItsScope()
+    {
+        using var ctx = new Context();
+        var calls = 0;
+
+        using (SolverBounds.UseSolverSetupForExperiment((_, _) =>
+               {
+                   calls++;
+               }))
+        {
+            using var experimental = SolverBounds.NewSolver(ctx);
+            Assert.Equal(Status.SATISFIABLE, experimental.Check());
+        }
+
+        using var ordinary = SolverBounds.NewSolver(ctx);
+        Assert.Equal(Status.SATISFIABLE, ordinary.Check());
+        Assert.Equal(1, calls);
+    }
+
     // A query heavier than anything the corpus discharges: an unsatisfiable
     // pigeonhole instance, whose cost grows superexponentially in the number of
     // pigeons. Sized so it decides comfortably inside the bound.
