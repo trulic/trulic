@@ -213,14 +213,10 @@ public static class EntityEmitter
     private static void EmitExample(StringBuilder sb, string entityName, ExampleBlock example,
         IReadOnlyList<FieldDecl> fields)
     {
-        // Name/docs flow into an XML `<summary>`; route both through the
-        // XML-escape helper (#503) so a `<`, `>`, or `&` cannot produce malformed
-        // generated doc comments.
         var exampleDoc = example.Doc is null ? "" : DocCommentNormalizer.Normalize(example.Doc.Text);
-        var exampleDesc = exampleDoc.Length == 0
-            ? ""
-            : $" - {CommonEmitter.EscapeXmlText(exampleDoc)}";
-        sb.AppendLine($"    /// <summary>Example: {CommonEmitter.EscapeXmlText(example.Name)}{exampleDesc}</summary>");
+        var prefix = $"<summary>Example: {CommonEmitter.EscapeXmlText(example.Name)}"
+            + (exampleDoc.Length == 0 ? "" : " - ");
+        CommonEmitter.AppendXmlDocText(sb, "    ", prefix, exampleDoc, "</summary>");
         sb.AppendLine($"    public static readonly {entityName} {example.Name} = new(");
 
         var assignments = example.Assignments.Select(a =>

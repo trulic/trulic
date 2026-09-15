@@ -849,12 +849,17 @@ public static class CommonEmitter
                     sb.AppendLine($"{indent}/// <list type=\"bullet\">");
                     foreach (var bullet in bullets.Bullets)
                     {
-                        var body = bullet.CodeFragment is null
-                            ? EscapeXmlText(bullet.Description)
+                        var prefix = bullet.CodeFragment is null
+                            ? ""
                             : bullet.Description.Length == 0
                                 ? $"<c>{EscapeXmlText(bullet.CodeFragment)}</c>"
-                                : $"<c>{EscapeXmlText(bullet.CodeFragment)}</c> — {EscapeXmlText(bullet.Description)}";
-                        sb.AppendLine($"{indent}///   <item><description>{body}</description></item>");
+                                : $"<c>{EscapeXmlText(bullet.CodeFragment)}</c> — ";
+                        AppendXmlDocText(
+                            sb,
+                            indent,
+                            $"  <item><description>{prefix}",
+                            bullet.Description,
+                            "</description></item>");
                     }
                     sb.AppendLine($"{indent}/// </list>");
                     break;
@@ -863,6 +868,22 @@ public static class CommonEmitter
         sb.AppendLine($"{indent}/// </remarks>");
 
         return sb.ToString();
+    }
+
+    internal static void AppendXmlDocText(
+        StringBuilder sb,
+        string indent,
+        string prefix,
+        string text,
+        string suffix)
+    {
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var before = i == 0 ? prefix : "";
+            var after = i == lines.Length - 1 ? suffix : "";
+            sb.AppendLine($"{indent}/// {before}{EscapeXmlText(lines[i].TrimEnd('\r'))}{after}");
+        }
     }
 
     /// <summary>Renders a single <c>condition rejects target — because</c>
