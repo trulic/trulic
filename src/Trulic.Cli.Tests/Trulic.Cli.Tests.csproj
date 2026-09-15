@@ -26,6 +26,7 @@
     <!-- The dogfooded CLI policy module: its verify blocks are executed by
          CliPolicyCorpusTests so the shipped rules stay verified. -->
     <Content Include="..\Trulic.Cli\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestData\ProofLogs\*.smt2" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- Shared golden-file harness (one definition, linked into each test

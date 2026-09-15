@@ -2,6 +2,10 @@ using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Cli;
 using Trulic.Cli.Output;
+using Trulic.Cli.ProofChecking;
+
+if (InternalProofCheckWorker.TryRun(args) is { } workerExitCode)
+    return workerExitCode;
 
 // Spectre (≥ 0.55) disables color/ANSI itself when stdout is redirected, but
 // can't detect a terminal width there and collapses tables and help grids to
