@@ -72,13 +72,13 @@ so a scan that skips the back-up fails rather than drifts.
 ## Why
 
 **A UTF-16 code unit is not a value this language can name.** §3.12 gives
-`String` exactly `length`, `contains`, `split`, `toLower`, `toUpper` and
-`text`. There is no `charAt`, no index and no slice. `.length` counts code
-points, `split` cuts on whole strings, and `Encoding.ToUtf8` yields bytes. The
-code unit is unobservable everywhere in the language **except in the answer of
-`<`**. Any total order is legitimate where it is unobservable — that is what
-lets a map choose its internal store freely — but `keys` surfaces this one, so
-that defence is not available.
+`String` whole-string operations, code-point `length` and `slice`, and ordinal
+`startsWith` and `endsWith`. There is no `charAt` or index. `slice` selects
+whole code points, `split` cuts on whole strings, and `Encoding.ToUtf8` yields
+bytes. The code unit is unobservable everywhere in the language **except in
+the answer of `<`**. Any total order is legitimate where it is unobservable —
+that is what lets a map choose its internal store freely — but `keys` surfaces
+this one, so that defence is not available.
 
 Ill-formed text looks like an exception and is not one. An unpaired surrogate
 is not a scalar value, so it is tempting to say the order falls back to the
@@ -120,7 +120,10 @@ own model of text over the host's storage of it, and it is stated as one.
 
 **Not alphabetical order.** Neither unit puts Swedish `å` after `z`.
 `sort(p => p.Name)` is not name order under either answer (#909), and this
-decision does not improve that.
+decision does not improve that. Linguistic order can affect a business
+decision, but it needs explicit, versioned collation data. #932 records the
+planned contextual `sort(key, Collation)` operation with a host-supplied
+comparer; the current language does not ship it.
 
 **Not `Bytes`.** A `Bytes` has no order and stays refused (TRULIC2117,
 ADR-0020). The seam answers `String` ordering only.

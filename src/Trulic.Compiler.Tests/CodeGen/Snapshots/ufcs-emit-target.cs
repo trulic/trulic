@@ -68,7 +68,7 @@ public readonly record struct PositivePoint(
     {
         var errors = new List<ParseError>();
         if (input is null) { errors.Add(new ParseError(path, "MissingRequired")); return ParseResult.Failure<PositivePoint>(errors); }
-        var __bv = Point.ParseAt(input, path, draft);
+        var __bv = global::Test.UfcsEmitTarget.Point.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return ParseResult.Failure<PositivePoint>(errors); }
         var value = __bv.Value;
         if (!(UfcsEmitTargetFunctions.Validate(value))) errors.Add(new ParseError(path, "Custom:Invalid", "not in the positive quadrant"));
@@ -551,13 +551,13 @@ public sealed record Crate(
         if (input is null) map = ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Crate>(errors); }
         // Stage
-        Phase Stage = default!;
+        global::Test.UfcsEmitTarget.Phase Stage = default!;
         var __present_Stage = map.TryGetValue("Stage", out var __raw_Stage);
         var __has_Stage = __present_Stage && __raw_Stage is not null;
         if (!__has_Stage) { if (!draft || __present_Stage) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Stage"), "MissingRequired")); }
         else
         {
-            var __r_0 = Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
+            var __r_0 = global::Test.UfcsEmitTarget.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
             if (__r_0.IsSuccess) { Stage = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }

@@ -1,5 +1,10 @@
 # mutation-run schema changelog
 
+## 0.3
+
+Adds `IntrinsicCallReplacement` to the mutation-operation vocabulary. The new
+operation identifies a type-preserving replacement of an intrinsic member.
+
 ## 0.2
 
 Adds the run's measurement facts, so a `--format json` consumer reads what

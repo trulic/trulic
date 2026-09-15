@@ -7,7 +7,7 @@ rationale {
 
   `z.length` here therefore passed analysis and emitted TrulicString.Length(z),
   which Roslyn refused with CS1503. Since #810 the receiver's own type answers
-  first: a `Zone` carries no intrinsic member, so this is TRULIC2120 at the
+  first: a `Zone` carries no intrinsic member, so this is TRULIC2122 at the
   call. The sibling spelling `Zone.Utc.length` is TRULIC2110, and
   795-zone-intrinsic-tail pins it.
 

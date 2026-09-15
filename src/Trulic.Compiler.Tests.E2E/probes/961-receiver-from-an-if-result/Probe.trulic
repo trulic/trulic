@@ -1,8 +1,8 @@
 module Probe.IfReceiver
 
-// The receiver is an `if` result, reached through a `let`. Typedness is
-// INHERITED: the `let` is typed only where its value is, and the binder does
-// not type an `if`. #810 owns the fallthrough that answers the site.
+// The receiver is a same-type `if` result, reached through a `let`. Both
+// branches retain their Bytes identity, so the `let` inherits Bytes and the
+// member lowers through the typed intrinsic contract.
 
 pure Prefix(d: Bytes, n: Integer): Bytes
   verify "the first byte either way" {

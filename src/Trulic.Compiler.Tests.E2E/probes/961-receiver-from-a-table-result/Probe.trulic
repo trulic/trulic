@@ -1,8 +1,8 @@
 module Probe.TableResultReceiver
 
-// The receiver is a decision-table RESULT, declined exactly as a `match`
-// result is. A row's own binding is typed and carries the members; the table's
-// value is not. #810 owns the fallthrough.
+// The receiver is a decision-table RESULT. Every row resolves to the same
+// owned `Bytes` type, so the binder records the intrinsic site. A row's own
+// binding is a separate provenance root.
 
 pure Prefix(d: Bytes, n: Integer): Bytes
   verify "the first byte whatever the row" {

@@ -96,7 +96,7 @@ public class InvariantSweepTests
         "The legend's own `#810 N cells` line is the count; it is derived from the rows",
         "and no sentence here restates it.",
         "",
-        "TRULIC2120 (#810) took two groups off this list. A member the receiver's type",
+        "TRULIC2122 (#810) took two groups off this list. A member the receiver's type",
         "does not carry is refused in Trulic vocabulary, in either spelling — including",
         "the parenless form of a time member, which TemporalMemberAnalyzer never saw",
         "because it takes calls only.",

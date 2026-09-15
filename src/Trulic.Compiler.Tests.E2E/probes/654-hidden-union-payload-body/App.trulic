@@ -1,5 +1,7 @@
 module App
 
+import Lib { Envelope }
+
 // #654's BODY half, preserved when #641's qualified-head TRULIC2002 took over
 // the classification of `602-hidden-union-payload`.
 //
@@ -10,15 +12,9 @@ module App
 // rejected program never reaches codegen, so that evidence would have
 // evaporated with the reclassification.
 //
-// This is the same shape with the unspellable head removed from the row: the
-// inner `match state` is over a payload typed by `Status`, a union deliberately
-// NOT imported. Bare-pattern qualification reads the domains VISIBLE to the
-// consumer, `Status` is not among them, so the arms emit raw identifiers
-// (CS0103) on a program `compile check` accepts — the visibility-versus-
-// provenance split that rounds 3, 11 and 15 resolved for the alias and
-// aggregate indexes, still open at this one.
-
-import Lib { Envelope }
+// This is the same shape with the unspellable head removed from the row. The
+// inner match reads the payload's declaring union even though the consumer
+// cannot spell that union directly.
 
 pure Pick(e: Envelope): Integer
   verify "only the payload-free case is spellable from here" {

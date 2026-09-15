@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// or a kind added to the table, crosses this grid with no edit here.</para>
 ///
 /// <para>The two halves are the fire corpus and the silence corpus of
-/// <c>TRULIC2120</c>. The refused half asks for the code, the message, the
+/// <c>TRULIC2122</c>. The refused half asks for the code, the message, the
 /// location and the COUNT. The carried half asks that the member is silent AND
 /// that its emitted C# compiles in a TYPED slot — which is what makes the table
 /// gated against the emitter rather than merely beside it: a row the emitter
@@ -129,7 +129,9 @@ public sealed class IntrinsicReceiverGridTests
     private static readonly IReadOnlyDictionary<(string Kind, string Member), (string Result, string Apply)> Carried =
         new Dictionary<(string, string), (string, string)>()
         {
-            [("String", "contains")] = ("Boolean", "r.contains(\"a\")"),
+            [("String", "startsWith")] = ("Boolean", "r.startsWith(\"a\")"),
+            [("String", "endsWith")] = ("Boolean", "r.endsWith(\"a\")"),
+            [("String", "slice")] = ("String", "r.slice(0, 1)"),
             [("String", "length")] = ("Integer", "r.length"),
             [("String", "split")] = (Unslotted, "r.split(\",\")"),
             [("String", "toLower")] = ("String", "r.toLower(Locale.Invariant)"),
@@ -168,6 +170,9 @@ public sealed class IntrinsicReceiverGridTests
             [("Map", "drop")] = (Unslotted, "r.drop(1)"),
             [("Map", "reverse")] = (Unslotted, "r.reverse"),
 
+            [("List", "last")] = ("Option<Integer>", "r.last"),
+            [("List", "distinct")] = ("List<Integer>", "r.distinct()"),
+            [("List", "flatten")] = ("List<Integer>", "[r].flatten"),
             [("List", "add")] = ("List<Integer>", "r.add(1)"),
             [("List", "contains")] = ("Boolean", "r.contains(1)"),
             [("List", "get")] = ("Option<Integer>", "r.get(0)"),
@@ -194,6 +199,7 @@ public sealed class IntrinsicReceiverGridTests
             // — a map lambda is where one comes from. So this cell writes the
             // only program that reaches the member, rather than a bare
             // application the completion vocabulary cannot build.
+            [("Map", "remove")] = ("Map<String, Integer>", "r.remove(\"a\")"),
             [("Map", "contains")] = ("Boolean", "r.any(kv => r.contains(kv))"),
             [("Map", "containsKey")] = ("Boolean", "r.containsKey(\"a\")"),
             [("Map", "get")] = ("Option<Integer>", "r.get(\"a\")"),
@@ -224,7 +230,7 @@ public sealed class IntrinsicReceiverGridTests
             .ToList();
 
         Assert.True(uncrossed.Count == 0,
-            "TRULIC2120 judges a receiver kind no cell in this grid declares a "
+            "TRULIC2122 judges a receiver kind no cell in this grid declares a "
             + $"receiver of: {string.Join(", ", uncrossed)}");
     }
 
@@ -327,7 +333,7 @@ public sealed class IntrinsicReceiverGridTests
     /// answer is about the receiver rather than about the emitter's spelling
     /// fallthrough. <see cref="UnloweredSpelling"/> states the subtraction and
     /// why it is not a narrowing of the rule — every cell here is still refused
-    /// by TRULIC2120 and still pinned by
+    /// by TRULIC2122 and still pinned by
     /// <see cref="AMemberTheReceiverDoesNotCarry_IsRefusedOnce"/>.
     /// </summary>
     public static TheoryData<string, string, string> RefusedCellsTheEmitterLowers()
@@ -390,12 +396,12 @@ public sealed class IntrinsicReceiverGridTests
     private static readonly Dictionary<string, string> CarriesClause =
         new(StringComparer.Ordinal)
         {
-            ["String"] = "'String' carries all, any, contains, drop, every, exists "
-                + "and 15 more (the reference lists them).",
-            ["List"] = "'List' carries add, all, any, contains, drop, every "
-                + "and 15 more (the reference lists them).",
+            ["String"] = "'String' carries all, any, contains, drop, endsWith, every "
+                + "and 18 more (the reference lists them).",
+            ["List"] = "'List' carries add, all, any, contains, distinct, drop "
+                + "and 18 more (the reference lists them).",
             ["Map"] = "'Map' carries all, any, contains, containsKey, drop, every "
-                + "and 17 more (the reference lists them).",
+                + "and 18 more (the reference lists them).",
             ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil "
                 + "and 6 more (the reference lists them).",
             ["DateTime"] = "'DateTime' carries Date, Time, add, at, atEarlier, atLater "
@@ -723,11 +729,11 @@ public sealed class IntrinsicReceiverGridTests
                 continue;
             }
             Assert.True(refusals.Count > 0,
-                $"`r.{applied}` over a `{kind}` is refused by TRULIC2120 and its emitted C# "
+                $"`r.{applied}` over a `{kind}` is refused by TRULIC2122 and its emitted C# "
                 + "COMPILES, so the rule turns away a working program. The row belongs in "
                 + "`IntrinsicReceivers.Owned` — the table admits what the host accepts.");
             Assert.True(refusals.All(MemberAbsence.Contains),
-                $"`r.{applied}` over a `{kind}` is refused by TRULIC2120, and the host's "
+                $"`r.{applied}` over a `{kind}` is refused by TRULIC2122, and the host's "
                 + $"objection is {string.Join(", ", refusals)} rather than a missing member. "
                 + "An argument or arity code means the member IS there and this template is "
                 + "wrong for this receiver, so the refusal is not proven.");
@@ -819,15 +825,24 @@ public sealed class IntrinsicReceiverGridTests
             ? IntrinsicReceivers.CompletionsFor(member).Select(way => member + way.Arguments)
             : [member];
 
-    private static Trulic.Compiler.Ast.ModuleDecl Probe(string kind, string applied) =>
-        TrulicParser.Parse($$"""
+    private static Trulic.Compiler.Ast.ModuleDecl Probe(string kind, string applied)
+    {
+        // `flatten` is a `List` member whose shape is nested: `List<Integer>`
+        // is the grid's List receiver, and the call analyzer refuses that
+        // shape. A completion that is asked to type must stand on a carrier
+        // that actually accepts it.
+        var declared = kind == "List" && applied.StartsWith("flatten", StringComparison.Ordinal)
+            ? "List<List<Integer>>"
+            : Declared[kind];
+        return TrulicParser.Parse($$"""
             module Probe.RefusedCompiles
 
-            pure F(r: {{Declared[kind]}}, other: {{Declared[kind]}}, dur: Duration): Integer {
+            pure F(r: {{declared}}, other: {{declared}}, dur: Duration): Integer {
               let x = r.{{applied}};
               return 0;
             }
             """);
+    }
     /// <summary>
     /// The receiver shape the table's alias walk exists to serve, and the one
     /// the built-in rows above cannot express. Each cell is a member the base

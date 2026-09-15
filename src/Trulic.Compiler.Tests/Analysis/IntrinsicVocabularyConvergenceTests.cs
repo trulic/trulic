@@ -44,6 +44,34 @@ public class IntrinsicVocabularyConvergenceTests
             + "codegen emits raw member-access C# that does not compile.");
     }
 
+    [Fact]
+    public void EveryEmittedCollectionCallbackOrResult_HasOneTypedContract()
+    {
+        var emitted = ExpressionEmitter.CollectionContractMethodNames
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+        var contracted = IntrinsicMemberCalls.All
+            .Where(name => IntrinsicCallSignatures.CollectionOperation(name) is not null)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(emitted, contracted);
+    }
+
+    [Fact]
+    public void A_NewMaterializedLowering_CannotOptOutOfTheTypedContractPopulation()
+    {
+        var lowering = new ExpressionEmitter.MemberLowering(
+            ".scan",
+            ".Scan",
+            ExpressionEmitter.MemberLoweringRoute.Materialized,
+            ExpressionEmitter.MemberContractOwner.Other);
+
+        Assert.Equal(
+            ["scan"],
+            ExpressionEmitter.CollectionContractMethodNamesFor([lowering]));
+    }
+
     /// <summary>
     /// The same crossing one question deeper (#810). Reserving a name and
     /// lowering it agree above; what the RECEIVER-typed table admits must agree
@@ -71,7 +99,7 @@ public class IntrinsicVocabularyConvergenceTests
             "The intrinsic vocabulary disagrees with its receiver table (#810).\n"
             + $"  lowered by ExpressionEmitter, carried by no receiver: "
             + $"{string.Join(", ", loweredNotCarried)}\n"
-            + "    — the emitter lowers a name TRULIC2120 refuses on every "
+            + "    — the emitter lowers a name TRULIC2122 refuses on every "
             + "receiver, so the lowering is unreachable.\n"
             + $"  carried by a receiver, not lowered by ExpressionEmitter: "
             + $"{string.Join(", ", carriedNotLowered)}\n"

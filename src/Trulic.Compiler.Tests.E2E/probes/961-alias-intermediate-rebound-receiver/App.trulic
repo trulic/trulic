@@ -7,7 +7,7 @@ module App.Rebound
 // TRULIC2118 declines.
 //
 // The Trulic here is correct: a `Digest` IS a byte string and `take` is one of
-// its members. The walk's answer is not, so TRULIC2120 now ships a hard,
+// its members. The walk's answer is not, so TRULIC2122 now ships a hard,
 // non-overridable error naming `Integer` — a type this value does not have.
 // The emitted C# never built (CS1061 at the merge-base), so no working program
 // is turned away; what changed is that the wrong answer is the toolchain's own

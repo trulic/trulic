@@ -78,7 +78,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
     }
 
     [Fact]
-    public void ShadowingLambdaParameter_ProducesNoProof()
+    public void ShadowingCollectionLambdaParameter_UsesTheElementTypeInProof()
     {
         // The subject is the lambda's `n: Decimal`, not the function's
         // `n: Integer`; 0.5 satisfies neither guard, and the row that executes
@@ -105,11 +105,14 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // No obligation at all: the shadowed subject has no positive typing.
-        Assert.DoesNotContain(run.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        var matchVc = run.Results.Single(
+            r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+        Assert.Equal(
+            "match in `Keep` has uncovered input under guards (subject: Decimal)",
+            matchVc.Message);
 
-        // And the executed row still surfaces the real behaviour, so nothing
-        // about the decline hides the defect from the user.
         var row = run.Results.Single(r => r.EntryName.Contains("fractional", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Unverified, row.State);
         Assert.Contains("Non-exhaustive match", row.Message ?? "", StringComparison.Ordinal);
@@ -185,6 +188,335 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         Assert.DoesNotContain(run.Results, r => r.State == VerificationState.Failed);
         Assert.False(run.HasFailures);
+    }
+
+    [Fact]
+    public void ConditionalCollectionReceiver_ProducesTheExactGuardObligations()
+    {
+        WriteSource("conditional.trulic", """
+            module Probe.ConditionalObligations
+
+            pure Total(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+              }
+            {
+              return (if (flag) { left } else { right }).filter(n => match n {
+                _ when n >= 0 => true
+                _ when n < 0 => false
+              });
+            }
+
+            pure Hole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+              }
+            {
+              return (if (flag) { left } else { right }).filter(n => match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
+            diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Collection(
+            run.Results.OrderBy(result => result.EntryName, StringComparer.Ordinal),
+            hole =>
+            {
+                Assert.Equal("Hole_positive_selection", hole.EntryName);
+                Assert.Equal(ModuleVcClaim.None, hole.Claim);
+                Assert.Equal(VerificationState.Verified, hole.State);
+                Assert.Null(hole.Reason);
+            },
+            total =>
+            {
+                Assert.Equal("Total_positive_selection", total.EntryName);
+                Assert.Equal(ModuleVcClaim.None, total.Claim);
+                Assert.Equal(VerificationState.Verified, total.State);
+                Assert.Null(total.Reason);
+            },
+            holeVc =>
+            {
+                Assert.Equal("vc.match.Hole.19_58", holeVc.EntryName);
+                Assert.Equal(ModuleVcClaim.MatchExhaustivenessUnderGuards, holeVc.Claim);
+                Assert.Equal(VerificationState.Failed, holeVc.State);
+                Assert.Equal(VerificationFailureReason.MatchInputUncovered, holeVc.Reason);
+            },
+            totalVc =>
+            {
+                Assert.Equal("vc.match.Total.8_58", totalVc.EntryName);
+                Assert.Equal(ModuleVcClaim.MatchExhaustivenessUnderGuards, totalVc.Claim);
+                Assert.Equal(VerificationState.Verified, totalVc.State);
+                Assert.Null(totalVc.Reason);
+            });
+    }
+
+    [Fact]
+    public void MatchAndTableCollectionReceivers_ProduceTheExactGuardObligations()
+    {
+        WriteSource("branches.trulic", """
+            module Probe.BranchObligations
+
+            pure MatchTotal(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+              }
+            {
+              return (match flag {
+                true => left
+                false => right
+              }).filter(n => match n {
+                _ when n >= 0 => true
+                _ when n < 0 => false
+              });
+            }
+
+            pure MatchHole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+              }
+            {
+              return (match flag {
+                true => left
+                false => right
+              }).filter(n => match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              });
+            }
+
+            pure TableTotal(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+                (false, [1], [2]) == [2]
+              }
+            {
+              return (table (flag) {
+                (true) => left
+                (false) => right
+              }).filter(n => match n {
+                _ when n >= 0 => true
+                _ when n < 0 => false
+              });
+            }
+
+            pure TableHole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+                (false, [1], [2]) == [2]
+              }
+            {
+              return (table (flag) {
+                (true) => left
+                (false) => right
+              }).filter(n => match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
+            diagnostic.Severity == DiagnosticSeverity.Error);
+        var results = run.Results.ToDictionary(result => result.EntryName, StringComparer.Ordinal);
+        Assert.Equal(14, results.Count);
+        AssertExact(results, "MatchTotal_positive_selection", VerificationState.Verified);
+        AssertExact(results, "MatchHole_positive_selection", VerificationState.Verified);
+        AssertExact(results, "TableTotal_positive_selection_Case1", VerificationState.Verified);
+        AssertExact(results, "TableTotal_positive_selection_Case2", VerificationState.Verified);
+        AssertExact(results, "TableHole_positive_selection_Case1", VerificationState.Verified);
+        AssertExact(results, "TableHole_positive_selection_Case2", VerificationState.Verified);
+        AssertExact(results, "vc.table.reach.TableTotal.38_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.table.reach.TableTotal.39_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.table.reach.TableHole.53_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.table.reach.TableHole.54_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.match.MatchTotal.11_18", VerificationState.Verified,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        AssertExact(results, "vc.match.MatchHole.25_18", VerificationState.Failed,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards,
+            VerificationFailureReason.MatchInputUncovered);
+        AssertExact(results, "vc.match.TableTotal.40_18", VerificationState.Verified,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        AssertExact(results, "vc.match.TableHole.55_18", VerificationState.Failed,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards,
+            VerificationFailureReason.MatchInputUncovered);
+
+        static void AssertExact(
+            IReadOnlyDictionary<string, VerificationResult> results,
+            string name,
+            VerificationState state,
+            ModuleVcClaim claim = ModuleVcClaim.None,
+            VerificationFailureReason? reason = null)
+        {
+            var result = results[name];
+            Assert.Equal(state, result.State);
+            Assert.Equal(claim, result.Claim);
+            Assert.Equal(reason, result.Reason);
+        }
+    }
+
+    [Fact]
+    public void WithAndMixedNumericListReceivers_ProduceTheExactGuardObligations()
+    {
+        WriteSource("with.trulic", """
+            module Probe.WithObligations
+
+            shape Holder { Items: List<Integer> }
+
+            pure WithTotal(holder: Holder, left: List<Integer>): List<Integer>
+              verify "positive selection" { (Holder { Items: [9] }, [1]) == [1] }
+            {
+              return (holder with { Items: left }).Items.filter(n => match n {
+                _ when n >= 0 => true
+                _ when n < 0 => false
+              });
+            }
+
+            pure WithHole(holder: Holder, left: List<Integer>): List<Integer>
+              verify "positive selection" { (Holder { Items: [9] }, [1]) == [1] }
+            {
+              return (holder with { Items: left }).Items.filter(n => match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              });
+            }
+            """);
+        WriteSource("mixed.trulic", """
+            module Probe.MixedListObligations
+
+            pure MixedTotal(whole: Integer, part: Decimal): List<Decimal>
+              verify "positive selection" { (1, 2.5) == [1.0, 2.5] }
+            {
+              return [whole, part].filter(n => match n {
+                _ when n >= 0.0 => true
+                _ when n < 0.0 => false
+              });
+            }
+
+            pure MixedHole(whole: Integer, part: Decimal): List<Decimal>
+              verify "positive selection" { (1, 2.5) == [1.0, 2.5] }
+            {
+              return [whole, part].filter(n => match n {
+                _ when n > 0.0 => true
+                _ when n < 0.0 => false
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
+            diagnostic.Severity == DiagnosticSeverity.Error);
+        var results = run.Results.ToDictionary(result => result.EntryName, StringComparer.Ordinal);
+        Assert.Equal(8, results.Count);
+        foreach (var ordinary in new[]
+                 {
+                     "WithTotal_positive_selection", "WithHole_positive_selection",
+                     "MixedTotal_positive_selection", "MixedHole_positive_selection",
+                 })
+            AssertExact(ordinary, VerificationState.Verified);
+        AssertExact("vc.match.WithTotal.8_58", VerificationState.Verified,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        AssertExact("vc.match.WithHole.17_58", VerificationState.Failed,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards,
+            VerificationFailureReason.MatchInputUncovered);
+        AssertExact("vc.match.MixedTotal.6_36", VerificationState.Verified,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        AssertExact("vc.match.MixedHole.15_36", VerificationState.Failed,
+            ModuleVcClaim.MatchExhaustivenessUnderGuards,
+            VerificationFailureReason.MatchInputUncovered);
+
+        void AssertExact(
+            string name,
+            VerificationState state,
+            ModuleVcClaim claim = ModuleVcClaim.None,
+            VerificationFailureReason? reason = null)
+        {
+            var result = results[name];
+            Assert.Equal(state, result.State);
+            Assert.Equal(claim, result.Claim);
+            Assert.Equal(reason, result.Reason);
+        }
+    }
+
+    [Fact]
+    public void ExplicitListTargets_SelectAliasValidationOrBaseValues()
+    {
+        WriteSource("Alias.trulic", """
+            module Probe.ListConstrainedAlias
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            pure Check(q: Positive): Integer
+              verify "invalid alias element" { (2) == 2 }
+            {
+              let items: List<Positive> = [0, q];
+              return items.length;
+            }
+            """);
+        WriteSource("Base.trulic", """
+            module Probe.ListConstrainedBase
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            pure Check(q: Positive): Integer
+              verify "base elements" { (2) == 2 }
+            {
+              let items: List<Integer> = [0, q];
+              return items.length;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
+            diagnostic.Severity == DiagnosticSeverity.Error);
+        var results = run.Results
+            .OrderBy(result => Path.GetFileName(result.SourceFile), StringComparer.Ordinal)
+            .ThenBy(result => result.EntryName, StringComparer.Ordinal)
+            .ToList();
+        Assert.Collection(
+            results,
+            alias =>
+            {
+                Assert.Equal("Check_invalid_alias_element", alias.EntryName);
+                Assert.Equal(VerificationState.Unverified, alias.State);
+                Assert.Equal("Value '0' is not a valid Positive (Parameter 'value')", alias.Message);
+                Assert.Equal((7, 36), (alias.Line, alias.Column));
+                Assert.Equal(ModuleVcClaim.None, alias.Claim);
+            },
+            aliasCheck => AssertAliasCheck(aliasCheck, "Alias.trulic"),
+            @base =>
+            {
+                Assert.Equal("Check_base_elements", @base.EntryName);
+                Assert.Equal(VerificationState.Verified, @base.State);
+                Assert.Null(@base.Message);
+                Assert.Equal((7, 28), (@base.Line, @base.Column));
+                Assert.Equal(ModuleVcClaim.None, @base.Claim);
+            },
+            baseCheck => AssertAliasCheck(baseCheck, "Base.trulic"));
+
+        static void AssertAliasCheck(VerificationResult result, string file)
+        {
+            Assert.Equal(file, Path.GetFileName(result.SourceFile));
+            Assert.Equal("vc.check.Positive", result.EntryName);
+            Assert.Equal(VerificationState.Verified, result.State);
+            Assert.Equal((3, 1), (result.Line, result.Column));
+            Assert.Equal(ModuleVcClaim.CheckSatisfiability, result.Claim);
+            Assert.Null(result.Reason);
+        }
     }
 
     private void WriteSource(string fileName, string content) =>

@@ -534,7 +534,7 @@ public class ExpressionKindTypingConvergenceTests
 
     /// <summary>
     /// The premise the ONE name-based classification stands on, pinned rather
-    /// than assumed: a Boolean-returning intrinsic is recognised by its member
+    /// than assumed: an intrinsic is recognised by its member
     /// NAME, which is only safe because no user-declared name can collide with
     /// one. Every declared-name position in the grammar requires a
     /// <c>TypeIdentifier</c> — a capitalized name — and every intrinsic is
@@ -555,7 +555,7 @@ public class ExpressionKindTypingConvergenceTests
     [InlineData("alias", "module App\n\ntype {0}: Boolean\n")]
     public void IntrinsicNamesCannotBeUserDeclared(string position, string template)
     {
-        var names = Trulic.Compiler.Analysis.IntrinsicMemberCalls.BooleanResultNames;
+        var names = Trulic.Compiler.Analysis.IntrinsicMemberCalls.All;
         Assert.NotEmpty(names);
 
         foreach (var name in names)
@@ -563,7 +563,7 @@ public class ExpressionKindTypingConvergenceTests
             var failure = Record.Exception(
                 () => TrulicParser.Parse(string.Format(CultureInfo.InvariantCulture, template, name)));
             Assert.True(failure is ParseException,
-                $"The grammar now admits `{name}` in {position} position. The Boolean-intrinsic "
+                $"The grammar now admits `{name}` in {position} position. Intrinsic "
                 + "classification reads a member NAME and is only sound because no user-declared "
                 + "name can collide with one — resolve the callee instead of trusting the name.");
         }

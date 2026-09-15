@@ -687,6 +687,10 @@ internal static class GateProvenanceAudit
             ["ExampleBlockQualifierShadowingE2ETests"] = new(
                 NoClaim, "",
                 "both polarities of one defect, each on its own module"),
+            ["ExternCallerPipelineTests"] = new(
+                NoClaim, "",
+                "one fixture and its control: the extern whose check clause calls a "
+                + "capability-bearing function, and the same extern without that call"),
             ["ExplicitTextProjectionTests"] = new(
                 StatedUnowned, "TextProjection_RendersTheSameTextInEveryCulture",
                 "the culture axis is hand-kept and the reason for each name is written at the "
@@ -783,6 +787,9 @@ internal static class GateProvenanceAudit
                 + "directions. Each family's cell count is asserted against the product of its "
                 + "axis lengths",
                 Owner.Resolving("Trulic.Compiler.Tests.E2E.InvariantSweep.SweepAxes", "AstDeclarationTypes")),
+            ["LabelledCheckParenthesizedConditionTests"] = new(
+                NoClaim, "",
+                "one labelled check, executed and rendered; each test names its own subject"),
             ["LiteralPatternTypingGridTests"] = new(
                 Unowned, "ClassifiedExactlyWhenTheSubjectCompiles",
                 "the literal axis is crossed against LiteralKind. The SUBJECT axis is not: the "

@@ -107,6 +107,24 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
         return false;
     }
 
+    /// <summary>Keeps each element's first occurrence under Trulic declared equality.</summary>
+    public TrulicList<T> Distinct()
+    {
+        var result = ImmutableList<T>.Empty;
+        foreach (var item in Items)
+        {
+            var duplicate = false;
+            foreach (var existing in result)
+            {
+                if (!TrulicEquality.AreEqual(existing, item)) continue;
+                duplicate = true;
+                break;
+            }
+            if (!duplicate) result = result.Add(item);
+        }
+        return new(result);
+    }
+
     public IEnumerator<T> GetEnumerator() => Items.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
@@ -210,6 +228,16 @@ public static class TrulicList
     {
         if (items is null) throw new ArgumentNullException(nameof(items));
         return items.ToImmutableList();
+    }
+
+    /// <summary>Concatenates one nested list level in outer-then-inner order.</summary>
+    public static TrulicList<T> Flatten<T>(TrulicList<TrulicList<T>> lists)
+    {
+        var result = ImmutableList<T>.Empty;
+        foreach (var list in lists)
+        foreach (var item in list)
+            result = result.Add(item);
+        return TrulicList<T>.CreateFrom(result.ToArray());
     }
 
     /// <summary>

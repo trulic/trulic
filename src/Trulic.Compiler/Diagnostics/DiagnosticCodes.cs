@@ -1546,8 +1546,48 @@ public static class DiagnosticCodes
     public const string BytesMemberReceiver = "TRULIC2118";
 
     /// <summary>
+    /// <summary>
+    /// A function calls a <c>contextual</c> function whose declared
+    /// capabilities its own scope does not cover (#655 last paragraph, #657).
+    /// <para>
+    /// <c>FunctionEmitter</c> appends one required parameter per declared
+    /// capability (ADR-0011), and a call site can fill those parameters only
+    /// from the capabilities the CALLER declares. A <c>pure</c> caller declares
+    /// none, and a <c>contextual</c> caller declares its own
+    /// <c>using [...]</c> list. Where the caller cannot supply one,
+    /// <c>ExpressionEmitter</c> declines to thread it — passing a name nothing
+    /// binds would turn a missing argument into an unresolved identifier — so
+    /// the emitted call reached Roslyn as CS7036 on a program
+    /// <c>compile check</c> accepted.
+    /// </para>
+    /// <para>
+    /// ONE code covers three callers, because all three are the same question
+    /// asked of one relation: does the caller's capability set cover the
+    /// callee's? A <c>pure</c> and an <c>extern</c> function hold none, and an
+    /// <c>extern</c> takes its own remedy — declaring a capability would stop it
+    /// being host-implemented (ADR-0005). Which spellings and which calling
+    /// scopes this reaches is stated by
+    /// <see cref="Analysis.CallCapabilityAnalyzer"/>, and what a call target
+    /// NAMES is <see cref="Analysis.ModuleAnalysis.CallCallee"/>'s answer.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable. A knob here would restore the
+    /// CS7036: the emitted call cannot be written at all, so demoting the
+    /// diagnostic demotes nothing — it only moves the failure to the host
+    /// compiler, which is the invariant this code exists to hold.
+    /// </para>
+    /// </summary>
+    public const string CallerLacksCalleeCapability = "TRULIC2119";
+
+    /// <summary>An intrinsic call has the wrong receiver, arity, or argument type.</summary>
+    public const string IntrinsicCallTypeMismatch = "TRULIC2120";
+
+    /// <summary>An untargeted list literal has known elements with incompatible owned types.</summary>
+    public const string ListLiteralNeedsElementType = "TRULIC2121";
+
+    /// <summary>
     /// An intrinsic member written on a receiver whose TYPE does not carry it —
-    /// <c>contains</c> on a <c>Map</c>, <c>map</c> on a <c>String</c>, any
+    /// <c>add</c> on a <c>Map</c>, <c>keys</c> on a <c>String</c>, any
     /// collection member on a scalar (#810).
     /// <para>
     /// <see cref="Analysis.IntrinsicReceivers"/> owns the receiver axis of the
@@ -1561,9 +1601,11 @@ public static class DiagnosticCodes
     /// Two neighbouring codes keep their cells. A call-spelled time member is
     /// <see cref="TemporalMemberReceiver"/>'s on every receiver, and a member on
     /// a <c>Bytes</c> receiver is <see cref="BytesMemberReceiver"/>'s; each says
-    /// what this one cannot, and one mistake earns one report. Which receivers
-    /// this code reaches, and which it declines to judge, is stated by
-    /// <see cref="Analysis.IntrinsicReceiverAnalyzer"/>.
+    /// what this one cannot, and one mistake earns one report. A member the
+    /// receiver's kind carries, refused for arity, argument type, call form or
+    /// element equality, is <see cref="IntrinsicCallTypeMismatch"/>'s. Which
+    /// receivers this code reaches, and which it declines to judge, is stated
+    /// by <see cref="Analysis.IntrinsicReceiverAnalyzer"/>.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable. A knob would leave the author a host
@@ -1571,7 +1613,7 @@ public static class DiagnosticCodes
     /// rule exists to replace.
     /// </para>
     /// </summary>
-    public const string IntrinsicMemberReceiver = "TRULIC2120";
+    public const string IntrinsicMemberReceiver = "TRULIC2122";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

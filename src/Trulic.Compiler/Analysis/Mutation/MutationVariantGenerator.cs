@@ -59,7 +59,7 @@ internal static class MutationVariantGenerator
             if (root.Kind == CodeRootKind.RejectionPayload)
                 AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
 
-            var sites = BoundSites.Collect(root, ctx.Analysis, IsCandidate);
+            var sites = BoundSites.CollectMemberOperations(root, ctx.Analysis, IsCandidate);
             if (sites.Count == 0) continue;
             // BoundSites RECONSTRUCTS the tree for a root that mentions `self`
             // (SelfFieldNormalizer) — its sites then live in a parallel graph
@@ -68,14 +68,18 @@ internal static class MutationVariantGenerator
             if (!ReferenceEquals(sites[0].Root, root.Node)) continue;
 
             foreach (var site in sites)
+            {
                 AddSiteVariants(ctx, site, root.TargetFqn);
+            }
         }
 
         return ctx.Results;
     }
 
     private static bool IsCandidate(AstNode node) =>
-        node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or RejectStatement;
+        node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or RejectStatement
+            or MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 }
+            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
 
     /// <summary>
     /// Dispatch one selected site to the edit operators that claim its node
@@ -112,7 +116,57 @@ internal static class MutationVariantGenerator
             case RejectStatement reject:
                 AddRejectionSwaps(ctx, reject.Error, site.Scope, targetFqn);
                 break;
+            case MemberAccessExpr or QualifiedIdentifierExpr or CallExpr:
+                AddIntrinsicReplacement(ctx, site, targetFqn);
+                break;
         }
+    }
+
+    private static void AddIntrinsicReplacement(Context ctx, BoundSite site, string targetFqn)
+    {
+        var operation = IntrinsicOperations.Resolve(site, ctx.Analysis);
+        if (operation is not { IsAccepted: true, Signature: not null }) return;
+        var member = operation.Member;
+        var signature = operation.Signature;
+
+        AstNode? replacement = signature.MutationKind switch
+        {
+            IntrinsicMutationKind.ReplaceMember => RenameMember(site.Node, signature.MutationMember!),
+            IntrinsicMutationKind.ReplaceWithReceiver =>
+                UnwrapReceiver(member.Object, operation.AliasHops),
+            IntrinsicMutationKind.ReplaceWithHead => RenameMember(site.Node, "head"),
+            IntrinsicMutationKind.ReverseResult =>
+                new MemberAccessExpr(site.Node, "reverse", site.Node.Location),
+            _ => null,
+        };
+        if (replacement is null) return;
+        Emit(
+            ctx,
+            site.Node,
+            replacement,
+            MutationOp.IntrinsicCallReplacement,
+            targetFqn,
+            TrulicExpressionFormatter.Format(site.Node),
+            TrulicExpressionFormatter.Format(replacement));
+    }
+
+    private static AstNode? RenameMember(AstNode node, string replacement) => node switch
+    {
+        MemberAccessExpr member => member with { MemberName = replacement },
+        QualifiedIdentifierExpr path => path with
+        {
+            Parts = [.. path.Parts.Take(path.Parts.Count - 1), replacement],
+        },
+        CallExpr call when RenameMember(call.Target, replacement) is { } target =>
+            call with { Target = target },
+        _ => null,
+    };
+
+    private static AstNode UnwrapReceiver(AstNode receiver, int aliasHops)
+    {
+        for (var i = 0; i < aliasHops; i++)
+            receiver = new MemberAccessExpr(receiver, "Value", receiver.Location);
+        return receiver;
     }
 
     // ---- Operator swaps -------------------------------------------------------

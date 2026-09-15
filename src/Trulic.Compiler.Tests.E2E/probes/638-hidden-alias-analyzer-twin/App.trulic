@@ -2,21 +2,11 @@ module App
 
 import Lib { Settings, Remote }
 
-// COMMITTED BROKEN — #660. The ANALYSIS-path twin of
+// The analysis-path twin of
 // `probes/602-hidden-alias-local-union-collision`: the same two declarations
 // sharing the simple name `Status`, but with DISJOINT variant names, so the
-// arm names alone reveal the disagreement and the analyzer refuses before
-// codegen is ever reached.
-//
-// `ForeignVariantPatternAnalyzer` types `s.Current` through
-// `VariantDomains.DomainThroughAliases`, whose hop 0 resolves the name in the
-// CONSUMER's scope — reaching this union rather than Lib's hidden alias. The
-// program is legal and TRULIC2098 is non-overridable, so it cannot be
-// suppressed either.
-//
-// Fixed separately because the analysis path has no identity-keyed index:
-// `ExpressionTypes.ResolveDeclaredType` reports a type but not the module the
-// occurrence was written in, and giving it one moves an owner's contract.
+// analyzer must retain the field type occurrence's declaring module instead
+// of resolving its simple name in the consumer.
 union Status {
   Draft
   Active(Level: Integer)

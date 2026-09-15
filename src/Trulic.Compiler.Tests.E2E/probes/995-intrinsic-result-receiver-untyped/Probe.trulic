@@ -1,7 +1,7 @@
 module Probe
 
 // The receiver is an intrinsic's own result. `ExpressionTypes` types no
-// collection or string intrinsic result, so TRULIC2120 declines it and the
+// collection or string intrinsic result, so TRULIC2122 declines it and the
 // emitter's fallthrough answers. #810 comment 3 names this as the binder's
 // half of the same shape.
 

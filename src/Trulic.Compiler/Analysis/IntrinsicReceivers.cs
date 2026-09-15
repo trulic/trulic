@@ -94,9 +94,9 @@ public static class IntrinsicReceivers
     /// </summary>
     private static readonly (string Receiver, string[] Members)[] Owned =
     [
-        ("String", ["length", "split", "toLower", "toUpper", .. SequenceMembers]),
-        ("List", ["add", "get", "set", "length", .. SequenceMembers]),
-        ("Map", ["containsKey", "get", "keys", "length", "set", "values", .. SequenceMembers]),
+        ("String", ["length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper", .. SequenceMembers]),
+        ("List", ["add", "get", "set", "length", "last", "distinct", "flatten", .. SequenceMembers]),
+        ("Map", ["containsKey", "get", "keys", "length", "set", "values", "remove", .. SequenceMembers]),
         // A time value shifted by a `Duration`. The lowering reaches the host's
         // own `Add(TimeSpan)`, so each of these four compiles and runs and the
         // table admits it. A `Date` is absent because a calendar day has no such
@@ -152,6 +152,13 @@ public static class IntrinsicReceivers
             ["add"] = [new(1, "(1)"), new(1, "(dur)")],
             ["contains"] = [new(1, "(1)"), new(1, "(\"a\")")],
             ["containsKey"] = [new(1, "(\"a\")")],
+            ["startsWith"] = [new(1, "(\"a\")")],
+            ["endsWith"] = [new(1, "(\"a\")")],
+            ["slice"] = [new(2, "(0, 1)")],
+            ["last"] = [new(0, "()")],
+            ["distinct"] = [new(0, "()")],
+            ["flatten"] = [new(0, "()")],
+            ["remove"] = [new(1, "(\"a\")")],
             ["get"] = [new(1, "(0)"), new(1, "(\"a\")")],
             ["set"] = [new(2, "(0, 1)"), new(2, "(\"a\", 1)")],
             ["map"] = [new(1, "(e => e)")],

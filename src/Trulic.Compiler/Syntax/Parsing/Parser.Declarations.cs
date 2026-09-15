@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -652,17 +653,19 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // check
 
-        // Optional label (#210): a leading string literal between `check` and
-        // the condition names the check. But a condition can itself begin with a
-        // string literal — `check "US" == country …`, `check "x".length > 0 …`,
-        // `check "x".contains(v) …` — where the string is the left operand. So a
-        // leading string is the label only when the token after it cannot
-        // continue an expression; an infix operator, a `.`/`(`/`[` postfix, or a
-        // `rejects` (an empty-looking condition) means the string starts the
-        // condition instead.
         string? label = null;
-        if (Kind == TokenKind.StringLiteral && !StringContinuesAsCondition(Peek().Kind))
+        if (Kind == TokenKind.StringLiteral && !StringContinuesAsCondition(Peek()))
             label = Advance().Value;
+
+        // A label with nothing after it reaches ParseExpr at `rejects`, whose
+        // generic help is about a function signature. The clause knows better.
+        if (label is not null && Kind == TokenKind.Rejects)
+        {
+            throw Error(
+                $"expected a condition after the check label `{label}`, found {DescribeActual(Current)}",
+                Current,
+                help: "a labelled check is written `check \"<label>\" <condition> rejects <error>`");
+        }
 
         var condition = ParseExpr();
         SkipNewlines();
@@ -692,21 +695,52 @@ public sealed partial class Parser
     }
 
     /// <summary>
-    /// True when a token immediately following a leading string literal in a
-    /// <c>check</c> clause makes that string the start of the <em>condition</em>
-    /// (its left operand or an empty-looking condition), not a label (#210): an
-    /// infix operator, a <c>.</c>/<c>(</c>/<c>[</c> postfix continuation, or the
-    /// <c>rejects</c> keyword. Any other following token (an identifier, literal,
-    /// etc.) begins a fresh condition, so the string is the label.
+    /// True when the token after a leading string literal in a <c>check</c>
+    /// clause makes that string the start of the <em>condition</em> rather than
+    /// the clause's label (#210).
+    /// <para>
+    /// One question decides it: does the language define an expression that
+    /// CONTINUES from a <c>String</c> through this token? The binary half is
+    /// <see cref="ExpressionTypes.StringTakesOperator"/>, so a <c>String</c>
+    /// pair added to the scalar table reaches this rule with no edit here. The
+    /// postfix half is the two suffixes a <c>String</c> value takes, a member
+    /// and an index; nothing is callable through a string literal, so <c>(</c>
+    /// opens the condition after a label.
+    /// </para>
+    /// <para>
+    /// <c>-</c> is held against that answer while a <c>check</c> condition may
+    /// hold a non-<c>Boolean</c>
+    /// (<c>probes/996-check-condition-is-never-boolean</c>), which is what would
+    /// accept <c>check "high" - 1</c>. <c>CheckLabelContinuationTests</c> crosses
+    /// this rule against the owner and names the hold-back.
+    /// </para>
+    /// <para>
+    /// The PRINTER asks the same question of the first token it is about to
+    /// write after a label, and parenthesizes a condition this rule would
+    /// otherwise swallow (<c>DocBuilder.BuildCheckClause</c>). One rule, both
+    /// directions, so a token that joins or leaves it moves the reader and the
+    /// writer together.
+    /// </para>
     /// </summary>
-    private static bool StringContinuesAsCondition(TokenKind afterString) => afterString is
-        TokenKind.OrOr or TokenKind.AndAnd
-        or TokenKind.EqualEqual or TokenKind.NotEqual
-        or TokenKind.LessThan or TokenKind.GreaterThan
-        or TokenKind.LessEqual or TokenKind.GreaterEqual
-        or TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash
-        or TokenKind.Dot or TokenKind.LParen or TokenKind.LBracket
-        or TokenKind.Rejects;
+    internal static bool StringContinuesAsCondition(Token afterString) =>
+        afterString.Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.Minus
+        || (SpellsItself(afterString) && ExpressionTypes.StringTakesOperator(afterString.Value));
+
+    /// <summary>
+    /// Whether a token's <see cref="Token.Value"/> is its own SPELLING rather
+    /// than captured content. A literal carries content, so a string literal
+    /// whose text is <c>+</c> has the same <c>Value</c> as a <c>Plus</c> token
+    /// and would answer the operator question above as if it were one. Lexing
+    /// the value settles it without a list of kinds: a spelling lexes back to
+    /// the kind it came from, and content does not.
+    /// </summary>
+    private static bool SpellsItself(Token token)
+    {
+        var lexed = Lexer.Tokenize(token.Value);
+        return lexed.Diagnostics.Count == 0
+            && lexed.Tokens.Count > 0
+            && lexed.Tokens[0].Kind == token.Kind;
+    }
 
     // -------------------------------------------------------------------------
     // Trait

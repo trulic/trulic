@@ -1198,6 +1198,27 @@ internal sealed class SmtExprEncoder
             ["values"] = MapHasNoStructure,
             ["toLower"] = NoCaseAxioms,
             ["toUpper"] = NoCaseAxioms,
+            ["startsWith"] =
+                "`startsWith` inspects `String` code points, but `String` encodes as an "
+                + "uninterpreted sort with no sequence structure (ADR-0028)",
+            ["endsWith"] =
+                "`endsWith` inspects `String` code points, but `String` encodes as an "
+                + "uninterpreted sort with no sequence structure (ADR-0028)",
+            ["slice"] =
+                "`slice` selects `String` code points, but `String` encodes as an "
+                + "uninterpreted sort with no sequence structure (ADR-0028)",
+            ["last"] =
+                "`last` returns an `Option` from a `List`, and the encoder has no term that "
+                + "relates that option to the final sequence element (ADR-0028)",
+            ["distinct"] =
+                "`distinct` applies Trulic declared equality while it traverses a `List`, "
+                + "which the sequence encoding cannot express (ADR-0028)",
+            ["flatten"] =
+                "`flatten` concatenates a nested `List`, but the encoder does not retain "
+                + "nested sequence structure (ADR-0028)",
+            ["remove"] =
+                "`remove` changes a `Map`, but a `Map` encodes as an uninterpreted sort with "
+                + "no key or value structure (ADR-0028)",
             // The zone conversion. A `Zone` holds a table of transition dates.
             // Reading one is not linear integer arithmetic. So no term over the
             // instant's tick count gives the civil label (ADR-0029).

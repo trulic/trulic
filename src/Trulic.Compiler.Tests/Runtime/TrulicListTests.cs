@@ -117,6 +117,28 @@ public class TrulicListTests
         Assert.False(TrulicList.Of(1, 2, 3).Contains(99));
 
     [Fact]
+    public void Distinct_KeepsFirstOccurrenceOrder()
+    {
+        var original = TrulicList.Of(3, 1, 3, 2, 1);
+        Assert.Equal(TrulicList.Of(3, 1, 2), original.Distinct());
+        Assert.Equal(TrulicList.Of(3, 1, 3, 2, 1), original);
+    }
+
+    [Fact]
+    public void Flatten_CollapsesExactlyOneLevelInOrder()
+    {
+        var nested = TrulicList.Of(
+            TrulicList.Of(TrulicList.Of(1), TrulicList.Of(2)),
+            TrulicList.Of(TrulicList.Of(3)));
+        Assert.Equal(
+            TrulicList.Of(TrulicList.Of(1), TrulicList.Of(2), TrulicList.Of(3)),
+            TrulicList.Flatten(nested));
+        Assert.Equal(
+            TrulicList.Empty<int>(),
+            TrulicList.Flatten(TrulicList.Of(TrulicList.Empty<int>())));
+    }
+
+    [Fact]
     public void Add_IsImmutable()
     {
         var original = TrulicList.Of(1, 2);

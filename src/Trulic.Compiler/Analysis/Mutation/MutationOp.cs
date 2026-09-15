@@ -44,4 +44,8 @@ internal enum MutationOp
     /// literal flips, a zero-payload union variant steps to the next declared
     /// zero-payload variant.</summary>
     TableCellFlip,
+
+    /// <summary>Replace a typed intrinsic member with a compatible sibling or
+    /// receiver expression, or reverse a flattened result.</summary>
+    IntrinsicCallReplacement,
 }

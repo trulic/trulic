@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Refuses an intrinsic member the receiver's TYPE does not carry
-/// (<c>TRULIC2120</c>, #810).
+/// (<c>TRULIC2122</c>, #810).
 ///
 /// <para>Every intrinsic name is reserved for every receiver, so
 /// <c>m.contains(k)</c> over a <c>Map</c> and <c>s.map(f)</c> over a

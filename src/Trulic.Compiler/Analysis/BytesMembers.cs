@@ -159,20 +159,13 @@ public static class BytesMembers
         ModuleDecl module, ModuleAnalysis analysis)
     {
         var sites = new Dictionary<Site, Found>();
-        // A call's own target is visited too. `d.head()` would otherwise be
-        // two sites at one position — the call, and the parenless spelling
-        // inside it — and each consumer would answer twice.
-        var callTargets = new HashSet<Site>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+            foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
-                if (site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr } call)
-                    callTargets.Add(new Site(call.Target.Location, call.Target.End));
-                Record(site.Node, site.Scope, analysis, sites);
+                Record(site.Node, site.Scope, site.Types, analysis, sites);
             }
         }
-        foreach (var target in callTargets) sites.Remove(target);
         return sites;
     }
 
@@ -237,10 +230,10 @@ public static class BytesMembers
     /// (<c>BoundSite.Scope</c>), not the binder. Only the ACCEPT direction is
     /// read: a name that scope carries is bound, which is what keeps
     /// <c>Bytes.FromHex("…")</c> out — its head names a type, so the spelling
-    /// is a constructor rather than a member of anything. The heads that scope
-    /// DROPS are a lambda's parameter and an arm binding whose payload type
-    /// does not resolve, and both are declined roots already baselined against
-    /// #810, so reading it claims no site and loses none.
+    /// is a constructor rather than a member of anything. A collection lambda
+    /// parameter carries the receiver's element type. An unowned lambda
+    /// parameter or an arm binding whose payload type does not resolve is
+    /// absent, so this rule declines that root.
     /// </para>
     /// <para>
     /// The path is ONE member deep, because that is what the emitter can key a
@@ -268,16 +261,17 @@ public static class BytesMembers
     private static void Record(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
         Dictionary<Site, Found> sites)
     {
         switch (node)
         {
             case CallExpr call when AsMemberPath(call.Target, scope) is { } callPath:
-                Add(call, callPath, call.Arguments.Count, called: true, scope, analysis, sites);
+                Add(call, callPath, call.Arguments.Count, called: true, scope, types, analysis, sites);
                 return;
             case QualifiedIdentifierExpr qualified when AsMemberPath(qualified, scope) is { } path:
-                Add(qualified, path, 0, called: false, scope, analysis, sites);
+                Add(qualified, path, 0, called: false, scope, types, analysis, sites);
                 return;
             case MemberAccessExpr access:
                 // Every parenless spelling is a site at zero arguments, and the
@@ -286,7 +280,7 @@ public static class BytesMembers
                 // carry is refused whether or not it is spelled as a call. The
                 // receiver decides which sites exist at all — `Add` records
                 // nothing above a type that is not a byte string.
-                Add(access, access, 0, called: false, scope, analysis, sites);
+                Add(access, access, 0, called: false, scope, types, analysis, sites);
                 return;
         }
     }
@@ -297,6 +291,7 @@ public static class BytesMembers
         int arguments,
         bool called,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
         Dictionary<Site, Found> sites)
     {
@@ -307,10 +302,10 @@ public static class BytesMembers
         // and the emitted member access did not even parse
         // (`probes/961-parenless-time-member-on-a-byte-string`).
         if (called && TemporalMembers.CallNames.Contains(access.MemberName)) return;
-        var declared = ExpressionTypes.ResolveDeclaredType(access.Object, scope, analysis);
-        if (declared is null) return;
-        var hops = AliasHops(declared, analysis);
-        if (hops < 0) return;
+        var declared = ExpressionTypes.ResolveBoundType(access.Object, scope, types, null, analysis);
+        var resolved = declared is null ? null : analysis.ResolveBaseType(declared);
+        if (resolved?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Bytes" }) return;
+        var hops = resolved.AliasHops;
         var member = Of(access.MemberName);
         sites[new Site(site.Location, site.End)] = new Found(
             access.MemberName,

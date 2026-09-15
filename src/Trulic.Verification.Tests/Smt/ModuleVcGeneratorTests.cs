@@ -885,15 +885,8 @@ pure SignD(x: Decimal): Integer {
     }
 
     [Fact]
-    public void MatchExhaustiveness_ShadowingLambdaParameter_IsNotTypedByTheOuterName()
+    public void MatchExhaustiveness_CollectionLambdaParameter_UsesTheElementType()
     {
-        // The lambda parameter `n` shadows the function parameter `n`; the
-        // subject is the lambda's value, of a DIFFERENT type. BoundSites
-        // deliberately un-types a shadowing lambda parameter, so the subject
-        // has no positive typing and the site is skipped. Resolving the
-        // subject against `fn.Params` instead would type it `Integer` — over
-        // which the guards ARE total — and prove exhaustiveness for a match
-        // that throws at run time.
         var output = Run(@"
 module Test.Match
 
@@ -904,7 +897,10 @@ pure Keep(xs: List<Decimal>, n: Integer): List<Decimal> {
   });
 }
 ");
-        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+        Assert.Equal("match in `Keep` has uncovered input under guards (subject: Decimal)", matchVc.Message);
     }
 
     [Fact]

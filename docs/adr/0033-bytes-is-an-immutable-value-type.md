@@ -107,24 +107,34 @@ receiver is still a byte string.
 Typedness is INHERITED.** A parameter and an alias chain of any depth are typed
 at the root, and so is a field read inside its own shape's `check`, one member
 per SEGMENT — a dotted name's prefix is no node, so it can carry no lowering.
-A `let` and a field hop are typed where the value beneath them
-is, and untyped where it is not — `let e = xs[0]; e.sort()` and
-`hs[0].Data.sort()` both draw nothing. A call result is the one inheriting form that survives an
-untyped subject, because the callee's declared return type answers whatever the
-argument was. The roots the binder does not type are an indexed element, a
-lambda's parameter, a match arm's payload binding over an untyped subject, a
-`with` result, an `if` result, a `match` result, a decision-table result and a
-qualified name; on one of those no site is recorded and no diagnostic is
-written. Declining is the rule
+An index into a declared `List<T>` carries `T`. Collection callbacks and results
+carry the roles selected by their intrinsic contract, including fold seeds,
+reduce elements, mapped results, and map keys or values. A `let` and a field hop inherit
+the type beneath them. A call result takes the callee's declared return type,
+whatever its argument was. An `if`, `match`, or decision-table result carries
+its type only when every branch or row resolves to the same owned type,
+including nested arguments. Each match arm and table row is read in the binding
+environment established by its pattern. A user UFCS call supplies a result only
+when its visible function, arity, and owned receiver slot resolve. The roots the
+binder does not type include an unowned lambda parameter, a match arm payload
+over an untyped subject, a branch join whose types are unknown or different,
+and a qualified value with no owned declaration or example; on one of those no
+site is recorded and no diagnostic is written. A `with` expression preserves
+its base's owned type. Established operators preserve built-in result identity,
+and a list literal widens only built-in `Integer` and `Decimal`.
+Declining is the rule
 (`AGENTS.md`: determine positively, or decline) — the fault is not the silence
 but what fills it. A site no rule claims is answered by the emitter's member
 fallthrough, which writes the Trulic name into C# as a positive claim rather
 than a decline. That mechanism is issue **#810**; `byte[]` hid it, because the
 collection lowering it fell into happened to bind, and `TrulicBytes` exposes
-it. Closing #810 is what extends this rule to every provenance, and this
-change does not do it. Each form is recorded as a `probes/961-receiver-*` entry
+it. This change covers same-owned-type `if`, `match`, and decision-table
+results. A known intrinsic whose argument conversion plan is incomplete stops
+emission explicitly instead of using the member fallthrough. Closing #810
+extends this rule to every remaining provenance. Each form is recorded as a
+`probes/961-receiver-*` entry
 and baselined on the provenance axes of `BytesReceiverGridTests`, so closing
-#810 turns those cells red and moves them. One axis is the receiver's node
+#810 turns those remaining cells red and moves them. One axis is the receiver's node
 KIND, and its population is derived from the kinds the emitter lowers; the
 other is the provenance ROOT, which a node kind cannot answer because typedness
 is inherited. The classification of each derived kind is enumerated, because it

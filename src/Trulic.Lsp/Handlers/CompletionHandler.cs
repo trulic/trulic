@@ -1,3 +1,5 @@
+using Trulic.Compiler.Analysis.Binding;
+
 namespace Trulic.Lsp.Handlers;
 
 /// <summary>A single completion suggestion.</summary>
@@ -211,6 +213,8 @@ public static class CompletionProvider
         if (module is null)
             return;
 
+        var analysis = ModuleAnalysis.Build(module, workspace.GetAllModules());
+
         TypeRef? receiverType = null;
 
         var enclosingFunc = DeclarationFinder.FindEnclosingFunction(module, line, column);
@@ -244,6 +248,10 @@ public static class CompletionProvider
             }
         }
 
+        var receiverBoundType = ReceiverTypeAt(module, analysis, identBeforeDot, line, column)
+            ?? (receiverType is null ? null : analysis.BindType(receiverType));
+        receiverType = receiverBoundType?.Type ?? receiverType;
+
         // Also check if it's a union (for variant access like Status.Draft)
         var typeEntry = symbolTable.ResolveType(identBeforeDot.Value);
         if (typeEntry?.Declaration is UnionDecl union)
@@ -256,8 +264,18 @@ public static class CompletionProvider
         // Resolve shape fields
         if (receiverType is not null)
         {
-            var shapeEntry = symbolTable.ResolveType(receiverType.Name);
-            if (shapeEntry?.Declaration is ShapeDecl shape)
+            foreach (var signature in receiverBoundType is null
+                         ? Array.Empty<IntrinsicCallSignature>()
+                         : IntrinsicCallSignatures.ForReceiver(receiverBoundType, analysis))
+            {
+                var label = signature.Arity == 0 && signature.AllowsProperty
+                    ? signature.Name
+                    : signature.Name + "()";
+                completions.Add(new CompletionItem(label, CompletionItemKind.Function, signature.ReceiverType));
+            }
+
+            if (receiverBoundType is not null
+                && analysis.ResolvedDeclarationOf(receiverBoundType)?.Declaration is ShapeDecl shape)
             {
                 foreach (var field in shape.Fields)
                     completions.Add(new CompletionItem(field.Name, CompletionItemKind.Field));
@@ -275,12 +293,44 @@ public static class CompletionProvider
                     function.Kind == FunctionKind.Pure &&
                     function.Params.Count > 0 &&
                     !IntrinsicMemberCalls.IsReserved(entry.Name) &&
-                    TypeRef.StructurallyEquals(function.Params[0].Type, receiverType))
+                    receiverBoundType is not null &&
+                    analysis.BindType(function.Params[0].Type) is { } parameterType &&
+                    ModuleAnalysis.SameType(parameterType, receiverBoundType))
                 {
                     completions.Add(new CompletionItem(entry.Name, CompletionItemKind.Function, entry.ModuleName));
                 }
             }
         }
+    }
+
+    private static BoundType? ReceiverTypeAt(
+        ModuleDecl module,
+        ModuleAnalysis analysis,
+        Token receiver,
+        int line,
+        int column)
+    {
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            foreach (var site in BoundSites.Collect(root, analysis, node =>
+                node.Location.Line == receiver.Line
+                && node.Location.Column == receiver.Column
+                && node switch
+                {
+                    IdentifierExpr id => id.Name == receiver.Value,
+                    QualifiedIdentifierExpr { Parts.Count: > 0 } path => path.Parts[0] == receiver.Value,
+                    _ => false,
+                }))
+            {
+                if (site.BoundTypes.TryGetValue(receiver.Value, out var type)
+                    && site.Node.Location.Line <= line
+                    && site.Node.Location.Column < column)
+                {
+                    return type;
+                }
+            }
+        }
+        return null;
     }
 
     private enum CompletionContext

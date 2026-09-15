@@ -300,13 +300,13 @@ public sealed record Box(
         if (input is null) map = ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Box>(errors); }
         // Stage
-        Phase Stage = default!;
+        global::Test.TransitionPatternShadow.Phase Stage = default!;
         var __present_Stage = map.TryGetValue("Stage", out var __raw_Stage);
         var __has_Stage = __present_Stage && __raw_Stage is not null;
         if (!__has_Stage) { if (!draft || __present_Stage) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Stage"), "MissingRequired")); }
         else
         {
-            var __r_0 = Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
+            var __r_0 = global::Test.TransitionPatternShadow.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
             if (__r_0.IsSuccess) { Stage = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
@@ -321,13 +321,13 @@ public sealed record Box(
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
         }
         // Body
-        Payload Body = default!;
+        global::Test.TransitionPatternShadow.Payload Body = default!;
         var __present_Body = map.TryGetValue("Body", out var __raw_Body);
         var __has_Body = __present_Body && __raw_Body is not null;
         if (!__has_Body) { if (!draft || __present_Body) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Body"), "MissingRequired")); }
         else
         {
-            var __r_0 = Payload.ParseAt(__raw_Body, __TrulicParseSupport.Combine(path, "Body"), draft);
+            var __r_0 = global::Test.TransitionPatternShadow.Payload.ParseAt(__raw_Body, __TrulicParseSupport.Combine(path, "Body"), draft);
             if (__r_0.IsSuccess) { Body = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }

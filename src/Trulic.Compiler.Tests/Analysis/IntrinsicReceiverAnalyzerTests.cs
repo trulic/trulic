@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// Tests for <see cref="IntrinsicReceiverAnalyzer"/> (#810, #979): an intrinsic
 /// member written on a receiver whose type does not carry it is
-/// <c>TRULIC2120</c>, not a C# error on a program <c>compile check</c>
+/// <c>TRULIC2122</c>, not a C# error on a program <c>compile check</c>
 /// accepted.
 /// <para>
 /// The fire cases pin the code, the message, the location and the COUNT — one
@@ -49,7 +49,7 @@ public class IntrinsicReceiverAnalyzerTests
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
         Assert.Equal(
             "'add' is not a member of 'Map'. 'Map' carries all, any, contains, containsKey, "
-            + "drop, every and 17 more (the reference lists them).",
+            + "drop, every and 18 more (the reference lists them).",
             refusal.Message);
         Assert.Equal(4, refusal.Location.Line);
         Assert.Equal(11, refusal.Location.Column);
@@ -113,7 +113,7 @@ public class IntrinsicReceiverAnalyzerTests
 
         Assert.Equal(
             "'keys' is not a member of 'String'. 'String' carries all, any, contains, drop, "
-            + "every, exists and 15 more (the reference lists them).",
+            + "endsWith, every and 18 more (the reference lists them).",
             refusal.Message);
     }
 
@@ -292,7 +292,7 @@ public class IntrinsicReceiverAnalyzerTests
             .ToList();
 
         Assert.True(unaccounted.Count == 0,
-            "A built-in type name TRULIC2120 neither judges nor declines with a "
+            "A built-in type name TRULIC2122 neither judges nor declines with a "
             + $"reason: {string.Join(", ", unaccounted)}");
     }
 
@@ -358,7 +358,7 @@ public class IntrinsicReceiverAnalyzerTests
         var refusal = Assert.Single(refusals);
         Assert.Equal(
             "'containsKey' is not a member of 'Email', an alias over 'String'. 'String' carries all, any, "
-            + "contains, drop, every, exists and 15 more (the reference lists them). "
+            + "contains, drop, endsWith, every and 18 more (the reference lists them). "
             + "Did you mean 'contains'?",
             refusal.Message);
     }

@@ -388,16 +388,22 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
+            var analysis = analyses.For(module);
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(func, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(func, table, analysis));
             foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(projection, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(projection, table, analysis));
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(shape, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(shape, table, analysis));
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(entity, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(entity, table, analysis));
             foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(alias, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(alias, table, analysis));
         }
 
         // Phase 11: entity identity resolution
@@ -499,11 +505,18 @@ public sealed class SemanticAnalyzer
                 BytesReceiverAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 17c: an intrinsic member the receiver's TYPE does not carry
-        // (TRULIC2120, #810). `IntrinsicReceivers` owns the receiver axis and
+        // (TRULIC2122, #810). `IntrinsicReceivers` owns the receiver axis and
         // subtracts the receivers and spellings the two rules above own.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 IntrinsicReceiverAnalyzer.Analyze(module, analyses.For(module)));
+
+        // Phase 17d: an intrinsic call whose receiver SHAPE, arity, argument
+        // type or call form the contract table refuses (TRULIC2120). A member
+        // the receiver's kind does not carry stays TRULIC2122's.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                IntrinsicCallAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 18: refuse a Decimal division result flowing into an integer
         // position (#531). `/` always yields Decimal and never truncates, so
@@ -608,6 +621,18 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 ScalarArithmeticAnalyzer.Analyze(module, analyses.For(module)));
+
+        // Phase 28: a call whose contextual callee needs a capability the
+        // calling function does not hold (#655 last paragraph, #657,
+        // TRULIC2119). `FunctionEmitter` appends one required parameter per
+        // declared capability, and only the caller's own `using [...]` list can
+        // fill them, so the emitted call reached Roslyn as CS7036 with
+        // `compile check` clean. Runs on the rewritten AST that codegen sees:
+        // the UFCS lowering moves a primitive-receiver call between spellings,
+        // and the rule must read the one the emitter lowers.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                CallCapabilityAnalyzer.Analyze(module, analyses.For(module)));
 
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like

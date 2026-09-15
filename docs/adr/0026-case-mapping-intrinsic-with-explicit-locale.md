@@ -15,15 +15,17 @@ amended: 2026-09-03
 
 A group-and-rank rule must fold its grouping key inside the rule (#729). The
 host cannot pre-fold, because the fold *is* the key. Trulic had no case
-operation at all, and §3.1.2 fixes comparison as a machine-independent
-order over the text itself (by code point since ADR-0032), never a linguistic
-one.
+operation at all, and §3.1.2 fixes the current comparison operators as a
+machine-independent order over the text itself (by code point since
+ADR-0032). Those operators do not perform linguistic collation.
 
 ## Decision
 
 `String` gets two intrinsics, `.toLower(locale)` and `.toUpper(locale)`. Each
 takes a `Locale`, a built-in union with the variants `Invariant`, `Turkic` and
-`Lithuanian`. Comparison never folds. Collation stays a host concern.
+`Lithuanian`. Comparison never folds. The current language has no collation
+operation. #932 records a planned contextual `sort(key, Collation)` operation:
+the rule selects explicit collation data, and the host supplies its comparer.
 
 ## Why an intrinsic and not a stdlib extern
 

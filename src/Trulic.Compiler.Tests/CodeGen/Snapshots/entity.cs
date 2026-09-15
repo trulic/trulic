@@ -242,24 +242,24 @@ public sealed record Order(
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Id"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Id)));
         }
         // Status
-        OrderStatus Status = default!;
+        global::Test.EntitySnapshot.OrderStatus Status = default!;
         var __present_Status = map.TryGetValue("Status", out var __raw_Status);
         var __has_Status = __present_Status && __raw_Status is not null;
         if (!__has_Status) { if (!draft || __present_Status) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Status"), "MissingRequired")); }
         else
         {
-            var __r_0 = OrderStatus.ParseAt(__raw_Status, __TrulicParseSupport.Combine(path, "Status"), draft);
+            var __r_0 = global::Test.EntitySnapshot.OrderStatus.ParseAt(__raw_Status, __TrulicParseSupport.Combine(path, "Status"), draft);
             if (__r_0.IsSuccess) { Status = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         // Total
-        Money Total = default!;
+        global::Test.EntitySnapshot.Money Total = default!;
         var __present_Total = map.TryGetValue("Total", out var __raw_Total);
         var __has_Total = __present_Total && __raw_Total is not null;
         if (!__has_Total) { if (!draft || __present_Total) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Total"), "MissingRequired")); }
         else
         {
-            var __r_0 = Money.ParseAt(__raw_Total, __TrulicParseSupport.Combine(path, "Total"), draft);
+            var __r_0 = global::Test.EntitySnapshot.Money.ParseAt(__raw_Total, __TrulicParseSupport.Combine(path, "Total"), draft);
             if (__r_0.IsSuccess) { Total = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
