@@ -24,8 +24,8 @@ namespace Trulic.Compiler.Analysis;
 ///   against "matches nothing at all", never "is not a value": a legal head
 ///   can be a binding, a field, a type, a function, a variant, or an import
 ///   spelling.</item>
-///   <item>Member names are validated only in call position; property-style
-///   access (<c>.length</c>) is untyped in v0.x and passes through.</item>
+///   <item>This analyzer validates member names in call position. Property-style
+///   access belongs to <see cref="MemberSurfaceAnalyzer"/>.</item>
 ///   <item>Verify / proof / conjecture blocks, <c>example</c> values and
 ///   <c>@Tag(…)</c> arguments have their own binding rules (subject fields,
 ///   forall bindings, example references) so their BARE names are not walked

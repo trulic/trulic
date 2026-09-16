@@ -1596,6 +1596,9 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IntrinsicMemberReceiver = "TRULIC2122";
 
+    /// <summary>A value member is not a declared field, intrinsic, or resolved function.</summary>
+    public const string UndeclaredMember = "TRULIC2123";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

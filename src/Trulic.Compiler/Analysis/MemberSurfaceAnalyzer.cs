@@ -1,0 +1,186 @@
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>Closes value-member access to members declared by Trulic.</summary>
+internal static class MemberSurfaceAnalyzer
+{
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module,
+        SymbolTable symbols,
+        IReadOnlyList<ModuleDecl> allModules,
+        ModuleAnalysis analysis)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var emitContext = EmitContext.Build(allModules);
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
+            {
+                var refusal = RefusalOf(site, module, symbols, analysis, emitContext);
+                if (refusal is null) continue;
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UndeclaredMember,
+                    $"Member '{refusal.Value.Member}' is not declared for this value",
+                    DiagnosticSeverity.Error,
+                    refusal.Value.Location));
+            }
+        }
+        return diagnostics;
+    }
+
+    private static bool IsCandidate(AstNode node) => node is
+        MemberAccessExpr
+        or QualifiedIdentifierExpr { Parts.Count: >= 2 }
+        or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
+
+    private static (string Member, SourceLocation Location)? RefusalOf(
+        BoundSite site,
+        ModuleDecl module,
+        SymbolTable symbols,
+        ModuleAnalysis analysis,
+        EmitContext emitContext)
+    {
+        var (target, arguments, called) = site.Node switch
+        {
+            CallExpr call => (call.Target, call.Arguments, true),
+            _ => (site.Node, (IReadOnlyList<AstNode>)Array.Empty<AstNode>(), false),
+        };
+
+        if (target is QualifiedIdentifierExpr qualified)
+            return QualifiedRefusal(
+                qualified, called, arguments, site, module, symbols, analysis, emitContext);
+
+        if (target is not MemberAccessExpr member) return null;
+        if (IntrinsicMemberCalls.IsReserved(member.MemberName)) return null;
+
+        var receiver = ExpressionTypes.ResolveBoundType(
+            member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        if (called)
+        {
+            // The undefined-reference rule owns names that resolve to no function.
+            var function = symbols.ResolveFunction(member.MemberName)?.Declaration as FunctionDecl;
+            if (function is null) return null;
+            if (receiver is not null
+                && ResolvesFunction(function, arguments.Count, receiver, analysis, emitContext))
+                return null;
+            return (member.MemberName, MemberLocation(member));
+        }
+
+        if (ExpressionTypes.ResolveDeclaredTypeRef(member, site.Scope, site.Types, analysis) is not null)
+            return null;
+        if (member.Object is IdentifierExpr id
+            && IsProjectionStateMember(id.Name, member.MemberName, site, module))
+            return null;
+        if (member.MemberName == "Value"
+            && receiver is not null
+            && analysis.ResolveBaseType(receiver) is { AliasHops: > 0 })
+            return null;
+
+        // The inner member is also a selected site. Report the first bad hop once.
+        if (receiver is null
+            && ExpressionTypes.ResolveMemberPath(member.Object, site.Scope, site.Types, analysis) is not null)
+            return null;
+        return (member.MemberName, MemberLocation(member));
+    }
+
+    private static (string Member, SourceLocation Location)? QualifiedRefusal(
+        QualifiedIdentifierExpr path,
+        bool called,
+        IReadOnlyList<AstNode> arguments,
+        BoundSite site,
+        ModuleDecl module,
+        SymbolTable symbols,
+        ModuleAnalysis analysis,
+        EmitContext emitContext)
+    {
+        if (!site.Scope.ContainsKey(path.Parts[0]) && !site.Binders.Contains(path.Parts[0])) return null;
+        var declarationScope = site.Scope
+            .Where(pair => pair.Key != path.Parts[0])
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var declarationTypes = site.Types
+            .Where(pair => pair.Key != path.Parts[0])
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        if (ExpressionTypes.ResolveDeclaredTypeRef(
+                path, declarationScope, declarationTypes, analysis) is not null)
+            return null;
+        if (IntrinsicMemberCalls.IsReserved(path.Parts[^1])) return null;
+        for (var count = 2; count <= path.Parts.Count; count++)
+        {
+            if (count == 2
+                && IsProjectionStateMember(path.Parts[0], path.Parts[1], site, module))
+                continue;
+            var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
+            if (count == path.Parts.Count && called)
+            {
+                var member = path.Parts[^1];
+                if (IntrinsicMemberCalls.IsReserved(member)) return null;
+                var function = symbols.ResolveFunction(member)?.Declaration as FunctionDecl;
+                if (function is null) return null;
+                var receiverPath = count == 2
+                    ? (AstNode)new IdentifierExpr(path.Parts[0], path.Location)
+                    : new QualifiedIdentifierExpr([.. path.Parts.Take(count - 1)], path.Location);
+                var receiver = ExpressionTypes.ResolveBoundType(
+                    receiverPath, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+                return receiver is not null
+                       && ResolvesFunction(function, arguments.Count, receiver, analysis, emitContext)
+                    ? null
+                    : (member, SegmentLocation(path, count - 1));
+            }
+            if (ExpressionTypes.ResolveDeclaredTypeRef(prefix, site.Scope, site.Types, analysis) is null)
+                return (path.Parts[count - 1], SegmentLocation(path, count - 1));
+        }
+        return null;
+    }
+
+    private static SourceLocation MemberLocation(MemberAccessExpr member) =>
+        member.Object.End is { } end && end.Line == member.Location.Line
+            ? new SourceLocation(end.Line, end.Column + 1)
+            : member.Location;
+
+    private static SourceLocation SegmentLocation(QualifiedIdentifierExpr path, int index) =>
+        new(path.Location.Line,
+            path.Location.Column + path.Parts.Take(index).Sum(part => part.Length + 1));
+
+    private static bool IsProjectionStateMember(
+        string receiver,
+        string member,
+        BoundSite site,
+        ModuleDecl module)
+    {
+        if (receiver != "state" || !site.Scope.TryGetValue(receiver, out var stateType))
+            return false;
+        var projection = module.Declarations
+            .OfType<ProjectionDecl>()
+            .SingleOrDefault(candidate => candidate.Name == stateType);
+        return projection?.InitBlock.TrailingExpr is ConstructExpr init
+            && init.Assignments.Any(assignment =>
+                assignment.Path.Count > 0 && assignment.Path[0] == member);
+    }
+
+    private static bool ResolvesFunction(
+        FunctionDecl function,
+        int explicitArgumentCount,
+        BoundType receiver,
+        ModuleAnalysis analysis,
+        EmitContext emitContext)
+    {
+        if (function.Params.Count != explicitArgumentCount + 1
+            || analysis.BindType(function.Params[0].Type) is not { } slot)
+            return false;
+
+        var traits = analysis.ResolvedDeclarationOf(receiver)?.Declaration switch
+        {
+            ShapeDecl shape => shape.TraitImpls,
+            EntityDecl entity => entity.TraitImpls,
+            _ => (IReadOnlyList<TypeRef>)Array.Empty<TypeRef>(),
+        };
+        var ownedMatch = ModuleAnalysis.SameType(receiver, slot)
+            || traits.Select(analysis.BindType).Any(trait => trait is not null && ModuleAnalysis.SameType(trait, slot));
+        return ownedMatch
+            && UfcsRewriter.ResolvesOnReceiver(function, receiver.Type, traits, emitContext);
+    }
+}

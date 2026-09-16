@@ -178,6 +178,20 @@ internal static class ExpressionTypes
         if (node is ConstructExpr construct)
             return analysis.BindType(construct.Type);
 
+        // List.Repeat(value, count) is the typed empty-list seed used by folds.
+        // Its element type is the value's owned type; the constructor analyzer
+        // owns the arity and count-slot diagnostics.
+        if (node is CallExpr
+            {
+                Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] },
+                Arguments.Count: 2,
+            } repeat
+            && ResolveBoundType(
+                repeat.Arguments[0], scope, types, boundTypes, analysis, binders) is { } repeated)
+        {
+            return analysis.BuiltInType("List", [repeated], repeat.Location);
+        }
+
         if (node is IndexExpr index)
         {
             var collection = ResolveBoundType(index.Collection, scope, types, boundTypes, analysis, binders);
@@ -1414,7 +1428,8 @@ internal static class ExpressionTypes
         ModuleAnalysis analysis)
     {
         if (let.TypeAnnotation is not null) return let.TypeAnnotation;
-        return ResolveDeclaredTypeRef(PeelValueAccess(let.Value, scope, analysis), scope, types, analysis);
+        return ResolveBoundType(
+            PeelValueAccess(let.Value, scope, analysis), scope, types, null, analysis)?.Type;
     }
 
     /// <summary>

@@ -700,7 +700,7 @@ public class ZoneSurfaceRefusalTests
     /// </summary>
     [Theory]
     [MemberData(nameof(EveryDeclarationTakingAnotherCSharpName))]
-    public void ADeclarationTakingAnotherCSharpName_LeavesTheNameOnTheRuntimeType(
+    public void ADeclarationTakingAnotherCSharpName_DoesNotOpenTheRuntimeMember(
         string declaration)
     {
         var module = TrulicParser.Parse(
@@ -714,8 +714,9 @@ public class ZoneSurfaceRefusalTests
             + "  return d.DayOfWeek == DayOfWeek.Sunday;\n"
             + "}");
 
-        Assert.Empty(Errors(module));
-        AssertProjectCompiles(module, "the emitted `DayOfWeek` no longer reaches the runtime type");
+        var error = Assert.Single(Errors(module));
+        Assert.Equal("TRULIC2123", error.Code);
+        Assert.Contains("'DayOfWeek'", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -252,7 +252,7 @@ pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Decimal
     (MoneyValue.TenUsd, [-1.0]) rejects AllocationError.InvalidWeights("negative weight")
   }
 {
-  let parts = Allocate(total, weights);
+  let parts: List<MoneyValue> = Allocate(total, weights);
   let allocated = parts.fold(0.00, acc => m => acc + m.Amount);
   return allocated - total.Amount;
 }

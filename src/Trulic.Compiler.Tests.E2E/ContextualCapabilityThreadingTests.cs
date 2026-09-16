@@ -393,8 +393,8 @@ public class ContextualCapabilityThreadingTests
                   return other.Read();
                 }
                 """,
-            ["TRULIC2119"], [],
-            "the emitter binds the spelling before it looks at any receiver, so the rule does too"),
+            ["TRULIC2119", "TRULIC2123"], [],
+            "the capability and closed-member rules report their independent refusals"),
     };
 
     /// <summary>

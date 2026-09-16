@@ -782,12 +782,10 @@ reports a member of it. The runtime type also carries public members that
 emitted code calls. A module that reached one of those would pass analysis,
 pass the host compiler, and fail at run time.
 
-**A `Zone`-typed VALUE receiver is another route, and it stays open.** The gate
-reads the head of the path, so it never sees that spelling. `z.Id` on a
-parameter `z: Zone` passes analysis, passes the host compiler, and returns the
-bundled-release identifier. `z.length` passes analysis and then fails the host
-compiler. That route is #739, untyped member access, which reaches `String`,
-`Decimal` and `Uuid` the same way. ADR-0029 records it as open.
+**A `Zone`-typed VALUE receiver has the same closed surface.** `z.text` is the
+supported rendering. `z.Id`, `z.length`, and any other host member are
+`TRULIC2123`, because they are not declared Trulic fields, intrinsics, or
+resolved Trulic functions.
 
 **A second segment past the rendering is `TRULIC2110` on the `Zone.<value>`
 path spelling**, such as `Zone.Utc.text.length`. The emitter lowers the last
@@ -1094,20 +1092,10 @@ The surface is closed on the `CalendarDuration.` spelling exactly as the
 `Zone.` one is: those four constructors plus `.text`, and every other member
 there is `TRULIC2110`.
 
-**A measured span cannot be taken apart on the supported surface, and that
-matters more here than for a `Zone`.** `.text` and `==` are the whole of what a
-span-typed value offers, so a rule that measured a span and wants to branch on
-its size has nowhere to go. The component read that would answer —
-`span.Months`, `span.Days` on a `CalendarDuration`-typed VALUE receiver — is
-the same open route a `Zone` value receiver takes: it passes analysis, passes
-the host compiler, and returns the count, because the gate reads the head of the
-path and never sees that spelling. That route is #739, untyped member access,
-which reaches `String`, `Decimal` and `Uuid` the same way, and
-`probes/798-a-measured-span-read-through-its-value-receiver` records it. Two
-things to know before relying on it: `Of(1, 2, 3).Months` is **14**, because
-years are folded into the month count, while `.text` splits them back out as
-`P1Y2M3D`; and a component read on the `CalendarDuration.` PATH spelling —
-`CalendarDuration.Of(1, 2, 3).Months` — is `TRULIC2110`, not the same route.
+**A measured span cannot be taken apart on the supported surface.** `.text` and
+`==` are the whole of what a span-typed value offers. `span.Months` and
+`span.Days` are `TRULIC2123`; the #798 probe pins that refusal. A component read
+on the `CalendarDuration.` path spelling remains `TRULIC2110`.
 
 **MONTHS FIRST, THEN DAYS.** The order is observable, so it is stated. 31
 January plus one month less one day is 27 February in a common year under this
@@ -2860,8 +2848,8 @@ not declare equality.
 A `Zone` written as a `Zone.` path is the one receiver this table does not
 describe. `text` renders a zone. Every other member here is `TRULIC2110` on
 that spelling. A `Zone`-typed VALUE receiver carries `text` and nothing else,
-so an intrinsic on one is `TRULIC2122`; a name this table does not hold is
-#739's open route. §3.1 states both.
+so an intrinsic on one is `TRULIC2122`; any other member is `TRULIC2123`.
+§3.1 states both.
 
 **The Receiver column is the rule, not a hint.** A member written on a receiver
 whose type this table does not give it to is **TRULIC2122**, at the call, naming
@@ -2877,9 +2865,10 @@ receiver is **TRULIC2111**, each naming what this code cannot. The column is
 generated from the compiler's own receiver table, so it cannot document a member
 a receiver does not have.
 
-A receiver the compiler cannot type is not judged: no refusal is reported where
-none is certain. An alias is judged by the type it refines, and the refusal names
-both — `'keys' is not a member of 'Email', an alias over 'String'`.
+An intrinsic receiver the compiler cannot type is not judged by this table.
+The closed member surface still refuses an undeclared member as `TRULIC2123`.
+An alias is judged by the type it refines, and the intrinsic refusal names both
+— `'keys' is not a member of 'Email', an alias over 'String'`.
 
 **The sequence members reach past `List`.** Almost every member the table below
 gives to all three of `List`, `Map` and `String` walks a sequence, and it works
