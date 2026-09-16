@@ -167,6 +167,16 @@ The hosted fallback runs only by manual dispatch:
 - `on` → `workflow_dispatch`
 <!-- derived:stryker-triggers end -->
 
+Every mutation job checks out the dispatch's selected commit. A branch or tag
+dispatch measures and reports that commit, but only a dispatch of `main` may
+update the README. The update uses an ordinary push, so it fails if `main`
+advanced after the measured commit.
+
+The manual hosted fallback is not known to complete. In run `35087624753`, the
+analysis and codegen-core jobs reached the configured four-hour limit. Only
+three of six shards produced scored reports, and the aggregate rejected the
+incomplete run. The workflow retains those limits and shard boundaries.
+
 `project` alone overstates what runs. `mutation.yml` records a single
 full-project job killed at exactly the runner's six-hour limit with no report
 written, so the baseline is sharded by source subtree instead — and those shard

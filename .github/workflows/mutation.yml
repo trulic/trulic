@@ -39,6 +39,8 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
@@ -115,6 +117,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
@@ -171,10 +175,10 @@ jobs:
       actions: read    # download-artifact reads this run's artifacts via the API
 
     steps:
-      - name: Check out main
+      - name: Check out selected commit
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
 
       - name: Download shard reports
         uses: actions/download-artifact@v4
@@ -416,10 +420,11 @@ jobs:
           PY
 
       - name: Commit refreshed badge and table to main
+        if: ${{ github.ref == 'refs/heads/main' }}
         # Only reached when the aggregate step succeeded, which means it found no
-        # fault — a faulting run leaves README.md untouched as well, so this step
-        # cannot publish one either way. Commits solely if the badge/table
-        # actually changed. `[skip ci]` keeps the other
+        # fault, and only a dispatch of main may publish. An ordinary push fails
+        # if main advanced after the selected commit. Commits only if the
+        # badge/table changed. `[skip ci]` keeps the other
         # push-to-main workflows (tests, docs-drift, extension) from firing on it.
         run: |
           if git diff --quiet -- README.md; then

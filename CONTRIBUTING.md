@@ -219,7 +219,10 @@ Run full mutation sweeps locally by default. On a machine with capacity, start
 with at least four workers and tune `--concurrency` for that host; the configured
 progress reporter prints dots while the run works. The manual hosted fallback is
 [`mutation.yml`](.github/workflows/mutation.yml). Its trigger set is derived into
-the [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md).
+the [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md). This
+fallback is not known to complete: in run `35087624753`, the analysis and
+codegen-core jobs reached their four-hour limits and only three of six reports
+were scored.
 
 The [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) owns the
 measurements, their publication surfaces, and their failure rules.

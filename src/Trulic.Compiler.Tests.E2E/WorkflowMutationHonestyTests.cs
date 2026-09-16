@@ -42,6 +42,8 @@ public class WorkflowMutationHonestyTests
     private const string AggregateJob = "mutation-aggregate";
     private const string RuntimeJob = "runtime-mutation-baseline";
     private const string RuntimeConfig = "stryker-runtime-config.json";
+    private const string SelectedCommit = "${{ github.sha }}";
+    private const string MainPublicationGuard = "${{ github.ref == 'refs/heads/main' }}";
 
     /// <summary>The env var the aggregate reads the shard matrix's verdict from.</summary>
     private const string ResultVariable = "BASELINE_RESULT";
@@ -198,6 +200,44 @@ public class WorkflowMutationHonestyTests
 
         var aggregate = Child(jobs, AggregateJob);
         Assert.Equal(ShardJob, Scalar(aggregate, "needs"));
+    }
+
+    [Fact]
+    public void EveryMutationJob_ChecksOutTheSelectedCommit()
+    {
+        foreach (var jobName in new[] { RuntimeJob, ShardJob, AggregateJob })
+        {
+            var checkout = Assert.Single(
+                Steps(Job(jobName)),
+                step => Scalar(step, "uses")?.StartsWith("actions/checkout@", StringComparison.Ordinal) == true);
+            Assert.Equal(SelectedCommit, Scalar(Child(checkout, "with"), "ref"));
+        }
+    }
+
+    [Theory]
+    [InlineData("refs/heads/main", true)]
+    [InlineData("refs/heads/feature/mutation-work", false)]
+    [InlineData("refs/tags/v1.2.3", false)]
+    [InlineData("", false)]
+    public void ReadmePublication_IsRestrictedToMain(string githubRef, bool publishes)
+    {
+        var step = ReadmePublicationStep();
+        var guard = Scalar(step, "if");
+
+        Assert.Equal(MainPublicationGuard, guard);
+        Assert.Equal(publishes, githubRef == "refs/heads/main");
+    }
+
+    [Fact]
+    public void ReadmePublication_PushesTheSelectedCommitWithoutForce()
+    {
+        var script = Scalar(ReadmePublicationStep(), "run") ?? "";
+        var pushes = script.Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("git push ", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(["git push origin HEAD:main"], pushes);
     }
 
     [Theory]
@@ -1122,6 +1162,11 @@ public class WorkflowMutationHonestyTests
 
         return steps[0];
     }
+
+    private static YamlMappingNode ReadmePublicationStep() =>
+        Assert.Single(
+            Steps(Job(AggregateJob)),
+            step => Scalar(step, "name") == "Commit refreshed badge and table to main");
 
     /// <summary>The shard names the baseline matrix declares, in order.</summary>
     private static List<string> ShardNames()
