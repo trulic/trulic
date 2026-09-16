@@ -16,11 +16,13 @@ internal static class MemberSurfaceAnalyzer
     {
         var diagnostics = new List<Diagnostic>();
         var emitContext = EmitContext.Build(allModules);
+        var temporalMembers = TemporalMembers.Collect(module, analysis);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
-                var refusal = RefusalOf(site, module, symbols, analysis, emitContext);
+                var refusal = RefusalOf(
+                    site, module, symbols, analysis, emitContext, temporalMembers);
                 if (refusal is null) continue;
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndeclaredMember,
@@ -42,7 +44,8 @@ internal static class MemberSurfaceAnalyzer
         ModuleDecl module,
         SymbolTable symbols,
         ModuleAnalysis analysis,
-        EmitContext emitContext)
+        EmitContext emitContext,
+        IReadOnlyDictionary<TemporalMembers.Site, TemporalMembers.Member> temporalMembers)
     {
         var (target, arguments, called) = site.Node switch
         {
@@ -52,7 +55,8 @@ internal static class MemberSurfaceAnalyzer
 
         if (target is QualifiedIdentifierExpr qualified)
             return QualifiedRefusal(
-                qualified, called, arguments, site, module, symbols, analysis, emitContext);
+                qualified, called, arguments, site, module, symbols, analysis, emitContext,
+                temporalMembers);
 
         if (target is not MemberAccessExpr member) return null;
         if (IntrinsicMemberCalls.IsReserved(member.MemberName)) return null;
@@ -71,6 +75,9 @@ internal static class MemberSurfaceAnalyzer
         }
 
         if (ExpressionTypes.ResolveDeclaredTypeRef(member, site.Scope, site.Types, analysis) is not null)
+            return null;
+        if (temporalMembers.ContainsKey(new TemporalMembers.Site(
+                member.Location, member.End, 0)))
             return null;
         if (member.Object is IdentifierExpr id
             && IsProjectionStateMember(id.Name, member.MemberName, site, module))
@@ -95,21 +102,41 @@ internal static class MemberSurfaceAnalyzer
         ModuleDecl module,
         SymbolTable symbols,
         ModuleAnalysis analysis,
-        EmitContext emitContext)
+        EmitContext emitContext,
+        IReadOnlyDictionary<TemporalMembers.Site, TemporalMembers.Member> temporalMembers)
     {
-        if (!site.Scope.ContainsKey(path.Parts[0]) && !site.Binders.Contains(path.Parts[0])) return null;
-        var declarationScope = site.Scope
-            .Where(pair => pair.Key != path.Parts[0])
-            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        var declarationTypes = site.Types
-            .Where(pair => pair.Key != path.Parts[0])
-            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var valueHead = site.Scope.ContainsKey(path.Parts[0]) || site.Binders.Contains(path.Parts[0]);
+        IReadOnlyDictionary<string, string> declarationScope = site.Scope;
+        IReadOnlyDictionary<string, TypeRef> declarationTypes = site.Types;
+        var firstValueCount = 1;
+        if (valueHead)
+        {
+            declarationScope = site.Scope
+                .Where(pair => pair.Key != path.Parts[0])
+                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            declarationTypes = site.Types
+                .Where(pair => pair.Key != path.Parts[0])
+                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        }
+        else
+        {
+            var head = path.Parts[0];
+            if (SymbolTable.IsBuiltInTypeName(head)
+                && !DeclaredStaticValue(symbols, head, path.Parts.ElementAtOrDefault(1)))
+                return StaticRefusal(path, called, analysis);
+            firstValueCount = FirstValuePrefix(path, site, analysis);
+            if (firstValueCount == 0) return null;
+        }
+
         if (ExpressionTypes.ResolveDeclaredTypeRef(
                 path, declarationScope, declarationTypes, analysis) is not null)
             return null;
         if (IntrinsicMemberCalls.IsReserved(path.Parts[^1])) return null;
-        for (var count = 2; count <= path.Parts.Count; count++)
+        for (var count = firstValueCount + 1; count <= path.Parts.Count; count++)
         {
+            if (temporalMembers.ContainsKey(new TemporalMembers.Site(
+                    path.Location, path.End, count - 1)))
+                continue;
             if (count == 2
                 && IsProjectionStateMember(path.Parts[0], path.Parts[1], site, module))
                 continue;
@@ -134,6 +161,84 @@ internal static class MemberSurfaceAnalyzer
                 return (path.Parts[count - 1], SegmentLocation(path, count - 1));
         }
         return null;
+    }
+
+    private static int FirstValuePrefix(
+        QualifiedIdentifierExpr path,
+        BoundSite site,
+        ModuleAnalysis analysis)
+    {
+        for (var count = 2; count <= path.Parts.Count; count++)
+        {
+            var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
+            if (ExpressionTypes.ResolveDeclaredTypeRef(
+                    prefix, site.Scope, site.Types, analysis) is not null)
+                return count;
+        }
+        return 0;
+    }
+
+    private static bool DeclaredStaticValue(
+        SymbolTable symbols,
+        string head,
+        string? member)
+    {
+        if (member is null) return false;
+        var entry = symbols.ResolveType(head, includeErrorTypes: true);
+        return entry?.Declaration switch
+        {
+            ShapeDecl shape => shape.Examples.Any(example => example.Name == member),
+            EntityDecl entity => entity.Examples.Any(example => example.Name == member),
+            _ => VariantDomains.DomainOf(entry, symbols)?.Declares(member) == true
+        };
+    }
+
+    private static (string Member, SourceLocation Location)? StaticRefusal(
+        QualifiedIdentifierExpr path,
+        bool called,
+        ModuleAnalysis analysis)
+    {
+        var head = path.Parts[0];
+
+        // These owners validate their complete static surface and provide the
+        // more specific constructor diagnostics.
+        if (BuiltInConstructors.Of(head) is not null || head == "Bytes")
+            return null;
+
+        if (path.Parts.Count < 2) return null;
+        var member = path.Parts[1];
+        if (called)
+        {
+            if (path.Parts.Count == 2
+                && (CodeGen.ExpressionEmitter.IntrinsicConstructorNames.Contains((head, member))
+                    || analysis.CallReturnTypeRef(path) is not null))
+                return null;
+            return (path.Parts[^1], SegmentLocation(path, path.Parts.Count - 1));
+        }
+
+        var legalValue = CodeGen.ExpressionEmitter.IntrinsicValueDenotes(head, member) is not null
+            || BuiltInVariant(path, analysis);
+        if (!legalValue)
+            return (member, SegmentLocation(path, 1));
+
+        for (var index = 2; index < path.Parts.Count; index++)
+            if (!IntrinsicMemberCalls.IsReserved(path.Parts[index]))
+                return (path.Parts[index], SegmentLocation(path, index));
+        return null;
+    }
+
+    private static bool BuiltInVariant(
+        QualifiedIdentifierExpr path,
+        ModuleAnalysis analysis)
+    {
+        if (path.Parts.Count < 2) return false;
+        var prefix = new QualifiedIdentifierExpr(
+            [path.Parts[0], path.Parts[1]], path.Location) { End = path.End };
+        return ExpressionTypes.ResolveDeclaredTypeRef(
+            prefix,
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            new Dictionary<string, TypeRef>(StringComparer.Ordinal),
+            analysis) is not null;
     }
 
     private static SourceLocation MemberLocation(MemberAccessExpr member) =>

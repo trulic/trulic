@@ -137,9 +137,9 @@ public sealed class Zone : IEquatable<Zone>
     /// executes that case.
     /// </para>
     /// <para>
-    /// The value spelling stays OPEN for a member the runtime answers, such as
-    /// <c>z.Id</c>. That route is #739, and
-    /// <c>probes/739-zone-value-receiver-reads-the-host</c> pins it.
+    /// MemberSurfaceAnalyzer closes the value spelling too. A member such as
+    /// <c>z.Id</c> is outside the Trulic surface and receives <c>TRULIC2123</c>.
+    /// <c>probes/739-zone-value-receiver-reads-the-host</c> pins that boundary.
     /// </para>
     /// </summary>
     /// <exception cref="ArgumentException">The bundled release carries no such

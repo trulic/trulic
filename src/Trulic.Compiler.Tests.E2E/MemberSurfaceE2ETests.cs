@@ -9,6 +9,98 @@ namespace Trulic.Compiler.Tests.E2E;
 
 public class MemberSurfaceE2ETests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeclarationRootedHostTail_LocalAndImported_IsRejected(bool imported)
+    {
+        var modules = DeclarationRootedModules(imported, """
+            pure Read(): Integer
+              verify "closed" { () == 0 }
+            {
+              return Event.Basic.At.LocalDateTime.Hour;
+            }
+            """);
+
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        var error = Assert.Single(
+            analysis.Diagnostics,
+            diagnostic => diagnostic.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.UndeclaredMember);
+        Assert.Contains("'LocalDateTime'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeclarationRootedLegalPath_LocalAndImported_AnalyzesAndEmits(bool imported)
+    {
+        var modules = DeclarationRootedModules(imported, """
+            pure Render(): String
+              verify "renders" { () == "2026-01-01T00:00:00.0000000Z" }
+            {
+              return Event.Basic.At.text;
+            }
+            """);
+
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        Assert.DoesNotContain(
+            analysis.Diagnostics,
+            diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertEmits(modules, "DeclarationRooted");
+    }
+
+    [Theory]
+    [InlineData("tag DayOfWeek", false)]
+    [InlineData("trait DayOfWeek { Label: String }", false)]
+    [InlineData("tag DayOfWeek", true)]
+    [InlineData("trait DayOfWeek { Label: String }", true)]
+    public void DateDayOfWeek_WithDeclarationNameCollision_AnalyzesAndEmits(
+        string declaration,
+        bool imported)
+    {
+        var owner = TrulicParser.Parse($$"""
+            module Test.WeekdayOwner
+            {{(imported ? "import Test.WeekdayOther" : declaration)}}
+            pure IsSunday(d: Date): Boolean
+              verify "a Sunday" { (Date("2026-02-01")) == true }
+            {
+              return d.DayOfWeek == DayOfWeek.Sunday;
+            }
+            """);
+        var modules = new List<Trulic.Compiler.Ast.ModuleDecl> { owner };
+        if (imported)
+            modules.Add(TrulicParser.Parse($$"""
+                module Test.WeekdayOther
+                {{declaration}}
+                """));
+
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        var errors = analysis.Diagnostics
+            .Where(diagnostic => diagnostic.Severity ==
+                Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, errors.Select(error => $"  {error.Code}: {error.Message}")));
+
+        var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
+        Assert.NotEmpty(emitted);
+        var compilation = CSharpCompilation.Create(
+            "WeekdayCollision_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        var emitResult = compilation.Emit(peStream);
+        Assert.True(emitResult.Success,
+            "Emitted code failed to compile:\n" + string.Join(
+                Environment.NewLine,
+                emitResult.Diagnostics
+                    .Where(diagnostic => diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                    .Select(diagnostic => $"  {diagnostic.Location}: {diagnostic.GetMessage()}")));
+    }
+
     [Fact]
     public void DeclaredFields_Intrinsics_AndUfcs_AnalyzeEmitAndExecute()
     {
@@ -61,5 +153,51 @@ public class MemberSurfaceE2ETests
         var total = functions?.GetMethod("Total", BindingFlags.Public | BindingFlags.Static);
         Assert.NotNull(total);
         Assert.Equal("ADA", total!.Invoke(null, ["ada"]));
+    }
+
+    private static List<Trulic.Compiler.Ast.ModuleDecl> DeclarationRootedModules(
+        bool imported,
+        string function)
+    {
+        const string declaration = """
+            shape Event {
+              At: Instant
+              example Basic { At: "2026-01-01T00:00:00Z" }
+            }
+            """;
+        var owner = TrulicParser.Parse($$"""
+            module Test.DeclarationRooted
+            {{(imported ? "import Test.DeclarationRootedTypes" : declaration)}}
+            {{function}}
+            """);
+        var modules = new List<Trulic.Compiler.Ast.ModuleDecl> { owner };
+        if (imported)
+            modules.Add(TrulicParser.Parse($$"""
+                module Test.DeclarationRootedTypes
+                {{declaration}}
+                """));
+        return modules;
+    }
+
+    private static void AssertEmits(
+        IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules,
+        string assemblyPrefix)
+    {
+        var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
+        Assert.NotEmpty(emitted);
+        var compilation = CSharpCompilation.Create(
+            assemblyPrefix + "_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        var emitResult = compilation.Emit(peStream);
+        Assert.True(emitResult.Success,
+            "Emitted code failed to compile:\n" + string.Join(
+                Environment.NewLine,
+                emitResult.Diagnostics
+                    .Where(diagnostic => diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                    .Select(diagnostic => $"  {diagnostic.Location}: {diagnostic.GetMessage()}")));
     }
 }

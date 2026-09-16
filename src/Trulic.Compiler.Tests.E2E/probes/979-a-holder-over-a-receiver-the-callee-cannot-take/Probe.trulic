@@ -1,9 +1,8 @@
 module Probe
 
 // `Pick` HOLDS `Moment`, so TRULIC2119 has nothing to report: the capability
-// is supplied. The emitter threads it into `other.Read(moment)` by the
-// member's bare name, and `Read` takes a `Settings`, so C# cannot bind the
-// receiver (#694). The pure twin of this call is what TRULIC2119 refuses.
+// is supplied. `Widget` declares no `Read` member, so MemberSurfaceAnalyzer
+// reports TRULIC2123 before the mismatched receiver can reach C# (#694).
 
 shape Settings {
   N: Integer

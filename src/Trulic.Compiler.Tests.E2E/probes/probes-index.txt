@@ -122,6 +122,7 @@
 728-length-on-filter-result
 729-option-match
 731-field-named-after-element-type
+739-static-built-in-host-members
 739-untyped-member-access-reads-machine
 739-zone-value-receiver-reads-the-host
 743-transition-verify-rejects-unresolved

@@ -688,10 +688,9 @@ public class ZoneSurfaceRefusalTests
 
     /// <summary>
     /// A declaration of one of these kinds rebinds the TRULIC name and takes
-    /// none of the C# one. So every emitted <c>DayOfWeek</c> must stay on the
-    /// runtime type. Registering the Trulic-name answer with the emitters
-    /// leaves the name bare. Every emitted file carries <c>using System;</c>,
-    /// so <c>System.DayOfWeek</c> then makes the name ambiguous.
+    /// none of the C# one. The temporal member owner must still recognize
+    /// <c>d.DayOfWeek</c>, and the emitters must keep the variant owner on the
+    /// runtime type.
     /// <para>
     /// <c>DayOfWeek</c> is the one name in the pair that shows it.
     /// <c>Zone</c> resolves through <c>using Trulic.Runtime;</c> and
@@ -700,7 +699,7 @@ public class ZoneSurfaceRefusalTests
     /// </summary>
     [Theory]
     [MemberData(nameof(EveryDeclarationTakingAnotherCSharpName))]
-    public void ADeclarationTakingAnotherCSharpName_DoesNotOpenTheRuntimeMember(
+    public void ADeclarationTakingAnotherCSharpName_DoesNotHideTheTemporalMember(
         string declaration)
     {
         var module = TrulicParser.Parse(
@@ -714,9 +713,7 @@ public class ZoneSurfaceRefusalTests
             + "  return d.DayOfWeek == DayOfWeek.Sunday;\n"
             + "}");
 
-        var error = Assert.Single(Errors(module));
-        Assert.Equal("TRULIC2123", error.Code);
-        Assert.Contains("'DayOfWeek'", error.Message, StringComparison.Ordinal);
+        Assert.Empty(Errors(module));
     }
 
     /// <summary>
