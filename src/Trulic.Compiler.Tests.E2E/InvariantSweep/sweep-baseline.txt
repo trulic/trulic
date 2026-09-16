@@ -6,7 +6,7 @@
 # What a fix for each issue retires. Counts are derived from the rows below,
 # so this legend cannot claim a coverage the rows do not have.
 #   #629    3 cells  an alias-qualified variant value emits no member
-#   #653   53 cells  a declaration shadows a built-in type name
+#   #653    1 cells  a declaration shadows a built-in type name
 #   #661   10 cells  an alias shadows a built-in type name
 #   #711    3 cells  a trait-typed position emits an undefined C# type
 #   #810   38 cells  an intrinsic lowers on a receiver that has no such member
@@ -101,68 +101,16 @@ member/toUpper/call-result | invariant-violation [CS1061] | #810
 member/toUpper/constructor-path | invariant-violation [CS1061] | #810
 member/values/constructor-path | invariant-violation [CS1061] | #810
 name/Boolean/alias | invariant-violation [CS1503] | #661
-name/Boolean/entity | invariant-violation [CS0117] | #653
-name/Boolean/error | invariant-violation [CS0117] | #653
-name/Boolean/shape | invariant-violation [CS0117] | #653
-name/Boolean/union | invariant-violation [CS0117] | #653
 name/Bytes/alias | invariant-violation [CS1503] | #661
-name/Bytes/entity | invariant-violation [CS0117] | #653
-name/Bytes/error | invariant-violation [CS0117] | #653
-name/Bytes/shape | invariant-violation [CS0117] | #653
-name/Bytes/union | invariant-violation [CS0117] | #653
 name/Date/alias | invariant-violation [CS1503] | #661
-name/Date/entity | invariant-violation [CS0117] | #653
-name/Date/error | invariant-violation [CS0117] | #653
-name/Date/shape | invariant-violation [CS0117] | #653
-name/Date/union | invariant-violation [CS0117] | #653
 name/DateTime/alias | invariant-violation [CS1503] | #661
-name/DateTime/entity | invariant-violation [CS0117] | #653
-name/DateTime/error | invariant-violation [CS0117] | #653
-name/DateTime/shape | invariant-violation [CS0117] | #653
-name/DateTime/union | invariant-violation [CS0117] | #653
-name/Decimal/entity | invariant-violation [CS0117] | #653
-name/Decimal/error | invariant-violation [CS0117] | #653
-name/Decimal/shape | invariant-violation [CS0117] | #653
-name/Decimal/union | invariant-violation [CS0117] | #653
 name/Duration/alias | invariant-violation [CS1503] | #661
-name/Duration/entity | invariant-violation [CS0117] | #653
-name/Duration/error | invariant-violation [CS0117] | #653
-name/Duration/shape | invariant-violation [CS0117] | #653
-name/Duration/union | invariant-violation [CS0117] | #653
 name/Instant/alias | invariant-violation [CS1503] | #661
-name/Instant/entity | invariant-violation [CS0117] | #653
-name/Instant/error | invariant-violation [CS0117] | #653
-name/Instant/shape | invariant-violation [CS0117] | #653
 name/Instant/trait | invariant-violation [CS1061] | #653
-name/Instant/union | invariant-violation [CS0117] | #653
 name/Int32/alias | invariant-violation [CS1503] | #661
-name/Int32/entity | invariant-violation [CS0117] | #653
-name/Int32/error | invariant-violation [CS0117] | #653
-name/Int32/shape | invariant-violation [CS0117] | #653
-name/Int32/union | invariant-violation [CS0117] | #653
-name/Int64/entity | invariant-violation [CS0117] | #653
-name/Int64/error | invariant-violation [CS0117] | #653
-name/Int64/shape | invariant-violation [CS0117] | #653
-name/Int64/union | invariant-violation [CS0117] | #653
-name/Integer/entity | invariant-violation [CS0117, CS1503] | #653
-name/Integer/error | invariant-violation [CS0117] | #653
-name/Integer/shape | invariant-violation [CS0117] | #653
-name/Integer/union | invariant-violation [CS0117] | #653
 name/String/alias | invariant-violation [CS1503] | #661
-name/String/entity | invariant-violation [CS0117] | #653
-name/String/error | invariant-violation [CS0117] | #653
-name/String/shape | invariant-violation [CS0117] | #653
-name/String/union | invariant-violation [CS0117] | #653
 name/Time/alias | invariant-violation [CS1503] | #661
-name/Time/entity | invariant-violation [CS0117] | #653
-name/Time/error | invariant-violation [CS0117] | #653
-name/Time/shape | invariant-violation [CS0117] | #653
-name/Time/union | invariant-violation [CS0117] | #653
 name/Uuid/alias | invariant-violation [CS1503] | #661
-name/Uuid/entity | invariant-violation [CS0117] | #653
-name/Uuid/error | invariant-violation [CS0117] | #653
-name/Uuid/shape | invariant-violation [CS0117] | #653
-name/Uuid/union | invariant-violation [CS0117] | #653
 position/tag/container-element | invariant-violation [CS0246] | #822
 position/tag/field | invariant-violation [CS0246] | #822
 position/tag/parameter | invariant-violation [CS0246, CS1503] | #822

@@ -10,6 +10,78 @@ namespace Trulic.Compiler.Tests.E2E;
 public class MemberSurfaceE2ETests
 {
     [Theory]
+    [InlineData(false, "example")]
+    [InlineData(true, "example")]
+    [InlineData(false, "variant")]
+    [InlineData(true, "variant")]
+    public void MappedBuiltInNameNonHostStaticValue_LocalAndImported_IsRejected(
+        bool imported,
+        string declarationKind)
+    {
+        var example = declarationKind == "example";
+        var modules = BuiltInOwnerModules(
+            imported,
+            example
+                ? """
+                  shape String {
+                    N: Integer
+                    example TrulicOnly { N: 1 }
+                  }
+                  """
+                : "union Uuid { TrulicOnly(N: Integer) }",
+            example
+                ? "pure Read(): Integer { return String.TrulicOnly.N; }"
+                : "pure Read(): Uuid { return Uuid.TrulicOnly(1); }");
+
+        var error = Assert.Single(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            diagnostic => diagnostic.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.UndeclaredMember);
+        Assert.Contains("'TrulicOnly'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void MappedBuiltInNameInstanceField_ParameterAndNested_LocalAndImported_IsRejected(
+        bool imported,
+        bool nested)
+    {
+        var modules = BuiltInInstanceOwnerModules(imported, nested);
+
+        var error = Assert.Single(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            diagnostic => diagnostic.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.UndeclaredMember);
+        Assert.Contains("'LocalDateTime'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeclarationWhoseTypeTheEmitterOwns_LocalAndImported_Emits(
+        bool imported)
+    {
+        var modules = BuiltInOwnerModules(
+            imported,
+            "shape Clock { Code: Integer }",
+            """
+            pure Read(z: Clock): Integer
+              verify "reads" { (Clock { Code: 1 }) == 1 }
+            { return z.Code; }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(diagnostic => diagnostic.Severity ==
+                Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, errors.Select(error => $"  {error.Code}: {error.Message}")));
+        AssertEmits(modules, "DeclaredClockOwner");
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void MappedBuiltInNameExampleCollision_LocalAndImported_IsRejected(bool imported)
@@ -273,6 +345,23 @@ public class MemberSurfaceE2ETests
                 {{declaration}}
                 """));
         return modules;
+    }
+
+    private static List<Trulic.Compiler.Ast.ModuleDecl> BuiltInInstanceOwnerModules(
+        bool imported,
+        bool nested)
+    {
+        const string declaration = """
+            shape HostLocal { Hour: Integer }
+            shape Instant { LocalDateTime: HostLocal }
+            """;
+        var function = nested
+            ? """
+              shape Envelope { Moment: Instant }
+              pure Read(e: Envelope): Integer { return e.Moment.LocalDateTime.Hour; }
+              """
+            : "pure Read(i: Instant): Integer { return i.LocalDateTime.Hour; }";
+        return BuiltInOwnerModules(imported, declaration, function);
     }
 
     private static void AssertEmits(

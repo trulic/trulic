@@ -7,6 +7,55 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class MemberSurfaceAnalyzerTests
 {
     [Fact]
+    public void MappedBuiltInDeclarationNonHostStaticValue_DoesNotOwnTheEmittedHead()
+    {
+        var errors = Analyze("""
+            module Test.BuiltInNameOwner
+            shape String {
+              N: Integer
+              example TrulicOnly { N: 1 }
+            }
+            pure Read(): Integer
+              verify "reads" { () == 1 }
+            { return String.TrulicOnly.N; }
+            """);
+
+        var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
+        Assert.Contains("'TrulicOnly'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MappedBuiltInDeclarationField_DoesNotOwnTheEmittedReceiver()
+    {
+        var errors = Analyze("""
+            module Test.BuiltInInstanceOwner
+            shape HostLocal { Hour: Integer }
+            shape Instant { LocalDateTime: HostLocal }
+            pure Read(i: Instant): Integer
+              verify "hour" { (Instant("2026-01-01T00:00:00Z")) == 0 }
+            { return i.LocalDateTime.Hour; }
+            """);
+
+        var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
+        Assert.Contains("'LocalDateTime'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AliasOfMappedBuiltInDeclaration_DoesNotOpenItsDeclaredFields()
+    {
+        var errors = Analyze("""
+            module Test.BuiltInAliasOwner
+            shape HostLocal { Hour: Integer }
+            shape Instant { LocalDateTime: HostLocal }
+            type Wrapped: Instant
+            pure Read(w: Wrapped): Integer { return w.LocalDateTime.Hour; }
+            """);
+
+        var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
+        Assert.Contains("'LocalDateTime'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MappedBuiltInDeclarationExample_DoesNotOverrideTheEmittedHostHead()
     {
         var errors = Analyze("""

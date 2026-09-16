@@ -1,2 +1,2 @@
-status: invariant-violation CS1955
+status: rejected TRULIC2123
 issue: #739

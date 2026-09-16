@@ -82,19 +82,20 @@ internal static class MemberSurfaceAnalyzer
             return (member.MemberName, MemberLocation(member));
         }
 
-        if (ExpressionTypes.ResolveDeclaredTypeRef(member, site.Scope, site.Types, analysis) is not null)
-            return null;
         if (temporalMembers.ContainsKey(new TemporalMembers.Site(
                 member.Location, member.End, 0)))
-            return null;
-        if (member.Object is IdentifierExpr id
-            && IsProjectionStateMember(id.Name, member.MemberName, site, module))
             return null;
         if (member.MemberName == "Value"
             && receiver is not null
             && analysis.ResolveBaseType(receiver) is { AliasHops: > 0 })
             return null;
-
+        if (member.Object is IdentifierExpr id
+            && IsProjectionStateMember(id.Name, member.MemberName, site, module))
+            return null;
+        if (EmitterUsesMappedBuiltInOwner(receiver, analysis, builtInNamesOwnedInCSharp))
+            return (member.MemberName, MemberLocation(member));
+        if (ExpressionTypes.ResolveDeclaredTypeRef(member, site.Scope, site.Types, analysis) is not null)
+            return null;
         // The inner member is also a selected site. Report the first bad hop once.
         if (receiver is null
             && ExpressionTypes.ResolveMemberPath(member.Object, site.Scope, site.Types, analysis) is not null)
@@ -142,17 +143,19 @@ internal static class MemberSurfaceAnalyzer
                     || (builtInNamesOwnedInCSharp.Contains(emittedHead)
                         && CommonEmitter.NamesThisTierMapped.Contains(emittedHead)));
             if (SymbolTable.IsBuiltInTypeName(emittedHead)
-                && !emitterOwnsHead
-                && (!declaredStaticValue
-                    || HostStaticMember(emittedHead, emittedParts.ElementAtOrDefault(1))))
+                && !emitterOwnsHead)
             {
                 return StaticRefusal(
-                    path, emittedParts, path.Parts.Count - emittedParts.Count, called, analysis);
+                    path, emittedParts, path.Parts.Count - emittedParts.Count,
+                    called, declaredStaticValue, analysis);
             }
             firstValueCount = FirstValuePrefix(path, site, analysis);
             if (firstValueCount == 0) return null;
         }
 
+        if (MappedReceiverRefusal(
+                path, site, analysis, temporalMembers, builtInNamesOwnedInCSharp) is { } refusal)
+            return refusal;
         if (ExpressionTypes.ResolveDeclaredTypeRef(
                 path, declarationScope, declarationTypes, analysis) is not null)
             return null;
@@ -218,28 +221,60 @@ internal static class MemberSurfaceAnalyzer
         };
     }
 
-    private static bool HostStaticMember(string head, string? member)
+    private static (string Member, SourceLocation Location)? MappedReceiverRefusal(
+        QualifiedIdentifierExpr path,
+        BoundSite site,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<TemporalMembers.Site, TemporalMembers.Member> temporalMembers,
+        IReadOnlyCollection<string> builtInNamesOwnedInCSharp)
     {
-        if (member is null) return false;
-        var mapped = CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(head);
-        var hostType = mapped switch
+        for (var index = 1; index < path.Parts.Count; index++)
         {
-            "long" => typeof(long),
-            "int" => typeof(int),
-            "decimal" => typeof(decimal),
-            "string" => typeof(string),
-            "bool" => typeof(bool),
-            "Guid" => typeof(Guid),
-            "DateTimeOffset" => typeof(DateTimeOffset),
-            "System.DateTime" => typeof(DateTime),
-            "TimeSpan" => typeof(TimeSpan),
-            _ when mapped.StartsWith("Trulic.Runtime.", StringComparison.Ordinal) =>
-                typeof(Trulic.Runtime.Zone).Assembly.GetType(mapped),
-            _ => typeof(DateTime).Assembly.GetType("System." + mapped)
-        };
-        return hostType?.GetMember(
-            member,
-            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).Length > 0;
+            if (temporalMembers.ContainsKey(new TemporalMembers.Site(
+                    path.Location, path.End, index)))
+                continue;
+            var receiver = index == 1
+                ? (AstNode)new IdentifierExpr(path.Parts[0], path.Location)
+                : new QualifiedIdentifierExpr([.. path.Parts.Take(index)], path.Location);
+            var receiverType = ExpressionTypes.ResolveBoundType(
+                receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            if (path.Parts[index] == "Value"
+                && receiverType is not null
+                && analysis.ResolveBaseType(receiverType) is { AliasHops: > 0 })
+            {
+                continue;
+            }
+            if (EmitterUsesMappedBuiltInOwner(
+                    receiverType, analysis, builtInNamesOwnedInCSharp))
+            {
+                return (path.Parts[index], SegmentLocation(path, index));
+            }
+        }
+        return null;
+    }
+
+    private static bool EmitterUsesMappedBuiltInOwner(
+        BoundType? receiver,
+        ModuleAnalysis analysis,
+        IReadOnlyCollection<string> builtInNamesOwnedInCSharp)
+    {
+        var resolved = receiver is null ? null : analysis.ResolveBaseType(receiver);
+        if (resolved is { AliasHops: > 0 })
+            return true;
+
+        if (receiver?.Identity is not BoundTypeIdentity.Declared declared
+            || !SymbolTable.IsBuiltInTypeName(declared.Name, includeErrorTypes: true)
+            || CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(declared.Name)
+                == declared.Name)
+        {
+            return false;
+        }
+
+        if (analysis.DeclarationOf(receiver)?.Declaration is TraitDecl)
+            return false;
+
+        return !builtInNamesOwnedInCSharp.Contains(declared.Name)
+            || !CommonEmitter.NamesThisTierMapped.Contains(declared.Name);
     }
 
     private static (string Member, SourceLocation Location)? StaticRefusal(
@@ -247,13 +282,15 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyList<string> parts,
         int sourceOffset,
         bool called,
+        bool declaredStaticValue,
         ModuleAnalysis analysis)
     {
         var head = parts[0];
 
         // These owners validate their complete static surface and provide the
         // more specific constructor diagnostics.
-        if (BuiltInConstructors.Of(head) is not null || head == "Bytes")
+        if (!declaredStaticValue
+            && (BuiltInConstructors.Of(head) is not null || head == "Bytes"))
             return null;
 
         if (parts.Count < 2) return null;

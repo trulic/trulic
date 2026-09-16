@@ -2867,6 +2867,11 @@ a receiver does not have.
 
 An intrinsic receiver the compiler cannot type is not judged by this table.
 The closed member surface still refuses an undeclared member as `TRULIC2123`.
+Declared fields count only when the emitted receiver is that declaration. A
+shape, entity, union, error, or alias whose built-in name still emits as the
+host scalar cannot reopen either a static or a value-member path; the first
+such hop is `TRULIC2123`. An alias wrapper exposes its language-defined
+`.Value`, but it does not expose fields from the wrapped declaration directly.
 An alias is judged by the type it refines, and the intrinsic refusal names both
 — `'keys' is not a member of 'Email', an alias over 'String'`.
 

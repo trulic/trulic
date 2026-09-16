@@ -93,7 +93,10 @@ public static class CommonEmitter
     /// <para>
     /// Scoped to these two names ON PURPOSE. <c>Instant</c>, <c>Date</c>,
     /// <c>Boolean</c> and the rest behave the same way and predate this tier.
-    /// That is #653's family, and #812 tracks this arm. A partial close would
+    /// That is #653's family, and #812 tracks this arm. MemberSurfaceAnalyzer
+    /// now refuses declaration-owned member paths when this table still maps
+    /// their owner to a host scalar. Type positions and imported-name
+    /// ambiguity remain separate #653 routes. A partial emitter close would
     /// make an imported <c>shape Zone</c> legal while an imported
     /// <c>shape Boolean</c> stays broken. #653's scalar-ABI half needs its own
     /// tier. There the built-in maps to <c>bool</c>, <c>string</c> or
