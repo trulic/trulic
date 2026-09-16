@@ -55,6 +55,12 @@ this row describes the derived half only.
 
 ### Cannot generate the input
 
+A case-insensitive filesystem cannot create sibling folders whose names differ
+only by case. `ModuleNamesFolderModeTests.FolderMode_SiblingFolderCollisions_FollowTheFilesystem`
+checks whether the fixture creates distinct folders and also covers hyphen versus
+underscore collisions. `ModuleIdentityTests.Folders_SiblingsDifferingByCaseOnly_ReportTRULIC2073`
+checks the case-collision rule with explicit paths on every host.
+
 Text edits can leave a fixture unchanged when its newline convention differs
 from the edit pattern. `WorkflowYaml.Fixture` normalizes workflow fixtures before
 edits; `WorkflowCrashDumpTests.FixtureEdits_RemoveTheCreateStep_WithEitherLineEnding`

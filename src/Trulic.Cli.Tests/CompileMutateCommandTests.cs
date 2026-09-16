@@ -693,17 +693,18 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("Entangled.trulic", NoOracleSource);
         var baselinePath = Path.Combine(_dir, "new-baseline.json");
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
             "mutate", "--input", _dir, "--fail-on", "indistinguishable",
-            "--write-baseline", baselinePath);
+            "--write-baseline", baselinePath, "--format", "json");
 
         Assert.Equal(4, exit);
         Assert.False(File.Exists(baselinePath), $"baseline written from a run that assessed nothing: {baselinePath}");
-        Assert.Contains(
+        Assert.Equal(
             $"Mutation baseline not written to {baselinePath}: this run assessed no variant, "
-            + "so its Logic Hashes would ratchet on no measurement.",
-            output,
-            StringComparison.Ordinal);
+            + "so its Logic Hashes would ratchet on no measurement." + Environment.NewLine
+            + "Mutation run assessed nothing: 1 of 1 variant(s) report no independent oracle "
+            + "and none entered the denominator." + Environment.NewLine,
+            stderr);
     }
 
     [Fact]
@@ -714,18 +715,20 @@ public sealed class CompileMutateCommandTests : IDisposable
         // in the output pointing at it.
         var baselinePath = Path.Combine(_dir, "bl.json");
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--allow-empty", "--write-baseline", baselinePath);
+        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--allow-empty", "--write-baseline", baselinePath, "--format", "json");
 
         Assert.Equal(0, exit);
         Assert.False(File.Exists(baselinePath), $"empty run wrote a baseline: {baselinePath}");
         // The message names the path, not only the reason: the scripted case
         // above needs to know WHICH file is missing.
-        Assert.Contains(
-            $"Mutation baseline not written to {baselinePath}: this run derived no variant, "
-            + "so its Logic Hashes would ratchet on no measurement.",
-            output,
-            StringComparison.Ordinal);
+        Assert.Equal(
+            $"No .trulic files found in {_dir} (--allow-empty)." + Environment.NewLine
+            + $"Mutation baseline not written to {baselinePath}: this run derived no variant, "
+            + "so its Logic Hashes would ratchet on no measurement." + Environment.NewLine
+            + "Mutation run derived no variant: this measures the catalog's reach, not the verify surface."
+            + Environment.NewLine,
+            stderr);
     }
 
     [Fact]
@@ -737,16 +740,17 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("Entangled.trulic", NoOracleSource);
         var baselinePath = Path.Combine(_dir, "new-baseline.json");
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--write-baseline", baselinePath);
+        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--write-baseline", baselinePath, "--format", "json");
 
         Assert.Equal(0, exit);
         Assert.False(File.Exists(baselinePath), $"baseline written from an unmeasured run: {baselinePath}");
-        Assert.Contains(
+        Assert.Equal(
             $"Mutation baseline not written to {baselinePath}: this run assessed no variant, "
-            + "so its Logic Hashes would ratchet on no measurement.",
-            output,
-            StringComparison.Ordinal);
+            + "so its Logic Hashes would ratchet on no measurement." + Environment.NewLine
+            + "Mutation run assessed nothing: 1 of 1 variant(s) report no independent oracle "
+            + "and none entered the denominator." + Environment.NewLine,
+            stderr);
     }
 
     [Fact]

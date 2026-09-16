@@ -233,8 +233,7 @@ jobs:
           path: coverage/*.xml
           retention-days: 1
 
-  # The Linux suites exercise the versioned host-ICU loader. This narrow cell
-  # exercises the unsuffixed Windows ICU exports on every review head.
+  # Exercises Windows ICU exports, output conventions, and filesystem casing.
   windows-collation:
     if: github.event.pull_request.draft == false
     runs-on: windows-latest
@@ -254,6 +253,15 @@ jobs:
 
       - name: Windows host ICU loader tests
         run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests"
+
+      - name: Windows CLI tests
+        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
+
+      - name: Windows hover tests
+        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests"
+
+      - name: Counterexample culture tests
+        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText"
 
       - name: Upload crash dumps
         if: failure()

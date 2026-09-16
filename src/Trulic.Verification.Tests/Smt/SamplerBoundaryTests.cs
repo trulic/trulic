@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
@@ -33,6 +34,38 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class SamplerBoundaryTests
 {
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("sv-SE")]
+    [InlineData("de-DE")]
+    public void Counterexample_UsesInvariantNumericText(string culture)
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            var result = Sample("""
+                module Test.CounterexampleCulture
+                error RangeError { Outside }
+                type Narrow: Decimal
+                  check value >= 0.0 && value < 1.0 rejects RangeError.Outside
+                pure Id(n: Narrow): Decimal
+                  verify "inside" { (0.5) == 0.5 }
+                  conjecture "not the edge" forall (n) {
+                    (n) != 0.9999999999999999999999999999
+                  }
+                { return n; }
+                """);
+
+            Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
+            Assert.Equal("counter-example at case 13: n = 0.9999999999999999999999999999", result.Detail);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     /// <summary>Every fixture in this suite passes semantic analysis first.
     /// Production aborts before either tier when analysis reports an error, so
     /// an assertion over a fixture no gate admits pins a verdict no user can

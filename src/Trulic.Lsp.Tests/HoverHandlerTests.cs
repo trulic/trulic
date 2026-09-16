@@ -4,6 +4,37 @@ namespace Trulic.Lsp.Tests;
 
 public class HoverHandlerTests
 {
+    public static IEnumerable<object[]> HoverLineEndings()
+    {
+        var declarations = new (string Source, string Signature)[]
+        {
+            ("shape Sample { Value: Decimal }", "shape Sample\n  Value: Decimal"),
+            ("union Sample {\n First\n Second(Value: Integer)\n}", "union Sample\n  First\n  Second(Value: Integer)"),
+            ("error Sample {\n First\n Second(Value: Integer)\n}", "error Sample\n  First\n  Second(Value: Integer)"),
+            ("trait Sample { Value: Decimal }", "trait Sample\n  Value: Decimal"),
+            ("type Sample: Decimal", "type Sample: Decimal"),
+            ("pure Sample(n: Integer): Integer { return n; }", "pure Sample(n: Integer): Integer"),
+        };
+        foreach (var newline in new[] { "\n", "\r\n" })
+            foreach (var (source, signature) in declarations)
+                yield return new object[] { newline, source, signature };
+    }
+
+    [Theory]
+    [MemberData(nameof(HoverLineEndings))]
+    public void Handle_UsesLfForSignaturesAndDocumentation(string newline, string declaration, string signature)
+    {
+        var workspace = new TrulicWorkspace();
+        var source = string.Join(newline, "module Test.Hover", "/// First line.", "/// Second line.", declaration.ReplaceLineEndings(newline));
+        workspace.OpenDocument("file:///line-endings.trulic", source);
+
+        var column = declaration.IndexOf("Sample", StringComparison.Ordinal) + 1;
+        var result = HoverProvider.GetHover(workspace, "file:///line-endings.trulic", 4, column);
+
+        Assert.NotNull(result);
+        Assert.Equal($"```trulic\n{signature}\n```\n---\nFirst line.\nSecond line.\n", result.Markdown);
+    }
+
     private const string TestModule = """
         module Test.Hover
 

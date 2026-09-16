@@ -1020,7 +1020,7 @@ public sealed class ConjectureSampler
     }
 
     private static string FormatAssignment(Dictionary<string, object> a) =>
-        string.Join(", ", a.Select(kv => $"{kv.Key} = {kv.Value}"));
+        string.Join(", ", a.Select(kv => FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
 
     /// <summary>
     /// Tiny tree-walking interpreter — covers the same expression surface as
