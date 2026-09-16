@@ -77,11 +77,24 @@ public class DerivedProseClaimTests
         var root = GoldenFile.RepoRoot();
         var fromDisk = GovernedFilesFromDisk(root).ToArray();
         var fromGit = CitationIntegrityTests.TrackedFiles()
-            .Where(IsGovernedPath)
+            .Where(path => IsTrackedCorpusPath(root, path))
             .OrderBy(path => path, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(fromGit, fromDisk);
+        Assert.Equal(string.Empty, CorpusMismatchReport(fromGit, fromDisk));
+    }
+
+    [Fact]
+    public void TheCorpusComparison_ReportsCleanFileOmissionsAndAdditions()
+    {
+        var tracked = new[] { "docs/rules.md", "src/Clean.cs" };
+
+        Assert.Equal(
+            "missing from scanner: src/Clean.cs" + Environment.NewLine,
+            CorpusMismatchReport(tracked, ["docs/rules.md"]));
+        Assert.Equal(
+            "not tracked: src/Extra.trulic" + Environment.NewLine,
+            CorpusMismatchReport(tracked, [.. tracked, "src/Extra.trulic"]));
     }
 
     [Fact]
@@ -272,6 +285,39 @@ public class DerivedProseClaimTests
             .Concat(Directory.EnumerateFiles(Path.Combine(root, "docs"), "*", SearchOption.AllDirectories))
             .Where(IsGovernedPath)
             .OrderBy(path => path, StringComparer.Ordinal);
+
+    private static string CorpusMismatchReport(
+        IEnumerable<string> tracked,
+        IEnumerable<string> scanned)
+    {
+        var expected = tracked.ToHashSet(StringComparer.Ordinal);
+        var actual = scanned.ToHashSet(StringComparer.Ordinal);
+        var report = new StringBuilder();
+
+        foreach (var path in expected.Except(actual, StringComparer.Ordinal)
+                     .OrderBy(path => path, StringComparer.Ordinal))
+        {
+            report.AppendLine("missing from scanner: " + path);
+        }
+
+        foreach (var path in actual.Except(expected, StringComparer.Ordinal)
+                     .OrderBy(path => path, StringComparer.Ordinal))
+        {
+            report.AppendLine("not tracked: " + path);
+        }
+
+        return report.ToString();
+    }
+
+    private static bool IsTrackedCorpusPath(string root, string path)
+    {
+        var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
+        return (relative.StartsWith("src/", StringComparison.Ordinal)
+                && (relative.EndsWith(".cs", StringComparison.Ordinal)
+                    || relative.EndsWith(".trulic", StringComparison.Ordinal)))
+            || (relative.StartsWith("docs/", StringComparison.Ordinal)
+                && relative.EndsWith(".md", StringComparison.Ordinal));
+    }
 
     private static bool IsGovernedPath(string path)
     {
