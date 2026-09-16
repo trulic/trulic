@@ -123,12 +123,12 @@ public class MutationBlindSpotMapTests
     /// <summary>
     /// The permitted READS. The accessor forms are suffixes of the token, since
     /// the summary line carries prose around its join and prose is free to move;
-    /// the two truth tests are whole statements, because <c>faults:</c> is also
-    /// how Python spells an annotated assignment and a walrus, and a read that
-    /// admits a write is not a read.
+    /// the truth test starts a whole <c>if</c> condition, because <c>faults:</c>
+    /// is also how Python spells an annotated assignment and a walrus.
     /// </summary>
     private static readonly Regex FaultRead = new(
-        @"\bfaults(\.values\(\)|\.items\(\)|\.keys\(\))|^if (not )?faults:$", RegexOptions.Compiled);
+        @"\bfaults(\.values\(\)|\.items\(\)|\.keys\(\)|\.get\(""[^""]+""\))|^(if|elif) (not )?faults(?::| and .+:)$",
+        RegexOptions.Compiled);
 
     /// <summary>
     /// A binding of the name past its single creation — plain, augmented,
@@ -157,7 +157,7 @@ public class MutationBlindSpotMapTests
     /// publish must annotate and fail, whatever it stopped with. A later step
     /// stopping early is outside both, and is named in "What it cannot reach"
     /// below. This scan earns its place by firing at the edit rather than at the
-    /// scheduled run, and is worth extending when a new spelling appears — but it
+    /// hosted run, and is worth extending when a new spelling appears — but it
     /// is a helper, and over the step it covers the grid is the gate.
     /// </remarks>
     private static readonly Regex ScriptExit = new(
@@ -210,8 +210,8 @@ public class MutationBlindSpotMapTests
             "the README badge and per-shard table; separate Runtime report artifact",
             rows["Published as"][0]);
         Assert.Equal(
-            "the compiler badge and table are withheld when the aggregate raises a derived fault; "
-            + "the Runtime job fails on an invalid report and uploads it for inspection",
+            "the whole compiler score has a floor; the hosted aggregate also refuses incomplete runs; "
+            + "Runtime fails only on an invalid report",
             rows["Can fail the build"][0]);
     }
 
@@ -274,10 +274,6 @@ public class MutationBlindSpotMapTests
     [Fact]
     public void MapsStrykerTriggers_AreExactlyTheWorkflowsOwn() =>
         AssertBlockMatches("derived:stryker-triggers", TriggerKeys(MutationWorkflowPath));
-
-    [Fact]
-    public void MapsStrykerSchedule_IsExactlyTheWorkflowsCron() =>
-        AssertBlockMatches("derived:stryker-schedule", ScheduleCrons());
 
     [Fact]
     public void MapsStrykerFailModes_AreExactlyTheAggregatesOwn() =>
@@ -399,7 +395,7 @@ public class MutationBlindSpotMapTests
     /// <see cref="WorkflowMutationHonestyTests"/> runs the aggregate's own script
     /// over synthetic surfaces and is the authority on what a run DOES with one.
     /// It never reads this file. A README that loses its surface therefore merges
-    /// green, and from the next scheduled run onward the aggregate refuses to
+    /// green, and from the next manually dispatched run onward the aggregate refuses to
     /// publish — correctly — so the badge freezes at its last value with nothing
     /// but an annotation in a run summary to say why. This fires at the edit
     /// instead, which is the argument <see cref="ScriptExit"/> already makes for
@@ -561,43 +557,7 @@ public class MutationBlindSpotMapTests
     }
 
     /// <summary>
-    /// The cron expressions the workflow schedules itself on. The trigger block
-    /// above derives that <c>schedule</c> is a key; this derives the cadence that
-    /// key sets, so the one word a reader would otherwise write for it in prose
-    /// has an owner that fails when the cron moves.
-    ///
-    /// <para>Every entry must carry a <c>cron</c>. A schedule entry read as
-    /// nothing would drop a cadence the workflow runs on out of the block while
-    /// the comparison stayed green, which is the same silence as omitting it.</para>
-    /// </summary>
-    private static SortedDictionary<string, List<string>> ScheduleCrons()
-    {
-        var on = Child(WorkflowRoot(MutationWorkflowPath), "on") as YamlMappingNode;
-        Assert.True(on is not null, MutationWorkflowPath + " has no top-level 'on:' mapping.");
-
-        var entries = Child(on!, "schedule") as YamlSequenceNode;
-        Assert.True(
-            entries is not null,
-            MutationWorkflowPath + " has no 'on.schedule' sequence, so the map's cadence block "
-            + "would state a cadence nothing runs on.");
-
-        var crons = entries!.Children
-            .Select(entry => Scalar(entry, "cron"))
-            .OfType<string>()
-            .OrderBy(cron => cron, StringComparer.Ordinal)
-            .ToList();
-
-        Assert.True(
-            crons.Count == entries.Children.Count && crons.Count > 0,
-            MutationWorkflowPath + " schedules " + entries.Children.Count + " entries and "
-            + crons.Count + " of them carry a `cron`. An entry this reads as nothing is a "
-            + "cadence the workflow keeps and the map does not state.");
-
-        return new SortedDictionary<string, List<string>>(StringComparer.Ordinal) { ["schedule"] = crons };
-    }
-
-    /// <summary>
-    /// Every way the scheduled run can refuse to publish: the mode the aggregate
+    /// Every way the hosted run can refuse to publish: the mode the aggregate
     /// keys its fault under, and the condition that raises it.
     ///
     /// <para>Reading the guard rather than the message is deliberate: a message
@@ -716,8 +676,8 @@ public class MutationBlindSpotMapTests
                 "The aggregate mentions the fault set at '" + line
                 + "' in a form this gate does not recognise. The permitted forms are its one "
                 + "creation, a whole-statement `faults[\"<mode>\"] = ` raise under a top-level `if`, "
-                + "and the reads `faults.values()`, `faults.items()`, `faults.keys()` anywhere on "
-                + "a line, or `if faults:` / `if not faults:` as the whole line. "
+                + "and the reads `faults.values()`, `faults.items()`, `faults.keys()`, `faults.get()` anywhere on "
+                + "a line, or a top-level `if`/`elif` condition that starts with a truth test of `faults`. "
                 + "Anything else could raise a mode the map would not state, so it is refused rather "
                 + "than read: add the raise in the canonical form, or teach this gate the new form "
                 + "and say in the map what it means.");

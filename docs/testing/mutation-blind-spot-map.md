@@ -14,11 +14,11 @@ question of every entry below; AGENTS.md § Testing guidelines states it.
 |---|---|---|
 | Mutates | C# source of `Trulic.Compiler` and `Trulic.Runtime` | dogfooded `.trulic` modules |
 | Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, on the triggers derived below |
-| Can fail the build | the compiler badge and table are withheld when the aggregate raises a derived fault; the Runtime job fails on an invalid report and uploads it for inspection | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
+| Can fail the build | the whole compiler score has a floor; the hosted aggregate also refuses incomplete runs; Runtime fails only on an invalid report | yes, in the two modes derived below (AGENTS.md § Dogfooding states the policy) |
 | Catalog | Stryker's, at `"mutation-level": "Standard"` | `MutationOp`, a closed union (ADR-0019) |
 | Published as | the README badge and per-shard table; separate Runtime report artifact | per-declaration diagnostics; no badge |
 
-The compiler badge's published number gates nothing. The gate publishes no number.
+The compiler floor applies to the scope named beside the badge, not to the repository as a whole.
 
 Both halves of that row are derived. These are the conditions under which the
 compiler aggregate refuses to publish its badge and table, keyed by the mode its annotation names, read
@@ -30,10 +30,13 @@ out of the aggregate's own script — as far as that reading reaches, which
 - `shard-reports` → `shard_count < EXPECTED_SHARDS`
 - `scored-mutants` → `score is None`
 - `readme-markers` → `absent_markers`
+- `score-floor` → `not faults and score < SCORE_FLOOR`
 <!-- derived:stryker-fail-modes end -->
 
 A run raising any of them fails the aggregate job, annotates each mode it raised,
-and leaves the README badge at its previous value. `shard-reports` counts the
+and leaves the README badge at its previous accepted value. `score-floor` is
+raised only for a complete run; incomplete runs receive no score verdict.
+`shard-reports` counts the
 shards that SCORED, not the shards that uploaded: a report whose mutants all
 came back `CompileError` fills a slot in the expected count while its subtree
 went unmeasured. `readme-markers` is the surface rather than the measurement: a
@@ -83,14 +86,14 @@ recover from the number:
 
 - A mutant that only the E2E, verification, LSP, CLI or testing-harness suites
   kill still counts against the score. `test-projects` names one project, and
-  the scheduled baseline runs each shard against it.
+  a full local run and each hosted shard run against it.
 - The badge excludes every other project. The separate Runtime baseline measures
   `Trulic.Runtime` and publishes its report as a distinct workflow artifact.
 - Raising the score and pinning more behaviour are different acts. The deep
   all-suites sweep, where a mutant must survive every suite, does not fit a
   hosted runner's six-hour limit and is a local overnight run (CONTRIBUTING,
   § Mutation Testing).
-- The number covers every shard the matrix declares, or it is not published at
+- The hosted number covers every shard the matrix declares, or it is not published at
   all: a run that lost a shard raises one of the modes above, fails its
   aggregate job and leaves the badge alone, so the ratio is never taken over a
   subset (`WorkflowMutationHonestyTests`). What that costs the reader is
@@ -106,7 +109,7 @@ threshold and the exclusions, as `stryker-config.json` states them:
 - `project` → `Trulic.Compiler.csproj`
 - `test-projects` → `src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj`
 - `mutation-level` → `Standard`
-- `thresholds.break` → `0`
+- `thresholds.break` → `65`
 - `mutate` → `!**/obj/**/*.cs` `!**/bin/**/*.cs` `!**/*.g.cs` `!**/*.Generated.cs`
 <!-- derived:stryker-scope end -->
 
@@ -119,6 +122,20 @@ The Runtime baseline uses a separate configuration and report:
 - `thresholds.break` → `0`
 - `mutate` → `!**/obj/**/*.cs` `!**/bin/**/*.cs` `!**/*.g.cs` `!**/*.Generated.cs`
 <!-- derived:runtime-stryker-scope end -->
+
+The compiler baseline measured source
+`5701355a27d3618099af0bfed8e0db34489bbaa2` with Stryker.NET 4.14.2 and the
+compiler unit suite. Six reports produced 14,262 detected of 20,489 scored
+mutants (69.6081%). Three reports ran on GitHub/Linux and three on local/Windows,
+so this is mixed-platform evidence rather than a successful hosted run or a
+repeatability interval. All 588 timeouts count as detected; treating every one
+as survived gives 66.7382%. The initial 65% floor preserves that conservative
+sensitivity margin.
+
+Representative survivor triage found missing lifecycle, emitted-output,
+formatter-boundary, and diagnostic/output assertions. One ineffective git-root
+fixture was repaired with an executed red proof. Other sampled survivors remain
+in the score; no exclusion or ignore was added to raise it.
 
 The initial baseline at `6c26a7cad276863956604d517bbeacfa185974fc`, run on
 2026-09-08 with Stryker.NET 4.14.2, produced
@@ -144,19 +161,21 @@ unpaired high surrogate. Advancing then returns to the known different UTF-16
 units, so the decoded points cannot be equal. These remain reported survivors;
 the comparison contract belongs to [ADR-0032](../adr/0032-string-orders-by-code-point.md).
 
-Nothing schedules it per change:
+The hosted fallback runs only by manual dispatch:
 
 <!-- derived:stryker-triggers begin -->
-- `on` → `schedule` `workflow_dispatch`
+- `on` → `workflow_dispatch`
 <!-- derived:stryker-triggers end -->
 
-The cadence that `schedule` key sets is the workflow's own cron, and it is
-stated here and nowhere else — a word for it in prose restates a machine-readable
-value with nothing re-taking it:
+Every mutation job checks out the dispatch's selected commit. A branch or tag
+dispatch measures and reports that commit, but only a dispatch of `main` may
+update the README. The update uses an ordinary push, so it fails if `main`
+advanced after the measured commit.
 
-<!-- derived:stryker-schedule begin -->
-- `schedule` → `17 4 * * 1`
-<!-- derived:stryker-schedule end -->
+The manual hosted fallback is not known to complete. In run `35087624753`, the
+analysis and codegen-core jobs reached the configured four-hour limit. Only
+three of six shards produced scored reports, and the aggregate rejected the
+incomplete run. The workflow retains those limits and shard boundaries.
 
 `project` alone overstates what runs. `mutation.yml` records a single
 full-project job killed at exactly the runner's six-hour limit with no report
@@ -296,7 +315,7 @@ The distinction is the point of the file, so it is stated rather than implied.
 against `MutationOp` by reflection; `project`, `test-projects`,
 `mutation-level`, `thresholds.break` and `mutate` against
 `stryker-config.json` and `stryker-runtime-config.json`;
-the trigger set, the schedule's cron expressions, the subtree list and the
+the trigger set, the subtree list and the
 aggregate's fault modes — each mode against the condition guarding it — against
 `mutation.yml`; the gate's own triggers, its two modes and their projects
 against `dotnet-tests.yml`; the
