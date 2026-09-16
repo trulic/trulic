@@ -624,6 +624,12 @@ internal static class GateProvenanceAudit
             ["DecimalSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "ratification pins for one equality model, each over its own emitted program"),
+            ["DerivedProseClaimTests"] = new(
+                Derived, "TheRecognizedClaimPopulation_IsPinned",
+                "the claims come from C# comments, Trulic source, and Markdown under src/ and "
+                + "docs/. A separate Git reading bounds that file population, and the count and "
+                + "classification values come from their live policy owners",
+                Owner.Filling("tracked src/**/*.cs, src/**/*.trulic, and docs/**/*.md")),
             ["DocExampleCompilationTests"] = new(
                 NoClaim, "",
                 "two named onboarding documents, one InlineData row each"),
