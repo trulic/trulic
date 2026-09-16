@@ -190,7 +190,7 @@ dotnet stryker --config-file stryker-runtime-config.json
 
 # Deep sweep: full project against every suite that exercises the compiler, so a
 # mutant must survive all of them. Exceeds CI's 6h runner limit, so run it here —
-# overnight, ideally on a many-core machine (beats CI's 4 vCPUs severalfold):
+# overnight, ideally on a many-core machine:
 dotnet stryker \
   --break-at 0 \
   --test-project src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj \
@@ -216,10 +216,11 @@ can't-happen defensive guard, by annotating the site with a justified
 real gaps rather than unreachable branches.
 
 Run full mutation sweeps locally by default. On a machine with capacity, start
-with at least four workers and tune `--concurrency` for that host; the configured
-progress reporter prints dots while the run works. The manual hosted fallback is
-[`mutation.yml`](.github/workflows/mutation.yml). Its trigger set is derived into
-the [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md). This
+with at least four workers and tune `--concurrency` for that host. In an
+interactive terminal, use Stryker's progress output to monitor the run. The
+manual hosted fallback is [`mutation.yml`](.github/workflows/mutation.yml). Its
+trigger set is derived into the
+[mutation blind-spot map](docs/testing/mutation-blind-spot-map.md). This
 fallback is not known to complete: in run `35087624753`, the analysis and
 codegen-core jobs reached their four-hour limits and only three of six reports
 were scored.
