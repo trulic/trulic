@@ -264,7 +264,7 @@ public class FormatterPrecedenceGridTests
 
     /// <summary>
     /// Every AST kind the formatter PRINTS, not only the kinds the expression
-    /// switch prints. <c>DocBuilder</c> has seven printers. <c>BuildBlock</c>,
+    /// switch prints. <c>DocBuilder</c> has four additional printers.
     /// <c>BuildStatement</c>, <c>BuildMatchArm</c>, <c>BuildTableRow</c>,
     /// <c>BuildPattern</c> and <c>BuildIndexedFieldAssignment</c> render kinds
     /// that never reach the expression switch. The marker probe reads those
@@ -1240,14 +1240,10 @@ public class FormatterPrecedenceGridTests
             ["BuildPattern"] = "comparison pattern operand",
             ["BuildFieldAssignment"] = "field value",
             ["BuildIndexedFieldAssignment"] = "indexed field value",
-            ["BuildBlock"] = "match arm return",
             ["BuildStatement"] = "match arm return",
-            ["BuildIfStatement"] = NoCell + "an `if` STATEMENT needs a block body, and this grid's cells "
-                + "are expressions; the snapshot corpus covers it",
             ["BuildDeclaration"] = NoCell + "it dispatches declarations, which no expression holds",
             ["BuildTopLevelItem"] = NoCell + "it dispatches top-level items, which no expression holds",
             ["BuildQuantified"] = NoCell + "a `proof` or `conjecture` block is a declaration member",
-            ["BuildInitBlock"] = NoCell + "an entity `init` block is a declaration member",
             ["FieldRelative"] = NoCell + "a colon-bound comparison lives in a `verify` expectation, which "
                 + "no expression holds; Snapshots/precedence-parens/bound-field-chain and the "
                 + "colon-bound rows of FormatterComparisonInverseGridTests cover it",

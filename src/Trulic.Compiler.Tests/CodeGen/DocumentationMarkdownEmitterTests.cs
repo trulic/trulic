@@ -330,6 +330,38 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void NestedBlockDocs_RenderAtTheirNamedOwners()
+    {
+        var md = EmitMarkdown("""
+            module Test.NestedDocs
+            union State {
+              A
+              B
+            }
+            shape Sample {
+              Status: State
+              /// The standard fixture.
+              example Standard { Status: State.A }
+              transitions on Status {
+                /// Advances the state.
+                Go() { A => B }
+                /// Checks the transition.
+                verify "go" { Go(Sample.Standard) is { Status: State.B } }
+              }
+            }
+            pure Identity(n: Integer): Integer
+              /// Checks the function.
+              verify "identity" { (1) == 1 }
+            { return n; }
+            """);
+
+        Assert.Contains("**Example `Standard`** — The standard fixture.", md);
+        Assert.Contains("- **Go** — Advances the state.", md);
+        Assert.Contains("- **go** — Checks the transition.", md);
+        Assert.Contains("- **identity** — Checks the function.", md);
+    }
+
+    [Fact]
     public void Function_WithRejectsAndCapabilities_RendersBothLines()
     {
         var md = EmitMarkdown("""

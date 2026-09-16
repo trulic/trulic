@@ -627,6 +627,9 @@ internal static class GateProvenanceAudit
             ["DocExampleCompilationTests"] = new(
                 NoClaim, "",
                 "two named onboarding documents, one InlineData row each"),
+            ["ExampleDocXmlCompilationTests"] = new(
+                NoClaim, "",
+                "two named example owners, one InlineData row each; each compiles the emitted C#"),
             ["DocCommentOwnershipTests"] = new(
                 Derived, "EveryDocumentedMember_HasExactlyOneSummary",
                 "the population is every project src/Trulic.sln declares, and each project's "

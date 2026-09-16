@@ -84,6 +84,7 @@ ModuleDecl @1:1-38:3
                 NotTagged: false
               SubjectExplicit: false
           Fulfills: []
+          Doc: <null>
       Body: Block @20:1-22:2
         Statements: [1]
           [0] ReturnStatement @21:3-21:20
@@ -136,6 +137,7 @@ ModuleDecl @1:1-38:3
                 NotTagged: false
               SubjectExplicit: false
           Fulfills: []
+          Doc: <null>
       Body: Block @28:1-30:2
         Statements: [1]
           [0] ReturnStatement @29:3-29:21
@@ -190,6 +192,7 @@ ModuleDecl @1:1-38:3
                 NotTagged: false
               SubjectExplicit: false
           Fulfills: []
+          Doc: <null>
       Body: Block @36:1-38:2
         Statements: [1]
           [0] ReturnStatement @37:3-37:13

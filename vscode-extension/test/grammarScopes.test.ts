@@ -992,6 +992,16 @@ describe("P14 — the verify header contract", () => {
   ].join("\n");
 
   it.each([
+    ["an example", ["shape S {", "  /// A fixture.", "  example One { Value: 1 }", "}"].join("\n")],
+    ["a named transition", ["transitions on Status {", "  /// Advances.", "  Go() { A => B }", "}"].join("\n")],
+    ["a nested verify", ["pure F(): Integer", "  /// Checks F.", '  verify "one" { (1) == 1 }', "{ return 1; }"].join("\n")],
+  ])("scopes a doc comment on %s", (_name, source) => {
+    const doc = tokens(source).find((token) => token.text.includes("///"));
+    expect(doc).toBeDefined();
+    expect(paintedScope(doc!)).toBe("comment.line.documentation.trulic");
+  });
+
+  it.each([
     ["a standalone header", STANDALONE, "meta.verify.trulic"],
     ["a header attached to a signature", ATTACHED, "meta.verify.attached.trulic"],
   ])("scopes %s", (_name, source, context) => {
