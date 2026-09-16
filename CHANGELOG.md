@@ -255,6 +255,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Sampled counterexamples use invariant numeric text on every locale.
+- LSP hover Markdown uses LF line endings on every host.
+
 - **A transition target's payload is checked, and it lowers (#979).**
   `Draft => Cancelled(reasn)` passed `compile check` and reached the host
   compiler as a raw CS0103. Two owners walked an arrow's guards and its `with`
