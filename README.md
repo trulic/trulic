@@ -283,7 +283,7 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 ## Mutation score
 
 <!-- mutation-score:start -->
-[![Mutation score](https://img.shields.io/badge/mutation-69.2%25-yellow)](https://github.com/trulic/trulic/actions/workflows/mutation.yml)
+[![Mutation score](https://img.shields.io/badge/mutation-69.6%25-yellow)](https://github.com/trulic/trulic/actions/workflows/mutation.yml)
 <!-- mutation-score:end -->
 
 The badge scores `Trulic.Compiler`'s C# against the unit suite `Trulic.Compiler.Tests` alone, so it is a floor on assertion quality rather than a measure of how much of the repo is pinned. See [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) for what neither mutation mechanism can reach.
@@ -291,16 +291,20 @@ The badge scores `Trulic.Compiler`'s C# against the unit suite `Trulic.Compiler.
 A manually dispatched hosted run can refresh the badge and table, and only a complete score at or above the floor writes them (`WorkflowMutationHonestyTests`). Full local runs are the default; shard targets are aspirational. See [CONTRIBUTING](CONTRIBUTING.md#mutation-testing).
 
 <!-- mutation-shards:start -->
-**All shards: 69% (floor 65%)** · **Semantic core (analysis + syntax + codegen-core): 69%**
+**All shards: 70% (floor 65%)** · **Semantic core (analysis + syntax + codegen-core): 68%**
 
 | Shard | Score | Target | |
 |---|---|---:|:--:|
 | `analysis` | 63% | 90% | 🔴 |
-| `syntax` | 76% | 90% | 🔴 |
-| `codegen-core` | 77% | 85% | 🔴 |
+| `syntax` | 78% | 90% | 🔴 |
+| `codegen-core` | 74% | 85% | 🔴 |
 | `codegen-docs` | 76% | 70% | 🟢 |
-| `formatting` | 49% | 70% | 🔴 |
-| `misc` | 75% | 80% | 🔴 |
+| `formatting` | 89% | 70% | 🟢 |
+| `misc` | 78% | 80% | 🔴 |
+
+Measurement: mixed GitHub/Linux and local/Windows reports at source
+`5701355a27d3618099af0bfed8e0db34489bbaa2`. See the
+[baseline provenance](docs/testing/mutation-blind-spot-map.md).
 <!-- mutation-shards:end -->
 
 ## Branding
