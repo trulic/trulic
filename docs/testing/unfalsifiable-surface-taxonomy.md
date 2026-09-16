@@ -186,16 +186,27 @@ cell no gate here holds.
 
 ### No executable counterpart
 
-The decision is a **narrow mechanism plus an inventory**, and the narrowness is
-the point. `ProseSeverityClaimTests` makes one prose token class falsifiable —
-a `TRULICNNNN` code beside a severity word must carry the severity its raise
-site declares — reading the claim side from the prose and the declared side
-from the shipping projects' syntax trees. Every population the classifier
-declines is counted against a floor rather than described, with the census
-denominator taken by git so the classifier cannot narrow both sides at once.
-Every other token class and every paraphrase are neither gated nor inventoried;
-[AGENTS.md](../../AGENTS.md) points to the citation gates that define that boundary, and
-`CitationIntegrityTests.Citation_LimitIsRecordedNotHidden` carries the cost of
+The decision is a **set of narrow mechanisms plus an inventory**, and the
+narrowness is the point. `ProseSeverityClaimTests` checks a `TRULICNNNN` code
+beside a severity word against its raise site. `DerivedProseClaimTests` checks
+“N [deliberately] overridable band-2 code(s)” against
+`ConfigSeverityPolicy.IsOverridable`. It also checks “BuiltIn is/as [a]
+[ScalarClass.]Class” against `SymbolTable.AllBuiltInTypeNames` and
+`MatchPatternPolicy.ClassOfType`. Optional backticks and XML `c` wrappers are
+the only markup those two grammars accept.
+
+The derived-claim gate scans tracked C# comments, Trulic source, and Markdown
+under `src/` and `docs/`. A separate filesystem walk bounds that population.
+The severity gate counts each declined population against a floor and takes its
+census denominator from git.
+
+Paraphrases and claims about decisions remain review-only. A measurement claim
+names the test that re-takes it. A pronoun stays in the same sentence as its
+referent, or the sentence repeats the noun. Design-search narration and a
+pronoun whose meaning depends on a neighbouring sentence have no executable
+counterpart. [AGENTS.md](../../AGENTS.md) points to the citation gates that
+define the remaining boundary, and
+`CitationIntegrityTests.Citation_LimitIsRecordedNotHidden` records the cost of
 the paraphrase gate that was declined.
 
 ### Never executed
