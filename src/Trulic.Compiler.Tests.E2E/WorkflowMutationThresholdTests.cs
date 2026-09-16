@@ -5,14 +5,13 @@ using YamlDotNet.RepresentationModel;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The holder for one decision recorded in
-/// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c>: the scheduled mutation
-/// run may fail, the published score may not, and there is no threshold.
+/// Holds the compiler mutation floor at its two execution surfaces: a full
+/// local Stryker run and the manually dispatched hosted aggregate.
 ///
 /// <para><b>Why the decision is held rather than only written.</b> A policy
 /// stated beside a config that contradicts it is the defect that document
-/// names. A threshold can arrive from either of two surfaces — the config, and
-/// the scheduled run's own command line, which beats it — so both are read.</para>
+/// names. The config owns the floor; hosted shard command lines override it
+/// because a subtree score is not the whole compiler score.</para>
 ///
 /// <para><b>Why this class is not in the taxonomy's own gate.</b> Its name
 /// begins with <c>Workflow</c>, which is what <c>workflow-gates</c> selects on, and
@@ -38,11 +37,12 @@ public class WorkflowMutationThresholdTests
     private static readonly string ToolSuffix = ToolPackage["dotnet-".Length..];
 
     /// <summary>
-    /// The Stryker arguments the scheduled run is allowed to pass. An allowlist,
-    /// not a list of forbidden flags: a threshold spelled in a way nobody
-    /// predicted fails the same way <c>--break-at</c> does.
+    /// The Stryker arguments the hosted run is allowed to pass. An allowlist,
+    /// not a list of forbidden flags, so a new execution control fails by name.
     /// </summary>
-    private static readonly string[] PermittedStrykerFlags = ["--mutate", "--config-file"];
+    private static readonly string[] PermittedStrykerFlags = ["--mutate", "--config-file", "--break-at"];
+
+    private const int ExpectedCompilerFloor = 65;
 
     /// <summary>A <c>${{ matrix.&lt;table&gt;.&lt;key&gt; }}</c> reference.</summary>
     private static readonly Regex MatrixReference = new(
@@ -61,7 +61,7 @@ public class WorkflowMutationThresholdTests
 
     /// <summary>
     /// The pin that keeps the argument reader EXECUTED rather than merely
-    /// present. Every Stryker argument the scheduled run passes arrives through a
+    /// present. Every Stryker argument the hosted run passes arrives through a
     /// matrix reference, so a reader that never expands one reports on an empty
     /// command line and passes — which it did, silently, until this existed.
     /// </summary>
@@ -84,7 +84,7 @@ public class WorkflowMutationThresholdTests
     /// which is what this holds.</para>
     /// </summary>
     [Fact]
-    public void TheScoreDoesNotGate_IsStillTrueOfTheConfig()
+    public void TheCompilerConfig_OwnsTheWholeProjectFloor()
     {
         using var config = JsonDocument.Parse(File.ReadAllText(TestingDocuments.PathOf("stryker-config.json")));
 
@@ -92,11 +92,7 @@ public class WorkflowMutationThresholdTests
             .GetProperty("stryker-config")
             .GetProperty("thresholds");
 
-        Assert.True(
-            thresholds.GetProperty("break").GetInt32() == 0,
-            "stryker-config.json sets a break threshold, so the published score now gates the build. "
-            + TestingDocuments.Taxonomy + " § 'May the mutation baseline fail' records the opposite "
-            + "decision and the reason for it. Move the decision first, or move the config back.");
+        Assert.Equal(ExpectedCompilerFloor, thresholds.GetProperty("break").GetInt32());
     }
 
     /// <summary>
@@ -110,7 +106,7 @@ public class WorkflowMutationThresholdTests
     /// nobody wrote down.</para>
     /// </summary>
     [Fact]
-    public void TheScoreDoesNotGate_IsStillTrueOfTheWorkflow()
+    public void HostedPartialRuns_DisableTheWholeProjectFloor()
     {
         var arguments = StrykerArguments();
 
@@ -125,11 +121,12 @@ public class WorkflowMutationThresholdTests
 
         Assert.True(
             unpermitted.Count == 0,
-            "The scheduled run passes Stryker arguments this decision has not read: "
+            "The hosted run passes Stryker arguments this decision has not read: "
             + string.Join(", ", unpermitted) + ".\n"
-            + TestingDocuments.Taxonomy + " § 'May the mutation baseline fail' records that the run may "
-            + "fail and the score may not. A command line can gate the score whatever the config says, so "
-            + "read the new argument and either permit it here or move the decision.");
+            + TestingDocuments.Taxonomy + " records which command surfaces may gate a score. Read the "
+            + "new argument and either permit it here or move the decision.");
+
+        Assert.Equal(["0"], ValuesOf(arguments, "--break-at").ToList());
 
         foreach (var configPath in ValuesOf(arguments, "--config-file"))
         {
@@ -176,7 +173,7 @@ public class WorkflowMutationThresholdTests
     }
 
     /// <summary>
-    /// Every token the scheduled workflow hands <c>dotnet stryker</c>: the words
+    /// Every token the hosted workflow hands <c>dotnet stryker</c>: the words
     /// on the run line, with a matrix reference replaced by every value the
     /// matrix supplies for it.
     /// </summary>
@@ -267,7 +264,7 @@ public class WorkflowMutationThresholdTests
         Assert.True(
             expanded.Count > 0,
             $"The run line hands the tool '{token}', and the matrix supplies no '"
-            + reference.Groups["key"].Value + "' value. Every argument of the scheduled run lives behind "
+            + reference.Groups["key"].Value + "' value. Every argument of the hosted run lives behind "
             + "that reference, so an unexpanded one leaves this gate reading an empty command line.");
 
         return expanded;

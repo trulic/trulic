@@ -221,53 +221,22 @@ separately.
 
 ## May the mutation baseline fail, and at what threshold
 
-**The run may fail. The score may not, and there is no threshold.**
+**A complete compiler-unit-suite score below the configured floor fails.**
 
-The scheduled compiler baseline refuses to publish its badge and table under a
-set of fault modes, each one failing the aggregate job, annotating the mode it raised, and leaving the badge
-at its previous value. Which modes those are is derived from the aggregate's own
-script by
-`MutationBlindSpotMapTests.MapsStrykerFailModes_AreExactlyTheAggregatesOwn` and
-printed in the blind-spot map's `derived:stryker-fail-modes` block; naming them
-again here would be a second copy that no script re-takes.
+Plain `dotnet stryker` applies the compiler config's floor to the whole compiler.
+Targeted and changed-file commands must pass `--break-at 0`; their subset score
+cannot answer for the whole project. The manually dispatched hosted workflow
+does the same for each shard, then applies the config's floor to the combined
+score only after all shards produced scored reports.
 
-The separate Runtime job fails on an invalid report and uploads that report for
-inspection even when the job is red.
+`WorkflowMutationThresholdTests` reads the config and every hosted Stryker
+argument. `WorkflowMutationHonestyTests` executes the aggregate over incomplete,
+below-floor, at-floor, and above-floor reports. The derived refusal modes live in
+the blind-spot map. Runtime keeps a zero floor and only validates its report.
 
-The percentage gates nothing, deliberately, and a threshold can arrive from
-either of two source classes: a Stryker configuration file, or the scheduled
-run's own command line, which beats its selected configuration.
-`WorkflowMutationThresholdTests` holds the decision against both — the workflow
-half as an allowlist over the arguments the run passes, rather than a search for
-the flag whose name is known today. A threshold set by either route fails naming
-this section instead of moving the policy quietly. What that reader takes as an
-invocation is every command whose head is a name the tool manifest declares,
-plus any command naming the tool by package or bare suffix — so moving the run
-behind a wrapper script fails loudly, and a second step running one beside it is
-outside the reading. That class is named so that a job which runs on a
-draft pull request selects it, and `WorkflowDraftGateTests` owns which jobs
-those are: the set is derived over every workflow that a pull request triggers,
-rather than named, and every reading it rests on — the job guards, the `needs`
-closure, and the commands a draft-reachable step runs — refuses a shape it has
-not proven it reads rather than reading it partially. The refusal covers the SET
-OF THINGS READ as well as the values they carry: a disposition table in the shape
-of `WorkflowCrashDumps.RecognizedKeys` answers every workflow, job and step key
-and every argument the command passes, and anything absent fails by name. Refusing
-only unknown values leaves the enumeration one level up, where each shape somebody
-thinks of gets an arm and everything nobody thought of is credited. So this
-decision is the part of the taxonomy that holds on every push, and a draft guard,
-a one-line dependency, an exclusion clause, a step guard or a runsettings file
-added to the job holding it fails by name.
-
-The reason is that the score does not measure what a threshold on it would
-claim to hold. What it does measure is the sentence beside the badge, derived
-from the config in the blind-spot map's `derived:badge-sentence` block and
-compared against the README's copy — not repeated here, for the reason the
-paragraph above gives. A threshold on that number would gate assertion density
-in one project while reading as a claim about the repository, which is the exact
-substitution this taxonomy exists to refuse. Several of the axes above are
-outside what any mutation score can reach in any case: there is no mutant of a
-paragraph, and no mutant of an arm that does not exist.
+The floor is scoped to `Trulic.Compiler` judged by `Trulic.Compiler.Tests`. It
+does not measure the repository, absent behavior, prose, or mutation operators
+Stryker cannot generate. The badge sentence and map state those limits.
 
 ## What holds this file, and what does not
 
@@ -286,7 +255,7 @@ axis arriving moves every sentence that counts them, including one written in
 the same commit as the gate. The mutation answer is held by
 `WorkflowMutationThresholdTests` against both surfaces named in that section —
 and the workflow half is asserted to have EXECUTED, because every Stryker
-argument the scheduled run passes arrives through a matrix reference and a
+argument the hosted run passes arrives through a matrix reference and a
 reader that never expands one reports on an empty command line. That class also pins
 its own membership of the draft-proof CI job, against a filter anchored to a
 namespace prefix, so neither a rename nor a new draft guard can drop it out in

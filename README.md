@@ -225,7 +225,7 @@ Trulic is built with AI coding agents under human direction and review, includin
 
 Trulic is also built with Trulic. The toolchain's own decision logic, such as verification outcome folding, diagnostic severity policy, and CLI and language server surface rules, is written in `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server. Their verifications run in CI at full source coverage, and their [rendered documentation](docs/generated/README.md) is committed.
 
-Scheduled and local Stryker measurements are separate from the per-change gates. The [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) owns their scope, cadence, reports, and failure rules.
+Manual and local Stryker measurements are separate from the per-change gates. The [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) owns their scope, reports, and failure rules.
 
 ## What Trulic guarantees
 
@@ -288,10 +288,10 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 
 The badge scores `Trulic.Compiler`'s C# against the unit suite `Trulic.Compiler.Tests` alone, so it is a floor on assertion quality rather than a measure of how much of the repo is pinned. See [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) for what neither mutation mechanism can reach.
 
-A weekly job refreshes the badge and the table below, and only a run that measured every shard writes them (`WorkflowMutationHonestyTests`). Targets are aspirational; see [CONTRIBUTING](CONTRIBUTING.md#mutation-testing).
+A manually dispatched hosted run can refresh the badge and table, and only a complete score at or above the floor writes them (`WorkflowMutationHonestyTests`). Full local runs are the default; shard targets are aspirational. See [CONTRIBUTING](CONTRIBUTING.md#mutation-testing).
 
 <!-- mutation-shards:start -->
-**All shards: 69%** · **Semantic core (analysis + syntax + codegen-core): 69%**
+**All shards: 69% (floor 65%)** · **Semantic core (analysis + syntax + codegen-core): 69%**
 
 | Shard | Score | Target | |
 |---|---|---:|:--:|

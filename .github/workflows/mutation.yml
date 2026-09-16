@@ -9,35 +9,24 @@ name: Mutation Testing
 # 6h with no report written*. The compiler baseline is therefore sharded by source
 # subtree. The smaller Runtime project runs in one job and publishes its own report.
 #
-# The `on:` keys below are the whole trigger set, and they are derived from this
+# The `on:` keys below are the whole trigger set, derived from this
 # file into docs/testing/mutation-blind-spot-map.md's derived:stryker-triggers
-# block; read them there or from `on:` itself, not from prose. The decision they
-# encode is this: no per-change job, because a non-blocking, unread sweep on
-# every push only spends Actions minutes without gating anything. A contributor
-# runs a changed-files sweep locally instead (`dotnet stryker --since:origin/main`,
-# see CONTRIBUTING).
+# block. Mutation sweeps run only when a maintainer dispatches this workflow;
+# local full and changed-file commands are the default (see CONTRIBUTING).
 #
 # The deep, all-suites sweep (E2E + verification + LSP, so a mutant must survive
 # every suite) is NOT in CI — it cannot finish within 6h on a hosted runner.
 # Run it locally/overnight on a many-core machine (see CONTRIBUTING).
 #
-# The SCORE gates nothing — `thresholds.break` stays 0 and no shard fails on a
-# low number. The RUN is gated instead: a shard that fails or errors fails the
-# job and the run with it, and the aggregate publishes the badge only from a run
-# that raised none of the fault modes it collects below. A run that raised one
-# fails the aggregate job with an annotation naming the mode, and leaves the
-# badge at its previous value rather than rewriting main with a number covering
-# part of the tree (#864). The modes are derived into
-# docs/testing/mutation-blind-spot-map.md, which lists them.
+# The compiler config owns the whole-project floor. Hosted shards override it to
+# zero because no subtree score is the whole-project score; the aggregate applies
+# the floor after every shard reports. A refused run leaves the previous accepted
+# badge in place (#864). The refusal modes are derived into the blind-spot map.
 # A cancelled run's own conclusion stays GitHub's: `cancelled`, with the
 # aggregate red inside it. `WorkflowMutationHonestyTests` runs the aggregate's
 # own script to hold that, and reads this file for the conditions it depends on.
 
 on:
-  schedule:
-    # Off the hour to dodge cron spikes. The cadence is this expression, derived
-    # into docs/testing/mutation-blind-spot-map.md's derived:stryker-schedule block.
-    - cron: '17 4 * * 1'
   workflow_dispatch:
 
 env:
@@ -101,8 +90,8 @@ jobs:
           path: StrykerOutput/**/reports/
           if-no-files-found: error
 
-  # Scheduled / manual: full-project baseline, sharded by source subtree so no
-  # single shard approaches the 6h limit. Unit suite only (the config default).
+  # Manual hosted fallback: full-project baseline, sharded by source subtree.
+  # Unit suite only (the config default).
   mutation-baseline:
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -139,9 +128,9 @@ jobs:
         run: dotnet restore src/Trulic.sln
 
       - name: Run mutation testing (${{ matrix.shard.name }}, unit suite)
-        # --mutate restricts this shard to its subtree; the unit suite from
-        # stryker-config.json still runs in full for coverage.
-        run: dotnet stryker ${{ matrix.shard.mutate }}
+        # A shard is not the whole project, so only the aggregate applies the
+        # compiler config's break threshold.
+        run: dotnet stryker ${{ matrix.shard.mutate }} --break-at 0
 
       - name: Upload mutation report
         if: always()
@@ -171,7 +160,7 @@ jobs:
   #
   # `always()`, not the default `success()`: a failed, errored or cancelled
   # matrix would otherwise SKIP the one job that reports the run, which is how
-  # two consecutive scheduled runs (one cancelled, one failed) left the published
+  # two consecutive runs (one cancelled, one failed) left the published
   # badge asserting a number two cycles old with nothing saying so.
   mutation-aggregate:
     needs: mutation-baseline
@@ -215,6 +204,8 @@ jobs:
           import glob, json, os, re, sys
 
           EXPECTED_SHARDS = 6
+          with open("stryker-config.json", encoding="utf-8") as config_file:
+              SCORE_FLOOR = json.load(config_file)["stryker-config"]["thresholds"]["break"]
 
           # Stryker JSON: { "files": { path: { "mutants": [ {"status": ...} ] } } }
           # Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage).
@@ -328,6 +319,9 @@ jobs:
                   + " markers — each opens no block of its own, carries a half more "
                   "than once, or its block runs through another's, so there is "
                   "nowhere to publish to")
+          if not faults and score < SCORE_FLOOR:
+              faults["score-floor"] = (
+                  f"the complete score {score:.2f}% is below the {SCORE_FLOOR}% compiler floor")
 
           lines = ["# Mutation baseline (aggregated, unit suite)", ""]
           if score is not None:
@@ -337,7 +331,11 @@ jobs:
           else:
               lines.append("**No scored mutants found** across shards — every shard "
                            "failed or produced no report (e.g. an Actions billing/runner outage).")
-          if faults:
+          score_fault = faults.get("score-floor")
+          if score_fault is not None:
+              lines += ["", "**Threshold failure — not published:** "
+                        + score_fault + "."]
+          elif faults:
               lines += ["", "**Incomplete run — not published:** " + "; ".join(faults.values()) + "."]
           lines += ["", "| Status | Count |", "|---|---|"]
           lines += [f"| {k} | {totals[k]} |" for k in sorted(totals)]
@@ -368,12 +366,9 @@ jobs:
                        f"(https://img.shields.io/badge/mutation-{pct}%25-{color})]"
                        f"(https://github.com/{repo}/actions/workflows/mutation.yml)")
 
-              # Per-shard table + labeled semantic-core figure. SHARD_TARGETS is
-              # the single source of truth for these numbers, and they are
-              # aspirational: the run may fail and does, the score may not, and
-              # there is no threshold — docs/testing/unfalsifiable-surface-taxonomy.md
-              # records that decision and WorkflowMutationThresholdTests holds it
-              # against both this file's Stryker arguments and stryker-config.json.
+              # Per-shard table + labeled semantic-core figure. Per-shard targets
+              # are aspirational. SCORE_FLOOR applies only to
+              # the combined compiler score.
               CORE_SHARDS = ("analysis", "syntax", "codegen-core")
               SHARD_TARGETS = [
                   ("analysis", 90), ("syntax", 90), ("codegen-core", 85),
@@ -384,7 +379,7 @@ jobs:
                   for k, v in shard_totals.get(sh, {}).items():
                       core[k] = core.get(k, 0) + v
               fmt = lambda v: "—" if v is None else f"{v:.0f}%"
-              header = (f"**All shards: {fmt(score)}** · **Semantic core "
+              header = (f"**All shards: {fmt(score)} (floor {SCORE_FLOOR}%)** · **Semantic core "
                         f"(analysis + syntax + codegen-core): {fmt(score_of(core))}**")
               rows = ["| Shard | Score | Target | |", "|---|---|---:|:--:|"]
               for sh, target in SHARD_TARGETS:
@@ -408,9 +403,14 @@ jobs:
                   fh.write(readme)
 
           for mode, detail in faults.items():
-              print(f"::error::The mutation baseline is incomplete [{mode}]: {detail}. The README "
-                    "badge still shows the last complete run's score. Check runner/billing status "
-                    "and the shard logs.")
+              if mode == "score-floor":
+                  print(f"::error::The mutation baseline failed its score floor [{mode}]: {detail}. "
+                        "The README badge still shows the last accepted score. Triage surviving "
+                        "mutants and the tests that judge them.")
+              else:
+                  print(f"::error::The mutation baseline is incomplete [{mode}]: {detail}. The README "
+                        "badge still shows the last accepted score. Check runner/billing status "
+                        "and the shard logs.")
           if faults:
               sys.exit(1)
           PY

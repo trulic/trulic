@@ -1142,10 +1142,10 @@ internal static class GateProvenanceAudit
                 + "nothing outside answers for its members, and the cross's exact size is "
                 + "asserted so a value arriving cannot be absorbed"),
             ["WorkflowMutationThresholdTests"] = new(
-                Derived, "TheScoreDoesNotGate_IsStillTrueOfTheWorkflow",
-                "the arguments come from the scheduled run's own expanded command line and the "
-                + "reading refuses any flag outside the permitted set, so an unknown flag fails "
-                + "by name instead of being credited",
+                Derived, "HostedPartialRuns_DisableTheWholeProjectFloor",
+                "the arguments come from the hosted run's own expanded command line and the "
+                + "reading refuses any flag outside the permitted set, while the compiler config "
+                + "owns the independently asserted whole-project floor",
                 Owner.Filling(".github/workflows/mutation.yml")),
             ["ZoneDataProvenanceTests"] = new(
                 Derived, "TheRuntime_ReachesNoHostZoneData",

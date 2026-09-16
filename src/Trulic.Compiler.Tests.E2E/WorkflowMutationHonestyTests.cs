@@ -6,15 +6,15 @@ using YamlDotNet.RepresentationModel;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The scheduled Stryker run is the one job that writes to <c>main</c>:
+/// The manually dispatched Stryker run is the one job that writes to <c>main</c>:
 /// it rewrites the README badge and the per-shard table from whatever the
 /// shards reported. An incomplete run is therefore not a smaller measurement
 /// but a false one — the badge goes on asserting a number for a tree that run
 /// never measured (#864).
 ///
-/// <para><b>The run is gated, not the score.</b> Nothing here reads the
-/// percentage and no threshold enters this class; <c>thresholds.break</c> stays
-/// where <c>stryker-config.json</c> puts it. What is held is that a run which
+/// <para><b>The whole run owns the score.</b> Hosted shards disable Stryker's
+/// per-process break threshold; the aggregate applies the compiler config's
+/// floor only after every shard measured its subtree. A run which
 /// lost something the badge's claim rests on — a shard, to a failed job or a
 /// cancellation; a subtree, to a report that scored nothing; or the surface it
 /// writes to — fails and leaves the badge at its previous value. The grid's
@@ -365,7 +365,7 @@ public class WorkflowMutationHonestyTests
     /// never counted.
     /// </summary>
     [Fact]
-    public void NoJobInTheScheduledRun_ContinuesOnError()
+    public void NoJobInTheHostedRun_ContinuesOnError()
     {
         var continuing = Jobs()
             .Where(job => Child(job.Node, "continue-on-error") is not null)
@@ -516,6 +516,16 @@ public class WorkflowMutationHonestyTests
         NoShardReported,
     }
 
+    [AxisWithNoOwner(
+        "below, at and above are the complete relation states for one numeric floor; the config "
+        + "owns the value, while this closed comparison owns its boundary cases")]
+    public enum MutationScore
+    {
+        Below,
+        At,
+        Above,
+    }
+
     /// <summary>
     /// The values <c>needs.&lt;job&gt;.result</c> takes, plus the empty string
     /// for an expression that resolves to nothing. GitHub owns this domain and
@@ -632,16 +642,19 @@ public class WorkflowMutationHonestyTests
         NestedForeignPair,
     }
 
-    public static TheoryData<string, ShardReports, ReadmeMarkers> EveryRun()
+    public static TheoryData<string, ShardReports, ReadmeMarkers, MutationScore> EveryRun()
     {
-        var cross = new TheoryData<string, ShardReports, ReadmeMarkers>();
+        var cross = new TheoryData<string, ShardReports, ReadmeMarkers, MutationScore>();
         foreach (var verdict in MatrixVerdicts)
         {
             foreach (var reports in Enum.GetValues<ShardReports>())
             {
                 foreach (var markers in Enum.GetValues<ReadmeMarkers>())
                 {
-                    cross.Add(verdict, reports, markers);
+                    foreach (var score in Enum.GetValues<MutationScore>())
+                    {
+                        cross.Add(verdict, reports, markers, score);
+                    }
                 }
             }
         }
@@ -663,7 +676,7 @@ public class WorkflowMutationHonestyTests
     [Fact]
     public void TheCross_CoversEveryCombinationOfItsAxes()
     {
-        const int Cells = 220;
+        const int Cells = 660;
 
         Assert.True(
             EveryRun().Count == Cells,
@@ -689,11 +702,12 @@ public class WorkflowMutationHonestyTests
     [Theory]
     [MemberData(nameof(EveryRun))]
     public void ARun_PublishesOnlyWhenItLostNothing(
-        string matrixResult, ShardReports reports, ReadmeMarkers markers)
+        string matrixResult, ShardReports reports, ReadmeMarkers markers, MutationScore score)
     {
         var publishes = matrixResult == "success"
             && reports == ShardReports.EveryShardScored
-            && HasASurface(markers);
+            && HasASurface(markers)
+            && score != MutationScore.Below;
         var shards = ShardNames();
         Assert.True(
             shards.Count > 3,
@@ -701,18 +715,19 @@ public class WorkflowMutationHonestyTests
                 + "matrix has more than three shards.");
 
         var fixture = ReadmeWith(markers);
-        var run = RunAggregate(matrixResult, reports, shards, fixture);
+        var run = RunAggregate(matrixResult, reports, shards, fixture, score);
 
         Assert.True(
             publishes == (run.ExitCode == 0),
             "The aggregate exited " + run.ExitCode + " for a '" + matrixResult + "' matrix with "
-                + reports + " and markers " + markers + ".\n" + run.Output);
+                + reports + ", markers " + markers + " and score " + score + ".\n" + run.Output);
 
         Assert.True(
             publishes == (run.Readme != fixture),
             "The README "
                 + (run.Readme == fixture ? "was left alone" : "was rewritten")
-                + " by a '" + matrixResult + "' matrix with " + reports + " and markers " + markers
+                + " by a '" + matrixResult + "' matrix with " + reports + ", markers " + markers
+                + " and score " + score
                 + ". A rewritten README is pushed to main by the commit step, whatever this "
                 + "step's exit code was.\n" + run.Output);
 
@@ -734,17 +749,34 @@ public class WorkflowMutationHonestyTests
         // annotation appeared" would hold while a mode went missing under the
         // cover of another: only the exact set can tell a run that reported both
         // its losses from a run that reported one of them.
-        var expected = ModesLostBy(matrixResult, reports, markers);
+        var expected = ModesLostBy(matrixResult, reports, markers, score);
         var annotated = new SortedSet<string>(
             AnnotatedMode.Matches(run.Output).Select(match => match.Groups["mode"].Value),
             StringComparer.Ordinal);
 
         Assert.True(
             expected.SetEquals(annotated),
-            "A '" + matrixResult + "' matrix with " + reports + " and markers " + markers
+            "A '" + matrixResult + "' matrix with " + reports + ", markers " + markers
+                + " and score " + score
                 + " must annotate [" + string.Join(", ", expected) + "] and annotated ["
                 + string.Join(", ", annotated) + "]. Every reason a run did not publish is "
                 + "reported, so a missing mode is a loss nobody is told about.\n" + run.Output);
+
+        var completeMeasurement = matrixResult == "success"
+            && reports == ShardReports.EveryShardScored
+            && HasASurface(markers);
+        if (completeMeasurement && score == MutationScore.Below)
+        {
+            Assert.Contains("Threshold failure", run.Summary, StringComparison.Ordinal);
+            Assert.Contains("detected /", run.Summary, StringComparison.Ordinal);
+            Assert.Contains("last accepted score", run.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Incomplete run", run.Summary, StringComparison.Ordinal);
+            Assert.DoesNotContain("runner/billing", run.Output, StringComparison.Ordinal);
+        }
+        else if (!completeMeasurement)
+        {
+            Assert.DoesNotContain("[score-floor]", run.Output, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>One <c>::error::</c> line, and the mode it names.</summary>
@@ -758,7 +790,7 @@ public class WorkflowMutationHonestyTests
     /// set taken from the output would agree with the output by construction.
     /// </summary>
     private static SortedSet<string> ModesLostBy(
-        string matrixResult, ShardReports reports, ReadmeMarkers markers)
+        string matrixResult, ShardReports reports, ReadmeMarkers markers, MutationScore score)
     {
         var lost = new SortedSet<string>(StringComparer.Ordinal);
         if (matrixResult != "success")
@@ -781,6 +813,11 @@ public class WorkflowMutationHonestyTests
             lost.Add("readme-markers");
         }
 
+        if (lost.Count == 0 && score == MutationScore.Below)
+        {
+            lost.Add("score-floor");
+        }
+
         return lost;
     }
 
@@ -797,7 +834,7 @@ public class WorkflowMutationHonestyTests
 
     // ---- Running the committed script ----------------------------------------
 
-    private sealed record AggregateRun(int ExitCode, string Output, string Readme);
+    private sealed record AggregateRun(int ExitCode, string Output, string Readme, string Summary);
 
     /// <summary>
     /// Runs the aggregate script the workflow commits, in a tree holding the
@@ -805,22 +842,24 @@ public class WorkflowMutationHonestyTests
     /// standard input, which is how the workflow's heredoc delivers it.
     /// </summary>
     private static AggregateRun RunAggregate(
-        string matrixResult, ShardReports reports, List<string> shards, string fixture)
+        string matrixResult, ShardReports reports, List<string> shards, string fixture, MutationScore score)
     {
         var work = Directory.CreateTempSubdirectory("trulic-mutation-aggregate");
         try
         {
             var readme = Path.Combine(work.FullName, "README.md");
+            var summary = Path.Combine(work.FullName, "summary.md");
             File.WriteAllText(readme, fixture);
             foreach (var (shard, scored) in Uploads(reports, shards))
             {
-                WriteShardReport(work.FullName, shard, scored);
+                WriteShardReport(work.FullName, shard, scored, score);
             }
+            File.Copy(TestingDocuments.PathOf("stryker-config.json"), Path.Combine(work.FullName, "stryker-config.json"));
 
             var start = PythonStart(work.FullName);
             start.Environment[ResultVariable] = matrixResult;
             start.Environment["GITHUB_REPOSITORY"] = "trulic/trulic";
-            start.Environment["GITHUB_STEP_SUMMARY"] = Path.Combine(work.FullName, "summary.md");
+            start.Environment["GITHUB_STEP_SUMMARY"] = summary;
 
             using var process = Process.Start(start)
                 ?? throw new InvalidOperationException("could not start " + PythonExecutable());
@@ -844,7 +883,8 @@ public class WorkflowMutationHonestyTests
             return new AggregateRun(
                 process.ExitCode,
                 output.Result + errors.Result,
-                File.ReadAllText(readme));
+                File.ReadAllText(readme),
+                File.ReadAllText(summary));
         }
         finally
         {
@@ -918,14 +958,22 @@ public class WorkflowMutationHonestyTests
     /// <c>CompileError</c> — a state Stryker reaches on its own, and one the
     /// score's denominator ignores.
     /// </summary>
-    private static void WriteShardReport(string root, string shard, bool scored)
+    private static void WriteShardReport(string root, string shard, bool scored, MutationScore score)
     {
         var reports = Path.Combine(
             root, "shards", "mutation-report-" + shard, "StrykerOutput", "20240101T000000", "reports");
         Directory.CreateDirectory(reports);
 
+        var detected = score switch
+        {
+            MutationScore.Below => 12,
+            MutationScore.At => 13,
+            MutationScore.Above => 14,
+            _ => throw new ArgumentOutOfRangeException(nameof(score)),
+        };
         var mutants = scored
-            ? """{"status": "Killed"}, {"status": "Killed"}, {"status": "Killed"}, {"status": "Survived"}"""
+            ? string.Join(", ", Enumerable.Repeat("""{"status": "Killed"}""", detected)
+                .Concat(Enumerable.Repeat("""{"status": "Survived"}""", 20 - detected)))
             : """{"status": "CompileError"}, {"status": "CompileError"}""";
 
         File.WriteAllText(

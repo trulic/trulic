@@ -165,8 +165,8 @@ and the workflow carries the measurement beside each threshold.
 Coverage proves a line *ran*; it can't prove a test would *notice* if that line
 produced the wrong value. [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/)
 closes that gap. It changes source (for example, `>` to `>=`) and measures
-which changes the tests distinguish. A surviving mutant identifies a test gap;
-the configured zero score thresholds do not fail the run for that survivor.
+which changes the tests distinguish. A surviving mutant identifies a test gap.
+The compiler's complete unit-suite run fails below its configured floor.
 
 Stryker is pinned as a local `dotnet tool`; restore it once, then run from the
 repo root. [`stryker-config.json`](stryker-config.json) covers `Trulic.Compiler`.
@@ -176,14 +176,14 @@ Both configurations use the fast unit suite:
 ```bash
 dotnet tool restore
 
-# Mutate only files changed vs main — minutes:
-dotnet stryker --since:origin/main
+# Mutate only files changed vs main — minutes; a subset has no project score:
+dotnet stryker --since:origin/main --break-at 0
 
-# Full project against the unit suite — the sweep the scheduled baseline shards:
+# Full project against the unit suite — applies the configured score floor:
 dotnet stryker
 
-# Iterate on one area while writing assertions:
-dotnet stryker --mutate "**/Syntax/Parsing/**/*.cs"
+# Iterate on one area while writing assertions; do not gate its subset score:
+dotnet stryker --mutate "**/Syntax/Parsing/**/*.cs" --break-at 0
 
 # Measure the complete Runtime project against its current judging suite:
 dotnet stryker --config-file stryker-runtime-config.json
@@ -192,6 +192,7 @@ dotnet stryker --config-file stryker-runtime-config.json
 # mutant must survive all of them. Exceeds CI's 6h runner limit, so run it here —
 # overnight, ideally on a many-core machine (beats CI's 4 vCPUs severalfold):
 dotnet stryker \
+  --break-at 0 \
   --test-project src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj \
   --test-project src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
   --test-project src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj \
@@ -214,22 +215,20 @@ can't-happen defensive guard, by annotating the site with a justified
 `// Stryker disable once <mutator> : <reason>` comment so the score reflects
 real gaps rather than unreachable branches.
 
-CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml).
-Which triggers fire it, and the cadence its schedule sets, are derived from that
-workflow into [the mutation blind-spot map](docs/testing/mutation-blind-spot-map.md)'s
-`derived:stryker-triggers` and `derived:stryker-schedule` blocks, and the
-workflow's own header comment carries the decision behind that set and its
-reason. None of it is restated here. What follows for you is the changed-files
-sweep above: run it yourself (`dotnet stryker --since:origin/main`).
+Run full mutation sweeps locally by default. On a machine with capacity, start
+with at least four workers and tune `--concurrency` for that host; the configured
+progress reporter prints dots while the run works. The manual hosted fallback is
+[`mutation.yml`](.github/workflows/mutation.yml). Its trigger set is derived into
+the [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md).
 
 The [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) owns the
-scheduled measurements, their publication surfaces, and their failure rules.
+measurements, their publication surfaces, and their failure rules.
 Use it to interpret the reports produced by these commands.
 
-In that table, **targets are aspirational** — the `break` gate is `0` and the
-decision below is that it stays there, so they are not enforced; they mark where
-each subtree should land (the semantic core held to a higher bar than
-output-shape emitters). 🟢 means a shard is at or
+In that table, per-shard **targets are aspirational**. The 65% break gate applies
+to the combined compiler score, not to a targeted run or one hosted shard. The
+targets mark where each subtree should land, with the semantic core held to a
+higher bar than output-shape emitters. 🟢 means a shard is at or
 above its target, 🔴 below.
 
 The **deep, all-suites sweep** (every suite exercising `Trulic.Compiler`, so a
@@ -237,7 +236,7 @@ mutant must survive all of them) is **not in CI** — it exceeds the 6h runner
 limit. Run it locally/overnight (the all-suites command above), ideally on a
 many-core machine.
 
-The compiler configuration sets `thresholds.break` to `0`.
+The compiler configuration sets `thresholds.break` to `65`.
 [The unfalsifiable-surface taxonomy](docs/testing/unfalsifiable-surface-taxonomy.md)
 records the policy and holds it against this repository's Stryker command
 surfaces. The map owns the meaning and publication rules for the README badge.
