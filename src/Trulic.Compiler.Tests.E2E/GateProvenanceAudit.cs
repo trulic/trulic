@@ -1114,7 +1114,8 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "ASubjectKind_LowersEveryPredicateForm",
                 "the subject-kind and predicate-form axes are enums this assembly declares, each "
                 + "carrying the reason nothing outside answers for its members; the verify "
-                + "context axis is closed against the specification-root owner"),
+                + "context axis is closed against the specification-root owner. The separate "
+                + "expression-node claim derives its population from the AST and emitter IL"),
             ["WithExpressionTargetTypingE2ETests"] = new(
                 NoClaim, "",
                 "two shapes that did not compile, each asserted by building"),
