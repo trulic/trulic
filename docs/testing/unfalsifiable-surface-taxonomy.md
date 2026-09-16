@@ -60,6 +60,13 @@ from the edit pattern. `WorkflowYaml.Fixture` normalizes workflow fixtures befor
 edits; `WorkflowCrashDumpTests.FixtureEdits_RemoveTheCreateStep_WithEitherLineEnding`
 checks both newline conventions against the gate's exact refusal.
 
+A probe classification can also absorb a regression when the expected manifest
+changes with the implementation. The four #795 weekday collision probes became
+rejected when a legal temporal member was refused, so the corpus stayed green.
+`MemberSurfaceE2ETests.DateDayOfWeek_WithDeclarationNameCollision_AnalyzesAndEmits`
+independently requires silence and emitted-code compilation across the local or
+imported tag or trait axes.
+
 Two answers, because the axis has two shapes and only one of them has an owner
 to ask.
 

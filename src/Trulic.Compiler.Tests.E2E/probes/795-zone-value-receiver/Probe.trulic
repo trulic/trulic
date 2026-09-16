@@ -11,12 +11,10 @@ rationale {
   call. The sibling spelling `Zone.Utc.length` is TRULIC2110, and
   795-zone-intrinsic-tail pins it.
 
-  `z.Id` on the same receiver passes analysis AND the host compiler, and
-  returns the bundled-release identifier. That is #739, untyped member
-  access, which reaches String, Decimal and Uuid the same way (ADR-0029).
-  This directory holds an INTRINSIC name, which is why the receiver table
-  answers it; 739-zone-value-receiver-reads-the-host holds a name no table
-  claims, and it is still open.
+  `z.Id` on the same receiver is outside the language surface and receives
+  TRULIC2123 (#739, ADR-0029). This directory holds an INTRINSIC name, which is
+  why the receiver table answers it; 739-zone-value-receiver-reads-the-host
+  pins the ordinary property route.
 }
 
 /// A collection intrinsic over a Zone-typed parameter.

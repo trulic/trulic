@@ -835,6 +835,9 @@ internal static class GateProvenanceAudit
             ["MatchGuardSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "two guarantees, each on its own program"),
+            ["MemberSurfaceE2ETests"] = new(
+                NoClaim, "",
+                "one legal program proves analysis silence, host compilation, and execution"),
             ["ModulePathQualifiedCallE2ETests"] = new(
                 NoClaim, "",
                 "one qualified spelling, its control and its silence case"),

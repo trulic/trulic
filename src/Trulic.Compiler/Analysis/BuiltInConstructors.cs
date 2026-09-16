@@ -27,9 +27,9 @@ namespace Trulic.Compiler.Analysis;
 /// </para>
 /// <para>
 /// A VALUE receiver of one of these types is another spelling, and this table
-/// does not govern it. <c>z.Id</c> on a parameter <c>z: Zone</c> passes
-/// analysis and Roslyn and reads the host member. That route is #739, and
-/// <c>probes/739-zone-value-receiver-reads-the-host</c> pins it.
+/// does not govern it. <see cref="MemberSurfaceAnalyzer"/> closes that surface
+/// and reports <c>TRULIC2123</c> for a member the language does not declare.
+/// <c>probes/739-zone-value-receiver-reads-the-host</c> pins that boundary.
 /// </para>
 /// </summary>
 public static class BuiltInConstructors

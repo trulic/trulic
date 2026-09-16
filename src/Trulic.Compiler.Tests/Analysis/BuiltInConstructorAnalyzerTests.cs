@@ -230,12 +230,10 @@ public class BuiltInConstructorAnalyzerTests
     /// The RECEIVER SHAPE a member hangs off, crossed with three tails. The
     /// verdict turns on the shape, so the shape is an axis.
     /// <para>
-    /// The gate reads the HEAD of the path. A <c>Zone.</c> head is a site. A
-    /// <c>Zone</c>-typed VALUE is not, so the closed surface holds for the
-    /// <c>Zone.</c> spelling alone. That route is #739, untyped member access,
-    /// which reaches <c>String</c>, <c>Decimal</c> and <c>Uuid</c> too.
-    /// <c>probes/795-zone-value-receiver</c> pins the half Roslyn refuses, and
-    /// <c>probes/739-zone-value-receiver-reads-the-host</c> the half it takes.
+    /// This gate reads the HEAD of the path and owns the <c>Zone.</c> spelling.
+    /// <see cref="MemberSurfaceAnalyzer"/> owns a <c>Zone</c>-typed VALUE and
+    /// reports <c>TRULIC2123</c> for a member outside the language surface.
+    /// <c>probes/739-zone-value-receiver-reads-the-host</c> pins that boundary.
     /// </para>
     /// <para>
     /// The emitter lowers the last segment of a qualified name alone, so

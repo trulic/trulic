@@ -396,8 +396,8 @@ only. A zone-data difference changes which day a payment falls on.
 - #782 gains a test that asserts discharge for `Instant` and `Duration`
   arithmetic.
 - A new probe pins a daylight-saving gap and an overlap, in both directions.
-- `probes/739-untyped-member-access-reads-machine/` keeps its classification, or
-  it moves with #739. It does not move silently.
+- `probes/739-untyped-member-access-reads-machine/` is rejected with
+  `TRULIC2123`. It does not move silently.
 - `CalendarDuration` and `Zone` live in `Trulic.Runtime`, which targets
   netstandard2.0. Both must compile there, and the bundled TZDB must load there
   (ADR-0018).
@@ -425,5 +425,5 @@ only. A zone-data difference changes which day a payment falls on.
 - **#783** — the measurement behind this decision. It counted 394 occurrences
   across 10 of 57 rule files, in one brownfield .NET adoption.
 - **#782** — the proof question. The sort split above answers it.
-- **#739** — untyped member access. It stays open, because it reaches `String`,
-  `Decimal` and `Uuid` too.
+- **#739** — closed. `TRULIC2123` refuses a member outside the declared Trulic
+  surface for every receiver type.

@@ -518,6 +518,13 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 IntrinsicCallAnalyzer.Analyze(module, analyses.For(module)));
 
+        // Phase 17e: close value-member access to the language surface (#739).
+        // The binder supplies every root, scope and receiver type. The intrinsic
+        // analyzers above retain their more specific diagnostics.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, MemberSurfaceAnalyzer.Analyze(
+                module, tables[module.Name], rewrittenModules, analyses.For(module)));
+
         // Phase 18: refuse a Decimal division result flowing into an integer
         // position (#531). `/` always yields Decimal and never truncates, so
         // `return a / b` in an Integer function (or an integer let/field) must

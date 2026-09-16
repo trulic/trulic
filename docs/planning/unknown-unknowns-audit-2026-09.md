@@ -384,7 +384,9 @@ Smaller drift, listed for the sweep: ADR-0003 `:98-101` lists `isEmpty`, `first`
 - Probes for #652, #655 and #725 are already `clean` while the issues stay open [read].
 - Four `961-*` probes cite a PR where issues #969, #856 and #810 now exist [read].
 - `OperandTypeGridTests.cs:102-104` types a decline as a `Defect` against closed #789 [read].
-- The probe turnstile has no status for a runtime defect: `716-*` and `739-*` are `clean` [read], so a regression that changes emitted semantics without breaking Roslyn moves no manifest.
+- The probe turnstile has no status for a runtime defect: `716-*` remains
+  `clean` [read]. The `739-*` probes now reject undeclared members with
+  `TRULIC2123`.
 - `samples/bad` accepts parse failures only (`BadSamplesDiagnosticTests.cs:51-58`), while `AGENTS.md:142` routes every must-fail program there [read].
 - The purity denylist bans `CultureInfo.CurrentCulture` and the current-culture comparers, and not the overloads that read them: `string.ToLower()`, `string.Compare(a, b)`, `StartsWith(string)`, numeric `ToString()`/`Parse(string)`, `string.Normalize()` [read] (`BannedSymbols.txt:91-104`). An extern `s.ToLower()` passes the purity gate and answers differently under `tr-TR`.
 - Stdlib externs throw on inputs their signatures admit and the `///` says nothing: `checked((int)iterations)` in `Security.impl.cs:50-51`; `Pbkdf2` with `iterations < 1`; `ToUtf8` on an unpaired surrogate where `Encoding.trulic:61` says "All valid Unicode strings can be encoded" [read].

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The member surface is closed (`TRULIC2123`, #739).** Member access now
+  resolves only declared Trulic fields, intrinsics, and Trulic functions.
+  Unknown host properties no longer pass through to generated C#. Unknown
+  calls keep `TRULIC2002`; aliases, `.Value`, and the supported temporal API
+  remain available. **Breaking:** replace host member access with a declared
+  Trulic operation.
 - **`compile verify --fail-on` adds to the default failing set; `--fail-on-only`
   replaces it.** The option built the set from its tokens alone, so
   `--fail-on refused` — a request for a stricter gate — dropped `failed` and

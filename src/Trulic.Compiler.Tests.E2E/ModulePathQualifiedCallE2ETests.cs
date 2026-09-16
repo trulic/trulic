@@ -131,7 +131,7 @@ public class ModulePathQualifiedCallE2ETests
         // takes an Integer), so the qualifier branch is what sees it.
         //
         // The member path is what the author wrote and `Inner` has no `Double`,
-        // so the program is broken — honestly, with CS1061 at the member access.
+        // so the closed member surface rejects it before emission.
         // WITHOUT the guard the emit compiles and calls `Alpha.Lib`'s function,
         // silently rebinding a data-dependent path to a static call: a wrong
         // answer on a compiling program, which is strictly worse than the
@@ -169,8 +169,8 @@ public class ModulePathQualifiedCallE2ETests
                 """),
         ]);
 
-        Assert.Equal("invariant-violation", outcome.Status);
-        Assert.Equal(["CS1061"], outcome.DiagnosticCodes);
+        Assert.Equal("rejected", outcome.Status);
+        Assert.Equal(["TRULIC2123"], outcome.DiagnosticCodes);
     }
 
     private static Assembly Compile(params string[] sources)
