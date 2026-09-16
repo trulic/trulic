@@ -1111,13 +1111,11 @@ internal static class GateProvenanceAudit
                 + "the documentation population comes from ADR-0003's Reason row",
                 Owner.Filling("VerificationFailureReason and ADR-0003's Reason row")),
             ["VerifyPredicateEmitGridTests"] = new(
-                Derived, "EveryEmittableExpressionNodeKind_HasADecidingManifestCase",
-                "the expression-node population comes from every concrete expression AST type, "
-                + "and the emitted subset comes independently from ExpressionEmitter.CanEmit IL. "
-                + "The subject-kind and predicate-form axes remain stated, while the verify "
-                + "context axis is closed against the specification-root owner",
-                Owner.Resolving(
-                    "Trulic.Compiler.CodeGen.ExpressionEmitter", "CanEmit")),
+                StatedUnowned, "ASubjectKind_LowersEveryPredicateForm",
+                "the subject-kind and predicate-form axes are enums this assembly declares, each "
+                + "carrying the reason nothing outside answers for its members; the verify "
+                + "context axis is closed against the specification-root owner. The separate "
+                + "expression-node claim derives its population from the AST and emitter IL"),
             ["WithExpressionTargetTypingE2ETests"] = new(
                 NoClaim, "",
                 "two shapes that did not compile, each asserted by building"),

@@ -356,22 +356,43 @@ public class VerifyPredicateEmitGridTests
         Assert.All(PreEmissionExpressionNodes.Values, Assert.NotEmpty);
     }
 
-    public static TheoryData<string, string> EmittableExpressionNodeKindsByFixture()
+    public static TheoryData<string, VerifyContext> EmittableExpressionNodeKindsByContext()
     {
-        var data = new TheoryData<string, string>();
+        var data = new TheoryData<string, VerifyContext>();
         foreach (var kind in NodeKindPredicates.Keys.OrderBy(k => k, StringComparer.Ordinal))
-            foreach (var fixture in new[] { "function", "transition", "projection", "entity", "trait", "result" })
-                data.Add(kind, fixture);
+            foreach (var context in Enum.GetValues<VerifyContext>())
+                data.Add(kind, context);
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(EmittableExpressionNodeKindsByFixture))]
-    public void AnEmittableExpressionNodeKind_CompilesAndDecidesInEveryFixture(
-        string kind, string fixture)
+    [MemberData(nameof(EmittableExpressionNodeKindsByContext))]
+    public void AnEmittableExpressionNodeKind_CompilesAndDecidesInEveryContext(
+        string kind, VerifyContext context)
+    {
+        AssertNodeKindDecides(kind, FixtureFor(context));
+    }
+
+    public static TheoryData<string, SubjectKind> EmittableExpressionNodeKindsBySubject()
+    {
+        var data = new TheoryData<string, SubjectKind>();
+        foreach (var kind in NodeKindPredicates.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            foreach (var subject in Enum.GetValues<SubjectKind>())
+                data.Add(kind, subject);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(EmittableExpressionNodeKindsBySubject))]
+    public void AnEmittableExpressionNodeKind_CompilesAndDecidesForEverySubject(
+        string kind, SubjectKind subject)
+    {
+        AssertNodeKindDecides(kind, FixtureFor(subject));
+    }
+
+    private static void AssertNodeKindDecides(string kind, Func<string, string> build)
     {
         var cell = NodeKindPredicates[kind];
-        var build = FixtureFor(fixture);
         var module = TrulicParser.Parse(build(cell.Holding));
         var item = Descendants(module).OfType<VerifyPatternItem>().Single();
         var reached = Descendants(item).Select(n => n.GetType().Name)
@@ -472,17 +493,6 @@ public class VerifyPredicateEmitGridTests
         SubjectKind.Trait => TraitSubjectModule,
         SubjectKind.ResultSuccessType => RejectingModule,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-    };
-
-    private static Func<string, string> FixtureFor(string fixture) => fixture switch
-    {
-        "function" => FunctionModule,
-        "transition" => TransitionModule,
-        "projection" => ProjectionModule,
-        "entity" => EntitySubjectModule,
-        "trait" => TraitSubjectModule,
-        "result" => RejectingModule,
-        _ => throw new ArgumentOutOfRangeException(nameof(fixture)),
     };
 
     // Every fixture presents the subject as Total = 5 and Lines = [1, 2] to the
