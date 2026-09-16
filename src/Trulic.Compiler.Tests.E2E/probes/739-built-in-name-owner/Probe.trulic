@@ -1,0 +1,23 @@
+module Probe
+
+rationale {
+  A declaration may reuse a built-in Trulic name, but that does not make it own
+  the emitted C# name. String.Empty maps to string.Empty, so the example named
+  Empty cannot authorize the path. TRULIC2123 must stop it before emission.
+}
+
+shape String {
+  N: Integer
+
+  example Empty {
+    N: 1
+  }
+}
+
+pure Read(): Integer
+  verify "reads" {
+    () == 1
+  }
+{
+  return String.Empty.N;
+}

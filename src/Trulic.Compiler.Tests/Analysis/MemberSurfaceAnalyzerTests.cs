@@ -7,6 +7,24 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class MemberSurfaceAnalyzerTests
 {
     [Fact]
+    public void MappedBuiltInDeclarationExample_DoesNotOverrideTheEmittedHostHead()
+    {
+        var errors = Analyze("""
+            module Test.BuiltInNameOwner
+            shape String {
+              N: Integer
+              example Empty { N: 1 }
+            }
+            pure Read(): Integer
+              verify "reads" { () == 1 }
+            { return String.Empty.N; }
+            """);
+
+        var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
+        Assert.Contains("'Empty'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BuiltInStaticHostMembers_AreRejected()
     {
         var errors = Analyze("""

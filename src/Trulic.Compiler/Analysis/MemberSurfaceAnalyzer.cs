@@ -17,12 +17,18 @@ internal static class MemberSurfaceAnalyzer
         var diagnostics = new List<Diagnostic>();
         var emitContext = EmitContext.Build(allModules);
         var temporalMembers = TemporalMembers.Collect(module, analysis);
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
+        var builtInNamesOwnedInCSharp =
+            VariantDomains.BuiltInNamesOwnedInCSharp(module, moduleLookup);
+        var importedTypesByQualifier =
+            CodeGen.ExpressionEmitter.BuildImportedTypesByQualifier(module, moduleLookup);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
                 var refusal = RefusalOf(
-                    site, module, symbols, analysis, emitContext, temporalMembers);
+                    site, module, symbols, analysis, emitContext, temporalMembers,
+                    builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndeclaredMember,
@@ -45,7 +51,9 @@ internal static class MemberSurfaceAnalyzer
         SymbolTable symbols,
         ModuleAnalysis analysis,
         EmitContext emitContext,
-        IReadOnlyDictionary<TemporalMembers.Site, TemporalMembers.Member> temporalMembers)
+        IReadOnlyDictionary<TemporalMembers.Site, TemporalMembers.Member> temporalMembers,
+        IReadOnlyCollection<string> builtInNamesOwnedInCSharp,
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>> importedTypesByQualifier)
     {
         var (target, arguments, called) = site.Node switch
         {
@@ -56,7 +64,7 @@ internal static class MemberSurfaceAnalyzer
         if (target is QualifiedIdentifierExpr qualified)
             return QualifiedRefusal(
                 qualified, called, arguments, site, module, symbols, analysis, emitContext,
-                temporalMembers);
+                temporalMembers, builtInNamesOwnedInCSharp, importedTypesByQualifier);
 
         if (target is not MemberAccessExpr member) return null;
         if (IntrinsicMemberCalls.IsReserved(member.MemberName)) return null;
@@ -103,7 +111,9 @@ internal static class MemberSurfaceAnalyzer
         SymbolTable symbols,
         ModuleAnalysis analysis,
         EmitContext emitContext,
-        IReadOnlyDictionary<TemporalMembers.Site, TemporalMembers.Member> temporalMembers)
+        IReadOnlyDictionary<TemporalMembers.Site, TemporalMembers.Member> temporalMembers,
+        IReadOnlyCollection<string> builtInNamesOwnedInCSharp,
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>> importedTypesByQualifier)
     {
         var valueHead = site.Scope.ContainsKey(path.Parts[0]) || site.Binders.Contains(path.Parts[0]);
         IReadOnlyDictionary<string, string> declarationScope = site.Scope;
@@ -120,10 +130,25 @@ internal static class MemberSurfaceAnalyzer
         }
         else
         {
-            var head = path.Parts[0];
-            if (SymbolTable.IsBuiltInTypeName(head)
-                && !DeclaredStaticValue(symbols, head, path.Parts.ElementAtOrDefault(1)))
-                return StaticRefusal(path, called, analysis);
+            var emittedParts = CodeGen.ExpressionEmitter.StripImportQualifier(
+                path.Parts, importedTypesByQualifier);
+            var emittedHead = emittedParts[0];
+            var declaredStaticValue =
+                DeclaredStaticValue(symbols, emittedHead, emittedParts.ElementAtOrDefault(1));
+            // A declaration owns this path only when the emitter leaves its head on that
+            // declaration. A mapped head with the same host member still targets the host.
+            var emitterOwnsHead = declaredStaticValue
+                && (CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(emittedHead) == emittedHead
+                    || (builtInNamesOwnedInCSharp.Contains(emittedHead)
+                        && CommonEmitter.NamesThisTierMapped.Contains(emittedHead)));
+            if (SymbolTable.IsBuiltInTypeName(emittedHead)
+                && !emitterOwnsHead
+                && (!declaredStaticValue
+                    || HostStaticMember(emittedHead, emittedParts.ElementAtOrDefault(1))))
+            {
+                return StaticRefusal(
+                    path, emittedParts, path.Parts.Count - emittedParts.Count, called, analysis);
+            }
             firstValueCount = FirstValuePrefix(path, site, analysis);
             if (firstValueCount == 0) return null;
         }
@@ -193,53 +218,70 @@ internal static class MemberSurfaceAnalyzer
         };
     }
 
+    private static bool HostStaticMember(string head, string? member)
+    {
+        if (member is null) return false;
+        var mapped = CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(head);
+        var hostType = mapped switch
+        {
+            "long" => typeof(long),
+            "int" => typeof(int),
+            "decimal" => typeof(decimal),
+            "string" => typeof(string),
+            "bool" => typeof(bool),
+            "Guid" => typeof(Guid),
+            "DateTimeOffset" => typeof(DateTimeOffset),
+            "System.DateTime" => typeof(DateTime),
+            "TimeSpan" => typeof(TimeSpan),
+            _ when mapped.StartsWith("Trulic.Runtime.", StringComparison.Ordinal) =>
+                typeof(Trulic.Runtime.Zone).Assembly.GetType(mapped),
+            _ => typeof(DateTime).Assembly.GetType("System." + mapped)
+        };
+        return hostType?.GetMember(
+            member,
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).Length > 0;
+    }
+
     private static (string Member, SourceLocation Location)? StaticRefusal(
         QualifiedIdentifierExpr path,
+        IReadOnlyList<string> parts,
+        int sourceOffset,
         bool called,
         ModuleAnalysis analysis)
     {
-        var head = path.Parts[0];
+        var head = parts[0];
 
         // These owners validate their complete static surface and provide the
         // more specific constructor diagnostics.
         if (BuiltInConstructors.Of(head) is not null || head == "Bytes")
             return null;
 
-        if (path.Parts.Count < 2) return null;
-        var member = path.Parts[1];
+        if (parts.Count < 2) return null;
+        var member = parts[1];
         if (called)
         {
-            if (path.Parts.Count == 2
+            if (parts.Count == 2
                 && (CodeGen.ExpressionEmitter.IntrinsicConstructorNames.Contains((head, member))
                     || analysis.CallReturnTypeRef(path) is not null))
                 return null;
-            return (path.Parts[^1], SegmentLocation(path, path.Parts.Count - 1));
+            return (parts[^1], SegmentLocation(path, sourceOffset + parts.Count - 1));
         }
 
         var legalValue = CodeGen.ExpressionEmitter.IntrinsicValueDenotes(head, member) is not null
-            || BuiltInVariant(path, analysis);
+            || BuiltInVariant(head, member);
         if (!legalValue)
-            return (member, SegmentLocation(path, 1));
+            return (member, SegmentLocation(path, sourceOffset + 1));
 
-        for (var index = 2; index < path.Parts.Count; index++)
-            if (!IntrinsicMemberCalls.IsReserved(path.Parts[index]))
-                return (path.Parts[index], SegmentLocation(path, index));
+        for (var index = 2; index < parts.Count; index++)
+            if (!IntrinsicMemberCalls.IsReserved(parts[index]))
+                return (parts[index], SegmentLocation(path, sourceOffset + index));
         return null;
     }
 
-    private static bool BuiltInVariant(
-        QualifiedIdentifierExpr path,
-        ModuleAnalysis analysis)
-    {
-        if (path.Parts.Count < 2) return false;
-        var prefix = new QualifiedIdentifierExpr(
-            [path.Parts[0], path.Parts[1]], path.Location) { End = path.End };
-        return ExpressionTypes.ResolveDeclaredTypeRef(
-            prefix,
-            new Dictionary<string, string>(StringComparer.Ordinal),
-            new Dictionary<string, TypeRef>(StringComparer.Ordinal),
-            analysis) is not null;
-    }
+    private static bool BuiltInVariant(string head, string member) =>
+        VariantDomains.BuiltInUnionDomains
+            .Concat(VariantDomains.BuiltInErrorDomains)
+            .Any(domain => domain.Name == head && domain.Declares(member));
 
     private static SourceLocation MemberLocation(MemberAccessExpr member) =>
         member.Object.End is { } end && end.Line == member.Location.Line

@@ -1125,14 +1125,19 @@ public static class ExpressionEmitter
     /// start with an uppercase name (<c>Items.length</c>) untouched.
     /// </summary>
     internal static IReadOnlyList<string> StripImportQualifier(IReadOnlyList<string> parts)
+        => StripImportQualifier(parts, _importedTypesByQualifier);
+
+    internal static IReadOnlyList<string> StripImportQualifier(
+        IReadOnlyList<string> parts,
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>>? importedTypesByQualifier)
     {
-        if (_importedTypesByQualifier is null || parts.Count < 3)
+        if (importedTypesByQualifier is null || parts.Count < 3)
             return parts;
 
         for (var take = parts.Count - 2; take >= 1; take--)
         {
             var qualifier = take == 1 ? parts[0] : string.Join(".", parts.Take(take));
-            if (_importedTypesByQualifier.TryGetValue(qualifier, out var types)
+            if (importedTypesByQualifier.TryGetValue(qualifier, out var types)
                 && types.Contains(parts[take]))
             {
                 return parts.Skip(take).ToList();

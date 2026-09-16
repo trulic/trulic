@@ -12,6 +12,83 @@ public class MemberSurfaceE2ETests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void MappedBuiltInNameExampleCollision_LocalAndImported_IsRejected(bool imported)
+    {
+        var expression = imported
+            ? "BuiltInTypes.String.Empty.N"
+            : "String.Empty.N";
+        var modules = BuiltInOwnerModules(
+            imported,
+            """
+            shape String {
+              N: Integer
+              example Empty { N: 1 }
+            }
+            """,
+            $$"""
+            pure Read(): Integer
+              verify "closed" { () == 1 }
+            { return {{expression}}; }
+            """);
+
+        var error = Assert.Single(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            diagnostic => diagnostic.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.UndeclaredMember);
+        Assert.Contains("'Empty'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MappedBuiltInNameVariantCallCollision_LocalAndImported_IsRejected(bool imported)
+    {
+        var expression = imported
+            ? "BuiltInTypes.Uuid.NewGuid(1)"
+            : "Uuid.NewGuid(1)";
+        var modules = BuiltInOwnerModules(
+            imported,
+            "union Uuid { NewGuid(N: Integer) }",
+            $$"""
+            pure Read(): Uuid { return {{expression}}; }
+            """);
+
+        var error = Assert.Single(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            diagnostic => diagnostic.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.UndeclaredMember);
+        Assert.Contains("'NewGuid'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("shape Zone {\n  N: Integer\n  example Utc { N: 1 }\n}", "Zone.Utc.N", false)]
+    [InlineData("union DayOfWeek { Sunday }", "DayOfWeek.Sunday", false)]
+    public void BuiltInNameOwnedByEmittedDeclaration_AnalyzesAndEmits(
+        string declaration,
+        string expression,
+        bool imported)
+    {
+        var isZone = declaration.StartsWith("shape", StringComparison.Ordinal);
+        var modules = BuiltInOwnerModules(
+            imported,
+            declaration,
+            $$"""
+            pure Read(): {{(isZone ? "Integer" : "DayOfWeek")}}
+              verify "reads declaration" { () == {{expression}} }
+            { return {{expression}}; }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(diagnostic => diagnostic.Severity ==
+                Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, errors.Select(error => $"  {error.Code}: {error.Message}")));
+        AssertEmits(modules, "BuiltInOwner");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void DeclarationRootedHostTail_LocalAndImported_IsRejected(bool imported)
     {
         var modules = DeclarationRootedModules(imported, """
@@ -174,6 +251,25 @@ public class MemberSurfaceE2ETests
         if (imported)
             modules.Add(TrulicParser.Parse($$"""
                 module Test.DeclarationRootedTypes
+                {{declaration}}
+                """));
+        return modules;
+    }
+
+    private static List<Trulic.Compiler.Ast.ModuleDecl> BuiltInOwnerModules(
+        bool imported,
+        string declaration,
+        string function)
+    {
+        var owner = TrulicParser.Parse($$"""
+            module Test.BuiltInOwner
+            {{(imported ? "import Test.BuiltInTypes" : declaration)}}
+            {{function}}
+            """);
+        var modules = new List<Trulic.Compiler.Ast.ModuleDecl> { owner };
+        if (imported)
+            modules.Add(TrulicParser.Parse($$"""
+                module Test.BuiltInTypes
                 {{declaration}}
                 """));
         return modules;
