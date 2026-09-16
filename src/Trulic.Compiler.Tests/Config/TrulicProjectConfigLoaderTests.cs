@@ -875,16 +875,15 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void Discover_StopsAtGitRoot()
     {
-        using var root = TempDir();
-        // Create a .git directory to mark this as the repo root
-        Directory.CreateDirectory(System.IO.Path.Combine(root.Path, ".git"));
-
-        // Create config ABOVE the .git root (simulate grandparent)
-        // but since .git stops the walk, it should NOT be found
-        var child = System.IO.Path.Combine(root.Path, "subdir");
+        using var parent = TempDir();
+        var repository = System.IO.Path.Combine(parent.Path, "repository");
+        var child = System.IO.Path.Combine(repository, "subdir");
         Directory.CreateDirectory(child);
+        Directory.CreateDirectory(System.IO.Path.Combine(repository, ".git"));
+        File.WriteAllText(
+            System.IO.Path.Combine(parent.Path, "trulic.json"),
+            """{ "trackers": { "GH": "https://github.com/org/repo/issues/{id}" } }""");
 
-        // No trulic.json inside root or child; walk stops at root due to .git
         var (config, diags) = TrulicProjectConfigLoader.Discover(child);
 
         Assert.Same(TrulicProjectConfig.Empty, config);
