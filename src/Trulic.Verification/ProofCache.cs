@@ -49,7 +49,8 @@ public sealed record CachedEntry(ulong ClaimKey, CachedClaim Claim);
 /// while dropping the VCs' diagnostics on a hit. Module VCs therefore
 /// re-discharge every run until the consumed-symbol mechanism lands.
 /// </para>
-/// <para>Not thread-safe; the discharge dispatcher calls it sequentially.</para>
+/// <para>Not thread-safe; the discharge dispatcher reads and writes it on the
+/// coordinating thread even when misses discharge in parallel (#1014).</para>
 /// </summary>
 public sealed class ProofCache
 {

@@ -164,13 +164,18 @@ concrete location and a second consumer.
 ### Worker pool — `min(8, ProcessorCount - 1)`, configurable, single pool
 
 The scheduler owns one worker pool whose default size is
-`Math.Min(8, Math.Max(1, Environment.ProcessorCount - 1))`. The cap at 8
+`SmtParallelism.DefaultWorkerCount` (`Math.Min(8, Math.Max(1, Environment.ProcessorCount - 1))`).
+The cap at 8
 is an isolation guarantee, not a performance limit: each Z3 context
 allocates 50–200 MB, and uncapped parallelism on high-core dev workstations
 causes the LSP process to experience GC thrashing, eating into the < 100 ms P50 budget on
 *unrelated* code paths. Steady-state typing rarely saturates the pool;
 the cap matters most at cold-cache moments where dozens of proofs queue
-at once.
+at once. `compile verify` shares this bound: `VerifyRunner` reads
+`verify.maxParallelSmt` and passes it to `ProofConjectureDispatcher` and
+`ModuleVcGenerator`. Cache reads and write-back stay on the coordinating
+thread. The incremental LSP driver keeps degree 1 inside one
+`ExecuteEntries` call so the scheduler pool does not nest.
 
 `trulic.json` exposes `"verify": { "maxParallelSmt": <int> }` for adopters
 who want different sizing. The single-pool decision (rather than a

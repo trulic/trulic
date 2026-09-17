@@ -203,6 +203,34 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.Equal(">=", variant.GetProperty("Replacement").GetString());
     }
 
+    [Fact]
+    public void Mutate_MaxParallelZero_ExitsOne()
+    {
+        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--max-parallel", "0");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("--max-parallel must be a positive integer.", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_MaxParallel_DoesNotChangeTheArtifact()
+    {
+        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
+
+        var (exit1, out1, err1) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--format", "json", "--max-parallel", "1");
+        var (exit4, out4, _) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--format", "json", "--max-parallel", "4");
+
+        Assert.Equal(0, exit1);
+        Assert.Equal(0, exit4);
+        Assert.Equal("", err1);
+        Assert.Equal(out1, out4);
+    }
+
     // ---- gates -----------------------------------------------------------------
 
     [Fact]

@@ -225,6 +225,7 @@ public static class VerifyRunner
         // seeds the conjecture sampler reproducibly; it is computed even when
         // caching is off so sampling outcomes don't depend on the cache flag.
         var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
+        var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
         var cache = cacheRoot is not null ? ProofCache.ForRoot(cacheRoot) : null;
         // The cold runner discharges the whole workspace, so no limitToModules
         // filter — pass the token by name past the new optional parameter.
@@ -232,11 +233,13 @@ public static class VerifyRunner
             ? ProofConjectureDispatcher.Run(
                 parsedModules, modulePaths, cache, targetHashes,
                 collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
+                maxParallelSmt: maxParallelSmt,
                 cancellationToken: cancellationToken)
             : ProofConjectureDispatcher.RunWithProofQueries(
                 parsedModules, modulePaths, cache, targetHashes,
                 collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
                 verifiedProofQuerySink,
+                maxParallelSmt,
                 cancellationToken);
         cache?.Flush();
         AddDiagnostics(null, propertyOutput.Diagnostics);
@@ -265,7 +268,9 @@ public static class VerifyRunner
         // limitToModules filter — pass the token by name past the new parameter.
         var moduleVcOutput = ModuleVcGenerator.Run(
             parsedModules, modulePaths, verifiedProofs,
-            witnessedVariants: witnessedVariants, cancellationToken: cancellationToken);
+            witnessedVariants: witnessedVariants,
+            maxParallelSmt: maxParallelSmt,
+            cancellationToken: cancellationToken);
         AddDiagnostics(null, moduleVcOutput.Diagnostics);
         if (moduleVcOutput.Results.Count > 0)
         {

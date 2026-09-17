@@ -1,6 +1,7 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
+using Trulic.Verification.Smt;
 
 namespace Trulic.Lsp.Verification;
 
@@ -75,8 +76,7 @@ public sealed class VerificationScheduler : IDisposable
     /// which flows from <c>trulic.json</c>'s
     /// <c>verify.maxParallelSmt</c> knob.
     /// </summary>
-    public static int DefaultWorkerCount =>
-        Math.Min(8, Math.Max(1, Environment.ProcessorCount - 1));
+    public static int DefaultWorkerCount => SmtParallelism.DefaultWorkerCount;
 
     private VerificationScheduler(
         IIncrementalDriver driver,

@@ -127,4 +127,30 @@ public class ExamplesCorpusTests
         Assert.All(verifiedProofs, r => Assert.NotNull(r.ProofEvidence));
         Assert.All(optedIn.Results.Except(verifiedProofs), r => Assert.Null(r.ProofEvidence));
     }
+
+    [Fact]
+    public void Examples_Corpus_ParallelDischarge_MatchesSequential_OrderAndVerdicts()
+    {
+        var files = ExampleFiles();
+        var sequential = VerifyRunner.RunFiles(
+            files,
+            config: new TrulicProjectConfig(
+                new Dictionary<string, string>(),
+                new Dictionary<string, ConfigSeverityOverride>(),
+                Verify: new VerifyConfig(MaxParallelSmt: 1)));
+        var parallel = VerifyRunner.RunFiles(
+            files,
+            config: new TrulicProjectConfig(
+                new Dictionary<string, string>(),
+                new Dictionary<string, ConfigSeverityOverride>(),
+                Verify: new VerifyConfig(MaxParallelSmt: 4)));
+
+        static string Row(VerificationResult r) =>
+            $"{r.SourceFile}|{r.EntryName}|{r.TargetFunction}|{r.Claim}|{r.State}|{r.Reason}|{r.Line}|{r.Column}|{r.Message}";
+        Assert.Equal(sequential.Results.Select(Row).ToArray(), parallel.Results.Select(Row).ToArray());
+        Assert.Equal(
+            sequential.Diagnostics.Select(d => $"{d.Code}|{d.Severity}|{d.Location.Line}|{d.Message}").ToArray(),
+            parallel.Diagnostics.Select(d => $"{d.Code}|{d.Severity}|{d.Location.Line}|{d.Message}").ToArray());
+        Assert.Equal(115, sequential.Results.Count);
+    }
 }

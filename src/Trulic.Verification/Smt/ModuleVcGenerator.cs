@@ -55,13 +55,14 @@ public static class ModuleVcGenerator
         IReadOnlyDictionary<string, VerificationResult>? verifiedProofs = null,
         IReadOnlySet<string>? limitToModules = null,
         IReadOnlySet<string>? witnessedVariants = null,
+        int maxParallelSmt = 1,
         CancellationToken cancellationToken = default)
         // Enumerate every requested subject then discharge them all — the two
         // halves compose to the original whole-module behaviour, so callers of
         // Run see byte-identical results (#311).
         => Discharge(
             CollectSubjects(modules, modulePaths, limitToModules, cancellationToken),
-            verifiedProofs, witnessedVariants, cancellationToken);
+            verifiedProofs, witnessedVariants, maxParallelSmt, cancellationToken);
 
     /// <summary>
     /// Enumerate the whole-module VC obligations for every requested module
@@ -154,29 +155,36 @@ public static class ModuleVcGenerator
         IReadOnlyList<ModuleVcSubject> subjects,
         IReadOnlyDictionary<string, VerificationResult>? verifiedProofs = null,
         IReadOnlySet<string>? witnessedVariants = null,
+        int maxParallelSmt = 1,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(subjects);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxParallelSmt, 1);
 
-        // Empty indexes keep the per-claim discharge signatures uniform — they
-        // each receive a real collection they can read from (proofs-as-axioms,
-        // witness-first) even when the caller supplies neither.
-        var ctx = new ModuleVcDischargeContext(
-            verifiedProofs ?? EmptyVerifiedProofs,
-            witnessedVariants ?? EmptyWitnesses,
-            new List<Diagnostic>());
+        var proofs = verifiedProofs ?? EmptyVerifiedProofs;
+        var witnesses = witnessedVariants ?? EmptyWitnesses;
+        var results = new VerificationResult[subjects.Count];
+        var diagSlots = new List<Diagnostic>[subjects.Count];
 
-        var results = new List<VerificationResult>(subjects.Count);
-        foreach (var subject in subjects)
+        // Per-subject diagnostic lists merge in subject order after the
+        // bounded loop, so encoder-failure diagnostics stay slot-ordered
+        // even when discharges overlap. See ModuleVcParallelTests.
+        SmtWorkScheduler.For(subjects.Count, maxParallelSmt, i =>
         {
-            // Observe cancellation between subjects so a superseded background
-            // cycle stops discharging VCs and releases the driver lock instead
-            // of blocking the next edit for the whole batch.
-            cancellationToken.ThrowIfCancellationRequested();
-            results.Add(subject.Discharge(subject, ctx));
+            var localDiags = new List<Diagnostic>();
+            var ctx = new ModuleVcDischargeContext(proofs, witnesses, localDiags);
+            results[i] = subjects[i].Discharge(subjects[i], ctx);
+            diagSlots[i] = localDiags;
+        }, cancellationToken);
+
+        var diagnostics = new List<Diagnostic>();
+        foreach (var slot in diagSlots)
+        {
+            if (slot is { Count: > 0 })
+                diagnostics.AddRange(slot);
         }
 
-        return new Output(results, ctx.Diagnostics);
+        return new Output(results, diagnostics);
     }
 
     private static readonly IReadOnlyDictionary<string, VerificationResult> EmptyVerifiedProofs
