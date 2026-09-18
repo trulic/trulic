@@ -4,6 +4,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
+using Trulic.Lsp.Verification;
 using Trulic.Verification;
 using Trulic.Verification.Smt;
 using TrulicDiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
@@ -13,7 +14,7 @@ namespace Trulic.Benchmarks;
 /// <summary>
 /// CLI <c>compile verify</c> discharge benchmark (#1014): proofs, conjectures,
 /// and module VCs as <see cref="VerifyRunner"/> runs them, sequential versus
-/// the shared SMT pool (<see cref="SmtParallelism.DefaultWorkerCount"/>).
+/// the CLI SMT pool (<see cref="SmtParallelism.DefaultWorkerCount"/>).
 /// Isolated dispatcher / module-VC loops keep the compile floor out of the
 /// number; the examples corpus is the full CLI path.
 /// </summary>
@@ -103,6 +104,12 @@ public class CompileVerifyDischargeBenchmarks
     public ProofConjectureDispatcher.Output Dispatcher_DefaultPool() =>
         ProofConjectureDispatcher.Run(
             [_proofModule], _proofPaths, cache: null, _targetHashes, maxParallelSmt: _defaultPool);
+
+    [Benchmark(Description = "Dispatcher: 16 proofs, editor SMT pool")]
+    public ProofConjectureDispatcher.Output Dispatcher_EditorPool() =>
+        ProofConjectureDispatcher.Run(
+            [_proofModule], _proofPaths, cache: null, _targetHashes,
+            maxParallelSmt: VerificationScheduler.DefaultWorkerCount);
 
     [Benchmark(Description = "Module VCs: degree 1")]
     public ModuleVcGenerator.Output ModuleVc_Sequential() =>

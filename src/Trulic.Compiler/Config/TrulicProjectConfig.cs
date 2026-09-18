@@ -78,8 +78,8 @@ public sealed record ModuleNamesConfig(
 /// </summary>
 /// <param name="MaxParallelSmt">
 /// Worker-pool ceiling for concurrent SMT discharges in
-/// <c>compile verify</c> and the LSP scheduler. When null both pick
-/// <c>min(8, ProcessorCount - 1)</c>.
+/// <c>compile verify</c> and the LSP scheduler. When null the CLI uses
+/// <c>ProcessorCount</c>; the LSP uses <c>min(8, max(1, ProcessorCount - 1))</c>.
 /// </param>
 /// <param name="CollectProofEvidence">
 /// When true, verified proofs run a separate unsat-core solve and report

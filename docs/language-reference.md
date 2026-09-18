@@ -5285,6 +5285,11 @@ The rules divide by who owns the answer, in three cases and not two. Where the l
 
 Severities are overridable via `trulic.json` per the #194 policy.
 
+`compile verify` defaults to one concurrent SMT worker per available processor.
+Set `verify.maxParallelSmt` to a positive integer in `trulic.json` to override
+the limit. The editor keeps a separate conservative default; see
+[ADR-0004](adr/0004-live-verification-lsp-integration.md#worker-pool--min8-processorcount---1-configurable-single-pool).
+
 Set `verify.collectProofEvidence` to `true` in `trulic.json` to inspect a
 verified proof's assumptions. After the primary solver returns unsatisfiable
 and the defect-freedom checks pass, Trulic runs a separate tracked solve for

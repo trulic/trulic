@@ -75,16 +75,27 @@ public sealed class SmtWorkSchedulerTests
     }
 
     [Fact]
-    public void Resolve_Null_UsesDefaultWorkerCount()
+    public void Resolve_Null_UsesAvailableProcessors()
     {
-        Assert.Equal(SmtParallelism.DefaultWorkerCount, SmtParallelism.Resolve(null));
-        Assert.InRange(SmtParallelism.DefaultWorkerCount, 1, 8);
+        Assert.Equal(Environment.ProcessorCount, SmtParallelism.DefaultWorkerCount);
+        Assert.Equal(Environment.ProcessorCount, SmtParallelism.Resolve(null));
     }
 
-    [Fact]
-    public void Resolve_Configured_UsesTheBound()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(32)]
+    public void Resolve_Configured_UsesTheBound(int bound)
     {
-        Assert.Equal(3, SmtParallelism.Resolve(3));
-        Assert.Throws<ArgumentOutOfRangeException>(() => SmtParallelism.Resolve(0));
+        Assert.Equal(bound, SmtParallelism.Resolve(bound));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Resolve_NonPositive_RejectsTheBound(int bound)
+    {
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => SmtParallelism.Resolve(bound));
+        Assert.Equal("configured", exception.ParamName);
     }
 }
