@@ -224,9 +224,10 @@ public sealed class SemanticAnalyzer
         // a subject typed by an IMPORTED alias over Boolean stays unresolved
         // and `ContractValidator` computes `RequiredDistinctTraces` over arms
         // codegen removes. Measured: the same function demanding 4 traces for 2
-        // rows when the alias is imported, and passing when it is local. It is
-        // read for the alias scope only; the variant-domain index below stays
-        // module-local on this path.
+        // rows when the alias is imported, and passing when it is local. Every
+        // index the rewrite builds from it — the alias scope, the field map and
+        // the variant domains — is built from this same set on both paths
+        // (#622), so the analyzers and the emitters read one rewritten program.
         // The lookup is precomputed rather than rebuilt per module: without it
         // `RewriteModule` calls `BuildModuleLookup` once for each, which is
         // O(n^2) over the module set. Same

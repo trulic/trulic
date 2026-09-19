@@ -367,8 +367,16 @@ public static class LogicHasher
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
 
-        // Lower UFCS the same way ManifestEmitter / ProofConjectureDispatcher
-        // do before walking, so the hash matches what those paths normalize.
+        // Lower UFCS before walking, MODULE-LOCALLY: this is the one rewrite
+        // caller that is deliberately not given the module set (#622). The hash
+        // is a cache key, not a semantic answer — it keys proof and conjecture
+        // claims, the mutation ratchet and the emitted manifest — so widening
+        // the rewrite would invalidate every recorded claim without telling
+        // anybody a new truth. The closure a cache key needs is already here:
+        // ImportFingerprint folds the import set into each declaration's own
+        // hash, and the transitive fold folds the imported declaration's, so an
+        // edit across the module boundary still invalidates the consumer
+        // (RewriteInputAgreementTests.ImportedUnionEdit_InvalidatesTheConsumersTargetHash).
         var logicCalleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         var rewritten = modules
             .Select(m => UfcsRewriter.RewriteModule(m, calleeEmits: logicCalleeEmits))

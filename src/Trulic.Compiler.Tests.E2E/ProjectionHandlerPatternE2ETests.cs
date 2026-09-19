@@ -253,13 +253,12 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // The event union declared in ANOTHER module. Code gen passes `allModules`
-    // to the rewrite, so the imported union's variants and payload fields are
-    // both visible and the handler lowers exactly as a local one does. Pinned
-    // by execution because the index that carries those payload fields is NOT
-    // populated with imports on the analysis path (SemanticAnalyzer supplies
-    // neither `allModules` nor `moduleLookup`) — so nothing but this test
-    // distinguishes "code gen resolves it" from "nobody resolves it".
+    // The event union declared in ANOTHER module. Both paths pass `allModules`
+    // to the rewrite (#622), so the imported union's variants and payload fields
+    // are visible and the handler lowers exactly as a local one does. Pinned by
+    // execution: an analysis-clean handler that resolves the payload to the
+    // wrong record still emits, so only running the reducer distinguishes "code
+    // gen resolves it" from "code gen resolves something else".
     // -----------------------------------------------------------------------
 
     [Theory]
