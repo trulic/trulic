@@ -1,2 +1,2 @@
 status: invariant-violation CS8502
-issue: #0
+issue: #1023
