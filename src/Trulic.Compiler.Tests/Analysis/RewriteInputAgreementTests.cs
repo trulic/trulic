@@ -74,8 +74,31 @@ public class RewriteInputAgreementTests
 
     private const string LibrarySource = "module Ship689.Lib\n\n" + UnionDeclarations;
 
+    /// <summary>
+    /// Every import spelling the grammar accepts for one module path.
+    /// <c>Parser.ParseImportDecl</c> takes two independent optional clauses —
+    /// <c>as &lt;alias&gt;</c> and <c>{ TypeList }</c> — so the cross is these
+    /// four, and it is complete for the axis the widened index newly reaches
+    /// (<c>VariantDomains.BuildIndex</c> filters on <c>ImportDecl.TypeList</c> and
+    /// keys on <c>ImportDecl.ModulePath</c>).
+    /// <para>
+    /// OMITTED CELL, with its reason: a list that admits <c>Ev</c> and hides
+    /// <c>Grade</c>. The claim below cancels each spelling's divergence against
+    /// the spelling that DECLARES the union, and no such counterpart exists for a
+    /// type the consumer cannot name — a local declaration is always visible. The
+    /// hidden-payload route belongs to the manifest emitter's own closure tests.
+    /// </para>
+    /// </summary>
+    private const string PlainImport = "import Ship689.Lib";
+    private const string AliasedImport = "import Ship689.Lib as L";
+    private const string SelectiveImport = "import Ship689.Lib { Grade, Ev }";
+    private const string AliasedSelectiveImport = "import Ship689.Lib as L { Grade, Ev }";
+
+    private static string ImportingConsumer(string importLine) =>
+        "module Ship689.App\n\n" + importLine + "\n\n" + SharedDeclarations;
+
     private const string ImportingConsumerSource =
-        "module Ship689.App\n\nimport Ship689.Lib\n\n" + SharedDeclarations;
+        "module Ship689.App\n\n" + PlainImport + "\n\n" + SharedDeclarations;
 
     private const string OwningConsumerSource =
         "module Ship689.App\n\n" + UnionDeclarations + "\n\n" + SharedDeclarations;
@@ -150,18 +173,30 @@ public class RewriteInputAgreementTests
     }
 
     /// <summary>
-    /// Moving a union to another module must not add a single position where the
-    /// two paths disagree. The baseline is MEASURED on the spelling that declares
-    /// the union itself — where no index can be missing it — rather than written
-    /// down, so the positions the emitter legitimately owns (a bare variant
-    /// pattern qualified to <c>Union.Variants.Variant</c>, which the analyzers
-    /// read bare) stay out of the claim without being listed.
+    /// Moving a union to another module must not add a position where the two
+    /// paths disagree, in any import spelling. The baseline is MEASURED on the
+    /// spelling that declares the union itself — where no index can be missing it
+    /// — rather than written down, so the positions the emitter legitimately owns
+    /// (a bare variant pattern qualified to <c>Union.Variants.Variant</c>, which
+    /// the analyzers read bare) stay out of the claim without being listed.
+    /// <para>
+    /// WHAT THIS CANNOT CATCH: a new emitter-only transformation that does not
+    /// care where the union is declared fires in BOTH spellings and cancels like
+    /// the two that exist. Only a transformation whose firing depends on import
+    /// locality reddens this comparison.
+    /// <see cref="TheExcludedPositions_AreOnlyVariantPatternQualification"/> holds
+    /// the other half, so the exclusion set cannot grow in silence.
+    /// </para>
     /// </summary>
-    [Fact]
-    public void ImportingTheUnion_AddsNoDivergenceBetweenTheAnalysisAndCodeGenRewrites()
+    [Theory]
+    [InlineData(PlainImport)]
+    [InlineData(AliasedImport)]
+    [InlineData(SelectiveImport)]
+    [InlineData(AliasedSelectiveImport)]
+    public void ImportingTheUnion_AddsNoDivergenceBetweenTheAnalysisAndCodeGenRewrites(string importLine)
     {
         var owning = PathDivergences(OwningConsumerSource, librarySource: null);
-        var importing = PathDivergences(ImportingConsumerSource, LibrarySource);
+        var importing = PathDivergences(ImportingConsumer(importLine), LibrarySource);
 
         var compared = importing.Keys.Intersect(owning.Keys, StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
@@ -174,6 +209,30 @@ public class RewriteInputAgreementTests
         // the loop above on an empty claim.
         Assert.Equal(importing.Keys.Order(StringComparer.Ordinal).ToList(), compared);
         Assert.Equal(4, compared.Count);
+    }
+
+    /// <summary>
+    /// The set the comparison above cancels, pinned. Every position where the two
+    /// paths differ on the union-owning spelling is one bare variant pattern the
+    /// emitter qualifies into the <c>Variants</c> holder. A third emitter-only
+    /// transformation over this fixture reddens this test even when it is blind to
+    /// import locality, which is the half the cancellation cannot see.
+    /// </summary>
+    [Fact]
+    public void TheExcludedPositions_AreOnlyVariantPatternQualification()
+    {
+        var excluded = PathDivergences(OwningConsumerSource, librarySource: null)
+            .SelectMany(pair => pair.Value.Select(line => $"{pair.Key} {line}"))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        // Two arms, two dump lines each: the node kind and the name-or-parts field.
+        Assert.Equal(4, excluded.Count);
+        Assert.All(excluded, line =>
+            Assert.True(
+                line.Contains("codegen: Pattern: QualifiedIdentifierExpr", StringComparison.Ordinal)
+                || line.Contains("codegen: Parts: [\"Grade\", \"Variants\"", StringComparison.Ordinal),
+                $"An excluded position is not a variant-pattern qualification: {line}"));
     }
 
     /// <summary>
@@ -264,6 +323,116 @@ public class RewriteInputAgreementTests
 
         Assert.NotEqual(before["Ship689.Lib.Grade"], after["Ship689.Lib.Grade"]);
         Assert.NotEqual(before["Ship689.App.Describe"], after["Ship689.App.Describe"]);
+    }
+
+    /// <summary>
+    /// The gap the <c>LogicHasher</c> decision leaves open, measured rather than
+    /// argued. A transition in a module the consumer never imports injects
+    /// <c>InvalidState</c> into the consumer's error
+    /// (<c>TransitionRejections.CollectQualifiedUnions</c> scans every visible
+    /// module, and <c>VariantDomains.InjectionScope</c> carries the answer), so the
+    /// tree every WIDE rewrite lowers moves with that transition. The consumer's
+    /// module-local target hash does not: the transition's module is not a token in
+    /// the consumer, and <c>ImportFingerprint</c> folds import paths, never
+    /// imported content.
+    /// <para>
+    /// Asserted as the DIFFERENCE, in the shape
+    /// <c>AuditLogicHashPinTests</c> uses: the values are the measurement's result
+    /// and the property is that the key does not follow the program. Retire this
+    /// test by asserting the two hashes differ.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnUnimportedTransition_MovesTheWideLoweredTree_AndNotTheConsumersTargetHash()
+    {
+        // The program is legitimate: `InvalidState` exists on `Boom` only because
+        // the gate's transition rejects it, and analysis accepts it.
+        Assert.DoesNotContain(
+            DiagnosticCodes.UnknownVariantPattern,
+            DiagnosticCodesOf(InjectionConsumerSource, GateWithRejectingTransition));
+
+        var withTransition = LogicHasher.ComputeTargetHashes(
+            [TrulicParser.Parse(InjectionConsumerSource), TrulicParser.Parse(GateWithRejectingTransition)]);
+        var withoutTransition = LogicHasher.ComputeTargetHashes(
+            [TrulicParser.Parse(InjectionConsumerSource), TrulicParser.Parse(GateWithoutTransition)]);
+
+        Assert.Equal(
+            withTransition["P622.Errors.Classify"], withoutTransition["P622.Errors.Classify"]);
+        Assert.NotEqual(
+            WideRewrite(InjectionConsumerSource, GateWithRejectingTransition),
+            WideRewrite(InjectionConsumerSource, GateWithoutTransition));
+    }
+
+    private const string InjectionConsumerSource = """
+        module P622.Errors
+
+        error Boom {
+            Bad
+        }
+
+        pure Classify(e: Boom): Integer {
+            return match e {
+                Bad => 1
+                InvalidState => 2
+                _ => 3
+            };
+        }
+        """;
+
+    private const string GateWithRejectingTransition = """
+        module P622.Gate
+
+        import P622.Errors
+
+        union Phase {
+            Idle
+            Done
+        }
+
+        shape Gate {
+            Stage: Phase
+            Count: Integer
+
+            transitions on Stage {
+                Finish() {
+                    Idle => Done
+                        check Count > 0
+                            rejects Boom.Bad
+                            because "a gate with no items cannot finish"
+                }
+            }
+        }
+        """;
+
+    private const string GateWithoutTransition = """
+        module P622.Gate
+
+        import P622.Errors
+
+        union Phase {
+            Idle
+            Done
+        }
+
+        shape Gate {
+            Stage: Phase
+            Count: Integer
+        }
+        """;
+
+    /// <summary>The tree the code-gen, manifest, VC and proof-key paths lower —
+    /// the rewrite over the whole module set.</summary>
+    private static string WideRewrite(string consumerSource, string otherSource)
+    {
+        IReadOnlyList<ModuleDecl> modules =
+            [TrulicParser.Parse(consumerSource), TrulicParser.Parse(otherSource)];
+        return AstDump.Render(
+            UfcsRewriter.RewriteModule(
+                modules[0],
+                allModules: modules,
+                moduleLookup: UfcsRewriter.BuildModuleLookup(modules),
+                calleeEmits: UfcsRewriter.BuildCalleeEmits(modules)),
+            includeSpans: false);
     }
 
     private static List<string> DiagnosticCodesOf(string consumerSource, string? librarySource = null)

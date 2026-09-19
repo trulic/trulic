@@ -372,15 +372,6 @@ public class ProjectWideWorkPlacementTests
     }
 
     /// <summary>
-    /// Edges where handing over the module set is DELIBERATELY declined, each
-    /// with the reason. A narrowing is a design decision the gate cannot read,
-    /// so it is written here rather than silently tolerated — and per AGENTS.md
-    /// every reason expires when the callee's contract moves.
-    /// </summary>
-    private static readonly IReadOnlyDictionary<string, string> DeliberateNarrowings =
-        new Dictionary<string, string>(StringComparer.Ordinal);
-
-    /// <summary>
     /// The COST rule above cannot see the worse failure of the same shape: a
     /// caller that HOLDS an import closure and passes <c>null</c> for the module
     /// set entirely. Its guard — "a null module set is proof no rebuild happens"
@@ -405,41 +396,17 @@ public class ProjectWideWorkPlacementTests
     /// which has nothing to hand over and is the honest single-module entry
     /// point (snapshot tests, the convenience overloads).
     /// </para>
+    /// <para>
+    /// It also misses a call inside a LAMBDA, which is the idiomatic shape for a
+    /// per-module rewrite: <see cref="HoldsAModuleSet"/> asks the method's own
+    /// parameters and the parameters of the method a state machine lowers from, so
+    /// a display class qualifies only when it captured the module set itself.
+    /// <c>LogicHasher.BuildReferenceGraph</c> rewrites inside a <c>Select</c> whose
+    /// closure captures the callee-emits map alone, so this gate does not reach the
+    /// one deliberate narrowing left in the tree (#622). That narrowing is recorded
+    /// at its call site instead, with the tests that measure it.
+    /// </para>
     /// </summary>
-    [Fact]
-    public void DeliberateNarrowings_AreStillReachable()
-    {
-        // Non-vacuity in the other direction: an exception whose edge no longer
-        // exists is a stale claim, and would hide the next instance behind a
-        // name nobody re-reads. Asserted by re-running the scan with the
-        // allow-list OFF and requiring every entry to appear.
-        var apis = RebuildingApis().ToDictionary(Id, m => m);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var assembly in new[] { typeof(UfcsRewriter).Assembly, typeof(TraceCoverageChecker).Assembly })
-        {
-            foreach (var type in assembly.GetTypes())
-            {
-                foreach (var method in type.GetMethods(
-                    BindingFlags.Public | BindingFlags.NonPublic
-                    | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
-                {
-                    if (!HoldsAModuleSet(method, type)) continue;
-                    foreach (var (target, args) in CallSiteArguments(method, apis))
-                    {
-                        if (Id(method) == Id(target)) continue;
-                        if (args[ModuleSetParameter(target)] != Arg.NullLiteral) continue;
-                        seen.Add($"{method.Name} -> {target.DeclaringType!.Name}.{target.Name}");
-                    }
-                }
-            }
-        }
-
-        var stale = DeliberateNarrowings.Keys.Where(k => !seen.Contains(k)).ToList();
-        Assert.True(stale.Count == 0,
-            "A deliberate-narrowing exception names an edge that no longer exists — delete it:\n  "
-            + string.Join("\n  ", stale.OrderBy(s => s, StringComparer.Ordinal)));
-    }
-
     [Fact]
     public void NoModuleSetHolder_CallsARebuildingApiWithoutTheModuleSet()
     {
@@ -464,8 +431,6 @@ public class ProjectWideWorkPlacementTests
                     {
                         if (Id(method) == Id(target)) continue;
                         if (args[ModuleSetParameter(target)] != Arg.NullLiteral) continue;
-                        var edge = $"{method.Name} -> {target.DeclaringType!.Name}.{target.Name}";
-                        if (DeliberateNarrowings.ContainsKey(edge)) continue;
                         var owner = type.DeclaringType is null ? "" : type.DeclaringType.Name + ".";
                         offenders.Add(
                             $"{owner}{type.Name}.{method.Name}"
