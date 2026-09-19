@@ -53,6 +53,45 @@ How the encoder compares two values of a Trulic type (§3.7.5).
 - **`ByIdentity`** — Expand to the conjunction of the declared identity fields' equality.
 - **`Inexpressible`** — The encoder cannot express this position: refuse the obligation.
 
+### `RefusalOwnership`
+
+Which side of the encoder boundary a refusal sits on. The distinction
+decides whether a refusal is a candidate for encoder work at all: an
+EncoderOwned refusal names a gap a wider encoding closes, while a
+LanguageIntended one names a boundary the language chose, so widening the
+encoder would make the answer wrong rather than better.
+
+- **`EncoderOwned`**
+- **`LanguageIntended`**
+
+### `RefusalCause`
+
+The causes a refused or undischarged obligation reaches (#897).
+
+The set is a TAXONOMY OF CAUSES, not of messages. An earlier reading keyed
+on the sentence the expression encoder writes when it has no case, and that
+one sentence answered for a collection gap, a map gap, a string gap and a
+language decision alike, so the census could not separate the work each
+one asks for. Every variant below names work a reader can act on.
+
+A variant may carry a count of zero. That zero is the measurement: the
+census pins a count for every variant, and `RefusalCensusTests` drives each
+variant from a fixture module so a zero says the corpus reaches nothing of
+that kind rather than that the census cannot see it.
+
+- **`UnencodedMatchExpression`** — A `match` in a position the expression encoder reads. Closing it means a case that lowers the arms to a chain of conditional terms.
+- **`UnencodedExpressionForm`** — Another expression form the encoder has no case for. Closing it means a case for that form.
+- **`UnencodedCall`** — A call no collection or string table carries — a declared function, a member of another built-in, or a projection every value has. Closing it means inlining the callee the way the proof tier inlines a body.
+- **`UnencodedStringMember`** — A member only a `String` carries. Closing it means the string theory, so the encoder can state length, prefix and slice rather than an opaque sort.
+- **`UnencodedListMember`** — A member only a `List` carries. Closing it means a sequence carrying its real element type, so the member has terms to work over.
+- **`UnencodedMapMember`** — A member only a `Map` carries. Closing it means a finite-set or map sort with membership, so a key question has an answer.
+- **`UnencodedCollectionMember`** — A member more than one collection kind carries, so the receiver is not named. Closing it means whichever sort the receiver turns out to be; the census reports the ambiguity rather than guessing.
+- **`UnencodableTableColumn`** — A decision-table column whose declared type reaches no encodable sort — a union, an enum, a date. A datatype sort for the column closes it.
+- **`StringRefinementBeyondEquality`** — A `String` column carries a refinement past equality and membership, and the string-hybrid solver states neither length nor format nor ordering. The string theory closes it.
+- **`NonExactDecimalDivision`** — `/` whose operands are not statically exact. Under the Decimal-as-Real encoding the solver would accept a model the runtime rounds or rejects, so the tier declines (#268).
+- **`CivilConversion`** — Reading a civil component off a temporal value. Civil conversion reads a table of calendar and zone rules, which is not linear integer arithmetic, so no term over the count the value encodes as gives the component (ADR-0029).
+- **`DefectFreedomUnproven`** — An arithmetic intermediate can leave its runtime width over the quantified domain, so `Verified` cannot promise defect-freedom (ADR-0009). The author bounds the domain with a `where` clause or a `check`.
+
 ## Functions
 
 ### `pure SortFamily(typeName: String): SmtSort`
@@ -217,4 +256,35 @@ from the RESULT's sort without asking here (#910).
   - `(SmtSort.SeqSort, true)` == true
   - `(SmtSort.Uninterpreted, false)` == true
   - `(SmtSort.Uninterpreted, true)` == true
+
+### `pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership`
+
+Which side of the boundary a refusal cause sits on.
+
+Every missing encoding is the encoder's: an expression form with no case, a
+member with no terms to work over, and a column sort with no datatype. The
+three language-intended causes are answers the language chose: a non-exact
+division must not be modelled as exact rational arithmetic (#268), civil
+conversion is not linear integer arithmetic (ADR-0029), and a claim over an
+unbounded domain must not promise defect-freedom the runtime does not give
+(ADR-0009). Widening the encoder for one of those three would make the
+answer wrong rather than better.
+
+**Verified behaviors:**
+
+- **A missing expression case is the encoder's** _[verified]_
+  - `RefusalCause.UnencodedMatchExpression` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.UnencodedExpressionForm` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.UnencodedCall` == RefusalOwnership.EncoderOwned
+- **A missing collection or string encoding is the encoder's** _[verified]_
+  - `RefusalCause.UnencodedStringMember` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.UnencodedListMember` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.UnencodedMapMember` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.UnencodedCollectionMember` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.UnencodableTableColumn` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.StringRefinementBeyondEquality` == RefusalOwnership.EncoderOwned
+- **The language intends an answer a wider encoder would make wrong** _[verified]_
+  - `RefusalCause.NonExactDecimalDivision` == RefusalOwnership.LanguageIntended
+  - `RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended
+  - `RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended
 

@@ -1,0 +1,1042 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Verification.SmtEncodingPolicy;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>
+/// The refusal census (#897): which refusals the tracked corpus reaches, how
+/// often, and over how many modules.
+/// </summary>
+/// <remarks>
+/// <para>The engine reports <see cref="VerificationState.Refused"/> as one of
+/// four states and then discards it, so the census takes the same production
+/// run — <see cref="VerifyRunner.RunFiles"/>, the path <c>compile verify</c>
+/// takes — over every <c>.trulic</c> file git tracks, and keeps the refusals.
+/// Running this class re-takes the measurement, and the ranking below is the
+/// assertion, so a corpus change that moves a count fails here rather than
+/// leaving a stale table in prose.</para>
+/// <para><b>Two demand channels, because an encoder gap reaches the two tiers
+/// differently.</b> A module VC whose encoding fails is <c>Refused</c>. A
+/// <c>proof</c> whose encoding fails is <c>Unverified</c> with
+/// <see cref="VerificationFailureReason.EncoderError"/>, and it carries
+/// TRULIC3007 at <c>Error</c> severity. Counting only the first channel hid the
+/// tier a collection proof lives on. Both channels are counted, both are
+/// classified from the same vocabulary, and every other
+/// <c>Unverified</c> reason is tallied so none of them grows unseen.</para>
+/// <para><b>The population is git's, not this class's.</b> The file list comes
+/// from <c>git ls-files</c>, and a tracked path missing from disk throws rather
+/// than leaving the population. Every file is MEASURED or EXCLUDED with the
+/// blocker that stopped it. An empty population throws: a census over no files
+/// reports no refusals and reads as a corpus the encoder never refuses.</para>
+/// <para><b>A unit is excluded when it produced no verdict, not when it
+/// produced an error.</b> TRULIC3006, 3007, 3010, 3013, 3015, 3016 and 3018 are
+/// verification OUTCOMES, emitted after discharge from the results themselves,
+/// so a unit that carries one has verdicts to count. Reading every
+/// <c>Error</c> as a blocker dropped those verdicts.</para>
+/// <para><b>A refusal no cause places fails the census.</b>
+/// <see cref="CausesMatching"/> maps a row onto the
+/// <see cref="RefusalCause"/> set declared in
+/// <c>src/Trulic.Verification/SmtEncodingPolicy.trulic</c>. Exactly one cause
+/// must match: <see cref="EveryDemandRow_NamesExactlyOneCause"/> holds both
+/// halves, so a row is neither unplaced nor placed twice.</para>
+/// <para><b>A count of zero is a measurement.</b> Every declared cause carries
+/// a pinned count, zeros included, and
+/// <see cref="AFixtureDrivesEachCause_FromTheRealEngine"/> drives each cause
+/// from a fixture module through the real engine. So a zero says the corpus
+/// reaches nothing of that kind, rather than that the census cannot see
+/// it.</para>
+/// <para><b>The pinned counts couple this suite to the whole repository.</b> A
+/// probe or example added anywhere that refuses reddens
+/// <c>Trulic.Verification.Tests</c>; that is the census working, and the
+/// failure message names the cause whose count moved.</para>
+/// <para><b>The instrument lives in this class on purpose.</b>
+/// <c>HarnessAltitudeAuditTests.NoHelperStandsBetweenAClassAndAnEntryPoint</c>
+/// bounds the audited project so no type but a test class reaches
+/// <see cref="VerifyRunner"/>; a helper class holding the run would leave that
+/// audit's per-class census reading this class as running nothing.</para>
+/// <para>Running the class writes the rendered ranking to the directory named
+/// by the <c>CENSUS_OUT</c> environment variable when one is set. The render is
+/// a side effect of taking the census rather than a test of its own, so the
+/// report and the assertions cannot disagree about which run they describe.</para>
+/// </remarks>
+public class RefusalCensusTests
+{
+    private static readonly Lazy<CorpusCensus> Taken = new(() =>
+    {
+        var root = RecordedProjectMetadata.RepositoryRoot;
+        var census = Take(TrackedModules(root), root);
+        var destination = Environment.GetEnvironmentVariable("CENSUS_OUT");
+        if (!string.IsNullOrEmpty(destination) && Directory.Exists(destination))
+        {
+            File.WriteAllText(Path.Combine(destination, "refusal-census.md"), Render(census));
+        }
+        return census;
+    });
+
+    // ---- R3: the population ------------------------------------------------
+
+    /// <summary>
+    /// The population is git's answer, and every file in it is accounted for.
+    /// </summary>
+    /// <remarks>
+    /// The two halves are derived independently: the left from
+    /// <c>git ls-files</c>, the right from what the run did with each file. A
+    /// file the census could not reach leaves the sum short instead of leaving
+    /// the ranking quietly thinner.
+    /// </remarks>
+    [Fact]
+    public void EveryTrackedModule_IsMeasuredOrExcludedWithItsBlocker()
+    {
+        var census = Taken.Value;
+
+        Assert.Equal(census.Population.Count, census.Units.Count);
+        Assert.Equal(census.Population.Count, census.Measured + census.Excluded);
+        Assert.Equal(
+            census.Population.OrderBy(m => m, StringComparer.Ordinal).ToList(),
+            census.Units.Select(u => u.Module).OrderBy(m => m, StringComparer.Ordinal).ToList());
+        Assert.All(
+            census.Units.Where(u => !u.Measured),
+            unit =>
+            {
+                Assert.False(string.IsNullOrWhiteSpace(unit.ExcludedBecause!.Label));
+                Assert.DoesNotContain(" ", unit.ExcludedBecause.Label, StringComparison.Ordinal);
+            });
+    }
+
+    /// <summary>
+    /// The corpus is large, and a large part of it is measurable. Floors rather
+    /// than exact counts: a fixture added to the repository moves both numbers,
+    /// while the defect these catch — a census that stopped reaching the corpus,
+    /// or an instrument that stopped measuring it — moves them to the floor.
+    /// </summary>
+    [Fact]
+    public void ThePopulationAndTheMeasuredPart_AreBothSubstantial()
+    {
+        var census = Taken.Value;
+
+        Assert.True(census.Population.Count >= 600,
+            $"the tracked corpus answered {census.Population.Count} files; `git ls-files -- *.trulic` "
+            + "held 682 when the census was written, so a number near zero means the population is no "
+            + "longer git's.");
+        Assert.True(census.Measured >= 200,
+            $"only {census.Measured} of {census.Population.Count} tracked files belong to a unit "
+            + "that produced a verdict; "
+            + "the census was written with 258, so a collapse means the instrument stopped running the "
+            + "corpus rather than that the corpus stopped verifying.");
+    }
+
+    /// <summary>
+    /// An empty population fails rather than reporting a corpus that refuses
+    /// nothing.
+    /// </summary>
+    [Fact]
+    public void AnEmptyPopulation_FailsTheCensus()
+    {
+        var failure = Assert.Throws<InvalidOperationException>(
+            () => Take(Array.Empty<string>(), RecordedProjectMetadata.RepositoryRoot));
+
+        Assert.Contains("EMPTY population", failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The guard is reachable through the real path too: a pattern the
+    /// repository matches with nothing produces the empty list the guard
+    /// refuses, so the guard is not an unreachable branch.
+    /// </summary>
+    [Fact]
+    public void APatternTheRepositoryDoesNotMatch_ProducesTheEmptyPopulation()
+    {
+        var empty = TrackedModules(RecordedProjectMetadata.RepositoryRoot, "*.no-such-extension");
+
+        Assert.Empty(empty);
+    }
+
+    /// <summary>
+    /// A tracked path with no file behind it throws. Filtering it out would let
+    /// a module leave the population without saying so, and the floor above
+    /// bounds a mass loss rather than a handful.
+    /// </summary>
+    [Fact]
+    public void ATrackedPathWithNoFile_FailsTheCensus()
+    {
+        var root = RecordedProjectMetadata.RepositoryRoot;
+        var failure = Assert.Throws<InvalidOperationException>(
+            () => Take(["examples/Core.trulic", "examples/NoSuchModule.trulic"], root));
+
+        Assert.Contains("NoSuchModule.trulic", failure.Message, StringComparison.Ordinal);
+    }
+
+    // ---- R4: the classification --------------------------------------------
+
+    /// <summary>
+    /// Every demand row names exactly one cause.
+    /// </summary>
+    /// <remarks>
+    /// Both directions in one assertion. A row no variant names is the census's
+    /// own blind spot. A row two variants name is worse: the answer then depends
+    /// on the order the arms are written in, which is how a non-exact `/` in a
+    /// `check` clause read as an encoder gap.
+    /// </remarks>
+    [Fact]
+    public void EveryDemandRow_NamesExactlyOneCause()
+    {
+        var census = Taken.Value;
+
+        var wrong = census.AllRows
+            .Select(row => (Row: row, Matches: CausesMatching(row.Reason, row.Message)))
+            .Where(pair => pair.Matches.Count != 1)
+            .Select(pair =>
+                $"{pair.Row.Module} [{pair.Row.Channel}/{pair.Row.Reason?.ToString() ?? "no reason"}] "
+                + $"{pair.Row.Entry}: {pair.Matches.Count} cause(s) "
+                + $"[{string.Join(", ", pair.Matches.Select(NameOf))}] for: {pair.Row.Message}")
+            .ToList();
+
+        Assert.True(wrong.Count == 0,
+            "a demand row must name exactly one `RefusalCause`:\n  " + string.Join("\n  ", wrong));
+    }
+
+    /// <summary>
+    /// A message no site writes names no cause, so the null answer the census
+    /// treats as a failure is one the classifier can give.
+    /// </summary>
+    [Fact]
+    public void AMessageNoRefusalSiteWrites_NamesNoCause()
+    {
+        Assert.Empty(CausesMatching(
+            VerificationFailureReason.RefusedOperator,
+            "refused by a site this census has never read"));
+    }
+
+    /// <summary>
+    /// A row two arms name is reachable, so the two-match half of
+    /// <see cref="EveryDemandRow_NamesExactlyOneCause"/> can fire.
+    /// </summary>
+    /// <remarks>
+    /// The reason arm and the civil-conversion phrase arm read different
+    /// fields, so a row carrying both answers twice. No refusal site writes
+    /// that pair today, and the guard exists because an overlap is exactly
+    /// what let a non-exact `/` in a `check` clause read as an encoder gap.
+    /// </remarks>
+    [Fact]
+    public void ARowTwoArmsName_MatchesTwice()
+    {
+        Assert.Equal(2, CausesMatching(
+            VerificationFailureReason.DefectFreedomUnproven,
+            "civil conversion is not linear integer arithmetic").Count);
+    }
+
+    /// <summary>
+    /// Every declared cause carries an ownership, and the two sides are the ones
+    /// the recommendation ranks over.
+    /// </summary>
+    /// <remarks>
+    /// The population is read off the generated union rather than listed here,
+    /// so a variant added to <c>SmtEncodingPolicy.trulic</c> without an
+    /// ownership arm fails this instead of defaulting to one.
+    /// </remarks>
+    [Fact]
+    public void EveryDeclaredCause_CarriesAnOwnership()
+    {
+        var owned = new[]
+        {
+            "StringRefinementBeyondEquality",
+            "UnencodableTableColumn",
+            "UnencodedCall",
+            "UnencodedCollectionMember",
+            "UnencodedExpressionForm",
+            "UnencodedListMember",
+            "UnencodedMapMember",
+            "UnencodedMatchExpression",
+            "UnencodedStringMember",
+        };
+        var intended = new[]
+        {
+            "CivilConversion",
+            "DefectFreedomUnproven",
+            "NonExactDecimalDivision",
+        };
+
+        var byOwnership = DeclaredCauses()
+            .GroupBy(c => NameOf(SmtEncodingPolicyFunctions.RefusalOwnershipOf(c)), StringComparer.Ordinal)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(NameOf).OrderBy(n => n, StringComparer.Ordinal).ToArray(),
+                StringComparer.Ordinal);
+
+        Assert.Equal(2, byOwnership.Count);
+        Assert.Equal(owned, byOwnership["EncoderOwned"]);
+        Assert.Equal(intended, byOwnership["LanguageIntended"]);
+    }
+
+    /// <summary>
+    /// Each cause a fixture module drives, and what the real engine answers for
+    /// it. This is what makes a corpus count of zero a measurement: the arm
+    /// fires here, so a zero elsewhere says the corpus reaches nothing of that
+    /// kind.
+    /// </summary>
+    /// <remarks>
+    /// The fixtures are written to a temporary directory, never to the
+    /// repository, so they stay outside the population <c>git ls-files</c>
+    /// answers and move no pinned count.
+    /// </remarks>
+    public static TheoryData<string, string, string, string, string> CauseFixtures() => new()
+    {
+        {
+            "MapMember",
+            "module CensusFixture.MapMember\n\nshape Registry {\n  Codes: Map<String, Integer>\n"
+            + "  Key: String\n  check Codes.containsKey(Key) rejects \"missing\"\n}\n",
+            "UnencodedMapMember", "EncoderOwned", "Refused"
+        },
+        {
+            "ListMember",
+            "module CensusFixture.ListMember\n\nshape Basket {\n  Items: List<Integer>\n"
+            + "  Total: Integer\n  check Items.add(1).length <= Total rejects \"too many\"\n}\n",
+            "UnencodedListMember", "EncoderOwned", "Refused"
+        },
+        {
+            "CollectionMember",
+            "module CensusFixture.CollectionMember\n\nshape Cart {\n  Items: List<Integer>\n"
+            + "  Total: Integer\n  check Items.filter(x => x > 0).length <= Total rejects \"too many\"\n}\n",
+            "UnencodedCollectionMember", "EncoderOwned", "Refused"
+        },
+        {
+            "StringMember",
+            "module CensusFixture.StringMember\n\nshape Label {\n  Text: String\n"
+            + "  check Text.startsWith(\"a\") rejects \"wrong prefix\"\n}\n",
+            "UnencodedStringMember", "EncoderOwned", "Refused"
+        },
+        {
+            "Division",
+            "module CensusFixture.Division\n\nshape Rate {\n  Num: Decimal\n"
+            + "  check Num / 3.0 > 0.0 rejects \"not positive\"\n}\n",
+            "NonExactDecimalDivision", "LanguageIntended", "Refused"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(CauseFixtures))]
+    public void AFixtureDrivesEachCause_FromTheRealEngine(
+        string name, string source, string expectedCause, string expectedOwnership, string expectedChannel)
+    {
+        var rows = RunFixture(name, source);
+
+        var row = Assert.Single(rows);
+        var cause = Assert.Single(CausesMatching(row.Reason, row.Message));
+        Assert.Equal(expectedCause, NameOf(cause));
+        Assert.Equal(
+            expectedOwnership,
+            NameOf(SmtEncodingPolicyFunctions.RefusalOwnershipOf(cause)));
+        Assert.Equal(expectedChannel, row.Channel.ToString());
+    }
+
+    /// <summary>
+    /// The second channel, end to end: a <c>proof</c> over a collection member
+    /// is <c>Unverified</c> with <see cref="VerificationFailureReason.EncoderError"/>
+    /// and carries TRULIC3007 at <c>Error</c>. The unit stays measured and the
+    /// row is classified, so the tier #891, #893 and #894 are written for is
+    /// visible to the census.
+    /// </summary>
+    [Fact]
+    public void AProofOverACollectionMember_IsCountedAsEncoderDemand()
+    {
+        const string source =
+            "module CensusFixture.FoldProof\n\n"
+            + "pure Total(xs: List<Integer>, k: Integer): Integer\n"
+            + "  verify \"sums\" { ([1, 2], 0) == 3 }\n"
+            + "  proof \"adding zero changes nothing\" forall (xs) { (xs, 0) == Total(xs, 0) }\n"
+            + "{ return xs.fold(k, acc => x => acc + x); }\n";
+
+        var rows = RunFixture("FoldProof", source);
+
+        var row = Assert.Single(rows);
+        Assert.Equal(DemandChannel.EncoderGapUnverified, row.Channel);
+        Assert.Equal(VerificationFailureReason.EncoderError, row.Reason);
+        Assert.Equal("UnencodedCollectionMember", NameOf(Assert.Single(CausesMatching(row.Reason, row.Message))));
+    }
+
+    // ---- R2: the ranking ---------------------------------------------------
+
+    /// <summary>
+    /// The census itself: refusal cause, count, and distinct reaching modules,
+    /// ranked by frequency. Every declared cause carries a count, so a zero is
+    /// an assertion rather than an absence.
+    /// </summary>
+    /// <remarks>
+    /// Exact counts, per AGENTS.md § Testing guidelines: an existence assertion
+    /// passes while a refusal moves between causes. A corpus change that moves a
+    /// count is meant to fail here — the census is a measurement the repository
+    /// re-takes, not a floor.
+    /// </remarks>
+    [Fact]
+    public void TheCensus_RanksTheCorpusDemand_ByFrequency()
+    {
+        var census = Taken.Value;
+
+        var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
+        {
+            ("UnencodedMatchExpression", 9, 0, 6),
+            ("StringRefinementBeyondEquality", 4, 0, 1),
+            ("UnencodedCall", 3, 0, 2),
+            ("DefectFreedomUnproven", 2, 0, 2),
+            ("NonExactDecimalDivision", 2, 0, 1),
+            ("UnencodedCollectionMember", 2, 0, 2),
+            ("CivilConversion", 1, 0, 1),
+            ("UnencodableTableColumn", 1, 0, 1),
+            ("UnencodedExpressionForm", 0, 0, 0),
+            ("UnencodedListMember", 0, 0, 0),
+            ("UnencodedMapMember", 0, 0, 0),
+            ("UnencodedStringMember", 0, 0, 0),
+        };
+
+        Assert.Equal(
+            expected,
+            census.Ranking()
+                .Select(r => (NameOf(r.Cause), r.RefusedCount, r.EncoderGapCount, r.Modules.Count))
+                .ToArray());
+        Assert.Equal(
+            DeclaredCauses().Select(NameOf).OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            census.Ranking().Select(r => NameOf(r.Cause)).OrderBy(n => n, StringComparer.Ordinal).ToList());
+        Assert.Equal(expected.Sum(e => e.Refused + e.EncoderGap), census.AllRows.Count);
+    }
+
+    /// <summary>
+    /// The modules the top cause reaches, by name. A count alone holds while a
+    /// refusal migrates from one module to another, and the module list is what
+    /// R2 asks for.
+    /// </summary>
+    [Fact]
+    public void TheTopCause_ReachesTheseModules()
+    {
+        var census = Taken.Value;
+        var top = census.Ranking()[0];
+
+        Assert.Equal("UnencodedMatchExpression", NameOf(top.Cause));
+        Assert.Equal(
+            new[]
+            {
+                "src/Trulic.Compiler.Tests.E2E/probes/596-check-binder-names-a-type-parameter/GenericCheckHosts.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/596-check-binder-shadows-parse-host-local/CheckBinderShadowsParseHostLocal.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/596-shape-check-binder-shadows-emitted-local/ShapeCheckBinderShadowsEmittedLocal.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/621-match-in-shape-check/Cell.trulic",
+                "src/Trulic.Compiler.Tests/CodeGen/Snapshots/alias-union-check.trulic",
+                "src/Trulic.Compiler.Tests/CodeGen/Snapshots/match-arm-shadow.trulic",
+            },
+            top.Modules.ToArray());
+    }
+
+    /// <summary>
+    /// The two modules the ambiguous collection cause reaches, by name.
+    /// </summary>
+    /// <remarks>
+    /// The #893 reading rests on WHICH two rows these are: a `contains` on a
+    /// `String` and a `reverse` on `Bytes`, neither of them a `List` map or
+    /// fold. The count alone holds while one of them is replaced by a genuine
+    /// `List.fold` refusal, which would make the #893 decline wrong and leave
+    /// every other assertion green.
+    /// </remarks>
+    [Fact]
+    public void TheAmbiguousCollectionCause_ReachesTheseModules()
+    {
+        var census = Taken.Value;
+        var ambiguous = census.Ranking()
+            .Single(r => NameOf(r.Cause) == "UnencodedCollectionMember");
+
+        Assert.Equal(
+            new[]
+            {
+                "examples/Shared.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/961-bytes-member-in-a-shape-check/Probe.trulic",
+            },
+            ambiguous.Modules.ToArray());
+    }
+
+    /// <summary>
+    /// The split the recommendation ranks over: only an encoder-owned refusal is
+    /// a candidate for encoder work.
+    /// </summary>
+    [Fact]
+    public void TheCorpusDemand_SplitsIntoOwnedAndIntended()
+    {
+        var census = Taken.Value;
+
+        var byOwnership = census.Ranking()
+            .GroupBy(r => NameOf(r.Ownership), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
+
+        Assert.Equal(2, byOwnership.Count);
+        Assert.Equal(19, byOwnership["EncoderOwned"]);
+        Assert.Equal(5, byOwnership["LanguageIntended"]);
+    }
+
+    /// <summary>
+    /// Every <c>Unverified</c> outcome the corpus reaches, by reason, so a
+    /// second channel cannot grow unseen. `EncoderError` is the one the census
+    /// counts as demand; the rest are named here so their appearance is a
+    /// decision rather than an accident.
+    /// </summary>
+    [Fact]
+    public void EveryUnverifiedOutcome_CarriesAPinnedCount()
+    {
+        var census = Taken.Value;
+
+        // The population is the enum, so a reason added there joins this map
+        // instead of vanishing from it.
+        Assert.Equal(
+            Enum.GetNames<VerificationFailureReason>().Append(NoReason)
+                .OrderBy(name => name, StringComparer.Ordinal).ToArray(),
+            census.UnverifiedByReason.Keys.OrderBy(name => name, StringComparer.Ordinal).ToArray());
+
+        Assert.Equal(
+            new (string Reason, int Count)[] { (NoReason, 4) },
+            census.UnverifiedByReason
+                .Where(kv => kv.Value > 0)
+                .OrderByDescending(kv => kv.Value)
+                .ThenBy(kv => kv.Key, StringComparer.Ordinal)
+                .Select(kv => (kv.Key, kv.Value))
+                .ToArray());
+
+        // The second demand channel reads this reason, and the corpus reaches
+        // it nowhere. `AProofOverACollectionMember_IsCountedAsEncoderDemand`
+        // drives the channel from a fixture, so the zero is a measurement.
+        Assert.Equal(0, census.UnverifiedByReason[nameof(VerificationFailureReason.EncoderError)]);
+    }
+
+    /// <summary>
+    /// The finding about the example corpus, not about the engine (#897): the
+    /// shipped examples do reach refusals, and every one of them is a
+    /// whole-module VC. No <c>verify</c>, <c>proof</c> or <c>conjecture</c>
+    /// claim in <c>examples/</c> refuses, which is why
+    /// <c>docs/generated/examples/docs.json</c> documents no refused claim and
+    /// the documentation surface exercises no refusal at all.
+    /// </summary>
+    [Fact]
+    public void TheExampleCorpus_RefusesOnlyModuleVcs_SoItsDocumentedClaimsShowNone()
+    {
+        var census = Taken.Value;
+        var fromExamples = census.AllRows
+            .Where(r => r.Module.StartsWith("examples/", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(5, fromExamples.Count);
+        Assert.DoesNotContain(fromExamples, r =>
+            r.Entry.StartsWith("proof_", StringComparison.Ordinal)
+            || r.Entry.StartsWith("conjecture_", StringComparison.Ordinal));
+        Assert.All(fromExamples, r => Assert.StartsWith("vc.", r.Entry, StringComparison.Ordinal));
+    }
+
+    // ---- the instrument ----------------------------------------------------
+
+    /// <summary>The tracked <c>.trulic</c> files, as repository-relative paths.</summary>
+    /// <remarks>
+    /// Asked of git rather than of a directory walk. A walk answers "what is on
+    /// this disk", which includes build output and excludes nothing, and it
+    /// cannot certify that the set it returns is the repository's.
+    /// </remarks>
+    internal static IReadOnlyList<string> TrackedModules(string repositoryRoot, string pattern = "*.trulic")
+    {
+        ArgumentNullException.ThrowIfNull(repositoryRoot);
+
+        var invocation = new ProcessStartInfo
+        {
+            FileName = "git",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        invocation.ArgumentList.Add("-C");
+        invocation.ArgumentList.Add(repositoryRoot);
+        invocation.ArgumentList.Add("ls-files");
+        invocation.ArgumentList.Add("-z");
+        invocation.ArgumentList.Add("--");
+        invocation.ArgumentList.Add(pattern);
+
+        Process started;
+        try
+        {
+            started = Process.Start(invocation)
+                ?? throw new InvalidOperationException("no process was started");
+        }
+        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception
+                                            or InvalidOperationException
+                                            or PlatformNotSupportedException)
+        {
+            throw new InvalidOperationException(
+                "`git ls-files` could not be run, so the census population cannot be taken from the "
+                + "repository: " + failure.Message);
+        }
+
+        var listing = started.StandardOutput.ReadToEnd();
+        started.StandardError.ReadToEnd();
+        started.WaitForExit();
+        if (started.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                $"`git ls-files` exited {started.ExitCode}, so the census population cannot be taken "
+                + "from the repository.");
+        }
+
+        return listing
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(relative => relative.Replace('\\', '/'))
+            .OrderBy(relative => relative, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Run the corpus and keep every demand row.
+    /// </summary>
+    /// <remarks>
+    /// The unit of a run is a DIRECTORY, because that is the unit
+    /// <c>compile verify --input</c> takes and the unit whose cross-file imports
+    /// resolve. A directory whose run produces no verdict is re-run one file at
+    /// a time, so a fixture that only shares a folder with a deliberately-broken
+    /// one is still measured. A file is measured at most once: the per-file pass
+    /// runs only where the directory pass kept nothing.
+    /// </remarks>
+    internal static CorpusCensus Take(IReadOnlyList<string> population, string repositoryRoot)
+    {
+        ArgumentNullException.ThrowIfNull(population);
+        ArgumentNullException.ThrowIfNull(repositoryRoot);
+        if (population.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "the refusal census was asked for an EMPTY population. A census over no files reports "
+                + "no refusals, which reads as a corpus the encoder never refuses. "
+                + "`git ls-files -- *.trulic` must answer the tracked corpus.");
+        }
+
+        foreach (var tracked in population)
+        {
+            if (!File.Exists(Path.Combine(repositoryRoot, tracked)))
+            {
+                throw new InvalidOperationException(
+                    $"git tracks `{tracked}` and no file is there. Dropping it would take a module out "
+                    + "of the census population without saying so.");
+            }
+        }
+
+        var units = new List<CensusUnit>();
+        var rows = new List<DemandRow>();
+        // Seeded with every reason the enum declares, so a reason the corpus does not
+        // reach is a pinned zero rather than a missing key.
+        var unverified = Enum.GetNames<VerificationFailureReason>()
+            .Append(NoReason)
+            .ToDictionary(name => name, _ => 0, StringComparer.Ordinal);
+
+        void Keep(VerifyRun run)
+        {
+            foreach (var result in run.Results)
+            {
+                if (result.State == VerificationState.Unverified)
+                {
+                    var key = result.Reason?.ToString() ?? NoReason;
+                    unverified[key] = unverified.GetValueOrDefault(key) + 1;
+                }
+
+                var channel = result switch
+                {
+                    { State: VerificationState.Refused } => DemandChannel.Refused,
+                    { State: VerificationState.Unverified, Reason: VerificationFailureReason.EncoderError }
+                        => DemandChannel.EncoderGapUnverified,
+                    _ => (DemandChannel?)null,
+                };
+                if (channel is null) continue;
+
+                rows.Add(new DemandRow(
+                    channel.Value, Relative(repositoryRoot, result.SourceFile), result.EntryName,
+                    result.Reason, result.Message ?? string.Empty));
+            }
+        }
+
+        foreach (var directory in population
+            .GroupBy(DirectoryOf, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal))
+        {
+            var members = directory.OrderBy(m => m, StringComparer.Ordinal).ToList();
+            var (run, blocker) = Attempt(
+                members.Select(m => Path.Combine(repositoryRoot, m)).ToList());
+
+            if (blocker is null)
+            {
+                foreach (var member in members) units.Add(new CensusUnit(member, null));
+                Keep(run!);
+                continue;
+            }
+
+            if (members.Count == 1)
+            {
+                units.Add(new CensusUnit(members[0], blocker));
+                continue;
+            }
+
+            foreach (var member in members)
+            {
+                var (single, singleBlocker) = Attempt(new[] { Path.Combine(repositoryRoot, member) });
+                units.Add(new CensusUnit(member, singleBlocker));
+                if (singleBlocker is null) Keep(single!);
+            }
+        }
+
+        return new CorpusCensus(population, units, rows, unverified);
+    }
+
+    /// <summary>
+    /// Run one unit, returning either its results or the blocker that left it
+    /// with none.
+    /// </summary>
+    /// <remarks>
+    /// A unit is excluded when it produced NO verdict, which is the state the
+    /// census cannot count. That is not the same as "reported an error": the
+    /// verification-outcome diagnostics are emitted after discharge from the
+    /// results, so a unit carrying TRULIC3007 has verdicts. Reading every
+    /// <c>Error</c> as a blocker discarded them. A throw is recorded the same
+    /// way: the census must not turn a crashed unit into a silent zero.
+    /// </remarks>
+    private static (VerifyRun? Run, Blocker? Blocker) Attempt(IReadOnlyList<string> paths)
+    {
+        try
+        {
+            var run = VerifyRunner.RunFiles(paths);
+            if (run.Results.Count > 0) return (run, null);
+
+            var error = run.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+            return (null, error is null
+                ? new Blocker("NoVerdict", "the run produced no verification result")
+                : new Blocker(error.Code, Flatten(error.Message)));
+        }
+#pragma warning disable CA1031 // A unit that throws is recorded, not rethrown: one broken fixture cannot end the census.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            return (null, new Blocker(failure.GetType().Name, Flatten(failure.Message)));
+        }
+    }
+
+    /// <summary>
+    /// Every declared cause a row matches. Exactly one is the contract, and
+    /// <see cref="EveryDemandRow_NamesExactlyOneCause"/> holds it, so the answer
+    /// never depends on the order these arms are written in.
+    /// </summary>
+    /// <remarks>
+    /// Each arm reads what the refusing SITE owns, so the classification follows
+    /// the engine rather than restating it. The member arms go further and ask
+    /// <see cref="IntrinsicReceivers.CarriersOf"/> which receiver kinds carry
+    /// the member, so the split between a map gap, a list gap and a string gap
+    /// is the compiler's own table rather than a list kept here. A member more
+    /// than one kind carries names no receiver, and the census says so rather
+    /// than picking one: the encoder's message names the member, not the type it
+    /// was called on.
+    /// </remarks>
+    internal static IReadOnlyList<RefusalCause> CausesMatching(
+        VerificationFailureReason? reason, string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        var matched = new List<RefusalCause>();
+
+        if (reason == VerificationFailureReason.DefectFreedomUnproven)
+            matched.Add(RefusalCause.DefectFreedomUnproven);
+
+        if (message.Contains("is refused unless the operands are statically exact", StringComparison.Ordinal))
+            matched.Add(RefusalCause.NonExactDecimalDivision);
+
+        if (message.Contains("civil conversion is not linear integer arithmetic", StringComparison.Ordinal))
+            matched.Add(RefusalCause.CivilConversion);
+
+        if (message.Contains("table columns could not be resolved to encodable types", StringComparison.Ordinal))
+            matched.Add(RefusalCause.UnencodableTableColumn);
+
+        if (message.Contains("cannot be modeled by the string-hybrid solver", StringComparison.Ordinal))
+            matched.Add(RefusalCause.StringRefinementBeyondEquality);
+
+        if (CalleeNamedIn(message) is { } callee) matched.Add(CalleeCause(callee));
+
+        if (message.Contains("expression form `MatchExpr` is not encoded", StringComparison.Ordinal))
+            matched.Add(RefusalCause.UnencodedMatchExpression);
+        else if (message.Contains("expression form `", StringComparison.Ordinal)
+            && message.Contains(" is not encoded", StringComparison.Ordinal))
+        {
+            matched.Add(RefusalCause.UnencodedExpressionForm);
+        }
+
+        return matched;
+    }
+
+    /// <summary>
+    /// The callee an unencodable-call message names, or null. The two tiers
+    /// write two sentences for the one construct — the module-VC tier
+    /// "call to `x` is not encoded" from <c>SmtExprEncoder</c>'s default arm,
+    /// the proof tier "member call `x` is not encoded" from
+    /// <c>SmtEncoder</c>'s — so both are read here.
+    /// </summary>
+    private static string? CalleeNamedIn(string message)
+    {
+        foreach (var prefix in new[] { "call to `", "member call `" })
+        {
+            var start = message.IndexOf(prefix, StringComparison.Ordinal);
+            if (start < 0) continue;
+            var from = start + prefix.Length;
+            var end = message.IndexOf('`', from);
+            if (end < 0) continue;
+            if (message.AsSpan(end).Contains(" is not encoded", StringComparison.Ordinal))
+            {
+                return message[from..end];
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The cause an unencodable call names, from the receiver kinds the
+    /// compiler's own table says carry the callee as an intrinsic member.
+    /// </summary>
+    private static RefusalCause CalleeCause(string member)
+    {
+        var carriers = IntrinsicReceivers.CarriersOf(member)
+            .Where(kind => kind is "String" or "List" or "Map")
+            .ToList();
+
+        return carriers switch
+        {
+            ["Map"] => RefusalCause.UnencodedMapMember,
+            ["List"] => RefusalCause.UnencodedListMember,
+            ["String"] => RefusalCause.UnencodedStringMember,
+            { Count: > 1 } => RefusalCause.UnencodedCollectionMember,
+            _ => RefusalCause.UnencodedCall,
+        };
+    }
+
+    /// <summary>
+    /// The one cause a row names, or null when no arm matches.
+    /// <see cref="EveryDemandRow_NamesExactlyOneCause"/> holds that the answer
+    /// is never a choice between two.
+    /// </summary>
+    private static RefusalCause? SoleCauseOf(DemandRow row)
+    {
+        var matched = CausesMatching(row.Reason, row.Message);
+        return matched.Count == 0 ? null : matched[0];
+    }
+
+    /// <summary>What the tally calls an outcome that names no reason.</summary>
+    private const string NoReason = "(no reason)";
+
+    /// <summary>The variant name a union value carries.</summary>
+    internal static string NameOf(object variant)
+    {
+        ArgumentNullException.ThrowIfNull(variant);
+        return variant.GetType().Name;
+    }
+
+    /// <summary>
+    /// Every variant <see cref="RefusalCause"/> declares, read off the generated
+    /// type rather than listed here.
+    /// </summary>
+    internal static IReadOnlyList<RefusalCause> DeclaredCauses() =>
+        typeof(RefusalCause.Variants)
+            .GetNestedTypes()
+            .Select(variant => (RefusalCause)Activator.CreateInstance(variant)!)
+            .OrderBy(NameOf, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>
+    /// Run one fixture module through the real engine, outside the tracked
+    /// population, and return its demand rows.
+    /// </summary>
+    private static List<DemandRow> RunFixture(string name, string source)
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(), "trulic-census-fixture-" + name + "-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var file = Path.Combine(directory, name + ".trulic");
+            File.WriteAllText(file, source.ReplaceLineEndings("\n"));
+
+            var run = VerifyRunner.RunFiles([file]);
+            Assert.True(run.Results.Count > 0,
+                $"the {name} fixture produced no verdict, so it pins nothing:\n  "
+                + string.Join("\n  ", run.Diagnostics.Select(d => d.Code + " " + d.Message)));
+
+            return run.Results
+                .Where(r => r.State == VerificationState.Refused
+                    || (r.State == VerificationState.Unverified
+                        && r.Reason == VerificationFailureReason.EncoderError))
+                .Select(r => new DemandRow(
+                    r.State == VerificationState.Refused
+                        ? DemandChannel.Refused
+                        : DemandChannel.EncoderGapUnverified,
+                    name, r.EntryName, r.Reason, r.Message ?? string.Empty))
+                .ToList();
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>The ranking, its population, and its exclusions, as Markdown.</summary>
+    private static string Render(CorpusCensus census)
+    {
+        var text = new StringBuilder(census.RenderMarkdown());
+
+        text.Append("\n## Reaching modules\n\n");
+        foreach (var rank in census.Ranking().Where(r => r.Modules.Count > 0))
+        {
+            text.Append(CultureInfo.InvariantCulture,
+                $"### {NameOf(rank.Cause)} — {rank.RefusedCount} refused, {rank.EncoderGapCount} encoder gap\n\n");
+            foreach (var module in rank.Modules) text.Append(CultureInfo.InvariantCulture, $"- `{module}`\n");
+            text.Append('\n');
+        }
+
+        text.Append("## Unverified outcomes, by reason\n\n");
+        foreach (var entry in census.UnverifiedByReason
+            .Where(kv => kv.Value > 0)
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            text.Append(CultureInfo.InvariantCulture, $"- `{entry.Key}` — {entry.Value}\n");
+        }
+
+        text.Append("\n## Excluded units, by blocker\n\n");
+        foreach (var group in census.Units
+            .Where(u => !u.Measured)
+            .GroupBy(u => u.ExcludedBecause!.Label, StringComparer.Ordinal)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.Ordinal))
+        {
+            text.Append(CultureInfo.InvariantCulture, $"- `{group.Key}` — {group.Count()} file(s)\n");
+        }
+
+        return text.ToString();
+    }
+
+    private static string DirectoryOf(string relative)
+    {
+        var cut = relative.LastIndexOf('/');
+        return cut < 0 ? string.Empty : relative[..cut];
+    }
+
+    private static string Relative(string repositoryRoot, string sourceFile)
+    {
+        if (string.IsNullOrEmpty(sourceFile)) return "(unattributed)";
+        return Path.IsPathRooted(sourceFile)
+            ? Path.GetRelativePath(repositoryRoot, sourceFile).Replace('\\', '/')
+            : sourceFile.Replace('\\', '/');
+    }
+
+    private static string Flatten(string text) =>
+        text.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+
+    /// <summary>Which tier a demand row came from.</summary>
+    internal enum DemandChannel
+    {
+        /// <summary>A module VC the encoder refused.</summary>
+        Refused,
+
+        /// <summary>
+        /// A proof or conjecture the encoder could not translate, reported
+        /// <c>Unverified</c> with <see cref="VerificationFailureReason.EncoderError"/>.
+        /// </summary>
+        EncoderGapUnverified,
+    }
+
+    /// <summary>What left a unit with no verdict.</summary>
+    /// <param name="Label">
+    /// The diagnostic code, or the exception type, or <c>NoVerdict</c>. One
+    /// token, so the histogram groups on it without splitting the detail text.
+    /// </param>
+    /// <param name="Detail">The message behind the label.</param>
+    internal sealed record Blocker(string Label, string Detail);
+
+    /// <summary>One tracked file and what the census did with it.</summary>
+    internal sealed record CensusUnit(string Module, Blocker? ExcludedBecause)
+    {
+        public bool Measured => ExcludedBecause is null;
+    }
+
+    /// <summary>One obligation the encoder could not close.</summary>
+    internal sealed record DemandRow(
+        DemandChannel Channel, string Module, string Entry,
+        VerificationFailureReason? Reason, string Message);
+
+    /// <summary>One line of the ranking.</summary>
+    internal sealed record CensusRank(
+        RefusalCause Cause,
+        RefusalOwnership Ownership,
+        int RefusedCount,
+        int EncoderGapCount,
+        IReadOnlyList<string> Modules);
+
+    /// <summary>What the corpus was refused, and over which population.</summary>
+    internal sealed record CorpusCensus(
+        IReadOnlyList<string> Population,
+        IReadOnlyList<CensusUnit> Units,
+        IReadOnlyList<DemandRow> AllRows,
+        IReadOnlyDictionary<string, int> UnverifiedByReason)
+    {
+        public int Measured => Units.Count(u => u.Measured);
+
+        public int Excluded => Units.Count(u => !u.Measured);
+
+        /// <summary>
+        /// Every declared cause with the rows it holds, most frequent first.
+        /// Ties break on the cause name so the ranking is an order, not a set.
+        /// A cause the corpus does not reach stays in the table at zero, because
+        /// the zero is what the recommendation reads.
+        /// </summary>
+        public IReadOnlyList<CensusRank> Ranking()
+        {
+            var byCause = AllRows
+                .Select(row => (Row: row, Cause: SoleCauseOf(row)))
+                .Where(pair => pair.Cause is not null)
+                .GroupBy(pair => NameOf(pair.Cause!), StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Select(pair => pair.Row).ToList(), StringComparer.Ordinal);
+
+            return DeclaredCauses()
+                .Select(cause =>
+                {
+                    var held = byCause.GetValueOrDefault(NameOf(cause)) ?? [];
+                    return new CensusRank(
+                        cause,
+                        SmtEncodingPolicyFunctions.RefusalOwnershipOf(cause),
+                        held.Count(r => r.Channel == DemandChannel.Refused),
+                        held.Count(r => r.Channel == DemandChannel.EncoderGapUnverified),
+                        held.Select(r => r.Module).Distinct(StringComparer.Ordinal)
+                            .OrderBy(m => m, StringComparer.Ordinal).ToList());
+                })
+                .OrderByDescending(r => r.RefusedCount + r.EncoderGapCount)
+                .ThenBy(r => NameOf(r.Cause), StringComparer.Ordinal)
+                .ToList();
+        }
+
+        /// <summary>The ranking and the population it was taken over, as Markdown.</summary>
+        public string RenderMarkdown()
+        {
+            var text = new StringBuilder();
+            text.Append(CultureInfo.InvariantCulture,
+                $"Population: {Population.Count} tracked `.trulic` files — {Measured} measured, {Excluded} excluded.\n\n");
+            text.Append("| Rank | Refusal cause | Ownership | Refused | Encoder gap | Reaching modules |\n");
+            text.Append("|---|---|---|---|---|---|\n");
+            var rank = 0;
+            foreach (var line in Ranking())
+            {
+                rank++;
+                text.Append(CultureInfo.InvariantCulture,
+                    $"| {rank} | `{NameOf(line.Cause)}` | {NameOf(line.Ownership)} | {line.RefusedCount} "
+                    + $"| {line.EncoderGapCount} | {line.Modules.Count} |\n");
+            }
+            text.Append(CultureInfo.InvariantCulture,
+                $"\nTotal demand rows: {AllRows.Count}.\n\n");
+            return text.ToString();
+        }
+    }
+}
