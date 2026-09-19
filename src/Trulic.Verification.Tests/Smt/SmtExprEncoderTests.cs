@@ -344,7 +344,8 @@ public class SmtExprEncoderTests
             equality: null,
             memberChecks: (_, member) => member == "Amount"
                 ? new[] { new CheckClause(null, Int(1), Bool(false), null, Loc) }
-                : System.Array.Empty<CheckClause>());
+                : System.Array.Empty<CheckClause>(),
+            variants: null);
         var order = ctx.MkConst("order", ctx.MkUninterpretedSort("Order"));
         var env = new Dictionary<string, Expr> { ["order"] = order };
 

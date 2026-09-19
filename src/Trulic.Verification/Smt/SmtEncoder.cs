@@ -113,7 +113,7 @@ internal sealed class SmtEncoder : IDisposable
         // (#364) rather than guessed from the field name.
         _exprEncoder = new SmtExprEncoder(
             _ctx, EncodeProofOnlyNode, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks);
+            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
     }
 
     public Context Context => _ctx;

@@ -54,6 +54,11 @@ namespace Trulic.Verification.Tests;
 /// from a fixture module through the real engine. So a zero says the corpus
 /// reaches nothing of that kind, rather than that the census cannot see
 /// it.</para>
+/// <para><b>Module-VC outcomes are tallied by state as well.</b> A whole-module
+/// VC raises no diagnostic at any outcome, so a row that moved <c>Refused</c> to
+/// <c>Failed</c> would change no refusal count and fail nothing.
+/// <see cref="EveryModuleVcOutcome_CarriesAPinnedCount"/> is the half of the
+/// sweep that sees such a move.</para>
 /// <para><b>The pinned counts couple this suite to the whole repository.</b> A
 /// probe or example added anywhere that refuses reddens
 /// <c>Trulic.Verification.Tests</c>; that is the census working, and the
@@ -315,6 +320,13 @@ public class RefusalCensusTests
             "UnencodedStringMember", "EncoderOwned", "Refused"
         },
         {
+            "MatchNested",
+            "module CensusFixture.MatchNested\n\nunion Cell {\n  One(Value: Integer)\n  Empty\n}\n\n"
+            + "union Wrapper {\n  Holds(Slot: Cell)\n  Nothing\n}\n\nshape Holder {\n  W: Wrapper\n"
+            + "  check match W {\n    Holds(One(v)) => v > 0\n    _ => true\n  } rejects \"nested\"\n}\n",
+            "UnencodedMatchExpression", "EncoderOwned", "Refused"
+        },
+        {
             "Division",
             "module CensusFixture.Division\n\nshape Rate {\n  Num: Decimal\n"
             + "  check Num / 3.0 > 0.0 rejects \"not positive\"\n}\n",
@@ -383,7 +395,6 @@ public class RefusalCensusTests
 
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
-            ("UnencodedMatchExpression", 9, 0, 6),
             ("StringRefinementBeyondEquality", 4, 0, 1),
             ("UnencodedCall", 3, 0, 2),
             ("DefectFreedomUnproven", 2, 0, 2),
@@ -394,6 +405,7 @@ public class RefusalCensusTests
             ("UnencodedExpressionForm", 0, 0, 0),
             ("UnencodedListMember", 0, 0, 0),
             ("UnencodedMapMember", 0, 0, 0),
+            ("UnencodedMatchExpression", 0, 0, 0),
             ("UnencodedStringMember", 0, 0, 0),
         };
 
@@ -419,18 +431,8 @@ public class RefusalCensusTests
         var census = Taken.Value;
         var top = census.Ranking()[0];
 
-        Assert.Equal("UnencodedMatchExpression", NameOf(top.Cause));
-        Assert.Equal(
-            new[]
-            {
-                "src/Trulic.Compiler.Tests.E2E/probes/596-check-binder-names-a-type-parameter/GenericCheckHosts.trulic",
-                "src/Trulic.Compiler.Tests.E2E/probes/596-check-binder-shadows-parse-host-local/CheckBinderShadowsParseHostLocal.trulic",
-                "src/Trulic.Compiler.Tests.E2E/probes/596-shape-check-binder-shadows-emitted-local/ShapeCheckBinderShadowsEmittedLocal.trulic",
-                "src/Trulic.Compiler.Tests.E2E/probes/621-match-in-shape-check/Cell.trulic",
-                "src/Trulic.Compiler.Tests/CodeGen/Snapshots/alias-union-check.trulic",
-                "src/Trulic.Compiler.Tests/CodeGen/Snapshots/match-arm-shadow.trulic",
-            },
-            top.Modules.ToArray());
+        Assert.Equal("StringRefinementBeyondEquality", NameOf(top.Cause));
+        Assert.Equal(new[] { "examples/Core.trulic" }, top.Modules.ToArray());
     }
 
     /// <summary>
@@ -473,7 +475,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(19, byOwnership["EncoderOwned"]);
+        Assert.Equal(10, byOwnership["EncoderOwned"]);
         Assert.Equal(5, byOwnership["LanguageIntended"]);
     }
 
@@ -508,6 +510,44 @@ public class RefusalCensusTests
         // it nowhere. `AProofOverACollectionMember_IsCountedAsEncoderDemand`
         // drives the channel from a fixture, so the zero is a measurement.
         Assert.Equal(0, census.UnverifiedByReason[nameof(VerificationFailureReason.EncoderError)]);
+    }
+
+    /// <summary>
+    /// Every whole-module VC the corpus produces, by state.
+    /// </summary>
+    /// <remarks>
+    /// The refusal counts alone cannot see a row that moved <c>Refused</c> to
+    /// <c>Failed</c>: a module VC raises no diagnostic at any outcome —
+    /// `VerificationPolicy.DiagnosticFor` maps every `ModuleVc` row to
+    /// `NoDiagnostic` — so such a move would change no cause count and fail
+    /// nothing. This is the sweep that sees it, and it is what lets a later
+    /// change say "no outcome moved" from the instrument rather than by hand.
+    /// <para>The population is the four-state model read by reflection, so a
+    /// state the corpus does not reach is a pinned zero rather than a missing
+    /// key.</para>
+    /// </remarks>
+    [Fact]
+    public void EveryModuleVcOutcome_CarriesAPinnedCount()
+    {
+        var census = Taken.Value;
+
+        Assert.Equal(
+            Enum.GetNames<VerificationState>().OrderBy(n => n, StringComparer.Ordinal).ToArray(),
+            census.ModuleVcStates.Keys.OrderBy(n => n, StringComparer.Ordinal).ToArray());
+
+        Assert.Equal(
+            new (string State, int Count)[]
+            {
+                ("Verified", 97),
+                ("Refused", 10),
+                ("Failed", 2),
+                ("Unverified", 0),
+            },
+            census.ModuleVcStates
+                .OrderByDescending(kv => kv.Value)
+                .ThenBy(kv => kv.Key, StringComparer.Ordinal)
+                .Select(kv => (kv.Key, kv.Value))
+                .ToArray());
     }
 
     /// <summary>
@@ -631,11 +671,24 @@ public class RefusalCensusTests
         var unverified = Enum.GetNames<VerificationFailureReason>()
             .Append(NoReason)
             .ToDictionary(name => name, _ => 0, StringComparer.Ordinal);
+        var moduleVcStates = Enum.GetNames<VerificationState>()
+            .ToDictionary(name => name, _ => 0, StringComparer.Ordinal);
 
         void Keep(VerifyRun run)
         {
             foreach (var result in run.Results)
             {
+                // A whole-module VC raises no diagnostic at any outcome
+                // (`VerificationPolicy.DiagnosticFor` maps every ModuleVc row to
+                // NoDiagnostic), so a row that moved `Refused` to `Failed` would
+                // change no refusal count and fail no test. Tallying the module-VC
+                // rows by state is what lets the census see such a move.
+                if (result.Claim != ModuleVcClaim.None)
+                {
+                    var state = result.State.ToString();
+                    moduleVcStates[state] = moduleVcStates.GetValueOrDefault(state) + 1;
+                }
+
                 if (result.State == VerificationState.Unverified)
                 {
                     var key = result.Reason?.ToString() ?? NoReason;
@@ -686,7 +739,7 @@ public class RefusalCensusTests
             }
         }
 
-        return new CorpusCensus(population, units, rows, unverified);
+        return new CorpusCensus(population, units, rows, unverified, moduleVcStates);
     }
 
     /// <summary>
@@ -760,9 +813,20 @@ public class RefusalCensusTests
 
         if (CalleeNamedIn(message) is { } callee) matched.Add(CalleeCause(callee));
 
-        if (message.Contains("expression form `MatchExpr` is not encoded", StringComparison.Ordinal))
+        // Every `match` form the encoder still declines opens with the construct
+        // and the position — "match arm …" or "match over `U` …" — so two
+        // markers cover the pattern, payload, body, domain and variant-list
+        // refusals without listing each sentence here. Narrower than the bare
+        // word: a refusal that merely MENTIONS a match must redden
+        // `EveryDemandRow_NamesExactlyOneCause` rather than land here.
+        if ((message.Contains("match arm", StringComparison.Ordinal)
+                || message.Contains("match over `", StringComparison.Ordinal))
+            && message.Contains("is not encoded by the SMT expression encoder", StringComparison.Ordinal))
+        {
             matched.Add(RefusalCause.UnencodedMatchExpression);
-        else if (message.Contains("expression form `", StringComparison.Ordinal)
+        }
+
+        if (message.Contains("expression form `", StringComparison.Ordinal)
             && message.Contains(" is not encoded", StringComparison.Ordinal))
         {
             matched.Add(RefusalCause.UnencodedExpressionForm);
@@ -897,7 +961,15 @@ public class RefusalCensusTests
             text.Append('\n');
         }
 
-        text.Append("## Unverified outcomes, by reason\n\n");
+        text.Append("## Module-VC outcomes, by state\n\n");
+        foreach (var entry in census.ModuleVcStates
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            text.Append(CultureInfo.InvariantCulture, $"- `{entry.Key}` — {entry.Value}\n");
+        }
+
+        text.Append("\n## Unverified outcomes, by reason\n\n");
         foreach (var entry in census.UnverifiedByReason
             .Where(kv => kv.Value > 0)
             .OrderByDescending(kv => kv.Value)
@@ -981,7 +1053,8 @@ public class RefusalCensusTests
         IReadOnlyList<string> Population,
         IReadOnlyList<CensusUnit> Units,
         IReadOnlyList<DemandRow> AllRows,
-        IReadOnlyDictionary<string, int> UnverifiedByReason)
+        IReadOnlyDictionary<string, int> UnverifiedByReason,
+        IReadOnlyDictionary<string, int> ModuleVcStates)
     {
         public int Measured => Units.Count(u => u.Measured);
 

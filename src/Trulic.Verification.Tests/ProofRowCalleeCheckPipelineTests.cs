@@ -517,27 +517,29 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     }
 
     /// <summary>
-    /// Neither tier reads a claim that holds a <c>match</c>, and the callee's
-    /// <c>check</c> has nothing to do with it: the encoder has no case for the
-    /// form and the sampler's interpreter has none either. Both report
-    /// <c>Unverified</c>, which is an error and fails the build — so no callee
-    /// `check` is ever assumed inside one, and nothing here is assumed on a
-    /// path this tier cannot state.
-    ///
-    /// <para>§6.9.2 states this of three forms, so each has its own fixture:
-    /// this one, <see cref="ClaimHoldingADecisionTable_IsReadByNeitherTier"/>
-    /// and <see cref="ClaimHoldingALambda_IsReadByNeitherTier"/>. Teaching the
-    /// encoder any one of them turns its own fixture red.</para>
-    ///
-    /// <para>The sentence names a second axis — row, <c>where</c> clause,
-    /// inlined body — and these fixtures cross only the form one, at the row
-    /// cell. That is a decision, not an omission: all three declines come from
-    /// the single default arm of <c>SmtExprEncoder.Encode</c>, which a row, a
-    /// <c>where</c> clause and an inlined body all reach by the same route, so
-    /// position is not a discriminator the code reads.</para>
+    /// The proof tier reads a claim that holds a <c>match</c>; the sampler's
+    /// interpreter still does not.
     /// </summary>
+    /// <remarks>
+    /// <para>The encoder gained a <c>MatchExpr</c> case (#897), so the arm no
+    /// longer hides the callee's guard: the arm's body is encoded under the
+    /// arm's own condition, and <c>Guarded</c>'s <c>check x &gt; 0</c> is
+    /// assumed under that path (§6.9.2). At <c>n == 5</c> the guard holds and
+    /// the claim is true, so the proof discharges.</para>
+    /// <para>The conjecture half is unchanged, and that is the point of keeping
+    /// both here: the two tiers decline for different reasons, and only the
+    /// encoder's reason is closed. The sampler's interpreter has no
+    /// <c>MatchExpr</c> case, so it reports <c>Unverified</c> naming the form.
+    /// </para>
+    /// <para>§6.9.2 named three forms neither tier read, each with its own
+    /// fixture: this one,
+    /// <see cref="ClaimHoldingADecisionTable_IsReadByNeitherTier"/> and
+    /// <see cref="ClaimHoldingALambda_IsReadByNeitherTier"/>. Two remain, and
+    /// teaching the encoder either one turns its own fixture red the way this
+    /// one turned red.</para>
+    /// </remarks>
     [Fact]
-    public void ClaimHoldingAMatch_IsReadByNeitherTier()
+    public void ClaimHoldingAMatch_IsReadByTheProofTierAndNotTheSampler()
     {
         WriteSource("matcharm.trulic", """
             module Test.MatchArm
@@ -579,9 +581,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var proof = Single(run, "proof_Inc_");
         var conjecture = Single(run, "conjecture_Inc_");
 
-        Assert.Equal(VerificationState.Unverified, proof.State);
-        Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
-        Assert.Contains("`MatchExpr` is not encoded", proof.Message, StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
         Assert.Equal(VerificationState.Unverified, conjecture.State);
         Assert.Null(conjecture.Reason);
         Assert.Contains("`MatchExpr`", conjecture.Message, StringComparison.Ordinal);

@@ -68,6 +68,19 @@ internal readonly record struct ResolvedTypeRef(TypeRef Base, int AliasHops);
 internal readonly record struct CalleeCapabilities(string Name, IReadOnlyList<string> Capabilities);
 
 /// <summary>
+/// One effective variant of a union or error: its name and its payload field
+/// names in declaration order.
+/// </summary>
+/// <remarks>
+/// The field NAMES, not their types: a consumer that needs a payload type asks
+/// <see cref="ModuleAnalysis.VariantNamedFieldTypeRef(string, string, string)"/>
+/// for it, so one owner answers that question. The order is what lets a
+/// positional pattern (<c>Circle(r)</c>) and a named one
+/// (<c>Circle { Radius: r }</c>) name the same field.
+/// </remarks>
+internal sealed record EffectiveVariant(string Name, IReadOnlyList<string> PayloadFields);
+
+/// <summary>
 /// Cached per-module name/type resolution over the raw AST: functions and
 /// aliases by name, shape/entity/variant field types, alias chains and their
 /// inherited <c>check</c> clauses, and union/error variant payload indices —
@@ -145,6 +158,14 @@ internal sealed class ModuleAnalysis
     // :1449). The owner disambiguates, so no bare-name poison applies.
     private readonly IReadOnlyDictionary<(string Union, string Variant), IReadOnlyList<TypeRef>> _ownerPositionalFieldTypes;
     private readonly IReadOnlyDictionary<(string Union, string Variant), Dictionary<string, TypeRef>> _ownerNamedFieldTypes;
+    // The EFFECTIVE variants of each visible union or error, in domain order,
+    // with each variant's payload field names in declaration order. Built from
+    // the same `VariantDomain.EffectiveVariants` walk the payload indexes use,
+    // so an injected `Unexpected` / `InvalidState` is in it. A union any visible
+    // declaration poisons is ABSENT rather than shortened: a consumer that
+    // reasons over "these are all the variants" must decline, not read a list
+    // one variant short.
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<EffectiveVariant>> _ownerEffectiveVariants;
 
     // Declared-equality model per visible shape / entity (#367): the fields
     // whose equality decides a value's equality. Poisoned names are removed
@@ -211,6 +232,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, Dictionary<string, string>> variantNamedFieldTypes,
         IReadOnlyDictionary<(string, string), IReadOnlyList<TypeRef>> ownerPositionalFieldTypes,
         IReadOnlyDictionary<(string, string), Dictionary<string, TypeRef>> ownerNamedFieldTypes,
+        IReadOnlyDictionary<string, IReadOnlyList<EffectiveVariant>> ownerEffectiveVariants,
         IReadOnlyDictionary<string, AggregateEquality> equalityModels,
         IReadOnlyCollection<string> ambiguousAggregates,
         IReadOnlyCollection<string> declaredAggregates,
@@ -237,6 +259,7 @@ internal sealed class ModuleAnalysis
         _variantNamedFieldTypes = variantNamedFieldTypes;
         _ownerPositionalFieldTypes = ownerPositionalFieldTypes;
         _ownerNamedFieldTypes = ownerNamedFieldTypes;
+        _ownerEffectiveVariants = ownerEffectiveVariants;
         _equalityModels = equalityModels;
         _ambiguousAggregates = ambiguousAggregates;
         _declaredAggregates = declaredAggregates;
@@ -639,9 +662,38 @@ internal sealed class ModuleAnalysis
         var ownerPositional = new Dictionary<(string, string), IReadOnlyList<TypeRef>>();
         var ownerNamed = new Dictionary<(string, string), Dictionary<string, TypeRef>>();
         var poisonedOwnerKeys = new HashSet<(string, string)>();
+        // The effective variant LIST per owner, and the owners no consumer may
+        // read one from. An owner is poisoned when two visible declarations
+        // share its name and disagree about a variant's payload, and also when
+        // they disagree about WHICH variants exist: either way the list below is
+        // not the domain of any one declared type.
+        var ownerVariants = new Dictionary<string, List<EffectiveVariant>>(StringComparer.Ordinal);
+        var poisonedOwners = new HashSet<string>(StringComparer.Ordinal);
         var variantFieldType = new Dictionary<(string, string), string>();
         var poisonedVariantKeys = new HashSet<(string, string)>();
         foreach (var domain in VisibleVariantOwners(module, byName))
+        {
+            var effective = domain.EffectiveVariants
+                .Select(v => new EffectiveVariant(
+                    v.Name, v.Fields.Select(f => f.Name).ToList()))
+                .ToList();
+            if (ownerVariants.TryGetValue(domain.Name, out var seenVariants))
+            {
+                // A second domain claiming this name. Same variants and same
+                // payload arities is the harmless case (one type reached twice);
+                // anything else means two types share a name and no single list
+                // is theirs.
+                if (!RenderVariants(seenVariants).SequenceEqual(
+                        RenderVariants(effective), StringComparer.Ordinal))
+                {
+                    poisonedOwners.Add(domain.Name);
+                }
+            }
+            else
+            {
+                ownerVariants[domain.Name] = effective;
+            }
+
             foreach (var variant in domain.EffectiveVariants)
             {
                 var okey = (domain.Name, variant.Name);
@@ -728,6 +780,16 @@ internal sealed class ModuleAnalysis
                     // else: a shape/entity owns the key — it wins, untouched.
                 }
             }
+        }
+
+        foreach (var poisoned in poisonedOwnerKeys) poisonedOwners.Add(poisoned.Item1);
+        var ownerEffectiveVariants = ownerVariants
+            .Where(entry => !poisonedOwners.Contains(entry.Key))
+            .ToDictionary(
+                entry => entry.Key,
+                entry => (IReadOnlyList<EffectiveVariant>)entry.Value,
+                StringComparer.Ordinal);
+
         // Alias chains across the closure (not the whole run): a non-imported
         // module's same-named alias must not overwrite a visible alias's base
         // (the same cross-module leak as the shape/variant keys). Imported
@@ -764,7 +826,7 @@ internal sealed class ModuleAnalysis
         return new ModuleAnalysis(
             module, byName, typeScopes, typeParameters,
             functions, aliases, fieldTypes, exampleTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
-            variantPositional, variantNamed, ownerPositional, ownerNamed,
+            variantPositional, variantNamed, ownerPositional, ownerNamed, ownerEffectiveVariants,
             equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
             withCallReturnTypes
                 ? BuildCallReturnTypes(module, byName, allModules)
@@ -1726,6 +1788,30 @@ internal sealed class ModuleAnalysis
             && byField.TryGetValue(fieldName, out var type)
             ? type
             : null;
+
+    /// <summary>
+    /// The EFFECTIVE variants of a visible union or error, in domain order,
+    /// each with its payload field names in declaration order — or
+    /// <see langword="null"/> when no visible declaration owns the name, or two
+    /// same-named ones disagree about it.
+    /// </summary>
+    /// <remarks>
+    /// <b>This is the list a consumer reasoning over "these are all the
+    /// variants" must read.</b> It comes from the variant-domain owner, so an
+    /// extern's injected <c>Unexpected</c> and a transition rejection's
+    /// <c>InvalidState</c> are in it; reading <c>UnionDecl.Variants</c> raw
+    /// under-reports the domain. A poisoned owner answers null rather than a
+    /// shortened list, because a list one variant short is the unsound answer:
+    /// a caller asserting "the value is one of these" would exclude a value the
+    /// type has.
+    /// </remarks>
+    internal IReadOnlyList<EffectiveVariant>? EffectiveVariantsOf(string unionName) =>
+        _ownerEffectiveVariants.TryGetValue(unionName, out var variants) ? variants : null;
+
+    // One line per variant, so two domains claiming a name are compared by what
+    // they DECLARE rather than by list identity.
+    private static IEnumerable<string> RenderVariants(IEnumerable<EffectiveVariant> variants) =>
+        variants.Select(v => v.Name + "(" + string.Join(",", v.PayloadFields) + ")");
 
     /// <summary>
     /// Whether a VISIBLE union or error named <paramref name="unionName"/>

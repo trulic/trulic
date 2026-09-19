@@ -757,7 +757,7 @@ internal static class DecisionTableGenerator
                 }
                 return analysis.MemberBaseTypeName(declaringType, member);
             },
-            new DeclaredEqualityModel(analysis));
+            new DeclaredEqualityModel(analysis), memberChecks: null, new MatchVariantModel(analysis));
         }
 
         public void Bind(IReadOnlyList<Column> columns)

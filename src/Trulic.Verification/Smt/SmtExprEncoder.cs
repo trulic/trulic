@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;
@@ -385,6 +387,11 @@ internal sealed class SmtExprEncoder
     // the declared equality.
     private readonly DeclaredEqualityModel? _equality;
 
+    // The binder's answer to which variants a union has and what a payload
+    // field carries. Null where a caller built no model, and a `match` over a
+    // union then refuses rather than guess the domain.
+    private readonly MatchVariantModel? _variants;
+
     public SmtExprEncoder(Context ctx)
         : this(ctx, fallback: null) { }
 
@@ -426,7 +433,7 @@ internal sealed class SmtExprEncoder
         Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
         Func<string, string, string?>? memberType,
         DeclaredEqualityModel? equality)
-        : this(ctx, fallback, memberType, equality, memberChecks: null) { }
+        : this(ctx, fallback, memberType, equality, memberChecks: null, variants: null) { }
 
     /// <summary>
     /// Construct with a member-check resolver as well (#946), so a projection
@@ -435,13 +442,19 @@ internal sealed class SmtExprEncoder
     /// host range travels through. Without it <c>order.Total</c> over
     /// <c>Total: Money</c> ranges over the whole base sort, and the solver
     /// answers a true claim with a total the type excludes.
+    /// <para>The variant model (#897) says which variants a union has and what a
+    /// payload field carries, so a <c>match</c> in an encoded position states
+    /// its arms instead of refusing. Without it a match over a union refuses:
+    /// the encoder will not assert an exhaustiveness axiom over a variant list
+    /// it cannot get from the binder.</para>
     /// </summary>
     public SmtExprEncoder(
         Context ctx,
         Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
         Func<string, string, string?>? memberType,
         DeclaredEqualityModel? equality,
-        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks)
+        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks,
+        MatchVariantModel? variants)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         _ctx = ctx;
@@ -449,6 +462,7 @@ internal sealed class SmtExprEncoder
         _memberType = memberType;
         _equality = equality;
         _memberChecks = memberChecks;
+        _variants = variants;
     }
 
     /// <param name="expectedBaseType">
@@ -485,6 +499,8 @@ internal sealed class SmtExprEncoder
                 return EncodeProjection(Encode(m.Object, env), m.MemberName);
             case QualifiedIdentifierExpr q:
                 return EncodeQualifiedProjection(q, env);
+            case MatchExpr m:
+                return EncodeMatch(m, env);
             default:
                 if (_fallback is not null)
                 {
@@ -1018,7 +1034,12 @@ internal sealed class SmtExprEncoder
     /// a callee whose body is an <c>if</c> inlines to exactly this node — so a
     /// timeline dropped here is dropped across a call boundary as well.
     /// </summary>
-    public Expr Ite(BoolExpr cond, Expr thenBranch, Expr elseBranch)
+    /// <param name="yields">What the refusal calls the construct when the two
+    /// branches land on sorts that do not meet. A `match` folds to the same
+    /// node as an `if`, and a message naming an `if` names a construct the
+    /// author did not write.</param>
+    public Expr Ite(
+        BoolExpr cond, Expr thenBranch, Expr elseBranch, string yields = "an `if` yields")
     {
         // Z3 needs ONE sort across the two branches. A branch whose type this
         // tier leaves on the uninterpreted family — `DateTime`, `Zone`,
@@ -1028,7 +1049,7 @@ internal sealed class SmtExprEncoder
         //
         if (!SortsMeet(thenBranch, elseBranch))
         {
-            throw MismatchedSorts("an `if` yields", thenBranch, elseBranch);
+            throw MismatchedSorts(yields, thenBranch, elseBranch);
         }
 
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
@@ -1392,6 +1413,33 @@ internal sealed class SmtExprEncoder
         var app = _ctx.MkApp(func, obj);
         // An integer-typed field carries a runtime width, so arithmetic over it
         // gets the right overflow bounds (ADR-0009).
+        return RecordProjectionDomain(
+            app, memberName, baseTypeName, width, nonNegative,
+            _memberChecks is null ? Array.Empty<CheckClause>() : _memberChecks(receiverBase, memberName));
+    }
+
+    /// <summary>
+    /// Record everything a minted projection-like application carries: its
+    /// runtime width, its base type, and the domain axioms its declared type
+    /// implies.
+    /// </summary>
+    /// <remarks>
+    /// <b>Every uninterpreted function this tier applies to a value goes
+    /// through here.</b> A field projection and a match payload accessor are
+    /// the same thing — a function of an opaque value whose range the declared
+    /// type fixes — so they must carry the same facts. A second site that minted
+    /// an application and recorded none of this let a payload of refined-alias
+    /// type range over its whole base sort, and an uninhabited type reported
+    /// INHABITED (#897, the same loss #946 closed for a field).
+    /// </remarks>
+    private Expr RecordProjectionDomain(
+        Expr app,
+        string describedMember,
+        string? baseTypeName,
+        IntWidth width,
+        bool nonNegative,
+        IReadOnlyList<CheckClause> aliasChecks)
+    {
         SeedIntWidth(app, width);
         SeedBaseType(app, baseTypeName);
 
@@ -1434,9 +1482,9 @@ internal sealed class SmtExprEncoder
         // them from SmtEncoder (#458); a projection is built here, so this is
         // the one place that sees it. Marked seen BEFORE encoding: a check
         // that reads a same-typed member of `value` would otherwise recurse.
-        if (_memberChecks is not null && _domainAxiomSeen.Add(("alias", app.Id)))
+        if (_domainAxiomSeen.Add(("alias", app.Id)))
         {
-            var checks = _memberChecks(receiverBase, memberName);
+            var checks = aliasChecks;
             if (checks.Count > 0)
             {
                 var valueEnv = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = app };
@@ -1464,7 +1512,7 @@ internal sealed class SmtExprEncoder
                         if (Encode(check.Condition, valueEnv) is not BoolExpr axiom)
                         {
                             throw new EncoderUnknownException(
-                                $"`check` on the type of `{memberName}` did not encode as Boolean");
+                                $"`check` on the type of `{describedMember}` did not encode as Boolean");
                         }
                         _domainAxioms.Add(axiom);
                     }
@@ -1483,6 +1531,7 @@ internal sealed class SmtExprEncoder
         }
         return app;
     }
+
 
     // Member names whose built-in projection denotes a length / cardinality and
     // is therefore never negative. Matched only on the heuristic-fallback path,
@@ -1573,4 +1622,408 @@ internal sealed class SmtExprEncoder
         }
         return false;
     }
+
+    // ---- match (#897) -------------------------------------------------------
+
+    // Recogniser and payload-accessor functions per (subject sort, union,
+    // variant). Cached so two arms over one union — and two matches over one
+    // subject — read the SAME function: a second `is_Circle` would let the
+    // solver answer differently in two places about one value.
+    private readonly Dictionary<(uint Sort, string Union, string Variant), FuncDecl> _recognisers = new();
+    private readonly Dictionary<(uint Sort, string Union, string Variant, string Field), FuncDecl> _payloadAccessors = new();
+
+    // Serial for the constant a match falls through to. Named per match so two
+    // matches never share one, which would relate two unrelated fall-throughs.
+    private int _unmatchedSerial;
+
+    /// <summary>
+    /// Encode a <c>match</c> as a conditional chain over the arms.
+    /// </summary>
+    /// <remarks>
+    /// <para>The subject is encoded ONCE and every arm reads that term, so an
+    /// arm's predicate and an arm's payload accessor speak about one value. The
+    /// arms fold right-to-left into <c>ite(pattern ∧ guard, body, rest)</c>,
+    /// which is first-match semantics: arm <c>i</c> is reached only where no
+    /// earlier arm matched, exactly as the emitted <c>switch</c> runs.</para>
+    /// <para>A union subject stays on the UNINTERPRETED family, and its
+    /// equality stays inexpressible: this widens what the encoder can READ off
+    /// a union, not how it compares two of them (ADR-0028's warning applied to
+    /// datatypes). Each variant gets an uninterpreted recogniser
+    /// <c>is_U_V(subject)</c>, and each payload field an uninterpreted accessor
+    /// <c>U_V_Field(subject)</c>. Two axioms are recorded for the subject:
+    /// EXCLUSIVITY (no two recognisers hold) and EXHAUSTIVENESS (some recogniser
+    /// holds), over the EFFECTIVE variant list the binder answers with.</para>
+    /// <para><b>Both axioms are soundness, not precision.</b> The existential VC
+    /// a <c>check</c> clause discharges asks whether SOME value satisfies the
+    /// checks, so every model the encoding admits is a value the type is claimed
+    /// to have. Without exhaustiveness the solver may set every recogniser false;
+    /// the match then falls through to the unconstrained constant below, which it
+    /// picks freely, and an uninhabited type reports INHABITED. Without
+    /// exclusivity it may set two recognisers at once — a value no union has —
+    /// and report inhabited on it. The chain's fall-through constant is what
+    /// makes the first of those reachable, so it is minted only where the arms
+    /// close the subject's domain: <c>MatchArmSubsumption.ClosedByUnguardedArms</c>
+    /// answers that, and a match it does not close refuses rather than invent a
+    /// value for the unmatched case.</para>
+    /// <para>Nested patterns, and any pattern form not listed in
+    /// <see cref="PatternPredicate"/>, refuse with the form named.</para>
+    /// </remarks>
+    private Expr EncodeMatch(MatchExpr match, IReadOnlyDictionary<string, Expr> env)
+    {
+        var subject = Encode(match.Subject, env);
+
+        var union = UnionNamedByArms(match);
+        IReadOnlyList<EffectiveVariant>? variants = null;
+        if (union is not null)
+        {
+            if (_variants?.VariantsOf(union) is not { } resolved)
+            {
+                throw new EncoderUnknownException(
+                    $"match over `{union}` is not encoded by the SMT expression encoder: this tier "
+                    + "has no effective variant list for that union, so it cannot state which "
+                    + "values the subject can take");
+            }
+            variants = resolved;
+            RecordVariantAxioms(subject, union, variants);
+        }
+
+        // The compiler's own answer to "what closes a match" (#601). Asking it
+        // keeps this tier, the emitter's dead-arm drop and TRULIC2097 reasoning
+        // over one definition, and it is what lets the fall-through constant
+        // below be unreachable rather than free.
+        //
+        // TRULIC2097 already refuses an open match, so no analysis-clean module
+        // reaches this line. It stays because the discharge must be a sound
+        // function of the match ON ITS OWN: the constant below is
+        // unconstrained, so a caller that ever hands this encoder an open match
+        // has to get a refusal rather than a free value.
+        // `MatchEncodingTests.ArmsThatDoNotCloseTheDomain_Refuse` drives it.
+        if (!MatchArmSubsumption.ClosedByUnguardedArms(
+                match,
+                variants is null ? null : variants.Select(v => v.Name).ToList(),
+                match.SubjectIsBoolean))
+        {
+            throw new EncoderUnknownException(
+                "match arms do not close the subject's domain, so the value of an unmatched "
+                + "subject is not encoded by the SMT expression encoder");
+        }
+
+        var conditions = new List<BoolExpr>(match.Arms.Count);
+        var bodies = new List<Expr>(match.Arms.Count);
+        var unmatchedSoFar = new List<BoolExpr>(match.Arms.Count);
+
+        foreach (var arm in match.Arms)
+        {
+            var bindings = new Dictionary<string, Expr>(StringComparer.Ordinal);
+            var pattern = PatternPredicate(arm.Pattern, subject, bindings);
+            var armEnv = bindings.Count == 0 ? env : ChildEnvironment(env, bindings);
+
+            // The arm is reached only where no earlier arm matched. Its guard
+            // and body run only where the pattern also holds, so both are
+            // encoded under that conjunction — an overflow in an arm the
+            // subject never reaches cannot refuse a real proof (ADR-0009).
+            var reached = Conjoin(unmatchedSoFar, pattern);
+            PushPathGuard(reached);
+            BoolExpr condition;
+            Expr body;
+            try
+            {
+                condition = arm.Guard is null
+                    ? pattern
+                    : (BoolExpr)_ctx.MkAnd(pattern, EncodeBool(arm.Guard, armEnv));
+                body = Encode(ArmValue(arm), armEnv);
+            }
+            finally
+            {
+                PopPathGuard();
+            }
+
+            conditions.Add(condition);
+            bodies.Add(body);
+            unmatchedSoFar.Add((BoolExpr)_ctx.MkNot(condition));
+        }
+
+        // The value of a subject no arm matched. The closer above has
+        // established that the arms cover the domain, so every model puts some
+        // condition true and this constant is unreachable; it exists because Z3
+        // needs a total term, not because the match has a default.
+        var unmatched = _ctx.MkConst(
+            $"__match_unmatched_{_unmatchedSerial++}", bodies[^1].Sort);
+
+        var result = unmatched;
+        for (var i = bodies.Count - 1; i >= 0; i--)
+        {
+            result = Ite(conditions[i], bodies[i], result, "a `match` arm yields");
+        }
+        return result;
+    }
+
+    /// <summary>The expression an arm yields. An arm body parses to a statement
+    /// wrapper; a block-bodied arm is a statement sequence this tier does not
+    /// lower to a value.</summary>
+    private static AstNode ArmValue(MatchArm arm) => arm.Body switch
+    {
+        ExprStatement statement => statement.Expression,
+        Block => throw new EncoderUnknownException(
+            "match arm body form `Block` is not encoded by the SMT expression encoder"),
+        var other => other,
+    };
+
+    private BoolExpr Conjoin(List<BoolExpr> prior, BoolExpr last)
+    {
+        if (prior.Count == 0) return last;
+        var all = new BoolExpr[prior.Count + 1];
+        prior.CopyTo(all);
+        all[^1] = last;
+        return (BoolExpr)_ctx.MkAnd(all);
+    }
+
+    private static Dictionary<string, Expr> ChildEnvironment(
+        IReadOnlyDictionary<string, Expr> outer, Dictionary<string, Expr> bindings)
+    {
+        // Lexical scoping, the same shape the proof tier uses for a call: the
+        // arm's bindings shadow the enclosing scope for this arm only, and the
+        // outer environment is left untouched for the arms beside it. An arm
+        // binder legally reuses an enclosing name (#596), so copying the outer
+        // scope and overwriting is the behaviour, not an accident.
+        var child = new Dictionary<string, Expr>(outer, StringComparer.Ordinal);
+        foreach (var binding in bindings) child[binding.Key] = binding.Value;
+        return child;
+    }
+
+    /// <summary>
+    /// The union a match's arms name, or null when no arm carries a variant
+    /// pattern. Two unions in one match is a program this tier cannot read, so
+    /// it refuses rather than pick one.
+    /// </summary>
+    private static string? UnionNamedByArms(MatchExpr match)
+    {
+        string? union = null;
+        foreach (var arm in match.Arms)
+        {
+            if (!TryReadVariantPattern(arm.Pattern, out var owner, out _, out _)) continue;
+            if (union is null) { union = owner; continue; }
+            if (!string.Equals(union, owner, StringComparison.Ordinal))
+            {
+                throw new EncoderUnknownException(
+                    $"match arms name two unions (`{union}` and `{owner}`), so the subject's "
+                    + "domain is not encoded by the SMT expression encoder");
+            }
+        }
+        return union;
+    }
+
+    /// <summary>
+    /// The owner-qualified variant a pattern names, with its payload sub-patterns.
+    /// </summary>
+    /// <remarks>
+    /// The spelling is the one <c>UfcsRewriter</c> produces once it has typed
+    /// the subject: <c>Union.Variants.Variant</c>, optionally module-qualified.
+    /// Reading the QUALIFIED form is what makes the union name a fact the binder
+    /// supplied rather than a guess from the bare variant name, which several
+    /// unions may share.
+    /// </remarks>
+    private static bool TryReadVariantPattern(
+        AstNode pattern, out string union, out string variant, out IReadOnlyList<AstNode> payload)
+    {
+        union = string.Empty;
+        variant = string.Empty;
+        payload = Array.Empty<AstNode>();
+
+        var (path, arguments) = pattern switch
+        {
+            QualifiedIdentifierExpr q => (q.Parts, (IReadOnlyList<AstNode>)Array.Empty<AstNode>()),
+            CallExpr { Target: QualifiedIdentifierExpr q } call => (q.Parts, call.Arguments),
+            ConstructExpr construct => (
+                (IReadOnlyList<string>)construct.Type.Name.Split('.'),
+                (IReadOnlyList<AstNode>)construct.Assignments),
+            _ => (null, Array.Empty<AstNode>()),
+        };
+
+        if (path is not { Count: >= 3 }) return false;
+        if (!string.Equals(path[^2], "Variants", StringComparison.Ordinal)) return false;
+
+        union = path[^3];
+        variant = path[^1];
+        payload = arguments;
+        return true;
+    }
+
+    /// <summary>
+    /// The condition under which an arm's pattern matches, binding any payload
+    /// names the pattern introduces.
+    /// </summary>
+    /// <remarks>
+    /// Four forms are encoded: the wildcard, a literal, a bare variant, and a
+    /// variant with payload bindings in either spelling. A payload sub-pattern
+    /// that is itself a pattern — a nested variant, a literal inside a payload —
+    /// is NOT encoded: matching it needs a recogniser over the payload's own
+    /// sort, which this tier does not mint, so it refuses with the form named
+    /// rather than dropping the condition and matching too often.
+    /// </remarks>
+    private BoolExpr PatternPredicate(
+        AstNode pattern, Expr subject, Dictionary<string, Expr> bindings)
+    {
+        if (ExpressionTypes.IsWildcard(pattern)) return _ctx.MkTrue();
+
+        if (pattern is LiteralExpr literal)
+        {
+            return Equate(subject, EncodeLiteral(literal, BaseTypeOf(subject)), BaseTypeOf(subject));
+        }
+
+        if (TryReadVariantPattern(pattern, out var owner, out var variant, out var payload))
+        {
+            var recogniser = (BoolExpr)_ctx.MkApp(RecogniserFor(subject, owner, variant), subject);
+            BindPayload(subject, owner, variant, payload, bindings);
+            return recogniser;
+        }
+
+        throw new EncoderUnknownException(
+            $"match arm pattern `{pattern.GetType().Name}` is not encoded by the SMT expression encoder");
+    }
+
+    private void BindPayload(
+        Expr subject,
+        string union,
+        string variant,
+        IReadOnlyList<AstNode> payload,
+        Dictionary<string, Expr> bindings)
+    {
+        if (payload.Count == 0) return;
+
+        var fields = _variants?.VariantsOf(union)
+            ?.FirstOrDefault(v => string.Equals(v.Name, variant, StringComparison.Ordinal))
+            ?.PayloadFields;
+        if (fields is null)
+        {
+            throw new EncoderUnknownException(
+                $"match arm destructures `{union}.{variant}`, whose payload is not encoded by the "
+                + "SMT expression encoder");
+        }
+
+        for (var i = 0; i < payload.Count; i++)
+        {
+            // A named spelling says which field it takes; a positional one takes
+            // the field at its own index. Both resolve to a FIELD NAME, so the
+            // two spellings of one field reach the same accessor and the solver
+            // cannot answer differently about them.
+            var (fieldName, slot) = payload[i] switch
+            {
+                FieldAssignment { Path.Count: 1 } named => (named.Path[0], named.Value),
+                _ when i < fields.Count => (fields[i], payload[i]),
+                _ => throw new EncoderUnknownException(
+                    $"match arm destructures `{union}.{variant}` past its payload, so the binding "
+                    + "names no field and is not encoded by the SMT expression encoder"),
+            };
+
+            if (ExpressionTypes.IsWildcard(slot)) continue;
+            if (slot is not IdentifierExpr binder)
+            {
+                throw new EncoderUnknownException(
+                    $"match arm payload pattern `{slot.GetType().Name}` is not encoded by the "
+                    + "SMT expression encoder");
+            }
+
+            bindings[binder.Name] = BindPayloadField(subject, union, variant, fieldName);
+        }
+    }
+
+    /// <summary>
+    /// The term a payload binding reads, carrying the facts its DECLARED type
+    /// implies.
+    /// </summary>
+    /// <remarks>
+    /// A payload accessor is a projection: an uninterpreted function of an
+    /// opaque value whose range the declared type fixes. So it goes through
+    /// <see cref="RecordProjectionDomain"/>, the one owner of what such an
+    /// application carries. Minting it without that recording let a payload of
+    /// refined-alias type range over its whole base sort, and a `check` that
+    /// excludes every value the alias admits reported its type INHABITED.
+    /// </remarks>
+    private Expr BindPayloadField(Expr subject, string union, string variant, string field)
+    {
+        if (_variants?.PayloadBaseType(union, variant, field) is not { } baseType)
+        {
+            throw new EncoderUnknownException(
+                $"match arm binds `{union}.{variant}.{field}`, whose declared type has no sort "
+                + "here, so it is not encoded by the SMT expression encoder");
+        }
+
+        var app = _ctx.MkApp(PayloadAccessorFor(subject, union, variant, field, baseType), subject);
+        return RecordProjectionDomain(
+            app,
+            $"{variant}.{field}",
+            baseType,
+            WidthForBaseType(baseType),
+            // A payload field is a declared field, never a built-in size
+            // projection, so it carries no non-negativity of its own.
+            nonNegative: false,
+            _variants.PayloadAliasChecks(union, variant, field));
+    }
+
+    private FuncDecl RecogniserFor(Expr subject, string union, string variant)
+    {
+        var key = (subject.Sort.Id, union, variant);
+        if (_recognisers.TryGetValue(key, out var existing)) return existing;
+        var decl = _ctx.MkFuncDecl($"is_{union}_{variant}", subject.Sort, _ctx.BoolSort);
+        _recognisers[key] = decl;
+        return decl;
+    }
+
+    private FuncDecl PayloadAccessorFor(
+        Expr subject, string union, string variant, string field, string baseType)
+    {
+        var key = (subject.Sort.Id, union, variant, field);
+        if (_payloadAccessors.TryGetValue(key, out var existing)) return existing;
+
+        var decl = _ctx.MkFuncDecl(
+            $"{union}_{variant}_{field}", subject.Sort, SmtTypeMapping.SortFor(_ctx, baseType));
+        _payloadAccessors[key] = decl;
+        return decl;
+    }
+
+    /// <summary>
+    /// Record the two facts that make the recognisers describe a union value
+    /// rather than an arbitrary tuple of booleans.
+    /// </summary>
+    /// <remarks>
+    /// Recorded as DOMAIN AXIOMS (#500), so every discharging caller conjoins
+    /// them with the formula it builds — the same seam a <c>.length</c>
+    /// projection's non-negativity travels through. Recorded once per (subject
+    /// term, union): two matches over one subject share the recognisers, so a
+    /// second copy would say nothing new.
+    /// </remarks>
+    private void RecordVariantAxioms(
+        Expr subject, string union, IReadOnlyList<EffectiveVariant> variants)
+    {
+        if (variants.Count == 0)
+        {
+            throw new EncoderUnknownException(
+                $"match over `{union}` is not encoded by the SMT expression encoder: the union "
+                + "has no effective variants, so the subject's domain is empty");
+        }
+        if (!_domainAxiomSeen.Add(("match:" + union, subject.Id))) return;
+
+        var recognisers = new BoolExpr[variants.Count];
+        for (var i = 0; i < variants.Count; i++)
+        {
+            recognisers[i] = (BoolExpr)_ctx.MkApp(
+                RecogniserFor(subject, union, variants[i].Name), subject);
+        }
+
+        // Exhaustiveness: the value IS one of the variants.
+        _domainAxioms.Add(recognisers.Length == 1 ? recognisers[0] : (BoolExpr)_ctx.MkOr(recognisers));
+
+        // Exclusivity: it is not two of them. Pairwise rather than a cardinality
+        // constraint, because the lists here are short and a pairwise clause is
+        // the one a reader of the model can check by hand.
+        for (var i = 0; i < recognisers.Length; i++)
+        {
+            for (var j = i + 1; j < recognisers.Length; j++)
+            {
+                _domainAxioms.Add((BoolExpr)_ctx.MkNot(_ctx.MkAnd(recognisers[i], recognisers[j])));
+            }
+        }
+    }
+
 }
