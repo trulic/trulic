@@ -26,6 +26,9 @@
 599-open-domain-literal-match
 600-guarded-arm-in-verify-row
 600-ill-typed-match-in-example
+600-non-total-match-in-a-tag-expectation
+600-transition-entry-in-a-function-verify-row
+600-transition-entry-in-an-example-value
 600-undefined-function-in-verify-input
 602-alias-chain-intermediate-collision
 602-alias-chain-selective-import

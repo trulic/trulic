@@ -1426,14 +1426,16 @@ public static class TransitionAnalyzer
     /// </para>
     /// <para>
     /// #600: the enumerator is the EMISSION boundary, not
-    /// <see cref="Binding.CodeRootEnumerator"/>'s VC boundary. Each of these five
-    /// rules replaces a host-compiler error or a run-time throw over lowered
+    /// <see cref="Binding.CodeRootEnumerator"/>'s VC boundary. Every per-match
+    /// rule replaces a host-compiler error or a run-time throw over lowered
     /// text, so its scope is whatever an emitter lowers — a <c>verify</c> row
     /// (<c>ManifestEmitter</c>), an <c>example</c> value
     /// (<c>ShapeEmitter</c>/<c>EntityEmitter</c>) and a <c>@Tag(…)</c> argument
-    /// (<c>CommonEmitter</c>) included. Reading the VC roots left all five blind
-    /// in those positions, and the emitted C# failed Roslyn with CS0029 or threw
-    /// an unhandled-match exception with no Trulic diagnostic on either side.
+    /// (<c>CommonEmitter</c>) included. Reading the VC roots left them blind in
+    /// those positions, and the emitted C# failed Roslyn with CS0029 or threw an
+    /// unhandled-match exception with no Trulic diagnostic on either side.
+    /// <c>EmissionBoundaryMatchGridTests</c> crosses the rules against the
+    /// positions and is where their number is measured.
     /// This moves no verification condition: the VC enumeration still reads
     /// <see cref="Binding.CodeRootEnumerator"/>.
     /// </para>

@@ -679,14 +679,18 @@ internal static class GateProvenanceAudit
                 "every verify row of ONE kitchen-sink fixture, with the row count pinned. That "
                 + "is a claim about the fixture, not about a population"),
             ["EmissionBoundaryMatchGridTests"] = new(
-                Closed, "TheRuleAxis_IsEveryCodeThePerMatchRuleLayerReports",
+                Closed, "TheRootConstructors_AreEachCrossedOrLogged",
                 "both axes are hand-kept enums, and each is crossed against an owner outside "
-                + "this assembly: the rule axis against every TRULIC code the per-match rule "
-                + "layer loads, read from the IL of TransitionAnalyzer.CheckMatch and the "
-                + "Check… methods it reaches, with the one code it reports and the grid does "
-                + "not cross recorded by name and reason; the position axis against the "
-                + "match-bearing roots ExpressionRootEnumerator.EmittedRoots answers for. Each "
-                + "cell's expected code set is MEASURED in the function-body position rather "
+                + "this assembly, in BOTH directions. The rule axis is crossed against every "
+                + "TRULIC code the per-match rule layer loads, read from the IL of "
+                + "TransitionAnalyzer.CheckMatch and the Check… methods it reaches. The "
+                + "position axis is crossed against the methods of ExpressionRootEnumerator "
+                + "that CONSTRUCT a root, so a position the owner gains is a construction site "
+                + "with no cell and fails; a second test crosses the verify-row surfaces "
+                + "against the declaration kinds SpecificationRoots dispatches. Neither axis "
+                + "is counted from a fixture this class writes. The codes and the construction "
+                + "sites the grid does not cross are each recorded by name with the reason, and "
+                + "each cell's expected value is MEASURED in the function-body position rather "
                 + "than written down twice",
                 Owner.Resolving("Trulic.Compiler.Analysis.TransitionAnalyzer", "CheckMatch")),
             ["EmittedCodeExecutionTests"] = new(

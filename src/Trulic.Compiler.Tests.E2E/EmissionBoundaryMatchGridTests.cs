@@ -1,7 +1,6 @@
 using System.Reflection;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -13,18 +12,19 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// A rule that exists to replace a host-compiler error or a run-time throw has
 /// the EMISSION boundary as its scope, so the same <c>match</c> must report the
-/// same rule in a function body, in a <c>verify</c> row and in an
-/// <c>example</c> value. Before #600 all five rules reported in a function body
-/// and none reported in the other two, because the walk read the VC roots. The
-/// grid crosses the two axes rather than listing cells, so a new rule or a new
-/// lowered position cannot arrive with only one cell covered.
+/// same rule in a function body, in a <c>verify</c> row of any owner, and in an
+/// <c>example</c> value. Before #600 the rules reported in a function body and
+/// nowhere else, because the walk read the VC roots; the count of cells that
+/// flipped is this suite's own measurement rather than a number stated here.
 /// </para>
 /// <para>
-/// #600's table names five rules. The DERIVED axis names seven: the duplicate
-/// variant arm (TRULIC2086) and the colliding literal arms (TRULIC2087) sit in
-/// the same per-match layer, refuse the same emitted <c>switch</c>, and were
-/// blind in the same two positions. Deriving the axis rather than copying the
-/// table is what found them.
+/// The grid crosses two axes rather than listing cells, and BOTH are closed
+/// against the root owner: <see cref="TheRootConstructors_AreEachCrossedOrLogged"/>
+/// bounds the position set by the methods that construct a root, and
+/// <see cref="TheVerifyRowSurfaces_AreTheDeclarationKindsTheOwnerCarries"/>
+/// bounds the verify-row surfaces by the declaration kinds the specification
+/// owner dispatches. A new rule or a new lowered position therefore fails a
+/// gate here instead of arriving uncrossed.
 /// </para>
 /// </summary>
 public class EmissionBoundaryMatchGridTests
@@ -35,6 +35,13 @@ public class EmissionBoundaryMatchGridTests
     /// <see cref="TheRuleAxis_IsEveryCodeThePerMatchRuleLayerReports"/>; the
     /// value here is the fixture vocabulary, which no owner can supply.
     /// </summary>
+    /// <remarks>
+    /// #600's thread tabulates five rules. The DERIVED axis names seven: the
+    /// duplicate variant arm (TRULIC2086) and the colliding literal arms
+    /// (TRULIC2087) sit in the same per-match layer, refuse the same emitted
+    /// <c>switch</c>, and were blind in the same positions. Deriving the axis
+    /// rather than copying the table is what found them.
+    /// </remarks>
     [AxisClosedAgainst(
         "Trulic.Compiler.Analysis.TransitionAnalyzer.CheckMatch",
         nameof(TheRuleAxis_IsEveryCodeThePerMatchRuleLayerReports))]
@@ -59,26 +66,27 @@ public class EmissionBoundaryMatchGridTests
     /// <summary>
     /// Axis 2 — where an emitter lowers a <c>match</c> through
     /// <c>ExpressionEmitter</c>. A function body is the executable root
-    /// <c>CodeRootEnumerator</c> already answered for; a <c>verify</c> row
-    /// (<c>ManifestEmitter</c>) and an <c>example</c> value
-    /// (<c>ShapeEmitter</c>/<c>EntityEmitter</c>) are the two positions #600
-    /// adds. <see cref="TheLoweredPositions_AreEveryMatchBearingEmittedRoot"/>
-    /// derives the membership from the root owner.
+    /// <c>CodeRootEnumerator</c> already answered for, and it is this grid's
+    /// REFERENCE position. The other four are the positions #600 adds: a
+    /// <c>verify</c> row on each of its three owners (<c>ManifestEmitter</c>)
+    /// and an <c>example</c> value
+    /// (<c>ShapeEmitter</c>/<c>EntityEmitter</c>).
     /// <para>
-    /// OMITTED CELL: a <c>@Tag(…)</c> argument is the fourth position
-    /// <c>ExpressionRootEnumerator</c> enumerates, and it is not crossed here. A
-    /// C# attribute argument must be a constant, so <c>CommonEmitter</c> cannot
-    /// lower a <c>match</c> into one at all — the position carries no legal
-    /// program for a cell to classify.
+    /// A shape and an entity reach a verify row through a transitions block, so
+    /// they are ONE position here and two declaration kinds there — the same
+    /// folding <c>VerifyPredicateEmitGridTests.VerifyContext</c> makes, and the
+    /// reason <see cref="VerifyRowSurfaceOfDeclarationKind"/> exists.
     /// </para>
     /// </summary>
     [AxisClosedAgainst(
-        "Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedRoots",
-        nameof(TheLoweredPositions_AreEveryMatchBearingEmittedRoot))]
+        "Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator",
+        nameof(TheRootConstructors_AreEachCrossedOrLogged))]
     public enum LoweredPosition
     {
         FunctionBody,
-        VerifyRow,
+        FunctionVerifyRow,
+        TransitionVerifyRow,
+        ProjectionVerifyRow,
         ExampleValue,
     }
 
@@ -98,53 +106,54 @@ public class EmissionBoundaryMatchGridTests
     };
 
     /// <summary>The one <c>match</c> each rule refuses. Every snippet is closed
-    /// over nothing, so the identical text goes in all three positions — an
-    /// <c>example</c> value is evaluated in a static initializer with nothing in
-    /// scope, which is the narrowest of the three.</summary>
+    /// over nothing and answers with an <c>Integer</c>, so the identical text
+    /// goes in all five positions — an <c>example</c> value is evaluated in a
+    /// static initializer with nothing in scope, which is the narrowest of
+    /// them.</summary>
     private static string MatchOf(MatchRule rule) => rule switch
     {
         MatchRule.DeadArm => """
             match 1 {
-                _ => 1
-                2 => 2
-              }
+                  _ => 1
+                  2 => 2
+                }
             """,
         MatchRule.UncoveredVariant => """
             match Light.Green {
-                Light.Green => 1
-              }
+                  Light.Green => 1
+                }
             """,
         MatchRule.RedundantVariantArm => """
             match Light.Green {
-                Light.Green => 1
-                Light.Green => 2
-                Light.Red => 3
-              }
+                  Light.Green => 1
+                  Light.Green => 2
+                  Light.Red => 3
+                }
             """,
         MatchRule.CollidingLiteralArms => """
             match 1.0 {
-                1.0 => 1
-                1.00 => 2
-                _ => 0
-              }
+                  1.0 => 1
+                  1.00 => 2
+                  _ => 0
+                }
             """,
         MatchRule.GuardedArmCannotClose => """
             match false {
-                true => 1
-                _ when false => 0
-              }
+                  true => 1
+                  _ when false => 0
+                }
             """,
         MatchRule.IllTypedLiteral => """
             match 1 {
-                true => 1
-                _ => 0
-              }
+                  true => 1
+                  _ => 0
+                }
             """,
         MatchRule.NothingCloses => """
             match 1 {
-                1 => 1
-                2 => 2
-              }
+                  1 => 1
+                  2 => 2
+                }
             """,
         _ => throw new ArgumentOutOfRangeException(nameof(rule)),
     };
@@ -161,7 +170,7 @@ public class EmissionBoundaryMatchGridTests
                   return {{match}};
                 }
                 """,
-            LoweredPosition.VerifyRow => $$"""
+            LoweredPosition.FunctionVerifyRow => $$"""
                 /// Answers with a number.
                 pure Pick(n: Integer): Integer
                   verify "the row carries the match" {
@@ -169,6 +178,64 @@ public class EmissionBoundaryMatchGridTests
                   }
                 {
                   return 1;
+                }
+                """,
+            LoweredPosition.TransitionVerifyRow => $$"""
+                /// The state of a job.
+                union St {
+                  Draft
+                  Done
+                }
+
+                /// A job with a state and a number.
+                shape Job {
+                  Status: St
+                  N: Integer
+
+                  example Fresh {
+                    Status: St.Draft
+                    N: 0
+                  }
+
+                  transitions on Status {
+                    Finish() {
+                      Draft => Done
+                        with { N: 1 }
+                    }
+
+                    Restart() {
+                      Done => Draft
+                    }
+
+                    verify "the row carries the match" {
+                      Finish(Job.Fresh) is { N: {{match}} }
+                    }
+                  }
+                }
+                """,
+            LoweredPosition.ProjectionVerifyRow => $$"""
+                /// An event.
+                union Ev {
+                  Tick
+                }
+
+                /// A tick counter.
+                shape Counter {
+                  Count: Integer
+                }
+
+                projection Counter handles Ev {
+                  init {
+                    Count: 0,
+                  }
+
+                  when Tick(e) {
+                    return state with { Count: state.Count + 1 };
+                  }
+
+                  verify "the row carries the match" {
+                    [Ev.Tick] is { Count: {{match}} }
+                  }
                 }
                 """,
             LoweredPosition.ExampleValue => $$"""
@@ -208,16 +275,22 @@ public class EmissionBoundaryMatchGridTests
 
     /// <summary>
     /// Each cell reports its rule, and reports nothing else from the rule axis.
-    /// The expected set is MEASURED in the function-body position and compared
+    /// The expected value is MEASURED in the function-body position and compared
     /// with the cell's, so only one side of the comparison is written down.
     /// </summary>
+    /// <remarks>
+    /// Each entry carries the diagnostic COUNT, not only the code. A root the
+    /// enumeration visits twice would otherwise be invisible here: the cell's
+    /// module writes the match once, so anything above one report is a
+    /// double-visit rather than a second defect.
+    /// </remarks>
     [Theory]
     [MemberData(nameof(Cells))]
     public void EveryRule_ReportsInEveryLoweredPosition(MatchRule rule, LoweredPosition position)
     {
         var reference = RuleCodesOf(Render(rule, LoweredPosition.FunctionBody));
 
-        Assert.Equal([CodeOf(rule)], reference);
+        Assert.Equal([CodeOf(rule) + " x1"], reference);
         Assert.Equal(reference, RuleCodesOf(Render(rule, position)));
     }
 
@@ -228,8 +301,9 @@ public class EmissionBoundaryMatchGridTests
         return [.. SemanticAnalyzer.Analyze([module]).Diagnostics
             .Select(d => d.Code)
             .Where(axis.Contains)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(code => code, StringComparer.Ordinal)];
+            .GroupBy(code => code, StringComparer.Ordinal)
+            .Select(group => $"{group.Key} x{group.Count()}")
+            .OrderBy(entry => entry, StringComparer.Ordinal)];
     }
 
     /// <summary>
@@ -238,7 +312,7 @@ public class EmissionBoundaryMatchGridTests
     /// nowhere.
     /// </summary>
     private static readonly Dictionary<string, string> RuleLayerCodesNotCrossed =
-        new Dictionary<string, string>(StringComparer.Ordinal)
+        new(StringComparer.Ordinal)
         {
             [DiagnosticCodes.NonExhaustiveMatch] =
                 "the comparison-pattern catch-all advisory (#289) is a warning about an OPEN "
@@ -315,52 +389,184 @@ public class EmissionBoundaryMatchGridTests
     }
 
     /// <summary>
-    /// The position axis is every emitted root a <c>match</c> can occupy. The
-    /// fixture writes the same match once per position; the ROOT OWNER is asked
-    /// how many of them it reaches, so a position the owner stops enumerating —
-    /// or a new one it starts to — fails here rather than losing its cells in
-    /// silence.
+    /// Which position each root-constructing method of the owner produces. The
+    /// keys are read back out of the owner's IL by
+    /// <see cref="TheRootConstructors_AreEachCrossedOrLogged"/>, so a method
+    /// renamed or removed fails there rather than reading as coverage.
     /// </summary>
+    private static readonly Dictionary<string, LoweredPosition[]> PositionsOfRootConstructor =
+        new(StringComparer.Ordinal)
+        {
+            // The executable roots, delegated to CodeRootEnumerator. A function
+            // body is the one this grid crosses: it is the REFERENCE position,
+            // and #587 already crossed the other executable roots against these
+            // same rules.
+            ["Roots"] = [LoweredPosition.FunctionBody],
+            ["AssertionRoots"] =
+            [
+                LoweredPosition.FunctionVerifyRow,
+                LoweredPosition.TransitionVerifyRow,
+                LoweredPosition.ProjectionVerifyRow,
+            ],
+            ["ExampleRoots"] = [LoweredPosition.ExampleValue],
+        };
+
+    /// <summary>
+    /// Root-constructing methods of the owner this grid does NOT cross, each
+    /// with the reason. AGENTS.md § Testing guidelines: name the covered
+    /// sub-cube and log the omitted cells beside the axis.
+    /// </summary>
+    private static readonly Dictionary<string, string> RootConstructorsNotCrossed =
+        new(StringComparer.Ordinal)
+        {
+            ["TagRoots"] =
+                "a @Tag(...) ARGUMENT lowers into a C# attribute argument, which must be a "
+                + "constant, so no legal program puts a match there; the "
+                + "`is ... tagged [@Tag(...)]` expectation is withheld from EmittedRoots "
+                + "altogether, and probes/600-non-total-match-in-a-tag-expectation records "
+                + "that decline",
+            ["QuantifiedRoots"] =
+                "a proof or conjecture row is not in EmittedRoots at all: the SMT encoder and "
+                + "the sampler discharge it, so no host diagnostic exists for these rules to "
+                + "replace",
+        };
+
+    /// <summary>
+    /// The position axis is bounded by the OWNER's code, not by a fixture: every
+    /// method of <see cref="ExpressionRootEnumerator"/> that constructs an
+    /// <see cref="ExpressionRoot"/> is crossed by this grid or logged as an
+    /// omission with its reason.
+    /// </summary>
+    /// <remarks>
+    /// A fixture-counted axis fails only when the owner STOPS enumerating a
+    /// position — it can never fail when the owner GAINS one, because the
+    /// fixture puts no <c>match</c> in a position nobody knew about. Reading the
+    /// construction sites instead makes a new position a new method (or a new
+    /// call into one), which lands here.
+    /// </remarks>
     [Fact]
-    public void TheLoweredPositions_AreEveryMatchBearingEmittedRoot()
+    public void TheRootConstructors_AreEachCrossedOrLogged()
     {
-        var module = TrulicParser.Parse("""
-            module Grid.AllPositions
+        var constructors = RootConstructingMethods();
 
-            /// A holder of a number.
-            shape Holder {
-              Size: Integer
+        // Non-vacuity: if the IL read stops finding the construction sites, fail
+        // loudly rather than certify an axis derived from nothing.
+        Assert.Contains("AssertionRoots", constructors);
+        Assert.Contains("ExampleRoots", constructors);
 
-              example Ex {
-                Size: match 1 {
-                  1 => 1
-                  _ => 0
-                }
-              }
-            }
+        var unaccounted = constructors
+            .Where(name => !PositionsOfRootConstructor.ContainsKey(name)
+                && !RootConstructorsNotCrossed.ContainsKey(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+        Assert.True(unaccounted.Count == 0,
+            "The root owner constructs an ExpressionRoot in method(s) this grid neither crosses "
+            + "nor logs: " + string.Join(", ", unaccounted)
+            + ". Add a LoweredPosition and its cells, or an entry to RootConstructorsNotCrossed "
+            + "with the reason the position carries no legal program.");
 
-            /// Answers with a number.
-            pure Pick(n: Integer): Integer
-              verify "the row carries a match" {
-                (0) == match 1 {
-                  1 => 1
-                  _ => 0
-                }
-              }
-            {
-              return match 1 {
-                1 => 1
-                _ => 0
-              };
-            }
-            """);
+        var stale = PositionsOfRootConstructor.Keys.Concat(RootConstructorsNotCrossed.Keys)
+            .Where(name => !constructors.Contains(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+        Assert.True(stale.Count == 0,
+            "This grid names root-constructing method(s) the owner no longer has: "
+            + string.Join(", ", stale));
 
-        var bearing = ExpressionRootEnumerator.EmittedRoots(module)
-            .Count(root => ContainsMatch(root.Node));
-
-        Assert.Equal(Enum.GetValues<LoweredPosition>().Length, bearing);
+        Assert.Equal(
+            Enum.GetValues<LoweredPosition>().Order().ToList(),
+            PositionsOfRootConstructor.Values.SelectMany(positions => positions)
+                .Distinct().Order().ToList());
     }
 
-    private static bool ContainsMatch(AstNode node) =>
-        node is MatchExpr || AstWalk.Children(node).Any(ContainsMatch);
+    /// <summary>Every method of the root owner whose IL constructs an
+    /// <see cref="ExpressionRoot"/>, by the name a reader sees. An iterator's
+    /// body lives in a compiler-generated <c>MoveNext</c>, so the nested type's
+    /// name supplies the method's.</summary>
+    private static HashSet<string> RootConstructingMethods()
+    {
+        var owner = typeof(ExpressionRootEnumerator);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var method in owner.GetMethods(
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static
+            | BindingFlags.DeclaredOnly))
+        {
+            if (ConstructsRoot(method))
+                names.Add(method.Name);
+        }
+
+        foreach (var nested in owner.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
+        {
+            var move = nested.GetMethod(
+                "MoveNext", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (move is null || !ConstructsRoot(move))
+                continue;
+            var close = nested.Name.IndexOf('>', StringComparison.Ordinal);
+            if (nested.Name.StartsWith('<') && close > 1)
+                names.Add(nested.Name[1..close]);
+        }
+
+        return names;
+    }
+
+    private static bool ConstructsRoot(MethodBase method) =>
+        IlProbe.Callees(method).Any(
+            callee => callee is ConstructorInfo && callee.DeclaringType == typeof(ExpressionRoot));
+
+    /// <summary>
+    /// Which verify-row position each declaration kind carrying a specification
+    /// block writes its rows in. The seam between the compiler's vocabulary and
+    /// this grid's, crossed in both directions by
+    /// <see cref="TheVerifyRowSurfaces_AreTheDeclarationKindsTheOwnerCarries"/>.
+    /// </summary>
+    private static readonly Dictionary<string, LoweredPosition> VerifyRowSurfaceOfDeclarationKind =
+        new(StringComparer.Ordinal)
+        {
+            ["FunctionDecl"] = LoweredPosition.FunctionVerifyRow,
+            ["ShapeDecl"] = LoweredPosition.TransitionVerifyRow,
+            ["EntityDecl"] = LoweredPosition.TransitionVerifyRow,
+            ["ProjectionDecl"] = LoweredPosition.ProjectionVerifyRow,
+        };
+
+    /// <summary>
+    /// `AssertionRoots` produces one position per declaration kind that carries
+    /// a specification block, so the three verify-row positions are crossed
+    /// against the kinds <c>ExpressionRootEnumerator.SpecificationRoots</c>
+    /// dispatches, read out of its IL. A new specification-block owner fails
+    /// here until it has a position.
+    /// </summary>
+    [Fact]
+    public void TheVerifyRowSurfaces_AreTheDeclarationKindsTheOwnerCarries()
+    {
+        var dispatched = IlProbe
+            .DispatchedAstTypes(
+                IlProbe.IteratorMoveNext(typeof(ExpressionRootEnumerator), "SpecificationRoots"))
+            .Select(type => type.Name)
+            .Where(name => name.EndsWith("Decl", StringComparison.Ordinal))
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.NotEmpty(dispatched);
+
+        var unmapped = dispatched
+            .Where(name => !VerifyRowSurfaceOfDeclarationKind.ContainsKey(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+        Assert.True(unmapped.Count == 0,
+            "The specification owner carries a block for declaration kind(s) this grid does not "
+            + "cross: " + string.Join(", ", unmapped)
+            + ". Add the kind, and a LoweredPosition for it if its rows are written differently.");
+
+        var stale = VerifyRowSurfaceOfDeclarationKind.Keys
+            .Where(name => !dispatched.Contains(name))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+        Assert.True(stale.Count == 0,
+            "This grid maps declaration kind(s) the specification owner no longer carries a "
+            + "block for: " + string.Join(", ", stale));
+
+        Assert.Equal(
+            PositionsOfRootConstructor["AssertionRoots"].Order().ToList(),
+            VerifyRowSurfaceOfDeclarationKind.Values.Distinct().Order().ToList());
+    }
 }

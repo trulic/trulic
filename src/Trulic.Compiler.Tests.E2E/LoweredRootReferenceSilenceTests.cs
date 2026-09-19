@@ -28,6 +28,17 @@ namespace Trulic.Compiler.Tests.E2E;
 /// still fails the host compiler, which is the defect #600 reports. The same
 /// modules are compiled through Roslyn, manifest included.
 /// </para>
+/// <para>
+/// TWO forms are deliberately absent, because this corpus asserts an
+/// emit-compile and neither emits today. A BARE variant value in a row or an
+/// example value (<c>(Green) == Green</c>) is analysis-clean and CS0103 — and it
+/// is CS0103 in a function BODY too, so it is not a lowered-position defect and
+/// not this rule's; it is recorded in the plan's deferral list. A subject
+/// <c>it(…)</c> in a row is #651, whose probe is
+/// <c>probes/602-it-subject-in-verify-row</c>. A <c>table</c> in a row is absent
+/// for a different reason: a <c>table</c> takes input VARIABLES, and a row has
+/// no scope to name one from.
+/// </para>
 /// </summary>
 public class LoweredRootReferenceSilenceTests
 {
@@ -229,6 +240,93 @@ public class LoweredRootReferenceSilenceTests
         }
         """;
 
+    /// <summary>A contextual capability, supplied by name in a row
+    /// (<c>moment: "…"</c>). The path is a capability label rather than a value,
+    /// and <c>ManifestEmitter.CapabilityArgumentName</c> turns it into the
+    /// emitted argument name, so only the VALUE is a reference.</summary>
+    private const string CapabilityArgument = """
+        module Lowered.CapabilityArgument
+
+        /// Answers whether a number is positive.
+        contextual Fresh(n: Integer): Boolean
+          using [Moment]
+          verify "a capability supplied by name in a row" {
+            (1, moment: "2026-01-01T00:00:00Z") == true
+            (0, moment: "2026-01-01T00:00:00Z") == false
+          }
+        {
+          return n > 0;
+        }
+        """;
+
+    /// <summary>A PROJECTION verify row: its input is a list of events and its
+    /// expectation names fields of the folded state. A third specification
+    /// owner, and the same walk.</summary>
+    private const string ProjectionRow = """
+        module Lowered.ProjectionRow
+
+        /// An event.
+        union Ev {
+          Tick
+        }
+
+        /// A tick counter.
+        shape Counter {
+          Count: Integer
+        }
+
+        projection Counter handles Ev {
+          init {
+            Count: 0,
+          }
+
+          when Tick(e) {
+            return state with { Count: state.Count + 1 };
+          }
+
+          verify "an event list and a folded field" {
+            [Ev.Tick, Ev.Tick] is { Count: 2 }
+          }
+        }
+        """;
+
+    /// <summary>An ENTITY transition row. A shape and an entity are two
+    /// declaration kinds and one row shape, so both reach the walk.</summary>
+    private const string EntityTransitionRow = """
+        module Lowered.EntityTransitionRow
+
+        /// The state of a door.
+        union DoorState {
+          Open
+          Shut
+        }
+
+        /// A door with a state.
+        entity Door {
+          Id: Uuid
+          Status: DoorState
+
+          example Start {
+            Id: "11111111-1111-1111-1111-111111111111"
+            Status: DoorState.Open
+          }
+
+          transitions on Status {
+            Close() {
+              Open => Shut
+            }
+
+            Reopen() {
+              Shut => Open
+            }
+
+            verify "the entry head and an example reference" {
+              Close(Door.Start) is { Status: DoorState.Shut }
+            }
+          }
+        }
+        """;
+
     /// <summary>A claim row: its names come from the <c>forall</c> bindings and,
     /// for a proof, the enclosing parameters. No emitter lowers a claim, so the
     /// bare-name walk must stay off it — the scope here is the solver's, not the
@@ -259,6 +357,9 @@ public class LoweredRootReferenceSilenceTests
         TrulicParser.Parse(SubjectMembers),
         TrulicParser.Parse(TransitionRow),
         TrulicParser.Parse(ExampleAndTagValues),
+        TrulicParser.Parse(CapabilityArgument),
+        TrulicParser.Parse(ProjectionRow),
+        TrulicParser.Parse(EntityTransitionRow),
         TrulicParser.Parse(ClaimRows),
     ];
 
