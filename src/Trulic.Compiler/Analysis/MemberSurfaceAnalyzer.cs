@@ -353,9 +353,8 @@ internal static class MemberSurfaceAnalyzer
     /// then it is an ordinary value whose members this analyzer owns.
     /// <see cref="BoundSite.Binders"/> is the instrument its own remarks
     /// prescribe for a declining branch, because it answers "is this name bound
-    /// HERE" at the site rather than for the root. Asking the position alone made
-    /// a member of a bound <c>state</c> pass <c>compile check</c> and fail
-    /// Roslyn. An unbound receiver in a lowered <c>verify</c> row stays refused
+    /// HERE" at the site rather than for the root.
+    /// An unbound receiver in a lowered <c>verify</c> row stays refused
     /// here on purpose, which <c>VerifyRowStateScopeTests</c> holds in both
     /// directions.
     /// </para>
