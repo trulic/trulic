@@ -5,18 +5,19 @@ rationale {
   target-types its string literal against the other operand, so
   `w < "PT24H"` reads the text as a `Duration` (#794).
 
-  A table CELL takes no such reading. `ScalarLiteralOperands` visits a binary
-  comparison and not a row pattern. So the cell lowers verbatim, and Roslyn
-  reports two faults for each row: the text does not convert, and a relational
-  pattern needs a host type that carries one.
+  A table CELL is a pattern, and a pattern takes no such reading in either
+  construct. A `Duration` lowers to `TimeSpan`, which has no constant-pattern
+  spelling, so the policy class is Opaque and every literal over it can never
+  match. `match w { < "PT24H" => ... }` is TRULIC2101 for that reason, and the
+  cell now answers the same with its column as the subject.
 
-  #796 measured this while it put the time types on the whole-number sort. The
-  classification is identical at 84a812c, so the sort change did not cause it.
+  #796 measured the earlier classification while it put the time types on the
+  whole-number sort. The sort change did not cause it.
 }
 
 /// A window column, compared against a window written as text.
 pure WindowBand(w: Duration): String
-  verify "unreachable — the cell does not lower" {
+  verify "unreachable — the cell is refused" {
     (Duration("PT1H")) == "short"
     (Duration("PT48H")) == "long"
   }
@@ -29,7 +30,7 @@ pure WindowBand(w: Duration): String
 
 /// A day column, compared against a day written as text.
 pure DayBand(d: Date): String
-  verify "unreachable — the cell does not lower" {
+  verify "unreachable — the cell is refused" {
     (Date("2020-01-01")) == "old"
     (Date("2030-01-01")) == "new"
   }

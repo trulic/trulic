@@ -3481,6 +3481,20 @@ The operand is a postfix expression and **not** an arithmetic one. An infix oper
 
 Two limits sit below this grammar, and no rule enforces either. The emitted C# is a relational pattern, which the host compiler requires to be **constant**, so a non-constant operand reaches the host unrefused ([#880](https://github.com/trulic/trulic/issues/880)). A relational pattern also applies to ordered primitives only, so a comparison predicate over a `String` subject reaches the host as well (`probes/996-comparison-pattern-over-a-string-subject`), which is the restriction §4.7.6 states and nothing checks.
 
+**Input cells are typed against their column.** A cell is a pattern and lowers to a constant or a relational C# pattern, exactly as a `match` arm does, so it answers to the declared type of the column it sits under. Two faults are refused with **`TRULIC2101`** (error, non-overridable): a cell whose literal class the column cannot admit, and an integral cell outside the range of the column host type. It is the same code, the same class table and the same range test §4.7.6's "Literal arms are typed against the subject" states for a `match` arm, with the column in the subject's place. The message names the row, the column and both types:
+
+```trulic ignore
+table (n, b) {            // n: Integer, b: Byte
+  (true,  1)    => 1      // TRULIC2101 - a Boolean literal can never match an Integer
+  (1,     256)  => 2      // TRULIC2101 - 256 is outside Byte's 0 to 255
+  (_,     _)    => 0
+}
+```
+
+A cell takes no target typing. A comparison **expression** reads its string literal as the other operand's type, so `w < "PT24H"` over a `Duration` compares two durations; a cell has no such reading, because `Duration` lowers to a host type with no constant-pattern spelling. So `(< "PT24H")` over a `Duration` column is `TRULIC2101`, exactly as the same arm in a `match` is, and the remedy is a guard or a wildcard. `Date`, `Time`, `Instant`, `DateTime`, `CalendarDuration`, `Uuid` and `Bytes` read the same way.
+
+A column the compiler cannot type is skipped rather than guessed at, on the terms §4.7.6 lists for a subject: the column's type is read from the binder, so a parameter, a field path, an event payload field, a `let` binding, a lambda parameter, an arm binding and an alias chain all type, and a column whose type does not resolve is left alone. A union-typed column takes its variants as cells, and a literal inside a variant payload is typed by that payload's declared type.
+
 ### 4.7.3 Semantics & Tooling Guarantees
 
 Tooling enforces three critical properties across two tiers: `compile check` runs fast syntactic warnings (a fully-wildcard shadow row, the open-domain "add a wildcard" reminder), and `compile verify` discharges the exact guarantees below through the SMT solver — exactly as `match`-under-guards works (a structural warning in the compiler plus a verification condition in the verifier).

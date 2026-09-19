@@ -11,7 +11,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CodeGenCompilationTests
 {
-    private static void AssertEmittedCodeCompiles(string trulicSource)
+    /// <summary>
+    /// Analysis-quiet AND emit-compiling, in one instrument. Shared with
+    /// <see cref="TableColumnRouteSilenceTests"/>, whose silence corpus makes
+    /// exactly these two claims.
+    /// </summary>
+    internal static void AssertEmittedCodeCompiles(string trulicSource)
     {
         var module = TrulicParser.Parse(trulicSource);
 

@@ -1058,6 +1058,29 @@ internal static class GateProvenanceAudit
                 "the corpus modules are read from their directories, so the claim that no "
                 + "shipped match needs a guard to close it covers whatever is committed",
                 Owner.Filling("examples/ and stdlib/")),
+            ["TableCellTypingGridTests"] = new(
+                StatedUnowned, "TheClassVerdict_IsTheSameInBothConstructs_AndAgreesWithRoslyn",
+                "the RANGE half is derived — the integral columns come from "
+                + "SymbolTable.AllBuiltInTypeNames filtered by what TypeMappingPolicy.CsType "
+                + "maps them to, and EveryIntegralHostType_HasBoundaryCells crosses the derived "
+                + "set against the sibling grid's Integral subjects. The CLASS half reads "
+                + "LiteralPatternTypingGridTests' two axes, so it inherits that class's limit: "
+                + "the literal axis is crossed against LiteralKind and the SUBJECT axis is a "
+                + "list kept by hand there. The class doc states that inheritance and what a "
+                + "built-in outside both lists costs, which is a scalar class whose two "
+                + "constructs are never compared",
+                null),
+            ["TableColumnRouteSilenceTests"] = new(
+                StatedUnowned, "EveryColumnRoute_IsQuietAndEmitsCompilingCode",
+                "the SYNTACTIC half of the axis is closed by the class's own grammar cells — a "
+                + "column is one lower-case Identifier token and every other form is a parse "
+                + "error — and each route's column is checked against the binder's answer at its "
+                + "table site. The route list itself is kept by hand: nothing enumerates the "
+                + "binders BoundSites threads, so a binder added later joins no list here. The "
+                + "class doc states that and names the three routes that cannot be expressed at "
+                + "all, and a missing route costs a non-overridable false positive nobody "
+                + "measured",
+                null),
             ["TargetTypeResolutionMatrixTests"] = new(
                 Unowned, "TypeShapeAxis_IsADefendedEnumeration",
                 "every axis is asserted against a second copy of itself — a string "
