@@ -1429,6 +1429,48 @@
               "docs": "The encoder cannot express this position: refuse the obligation."
             }
           ]
+        },
+        {
+          "name": "RefusalOwnership",
+          "docs": "Which side of the encoder boundary a refusal sits on. The distinction\ndecides whether a refusal is a candidate for encoder work at all: an\nEncoderOwned refusal names a gap a wider encoding closes, while a\nLanguageIntended one names a boundary the language chose, so widening the\nencoder would make the answer wrong rather than better.",
+          "variants": [
+            {
+              "name": "EncoderOwned"
+            },
+            {
+              "name": "LanguageIntended"
+            }
+          ]
+        },
+        {
+          "name": "RefusalCause",
+          "docs": "The refusal causes the tracked corpus reaches (#897).\n\nThe set is DEMAND-SIDE. Each variant is a cause the corpus census observed,\nnot a cause read out of the encoder, because a candidate list built from\nwhat the solver could do generates the wrong candidates. A refusal the\ncensus cannot place on one of these variants fails the census rather than\nfalling into a catch-all, and a variant the census no longer reaches fails\nit too, so the set stays the measured one in both directions.\n`RefusalCensusTests` in `Trulic.Verification.Tests` re-takes the counts.",
+          "variants": [
+            {
+              "name": "UnencodedExpressionForm",
+              "docs": "The SMT expression encoder has no case for the written expression form\n(a `match`, a call). A wider encoder closes it."
+            },
+            {
+              "name": "UnencodableTableColumn",
+              "docs": "A decision-table column whose declared type reaches no encodable sort —\na union, an enum, a date. A datatype sort for the column closes it."
+            },
+            {
+              "name": "StringRefinementBeyondEquality",
+              "docs": "A `String` column carries a refinement past equality and membership, and\nthe string-hybrid solver states neither length nor format nor ordering."
+            },
+            {
+              "name": "NonExactDecimalDivision",
+              "docs": "`/` over Decimal whose operands are not statically exact. Under the\nDecimal-as-Real encoding the solver would accept a model the runtime\nrounds or rejects, so the tier declines (#268)."
+            },
+            {
+              "name": "CivilConversion",
+              "docs": "Reading a civil component off a temporal value. Civil conversion reads a\ntable of calendar and zone rules, which is not linear integer arithmetic,\nso no term over the count the value encodes as gives the component\n(ADR-0029)."
+            },
+            {
+              "name": "DefectFreedomUnproven",
+              "docs": "An arithmetic intermediate can leave its runtime width over the\nquantified domain, so `Verified` cannot promise defect-freedom (ADR-0009).\nThe author bounds the domain with a `where` clause or a `check`."
+            }
+          ]
         }
       ],
       "errors": [],
@@ -2220,6 +2262,86 @@
                   "expected": {
                     "kind": "equality",
                     "value": "true"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RefusalOwnershipOf",
+          "docs": "Which side of the boundary a refusal cause sits on.\n\nThe three encoder-owned causes are missing encodings: an expression form\nwith no case, a column sort with no datatype, and a string refinement with\nno theory. The three language-intended causes are answers the language\nchose: a non-exact Decimal division must not be modelled as exact rational\narithmetic (#268), civil conversion is not linear integer arithmetic\n(ADR-0029), and a claim over an unbounded domain must not promise\ndefect-freedom the runtime does not give (ADR-0009).",
+          "kind": "pure",
+          "returns": "RefusalOwnership",
+          "params": [
+            {
+              "name": "cause",
+              "type": "RefusalCause"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "The encoder owns a missing encoding",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "RefusalCause.UnencodedExpressionForm"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RefusalCause.UnencodableTableColumn"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RefusalCause.StringRefinementBeyondEquality"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "The language intends an answer a wider encoder would make wrong",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "RefusalCause.NonExactDecimalDivision"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.LanguageIntended"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RefusalCause.CivilConversion"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.LanguageIntended"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RefusalCause.DefectFreedomUnproven"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.LanguageIntended"
                   }
                 }
               ]

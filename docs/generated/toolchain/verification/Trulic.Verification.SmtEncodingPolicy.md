@@ -53,6 +53,36 @@ How the encoder compares two values of a Trulic type (§3.7.5).
 - **`ByIdentity`** — Expand to the conjunction of the declared identity fields' equality.
 - **`Inexpressible`** — The encoder cannot express this position: refuse the obligation.
 
+### `RefusalOwnership`
+
+Which side of the encoder boundary a refusal sits on. The distinction
+decides whether a refusal is a candidate for encoder work at all: an
+EncoderOwned refusal names a gap a wider encoding closes, while a
+LanguageIntended one names a boundary the language chose, so widening the
+encoder would make the answer wrong rather than better.
+
+- **`EncoderOwned`**
+- **`LanguageIntended`**
+
+### `RefusalCause`
+
+The refusal causes the tracked corpus reaches (#897).
+
+The set is DEMAND-SIDE. Each variant is a cause the corpus census observed,
+not a cause read out of the encoder, because a candidate list built from
+what the solver could do generates the wrong candidates. A refusal the
+census cannot place on one of these variants fails the census rather than
+falling into a catch-all, and a variant the census no longer reaches fails
+it too, so the set stays the measured one in both directions.
+`RefusalCensusTests` in `Trulic.Verification.Tests` re-takes the counts.
+
+- **`UnencodedExpressionForm`** — The SMT expression encoder has no case for the written expression form (a `match`, a call). A wider encoder closes it.
+- **`UnencodableTableColumn`** — A decision-table column whose declared type reaches no encodable sort — a union, an enum, a date. A datatype sort for the column closes it.
+- **`StringRefinementBeyondEquality`** — A `String` column carries a refinement past equality and membership, and the string-hybrid solver states neither length nor format nor ordering.
+- **`NonExactDecimalDivision`** — `/` over Decimal whose operands are not statically exact. Under the Decimal-as-Real encoding the solver would accept a model the runtime rounds or rejects, so the tier declines (#268).
+- **`CivilConversion`** — Reading a civil component off a temporal value. Civil conversion reads a table of calendar and zone rules, which is not linear integer arithmetic, so no term over the count the value encodes as gives the component (ADR-0029).
+- **`DefectFreedomUnproven`** — An arithmetic intermediate can leave its runtime width over the quantified domain, so `Verified` cannot promise defect-freedom (ADR-0009). The author bounds the domain with a `where` clause or a `check`.
+
 ## Functions
 
 ### `pure SortFamily(typeName: String): SmtSort`
@@ -217,4 +247,27 @@ from the RESULT's sort without asking here (#910).
   - `(SmtSort.SeqSort, true)` == true
   - `(SmtSort.Uninterpreted, false)` == true
   - `(SmtSort.Uninterpreted, true)` == true
+
+### `pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership`
+
+Which side of the boundary a refusal cause sits on.
+
+The three encoder-owned causes are missing encodings: an expression form
+with no case, a column sort with no datatype, and a string refinement with
+no theory. The three language-intended causes are answers the language
+chose: a non-exact Decimal division must not be modelled as exact rational
+arithmetic (#268), civil conversion is not linear integer arithmetic
+(ADR-0029), and a claim over an unbounded domain must not promise
+defect-freedom the runtime does not give (ADR-0009).
+
+**Verified behaviors:**
+
+- **The encoder owns a missing encoding** _[verified]_
+  - `RefusalCause.UnencodedExpressionForm` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.UnencodableTableColumn` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.StringRefinementBeyondEquality` == RefusalOwnership.EncoderOwned
+- **The language intends an answer a wider encoder would make wrong** _[verified]_
+  - `RefusalCause.NonExactDecimalDivision` == RefusalOwnership.LanguageIntended
+  - `RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended
+  - `RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended
 
