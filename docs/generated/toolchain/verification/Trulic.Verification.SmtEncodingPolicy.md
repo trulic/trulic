@@ -79,7 +79,7 @@ census pins a count for every variant, and `RefusalCensusTests` drives each
 variant from a fixture module so a zero says the corpus reaches nothing of
 that kind rather than that the census cannot see it.
 
-- **`UnencodedMatchExpression`** — A `match` in a position the expression encoder reads. Closing it means a case that lowers the arms to a chain of conditional terms.
+- **`UnencodedMatchExpression`** — A `match` FORM the expression encoder still declines. The encoder lowers the arms to a chain of conditional terms, so a wildcard, a literal, a variant and a variant with payload bindings all encode. What remains is a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, and a union whose effective variant list the binder cannot pin. Closing one means a recogniser over the payload's own sort, or a lowering of a statement body to a value.
 - **`UnencodedExpressionForm`** — Another expression form the encoder has no case for. Closing it means a case for that form.
 - **`UnencodedCall`** — A call no collection or string table carries — a declared function, a member of another built-in, or a projection every value has. Closing it means inlining the callee the way the proof tier inlines a body.
 - **`UnencodedStringMember`** — A member only a `String` carries. Closing it means the string theory, so the encoder can state length, prefix and slice rather than an opaque sort.

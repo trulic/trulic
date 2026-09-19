@@ -226,7 +226,7 @@ internal static class MatchExhaustivenessGenerator
             var subjectConst = ctx.MkConst("__match_subject", sort);
             var encoder = new SmtExprEncoder(
                 ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks);
+            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
 
             // The subject is in scope under its own name for every arm's
             // guard. Trulic has no identifier BINDING pattern — the non-variant

@@ -315,6 +315,13 @@ public class RefusalCensusTests
             "UnencodedStringMember", "EncoderOwned", "Refused"
         },
         {
+            "MatchNested",
+            "module CensusFixture.MatchNested\n\nunion Cell {\n  One(Value: Integer)\n  Empty\n}\n\n"
+            + "union Wrapper {\n  Holds(Slot: Cell)\n  Nothing\n}\n\nshape Holder {\n  W: Wrapper\n"
+            + "  check match W {\n    Holds(One(v)) => v > 0\n    _ => true\n  } rejects \"nested\"\n}\n",
+            "UnencodedMatchExpression", "EncoderOwned", "Refused"
+        },
+        {
             "Division",
             "module CensusFixture.Division\n\nshape Rate {\n  Num: Decimal\n"
             + "  check Num / 3.0 > 0.0 rejects \"not positive\"\n}\n",
@@ -383,7 +390,6 @@ public class RefusalCensusTests
 
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
-            ("UnencodedMatchExpression", 9, 0, 6),
             ("StringRefinementBeyondEquality", 4, 0, 1),
             ("UnencodedCall", 3, 0, 2),
             ("DefectFreedomUnproven", 2, 0, 2),
@@ -394,6 +400,7 @@ public class RefusalCensusTests
             ("UnencodedExpressionForm", 0, 0, 0),
             ("UnencodedListMember", 0, 0, 0),
             ("UnencodedMapMember", 0, 0, 0),
+            ("UnencodedMatchExpression", 0, 0, 0),
             ("UnencodedStringMember", 0, 0, 0),
         };
 
@@ -419,18 +426,8 @@ public class RefusalCensusTests
         var census = Taken.Value;
         var top = census.Ranking()[0];
 
-        Assert.Equal("UnencodedMatchExpression", NameOf(top.Cause));
-        Assert.Equal(
-            new[]
-            {
-                "src/Trulic.Compiler.Tests.E2E/probes/596-check-binder-names-a-type-parameter/GenericCheckHosts.trulic",
-                "src/Trulic.Compiler.Tests.E2E/probes/596-check-binder-shadows-parse-host-local/CheckBinderShadowsParseHostLocal.trulic",
-                "src/Trulic.Compiler.Tests.E2E/probes/596-shape-check-binder-shadows-emitted-local/ShapeCheckBinderShadowsEmittedLocal.trulic",
-                "src/Trulic.Compiler.Tests.E2E/probes/621-match-in-shape-check/Cell.trulic",
-                "src/Trulic.Compiler.Tests/CodeGen/Snapshots/alias-union-check.trulic",
-                "src/Trulic.Compiler.Tests/CodeGen/Snapshots/match-arm-shadow.trulic",
-            },
-            top.Modules.ToArray());
+        Assert.Equal("StringRefinementBeyondEquality", NameOf(top.Cause));
+        Assert.Equal(new[] { "examples/Core.trulic" }, top.Modules.ToArray());
     }
 
     /// <summary>
@@ -473,7 +470,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(19, byOwnership["EncoderOwned"]);
+        Assert.Equal(10, byOwnership["EncoderOwned"]);
         Assert.Equal(5, byOwnership["LanguageIntended"]);
     }
 
@@ -760,9 +757,16 @@ public class RefusalCensusTests
 
         if (CalleeNamedIn(message) is { } callee) matched.Add(CalleeCause(callee));
 
-        if (message.Contains("expression form `MatchExpr` is not encoded", StringComparison.Ordinal))
+        // Every `match` form the encoder still declines names the construct
+        // first, so one marker covers the pattern, payload, body, domain and
+        // variant-list refusals without listing each sentence here.
+        if (message.Contains("match ", StringComparison.Ordinal)
+            && message.Contains("is not encoded by the SMT expression encoder", StringComparison.Ordinal))
+        {
             matched.Add(RefusalCause.UnencodedMatchExpression);
-        else if (message.Contains("expression form `", StringComparison.Ordinal)
+        }
+
+        if (message.Contains("expression form `", StringComparison.Ordinal)
             && message.Contains(" is not encoded", StringComparison.Ordinal))
         {
             matched.Add(RefusalCause.UnencodedExpressionForm);
