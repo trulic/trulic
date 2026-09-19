@@ -128,7 +128,8 @@ public class RefusalCensusTests
             + "held 682 when the census was written, so a number near zero means the population is no "
             + "longer git's.");
         Assert.True(census.Measured >= 200,
-            $"only {census.Measured} of {census.Population.Count} tracked files produced any verdict; "
+            $"only {census.Measured} of {census.Population.Count} tracked files belong to a unit "
+            + "that produced a verdict; "
             + "the census was written with 258, so a collapse means the instrument stopped running the "
             + "corpus rather than that the corpus stopped verifying.");
     }
@@ -213,6 +214,24 @@ public class RefusalCensusTests
         Assert.Empty(CausesMatching(
             VerificationFailureReason.RefusedOperator,
             "refused by a site this census has never read"));
+    }
+
+    /// <summary>
+    /// A row two arms name is reachable, so the two-match half of
+    /// <see cref="EveryDemandRow_NamesExactlyOneCause"/> can fire.
+    /// </summary>
+    /// <remarks>
+    /// The reason arm and the civil-conversion phrase arm read different
+    /// fields, so a row carrying both answers twice. No refusal site writes
+    /// that pair today, and the guard exists because an overlap is exactly
+    /// what let a non-exact `/` in a `check` clause read as an encoder gap.
+    /// </remarks>
+    [Fact]
+    public void ARowTwoArmsName_MatchesTwice()
+    {
+        Assert.Equal(2, CausesMatching(
+            VerificationFailureReason.DefectFreedomUnproven,
+            "civil conversion is not linear integer arithmetic").Count);
     }
 
     /// <summary>
@@ -412,6 +431,32 @@ public class RefusalCensusTests
                 "src/Trulic.Compiler.Tests/CodeGen/Snapshots/match-arm-shadow.trulic",
             },
             top.Modules.ToArray());
+    }
+
+    /// <summary>
+    /// The two modules the ambiguous collection cause reaches, by name.
+    /// </summary>
+    /// <remarks>
+    /// The #893 reading rests on WHICH two rows these are: a `contains` on a
+    /// `String` and a `reverse` on `Bytes`, neither of them a `List` map or
+    /// fold. The count alone holds while one of them is replaced by a genuine
+    /// `List.fold` refusal, which would make the #893 decline wrong and leave
+    /// every other assertion green.
+    /// </remarks>
+    [Fact]
+    public void TheAmbiguousCollectionCause_ReachesTheseModules()
+    {
+        var census = Taken.Value;
+        var ambiguous = census.Ranking()
+            .Single(r => NameOf(r.Cause) == "UnencodedCollectionMember");
+
+        Assert.Equal(
+            new[]
+            {
+                "examples/Shared.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/961-bytes-member-in-a-shape-check/Probe.trulic",
+            },
+            ambiguous.Modules.ToArray());
     }
 
     /// <summary>
