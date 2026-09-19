@@ -129,8 +129,16 @@ public static class ManifestEmitter
                 module, rewriteScope, importLookup, config);
         var sourceIntrinsicOperations = IntrinsicOperations.ForEmission(
             module, rewriteScope ?? [module]);
+        var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
+        // The verify subject keyword `it` (ADR-0012) lowers to a call on the
+        // function under test, qualified to its emitted functions class:
+        // `it(b, a)` becomes `{Functions}.{Name}(b, a)`. Lowered HERE, ahead of
+        // the rewrite, so the rewrite types the lowered call — the phase a
+        // resolver runs in must not change its answer (#651). The single owner
+        // of the lowering is `SubjectApplicationLowerer`; nothing downstream
+        // lowers `it` a second time.
         module = UfcsRewriter.RewriteModule(
-            module,
+            SubjectApplicationLowerer.LowerModuleForEmission(module, functionsClass),
             allModules: rewriteScope,
             moduleLookup: importLookup,
             importedFunctionClasses: importedFunctionClasses,
@@ -306,8 +314,6 @@ public static class ManifestEmitter
         sb.AppendLine("    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]");
         sb.AppendLine("    {");
 
-        var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
-
         // #663: a verify row's input/expected expression can call a SIBLING
         // function, which only resolves in the emitted functions class — the
         // manifest is a separate static class. The qualifier rewrites such
@@ -444,18 +450,12 @@ public static class ManifestEmitter
         var targetFunction = $"{module.Name}.{func.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
         var emits = inferredEmits.ContainsKey(func.Name);
-        // The verify subject keyword `it` (ADR-0012) lowers to a call to the
-        // function under test, qualified to its emitted functions class so the
-        // manifest compiles: `it(b, a)` becomes `{Functions}.{Name}(b, a)`.
-        AstNode SubjectTarget(SourceLocation loc) =>
-            new QualifiedIdentifierExpr(new[] { functionsClass, func.Name }, loc);
 
         foreach (var block in func.VerifyBlocks)
         {
             for (int i = 0; i < block.Assertions.Count; i++)
             {
-                var assertion = SiblingCallQualifier.RewriteRow(
-                    SubjectApplicationLowerer.Lower(block.Assertions[i], SubjectTarget), siblingCalls);
+                var assertion = SiblingCallQualifier.RewriteRow(block.Assertions[i], siblingCalls);
                 var entryName = VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Assertions.Count);
 
                 EmitVerifyEntry(
