@@ -313,13 +313,16 @@ public class RewriteInputAgreementTests
     [Fact]
     public void ImportedUnionEdit_InvalidatesTheConsumersTargetHash()
     {
+        // The raw literal carries the checkout's line endings.
+        var library = LibrarySource.ReplaceLineEndings("\n");
         var before = LogicHasher.ComputeTargetHashes(
-            [TrulicParser.Parse(LibrarySource), TrulicParser.Parse(ImportingConsumerSource)]);
+            [TrulicParser.Parse(library), TrulicParser.Parse(ImportingConsumerSource)]);
         // The edit is in the LIBRARY only: one more variant on the imported
         // union, which the module-local rewrite of the consumer cannot see.
+        var edited = library.Replace("    Fail\n", "    Fail\n    Skipped\n", StringComparison.Ordinal);
+        Assert.NotEqual(library, edited);
         var after = LogicHasher.ComputeTargetHashes(
-            [TrulicParser.Parse(LibrarySource.Replace("    Fail\n", "    Fail\n    Skipped\n", StringComparison.Ordinal)),
-             TrulicParser.Parse(ImportingConsumerSource)]);
+            [TrulicParser.Parse(edited), TrulicParser.Parse(ImportingConsumerSource)]);
 
         Assert.NotEqual(before["Ship689.Lib.Grade"], after["Ship689.Lib.Grade"]);
         Assert.NotEqual(before["Ship689.App.Describe"], after["Ship689.App.Describe"]);
