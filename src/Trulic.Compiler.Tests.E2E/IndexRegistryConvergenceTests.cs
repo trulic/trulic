@@ -68,7 +68,8 @@ public class IndexRegistryConvergenceTests
             "what type does Owner.Example denote", true,
             "the filter IS the question: an aggregate with no examples has no Owner.Example to name"),
         ["_variantDomains"] = new(
-            "imports on codegen; module-only on analysis", "domains visible to this module",
+            "the module plus its direct imports, on BOTH paths (#622)",
+            "domains visible to this module",
             "may a bare pattern name this variant; what is the selected domain's payload type", true,
             "both questions start from a visible subject domain; its owned payload occurrence can "
             + "name a type hidden from the consumer"),
@@ -257,7 +258,7 @@ public class IndexRegistryConvergenceTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("RewriteModuleCore", 14)]
+    [InlineData("RewriteModuleCore", 13)]
     [InlineData("InferEmits", 6)]
     public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)
     {

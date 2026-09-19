@@ -565,29 +565,20 @@ internal static class UfcsRewriter
         // source module's own declarations) — and each import's type filter is
         // honored, so only actually-visible domains contribute.
         //
-        // Built on BOTH paths, because its payload half types a projection
-        // handler's event-payload binding. Its name half feeds bare-pattern
-        // qualification and is read code-gen-only (below), so the match
-        // exhaustiveness analyzer keeps seeing variant names directly.
+        // Built on BOTH paths from the SAME module set (#622), because its
+        // payload half types a projection handler's event-payload binding and
+        // its value half types a `let` bound from a variant value. Its name half
+        // feeds bare-pattern qualification and is read code-gen-only (below), so
+        // the match exhaustiveness analyzer keeps seeing variant names directly.
         //
-        // On the analysis path this index holds the module's OWN declarations
-        // only, DELIBERATELY. A projection whose event union is
-        // IMPORTED therefore does not type its payload binding during analysis,
-        // and a UFCS call on that payload (`evt.G.Risky()`) is left un-lowered —
-        // measured: TRULIC2095 fires for a local event union and is missed for
-        // an imported one. Code gen still lowers both, so nothing is
-        // mis-emitted; the gap is a missed analysis-path diagnostic. Tracked
-        // separately — do not "fix" it by assuming this index is complete on
-        // the analysis path.
-        //
-        // SemanticAnalyzer passes the module set because the alias scope needs
-        // it, so the narrowing is made explicit here rather than falling out
-        // of an absent `allModules`. Widening
-        // this index is a separate change with its own measurement burden; it
-        // must not ride in on an unrelated parameter being populated.
-        var variantDomains = symbols is null
-            ? VariantDomains.BuildIndex(module, allModules, moduleLookup)
-            : VariantDomains.BuildIndex(module, allModules: null, moduleLookup: null);
+        // The module set is what makes the two paths agree, so neither may build
+        // this from the module alone. A UFCS call whose receiver types through an
+        // IMPORTED union (`let g = Grade.Pass; g.Risky()`) must lower for the
+        // analyzers exactly as it does for code gen, or TRULIC2095 fires for a
+        // local union and stays silent for an imported one on the same program
+        // (#622). `RewriteInputAgreementTests` holds the two paths against each
+        // other on both spellings.
+        var variantDomains = VariantDomains.BuildIndex(module, allModules, moduleLookup);
         _variantDomains = variantDomains;
 
         // Module prefixes this module may spell, read by the EXPRESSION

@@ -367,8 +367,23 @@ public static class LogicHasher
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
 
-        // Lower UFCS the same way ManifestEmitter / ProofConjectureDispatcher
-        // do before walking, so the hash matches what those paths normalize.
+        // Lower UFCS before walking, MODULE-LOCALLY: this is the one rewrite
+        // caller that is not given the module set (#622). The hash is a cache key
+        // for proof and conjecture claims, the mutation ratchet and the emitted
+        // manifest, so widening the rewrite moves every recorded key.
+        //
+        // One route is covered. An edit to a directly imported declaration the
+        // consumer NAMES still invalidates it, because the transitive fold folds
+        // that declaration's own hash in
+        // (RewriteInputAgreementTests.ImportedUnionEdit_InvalidatesTheConsumersTargetHash).
+        //
+        // One route is OPEN, and the owner decides it: a transition in a module
+        // the consumer does not import injects InvalidState into the consumer's
+        // error, so the tree every wide rewrite lowers moves while this key stays
+        // put. Measured by
+        // RewriteInputAgreementTests.AnUnimportedTransition_MovesTheWideLoweredTree_AndNotTheConsumersTargetHash,
+        // which is a pin on the current answer and not a statement that it is
+        // right. Do not read the narrowing here as a completeness claim.
         var logicCalleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         var rewritten = modules
             .Select(m => UfcsRewriter.RewriteModule(m, calleeEmits: logicCalleeEmits))
