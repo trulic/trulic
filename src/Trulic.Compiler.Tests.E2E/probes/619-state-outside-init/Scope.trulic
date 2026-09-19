@@ -1,0 +1,54 @@
+module Probe.StateScope
+
+union Phase {
+    Open
+    Closed
+}
+
+union Seed {
+    Holds(Amount: Integer)
+    Empty
+}
+
+union Ev {
+    Tick
+    Reset
+}
+
+shape Box {
+    Stage: Phase
+    Count: Integer
+}
+
+projection Box handles Ev {
+    init {
+        Stage: Phase.Open,
+        Count: match Seed.Empty {
+            Holds(state) => state
+            Empty => 0
+        },
+    }
+
+    when Tick(evt) {
+        let raised = state.Count > 0;
+        return table (raised) {
+            (true) => state with { Count: state.Count + 1 }
+            (_) => state with { Count: [1, 2].map(n => n + state.Count).length }
+        };
+    }
+
+    when Reset(evt) {
+        return match state.Stage {
+            Open => state with { Count: 0 }
+            Closed => state
+        };
+    }
+
+    verify "a tick folds state through a let, a table row and a lambda" {
+        [ Ev.Tick ] is { Stage: Phase.Open, Count: 2 }
+    }
+
+    verify "a reset reads the stage through state" {
+        [ Ev.Reset ] is { Stage: Phase.Open, Count: 0 }
+    }
+}
