@@ -283,7 +283,7 @@ public class ProseSeverityClaimTests
             claimedCodes,
             harvest.Claims.Select(c => c.Code).Distinct(StringComparer.Ordinal)
                 .OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(82, harvest.Claims.Count());
+        Assert.Equal(83, harvest.Claims.Count());
         Assert.Equal(9, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

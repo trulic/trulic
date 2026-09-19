@@ -3019,6 +3019,8 @@ projection UserDashboard handles OrderEvent {
 
 **Implicit State Parameter**: Within each `when` handler, the current projection state is available via the implicit `state` parameter.
 
+**`state` does not reach `init`.** The `init` block is the fold's identity element: it produces the first state, so there is no accumulated state to read there. A reference to `state` in an `init` block is refused with **`TRULIC2002`** (error, non-overridable), and the message names the block and points at the `when` handlers, where the accumulator does bind. A name an author writes inside `init` — a `match` arm's payload binding, a lambda parameter — owns the spelling and keeps working, because the rule refuses the implicit accumulator alone. `probes/619-state-in-init` and `probes/619-state-outside-init` hold the two sides.
+
 **Tag Propagation**: Governance tags (`@PII`, `@Secret`) automatically propagate from events to projection state through taint accumulation, preventing accidental data exposure.
 
 **Host Mapping (Proposed)**: Tooling can emit reducer functions suitable for event sourcing frameworks, maintaining idiomatic host-language patterns.

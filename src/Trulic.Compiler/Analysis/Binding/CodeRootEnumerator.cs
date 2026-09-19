@@ -143,11 +143,11 @@ internal static class CodeRootEnumerator
             case ProjectionDecl proj:
             {
                 var target = $"{module.Name}.{proj.Name}";
-                // The implicit `state` accumulator is typed by the projection.
-                var initScope = new Dictionary<string, string>(System.StringComparer.Ordinal)
-                {
-                    ["state"] = proj.Name,
-                };
+                // `init` is the fold's identity element: it PRODUCES the first
+                // state, so the implicit `state` accumulator does not exist
+                // there and the block binds nothing (#619,
+                // `probes/619-state-in-init`).
+                var initScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
                 // A projection `init` block and its `when` handlers have no `check`
                 // preconditions — a handler runs on its event (the binding is the
                 // precondition, carried in scope), init runs unconditionally — so
@@ -156,6 +156,8 @@ internal static class CodeRootEnumerator
                     InitialGuards: EmptyGuards, CodeRootKind.ProjectionInit);
                 foreach (var handler in proj.Handlers)
                 {
+                    // A handler folds the accumulator forward, so `state` binds
+                    // here and is typed by the projection.
                     // Type the event binding OWNER-QUALIFIED (`Union.Variants.Variant`)
                     // so `evt.Amount` resolves via the owner-keyed variant index —
                     // otherwise a same-named variant in another visible union
