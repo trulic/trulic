@@ -24,6 +24,9 @@
 596-nested-binder-shadows-a-parameter
 596-shape-check-binder-shadows-emitted-local
 599-open-domain-literal-match
+600-guarded-arm-in-verify-row
+600-ill-typed-match-in-example
+600-undefined-function-in-verify-input
 602-alias-chain-intermediate-collision
 602-alias-chain-selective-import
 602-alias-collision-unwrap-depth
