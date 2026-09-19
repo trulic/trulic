@@ -127,4 +127,26 @@ public class ExamplesCorpusTests
         Assert.All(verifiedProofs, r => Assert.NotNull(r.ProofEvidence));
         Assert.All(optedIn.Results.Except(verifiedProofs), r => Assert.Null(r.ProofEvidence));
     }
+
+    [Fact]
+    public void Examples_Corpus_ParallelDischarge_MatchesSequential_OrderAndVerdicts()
+    {
+        var files = ExampleFiles();
+        var sequential = VerifyRunner.RunFiles(
+            files,
+            config: new TrulicProjectConfig(
+                new Dictionary<string, string>(),
+                new Dictionary<string, ConfigSeverityOverride>(),
+                Verify: new VerifyConfig(MaxParallelSmt: 1)));
+        var parallel = VerifyRunner.RunFiles(
+            files,
+            config: new TrulicProjectConfig(
+                new Dictionary<string, string>(),
+                new Dictionary<string, ConfigSeverityOverride>(),
+                Verify: new VerifyConfig(MaxParallelSmt: 4)));
+
+        Assert.Equal(sequential.Results, parallel.Results);
+        Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
+        Assert.Equal(115, sequential.Results.Count);
+    }
 }

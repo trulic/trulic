@@ -322,7 +322,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 .ToList();
             if (subjects.Count == 0) return;
             var output = ModuleVcGenerator.Discharge(
-                subjects, verifiedProofs, witnessedVariants, cancellationToken);
+                subjects, verifiedProofs, witnessedVariants,
+                maxParallelSmt: 1, cancellationToken);
             diagnostics.AddRange(output.Diagnostics);
             results.AddRange(output.Results);
         }
@@ -348,9 +349,12 @@ public sealed class IncrementalDriver : IIncrementalDriver
             // background cycle stops promptly instead of running out the rest of
             // the current function's proofs.
             var cache = _cacheRoot is not null ? ProofCache.ForRoot(_cacheRoot) : null;
+            // The LSP scheduler already bounds SMT with maxParallelSmt across
+            // shards. Degree 1 here keeps that pool from nesting inside one
+            // ExecuteEntries call (#1014).
             var propOutput = ProofConjectureDispatcher.Run(
                 moduleList, pathList, cache, _targetHashes, requestedModules,
-                _collectProofEvidence, cancellationToken);
+                _collectProofEvidence, maxParallelSmt: 1, cancellationToken);
             cache?.Flush();
             diagnostics.AddRange(propOutput.Diagnostics);
             results.AddRange(propOutput.Results.Where(r => requestedKeys.Contains((r.EntryName, r.TargetFunction))));

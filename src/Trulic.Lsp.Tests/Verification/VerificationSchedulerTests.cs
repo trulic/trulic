@@ -16,10 +16,10 @@ namespace Trulic.Lsp.Tests.Verification;
 public class VerificationSchedulerTests
 {
     [Fact]
-    public void DefaultWorkerCount_IsAtLeastOne_AndAtMostEight()
+    public void DefaultWorkerCount_ReservesOneProcessor_AndCapsAtEight()
     {
         var count = VerificationScheduler.DefaultWorkerCount;
-        Assert.InRange(count, 1, 8);
+        Assert.Equal(Math.Min(8, Math.Max(1, Environment.ProcessorCount - 1)), count);
     }
 
     [Fact]

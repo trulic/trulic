@@ -77,9 +77,9 @@ public sealed record ModuleNamesConfig(
 /// in-process verification runtime and the LSP scheduler (ADR-0004).
 /// </summary>
 /// <param name="MaxParallelSmt">
-/// Worker-pool ceiling for cold SMT discharges in the LSP scheduler.
-/// When null the scheduler picks its own default
-/// (<c>min(8, ProcessorCount - 1)</c>).
+/// Worker-pool ceiling for concurrent SMT discharges in
+/// <c>compile verify</c> and the LSP scheduler. When null the CLI uses
+/// <c>ProcessorCount</c>; the LSP uses <c>min(8, max(1, ProcessorCount - 1))</c>.
 /// </param>
 /// <param name="CollectProofEvidence">
 /// When true, verified proofs run a separate unsat-core solve and report
