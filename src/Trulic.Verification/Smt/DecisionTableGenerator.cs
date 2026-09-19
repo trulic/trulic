@@ -906,9 +906,10 @@ internal static class DecisionTableGenerator
         /// points exactly as <c>.length</c> does at run time (§3.1.2). Reading
         /// the .NET <c>string.Length</c> here would count UTF-16 code units and
         /// disagree with the runtime on any astral character.</para>
-        /// <para>Nothing is asserted about the length of a value no literal
-        /// names. That silence is the soundness of the whole scheme: the tail
-        /// keeps every length the refinement admits, so a gap over it survives.</para>
+        /// <para>Nothing PINS the length of a value no literal names, beyond the
+        /// non-negativity above. That silence is the soundness of the whole
+        /// scheme: the tail keeps every length the refinement admits, so a gap
+        /// over it survives.</para>
         /// </remarks>
         public void CollectStringLengthFacts(IReadOnlyList<Column> columns, List<BoolExpr> into)
         {
@@ -930,8 +931,36 @@ internal static class DecisionTableGenerator
         }
 
         /// <summary>
-        /// A comparison of a String-hybrid column's <c>.length</c> against an
-        /// integer literal, or null when the node is not that shape.
+        /// The <c>.length</c> projection a comparison carries: the name of its
+        /// receiver, and the side it sits on. Null when neither side is one.
+        /// </summary>
+        /// <remarks>
+        /// The one owner of the shape test. A caller that must find the COLUMN
+        /// reads the receiver's name here and hands the side to
+        /// <see cref="LengthComparison"/>, which then tests no shape of its own
+        /// — the guard used to scan every column label and make the same test
+        /// the comparison immediately made again.
+        /// </remarks>
+        private static (string Subject, bool OnLeft)? LengthProjection(BinaryExpr b) =>
+            LengthReceiver(b.Left) is { } left ? (left, true)
+            : LengthReceiver(b.Right) is { } right ? (right, false)
+            : null;
+
+        // The receiver of a `<name>.length` read, in either spelling the parser
+        // produces: a member access when the receiver is an expression, a
+        // two-part qualified name when it is a bare identifier. Null for
+        // anything else.
+        private static string? LengthReceiver(AstNode node) => node switch
+        {
+            MemberAccessExpr { MemberName: "length", Object: IdentifierExpr id } => id.Name,
+            QualifiedIdentifierExpr { Parts.Count: 2 } q
+                when string.Equals(q.Parts[1], "length", System.StringComparison.Ordinal) => q.Parts[0],
+            _ => null,
+        };
+
+        /// <summary>
+        /// A String-hybrid column's <c>.length</c> compared with an integer
+        /// literal, or null when the other side is not one.
         /// </summary>
         /// <remarks>
         /// The integer side is a LITERAL and nothing wider. A term reading the
@@ -939,23 +968,19 @@ internal static class DecisionTableGenerator
         /// about the string; a term reading another column would relate two
         /// variables the hybrid models independently. Both refuse, as they did
         /// before this shape was encoded at all.
+        /// <para>Which side the projection sits on is the CALLER's answer, from
+        /// <see cref="LengthProjection"/>, so the shape is read once.</para>
         /// </remarks>
-        private BoolExpr? TryLengthComparison(BinaryExpr b, Column col, string subjectName)
+        private BoolExpr? LengthComparison(BinaryExpr b, Column col, bool projectionOnLeft)
         {
             if (b.Operator is not ("==" or "!=" or "<" or "<=" or ">" or ">=")) return null;
 
             var op = b.Operator;
-            AstNode other;
-            if (IsLengthProjection(b.Left, subjectName)) { other = b.Right; }
-            else if (IsLengthProjection(b.Right, subjectName))
+            var other = projectionOnLeft ? b.Right : b.Left;
+            if (!projectionOnLeft)
             {
-                other = b.Left;
-                // The projection moved to the right, so the ordering flips with it.
+                // The projection sits on the right, so the ordering flips with it.
                 op = op switch { "<" => ">", "<=" => ">=", ">" => "<", ">=" => "<=", _ => op };
-            }
-            else
-            {
-                return null;
             }
 
             if (other is not LiteralExpr { Kind: LiteralKind.Integer } lit
@@ -977,18 +1002,14 @@ internal static class DecisionTableGenerator
             };
         }
 
-        // `<subject>.length`, in either spelling the parser produces: a member
-        // access when the receiver is an expression, a two-part qualified name
-        // when it is a bare identifier.
-        private static bool IsLengthProjection(AstNode node, string subjectName) => node switch
+        // `value.length <op> <integer literal>` in a column's inherited
+        // refinement, where the subject is always `value`.
+        private BoolExpr? LengthRefinement(BinaryExpr b, Column col)
         {
-            MemberAccessExpr { MemberName: "length", Object: IdentifierExpr id } =>
-                string.Equals(id.Name, subjectName, System.StringComparison.Ordinal),
-            QualifiedIdentifierExpr { Parts.Count: 2 } q =>
-                string.Equals(q.Parts[0], subjectName, System.StringComparison.Ordinal)
-                && string.Equals(q.Parts[1], "length", System.StringComparison.Ordinal),
-            _ => false,
-        };
+            if (LengthProjection(b) is not { } projection) return null;
+            if (!string.Equals(projection.Subject, "value", System.StringComparison.Ordinal)) return null;
+            return LengthComparison(b, col, projection.OnLeft);
+        }
 
         // Encode a String-hybrid column's inherited refinement over the literal-id
         // map: conjunction/disjunction/negation of `value == "lit"` / `value !=
@@ -1010,7 +1031,7 @@ internal static class DecisionTableGenerator
                 // comparisons. Tried before the equality arm below, which reads
                 // `value` itself and would call `value.length` a non-literal
                 // operand.
-                case BinaryExpr cmp when TryLengthComparison(cmp, col, "value") is { } length:
+                case BinaryExpr cmp when LengthRefinement(cmp, col) is { } length:
                     return length;
                 case BinaryExpr { Operator: "==" or "!=" } b:
                 {
@@ -1331,18 +1352,17 @@ internal static class DecisionTableGenerator
         }
 
         // `stringColumn.length <op> <integer literal>` over a String-hybrid
-        // column, or null when the node is not that shape. The column is found
-        // from the projection's own receiver, so a guard over a column this table
-        // does not have falls through to the generic encoder as before.
+        // column, or null when the node is not that shape. The projection NAMES
+        // its own receiver, so the column is read from the node rather than
+        // found by making the same shape test against every label; a guard over
+        // a column this table does not have falls through to the generic
+        // encoder as before.
         private BoolExpr? LengthGuard(BinaryExpr b, Dictionary<string, Column> byLabel)
         {
-            foreach (var entry in byLabel)
-            {
-                if (entry.Value.Kind != ColKind.StringHybrid) continue;
-                if (!IsLengthProjection(b.Left, entry.Key) && !IsLengthProjection(b.Right, entry.Key)) continue;
-                return TryLengthComparison(b, entry.Value, entry.Key);
-            }
-            return null;
+            if (LengthProjection(b) is not { } projection) return null;
+            if (!byLabel.TryGetValue(projection.Subject, out var col)) return null;
+            if (col.Kind != ColKind.StringHybrid) return null;
+            return LengthComparison(b, col, projection.OnLeft);
         }
 
         // `stringColumn ==/!= "literal"` → (column, raw literal); anything else
