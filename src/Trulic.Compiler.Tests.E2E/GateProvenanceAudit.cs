@@ -1060,10 +1060,12 @@ internal static class GateProvenanceAudit
                 Owner.Filling("examples/ and stdlib/")),
             ["TableCellTypingGridTests"] = new(
                 StatedUnowned, "TheClassVerdict_IsTheSameInBothConstructs_AndAgreesWithRoslyn",
-                "the RANGE half is derived — the integral columns come from "
-                + "SymbolTable.AllBuiltInTypeNames filtered by what TypeMappingPolicy.CsType "
-                + "maps them to, and EveryIntegralHostType_HasBoundaryCells crosses the derived "
-                + "set against the sibling grid's Integral subjects. The CLASS half reads "
+                "the RANGE half is derived from two owners — the names from "
+                + "SymbolTable.AllBuiltInTypeNames and the classification from "
+                + "MatchPatternPolicy.ClassOfType — and nothing filters that population: an "
+                + "Integral name whose host type has no recorded bounds fails rather than "
+                + "dropping out, asked over the whole population by "
+                + "EveryIntegralBuiltIn_HasRecordedBoundsAndFourBoundaryCells. The CLASS half reads "
                 + "LiteralPatternTypingGridTests' two axes, so it inherits that class's limit: "
                 + "the literal axis is crossed against LiteralKind and the SUBJECT axis is a "
                 + "list kept by hand there. The class doc states that inheritance and what a "

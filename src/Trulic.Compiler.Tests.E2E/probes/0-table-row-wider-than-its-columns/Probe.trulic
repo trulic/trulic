@@ -1,0 +1,26 @@
+module Probe.TableRowArity
+
+// A row wider than the table's column list. No rule owns that arity, so
+// `compile check` passes and the emitted tuple pattern fails Roslyn.
+//
+// Found while #678 gave a cell its column's type. Cell typing deliberately does
+// NOT close it: TransitionAnalyzer.CheckTableCells bounds itself by
+// min(patterns, columns), because a cell with no column has no type to be
+// judged against and guessing one would be a false non-overridable error. The
+// missing rule is an ARITY rule, which is a different question.
+//
+// `issue: #0` is a placeholder. This defect has no issue: a review found it and
+// the pull request neither files nor fixes it, so the manifest cites that pull
+// request once its number exists (probes/README.md, "Capture rule").
+
+pure Pick(a: Integer, b: Boolean): Integer
+  verify "rows" {
+    (1, true) == 0
+    (2, false) == 0
+  }
+{
+  return table (a, b) {
+    (1, true, 5) => 1
+    (_, _) => 0
+  };
+}

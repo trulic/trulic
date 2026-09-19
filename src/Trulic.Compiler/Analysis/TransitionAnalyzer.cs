@@ -1529,12 +1529,6 @@ public static class TransitionAnalyzer
     /// the kind <see cref="MatchArmSubsumption.LiveArms"/> gives a match.
     /// </para>
     /// </summary>
-    public static IReadOnlyList<Diagnostic> CheckTableCellTyping(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
-        => CheckTableCellTyping(
-            module, symbols, allModules,
-            ModuleAnalysis.Build(module, allModules ?? [module]));
-
     internal static IReadOnlyList<Diagnostic> CheckTableCellTyping(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules,
         ModuleAnalysis analysis)

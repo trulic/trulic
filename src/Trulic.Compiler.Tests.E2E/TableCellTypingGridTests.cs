@@ -33,11 +33,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>verify</c> row both carry.
 /// </para>
 /// <para>
-/// <b>What is derived and what is not.</b> The RANGE axis is derived: the
-/// integral columns come from <c>SymbolTable.AllBuiltInTypeNames</c> filtered by
-/// what <c>TypeMappingPolicy.CsType</c> maps them to, and
-/// <see cref="EveryIntegralHostType_HasBoundaryCells"/> crosses the derived set
-/// against the sibling grid's Integral subjects. The CLASS axis is NOT: it reads
+/// <b>What is derived and what is not.</b> The RANGE axis is derived from two
+/// owners: the names from <c>SymbolTable.AllBuiltInTypeNames</c> and the
+/// classification from <c>MatchPatternPolicy.ClassOfType</c>, which is the table
+/// the rule under test consults. Nothing filters that population — an Integral
+/// name whose host type has no recorded bounds FAILS
+/// (<see cref="BoundsOf"/>, asked over the whole population by
+/// <see cref="EveryIntegralBuiltIn_HasRecordedBoundsAndFourBoundaryCells"/>)
+/// rather than dropping out of the grid. The CLASS axis is NOT derived: it reads
 /// <see cref="LiteralPatternTypingGridTests"/>' two lists, and while the literal
 /// half is crossed against <c>LiteralKind</c> there, the SUBJECT half is a list
 /// kept by hand. So a built-in scalar in neither that list nor its exclusion
@@ -207,14 +210,16 @@ public class TableCellTypingGridTests
     }
 
     /// <summary>
-    /// Every built-in name whose host type is an integral one, with that type's
-    /// own limits. The NAMES are derived — <c>SymbolTable.AllBuiltInTypeNames</c>
-    /// filtered by what <c>TypeMappingPolicy.CsType</c> maps them to — so a width
-    /// added to the language joins the boundary grid without an edit here, and a
-    /// width whose mapping moves out of this set fails
-    /// <see cref="EveryIntegralHostType_HasBoundaryCells"/> instead of vanishing.
-    /// The LIMITS come from the CLR type, which is the source
-    /// <c>TransitionAnalyzer.LiteralOutsideHostRange</c> reads.
+    /// The limits of each integral HOST type, read from the CLR type — the same
+    /// source <c>TransitionAnalyzer.LiteralOutsideHostRange</c> reads, so no
+    /// second list of bounds exists to drift.
+    /// <para>
+    /// This map does NOT decide the population. It is looked up by
+    /// <see cref="BoundsOf"/>, which FAILS on an integral name whose host type it
+    /// does not carry: a filter that drops an unfamiliar width is the shape
+    /// AGENTS.md § Testing guidelines refuses ("allow-list supported forms so
+    /// unfamiliar members fail instead of disappearing").
+    /// </para>
     /// </summary>
     private static readonly Dictionary<string, (BigInteger Lo, BigInteger Hi)> HostBounds =
         new(StringComparer.Ordinal)
@@ -224,15 +229,45 @@ public class TableCellTypingGridTests
             ["long"] = (long.MinValue, long.MaxValue),
         };
 
-    private static IEnumerable<(string Name, BigInteger Lo, BigInteger Hi)> IntegralColumns() =>
+    /// <summary>
+    /// THE POPULATION: every built-in name the policy calls
+    /// <c>Integral</c>. Both sides come from owners — the names from
+    /// <c>SymbolTable.AllBuiltInTypeNames</c> and the classification from
+    /// <c>MatchPatternPolicy.ClassOfType</c>, which is the same table the rule
+    /// under test consults — so a width added to the language joins the boundary
+    /// grid with no edit here.
+    /// </summary>
+    private static IEnumerable<string> IntegralColumnNames() =>
         SymbolTable.AllBuiltInTypeNames()
-            .Select(name => (
-                Name: name,
-                Cs: Trulic.Compiler.CodeGen.TypeMappingPolicy
-                    .TypeMappingPolicyFunctions.CsType(name)))
-            .Where(entry => HostBounds.ContainsKey(entry.Cs))
-            .OrderBy(entry => entry.Name, StringComparer.Ordinal)
-            .Select(entry => (entry.Name, HostBounds[entry.Cs].Lo, HostBounds[entry.Cs].Hi));
+            .Where(name => Trulic.Compiler.Analysis.MatchPatternPolicy
+                    .MatchPatternPolicyFunctions.ClassOfType(name)
+                is Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral)
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+    /// <summary>
+    /// One integral column's host-type limits, or a FAILURE. An Integral name
+    /// whose host type <see cref="HostBounds"/> does not carry cannot quietly
+    /// leave the grid — that is the whole difference between a derived population
+    /// and a filtered one.
+    /// </summary>
+    private static (BigInteger Lo, BigInteger Hi) BoundsOf(string name)
+    {
+        var cs = Trulic.Compiler.CodeGen.TypeMappingPolicy
+            .TypeMappingPolicyFunctions.CsType(name);
+        Assert.True(
+            HostBounds.TryGetValue(cs, out var bounds),
+            $"'{name}' is Integral in MatchPatternPolicy and lowers to '{cs}', which has no "
+            + "entry in HostBounds. Add its limits — a width must never drop out of the "
+            + "boundary grid.");
+        return bounds;
+    }
+
+    private static IEnumerable<(string Name, BigInteger Lo, BigInteger Hi)> IntegralColumns() =>
+        IntegralColumnNames().Select(name =>
+        {
+            var (lo, hi) = BoundsOf(name);
+            return (name, lo, hi);
+        });
 
     public static TheoryData<string, string, bool, bool> RangeCells()
     {
@@ -259,28 +294,52 @@ public class TableCellTypingGridTests
     }
 
     /// <summary>
-    /// The derivation is not vacuous, and it is not a copy of the class grid's
-    /// list either: every integral column the class grid carries must have
-    /// boundary cells, and the derived set must not be empty.
+    /// The population answers, it is not empty, and every member reaches four
+    /// boundary cells. <see cref="BoundsOf"/> is what refuses an Integral name
+    /// with no recorded bounds, and this asks it over the whole population so the
+    /// refusal is reported here rather than during theory discovery.
     /// </summary>
     [Fact]
-    public void EveryIntegralHostType_HasBoundaryCells()
+    public void EveryIntegralBuiltIn_HasRecordedBoundsAndFourBoundaryCells()
     {
-        var derived = IntegralColumns().Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.NotEmpty(derived);
+        var names = IntegralColumnNames().ToList();
+        Assert.NotEmpty(names);
 
-        // The class grid's subjects are typed by the same policy, so every one
-        // of them the range half governs must appear here.
+        foreach (var name in names)
+            BoundsOf(name);
+
+        var celled = RangeCells()
+            .Select(row => (string)row[0])
+            .GroupBy(name => name, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+
+        Assert.Equal(names.Count, celled.Count);
+        Assert.All(names, name => Assert.Equal(4, celled.GetValueOrDefault(name)));
+    }
+
+    /// <summary>
+    /// The class grid's subject list is kept by hand, so a subject it calls
+    /// Integral must still be a name the derived population holds. This is the
+    /// one direction with content: a subject added there that is not a built-in,
+    /// or is spelled differently, fails here rather than sitting outside the
+    /// range half unmeasured.
+    /// </summary>
+    [Fact]
+    public void EveryIntegralSubjectOfTheClassGrid_IsInTheDerivedPopulation()
+    {
+        var derived = IntegralColumnNames().ToHashSet(StringComparer.Ordinal);
         var integralSubjects = LiteralPatternTypingGridTests.Subjects
             .Select(s => s.Type)
             .Where(type => Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions
                     .ClassOfType(type)
                 is Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral)
             .ToArray();
+
         Assert.NotEmpty(integralSubjects);
         Assert.All(integralSubjects, type => Assert.True(
             derived.Contains(type),
-            $"{type} is Integral in MatchPatternPolicy but has no boundary cells."));
+            $"{type} is Integral in MatchPatternPolicy but is not in the derived population, "
+            + "so it has no boundary cells."));
     }
 
     /// <summary>A value of the column's own type for the <c>verify</c> row.
