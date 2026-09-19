@@ -392,8 +392,8 @@ public sealed class MutationRunnerTests : IDisposable
         // Entanglement is judged over EVERY expression a row carries — the
         // `rejects` payload included. The undefined-reference analyzer's
         // value-reference restriction (#636 withholds a row's rejects form
-        // from `NonExecutableValueRoots`, because there a dotted name is an
-        // error NAME) must not leak into `ExpressionRootEnumerator.RootsOf`:
+        // from `EmittedNonExecutableValueRoots`, because there a dotted name is
+        // an error NAME) must not leak into `ExpressionRootEnumerator.RootsOf`:
         // for the oracle closure a rejects payload naming the mutated helper
         // is a mirroring judge like any other, and the row is disqualified.
         // Route's BODY calls Bump so its rows are candidate judges for Bump's

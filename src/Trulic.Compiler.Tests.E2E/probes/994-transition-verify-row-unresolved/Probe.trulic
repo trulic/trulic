@@ -1,16 +1,15 @@
 module Probe
 
-// A transitions block's `verify` rows reach `UndefinedReferenceAnalyzer` only
-// through `ExpressionRootEnumerator.NonExecutableValueRoots`, which validates a
-// QUALIFIED name's head and nothing else: a row's bare names have their own
-// binding rules (the subject, the example references), so the walk declines
-// them. `ManifestEmitter` lowers the row through the same emitter as a function
-// body, so the declined name emits verbatim.
+// A transitions block's `verify` rows reach `UndefinedReferenceAnalyzer`
+// through `ExpressionRootEnumerator.EmittedNonExecutableValueRoots`, which
+// walks BARE names as well as qualified heads (#600): `ManifestEmitter` lowers
+// the row through the same emitter as a function body, so a name nothing binds
+// emits verbatim and reaches Roslyn as a raw CS0103.
 //
-// The decline lands on the wrong side of "if `compile check` passes, the
-// emitted C# compiles" (ADR-0030), and this is the entry that records it. The
-// arrow's own positions — the guards, the `with` updates and the target payload
-// — are walked in full.
+// The row's own head, `Cancel`, is a transition ENTRY rather than a function,
+// and `UndefinedReferenceAnalyzer.LoweredRootScope` admits it for that reason.
+// The arrow's own positions — the guards, the `with` updates and the target
+// payload — are walked in full.
 
 union St {
   Draft

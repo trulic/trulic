@@ -352,10 +352,11 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
-            // Driven by CodeRootEnumerator so refined-alias checks and
-            // transition-arrow checks / payloads / with-updates are walked too;
-            // a guarded closing arm in one of those positions would otherwise
-            // ship undiagnosed and throw at runtime.
+            // Driven by ExpressionRootEnumerator.EmittedRoots so refined-alias
+            // checks, transition-arrow checks / payloads / with-updates, verify
+            // rows, example values and tag arguments are walked too; a guarded
+            // closing arm in one of those positions would otherwise ship
+            // undiagnosed and throw at runtime (#600).
             // #603: the analysis set is passed so a subject typed across the
             // import boundary (a call to an imported function, a field of an
             // imported shape) resolves rather than declining — and so the alias

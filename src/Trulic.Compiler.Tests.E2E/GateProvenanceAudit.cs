@@ -678,6 +678,21 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "every verify row of ONE kitchen-sink fixture, with the row count pinned. That "
                 + "is a claim about the fixture, not about a population"),
+            ["EmissionBoundaryMatchGridTests"] = new(
+                Closed, "TheRootConstructors_AreEachCrossedOrLogged",
+                "both axes are hand-kept enums, and each is crossed against an owner outside "
+                + "this assembly, in BOTH directions. The rule axis is crossed against every "
+                + "TRULIC code the per-match rule layer loads, read from the IL of "
+                + "TransitionAnalyzer.CheckMatch and the Check… methods it reaches. The "
+                + "position axis is crossed against the methods of ExpressionRootEnumerator "
+                + "that CONSTRUCT a root, so a position the owner gains is a construction site "
+                + "with no cell and fails; a second test crosses the verify-row surfaces "
+                + "against the declaration kinds SpecificationRoots dispatches. Neither axis "
+                + "is counted from a fixture this class writes. The codes and the construction "
+                + "sites the grid does not cross are each recorded by name with the reason, and "
+                + "each cell's expected value is MEASURED in the function-body position rather "
+                + "than written down twice",
+                Owner.Resolving("Trulic.Compiler.Analysis.TransitionAnalyzer", "CheckMatch")),
             ["EmittedCodeExecutionTests"] = new(
                 NoClaim, "",
                 "full-pipeline execution pins, one generated function per test"),
@@ -810,6 +825,10 @@ internal static class GateProvenanceAudit
                 + "answers back, so a built-in name in neither the axis nor its exclusion list "
                 + "is outside the biconditional rather than inside and failing it. The class "
                 + "says the list cannot drift from the policy's, and nothing holds that"),
+            ["LoweredRootReferenceSilenceTests"] = new(
+                NoClaim, "",
+                "one module per reference form a lowered non-executable root may legally carry, "
+                + "each named by its form; the two turnstiles name their own subject"),
             ["ManifestClaimDescriptorE2ETests"] = new(
                 NoClaim, "",
                 "one fixture read back through reflection"),

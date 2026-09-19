@@ -1410,20 +1410,34 @@ public static class TransitionAnalyzer
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// Match exhaustiveness / reachability over <b>every</b> code root a module's
-    /// declarations lower, enumerated by
-    /// <see cref="Binding.CodeRootEnumerator"/> — the single owner of "where does
-    /// executable code live, and what is in scope there". This is the entry point
-    /// <c>SemanticAnalyzer</c> uses.
+    /// Match exhaustiveness / reachability over <b>every</b> root an emitter
+    /// lowers, enumerated by
+    /// <see cref="Binding.ExpressionRootEnumerator.EmittedRoots"/>. This is the
+    /// entry point <c>SemanticAnalyzer</c> uses.
     /// <para>
     /// #587: the per-declaration overloads below reach function bodies +
     /// function/shape/entity <c>check</c> clauses and projection bodies, but not
     /// refined-alias checks or transition-arrow checks / target payloads /
     /// <c>with</c>-update values. A <c>match</c> with a guarded closing arm in one
     /// of those positions shipped with no diagnostic and threw at runtime exactly
-    /// like the function-body case. Routing through the enumerator closes them all
+    /// like the function-body case. Routing through an enumerator closes them all
     /// at once and keeps future roots covered by construction rather than by a
     /// second list of positions maintained here.
+    /// </para>
+    /// <para>
+    /// #600: the enumerator is the EMISSION boundary, not
+    /// <see cref="Binding.CodeRootEnumerator"/>'s VC boundary. Every per-match
+    /// rule replaces a host-compiler error or a run-time throw over lowered
+    /// text, so its scope is whatever an emitter lowers — a <c>verify</c> row
+    /// (<c>ManifestEmitter</c>), an <c>example</c> value
+    /// (<c>ShapeEmitter</c>/<c>EntityEmitter</c>) and a <c>@Tag(…)</c> argument
+    /// (<c>CommonEmitter</c>) included. Reading the VC roots left them blind in
+    /// those positions, and the emitted C# failed Roslyn with CS0029 or threw an
+    /// unhandled-match exception with no Trulic diagnostic on either side.
+    /// <c>EmissionBoundaryMatchGridTests</c> crosses the rules against the
+    /// positions and is where their number is measured.
+    /// This moves no verification condition: the VC enumeration still reads
+    /// <see cref="Binding.CodeRootEnumerator"/>.
     /// </para>
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
@@ -1447,7 +1461,7 @@ public static class TransitionAnalyzer
             ? new AliasContext(null, null)
             : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
 
-        var roots = Binding.CodeRootEnumerator.Enumerate(module).ToList();
+        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module).ToList();
         if (roots.Count == 0) return diagnostics;
 
         // #603: the binder owns scope and typing, so the subject of a match is
