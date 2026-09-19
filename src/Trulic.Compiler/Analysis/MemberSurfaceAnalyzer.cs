@@ -339,15 +339,25 @@ internal static class MemberSurfaceAnalyzer
     /// by Trulic after all.
     /// </para>
     /// <para>
-    /// Inside the <c>init</c> block the accumulator is not a value at all (see
-    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>), so
+    /// Inside the <c>init</c> block the IMPLICIT accumulator is not a value at
+    /// all (see <see cref="Binding.CodeRootKind.ProjectionInit"/>), so
     /// <see cref="UndefinedReferenceAnalyzer"/> refuses the name and owns the
     /// whole construct. A member refusal beside it would name a field the state
     /// shape does declare, which is why this decline is not left to the type
-    /// resolution above. The decline names the POSITION rather than asking
-    /// whether the receiver has a type: an unbound receiver in a lowered
-    /// <c>verify</c> row is refused here on purpose, which
-    /// <c>VerifyRowStateScopeTests</c> holds in both directions.
+    /// resolution above. The two owners align exactly: that analyzer refuses the
+    /// name only while it is UNBOUND, which is when this one stands aside.
+    /// </para>
+    /// <para>
+    /// So the position alone does not decide. An author may bind <c>state</c>
+    /// inside <c>init</c> — a <c>match</c> arm payload, a lambda parameter — and
+    /// then it is an ordinary value whose members this analyzer owns.
+    /// <see cref="BoundSite.Binders"/> is the instrument its own remarks
+    /// prescribe for a declining branch, because it answers "is this name bound
+    /// HERE" at the site rather than for the root. Asking the position alone made
+    /// a member of a bound <c>state</c> pass <c>compile check</c> and fail
+    /// Roslyn. An unbound receiver in a lowered <c>verify</c> row stays refused
+    /// here on purpose, which <c>VerifyRowStateScopeTests</c> holds in both
+    /// directions.
     /// </para>
     /// <para>
     /// The <c>init</c> block is matched by LOCATION, because
@@ -363,7 +373,8 @@ internal static class MemberSurfaceAnalyzer
         if (receiver != "state")
             return false;
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
-        if (projections.Any(candidate => candidate.InitBlock.Location == site.Root.Location))
+        if (!site.Binders.Contains(receiver)
+            && projections.Any(candidate => candidate.InitBlock.Location == site.Root.Location))
             return true;
         if (!site.Scope.TryGetValue(receiver, out var stateType))
             return false;

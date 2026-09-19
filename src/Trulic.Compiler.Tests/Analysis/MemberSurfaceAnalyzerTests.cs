@@ -436,6 +436,63 @@ public class MemberSurfaceAnalyzerTests
     }
 
     /// <summary>
+    /// The decline above asks whether the name is BOUND, not only where it sits.
+    /// An author may bind `state` inside `init` as a `match` arm payload, and its
+    /// members then answer to this analyzer as any other value's do.
+    /// `probes/619-state-outside-init` pins the legal member read through emit.
+    /// </summary>
+    [Fact]
+    public void ProjectionInitArmBindingNamedState_HasItsMembersChecked()
+    {
+        var errors = Analyze("""
+            module Test.MemberInitArmState
+            union Ev { Tick }
+            shape Inner { Amount: Integer }
+            union Seed { Holds(Payload: Inner), Empty }
+            shape Box { Count: Integer }
+            projection Box handles Ev {
+              init {
+                Count: match Seed.Empty {
+                  Holds(state) => state.Missing
+                  Empty => 0
+                },
+              }
+              when Tick(evt) { return state; }
+            }
+            """);
+
+        Assert.Equal(
+            ["TRULIC2123"],
+            errors.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Code).Distinct(StringComparer.Ordinal)
+                .OrderBy(code => code, StringComparer.Ordinal));
+    }
+
+    /// <summary>The same question for the other binder `init` admits.</summary>
+    [Fact]
+    public void ProjectionInitLambdaParameterNamedState_HasItsMembersChecked()
+    {
+        var errors = Analyze("""
+            module Test.MemberInitLambdaState
+            union Ev { Tick }
+            shape Inner { Amount: Integer }
+            shape Box { Count: Integer }
+            projection Box handles Ev {
+              init {
+                Count: [Inner { Amount: 1 }].map(state => state.Missing).length,
+              }
+              when Tick(evt) { return state; }
+            }
+            """);
+
+        Assert.Equal(
+            ["TRULIC2123"],
+            errors.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Code).Distinct(StringComparer.Ordinal)
+                .OrderBy(code => code, StringComparer.Ordinal));
+    }
+
+    /// <summary>
     /// The decline above names the POSITION, not "the receiver has no type". A
     /// `verify` row binds no `state` either, and the member form there stays
     /// refused. `VerifyRowStateScopeTests` holds the same pair through emit.

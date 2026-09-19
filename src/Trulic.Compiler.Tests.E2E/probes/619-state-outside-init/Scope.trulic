@@ -5,8 +5,12 @@ union Phase {
     Closed
 }
 
+shape Inner {
+    Amount: Integer
+}
+
 union Seed {
-    Holds(Amount: Integer)
+    Holds(Payload: Inner)
     Empty
 }
 
@@ -24,7 +28,7 @@ projection Box handles Ev {
     init {
         Stage: Phase.Open,
         Count: match Seed.Empty {
-            Holds(state) => state
+            Holds(state) => state.Amount
             Empty => 0
         },
     }
