@@ -252,16 +252,29 @@ public class RefusalCensusTests
     }
 
     /// <summary>
-    /// The other side of the same line: a member call the encoder RESOLVED
-    /// against a receiver still reads as that receiver's gap.
+    /// The other side of the same line: a name no function of the module
+    /// answers reads as its RECEIVER's gap, not as a call.
     /// </summary>
+    /// <remarks>
+    /// <para>The message is the one the check-satisfiability tier really
+    /// writes, suffix and all — `SmtEncoder`'s module-VC fallback, reached
+    /// after the module index answers no function of that name. An earlier
+    /// spelling of this test dropped the suffix and called the call
+    /// "resolved"; nothing resolved it, and no production site wrote that
+    /// sentence.</para>
+    /// <para>Routing it to the member table is exact rather than a guess:
+    /// a function name is a capitalised identifier (anything else is
+    /// TRULIC1001 where the function is declared) and every intrinsic member
+    /// name is lower case, so a bare name the member table answers cannot also
+    /// be a function this module failed to find.</para>
+    /// </remarks>
     [Fact]
-    public void AResolvedMemberCall_StillReadsAsItsReceiversGap()
+    public void ANameNoFunctionAnswers_ReadsAsItsReceiversGap()
     {
         var cause = Assert.Single(CausesMatching(
             VerificationFailureReason.RefusedOperator,
             "refused by check-satisfiability encoder: call to `containsKey` is not encoded by the "
-            + "SMT expression encoder"));
+            + "SMT expression encoder: no function of this module answers that name"));
 
         Assert.Equal("UnencodedMapMember", NameOf(cause));
     }
@@ -396,6 +409,52 @@ public class RefusalCensusTests
     }
 
     /// <summary>
+    /// The narrowed string cause, from a fixture: a String constraint the
+    /// hybrid still cannot state Refuses, so the corpus count of zero is a
+    /// measurement rather than an arm that stopped firing.
+    /// </summary>
+    /// <remarks>
+    /// <para>The constraint is a GUARD rather than an alias refinement, and
+    /// deliberately. The census reads one cause for both — the decision-table
+    /// encoder writes the same sentence at each site — but a String alias also
+    /// raises its own check-satisfiability VC, which refuses for a reason of
+    /// its own (a bare `String` is an uninterpreted sort). A fixture that drags
+    /// that row in would measure two things at once.</para>
+    /// <para>What remains unmodellable is named in the message the arm reads:
+    /// format and `matches`, prefix and suffix tests, ordering, cross-column
+    /// comparisons. Equality, membership and `.length` against an integer
+    /// literal are modelled, which is why `examples/Core.trulic` left this
+    /// cause.</para>
+    /// </remarks>
+    [Fact]
+    public void AStringConstraintBeyondLength_IsStillRefused()
+    {
+        const string source =
+            "module CensusFixture.StringBeyondLength\n\n"
+            + "pure Route(z: String): Boolean\n"
+            + "  verify \"routes\" { (\"x\") == true }\n"
+            + "{\n"
+            + "  if (z.startsWith(\"x\")) {\n"
+            + "    return table (z) {\n"
+            + "      (\"x\") => true\n"
+            + "    };\n"
+            + "  }\n"
+            + "  return false;\n"
+            + "}\n";
+
+        var rows = RunFixture("StringBeyondLength", source);
+
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row =>
+        {
+            Assert.Equal(DemandChannel.Refused, row.Channel);
+            Assert.Equal(
+                "StringRefinementBeyondEquality",
+                NameOf(Assert.Single(CausesMatching(row.Reason, row.Message))));
+        });
+    }
+
+    /// <summary>
     /// The second channel, end to end: a <c>proof</c> over a collection member
     /// is <c>Unverified</c> with <see cref="VerificationFailureReason.EncoderError"/>
     /// and carries TRULIC3007 at <c>Error</c>. The unit stays measured and the
@@ -440,12 +499,12 @@ public class RefusalCensusTests
 
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
-            ("StringRefinementBeyondEquality", 4, 0, 1),
             ("DefectFreedomUnproven", 2, 0, 2),
             ("NonExactDecimalDivision", 2, 0, 1),
             ("UnencodedCollectionMember", 2, 0, 2),
             ("CivilConversion", 1, 0, 1),
             ("UnencodableTableColumn", 1, 0, 1),
+            ("StringRefinementBeyondEquality", 0, 0, 0),
             ("UnencodedCall", 0, 0, 0),
             ("UnencodedExpressionForm", 0, 0, 0),
             ("UnencodedListMember", 0, 0, 0),
@@ -470,14 +529,28 @@ public class RefusalCensusTests
     /// refusal migrates from one module to another, and the module list is what
     /// R2 asks for.
     /// </summary>
+    /// <remarks>
+    /// The top cause is now LANGUAGE-INTENDED. `StringRefinementBeyondEquality`
+    /// led this ranking with four rows over `examples/Core.trulic` until the
+    /// string hybrid gained a length projection; the corpus now reaches it
+    /// nowhere, and what is left at the head is a refusal the language means to
+    /// make. The top ENCODER-OWNED cause is `UnencodedCollectionMember`, whose
+    /// modules the next test pins.
+    /// </remarks>
     [Fact]
     public void TheTopCause_ReachesTheseModules()
     {
         var census = Taken.Value;
         var top = census.Ranking()[0];
 
-        Assert.Equal("StringRefinementBeyondEquality", NameOf(top.Cause));
-        Assert.Equal(new[] { "examples/Core.trulic" }, top.Modules.ToArray());
+        Assert.Equal("DefectFreedomUnproven", NameOf(top.Cause));
+        Assert.Equal(
+            new[]
+            {
+                "src/Trulic.Compiler.Tests.E2E/probes/716-unbounded-high-degree-polynomial/Probe.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/796-instant-shift-past-the-host-range/Probe.trulic",
+            },
+            top.Modules.ToArray());
     }
 
     /// <summary>
@@ -520,7 +593,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(7, byOwnership["EncoderOwned"]);
+        Assert.Equal(3, byOwnership["EncoderOwned"]);
         Assert.Equal(5, byOwnership["LanguageIntended"]);
     }
 
@@ -583,8 +656,8 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 100),
-                ("Refused", 7),
+                ("Verified", 104),
+                ("Refused", 3),
                 ("Failed", 2),
                 ("Unverified", 0),
             },
@@ -613,6 +686,9 @@ public class RefusalCensusTests
     /// claim in <c>examples/</c> refuses, which is why
     /// <c>docs/generated/examples/docs.json</c> documents no refused claim and
     /// the documentation surface exercises no refusal at all.
+    /// <para>One row is left, and it is the reason the render did not move when
+    /// the examples' decision tables started discharging: the file records
+    /// documented claims, and a module VC is not one.</para>
     /// </summary>
     [Fact]
     public void TheExampleCorpus_RefusesOnlyModuleVcs_SoItsDocumentedClaimsShowNone()
@@ -622,7 +698,7 @@ public class RefusalCensusTests
             .Where(r => r.Module.StartsWith("examples/", StringComparison.Ordinal))
             .ToList();
 
-        Assert.Equal(5, fromExamples.Count);
+        Assert.Single(fromExamples);
         Assert.DoesNotContain(fromExamples, r =>
             r.Entry.StartsWith("proof_", StringComparison.Ordinal)
             || r.Entry.StartsWith("conjecture_", StringComparison.Ordinal));
