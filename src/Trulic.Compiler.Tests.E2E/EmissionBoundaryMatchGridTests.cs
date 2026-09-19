@@ -336,9 +336,12 @@ public class EmissionBoundaryMatchGridTests
             ?? throw new InvalidOperationException(
                 "TransitionAnalyzer.CheckMatch not found — the derived axis has no subject.");
 
-        // The per-match rule layer: the dispatcher and every `Check…` method it
-        // reaches on the analyzer. Reading the edges out of the IL means a rule
-        // added later joins the population without an edit here.
+        // The per-match rule layer: the dispatcher, every `Check…` method it
+        // reaches on the analyzer, and the `Report…` methods those delegate the
+        // message to — a rule shared with another construct keeps its
+        // classification in a `Check` and its wording in a `Report` (#678).
+        // Reading the edges out of the IL means a rule added later joins the
+        // population without an edit here.
         var layer = new List<MethodBase>();
         var seen = new HashSet<MethodBase> { entry };
         var pending = new Queue<MethodBase>();
@@ -350,7 +353,8 @@ public class EmissionBoundaryMatchGridTests
             foreach (var callee in IlProbe.Callees(method))
             {
                 if (callee.DeclaringType != analyzer
-                    || !callee.Name.StartsWith("Check", StringComparison.Ordinal)
+                    || !(callee.Name.StartsWith("Check", StringComparison.Ordinal)
+                         || callee.Name.StartsWith("Report", StringComparison.Ordinal))
                     || !seen.Add(callee))
                 {
                     continue;

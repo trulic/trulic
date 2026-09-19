@@ -376,6 +376,14 @@ public sealed class SemanticAnalyzer
                 module.Name,
                 ForeignVariantPatternAnalyzer.Analyze(
                     module, table, rewrittenModules, analyses.For(module)));
+            // #678: the same literal-typing rule (TRULIC2101) over decision-table
+            // input cells. A cell lowers to a constant or relational pattern
+            // exactly as a match arm does, so it needs the same check against the
+            // type of what it matches — its column.
+            AddModuleDiagnostics(
+                module.Name,
+                TransitionAnalyzer.CheckTableCellTyping(
+                    module, table, rewrittenModules, analyses.For(module)));
         }
 
         // Phase 10b: `with` writes to transitions-governed fields (#365,

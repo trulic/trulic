@@ -403,6 +403,63 @@ public class MessageSnapshotTests
                 }
                 """,
 
+            // #678 — TRULIC2101's two message forms, in a `match` arm and in a
+            // `table` cell. One rule and one reporter serve both constructs
+            // (TransitionAnalyzer.ReportLiteralPatternTyping), and only the
+            // position label and the branch noun differ, so the pair is what
+            // pins that parameterisation against drift.
+            ["semantic-literal-pattern-match-arm"] = """
+                module Test.Sem
+
+                pure Classify(n: Integer): Integer
+                  verify "the catch-all" {
+                    (1) == 2
+                  }
+                {
+                  return match n {
+                    true => 2
+                    _ => 2
+                  };
+                }
+
+                pure Narrow(b: Byte): Integer
+                  verify "the catch-all" {
+                    (1) == 2
+                  }
+                {
+                  return match b {
+                    256 => 2
+                    _ => 2
+                  };
+                }
+                """,
+
+            ["semantic-literal-pattern-table-cell"] = """
+                module Test.Sem
+
+                pure Classify(n: Integer): Integer
+                  verify "the catch-all" {
+                    (1) == 2
+                  }
+                {
+                  return table (n) {
+                    (true) => 2
+                    (_) => 2
+                  };
+                }
+
+                pure Narrow(b: Byte): Integer
+                  verify "the catch-all" {
+                    (1) == 2
+                  }
+                {
+                  return table (b) {
+                    (256) => 2
+                    (_) => 2
+                  };
+                }
+                """,
+
             // #397 case 4 — `==` on trait-typed operands is forbidden.
             ["semantic-trait-operand-equality"] = """
                 module Test.Sem

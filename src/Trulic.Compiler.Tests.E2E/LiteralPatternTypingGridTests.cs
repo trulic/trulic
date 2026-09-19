@@ -38,8 +38,9 @@ namespace Trulic.Compiler.Tests.E2E;
 public class LiteralPatternTypingGridTests
 {
     /// <summary>One literal spelling per <c>LiteralKind</c> the parser builds in
-    /// pattern position.</summary>
-    private static readonly (string Kind, string Literal)[] Literals =
+    /// pattern position. Shared with <see cref="TableCellTypingGridTests"/>, so the
+    /// construct axis crosses ONE literal list rather than a copy of it.</summary>
+    internal static readonly (string Kind, string Literal)[] Literals =
     [
         ("Boolean", "true"),
         ("Integer", "1"),
@@ -64,7 +65,7 @@ public class LiteralPatternTypingGridTests
     /// question this grid needs — can the sample move the answer — uniformly.
     /// </para>
     /// </summary>
-    private static readonly (string Type, string Sample)[] Subjects =
+    internal static readonly (string Type, string Sample)[] Subjects =
     [
         ("Boolean", "true"),
         ("Integer", "1"),
@@ -140,7 +141,7 @@ public class LiteralPatternTypingGridTests
     /// through the pipeline, because the pipeline aborts on the analysis error
     /// under test — and the whole point is to see what Roslyn would have said.
     /// </summary>
-    private static string[] RoslynErrors(Trulic.Compiler.Ast.ModuleDecl module)
+    internal static string[] RoslynErrors(Trulic.Compiler.Ast.ModuleDecl module)
     {
         var emitted = CSharpEmitter.Emit(module).ToList();
         Assert.NotEmpty(emitted);
@@ -432,9 +433,8 @@ public class LiteralPatternTypingGridTests
     /// <para>
     /// The subject axis is the payload field's type rather than the match
     /// subject's, so the same 5 literal kinds cross the same host types one
-    /// level down. Decision-table rows are not here: <c>table</c> is a different
-    /// construct with its own column resolution, and this is a <c>match</c>
-    /// rule.
+    /// level down. Decision-table cells cross the class and range axes in
+    /// <see cref="TableCellTypingGridTests"/>, which reads this class's axes.
     /// </para>
     /// </summary>
     [Theory]

@@ -1508,6 +1508,102 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// TRULIC2101 over decision-table INPUT CELLS (#678): a cell whose literal
+    /// can never match its column.
+    /// <para>
+    /// The rule is the one <see cref="CheckLiteralPatternTyping"/> applies to a
+    /// <c>match</c> arm — the same policy cross and the same host-range test
+    /// through <see cref="ReportLiteralPatternTyping"/>. Only the SUBJECT
+    /// differs: a cell answers to its column rather than to a match subject, and
+    /// a column is a subject expression at a bound site, which
+    /// <see cref="DomainAtBinderSite"/> already types. So the two constructs
+    /// cannot classify one literal differently;
+    /// <c>TableCellTypingGridTests</c> crosses them and asserts they agree.
+    /// </para>
+    /// <para>
+    /// Scope is the EMISSION boundary
+    /// (<see cref="Binding.ExpressionRootEnumerator.EmittedRoots"/>), because the
+    /// code replaces a Roslyn error over a lowered constant or relational pattern
+    /// (#600). Every row is in scope: <c>ExpressionEmitter.EmitTable</c> lowers
+    /// each row verbatim and drops none, so a table has no live-row boundary of
+    /// the kind <see cref="MatchArmSubsumption.LiveArms"/> gives a match.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyList<Diagnostic> CheckTableCellTyping(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules,
+        ModuleAnalysis analysis)
+    {
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
+
+        var diagnostics = new List<Diagnostic>();
+        // The alias walk continues in the module that DECLARED each alias, so it
+        // needs the module set — the same contract every other entry point that
+        // can reach the domain resolver opens.
+        using var context = allModules is null
+            ? new AliasContext(null, null)
+            : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
+
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module))
+            foreach (var site in Binding.BoundSites.Collect(
+                         root, analysis, static n => n is TableExpr))
+                CheckTableCells((TableExpr)site.Node, site, symbols, analysis, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// Every cell of one decision table, typed against the column it sits in.
+    /// The column's declared type is READ from the binder — the scope
+    /// <see cref="Binding.BoundSites"/> threads to this table — so a column
+    /// bound by a <c>let</c>, a lambda parameter or a match-arm payload is typed
+    /// by what binds it rather than by the root's parameters.
+    /// <c>TableColumnRouteSilenceTests</c> holds the route list and the routes a
+    /// column cannot take.
+    /// </summary>
+    private static void CheckTableCells(
+        TableExpr table,
+        Binding.BoundSite site,
+        SymbolTable symbols,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
+        var anyLiteral = false;
+        foreach (var row in table.Rows)
+            foreach (var pattern in row.Patterns)
+                anyLiteral |= PatternCarriesALiteral(pattern);
+        if (!anyLiteral)
+            return;
+
+        // Once per column, not once per cell.
+        var columns = new (SubjectDomain? Domain, string Text)[table.InputVars.Count];
+        for (var col = 0; col < columns.Length; col++)
+        {
+            var input = table.InputVars[col];
+            columns[col] = (
+                DomainAtBinderSite(input, null, symbols, analysis, site),
+                // The PEELED spelling: a refined-alias column arrives as the
+                // rewriter's `x.Value` handle, and a message naming that quotes
+                // text the author never wrote.
+                DescribeSubject(
+                    Binding.ExpressionTypes.PeelValueAccess(input, site.Scope, analysis)));
+        }
+
+        for (var row = 0; row < table.Rows.Count; row++)
+        {
+            var patterns = table.Rows[row].Patterns;
+            // A row whose width differs from the column list carries no column
+            // for its extra cells, and no rule owns that arity today; the cells
+            // that DO have a column are still typed. Same bound as the
+            // foreign-variant rule and the binder's own row walk.
+            var width = System.Math.Min(patterns.Count, columns.Length);
+            for (var col = 0; col < width; col++)
+                ReportLiteralPatternTyping(
+                    patterns[col], columns[col].Domain, columns[col].Text,
+                    new PatternPosition($"Table row {row + 1}, column {col + 1}", "row"),
+                    analysis, symbols, diagnostics);
+        }
+    }
+
+    /// <summary>
     /// Checks match expressions in a function body for missing union variants.
     /// Emits a warning for each variant not covered when no wildcard arm is present.
     /// </summary>
@@ -2146,11 +2242,49 @@ public static class TransitionAnalyzer
         foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
                      match, domain?.IsBoolean ?? false))
         {
-            var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
-            CollectLiteralSites(arm.Pattern, domain, null, analysis, symbols, sites);
+            ReportLiteralPatternTyping(
+                arm.Pattern, domain, subjectText,
+                new PatternPosition($"Match arm {i + 1}", "arm"),
+                analysis, symbols, diagnostics);
+        }
+    }
 
-            foreach (var (node, siteDomain, describes) in sites)
-            {
+    /// <summary>
+    /// Where a refused pattern sits, in the words its message uses: the label
+    /// that opens the sentence and the noun for the branch that can never match.
+    /// The construct is a message parameter rather than a second rule, so a
+    /// <c>match</c> arm and a <c>table</c> cell cannot classify the same literal
+    /// differently (#678).
+    /// </summary>
+    private readonly record struct PatternPosition(string Label, string Branch);
+
+    /// <summary>
+    /// Types every literal one pattern carries against the domain of the
+    /// position that pattern matches, and reports TRULIC2101 for each literal
+    /// that can never match it. The two questions are the policy's: the scalar
+    /// CLASS cross (<c>MatchPatternPolicy.ClassifyLiteralPattern</c>) and, where
+    /// the classes agree, the host type's RANGE
+    /// (<see cref="LiteralOutsideHostRange"/>).
+    /// <para>
+    /// Construct-neutral. A <c>match</c> arm passes the subject's domain and a
+    /// decision-table cell passes its COLUMN's, which is the only thing that
+    /// differs between them.
+    /// </para>
+    /// </summary>
+    private static void ReportLiteralPatternTyping(
+        AstNode pattern,
+        SubjectDomain? domain,
+        string subjectText,
+        PatternPosition position,
+        ModuleAnalysis? analysis,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
+        CollectLiteralSites(pattern, domain, null, analysis, symbols, sites);
+
+        foreach (var (node, siteDomain, describes) in sites)
+        {
             if (LiteralPatternKind(node) is not { } kind)
                 continue;
 
@@ -2162,14 +2296,14 @@ public static class TransitionAnalyzer
                 MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);
             if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
             {
-                    if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
+                if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
                     && LiteralOutsideHostRange(terminal, node, out var range))
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.LiteralPatternTypeMismatch,
-                        $"Match arm {i + 1} uses a literal outside the range of " +
+                        $"{position.Label} uses a literal outside the range of " +
                         $"'{describes ?? subjectText}', which has type {terminal} and holds " +
-                        $"{range} — the arm can never match. " +
+                        $"{range} — the {position.Branch} can never match. " +
                         $"Use a value in range, {RemedyTail(siteClass)}",
                         DiagnosticSeverity.Error,
                         node.Location));
@@ -2180,12 +2314,11 @@ public static class TransitionAnalyzer
             var advice = RemedyAdvice(siteClass, terminal);
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.LiteralPatternTypeMismatch,
-                $"Match arm {i + 1} uses a {kind} literal pattern, but " +
-                $"'{describes ?? subjectText}' has type {terminal} — the arm can never " +
-                $"match. {advice}",
+                $"{position.Label} uses a {kind} literal pattern, but " +
+                $"'{describes ?? subjectText}' has type {terminal} — the {position.Branch} " +
+                $"can never match. {advice}",
                 DiagnosticSeverity.Error,
                 node.Location));
-            }
         }
     }
 
@@ -2297,8 +2430,10 @@ public static class TransitionAnalyzer
     /// that one Roslyn code so it expires when the emitter unwraps.
     /// </para>
     /// <para>
-    /// Decision-table rows are a different construct with its own column
-    /// resolution, tracked as #678.
+    /// Decision-table cells ride the same walk (#678). Their subject is the
+    /// COLUMN, resolved at the table's bound site by
+    /// <see cref="CheckTableCells"/>; everything below this point is identical
+    /// for the two constructs.
     /// </para>
     /// </summary>
     private static void CollectLiteralSites(
@@ -2655,23 +2790,7 @@ public static class TransitionAnalyzer
         // flat reader serves only the per-declaration overloads, which have no
         // binder at all.
         if (binderSite is { } site && analysis is not null)
-        {
-            var node = Binding.ExpressionTypes.PeelValueAccess(
-                match.Subject, site.Scope, analysis);
-            var bound = Binding.ExpressionTypes.ResolveBoundType(
-                node, site.Scope, site.Types, site.BoundTypes, analysis);
-            if (bound is not null)
-                return DomainOfBoundType(bound, analysis, symbols);
-
-            if (_moduleLookup is not null)
-                return null;
-
-            var supplied = ResolveBinderSubjectTypeName(
-                match.Subject, analysis, site.Scope);
-            return supplied is null
-                ? null
-                : DomainOfDeclaredType(supplied, subject, symbols);
-        }
+            return DomainAtBinderSite(match.Subject, subject, symbols, analysis, site);
 
         var declared = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
         if (declared is null)
@@ -2718,6 +2837,39 @@ public static class TransitionAnalyzer
         // the terminal below reports an OPEN non-Boolean domain, which is what
         // makes TRULIC2097 fire.
         return DomainOfDeclaredType(declared, subject, symbols);
+    }
+
+    /// <summary>
+    /// The domain a subject expression denotes at a BOUND SITE — the scope,
+    /// declared TypeRefs and owned type facts <see cref="Binding.BoundSites"/>
+    /// threads to that position.
+    /// <para>
+    /// A <c>match</c> subject and a decision-table COLUMN are the same question
+    /// asked at the same kind of site, so both read this one answer (#678). The
+    /// binder is AUTHORITATIVE here: see <see cref="ResolveSubjectDomain"/> for
+    /// why no flat-scope reader stands behind it.
+    /// </para>
+    /// </summary>
+    private static SubjectDomain? DomainAtBinderSite(
+        AstNode subject,
+        VariantDomain? subjectUnion,
+        SymbolTable symbols,
+        ModuleAnalysis analysis,
+        Binding.BoundSite site)
+    {
+        var node = Binding.ExpressionTypes.PeelValueAccess(subject, site.Scope, analysis);
+        var bound = Binding.ExpressionTypes.ResolveBoundType(
+            node, site.Scope, site.Types, site.BoundTypes, analysis);
+        if (bound is not null)
+            return DomainOfBoundType(bound, analysis, symbols);
+
+        if (_moduleLookup is not null)
+            return null;
+
+        var supplied = ResolveBinderSubjectTypeName(subject, analysis, site.Scope);
+        return supplied is null
+            ? null
+            : DomainOfDeclaredType(supplied, subjectUnion, symbols);
     }
 
     private static SubjectDomain? DomainOfBoundType(
