@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;
 
@@ -49,4 +50,21 @@ internal sealed class MatchVariantModel
         _analysis.VariantNamedFieldTypeName(unionName, variantName, fieldName) is { } declared
             ? _analysis.ResolveBaseTypeName(declared)
             : null;
+
+    /// <summary>
+    /// The <c>check</c> clauses a payload field's alias chain carries, or an
+    /// empty list when it is not a refined alias.
+    /// </summary>
+    /// <remarks>
+    /// Read from the DECLARED type name, not the collapsed one: the refinement
+    /// lives on the alias, and collapsing to <c>Integer</c> first loses it. A
+    /// payload of type <c>Positive</c> then ranges over every integer, and a
+    /// check that excludes every positive value reports its type INHABITED —
+    /// the same loss <c>MemberAliasChecks</c> closes for a field (#946).
+    /// </remarks>
+    public IReadOnlyList<CheckClause> PayloadAliasChecks(
+        string unionName, string variantName, string fieldName) =>
+        _analysis.VariantNamedFieldTypeName(unionName, variantName, fieldName) is { } declared
+            ? _analysis.CollectInheritedChecks(declared)
+            : Array.Empty<CheckClause>();
 }

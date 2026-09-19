@@ -154,6 +154,110 @@ public class MatchEncodingTests
         Assert.Equal(VerificationFailureReason.TypeUninhabited, result.Reason);
     }
 
+    /// <summary>
+    /// A payload of refined-alias type carries its alias chain's `check`
+    /// clauses, so a match arm that excludes every value the alias admits makes
+    /// the type uninhabited.
+    /// </summary>
+    /// <remarks>
+    /// The defect this pins is a false `Verified` on an existential VC, which
+    /// reads exactly like a correct one. A payload accessor is a projection, so
+    /// it must carry what a field of the same type carries; minting it without
+    /// that recording let `Has_N(B)` be -1, which no `Box` has, and the
+    /// uninhabited type reported INHABITED. The `Direct` control in the same
+    /// module reaches the identical refinement through a field, so the two
+    /// verdicts must agree.
+    /// </remarks>
+    [Fact]
+    public void ARefinedAliasPayload_CarriesItsAliasChecks()
+    {
+        var run = Verify(
+            "module Match.RefinedPayload\n\n"
+            + "type Positive: Integer\n"
+            + "  check value > 0 rejects \"not positive\"\n\n"
+            + "union Box {\n"
+            + "  Has(N: Positive)\n"
+            + "  Nil\n"
+            + "}\n\n"
+            + "shape Holder {\n"
+            + "  B: Box\n"
+            + "  check match B {\n"
+            + "    Has(n) => n < 0\n"
+            + "    Nil => false\n"
+            + "  } rejects \"no holder is legal\"\n"
+            + "}\n\n"
+            + "shape Direct {\n"
+            + "  N: Positive\n"
+            + "  check N < 0 rejects \"no direct is legal\"\n"
+            + "}\n");
+
+        var throughPayload = Assert.Single(run.Results, r => r.EntryName == "vc.check.Holder");
+        var throughField = Assert.Single(run.Results, r => r.EntryName == "vc.check.Direct");
+
+        Assert.Equal(VerificationState.Failed, throughField.State);
+        Assert.Equal(VerificationFailureReason.TypeUninhabited, throughField.Reason);
+        Assert.Equal(throughField.State, throughPayload.State);
+        Assert.Equal(throughField.Reason, throughPayload.Reason);
+    }
+
+    /// <summary>
+    /// The bounded half of the same rule: a payload whose alias carries an upper
+    /// bound cannot satisfy an arm demanding a value above it.
+    /// </summary>
+    [Fact]
+    public void ABoundedAliasPayload_CarriesBothOfItsBounds()
+    {
+        var run = Verify(
+            "module Match.BoundedPayload\n\n"
+            + "type Small: Integer\n"
+            + "  check value >= 1 rejects \"too small\"\n"
+            + "  check value <= 10 rejects \"too big\"\n\n"
+            + "union Box {\n"
+            + "  Has(N: Small)\n"
+            + "  Nil\n"
+            + "}\n\n"
+            + "shape Holder {\n"
+            + "  B: Box\n"
+            + "  check match B {\n"
+            + "    Has(n) => n > 1000\n"
+            + "    Nil => false\n"
+            + "  } rejects \"no holder is legal\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Holder");
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal(VerificationFailureReason.TypeUninhabited, result.Reason);
+    }
+
+    /// <summary>
+    /// The positive control for the two above: an arm that a value of the alias
+    /// CAN satisfy leaves the type inhabited, so the axioms narrow the payload
+    /// rather than emptying it.
+    /// </summary>
+    [Fact]
+    public void APayloadSatisfyingItsRefinement_LeavesTheTypeInhabited()
+    {
+        var run = Verify(
+            "module Match.SatisfiablePayload\n\n"
+            + "type Small: Integer\n"
+            + "  check value >= 1 rejects \"too small\"\n"
+            + "  check value <= 10 rejects \"too big\"\n\n"
+            + "union Box {\n"
+            + "  Has(N: Small)\n"
+            + "  Nil\n"
+            + "}\n\n"
+            + "shape Holder {\n"
+            + "  B: Box\n"
+            + "  check match B {\n"
+            + "    Has(n) => n > 5\n"
+            + "    Nil => false\n"
+            + "  } rejects \"no holder is legal\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Holder");
+        Assert.Equal(VerificationState.Verified, result.State);
+    }
+
     // ---- the refusals that remain ------------------------------------------
 
     /// <summary>
@@ -383,6 +487,53 @@ public class MatchEncodingTests
         // Three variants give three unordered pairs, and the axiom list is the
         // disjunction plus exactly those.
         Assert.Equal(4, axioms.Count);
+    }
+
+    /// <summary>
+    /// The axiom names a variant no declaration writes: an <c>extern</c>
+    /// answering <c>Result&lt;_, E&gt;</c> injects <c>Unexpected</c> into
+    /// <c>E</c>, and the exhaustiveness axiom must say the subject can be it.
+    /// </summary>
+    /// <remarks>
+    /// This is the whole reason the encoder reads
+    /// <c>ModuleAnalysis.EffectiveVariantsOf</c> instead of
+    /// <c>ErrorDecl.Variants</c>. A list one variant short asserts the subject
+    /// is NOT that variant, which excludes a value the type has — an inhabited
+    /// type could then report uninhabited. The arms below name one variant and
+    /// a wildcard, so nothing in the source mentions <c>Unexpected</c>: it can
+    /// only reach the axiom through the variant domain.
+    /// </remarks>
+    [Fact]
+    public void TheExhaustivenessAxiom_NamesAnInjectedVariant()
+    {
+        const string source =
+            "module Match.Injected\n\n"
+            + "error IoError {\n"
+            + "  NotFound\n"
+            + "}\n\n"
+            + "extern Read(path: String): Result<String, IoError>\n\n"
+            + "type Fault: IoError\n"
+            + "  check match value {\n"
+            + "    NotFound => false\n"
+            + "    _ => true\n"
+            + "  } rejects \"no fault\"\n";
+
+        var (analysis, alias) = AliasUnderTest(source, "Fault");
+
+        using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var encoder = new SmtExprEncoder(
+            ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
+            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
+
+        var sort = SmtTypeMapping.SortFor(ctx, analysis.ResolveBaseTypeName(alias.BaseType.Name));
+        var env = new Dictionary<string, Expr> { ["value"] = ctx.MkConst("value", sort) };
+        encoder.EncodeBool(Assert.Single(alias.Checks).Condition, env);
+
+        var exhaustiveness = Assert.Single(encoder.DomainAxioms, a => a.IsOr);
+        Assert.Equal(
+            new[] { "is_IoError_NotFound", "is_IoError_Unexpected" },
+            exhaustiveness.Args.Select(a => ((Expr)a).FuncDecl.Name.ToString())
+                .OrderBy(n => n, StringComparer.Ordinal).ToArray());
     }
 
     // ---- harness ------------------------------------------------------------

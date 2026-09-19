@@ -433,7 +433,7 @@ internal sealed class SmtExprEncoder
         Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
         Func<string, string, string?>? memberType,
         DeclaredEqualityModel? equality)
-        : this(ctx, fallback, memberType, equality, memberChecks: null) { }
+        : this(ctx, fallback, memberType, equality, memberChecks: null, variants: null) { }
 
     /// <summary>
     /// Construct with a member-check resolver as well (#946), so a projection
@@ -442,20 +442,11 @@ internal sealed class SmtExprEncoder
     /// host range travels through. Without it <c>order.Total</c> over
     /// <c>Total: Money</c> ranges over the whole base sort, and the solver
     /// answers a true claim with a total the type excludes.
-    /// </summary>
-    public SmtExprEncoder(
-        Context ctx,
-        Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
-        Func<string, string, string?>? memberType,
-        DeclaredEqualityModel? equality,
-        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks)
-        : this(ctx, fallback, memberType, equality, memberChecks, variants: null) { }
-
-    /// <summary>
-    /// Construct with the variant model as well (#897), so a <c>match</c> in an
-    /// encoded position states its arms instead of refusing. Without it a match
-    /// over a union refuses: the encoder will not assert an exhaustiveness axiom
-    /// over a variant list it cannot get from the binder.
+    /// <para>The variant model (#897) says which variants a union has and what a
+    /// payload field carries, so a <c>match</c> in an encoded position states
+    /// its arms instead of refusing. Without it a match over a union refuses:
+    /// the encoder will not assert an exhaustiveness axiom over a variant list
+    /// it cannot get from the binder.</para>
     /// </summary>
     public SmtExprEncoder(
         Context ctx,
@@ -1043,7 +1034,12 @@ internal sealed class SmtExprEncoder
     /// a callee whose body is an <c>if</c> inlines to exactly this node — so a
     /// timeline dropped here is dropped across a call boundary as well.
     /// </summary>
-    public Expr Ite(BoolExpr cond, Expr thenBranch, Expr elseBranch)
+    /// <param name="yields">What the refusal calls the construct when the two
+    /// branches land on sorts that do not meet. A `match` folds to the same
+    /// node as an `if`, and a message naming an `if` names a construct the
+    /// author did not write.</param>
+    public Expr Ite(
+        BoolExpr cond, Expr thenBranch, Expr elseBranch, string yields = "an `if` yields")
     {
         // Z3 needs ONE sort across the two branches. A branch whose type this
         // tier leaves on the uninterpreted family — `DateTime`, `Zone`,
@@ -1053,7 +1049,7 @@ internal sealed class SmtExprEncoder
         //
         if (!SortsMeet(thenBranch, elseBranch))
         {
-            throw MismatchedSorts("an `if` yields", thenBranch, elseBranch);
+            throw MismatchedSorts(yields, thenBranch, elseBranch);
         }
 
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
@@ -1417,6 +1413,33 @@ internal sealed class SmtExprEncoder
         var app = _ctx.MkApp(func, obj);
         // An integer-typed field carries a runtime width, so arithmetic over it
         // gets the right overflow bounds (ADR-0009).
+        return RecordProjectionDomain(
+            app, memberName, baseTypeName, width, nonNegative,
+            _memberChecks is null ? Array.Empty<CheckClause>() : _memberChecks(receiverBase, memberName));
+    }
+
+    /// <summary>
+    /// Record everything a minted projection-like application carries: its
+    /// runtime width, its base type, and the domain axioms its declared type
+    /// implies.
+    /// </summary>
+    /// <remarks>
+    /// <b>Every uninterpreted function this tier applies to a value goes
+    /// through here.</b> A field projection and a match payload accessor are
+    /// the same thing — a function of an opaque value whose range the declared
+    /// type fixes — so they must carry the same facts. A second site that minted
+    /// an application and recorded none of this let a payload of refined-alias
+    /// type range over its whole base sort, and an uninhabited type reported
+    /// INHABITED (#897, the same loss #946 closed for a field).
+    /// </remarks>
+    private Expr RecordProjectionDomain(
+        Expr app,
+        string describedMember,
+        string? baseTypeName,
+        IntWidth width,
+        bool nonNegative,
+        IReadOnlyList<CheckClause> aliasChecks)
+    {
         SeedIntWidth(app, width);
         SeedBaseType(app, baseTypeName);
 
@@ -1459,9 +1482,9 @@ internal sealed class SmtExprEncoder
         // them from SmtEncoder (#458); a projection is built here, so this is
         // the one place that sees it. Marked seen BEFORE encoding: a check
         // that reads a same-typed member of `value` would otherwise recurse.
-        if (_memberChecks is not null && _domainAxiomSeen.Add(("alias", app.Id)))
+        if (_domainAxiomSeen.Add(("alias", app.Id)))
         {
-            var checks = _memberChecks(receiverBase, memberName);
+            var checks = aliasChecks;
             if (checks.Count > 0)
             {
                 var valueEnv = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = app };
@@ -1489,7 +1512,7 @@ internal sealed class SmtExprEncoder
                         if (Encode(check.Condition, valueEnv) is not BoolExpr axiom)
                         {
                             throw new EncoderUnknownException(
-                                $"`check` on the type of `{memberName}` did not encode as Boolean");
+                                $"`check` on the type of `{describedMember}` did not encode as Boolean");
                         }
                         _domainAxioms.Add(axiom);
                     }
@@ -1508,6 +1531,7 @@ internal sealed class SmtExprEncoder
         }
         return app;
     }
+
 
     // Member names whose built-in projection denotes a length / cardinality and
     // is therefore never negative. Matched only on the heuristic-fallback path,
@@ -1691,7 +1715,7 @@ internal sealed class SmtExprEncoder
         foreach (var arm in match.Arms)
         {
             var bindings = new Dictionary<string, Expr>(StringComparer.Ordinal);
-            var pattern = PatternPredicate(arm.Pattern, subject, union, bindings);
+            var pattern = PatternPredicate(arm.Pattern, subject, bindings);
             var armEnv = bindings.Count == 0 ? env : ChildEnvironment(env, bindings);
 
             // The arm is reached only where no earlier arm matched. Its guard
@@ -1729,7 +1753,7 @@ internal sealed class SmtExprEncoder
         var result = unmatched;
         for (var i = bodies.Count - 1; i >= 0; i--)
         {
-            result = Ite(conditions[i], bodies[i], result);
+            result = Ite(conditions[i], bodies[i], result, "a `match` arm yields");
         }
         return result;
     }
@@ -1838,7 +1862,7 @@ internal sealed class SmtExprEncoder
     /// rather than dropping the condition and matching too often.
     /// </remarks>
     private BoolExpr PatternPredicate(
-        AstNode pattern, Expr subject, string? union, Dictionary<string, Expr> bindings)
+        AstNode pattern, Expr subject, Dictionary<string, Expr> bindings)
     {
         if (ExpressionTypes.IsWildcard(pattern)) return _ctx.MkTrue();
 
@@ -1900,9 +1924,41 @@ internal sealed class SmtExprEncoder
                     + "SMT expression encoder");
             }
 
-            bindings[binder.Name] = _ctx.MkApp(
-                PayloadAccessorFor(subject, union, variant, fieldName), subject);
+            bindings[binder.Name] = BindPayloadField(subject, union, variant, fieldName);
         }
+    }
+
+    /// <summary>
+    /// The term a payload binding reads, carrying the facts its DECLARED type
+    /// implies.
+    /// </summary>
+    /// <remarks>
+    /// A payload accessor is a projection: an uninterpreted function of an
+    /// opaque value whose range the declared type fixes. So it goes through
+    /// <see cref="RecordProjectionDomain"/>, the one owner of what such an
+    /// application carries. Minting it without that recording let a payload of
+    /// refined-alias type range over its whole base sort, and a `check` that
+    /// excludes every value the alias admits reported its type INHABITED.
+    /// </remarks>
+    private Expr BindPayloadField(Expr subject, string union, string variant, string field)
+    {
+        if (_variants?.PayloadBaseType(union, variant, field) is not { } baseType)
+        {
+            throw new EncoderUnknownException(
+                $"match arm binds `{union}.{variant}.{field}`, whose declared type has no sort "
+                + "here, so it is not encoded by the SMT expression encoder");
+        }
+
+        var app = _ctx.MkApp(PayloadAccessorFor(subject, union, variant, field, baseType), subject);
+        return RecordProjectionDomain(
+            app,
+            $"{variant}.{field}",
+            baseType,
+            WidthForBaseType(baseType),
+            // A payload field is a declared field, never a built-in size
+            // projection, so it carries no non-negativity of its own.
+            nonNegative: false,
+            _variants.PayloadAliasChecks(union, variant, field));
     }
 
     private FuncDecl RecogniserFor(Expr subject, string union, string variant)
@@ -1914,17 +1970,11 @@ internal sealed class SmtExprEncoder
         return decl;
     }
 
-    private FuncDecl PayloadAccessorFor(Expr subject, string union, string variant, string field)
+    private FuncDecl PayloadAccessorFor(
+        Expr subject, string union, string variant, string field, string baseType)
     {
         var key = (subject.Sort.Id, union, variant, field);
         if (_payloadAccessors.TryGetValue(key, out var existing)) return existing;
-
-        if (_variants?.PayloadBaseType(union, variant, field) is not { } baseType)
-        {
-            throw new EncoderUnknownException(
-                $"match arm binds `{union}.{variant}.{field}`, whose declared type has no sort "
-                + "here, so it is not encoded by the SMT expression encoder");
-        }
 
         var decl = _ctx.MkFuncDecl(
             $"{union}_{variant}_{field}", subject.Sort, SmtTypeMapping.SortFor(_ctx, baseType));
