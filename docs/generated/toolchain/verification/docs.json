@@ -1444,23 +1444,47 @@
         },
         {
           "name": "RefusalCause",
-          "docs": "The refusal causes the tracked corpus reaches (#897).\n\nThe set is DEMAND-SIDE. Each variant is a cause the corpus census observed,\nnot a cause read out of the encoder, because a candidate list built from\nwhat the solver could do generates the wrong candidates. A refusal the\ncensus cannot place on one of these variants fails the census rather than\nfalling into a catch-all, and a variant the census no longer reaches fails\nit too, so the set stays the measured one in both directions.\n`RefusalCensusTests` in `Trulic.Verification.Tests` re-takes the counts.",
+          "docs": "The causes a refused or undischarged obligation reaches (#897).\n\nThe set is a TAXONOMY OF CAUSES, not of messages. An earlier reading keyed\non the sentence the expression encoder writes when it has no case, and that\none sentence answered for a collection gap, a map gap, a string gap and a\nlanguage decision alike, so the census could not separate the work each\none asks for. Every variant below names work a reader can act on.\n\nA variant may carry a count of zero. That zero is the measurement: the\ncensus pins a count for every variant, and `RefusalCensusTests` drives each\nvariant from a fixture module so a zero says the corpus reaches nothing of\nthat kind rather than that the census cannot see it.",
           "variants": [
             {
+              "name": "UnencodedMatchExpression",
+              "docs": "A `match` in a position the expression encoder reads. Closing it means a\ncase that lowers the arms to a chain of conditional terms."
+            },
+            {
               "name": "UnencodedExpressionForm",
-              "docs": "The SMT expression encoder has no case for the written expression form\n(a `match`, a call). A wider encoder closes it."
+              "docs": "Another expression form the encoder has no case for. Closing it means a\ncase for that form."
+            },
+            {
+              "name": "UnencodedCall",
+              "docs": "A call no collection or string table carries — a declared function, a\nmember of another built-in, or a projection every value has. Closing it\nmeans inlining the callee the way the proof tier inlines a body."
+            },
+            {
+              "name": "UnencodedStringMember",
+              "docs": "A member only a `String` carries. Closing it means the string theory, so\nthe encoder can state length, prefix and slice rather than an opaque sort."
+            },
+            {
+              "name": "UnencodedListMember",
+              "docs": "A member only a `List` carries. Closing it means a sequence carrying its\nreal element type, so the member has terms to work over."
+            },
+            {
+              "name": "UnencodedMapMember",
+              "docs": "A member only a `Map` carries. Closing it means a finite-set or map sort\nwith membership, so a key question has an answer."
+            },
+            {
+              "name": "UnencodedCollectionMember",
+              "docs": "A member more than one collection kind carries, so the receiver is not\nnamed. Closing it means whichever sort the receiver turns out to be; the\ncensus reports the ambiguity rather than guessing."
             },
             {
               "name": "UnencodableTableColumn",
-              "docs": "A decision-table column whose declared type reaches no encodable sort —\na union, an enum, a date. A datatype sort for the column closes it."
+              "docs": "A decision-table column whose declared type reaches no encodable sort — a\nunion, an enum, a date. A datatype sort for the column closes it."
             },
             {
               "name": "StringRefinementBeyondEquality",
-              "docs": "A `String` column carries a refinement past equality and membership, and\nthe string-hybrid solver states neither length nor format nor ordering."
+              "docs": "A `String` column carries a refinement past equality and membership, and\nthe string-hybrid solver states neither length nor format nor ordering.\nThe string theory closes it."
             },
             {
               "name": "NonExactDecimalDivision",
-              "docs": "`/` over Decimal whose operands are not statically exact. Under the\nDecimal-as-Real encoding the solver would accept a model the runtime\nrounds or rejects, so the tier declines (#268)."
+              "docs": "`/` whose operands are not statically exact. Under the Decimal-as-Real\nencoding the solver would accept a model the runtime rounds or rejects,\nso the tier declines (#268)."
             },
             {
               "name": "CivilConversion",
@@ -2270,7 +2294,7 @@
         },
         {
           "name": "RefusalOwnershipOf",
-          "docs": "Which side of the boundary a refusal cause sits on.\n\nThe three encoder-owned causes are missing encodings: an expression form\nwith no case, a column sort with no datatype, and a string refinement with\nno theory. The three language-intended causes are answers the language\nchose: a non-exact Decimal division must not be modelled as exact rational\narithmetic (#268), civil conversion is not linear integer arithmetic\n(ADR-0029), and a claim over an unbounded domain must not promise\ndefect-freedom the runtime does not give (ADR-0009).",
+          "docs": "Which side of the boundary a refusal cause sits on.\n\nEvery missing encoding is the encoder's: an expression form with no case, a\nmember with no terms to work over, and a column sort with no datatype. The\nthree language-intended causes are answers the language chose: a non-exact\ndivision must not be modelled as exact rational arithmetic (#268), civil\nconversion is not linear integer arithmetic (ADR-0029), and a claim over an\nunbounded domain must not promise defect-freedom the runtime does not give\n(ADR-0009). Widening the encoder for one of those three would make the\nanswer wrong rather than better.",
           "kind": "pure",
           "returns": "RefusalOwnership",
           "params": [
@@ -2281,12 +2305,72 @@
           ],
           "verifications": [
             {
-              "name": "The encoder owns a missing encoding",
+              "name": "A missing expression case is the encoder's",
               "status": "verified",
               "assertions": [
                 {
                   "inputs": [
+                    "RefusalCause.UnencodedMatchExpression"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned"
+                  }
+                },
+                {
+                  "inputs": [
                     "RefusalCause.UnencodedExpressionForm"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RefusalCause.UnencodedCall"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "A missing collection or string encoding is the encoder's",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "RefusalCause.UnencodedStringMember"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RefusalCause.UnencodedListMember"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RefusalCause.UnencodedMapMember"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RefusalCause.UnencodedCollectionMember"
                   ],
                   "expected": {
                     "kind": "equality",

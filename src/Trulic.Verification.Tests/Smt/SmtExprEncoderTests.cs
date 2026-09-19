@@ -104,7 +104,11 @@ public class SmtExprEncoderTests
         var expr = new BinaryExpr(Int(10), "/", Int(2), Loc);
         var error = Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(expr, new Dictionary<string, Expr>()));
-        Assert.Equal("`/` is not encoded by the SMT expression encoder", error.Message);
+        Assert.Equal(
+            "`/` is refused unless the operands are statically exact: under the "
+            + "Decimal-as-Real encoding the solver would accept a model the runtime "
+            + "rounds or rejects (#268)",
+            error.Message);
     }
 
     [Fact]
@@ -198,6 +202,42 @@ public class SmtExprEncoderTests
 
         Assert.Equal(
             "expression form `NoneExpr` is not encoded by the SMT expression encoder",
+            error.Message);
+    }
+
+    /// <summary>
+    /// An unencodable call names the CALLEE. Every unencodable call is a
+    /// `CallExpr`, so the form name alone answered for a collection gap, a map
+    /// gap and a string gap with one sentence, and a census over these messages
+    /// could not separate them (#897).
+    /// </summary>
+    /// <remarks>
+    /// Both spellings answer alike. A member-access receiver
+    /// (`xs.fold(seed)`) and a bare-identifier receiver
+    /// (`Codes.containsKey(k)`, which parses as a qualified target) are one
+    /// construct, and a reading of one of them answers for half the calls an
+    /// author writes.
+    /// </remarks>
+    [Theory]
+    [InlineData("member access receiver", "fold")]
+    [InlineData("qualified receiver", "containsKey")]
+    [InlineData("plain identifier", "Helper")]
+    public void AnUnencodableCall_NamesItsCallee(string spelling, string callee)
+    {
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
+        AstNode target = spelling switch
+        {
+            "member access receiver" => new MemberAccessExpr(Id("xs"), callee, Loc),
+            "qualified receiver" => new QualifiedIdentifierExpr(["Codes", callee], Loc),
+            _ => Id(callee),
+        };
+
+        var error = Assert.Throws<EncoderUnknownException>(
+            () => enc.Encode(new CallExpr(target, [Int(1)], Loc), new Dictionary<string, Expr>()));
+
+        Assert.Equal(
+            $"call to `{callee}` is not encoded by the SMT expression encoder",
             error.Message);
     }
 

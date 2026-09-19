@@ -490,10 +490,34 @@ internal sealed class SmtExprEncoder
                 {
                     return _fallback(node, env);
                 }
+                // Name the CALLEE a call wanted, not just the node form. Every
+                // unencodable call is a `CallExpr` here, so one form name
+                // answered for `xs.fold(...)`, `m.containsKey(k)` and
+                // `s.contains("@")` alike, and a census over these messages
+                // could not tell a collection gap from a string one (#897).
+                // Both spellings, because a bare-identifier receiver parses as a
+                // qualified target rather than a member access and the two must
+                // report the same construct.
                 throw new EncoderUnknownException(
-                    $"expression form `{node.GetType().Name}` is not encoded by the SMT expression encoder");
+                    CalleeNameOf(node) is { } callee
+                        ? $"call to `{callee}` is not encoded by the SMT expression encoder"
+                        : $"expression form `{node.GetType().Name}` is not encoded by the SMT expression encoder");
         }
     }
+
+    /// <summary>
+    /// The name a call names, for either spelling, or null when the node is not
+    /// a call. <c>xs.fold(...)</c> is a member access target and
+    /// <c>Codes.containsKey(k)</c> is a two-part qualified target, so a reading
+    /// of one spelling alone answers for half the calls written.
+    /// </summary>
+    private static string? CalleeNameOf(AstNode node) => node switch
+    {
+        CallExpr { Target: MemberAccessExpr member } => member.MemberName,
+        CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified } => qualified.Parts[^1],
+        CallExpr { Target: IdentifierExpr identifier } => identifier.Name,
+        _ => null,
+    };
 
     public BoolExpr EncodeBool(AstNode node, IReadOnlyDictionary<string, Expr> env)
     {
@@ -663,7 +687,15 @@ internal sealed class SmtExprEncoder
             "+" => TrackArithmetic(_ctx.MkAdd(ToArith(left), ToArith(right)), width, temporal),
             "-" => TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width, temporal),
             "*" => TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width, temporal),
-            "/" => throw new EncoderUnknownException("`/` is not encoded by the SMT expression encoder"),
+            // The #268 decline, not a missing case. The message says so, and it
+            // says it in the words `ProofRefusalPredicate` uses for the same
+            // operator, so the two tiers report one boundary rather than two:
+            // read as "no case", this arm made a language decision look like an
+            // encoder gap (#897).
+            "/" => throw new EncoderUnknownException(
+                "`/` is refused unless the operands are statically exact: under the "
+                + "Decimal-as-Real encoding the solver would accept a model the runtime "
+                + "rounds or rejects (#268)"),
             "==" => Equate(left, right, SharedBaseType("==", BaseTypeOf(left), BaseTypeOf(right))),
             "!=" => _ctx.MkNot(
                 Equate(left, right, SharedBaseType("!=", BaseTypeOf(left), BaseTypeOf(right)))),
