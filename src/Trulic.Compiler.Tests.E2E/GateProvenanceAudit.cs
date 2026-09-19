@@ -1042,12 +1042,17 @@ internal static class GateProvenanceAudit
             ["StringSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins for the string model, one operation per test"),
+            ["SubjectApplicationConsumerE2ETests"] = new(
+                NoClaim, "",
+                "three named fixtures, one per consumer of the call-return index that an `it` "
+                + "subject reaches, each asserting the emitted text its own consumer produces"),
             ["SubjectApplicationEmissionPhaseE2ETests"] = new(
-                StatedUnowned, "EveryEmittedReturnShapeIsCovered",
-                "the four wrapping shapes of a verify subject are hand-kept. Nothing asks "
-                + "FunctionEmitter.BuildReturnType which wrappers it emits, so a fifth one "
-                + "joins the emitter and never joins the table, and the class says so and "
-                + "says what the addition costs"),
+                Closed, "EveryEmittedReturnShapeIsCovered",
+                "the emitted shapes of a verify subject are the cross product of the wrappers "
+                + "FunctionEmitter.BuildReturnType applies, and this test reads those wrapper "
+                + "names out of that method's IL, so a third wrapper demands its cells. The two "
+                + "cells over one shape are routes to it, and their count is asserted separately",
+                Owner.Resolving("Trulic.Compiler.CodeGen.FunctionEmitter", "BuildReturnType")),
             ["SwitchFallThroughGateTests"] = new(
                 Derived, "CorpusModule_HasNoGuardedArmLeftToCloseAMatch",
                 "the corpus modules are read from their directories, so the claim that no "

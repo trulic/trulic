@@ -107,9 +107,11 @@ public static class SubjectApplicationLowerer
     /// <summary>
     /// Rewrites every <c>it</c> occurrence in an assertion's inputs and
     /// expectation to a concrete call to the subject built by
-    /// <paramref name="makeTarget"/>.
+    /// <paramref name="makeTarget"/>. Both module entry points above lower a
+    /// whole module through this, and it is the per-row seam
+    /// <c>SubjectApplicationLowererTests</c> drives.
     /// </summary>
-    public static VerifyAssertion Lower(VerifyAssertion assertion, Func<SourceLocation, AstNode> makeTarget)
+    internal static VerifyAssertion Lower(VerifyAssertion assertion, Func<SourceLocation, AstNode> makeTarget)
     {
         var inputs = assertion.Inputs.Select(i => Rewrite(i, makeTarget)).ToList();
         var expected = LowerExpectation(assertion.Expected, makeTarget);
@@ -117,9 +119,11 @@ public static class SubjectApplicationLowerer
     }
 
     /// <summary>True when any <c>it</c> occurs outside the leading subject
-    /// application — i.e. this assertion needs lowering before it reaches an
-    /// emitter or the property tier.</summary>
-    public static bool ContainsIt(VerifyAssertion assertion) =>
+    /// application. The observable behind "no <c>it</c> survives lowering":
+    /// <c>SubjectApplicationLowererTests</c> asserts it of every fixture before
+    /// and after <see cref="Lower"/>, so a node kind the rewrite below forgets
+    /// fails there instead of reaching an emitter.</summary>
+    internal static bool ContainsIt(VerifyAssertion assertion) =>
         assertion.Inputs.Any(ContainsIt) || ExpectationContainsIt(assertion.Expected);
 
     private static VerifyExpectation LowerExpectation(VerifyExpectation e, Func<SourceLocation, AstNode> mk)

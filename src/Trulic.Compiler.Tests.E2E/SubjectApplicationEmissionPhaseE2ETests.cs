@@ -1,3 +1,4 @@
+using System.Reflection;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -25,7 +26,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// return type stays wrapped, and no single observable shows that.
 /// </para>
 /// <para>
-/// The three wrapped cells are invariant violations, and this grid pins them
+/// The four wrapped cells are invariant violations, and this grid pins them
 /// rather than fixes them: a nested <c>it(args)</c> emits the wrapper itself, so
 /// the C# constant patterns face a <c>Result&lt;,&gt;</c> or
 /// <c>DomainOutcome&lt;&gt;</c> scrutinee (CS0029). That defect is independent
@@ -33,13 +34,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// in <c>artifacts/ship-plan-689/deferred.md</c>.
 /// </para>
 /// <para>
-/// <b>The four shapes are hand-kept, not derived.</b> Nothing here asks
-/// <c>FunctionEmitter.BuildReturnType</c> which wrappers it can emit, so a
-/// FIFTH wrapper would join the emitter and never join this table, and every
-/// cell would stay green while a subject of that shape went unmeasured.
-/// <see cref="EveryEmittedReturnShapeIsCovered"/> holds the counts and the
-/// distinct shapes, so a member cannot leave silently; it cannot report one
-/// that never arrived. Adding a wrapper therefore costs an explicit cell.
+/// <b>The axis is derived from the emitter.</b>
+/// <c>FunctionEmitter.BuildReturnType</c> applies its two wrappers
+/// independently, so it produces 2^2 shapes over one success type, and
+/// <see cref="EveryEmittedReturnShapeIsCovered"/> reads those wrapper names out
+/// of that method's IL. A third wrapper added there demands eight cells and
+/// fails this class until it gets them. The same read holds
+/// <c>CallResultShapeTests.TheWrappersAreExactlyTheOnesTheEmitterCanProduce</c>
+/// in the unit suite; it is taken again here because the two suites are
+/// separate assemblies.
 /// </para>
 /// </summary>
 public class SubjectApplicationEmissionPhaseE2ETests
@@ -127,6 +130,39 @@ public class SubjectApplicationEmissionPhaseE2ETests
                     {{Row}}
                     {
                       emit Flipped.Toggled { Value: b };
+                      return !b;
+                    }
+
+                    """),
+            ]),
+            // Both conditions at once. `BuildReturnType` applies them
+            // independently, so the wrappers compose and the success type sits
+            // two deep.
+            ["emits-and-rejects"] = new("Result<DomainOutcome<bool>, Err>", 1, "invariant-violation CS0029",
+            [
+                ("App.trulic", $$"""
+                    module App
+
+                    union Ev {
+                      Happened
+                    }
+
+                    error Err {
+                      Bad
+                    }
+
+                    pure Flip(b: Boolean): Boolean
+                      rejects Err
+                      check !b rejects Err.Bad
+                      verify "flips false" {
+                        (false) == true
+                      }
+                      verify "refuses true" {
+                        (true) rejects Err.Bad
+                      }
+                    {{Row}}
+                    {
+                      emit Ev.Happened;
                       return !b;
                     }
 
@@ -224,21 +260,81 @@ public class SubjectApplicationEmissionPhaseE2ETests
     }
 
     /// <summary>
-    /// The population, asserted as counts so a cell cannot be deleted to make a
-    /// row green and a new wrapping form cannot arrive unmeasured. Exactly one
-    /// shape is unwrapped, and it is the only one that drops the fallback.
+    /// The population, crossed against the emitter rather than recalled: the
+    /// shapes are the cross product of the wrappers
+    /// <c>FunctionEmitter.BuildReturnType</c> applies, which this reads out of
+    /// that method's IL. A third wrapper there demands eight cells and fails
+    /// here until it gets them.
     /// </summary>
+    /// <remarks>
+    /// The shapes are the population; the cells are routes to them. One shape —
+    /// <c>DomainOutcome&lt;T&gt;</c> — carries two cells, because the emit
+    /// answer has two provenances: this module's own <c>emit</c>, and an
+    /// imported callee's transitive one. Both are required, so both are cells,
+    /// and the count below separates the two questions.
+    /// </remarks>
     [Fact]
     public void EveryEmittedReturnShapeIsCovered()
     {
-        Assert.Equal(4, Cells.Count);
-        Assert.Equal(1, Cells.Values.Count(c => c.Fallbacks == 0));
-        Assert.Equal(3, Cells.Values.Count(c => c.Fallbacks == 1));
-        Assert.Equal(
-            new[] { "DomainOutcome<bool>", "Result<bool, Err>", "bool" },
-            Cells.Values.Select(c => c.EmittedReturn).Distinct()
-                .OrderBy(t => t, StringComparer.Ordinal).ToArray());
-        Assert.All(Cells.Values, c => Assert.Equal(c.Fallbacks == 0, c.EmittedReturn == "bool"));
+        var wrappers = WrappersTheEmitterApplies();
+
+        // Non-vacuity: an IL read that stops finding the literals collapses the
+        // axis, and this must fail rather than pass over an empty one.
+        Assert.Equal(new[] { "DomainOutcome<", "Result<" }, wrappers);
+
+        var shapes = Cells.Values.Select(c => c.EmittedReturn)
+            .Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+
+        // Two wrappers applied independently make four shapes over one success
+        // type. Each must have a cell.
+        Assert.Equal(1 << wrappers.Length, shapes.Length);
+        Assert.All(wrappers, wrapper => Assert.Contains(
+            wrapper, string.Join(" ", shapes), StringComparison.Ordinal));
+
+        // The routes to those shapes, counted so a cell cannot be deleted to
+        // make a theory green.
+        Assert.Equal(5, Cells.Count);
+
+        // A shape is WRAPPED exactly when it opens with a wrapper the emitter
+        // applies, and a wrapped subject is exactly the one that keeps the
+        // fallback. Both halves read the derived wrapper names, so neither can
+        // be satisfied by this table alone.
+        bool Wrapped(Cell cell) =>
+            wrappers.Any(w => cell.EmittedReturn.StartsWith(w, StringComparison.Ordinal));
+        Assert.Equal(1, Cells.Values.Count(c => !Wrapped(c)));
+        Assert.All(Cells.Values, c => Assert.Equal(c.Fallbacks == 0, !Wrapped(c)));
+    }
+
+    /// <summary>
+    /// The generic wrapper names <c>FunctionEmitter.BuildReturnType</c> can
+    /// apply, read out of its IL string literals. The unit suite takes the same
+    /// reading in
+    /// <c>CallResultShapeTests.TheWrappersAreExactlyTheOnesTheEmitterCanProduce</c>;
+    /// it is repeated here because that class sits in another assembly, and a
+    /// grid that recalls its axis is the defect this read prevents.
+    /// </summary>
+    private static string[] WrappersTheEmitterApplies()
+    {
+        var buildReturnType = typeof(CodeGenPipeline).Assembly
+            .GetType("Trulic.Compiler.CodeGen.FunctionEmitter")!
+            .GetMethod("BuildReturnType", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        var il = buildReturnType.GetMethodBody()?.GetILAsByteArray() ?? [];
+        var module = buildReturnType.Module;
+        var literals = new List<string>();
+        for (var i = 0; i < il.Length - 4; i++)
+        {
+            if (il[i] != 0x72) continue; // ldstr
+            try { literals.Add(module.ResolveString(BitConverter.ToInt32(il, i + 1))); }
+            catch (ArgumentException) { }
+        }
+
+        return literals
+            .Where(literal => literal.EndsWith('<'))
+            .Select(literal => literal.TrimStart('{', '0', '}'))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(w => w, StringComparer.Ordinal)
+            .ToArray();
     }
 
     private static List<(string HintName, string SourceText)> Emit(
