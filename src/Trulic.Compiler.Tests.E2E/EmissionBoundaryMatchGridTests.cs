@@ -23,8 +23,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// bounds the position set by the methods that construct a root, and
 /// <see cref="TheVerifyRowSurfaces_AreTheDeclarationKindsTheOwnerCarries"/>
 /// bounds the verify-row surfaces by the declaration kinds the specification
-/// owner dispatches. A new rule or a new lowered position therefore fails a
-/// gate here instead of arriving uncrossed.
+/// owner dispatches. A new rule, or a new method the owner constructs a root in, therefore
+/// fails a gate here instead of arriving uncrossed.
 /// </para>
 /// </summary>
 public class EmissionBoundaryMatchGridTests
