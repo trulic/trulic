@@ -731,10 +731,6 @@ internal static class DecisionTableGenerator
         private readonly ModuleAnalysis _analysis;
         private readonly SmtExprEncoder _encoder;
 
-        // Owns nothing this class disposes: it borrows the caller's context, and
-        // its lifetime is the encoding it wires. Held so the inliner's state
-        // (the recursion guard) lives as long as the encoder it feeds.
-        private readonly SmtEncoder _inliner;
         private readonly Dictionary<string, Expr> _empty = new();
 
         public Encoding(Context ctx, ModuleAnalysis analysis)
@@ -758,7 +754,9 @@ internal static class DecisionTableGenerator
             // tier's inliner (#897). The member-type resolver above and the
             // absent member-check resolver are passed through unchanged, so no
             // projection range and no alias axiom moves.
-            _inliner = SmtEncoder.ForModuleVc(
+            // Not held: the encoder's fallback delegate is bound to the inliner,
+            // so the inliner lives exactly as long as the encoder that needs it.
+            _encoder = SmtEncoder.ForModuleVc(
                 ctx,
                 analysis,
                 (declaringType, member) =>
@@ -772,7 +770,6 @@ internal static class DecisionTableGenerator
                     return analysis.MemberBaseTypeName(declaringType, member);
                 },
                 withMemberChecks: false);
-            _encoder = _inliner.ExprEncoder;
         }
 
         public void Bind(IReadOnlyList<Column> columns)

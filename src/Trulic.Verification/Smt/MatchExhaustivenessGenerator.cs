@@ -227,8 +227,7 @@ internal static class MatchExhaustivenessGenerator
             // The proof tier's inliner: an arm guard may call a same-module
             // function, and a guard this tier cannot state refuses the whole
             // coverage question (#897).
-            using var inliner = SmtEncoder.ForModuleVc(ctx, analysis);
-            var encoder = inliner.ExprEncoder;
+            var encoder = SmtEncoder.ForModuleVc(ctx, analysis);
 
             // The subject is in scope under its own name for every arm's
             // guard. Trulic has no identifier BINDING pattern — the non-variant

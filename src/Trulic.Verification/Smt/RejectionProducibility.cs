@@ -86,8 +86,7 @@ internal static class RejectionProducibility
         using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "false" });
         // The proof tier's inliner: a `check` or a body guard on the path to a
         // rejection site may call a same-module function (#897).
-        using var inliner = SmtEncoder.ForModuleVc(ctx, analysis);
-        var exprEncoder = inliner.ExprEncoder;
+        var exprEncoder = SmtEncoder.ForModuleVc(ctx, analysis);
 
         // Bind parameters as fresh consts and assume each one's refined-alias
         // constraints (#458): a variant is only producible over legal inputs.

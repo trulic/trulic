@@ -222,6 +222,51 @@ public class RefusalCensusTests
     }
 
     /// <summary>
+    /// A call the encoder could not resolve is an <c>UnencodedCall</c>, whatever
+    /// the callee is named.
+    /// </summary>
+    /// <remarks>
+    /// The member table answers for a RECEIVER's intrinsic, and a declaration
+    /// the module's index resolved has no receiver. Reading the name alone would
+    /// file it as a collection gap and inflate the demand #891 and #893 are read
+    /// from.
+    /// </remarks>
+    [Theory]
+    [InlineData("filter")]
+    [InlineData("contains")]
+    [InlineData("map")]
+    [InlineData("Helper")]
+    public void AnUnresolvedCallee_IsACallAndNeverAnIntrinsicMember(string callee)
+    {
+        var bodyless = Assert.Single(CausesMatching(
+            VerificationFailureReason.RefusedOperator,
+            $"refused by check-satisfiability encoder: call to `{callee}` is not encoded by the "
+            + "SMT expression encoder: it has no body to inline"));
+        Assert.Equal("UnencodedCall", NameOf(bodyless));
+
+        var recursive = Assert.Single(CausesMatching(
+            VerificationFailureReason.RefusedOperator,
+            $"refused by check-satisfiability encoder: call to `{callee}` is recursive, and this "
+            + "tier inlines a callee rather than reasoning about a fixed point, so it is not encoded"));
+        Assert.Equal("UnencodedCall", NameOf(recursive));
+    }
+
+    /// <summary>
+    /// The other side of the same line: a member call the encoder RESOLVED
+    /// against a receiver still reads as that receiver's gap.
+    /// </summary>
+    [Fact]
+    public void AResolvedMemberCall_StillReadsAsItsReceiversGap()
+    {
+        var cause = Assert.Single(CausesMatching(
+            VerificationFailureReason.RefusedOperator,
+            "refused by check-satisfiability encoder: call to `containsKey` is not encoded by the "
+            + "SMT expression encoder"));
+
+        Assert.Equal("UnencodedMapMember", NameOf(cause));
+    }
+
+    /// <summary>
     /// A row two arms name is reachable, so the two-match half of
     /// <see cref="EveryDemandRow_NamesExactlyOneCause"/> can fire.
     /// </summary>
@@ -831,7 +876,15 @@ public class RefusalCensusTests
         if (message.Contains("cannot be modeled by the string-hybrid solver", StringComparison.Ordinal))
             matched.Add(RefusalCause.StringRefinementBeyondEquality);
 
-        if (CalleeNamedIn(message) is { } callee) matched.Add(CalleeCause(callee));
+        // A call the encoder could not RESOLVE is never an intrinsic member, so
+        // the member table is not asked about it. Without this an imported pure
+        // function named `map`, `filter` or `contains` would read as a
+        // collection gap, and the census's own note about an unnamed receiver
+        // would silently widen to out-of-module functions.
+        if (CalleeNamedIn(message) is { } callee)
+        {
+            matched.Add(UnresolvedCallee(message) ? RefusalCause.UnencodedCall : CalleeCause(callee));
+        }
 
         // Every `match` form the encoder still declines opens with the construct
         // and the position — "match arm …" or "match over `U` …" — so two
@@ -878,6 +931,24 @@ public class RefusalCensusTests
         }
         return null;
     }
+
+    /// <summary>
+    /// Whether the encoder named a callee it could not RESOLVE, rather than one
+    /// it resolved and could not state.
+    /// </summary>
+    /// <remarks>
+    /// <para>Two of the inliner's three reasons: a callee the module's own index
+    /// RESOLVED and could not inline — no body, or recursion. Each is a property
+    /// of that declaration, so the intrinsic member table has nothing to say
+    /// about it.</para>
+    /// <para>The third reason, a name no function of the module answers, is NOT
+    /// here. A collection intrinsic and an imported function both arrive at it
+    /// as a bare call, so the member table stays the best available reading and
+    /// its documented ambiguity is where that limit is stated.</para>
+    /// </remarks>
+    private static bool UnresolvedCallee(string message) =>
+        message.Contains("it has no body to inline", StringComparison.Ordinal)
+        || message.Contains("is recursive, and this tier inlines a callee", StringComparison.Ordinal);
 
     /// <summary>
     /// The cause an unencodable call names, from the receiver kinds the

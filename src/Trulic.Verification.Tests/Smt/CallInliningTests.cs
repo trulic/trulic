@@ -100,8 +100,8 @@ public class CallInliningTests
         var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Gate");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains(
-            "call to `Positive` is not encoded by the SMT expression encoder: its body is not "
-            + "visible in this module",
+            "call to `Positive` is not encoded by the SMT expression encoder: no function of "
+            + "this module answers that name",
             result.Message,
             StringComparison.Ordinal);
     }
@@ -145,49 +145,129 @@ public class CallInliningTests
     /// decides the verdict.
     /// </summary>
     /// <remarks>
-    /// <para><c>Doubled</c> returns only for <c>x &gt; 0</c>, so every value the
-    /// shape can hold satisfies <c>Doubled(V) &gt; 0</c> and the check
-    /// <c>Doubled(V) &lt; 0</c> excludes them all: the type is uninhabited.
-    /// Drop the assumption and <c>V</c> is free, <c>2V &lt; 0</c> is
-    /// satisfiable, and the uninhabited type reports INHABITED — the same
+    /// <para><c>Shrink</c> returns only for <c>n &gt; 0</c>, so every value the
+    /// shape can hold satisfies <c>Shrink(N) &gt;= 0</c> and the check
+    /// <c>Shrink(N) &lt; 0</c> excludes them all: the type is uninhabited. That
+    /// is the right answer — <c>Holder { N: 0 }</c> cannot be built because
+    /// <c>Shrink</c> rejects it, and <c>Holder { N: 1 }</c> fails Holder's own
+    /// check. Drop the assumption and <c>N</c> is free, <c>N - 1 &lt; 0</c> is
+    /// satisfiable at zero, and the uninhabited type reports INHABITED — the
     /// failure mode an existential VC always has when a fact is missing.</para>
-    /// <para>Driven over a parsed module: a function carrying a <c>check</c>
-    /// answers with a <c>Result</c>, which no <c>check</c> position accepts, so
-    /// no analysis-clean module reaches this on the module-VC tier today. The
-    /// assumption is shared code — <c>ProofRowCalleeCheckPipelineTests</c>
-    /// exercises it end to end on the proof tier — and this pins that the
-    /// module-VC tier records it too.</para>
+    /// <para>The callee rejects with a STRING message, which leaves its return
+    /// unwrapped and callable from a <c>check</c> clause. A callee that DECLARES
+    /// a <c>rejects</c> error type answers with a <c>Result</c> instead, which
+    /// no <c>check</c> position accepts;
+    /// <see cref="ACalleeDeclaringARejectsType_IsRefusedByTheLanguage"/> holds
+    /// that line rather than leaving it to a sentence in a document.</para>
     /// </remarks>
     [Fact]
     public void TheCalleeCheckAssumption_DecidesInhabitation()
     {
-        const string source =
+        var run = Verify(
             "module Call.Narrowed\n\n"
+            + "pure Shrink(n: Integer): Integer\n"
+            + "  check n > 0 rejects \"not positive\"\n"
+            + "  verify \"shrinks\" { (4) == 3 }\n"
+            + "{\n"
+            + "  return n - 1;\n"
+            + "}\n\n"
+            + "shape Holder {\n"
+            + "  N: Integer\n"
+            + "  check Shrink(N) < 0 rejects \"must be negative\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Holder");
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal(VerificationFailureReason.TypeUninhabited, result.Reason);
+    }
+
+    /// <summary>
+    /// A callee that DECLARES a <c>rejects</c> error type answers with a
+    /// <c>Result</c>, and no <c>check</c> position accepts one.
+    /// </summary>
+    /// <remarks>
+    /// The language closes that door, not this tier: the emitted comparison puts
+    /// a <c>Result&lt;long, E&gt;</c> against an integer, which the host refuses.
+    /// So the two rejection forms differ, and only the string-message one reaches
+    /// the inliner.
+    /// </remarks>
+    [Fact]
+    public void ACalleeDeclaringARejectsType_IsRefusedByTheLanguage()
+    {
+        var errors = AnalysisErrorsOf(
+            "module Call.Rejecting\n\n"
             + "error RangeError {\n"
             + "  TooSmall\n"
             + "}\n\n"
             + "pure Doubled(x: Integer): Integer\n"
             + "  rejects RangeError\n"
             + "  check x > 0 rejects RangeError.TooSmall\n"
+            + "  verify \"doubles\" { (1) == 2 }\n"
+            + "  verify \"rejects\" { (0) rejects RangeError.TooSmall }\n"
             + "{\n"
             + "  return x * 2;\n"
             + "}\n\n"
             + "shape Gate {\n"
             + "  V: Integer\n"
             + "  check Doubled(V) < 0 rejects RangeError.TooSmall\n"
-            + "}\n";
+            + "}\n");
 
-        var result = Assert.Single(
-            DischargeParsed(source), r => r.EntryName == "vc.check.Gate");
-
-        Assert.Equal(VerificationState.Failed, result.State);
-        Assert.Equal(VerificationFailureReason.TypeUninhabited, result.Reason);
+        Assert.Contains(
+            errors,
+            e => e.Contains("Result<long, RangeError>", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// The exact whole-number division the proof tier encodes (#807) reaches the
+    /// module-VC tier through the same fallback, so a <c>check</c> clause holding
+    /// one states it instead of refusing.
+    /// </summary>
+    /// <remarks>
+    /// A capability the inliner brings with it: the proof tier's fallback answers
+    /// three node forms, and wiring it in gives the module-VC tier all three.
+    /// <c>EncodeExactIntegerDivision</c> re-checks the exact shape and the
+    /// integer sort on this path too, so a Decimal division still refuses.
+    /// </remarks>
+    [Fact]
+    public void AnExactWholeNumberDivision_EncodesOnTheModuleVcTier()
+    {
+        var run = Verify(
+            "module Call.Rounded\n\n"
+            + "shape Bucket {\n"
+            + "  N: Integer\n"
+            + "  check (N / 2 rounded Floor to 0) > 100 rejects \"too small\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Bucket");
+        Assert.Equal(VerificationState.Verified, result.State);
+    }
+
 
     // ---- harness ------------------------------------------------------------
 
     private static VerifyRun Verify(string source) =>
         Verify([("Module.trulic", source)]);
+    /// <summary>The error diagnostics a module produces, for a case whose point
+    /// is that the language refuses it.</summary>
+    private static List<string> AnalysisErrorsOf(string source)
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(), "trulic-call-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var file = Path.Combine(directory, "Module.trulic");
+            File.WriteAllText(file, source.ReplaceLineEndings("\n"));
+            return VerifyRunner.RunFiles([file]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Message)
+                .ToList();
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 
     /// <summary>
     /// Run a module set through the production pipeline, asserting it is

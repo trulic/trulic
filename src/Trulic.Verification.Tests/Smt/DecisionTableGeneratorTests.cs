@@ -917,7 +917,7 @@ pure Fee(order: Order): String {
     }
 
     [Fact]
-    public void UnencodableLetInitializer_ColumnUntyped_RefusesHonestly_NotFalseResult()
+    public void LetInitializerOverACall_TypesTheColumn_AndTheGuardMakesTheRowTotal()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -939,13 +939,13 @@ pure Grade(x: Integer): Integer {
         // asserted. With the branch guard `s > 0` the single row covers the
         // reachable domain exactly. Before the inliner this Refused on the
         // untyped column; the honest-refusal path it stood for is pinned by
-        // `UnencodableLetInitializer_StillRefusesHonestly` below.
+        // `LetInitializerWithNoAssertableDefinition_RefusesHonestly` below.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
 
     [Fact]
-    public void UnencodableLetInitializer_StillRefusesHonestly()
+    public void LetInitializerWithNoAssertableDefinition_RefusesHonestly()
     {
         // A recursive callee has no fixed point this tier can build, so its
         // defining equality is still unassertable and the table Refuses rather
@@ -4616,7 +4616,7 @@ pure Band(n: Integer, k: Integer): Integer {
     }
 
     [Fact]
-    public void LetOverCallColumn_Plans_ButRefusesOnTheUnencodableDefinition()
+    public void LetOverCallColumn_CarriesItsDefinition_SoTheApparentHoleIsUnreachable()
     {
         // The other half of the propagation. A call TYPES the column, and the
         // tier now also INLINES it (#897), so the defining equality

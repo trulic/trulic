@@ -45,10 +45,6 @@ internal sealed class SmtEncoder : IDisposable
     // not a verdict. Mirrors `ProofRefusalPredicate`'s own visiting set.
     private readonly HashSet<string> _inlining = new(StringComparer.Ordinal);
 
-    // Scratch for the module-VC tier's callee checks on their way to the
-    // domain-axiom seam. One list reused per call rather than per encoder, so
-    // the shared `AssumeChecks` needs no second shape.
-    private readonly List<BoolExpr> _moduleVcCalleeChecks = new();
     private readonly Dictionary<string, FunctionDecl> _functionsByName;
     private readonly ModuleAnalysis _analysis;
     // The shared expression substrate owns the operator / projection /
@@ -153,6 +149,14 @@ internal sealed class SmtEncoder : IDisposable
     /// that only a proof has. The module-VC tier has no antecedent, so they are
     /// recorded as DOMAIN AXIOMS — the seam every module-VC discharge already
     /// drains (#500).</para>
+    /// <para><b>The fallback carries three node forms, not one.</b> Wiring it in
+    /// gives the module-VC tier the whole of <see cref="EncodeProofOnlyNode"/>:
+    /// call inlining, the <c>ReturnStatement</c> unwrapping an inlined body
+    /// needs, and the exact whole-number division of #807. The third is a
+    /// capability a <c>check</c> clause gains — it refused before — and it is
+    /// sound on this path for the reason it is sound on the other:
+    /// <see cref="EncodeExactIntegerDivision"/> re-checks the exact shape and
+    /// the integer sort itself rather than trusting a gate.</para>
     /// <para><b>Why assuming them is sound there.</b> A <c>check</c> says the
     /// callee returns only for arguments that satisfy it, so the inlined value
     /// EXISTS only where they hold. On the existential VC a <c>check</c>
@@ -170,7 +174,19 @@ internal sealed class SmtEncoder : IDisposable
     /// <param name="memberChecks">The same, for the refined-alias axioms (#946):
     /// a generator that passed none keeps passing none, so no axiom appears
     /// that was not there before.</param>
-    internal static SmtEncoder ForModuleVc(
+    /// <remarks>
+    /// Answers with the EXPRESSION encoder, not the encoder that wires it: the
+    /// wiring owns no context and nothing to close, and its lifetime is the
+    /// fallback delegate the expression encoder holds. Handing back a
+    /// disposable no caller may dispose is the shape that goes wrong the day a
+    /// second field joins it.
+    /// </remarks>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "A module-VC encoder borrows the caller's context and creates none, so "
+            + "its Dispose closes nothing. It is kept alive by the fallback delegate the returned "
+            + "expression encoder holds, and it dies with it.")]
+    internal static SmtExprEncoder ForModuleVc(
         Context ctx,
         ModuleAnalysis analysis,
         Func<string, string, string?>? memberType = null,
@@ -183,7 +199,7 @@ internal sealed class SmtEncoder : IDisposable
             ctx,
             analysis,
             memberType ?? analysis.MemberBaseTypeName,
-            withMemberChecks ? memberChecks ?? analysis.MemberAliasChecks : null);
+            withMemberChecks ? memberChecks ?? analysis.MemberAliasChecks : null)._exprEncoder;
     }
 
     private SmtEncoder(
@@ -201,10 +217,6 @@ internal sealed class SmtEncoder : IDisposable
             _ctx, EncodeProofOnlyNode, memberType, new DeclaredEqualityModel(analysis),
             memberChecks, new MatchVariantModel(analysis));
     }
-
-    /// <summary>The wired expression encoder, for a module-VC generator that
-    /// encodes through it directly.</summary>
-    internal SmtExprEncoder ExprEncoder => _exprEncoder;
 
     /// <summary>The proof this encoder was built for, or a stated failure when
     /// it was built for the module-VC tier, which has none.</summary>
@@ -1368,13 +1380,19 @@ internal sealed class SmtEncoder : IDisposable
 
         if (!_functionsByName.TryGetValue(name, out var callee))
         {
-            // The shared substrate's own sentence for an unencodable call, with
-            // the reason appended. One construct says one thing on both tiers,
-            // and the refusal census reads the callee's name off it to tell a
-            // collection gap from a string one (#897).
+            // The shared substrate's own sentence for an unencodable call. One
+            // construct says one thing on both tiers, and the refusal census
+            // reads the callee's name off it to tell a collection gap from a
+            // string one (#897).
+            //
+            // The reason says what this encoder KNOWS — no function of this
+            // module answers the name — and not why. An imported function and a
+            // collection intrinsic both arrive here as a bare call after the
+            // UFCS rewrite, so naming an import would be a claim about the one
+            // the encoder cannot separate from the other.
             throw new EncoderUnknownException(
-                $"call to `{name}` is not encoded by the SMT expression encoder: its body is "
-                + "not visible in this module");
+                $"call to `{name}` is not encoded by the SMT expression encoder: no function of "
+                + "this module answers that name");
         }
 
         if (callee.Params.Count != call.Arguments.Count)
@@ -1414,11 +1432,13 @@ internal sealed class SmtEncoder : IDisposable
         // (#500). `ForModuleVc` states why assuming them is sound there.
         if (_function is null)
         {
+            // A LOCAL, not a field: a check condition may itself hold a call, so
+            // this method re-enters while the list is being filled.
+            var moduleVcFacts = new List<BoolExpr>();
             AssumeChecks(
-                callee.Checks, callEnv, _moduleVcCalleeChecks,
+                callee.Checks, callEnv, moduleVcFacts,
                 guard: _exprEncoder.CurrentPathGuard());
-            foreach (var fact in _moduleVcCalleeChecks) _exprEncoder.RecordCalleeFact(fact);
-            _moduleVcCalleeChecks.Clear();
+            foreach (var fact in moduleVcFacts) _exprEncoder.RecordCalleeFact(fact);
         }
         else
         {
@@ -1446,6 +1466,15 @@ internal sealed class SmtEncoder : IDisposable
         // (#278), so this fires only on source the analyzer should have refused
         // first — and an unguarded inliner would not terminate on it, which is a
         // crash rather than a verdict.
+        //
+        // NO DEPTH OR BREADTH BOUND, and the reason is the language. TRULIC2038
+        // refuses every cycle, so a call graph is finite and acyclic and the
+        // unfolding always terminates. Its SIZE is bounded only by the graph,
+        // so a deep fan-out unfolds once per path — which is the proof tier's
+        // long-standing shape, now also the module-VC tier's. The measurement
+        // that bounds it in practice is the census run itself:
+        // `RefusalCensusTests` discharges every module VC in the tracked corpus,
+        // and it takes about thirty seconds.
         //
         // The guard covers the BODY alone. Arguments are evaluated in the
         // caller's frame before the call, so `Double(Double(n))` is two finite

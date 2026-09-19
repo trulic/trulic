@@ -327,6 +327,13 @@ union RefusalCause {
   /// a callee with no body at all, and a recursive one, which is a finite
   /// unfolding with no fixed point this tier builds. Closing the first means
   /// reading a body across the module boundary.
+  ///
+  /// A name no function of the module answers lands on the COLLECTION and
+  /// string causes below rather than here, and that is the census's one
+  /// ambiguity on this axis: after the UFCS rewrite an imported function and a
+  /// collection intrinsic both arrive as a bare call, so an imported function
+  /// named like a member reads as that member's gap. The census says what the
+  /// member table says, and the member table reads a name.
   UnencodedCall
   /// A member only a `String` carries. Closing it means the string theory, so
   /// the encoder can state length, prefix and slice rather than an opaque sort.
