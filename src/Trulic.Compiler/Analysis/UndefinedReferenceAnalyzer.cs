@@ -174,7 +174,8 @@ public static class UndefinedReferenceAnalyzer
         /// <see cref="SelfMembers"/> is: the name can sit at any depth under the
         /// block. It separates one cause of "not defined" from the rest, because
         /// a bare "not defined" on <c>state</c> contradicts the <c>when</c>
-        /// handler beside it (#619).
+        /// handler beside it. <see cref="Binding.CodeRootKind.ProjectionInit"/>
+        /// states the rule.
         /// </summary>
         public string? InitProjectionName { get; set; }
 
@@ -514,12 +515,11 @@ public static class UndefinedReferenceAnalyzer
     }
 
     /// <summary>
-    /// `state` is the implicit accumulator in every handler, which additionally
-    /// binds its event payload. The `init` block binds neither: it is the fold's
-    /// identity element, so it produces the first state instead of reading one
-    /// (#619, <c>probes/619-state-in-init</c>). The projection name travels on
-    /// the context so the refusal can say which position the name is missing
-    /// from.
+    /// <c>state</c> is the implicit accumulator in every handler, which
+    /// additionally binds its event payload. The <c>init</c> block binds neither
+    /// — see <see cref="Binding.CodeRootKind.ProjectionInit"/>. The projection
+    /// name travels on the context so the refusal can say which position the
+    /// name is missing from.
     /// </summary>
     private static void AnalyzeProjection(ProjectionDecl projection, Context context)
     {
@@ -863,7 +863,7 @@ public static class UndefinedReferenceAnalyzer
         // The accumulator of the enclosing projection, read where the fold has
         // not started. The name IS the projection's, and it binds in every
         // `when` handler, so the generic text would send the author to look for
-        // a typo that is not there (#619).
+        // a typo that is not there.
         if (id.Name == "state" && context.InitProjectionName is { } projectionName)
         {
             context.Diagnostics.Add(new Diagnostic(

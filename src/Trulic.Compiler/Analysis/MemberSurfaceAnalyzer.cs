@@ -90,7 +90,7 @@ internal static class MemberSurfaceAnalyzer
             && analysis.ResolveBaseType(receiver) is { AliasHops: > 0 })
             return null;
         if (member.Object is IdentifierExpr id
-            && IsProjectionStateMember(id.Name, member.MemberName, site, module))
+            && StateMemberBelongsToAnotherOwner(id.Name, member.MemberName, site, module))
             return null;
         if (EmitterUsesMappedBuiltInOwner(receiver, analysis, builtInNamesOwnedInCSharp))
             return (member.MemberName, MemberLocation(member));
@@ -166,7 +166,7 @@ internal static class MemberSurfaceAnalyzer
                     path.Location, path.End, count - 1)))
                 continue;
             if (count == 2
-                && IsProjectionStateMember(path.Parts[0], path.Parts[1], site, module))
+                && StateMemberBelongsToAnotherOwner(path.Parts[0], path.Parts[1], site, module))
                 continue;
             var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
             if (count == path.Parts.Count && called)
@@ -329,17 +329,45 @@ internal static class MemberSurfaceAnalyzer
         new(path.Location.Line,
             path.Location.Column + path.Parts.Take(index).Sum(part => part.Length + 1));
 
-    private static bool IsProjectionStateMember(
+    /// <summary>
+    /// Whether a member of <c>state</c> answers to an owner other than this
+    /// one. Two cases, and they are opposite.
+    /// <para>
+    /// Inside a <c>when</c> handler the accumulator IS a value, and its fields
+    /// are the ones the projection's <c>init</c> block assigns — a state shape
+    /// the module need not declare — so a member that block assigns is declared
+    /// by Trulic after all.
+    /// </para>
+    /// <para>
+    /// Inside the <c>init</c> block the accumulator is not a value at all (see
+    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>), so
+    /// <see cref="UndefinedReferenceAnalyzer"/> refuses the name and owns the
+    /// whole construct. A member refusal beside it would name a field the state
+    /// shape does declare, which is why this decline is not left to the type
+    /// resolution above. The decline names the POSITION rather than asking
+    /// whether the receiver has a type: an unbound receiver in a lowered
+    /// <c>verify</c> row is refused here on purpose, which
+    /// <c>VerifyRowStateScopeTests</c> holds in both directions.
+    /// </para>
+    /// <para>
+    /// The <c>init</c> block is matched by LOCATION, because
+    /// <see cref="BoundSite.Root"/> can be a reconstructed tree.
+    /// </para>
+    /// </summary>
+    private static bool StateMemberBelongsToAnotherOwner(
         string receiver,
         string member,
         BoundSite site,
         ModuleDecl module)
     {
-        if (receiver != "state" || !site.Scope.TryGetValue(receiver, out var stateType))
+        if (receiver != "state")
             return false;
-        var projection = module.Declarations
-            .OfType<ProjectionDecl>()
-            .SingleOrDefault(candidate => candidate.Name == stateType);
+        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
+        if (projections.Any(candidate => candidate.InitBlock.Location == site.Root.Location))
+            return true;
+        if (!site.Scope.TryGetValue(receiver, out var stateType))
+            return false;
+        var projection = projections.SingleOrDefault(candidate => candidate.Name == stateType);
         return projection?.InitBlock.TrailingExpr is ConstructExpr init
             && init.Assignments.Any(assignment =>
                 assignment.Path.Count > 0 && assignment.Path[0] == member);

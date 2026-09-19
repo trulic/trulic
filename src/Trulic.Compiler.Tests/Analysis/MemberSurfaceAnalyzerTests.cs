@@ -401,6 +401,64 @@ public class MemberSurfaceAnalyzerTests
         Assert.Contains("'HostValue'", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// #619 — `state` in an `init` block is refused ONCE. The block binds no
+    /// accumulator, so the receiver is not a value and this analyzer declines:
+    /// a member refusal beside TRULIC2002 would name `Stage`, which `Box` does
+    /// declare. The whole code set is asserted, because a second error here is
+    /// exactly the regression. `probes/619-state-in-init` carries the module.
+    /// </summary>
+    [Fact]
+    public void ProjectionInitState_IsRefusedOnceAndNotAsAMember()
+    {
+        var errors = Analyze("""
+            module Test.MemberInitState
+            union Phase { Open, Closed }
+            union Ev { Tick }
+            shape Box { Stage: Phase }
+            projection Box handles Ev {
+              init {
+                Stage: match state.Stage {
+                  Open => Phase.Closed
+                  Closed => Phase.Open
+                },
+              }
+              when Tick(evt) { return state; }
+            }
+            """);
+
+        Assert.Equal(
+            ["TRULIC2002"],
+            errors.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Code).Distinct(StringComparer.Ordinal)
+                .OrderBy(code => code, StringComparer.Ordinal));
+        Assert.Single(errors, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    /// <summary>
+    /// The decline above names the POSITION, not "the receiver has no type". A
+    /// `verify` row binds no `state` either, and the member form there stays
+    /// refused. `VerifyRowStateScopeTests` holds the same pair through emit.
+    /// </summary>
+    [Fact]
+    public void StateMemberInAProjectionVerifyRow_StaysRefused()
+    {
+        var errors = Analyze("""
+            module Test.MemberRowState
+            union Ev { Tick }
+            shape Box { Count: Integer }
+            projection Box handles Ev {
+              init { Count: 0, }
+              when Tick(evt) { return state with { Count: state.Count + 1 }; }
+              verify "a row naming state" {
+                [ Ev.Tick ] is { Count: state.Count }
+              }
+            }
+            """);
+
+        Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
+    }
+
     private static IReadOnlyList<Diagnostic> Analyze(string source)
     {
         var module = TrulicParser.Parse(source);

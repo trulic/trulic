@@ -397,7 +397,8 @@ internal sealed class DocumentSymbolWalker
         if (projection.Rejects is not null)
             WalkTypeRef(projection.Rejects);
 
-        // `init` produces the first state, so it binds no accumulator (#619).
+        // `init` binds no accumulator; `probes/619-state-in-init` and
+        // `docs/language-reference.md` §3.14 state why.
         WithLocals(projection.Name, [], () => WalkBlock(projection.InitBlock));
 
         // `state` inside handlers is the projection's shape (same name by convention)

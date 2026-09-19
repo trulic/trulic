@@ -139,8 +139,8 @@ public static class TraitEqualityAnalyzer
     /// body (#397 case 4). The scope mirrors <c>TransitionAnalyzer.ProjectionScope</c>:
     /// a handler binds the implicit <c>state</c> accumulator typed by the
     /// projection's state shape, plus its event-payload binding typed by its
-    /// event variant. The <c>init</c> block binds neither — it produces the first
-    /// state, so the accumulator does not exist there (#619).
+    /// event variant. The <c>init</c> block binds neither — see
+    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
     /// </summary>
     private static void WalkProjection(
         ProjectionDecl projection, SymbolTable table, List<Diagnostic> diagnostics)

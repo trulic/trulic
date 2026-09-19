@@ -779,10 +779,11 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// #365 for a projection's <c>init</c> block and <c>when</c> handler bodies:
-    /// the implicit <c>state</c> accumulator is typed by the projection's state
-    /// shape, so <c>state with { Status: … }</c> on a governed shape is flagged
-    /// exactly as in a function body.
+    /// #365 for a projection's <c>when</c> handler bodies: the implicit
+    /// <c>state</c> accumulator is typed by the projection's state shape, so
+    /// <c>state with { Status: … }</c> on a governed shape is flagged exactly as
+    /// in a function body. The <c>init</c> block is walked too, and it binds no
+    /// accumulator — see <see cref="Binding.CodeRootKind.ProjectionInit"/>.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         ProjectionDecl projection, SymbolTable symbols) =>
@@ -803,8 +804,8 @@ public static class TransitionAnalyzer
     /// <summary>The typed value scope of a projection root: inside a
     /// <c>when</c> handler, the implicit <c>state</c> accumulator, typed by the
     /// projection's state shape. The <c>init</c> block
-    /// (<paramref name="handler"/> null) binds nothing — it produces the first
-    /// state, so the accumulator does not exist there (#619). A handler's
+    /// (<paramref name="handler"/> null) binds nothing — see
+    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>. A handler's
     /// event-payload binding is a variant value with no <see cref="TypeRef"/> of
     /// its own, so it stays unbound (and un-binds a colliding <c>state</c> name
     /// honestly).</summary>
@@ -1528,7 +1529,8 @@ public static class TransitionAnalyzer
     /// block and <c>when</c> handler bodies. Each handler binds its event payload
     /// (<c>when Bump(evt)</c>) and the implicit <c>state</c> accumulator, so a
     /// non-exhaustive <c>match</c> in a handler is diagnosed exactly as in a
-    /// function body.
+    /// function body. The <c>init</c> block binds neither — see
+    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
         ProjectionDecl projection, SymbolTable symbols)
@@ -1606,9 +1608,8 @@ public static class TransitionAnalyzer
     /// The value scope visible inside a projection handler: the implicit
     /// <c>state</c> accumulator, typed by the projection's state shape, plus the
     /// handler's event-payload binding, typed by the event variant name. The
-    /// <c>init</c> block (<paramref name="handler"/> null) binds nothing: it is
-    /// the fold's identity element, so it produces the first state instead of
-    /// reading one (#619).
+    /// <c>init</c> block (<paramref name="handler"/> null) binds nothing — see
+    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
     /// </summary>
     private static Dictionary<string, string> ProjectionScope(ProjectionDecl projection, WhenHandler? handler)
     {

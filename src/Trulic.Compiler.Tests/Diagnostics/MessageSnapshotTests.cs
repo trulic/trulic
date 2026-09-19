@@ -319,6 +319,40 @@ public class MessageSnapshotTests
                 }
                 """,
 
+            // #619 — the refusal's text IS the deliverable: it must send the
+            // author to the `when` handler rather than to a typo. The whole
+            // rendered output is pinned, so the sentence cannot regress to the
+            // generic one, and a second diagnostic beside it shows up here.
+            ["semantic-state-in-projection-init"] = """
+                module Test.Sem
+
+                union Phase {
+                  Open
+                  Closed
+                }
+
+                union Ev {
+                  Tick
+                }
+
+                shape Box {
+                  Stage: Phase
+                }
+
+                projection Box handles Ev {
+                  init {
+                    Stage: match state.Stage {
+                      Open => Phase.Closed
+                      Closed => Phase.Open
+                    },
+                  }
+
+                  when Tick(evt) {
+                    return state;
+                  }
+                }
+                """,
+
             ["semantic-tag-assertion-impossible"] = """
                 module Test.Sem
 
