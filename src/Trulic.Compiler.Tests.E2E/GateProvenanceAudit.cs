@@ -1135,6 +1135,11 @@ internal static class GateProvenanceAudit
                 + "carrying the reason nothing outside answers for its members; the verify "
                 + "context axis is closed against the specification-root owner. The separate "
                 + "expression-node claim derives its population from the AST and emitter IL"),
+            ["VerifyRowStateScopeTests"] = new(
+                NoClaim, "",
+                "two named fixtures for one measurement, each pinning its own classification "
+                + "through the probe corpus classifier — the bare spelling that reaches Roslyn "
+                + "and the member spelling the analyzer refuses"),
             ["WithExpressionTargetTypingE2ETests"] = new(
                 NoClaim, "",
                 "two shapes that did not compile, each asserted by building"),

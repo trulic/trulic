@@ -67,6 +67,8 @@
 603-total-call-result-match
 612-foreign-variant-value-position
 613-error-typed-match-subject
+619-state-in-init
+619-state-outside-init
 620-alias-index-scope
 620-alias-of-error-table-column
 620-alias-of-union-match-subject

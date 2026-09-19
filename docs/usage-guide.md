@@ -546,7 +546,8 @@ projection CustomerDashboard handles OrderEvent {
 
 - `init` defines the starting state
 - `when` handlers match each event variant
-- `state` refers to the current accumulated state
+- `state` refers to the current accumulated state, inside a `when` handler only —
+  `init` produces the first state, so it reads no accumulator (`TRULIC2002`)
 - Every variant in the event union must be handled
 
 ## 12. Traits

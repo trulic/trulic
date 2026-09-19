@@ -168,6 +168,17 @@ public static class UndefinedReferenceAnalyzer
         /// <summary>The host the receiver denotes, for the refusal's text.</summary>
         public string SelfHostName { get; set; } = "";
 
+        /// <summary>
+        /// The projection whose <c>init</c> block is being walked — null
+        /// everywhere else. Set on the context for the same reason
+        /// <see cref="SelfMembers"/> is: the name can sit at any depth under the
+        /// block. It separates one cause of "not defined" from the rest, because
+        /// a bare "not defined" on <c>state</c> contradicts the <c>when</c>
+        /// handler beside it. <see cref="Binding.CodeRootKind.ProjectionInit"/>
+        /// states the rule.
+        /// </summary>
+        public string? InitProjectionName { get; set; }
+
         private HashSet<string>? _variantNames;
         private List<string>? _functionNames;
         private HashSet<string>? _qualifiedHeads;
@@ -503,11 +514,19 @@ public static class UndefinedReferenceAnalyzer
             Walk(argument, scope, context);
     }
 
+    /// <summary>
+    /// <c>state</c> is the implicit accumulator in every handler, which
+    /// additionally binds its event payload. The <c>init</c> block binds neither
+    /// — see <see cref="Binding.CodeRootKind.ProjectionInit"/>. The projection
+    /// name travels on the context so the refusal can say which position the
+    /// name is missing from.
+    /// </summary>
     private static void AnalyzeProjection(ProjectionDecl projection, Context context)
     {
-        // `state` is the implicit accumulator in init and every handler; each
-        // handler additionally binds its event payload.
-        WalkBlock(projection.InitBlock, Scope(["state"]), context);
+        context.InitProjectionName = projection.Name;
+        WalkBlock(projection.InitBlock, Scope([]), context);
+        context.InitProjectionName = null;
+
         foreach (var handler in projection.Handlers)
             WalkBlock(handler.Body, Scope(["state", handler.BindingName]), context);
     }
@@ -840,6 +859,22 @@ public static class UndefinedReferenceAnalyzer
         // contexts), or a type name (constructor/receiver positions).
         if (context.IsFunction(id.Name) || context.VariantNames.Contains(id.Name) || context.IsTypeName(id.Name))
             return;
+
+        // The accumulator of the enclosing projection, read where the fold has
+        // not started. The name IS the projection's, and it binds in every
+        // `when` handler, so the generic text would send the author to look for
+        // a typo that is not there.
+        if (id.Name == "state" && context.InitProjectionName is { } projectionName)
+        {
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UndefinedSymbol,
+                $"Value 'state' is not defined in the 'init' block of projection "
+                    + $"'{projectionName}': 'init' produces the first state, so there is no "
+                    + "accumulated state to read; 'state' binds in every 'when' handler",
+                DiagnosticSeverity.Error,
+                id.Location));
+            return;
+        }
 
         var candidates = new List<string>(scope);
         candidates.AddRange(context.FunctionNames);

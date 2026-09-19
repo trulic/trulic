@@ -401,6 +401,121 @@ public class MemberSurfaceAnalyzerTests
         Assert.Contains("'HostValue'", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// #619 — `state` in an `init` block is refused ONCE. The block binds no
+    /// accumulator, so the receiver is not a value and this analyzer declines:
+    /// a member refusal beside TRULIC2002 would name `Stage`, which `Box` does
+    /// declare. The whole code set is asserted, because a second error here is
+    /// exactly the regression. `probes/619-state-in-init` carries the module.
+    /// </summary>
+    [Fact]
+    public void ProjectionInitState_IsRefusedOnceAndNotAsAMember()
+    {
+        var errors = Analyze("""
+            module Test.MemberInitState
+            union Phase { Open, Closed }
+            union Ev { Tick }
+            shape Box { Stage: Phase }
+            projection Box handles Ev {
+              init {
+                Stage: match state.Stage {
+                  Open => Phase.Closed
+                  Closed => Phase.Open
+                },
+              }
+              when Tick(evt) { return state; }
+            }
+            """);
+
+        Assert.Equal(
+            ["TRULIC2002"],
+            errors.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Code).Distinct(StringComparer.Ordinal)
+                .OrderBy(code => code, StringComparer.Ordinal));
+        Assert.Single(errors, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    /// <summary>
+    /// The decline above asks whether the name is BOUND, not only where it sits.
+    /// An author may bind `state` inside `init` as a `match` arm payload, and its
+    /// members then answer to this analyzer as any other value's do.
+    /// `probes/619-state-outside-init` pins the legal member read through emit.
+    /// </summary>
+    [Fact]
+    public void ProjectionInitArmBindingNamedState_HasItsMembersChecked()
+    {
+        var errors = Analyze("""
+            module Test.MemberInitArmState
+            union Ev { Tick }
+            shape Inner { Amount: Integer }
+            union Seed { Holds(Payload: Inner), Empty }
+            shape Box { Count: Integer }
+            projection Box handles Ev {
+              init {
+                Count: match Seed.Empty {
+                  Holds(state) => state.Missing
+                  Empty => 0
+                },
+              }
+              when Tick(evt) { return state; }
+            }
+            """);
+
+        Assert.Equal(
+            ["TRULIC2123"],
+            errors.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Code).Distinct(StringComparer.Ordinal)
+                .OrderBy(code => code, StringComparer.Ordinal));
+    }
+
+    /// <summary>The same question for the other binder `init` admits.</summary>
+    [Fact]
+    public void ProjectionInitLambdaParameterNamedState_HasItsMembersChecked()
+    {
+        var errors = Analyze("""
+            module Test.MemberInitLambdaState
+            union Ev { Tick }
+            shape Inner { Amount: Integer }
+            shape Box { Count: Integer }
+            projection Box handles Ev {
+              init {
+                Count: [Inner { Amount: 1 }].map(state => state.Missing).length,
+              }
+              when Tick(evt) { return state; }
+            }
+            """);
+
+        Assert.Equal(
+            ["TRULIC2123"],
+            errors.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Code).Distinct(StringComparer.Ordinal)
+                .OrderBy(code => code, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The decline above names the POSITION, not "the receiver has no type". A
+    /// `verify` row binds no `state` either, and the member form there stays
+    /// refused. `VerifyRowStateScopeTests` holds the same pair through emit.
+    /// </summary>
+    [Fact]
+    public void StateMemberInAProjectionVerifyRow_StaysRefused()
+    {
+        var errors = Analyze("""
+            module Test.MemberRowState
+            union Ev { Tick }
+            shape Box { Count: Integer }
+            projection Box handles Ev {
+              init { Count: 0, }
+              when Tick(evt) { return state with { Count: state.Count + 1 }; }
+              verify "a row naming state" {
+                [ Ev.Tick ] is { Count: state.Count }
+              }
+            }
+            """);
+
+        Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
+    }
+
     private static IReadOnlyList<Diagnostic> Analyze(string source)
     {
         var module = TrulicParser.Parse(source);

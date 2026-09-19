@@ -137,22 +137,25 @@ public static class TraitEqualityAnalyzer
     /// Walks a projection's <c>init</c> block and each <c>when</c> handler body,
     /// which codegen lowers via <c>ExpressionEmitter</c> exactly like a function
     /// body (#397 case 4). The scope mirrors <c>TransitionAnalyzer.ProjectionScope</c>:
-    /// the implicit <c>state</c> accumulator typed by the projection's state shape,
-    /// plus the handler's event-payload binding typed by its event variant.
+    /// a handler binds the implicit <c>state</c> accumulator typed by the
+    /// projection's state shape, plus its event-payload binding typed by its
+    /// event variant. The <c>init</c> block binds neither — see
+    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
     /// </summary>
     private static void WalkProjection(
         ProjectionDecl projection, SymbolTable table, List<Diagnostic> diagnostics)
     {
-        var initScope = new Dictionary<string, string>(System.StringComparer.Ordinal)
-        {
-            ["state"] = projection.Name,
-        };
-        Walk(projection.InitBlock, initScope, table, diagnostics);
+        Walk(
+            projection.InitBlock,
+            new Dictionary<string, string>(System.StringComparer.Ordinal),
+            table,
+            diagnostics);
 
         foreach (var handler in projection.Handlers)
         {
-            var handlerScope = new Dictionary<string, string>(initScope, System.StringComparer.Ordinal)
+            var handlerScope = new Dictionary<string, string>(System.StringComparer.Ordinal)
             {
+                ["state"] = projection.Name,
                 [handler.BindingName] = handler.EventVariantName,
             };
             Walk(handler.Body, handlerScope, table, diagnostics);
