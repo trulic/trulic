@@ -827,4 +827,41 @@ public class SymbolGraphTests
         Assert.Equal(2, byKind[SymbolKind.Tag]);      // PII, Audited
         Assert.Equal(1, byKind[SymbolKind.Example]);  // Person.Standard
     }
+
+    /// <summary>
+    /// #619 — the graph binds <c>state</c> where the language binds it. An
+    /// <c>init</c> block produces the first state, so a <c>state</c> written
+    /// there names no local and the graph reports no reference for it. The
+    /// handler's two reads stay.
+    /// </summary>
+    [Fact]
+    public void Projection_StateIsALocalOfTheHandlersOnly()
+    {
+        var graph = BuildGraph(("file:///proj.trulic", """
+            module Refs.Proj
+
+            union Evt {
+              Bump
+            }
+
+            shape Counter {
+              Count: Integer
+            }
+
+            projection Counter handles Evt {
+              init {
+                Count: state.Count,
+              }
+
+              when Bump(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+            }
+            """));
+
+        var references = graph.GetReferences(
+            new SymbolKey(SymbolKind.Local, "Refs.Proj", "Counter", "state"));
+
+        Assert.Equal([17, 17], references.Select(r => r.Span.Line).OrderBy(line => line));
+    }
 }

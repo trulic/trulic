@@ -98,4 +98,28 @@ public class CodeRootKindTests
         foreach (var kind in Enum.GetValues<CodeRootKind>())
             Assert.True(byKind.ContainsKey(kind), $"fixture lowers no {kind} root");
     }
+
+    /// <summary>
+    /// #619 — `init` is the fold's identity element, so it binds nothing, while
+    /// a handler binds the accumulator and its event payload. The init root
+    /// keeps its kind and its empty guard set, so no verification condition
+    /// moves. <c>probes/619-state-in-init</c> records the emitted CS0103 the
+    /// bound name produced.
+    /// </summary>
+    [Fact]
+    public void ProjectionRoots_BindStateInAHandlerOnly()
+    {
+        var module = TrulicParser.Parse(Fixture);
+        var roots = CodeRootEnumerator.Enumerate(module).ToList();
+
+        var init = Assert.Single(roots, root => root.Kind == CodeRootKind.ProjectionInit);
+        Assert.Empty(init.Scope);
+        Assert.Empty(init.InitialGuards);
+
+        var handler = Assert.Single(roots, root => root.Kind == CodeRootKind.ProjectionHandler);
+        Assert.Equal(
+            ["evt", "state"],
+            handler.Scope.Keys.OrderBy(name => name, StringComparer.Ordinal));
+        Assert.Equal("Counter", handler.Scope["state"]);
+    }
 }
