@@ -1456,7 +1456,7 @@
             },
             {
               "name": "UnencodedCall",
-              "docs": "A call the encoder cannot inline. A call to a visible same-module\nfunction IS inlined, on every tier, so what remains is a callee whose\nbody this module cannot see — imported, or reached through an extern —\na callee with no body at all, and a recursive one, which is a finite\nunfolding with no fixed point this tier builds. Closing the first means\nreading a body across the module boundary.\n\nA name no function of the module answers lands on the COLLECTION and\nstring causes below rather than here, and that is the census's one\nambiguity on this axis: after the UFCS rewrite an imported function and a\ncollection intrinsic both arrive as a bare call, so an imported function\nnamed like a member reads as that member's gap. The census says what the\nmember table says, and the member table reads a name."
+              "docs": "A call the encoder cannot inline. A call to a visible same-module\nfunction IS inlined, on every tier, so what remains is a callee whose\nbody this module cannot see — imported, or reached through an extern —\na callee with no body at all, and a recursive one, which is a finite\nunfolding with no fixed point this tier builds. Closing the first means\nreading a body across the module boundary.\n\nA name no function of the module answers lands on the COLLECTION and\nstring causes below rather than here, and the split is exact rather than\na guess. After the UFCS rewrite an imported function and a collection\nintrinsic both arrive as a bare call, but the two name spaces cannot\nmeet: a function name is a capitalised identifier — anything else is\nTRULIC1001 at the declaration, \"expected a name after `pure` to name the\nfunction\" — while every intrinsic member name is lower case\n(`IntrinsicMemberCalls.CollectionAndStringNames`). So a bare name the\nmember table answers IS the member, and no imported function can be\nspelled to look like one."
             },
             {
               "name": "UnencodedStringMember",
@@ -1480,7 +1480,7 @@
             },
             {
               "name": "StringRefinementBeyondEquality",
-              "docs": "A `String` column carries a refinement past equality and membership, and\nthe string-hybrid solver states neither length nor format nor ordering.\nThe string theory closes it."
+              "docs": "A `String` column carries a refinement the string-hybrid solver cannot\nstate. It states equality and membership over string literals, and\n`.length` against an integer literal; what remains is format (`matches`),\nprefix and suffix tests, ordering between strings, a comparison against a\nnon-literal, and any relation between two string columns. The string\ntheory closes those."
             },
             {
               "name": "NonExactDecimalDivision",

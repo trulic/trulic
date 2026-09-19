@@ -329,11 +329,15 @@ union RefusalCause {
   /// reading a body across the module boundary.
   ///
   /// A name no function of the module answers lands on the COLLECTION and
-  /// string causes below rather than here, and that is the census's one
-  /// ambiguity on this axis: after the UFCS rewrite an imported function and a
-  /// collection intrinsic both arrive as a bare call, so an imported function
-  /// named like a member reads as that member's gap. The census says what the
-  /// member table says, and the member table reads a name.
+  /// string causes below rather than here, and the split is exact rather than
+  /// a guess. After the UFCS rewrite an imported function and a collection
+  /// intrinsic both arrive as a bare call, but the two name spaces cannot
+  /// meet: a function name is a capitalised identifier — anything else is
+  /// TRULIC1001 at the declaration, "expected a name after `pure` to name the
+  /// function" — while every intrinsic member name is lower case
+  /// (`IntrinsicMemberCalls.CollectionAndStringNames`). So a bare name the
+  /// member table answers IS the member, and no imported function can be
+  /// spelled to look like one.
   UnencodedCall
   /// A member only a `String` carries. Closing it means the string theory, so
   /// the encoder can state length, prefix and slice rather than an opaque sort.
@@ -351,9 +355,12 @@ union RefusalCause {
   /// A decision-table column whose declared type reaches no encodable sort — a
   /// union, an enum, a date. A datatype sort for the column closes it.
   UnencodableTableColumn
-  /// A `String` column carries a refinement past equality and membership, and
-  /// the string-hybrid solver states neither length nor format nor ordering.
-  /// The string theory closes it.
+  /// A `String` column carries a refinement the string-hybrid solver cannot
+  /// state. It states equality and membership over string literals, and
+  /// `.length` against an integer literal; what remains is format (`matches`),
+  /// prefix and suffix tests, ordering between strings, a comparison against a
+  /// non-literal, and any relation between two string columns. The string
+  /// theory closes those.
   StringRefinementBeyondEquality
   /// `/` whose operands are not statically exact. Under the Decimal-as-Real
   /// encoding the solver would accept a model the runtime rounds or rejects,
