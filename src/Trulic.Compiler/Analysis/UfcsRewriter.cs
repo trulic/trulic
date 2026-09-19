@@ -1938,10 +1938,18 @@ internal static class UfcsRewriter
     /// </para>
     /// <para>
     /// <c>DomainOutcome&lt;T&gt;</c> — the wrapper an <c>emit</c>ting function
-    /// gets — is deliberately NOT handled: <c>IntentInferrer</c> needs the
-    /// module set to see a transitive emit, and this pass is called without one
-    /// on the manifest path. Narrowing it blindly would be the guess this rule
-    /// exists to prevent.
+    /// gets — comes from <see cref="_calleeEmits"/>, which
+    /// <see cref="IntentInferrer"/> answers over the module set the caller
+    /// supplies. A callee with no entry there is NOT DETERMINED and declines;
+    /// narrowing it blindly would be the guess this rule exists to prevent.
+    /// </para>
+    /// <para>
+    /// The verify subject keyword reaches this method: <c>ManifestEmitter</c>
+    /// lowers <c>it(args)</c> to a call on the function under test before the
+    /// rewrite runs, so the subject of a <c>match it(x)</c> is typed here and
+    /// carries its wrapper (#651).
+    /// <c>SubjectApplicationEmissionPhaseE2ETests</c> crosses the four emitted
+    /// shapes against the fallback the switch keeps.
     /// </para>
     /// </summary>
     private static TypeRef? CallResultType(FunctionDecl callee)

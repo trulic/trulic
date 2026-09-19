@@ -1,0 +1,44 @@
+module App
+
+// COMMITTED BROKEN. The residue #651 measured and did not fix.
+//
+// `it(args)` lowers to a plain call on the function under test. `Flip` rejects,
+// so its emitted signature is `Result<bool, Err>`, and the lowering inserts no
+// unwrap — the C# constant patterns face the wrapper, and Roslyn refuses them
+// (CS0029). `ManifestEmitter` unwraps the row's OWN subject result; a NESTED
+// application gets no such treatment. An emitting subject fails the same way
+// through `DomainOutcome<bool>`.
+//
+// The fallback arm is correct here and stays: a wrapper is not a Boolean, so the
+// literal pair does not close the switch. #651 changed which subjects keep the
+// arm; it left this status where it was, in both directions.
+//
+// Either answer is a language decision. The lowering can unwrap, and a rejection
+// inside a row then has no reporting path; or the compiler can refuse the form
+// with a diagnostic of its own.
+//
+// `expected.txt` cites the pull request that measured this, per probes/README.md
+// — no issue exists yet. The number there is a placeholder the publisher
+// replaces. `SubjectApplicationEmissionPhaseE2ETests` holds the whole wrapping
+// grid, and `651-` names the round this came out of, as `602-` does next door.
+
+error Err {
+  Bad
+}
+
+pure Flip(b: Boolean): Boolean
+  rejects Err
+  check !b rejects Err.Bad
+  verify "flips false" {
+    (false) == true
+  }
+  verify "refuses true" {
+    (true) rejects Err.Bad
+  }
+  verify "`it` applied inside a match subject" {
+    (match it(false) { true => false
+      false => true }) == true
+  }
+{
+  return !b;
+}
