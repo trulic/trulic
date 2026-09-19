@@ -1,0 +1,38 @@
+// The control: the same program with the union declared here. It always
+// reported TRULIC2095, which is what makes the imported spelling's silence a
+// defect and not a design.
+module P622.Local
+
+union Grade {
+    Pass
+    Fail
+}
+
+union Ev {
+    Scored(G: Grade)
+}
+
+error Boom {
+    Bad
+}
+
+shape Tally {
+    Passed: Integer
+}
+
+pure Risky(g: Grade): Integer
+    rejects Boom
+{
+    return 1;
+}
+
+projection Tally handles Ev {
+    init {
+        Passed: 0,
+    }
+
+    when Scored(evt) {
+        let g = Grade.Pass;
+        return state with { Passed: g.Risky() };
+    }
+}

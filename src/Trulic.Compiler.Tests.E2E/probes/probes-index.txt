@@ -73,6 +73,7 @@
 620-guarded-match-selective-alias
 620-selective-alias-hidden-base
 621-match-in-shape-check
+622-an-imported-union-typed-receiver
 625-repeated-binder-across-table-columns
 625-repeated-binder-in-one-match-pattern
 628-transition-name-captures-emitted-type
