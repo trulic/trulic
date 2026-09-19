@@ -1,7 +1,8 @@
 module Probe.UnresolvedExampleValue
 
-// The same break through the example-value path: `none` names nothing, and the
-// Option field's example assignment lowers it verbatim (#712).
+// The same break through the example-value path: `none` names nothing. The
+// example assignment is lowered by `ShapeEmitter`, so the reference is refused
+// at the emission boundary (#712, #600).
 shape Thing {
   Total: Integer
   Note: Option<String>

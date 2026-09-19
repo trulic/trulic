@@ -678,6 +678,17 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "every verify row of ONE kitchen-sink fixture, with the row count pinned. That "
                 + "is a claim about the fixture, not about a population"),
+            ["EmissionBoundaryMatchGridTests"] = new(
+                Closed, "TheRuleAxis_IsEveryCodeThePerMatchRuleLayerReports",
+                "both axes are hand-kept enums, and each is crossed against an owner outside "
+                + "this assembly: the rule axis against every TRULIC code the per-match rule "
+                + "layer loads, read from the IL of TransitionAnalyzer.CheckMatch and the "
+                + "Check… methods it reaches, with the one code it reports and the grid does "
+                + "not cross recorded by name and reason; the position axis against the "
+                + "match-bearing roots ExpressionRootEnumerator.EmittedRoots answers for. Each "
+                + "cell's expected code set is MEASURED in the function-body position rather "
+                + "than written down twice",
+                Owner.Resolving("Trulic.Compiler.Analysis.TransitionAnalyzer", "CheckMatch")),
             ["EmittedCodeExecutionTests"] = new(
                 NoClaim, "",
                 "full-pipeline execution pins, one generated function per test"),
@@ -810,6 +821,10 @@ internal static class GateProvenanceAudit
                 + "answers back, so a built-in name in neither the axis nor its exclusion list "
                 + "is outside the biconditional rather than inside and failing it. The class "
                 + "says the list cannot drift from the policy's, and nothing holds that"),
+            ["LoweredRootReferenceSilenceTests"] = new(
+                NoClaim, "",
+                "one module per reference form a lowered non-executable root may legally carry, "
+                + "each named by its form; the two turnstiles name their own subject"),
             ["ManifestClaimDescriptorE2ETests"] = new(
                 NoClaim, "",
                 "one fixture read back through reflection"),

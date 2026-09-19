@@ -81,17 +81,43 @@ internal static class ExpressionRootEnumerator
         foreach (var root in CodeRootEnumerator.Enumerate(module))
             yield return new ExpressionRoot(root.Node, root.Scope, root.Types);
 
-        foreach (var root in NonExecutableRoots(module, valueReferencesOnly: false))
+        foreach (var root in NonExecutableRoots(module, valueReferencesOnly: false, includeClaims: true))
             yield return root;
     }
 
     /// <summary>
-    /// The non-executable roots only — specification rows, <c>example</c>
-    /// values, <c>@Tag(…)</c> arguments — restricted to the positions where a
-    /// dotted name is a <b>value reference</b>, so a consumer resolving the
-    /// head of a qualified name (<c>UndefinedReferenceAnalyzer</c>, #636) can
-    /// reach the lowered positions its own positional walk does not, without
-    /// re-deriving where they are.
+    /// Every root an EMITTER lowers: the executable code roots, plus the
+    /// <c>verify</c> rows, <c>example</c> values and <c>@Tag(…)</c> arguments
+    /// that reach <c>ExpressionEmitter</c>. A rule that exists to REPLACE a
+    /// Roslyn error needs exactly this set (#600): it must see what the host
+    /// compiler will see, and no more.
+    /// <para>
+    /// <c>proof</c> and <c>conjecture</c> rows are the one thing withheld
+    /// against <see cref="Enumerate"/>. No emitter lowers them — a proof is
+    /// encoded for the solver and a conjecture is interpreted by
+    /// <c>ConjectureSampler</c> — so there is no host diagnostic to replace,
+    /// and refusing one would spend an error on text the output does not
+    /// contain.
+    /// </para>
+    /// </summary>
+    public static IEnumerable<ExpressionRoot> EmittedRoots(ModuleDecl module)
+    {
+        foreach (var root in CodeRootEnumerator.Enumerate(module))
+            yield return new ExpressionRoot(root.Node, root.Scope, root.Types);
+
+        foreach (var root in NonExecutableRoots(module, valueReferencesOnly: false, includeClaims: false))
+            yield return root;
+    }
+
+    /// <summary>
+    /// The non-executable roots an emitter LOWERS — <c>verify</c> rows,
+    /// <c>example</c> values, <c>@Tag(…)</c> arguments — restricted to the
+    /// positions where a dotted name is a <b>value reference</b>, so a consumer
+    /// resolving names against the host compiler
+    /// (<c>UndefinedReferenceAnalyzer</c>, #636 for a qualified head, #600 for a
+    /// bare name) can reach the lowered positions its own positional walk does
+    /// not, without re-deriving where they are. The claim rows are
+    /// <see cref="ClaimValueRoots"/>, because no emitter lowers them.
     /// <para>
     /// One position is withheld because a dotted name means something else
     /// there: a row's <c>rejects</c> form names an ERROR FORM, which Trulic
@@ -106,8 +132,24 @@ internal static class ExpressionRootEnumerator
     /// double-report.
     /// </para>
     /// </summary>
-    public static IEnumerable<ExpressionRoot> NonExecutableValueRoots(ModuleDecl module) =>
-        NonExecutableRoots(module, valueReferencesOnly: true);
+    public static IEnumerable<ExpressionRoot> EmittedNonExecutableValueRoots(ModuleDecl module) =>
+        NonExecutableRoots(module, valueReferencesOnly: true, includeClaims: false);
+
+    /// <summary>
+    /// The <c>proof</c> and <c>conjecture</c> rows, restricted to value-reference
+    /// positions like <see cref="EmittedNonExecutableValueRoots"/>, and each in
+    /// the scope its own tier discharges it in. Separate from the emitted roots
+    /// because no emitter lowers a claim: a consumer whose rule replaces a host
+    /// diagnostic has nothing to replace here, so it reads only what a claim's
+    /// QUALIFIED heads still have to resolve (#636).
+    /// </summary>
+    public static IEnumerable<ExpressionRoot> ClaimValueRoots(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+            if (decl is FunctionDecl fn)
+                foreach (var (root, _) in ClaimRootsOf(fn, valueReferencesOnly: true))
+                    yield return root;
+    }
 
     /// <summary>
     /// The CLAIM roots only, each tagged with the tier that discharges it — a
@@ -153,11 +195,12 @@ internal static class ExpressionRootEnumerator
                 yield return (root, ClaimKind.Conjecture);
     }
 
-    private static IEnumerable<ExpressionRoot> NonExecutableRoots(ModuleDecl module, bool valueReferencesOnly)
+    private static IEnumerable<ExpressionRoot> NonExecutableRoots(
+        ModuleDecl module, bool valueReferencesOnly, bool includeClaims)
     {
         foreach (var decl in module.Declarations)
         {
-            foreach (var root in SpecificationRoots(decl, valueReferencesOnly))
+            foreach (var root in SpecificationRoots(decl, valueReferencesOnly, includeClaims))
                 yield return root;
             foreach (var root in ExampleRoots(decl))
                 yield return root;
@@ -176,7 +219,7 @@ internal static class ExpressionRootEnumerator
     /// Entanglement is about EVERY expression the row evaluates — a
     /// <c>rejects</c> payload argument can reference the edited symbol just as
     /// an input can — so the value-reference restriction
-    /// (<see cref="NonExecutableValueRoots"/>) does not apply here.
+    /// (<see cref="EmittedNonExecutableValueRoots"/>) does not apply here.
     /// </summary>
     public static IEnumerable<ExpressionRoot> RootsOf(VerifyAssertion assertion) =>
         AssertionRoots(new[] { assertion }, EmptyScope, valueReferencesOnly: false);
@@ -187,7 +230,8 @@ internal static class ExpressionRootEnumerator
     /// <c>BindingWalkConvergenceTests</c>, so a new specification-block owner
     /// cannot ship without either a case here or an explicit allow-list reason.
     /// </summary>
-    private static IEnumerable<ExpressionRoot> SpecificationRoots(AstNode decl, bool valueReferencesOnly)
+    private static IEnumerable<ExpressionRoot> SpecificationRoots(
+        AstNode decl, bool valueReferencesOnly, bool includeClaims)
     {
         switch (decl)
         {
@@ -195,8 +239,9 @@ internal static class ExpressionRootEnumerator
                 foreach (var block in fn.VerifyBlocks)
                     foreach (var root in AssertionRoots(block.Assertions, EmptyScope, valueReferencesOnly))
                         yield return root;
-                foreach (var (root, _) in ClaimRootsOf(fn, valueReferencesOnly))
-                    yield return root;
+                if (includeClaims)
+                    foreach (var (root, _) in ClaimRootsOf(fn, valueReferencesOnly))
+                        yield return root;
                 break;
 
             case ShapeDecl shape:
@@ -427,7 +472,7 @@ internal static class ExpressionRootEnumerator
     /// <para>
     /// <paramref name="valueReferencesOnly"/> withholds the one expression a row
     /// carries that is not a value reference — its <c>rejects</c> form; see
-    /// <see cref="NonExecutableValueRoots"/>. It is <c>false</c> for the
+    /// <see cref="EmittedNonExecutableValueRoots"/>. It is <c>false</c> for the
     /// bound-names walk, which wants every expression a row carries. An
     /// <c>is { … }</c> pattern's field PATH needs no such treatment: it is
     /// stored as <see cref="FieldAssignment.Path"/>, a list of names rather than

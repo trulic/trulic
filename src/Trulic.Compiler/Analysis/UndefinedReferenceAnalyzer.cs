@@ -26,15 +26,16 @@ namespace Trulic.Compiler.Analysis;
 ///   spelling.</item>
 ///   <item>This analyzer validates member names in call position. Property-style
 ///   access belongs to <see cref="MemberSurfaceAnalyzer"/>.</item>
-///   <item>Verify / proof / conjecture blocks, <c>example</c> values and
-///   <c>@Tag(…)</c> arguments have their own binding rules (subject fields,
-///   forall bindings, example references) so their BARE names are not walked
-///   — but their qualified heads are, through
-///   <see cref="Binding.ExpressionRootEnumerator.NonExecutableValueRoots"/>,
+///   <item>Verify rows, <c>example</c> values and <c>@Tag(…)</c> arguments are
+///   walked in full — bare names included — through
+///   <see cref="Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots"/>,
 ///   because every one of those positions is lowered through the same
-///   <c>ExpressionEmitter</c> as a function body (#616). A transitions block's
-///   verify rows take that rule too, and a bare name in one still reaches the
-///   host compiler (<c>probes/994-transition-verify-row-unresolved</c>).</item>
+///   <c>ExpressionEmitter</c> as a function body (#616, #600). Their scope is
+///   the one the EMITTERS give them, in <see cref="LoweredRootScope"/>.
+///   <c>proof</c> and <c>conjecture</c> rows keep the qualified-head-only walk
+///   (<see cref="Binding.ExpressionRootEnumerator.ClaimValueRoots"/>): no
+///   emitter lowers a claim, so a bare name there has no host diagnostic for
+///   this rule to replace.</item>
 ///   <item>A transition arrow's target payload is walked in the arrow's scope,
 ///   beside the guards and the <c>with</c> updates; the target's NAME belongs
 ///   to the state owners (#979, see <see cref="WalkTransitionTarget"/>).</item>
@@ -90,12 +91,19 @@ public static class UndefinedReferenceAnalyzer
             module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics,
             CodeGen.EmitContext.Build(allModules));
 
-        // The specification rows, `example` values and `@Tag(…)` arguments an
-        // emitter lowers (#616). Their bare-name rules are not this analyzer's,
-        // but a qualified name's head resolves identically everywhere, and an
-        // unresolvable one reaches Roslyn from here exactly as it does from a
-        // function body.
-        foreach (var root in Binding.ExpressionRootEnumerator.NonExecutableValueRoots(module))
+        // The verify rows, `example` values and `@Tag(…)` arguments an emitter
+        // lowers (#616, #600). An unresolvable name reaches Roslyn from here
+        // exactly as it does from a function body — a raw CS0103 over generated
+        // code — so the whole walk runs, in the scope the emitters give these
+        // positions.
+        var loweredScope = LoweredRootScope(module, context);
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module))
+            Walk(root.Node, Scope(loweredScope), context);
+
+        // A claim row takes the qualified-head-only walk: the SMT encoder and
+        // the conjecture sampler discharge it, so a bare name there is bound by
+        // a tier the host compiler never sees.
+        foreach (var root in Binding.ExpressionRootEnumerator.ClaimValueRoots(module))
             CheckQualifiedHeadsUnder(root.Node, Scope(root.Scope.Keys), context);
 
         foreach (var decl in module.Declarations)
@@ -365,6 +373,52 @@ public static class UndefinedReferenceAnalyzer
 
     private static HashSet<string> Scope(IEnumerable<string> names) =>
         new(names, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The names a LOWERED non-executable root may reference, beyond the
+    /// functions, variants and types the symbol table answers for. It is the
+    /// scope the emitters actually give those positions, read off them:
+    /// <list type="bullet">
+    ///   <item><see cref="Context.QualifiedHeads"/> — the module's own bindings
+    ///   (<see cref="Binding.BoundNames"/>), every visible shape / entity /
+    ///   trait field, the import spellings and the subject keywords. The FIELDS
+    ///   are what a verify <c>is { … }</c> predicate needs: a bare
+    ///   <c>Total</c> there is rooted at the subject by
+    ///   <c>ManifestEmitter.RootSubjectMembers</c>, so it names a field rather
+    ///   than nothing.</item>
+    ///   <item>The transition ENTRY names of every shape and entity. A
+    ///   transition verify row's first input is a call to one
+    ///   (<c>Finish(Doc.Started, …)</c>), and
+    ///   <c>ManifestEmitter.EmitTransitionRunBody</c> reads that name back off
+    ///   the identifier to build the emitted call — it resolves no function, so
+    ///   the head is legal here and nowhere else.</item>
+    /// </list>
+    /// Both sources are deliberately module-wide rather than per row, which is
+    /// the safe direction: a name wrongly admitted leaves this analyzer quiet
+    /// and the reference fails at the host compiler exactly as it does today,
+    /// while a name wrongly omitted is a false, non-overridable error on a legal
+    /// program. Sibling and imported function calls need no entry — they are
+    /// functions, and <see cref="Context.IsFunction"/> resolves them for every
+    /// position (<c>SiblingCallQualifier</c> then qualifies the emitted call).
+    /// </summary>
+    private static HashSet<string> LoweredRootScope(ModuleDecl module, Context context)
+    {
+        var scope = Scope(context.QualifiedHeads);
+        foreach (var decl in module.Declarations)
+        {
+            var transitions = decl switch
+            {
+                ShapeDecl shape => shape.Transitions,
+                EntityDecl entity => entity.Transitions,
+                _ => null,
+            };
+            if (transitions is null)
+                continue;
+            foreach (var entry in transitions.Entries)
+                scope.Add(entry.Name);
+        }
+        return scope;
+    }
 
     private static void AnalyzeFunction(FunctionDecl func, Context context)
     {
@@ -840,10 +894,10 @@ public static class UndefinedReferenceAnalyzer
 
     /// <summary>
     /// Walks <paramref name="node"/> for qualified names and validates each
-    /// head, checking nothing else. Used for the positions whose BARE-name
-    /// rules are not this analyzer's (verify / proof / conjecture rows,
-    /// <c>example</c> values, <c>@Tag(…)</c> arguments), where a dotted name
-    /// nevertheless lowers through the same emitter as a function body.
+    /// head, checking nothing else. Used for the <c>proof</c> and
+    /// <c>conjecture</c> rows, whose BARE-name rules are not this analyzer's (a
+    /// <c>forall</c> binding, the enclosing parameters a proof inherits), while
+    /// a dotted name's head resolves identically everywhere.
     /// Traversal is <see cref="AstWalk.Children"/>, so a new AST node kind is
     /// reached the moment the binder's walk covers it; interior binders are not
     /// threaded here because the head set already carries every name the module

@@ -1,8 +1,10 @@
 module Probe.UnknownTransitionEntry
 
-// A transition verify row's head names no entry of the block, and nothing
-// reports it — the same family as #743, where the row's `rejects` target is
-// never resolved either. The emitted call names a method that does not exist.
+// A transition verify row's head names no entry of the block. The emitted call
+// would name a method that does not exist, so the row is refused at the
+// emission boundary (#600): `LoweredRootScope` admits the block's real entry
+// names and nothing else. #743's other half — the row's `rejects` target is
+// never resolved — is untouched.
 //
 // It is also where the positional slot owner DECLINES: with no entry, the
 // parameter count is unknown, so no positional past the receiver can be paired
