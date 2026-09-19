@@ -934,12 +934,43 @@ pure Grade(x: Integer): Integer {
   return 0;
 }
 ");
-        // The initializer `Id(x)` is a call — unencodable by the arithmetic
-        // encoder, so no defining equality is asserted and the column stays untyped;
-        // the table Refuses honestly (four-state) rather than inventing a false
-        // Verified/Failed. Sound: an un-assertable let is never forced.
+        // The initializer `Id(x)` is a call, and the tier now inlines a
+        // same-module callee (#897), so the defining equality `s == x` IS
+        // asserted. With the branch guard `s > 0` the single row covers the
+        // reachable domain exactly. Before the inliner this Refused on the
+        // untyped column; the honest-refusal path it stood for is pinned by
+        // `UnencodableLetInitializer_StillRefusesHonestly` below.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void UnencodableLetInitializer_StillRefusesHonestly()
+    {
+        // A recursive callee has no fixed point this tier can build, so its
+        // defining equality is still unassertable and the table Refuses rather
+        // than reasoning over a value disconnected from its definition. The
+        // language bans recursion, so only a fixture the analyzer would refuse
+        // reaches this — which is what makes it a pin on the encoder's own
+        // guard rather than on a program anyone writes.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Loop(n: Integer): Integer { return Loop(n); }
+
+pure Grade(x: Integer): Integer {
+  let s = Loop(x);
+  if (s > 0) {
+    return table (s) {
+      (> 0) => 1
+    };
+  }
+  return 0;
+}
+");
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Contains("is recursive", cov.Message, System.StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------
@@ -4587,12 +4618,12 @@ pure Band(n: Integer, k: Integer): Integer {
     [Fact]
     public void LetOverCallColumn_Plans_ButRefusesOnTheUnencodableDefinition()
     {
-        // The other half of the propagation, and the honest limit of it. A call
-        // TYPES the column (the table now plans, where before it did not), but
-        // the `let` defining equality `m == Doubled(n)` is not encodable — so the
-        // discharge Refuses on the DEFINITION rather than reasoning over a value
-        // disconnected from it. The refusal reason moves; the outcome does not
-        // silently become green.
+        // The other half of the propagation. A call TYPES the column, and the
+        // tier now also INLINES it (#897), so the defining equality
+        // `m == n * 2` is asserted. That is what decides the apparent hole at
+        // `m == 5`: no doubled integer is 5, so the two rows cover every
+        // reachable value and coverage is total. Before the inliner this
+        // Refused on the unassertable definition.
         var results = RunResults(@"
 module Test.Tables
 
@@ -4609,6 +4640,6 @@ pure Holed(n: Integer): String {
 }
 ");
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationState.Verified, cov.State);
     }
 }

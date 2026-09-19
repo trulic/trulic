@@ -127,9 +127,10 @@ internal static class CheckSatisfiabilityGenerator
             // Pass the member-type resolver so a projection in a check
             // (`check Inner.Rate > 0`) picks its range sort from the declared
             // field type — resolved across modules — instead of a name guess.
-            var encoder = new SmtExprEncoder(
-                ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
+            // The proof tier's inliner, so a `check` that calls a same-module
+            // function states the callee's body instead of refusing (#897).
+            using var inliner = SmtEncoder.ForModuleVc(ctx, analysis);
+            var encoder = inliner.ExprEncoder;
             // Walk the alias chain — `type Foo: Bar; type Bar: Integer` must
             // resolve to Int, not to an uninterpreted sort named `Bar`.
             var baseTypeName = analysis.ResolveBaseTypeName(alias.BaseType.Name);
@@ -173,9 +174,10 @@ internal static class CheckSatisfiabilityGenerator
             // Pass the member-type resolver so a projection in a check
             // (`check Inner.Rate > 0`) picks its range sort from the declared
             // field type — resolved across modules — instead of a name guess.
-            var encoder = new SmtExprEncoder(
-                ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
+            // The proof tier's inliner, so a `check` that calls a same-module
+            // function states the callee's body instead of refusing (#897).
+            using var inliner = SmtEncoder.ForModuleVc(ctx, analysis);
+            var encoder = inliner.ExprEncoder;
             var env = new Dictionary<string, Expr>();
             var anyUninterpreted = false;
             // Pre-encode the alias-chain checks on each refined-type field

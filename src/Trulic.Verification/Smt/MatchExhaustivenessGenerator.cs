@@ -224,9 +224,11 @@ internal static class MatchExhaustivenessGenerator
             using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
             var sort = SmtTypeMapping.SortFor(ctx, subjectType);
             var subjectConst = ctx.MkConst("__match_subject", sort);
-            var encoder = new SmtExprEncoder(
-                ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
+            // The proof tier's inliner: an arm guard may call a same-module
+            // function, and a guard this tier cannot state refuses the whole
+            // coverage question (#897).
+            using var inliner = SmtEncoder.ForModuleVc(ctx, analysis);
+            var encoder = inliner.ExprEncoder;
 
             // The subject is in scope under its own name for every arm's
             // guard. Trulic has no identifier BINDING pattern — the non-variant

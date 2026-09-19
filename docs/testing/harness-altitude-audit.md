@@ -65,6 +65,7 @@ remediation guidance below is where it is named.
 
 | Class | Parse sites | Analysis | Risk | Note |
 |---|---|---|---|---|
+| `CallInliningTests` | 1 | named | medium | Three cases run `VerifyRunner` and assert the fixture is analysis-clean first; the one parse feeds the two questions no analysis-clean module can ask — recursion (TRULIC2038 refuses it) and a callee carrying a `check` (its `Result` fits no `check` position) — and each names that where it is used |
 | `MatchEncodingTests` | 1 | named | low | Every pipeline case runs `VerifyRunner` and asserts the fixture is analysis-clean first; the one parse feeds the soundness pin, which reads the encoder's own axioms rather than an outcome |
 | `ModuleVcGeneratorTests` | 8 | none | high | The proven case (#608); the pipeline complement exists (`MatchExhaustivenessPipelineTests`) but the unit corpus still feeds raw ASTs |
 | `ModuleVcParallelTests` | 1 | named | high | Gates its fixture with `SemanticAnalyzer`, then asserts degree 4 matches degree 1 on VC results and diagnostics |

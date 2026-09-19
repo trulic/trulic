@@ -28,8 +28,27 @@ namespace Trulic.Verification.Smt;
 internal sealed class SmtEncoder : IDisposable
 {
     private readonly Context _ctx;
-    private readonly FunctionDecl _function;
-    private readonly ModuleDecl _module;
+
+    // Null on the module-VC tier, which discharges no proof row. Every member
+    // that reads it is a proof-row path; `Function` states that rather than
+    // dereferencing null.
+    private readonly FunctionDecl? _function;
+
+    // The proof tier creates its own context and disposes it; the module-VC
+    // tier lends one it already owns, and disposing it here would close the
+    // generator's solver out from under it.
+    private readonly bool _ownsContext;
+
+    // Callee names currently being inlined. Trulic bans recursion (#278), so
+    // this is defence against malformed source rather than a real cycle — but
+    // an unguarded inliner would not terminate on one, and a stack overflow is
+    // not a verdict. Mirrors `ProofRefusalPredicate`'s own visiting set.
+    private readonly HashSet<string> _inlining = new(StringComparer.Ordinal);
+
+    // Scratch for the module-VC tier's callee checks on their way to the
+    // domain-axiom seam. One list reused per call rather than per encoder, so
+    // the shared `AssumeChecks` needs no second shape.
+    private readonly List<BoolExpr> _moduleVcCalleeChecks = new();
     private readonly Dictionary<string, FunctionDecl> _functionsByName;
     private readonly ModuleAnalysis _analysis;
     // The shared expression substrate owns the operator / projection /
@@ -101,8 +120,8 @@ internal sealed class SmtEncoder : IDisposable
         ArgumentNullException.ThrowIfNull(analysis);
 
         _function = function;
-        _module = module;
         _ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
+        _ownsContext = true;
         _functionsByName = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
         _analysis = analysis;
 
@@ -115,6 +134,84 @@ internal sealed class SmtEncoder : IDisposable
             _ctx, EncodeProofOnlyNode, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
             analysis.MemberAliasChecks, new MatchVariantModel(analysis));
     }
+
+
+    /// <summary>
+    /// The same encoder, wired for the module-VC tier: call inlining over a
+    /// context the CALLER owns, and no enclosing proof.
+    /// </summary>
+    /// <remarks>
+    /// <para>One owner, two callers. A <c>check</c> clause that calls a
+    /// same-module function reaches the identical inliner the proof tier uses —
+    /// the fresh lexical frame, the argument and return slot rules (#836), the
+    /// callee's own <c>check</c> clauses assumed under the path that reaches the
+    /// call (#499, #979) — rather than a second implementation that would drift
+    /// from it (#897).</para>
+    /// <para><b>Where the callee's checks land is the one difference.</b> The
+    /// proof tier collects them as assumptions it folds into the claim's
+    /// antecedent, with the unsat-core evidence and the defect-freedom floors
+    /// that only a proof has. The module-VC tier has no antecedent, so they are
+    /// recorded as DOMAIN AXIOMS — the seam every module-VC discharge already
+    /// drains (#500).</para>
+    /// <para><b>Why assuming them is sound there.</b> A <c>check</c> says the
+    /// callee returns only for arguments that satisfy it, so the inlined value
+    /// EXISTS only where they hold. On the existential VC a <c>check</c>
+    /// clause discharges, that makes the assumption a narrowing: the search
+    /// runs over values the type can actually hold, and dropping it would admit
+    /// a witness the runtime rejects and report an uninhabited type INHABITED.
+    /// On the universal decision-table VCs it is the same fact on the
+    /// antecedent side: coverage and reachability are asked of the inputs the
+    /// table can be evaluated on, so an input the callee rejects is outside the
+    /// question rather than an uncovered gap.</para>
+    /// </remarks>
+    /// <param name="memberType">The generator's own member-type resolver where
+    /// it has one, so wiring the inliner in changes no projection range it
+    /// already resolved. Defaults to the analysis's.</param>
+    /// <param name="memberChecks">The same, for the refined-alias axioms (#946):
+    /// a generator that passed none keeps passing none, so no axiom appears
+    /// that was not there before.</param>
+    internal static SmtEncoder ForModuleVc(
+        Context ctx,
+        ModuleAnalysis analysis,
+        Func<string, string, string?>? memberType = null,
+        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks = null,
+        bool withMemberChecks = true)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(analysis);
+        return new SmtEncoder(
+            ctx,
+            analysis,
+            memberType ?? analysis.MemberBaseTypeName,
+            withMemberChecks ? memberChecks ?? analysis.MemberAliasChecks : null);
+    }
+
+    private SmtEncoder(
+        Context ctx,
+        ModuleAnalysis analysis,
+        Func<string, string, string?> memberType,
+        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks)
+    {
+        _function = null;
+        _ctx = ctx;
+        _ownsContext = false;
+        _functionsByName = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
+        _analysis = analysis;
+        _exprEncoder = new SmtExprEncoder(
+            _ctx, EncodeProofOnlyNode, memberType, new DeclaredEqualityModel(analysis),
+            memberChecks, new MatchVariantModel(analysis));
+    }
+
+    /// <summary>The wired expression encoder, for a module-VC generator that
+    /// encodes through it directly.</summary>
+    internal SmtExprEncoder ExprEncoder => _exprEncoder;
+
+    /// <summary>The proof this encoder was built for, or a stated failure when
+    /// it was built for the module-VC tier, which has none.</summary>
+    private FunctionDecl Function => _function
+        ?? throw new InvalidOperationException(
+            "this encoder was built for the module-VC tier, which discharges no proof row "
+            + "and has no enclosing function.");
 
     public Context Context => _ctx;
 
@@ -254,7 +351,7 @@ internal sealed class SmtEncoder : IDisposable
         // forall, introduce a fresh universally-quantified Z3 constant. The
         // body and assertion tuples then refer to a uniform name → Z3
         // constant table.
-        foreach (var param in _function.Params)
+        foreach (var param in Function.Params)
         {
             if (env.Has(param.Name)) continue;
             var sort = SortForType(param.Type);
@@ -766,7 +863,7 @@ internal sealed class SmtEncoder : IDisposable
         }
         // Parameters not shadowed by a forall binding contribute their alias
         // checks too — a proof may reference a bare parameter directly.
-        foreach (var param in _function.Params)
+        foreach (var param in Function.Params)
         {
             if (proof.Bindings.Any(b => b.Name == param.Name)) continue;
             AssumeFor(param.Name, param.Type.Name);
@@ -778,7 +875,7 @@ internal sealed class SmtEncoder : IDisposable
         // The implicit LHS is `EnclosingFunction(tuple)`. We inline the
         // function's body with each parameter substituted by the
         // corresponding tuple expression.
-        var paramCount = _function.Params.Count;
+        var paramCount = Function.Params.Count;
         if (assertion.Inputs.Count != paramCount)
         {
             throw new EncoderUnknownException(
@@ -800,7 +897,7 @@ internal sealed class SmtEncoder : IDisposable
         var callEnv = new Environment();
         for (int i = 0; i < paramCount; i++)
         {
-            var inputSlot = _analysis.ResolveBaseTypeName(_function.Params[i].Type.Name);
+            var inputSlot = _analysis.ResolveBaseTypeName(Function.Params[i].Type.Name);
             var inputExpr = Encode(assertion.Inputs[i], env, inputSlot);
             // The body computes with the parameter as its DECLARED type, so seed
             // that width onto the bound argument (ADR-0009). Without this a literal
@@ -814,9 +911,9 @@ internal sealed class SmtEncoder : IDisposable
             // a proof could put an `Instant` binding in an `Integer` slot, and
             // the body then computed with a term carrying the `Instant` host
             // range, a false `Verified` (ADR-0029).
-            RefuseSlotMismatch(inputExpr, _function.Params[i], $"row input {i + 1}");
-            BindIntoSlot(inputExpr, _function.Params[i].Type, _function.Params[i].Name);
-            callEnv.Bind(_function.Params[i].Name, inputExpr);
+            RefuseSlotMismatch(inputExpr, Function.Params[i], $"row input {i + 1}");
+            BindIntoSlot(inputExpr, Function.Params[i].Type, Function.Params[i].Name);
+            callEnv.Bind(Function.Params[i].Name, inputExpr);
         }
         regions.Add(new DefectRegion(tupleStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
@@ -829,7 +926,7 @@ internal sealed class SmtEncoder : IDisposable
         // refusal predicate already screened these conditions.
         var rowPreconditions = new List<BoolExpr>();
         var trackedRowPreconditions = new List<UnsatCoreAssumption>();
-        foreach (var check in _function.Checks)
+        foreach (var check in Function.Checks)
         {
             var earlier = new List<BoolExpr>(rowPreconditions);
             var cStart = _exprEncoder.OverflowObligations.Count;
@@ -857,7 +954,7 @@ internal sealed class SmtEncoder : IDisposable
         // itself (the R2 guard, one level down).
         var bodyAntecedent = new List<BoolExpr>(rowPreconditions);
         var bodyStart = _exprEncoder.OverflowObligations.Count;
-        var lhsValue = EncodeFunctionBody(_function, callEnv);
+        var lhsValue = EncodeFunctionBody(Function, callEnv);
         var bodyGated = new List<GatedCheck>();
         for (int i = calleeMark; i < _calleeCheckAssumptions.Count; i++)
             bodyGated.Add(new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]));
@@ -879,7 +976,7 @@ internal sealed class SmtEncoder : IDisposable
         var rhsStart = _exprEncoder.OverflowObligations.Count;
         var rhsValue = Encode(
             expectation.EqualityValue, env,
-            _analysis.ResolveBaseTypeName(_function.ReturnType.Name));
+            _analysis.ResolveBaseTypeName(Function.ReturnType.Name));
         regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
         // Fold this row's callee preconditions into the row GOAL (not the defect
@@ -979,7 +1076,7 @@ internal sealed class SmtEncoder : IDisposable
         // means identity equality, not sameness of an opaque sort element.
         // The row's left side is the enclosing function's result, so its
         // declared type is known here and never has to be guessed from a sort.
-        var rowType = _analysis.ResolveBaseTypeName(_function.ReturnType.Name);
+        var rowType = _analysis.ResolveBaseTypeName(Function.ReturnType.Name);
         // The row's left side is the function RESULT, so its declared type is
         // known here and is the right source. A term tag is not: ordinary
         // `Integer` arithmetic in the body leaves no tag, and reading one let
@@ -1016,7 +1113,11 @@ internal sealed class SmtEncoder : IDisposable
     {
         if (fn.Body is null)
         {
-            throw new EncoderUnknownException($"function `{fn.Name}` has no body to inline");
+            // The same sentence an unresolvable callee gets: one construct, one
+            // answer, and the refusal census reads the callee's name off it.
+            throw new EncoderUnknownException(
+                $"call to `{fn.Name}` is not encoded by the SMT expression encoder: it has no "
+                + "body to inline");
         }
         return EncodeBlock(fn.Body, env, _analysis.ResolveBaseTypeName(fn.ReturnType.Name));
     }
@@ -1267,7 +1368,13 @@ internal sealed class SmtEncoder : IDisposable
 
         if (!_functionsByName.TryGetValue(name, out var callee))
         {
-            throw new EncoderUnknownException($"call to `{name}` is not in-module");
+            // The shared substrate's own sentence for an unencodable call, with
+            // the reason appended. One construct says one thing on both tiers,
+            // and the refusal census reads the callee's name off it to tell a
+            // collection gap from a string one (#897).
+            throw new EncoderUnknownException(
+                $"call to `{name}` is not encoded by the SMT expression encoder: its body is "
+                + "not visible in this module");
         }
 
         if (callee.Params.Count != call.Arguments.Count)
@@ -1275,6 +1382,8 @@ internal sealed class SmtEncoder : IDisposable
             throw new EncoderUnknownException(
                 $"call to `{name}` has {call.Arguments.Count} arg(s); expected {callee.Params.Count}");
         }
+
+
 
         // Lexical scoping: the callee body sees ONLY its own parameters,
         // not the caller's locals or proof-level forall bindings. Arguments
@@ -1299,9 +1408,24 @@ internal sealed class SmtEncoder : IDisposable
         // fact is about the path that REACHES the call, so it is assumed under
         // the current guard (§6.9.2 states the rule and the guard table). A
         // call under no branch has a null guard and assumes the check itself.
-        AssumeChecks(
-            callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors,
-            _exprEncoder.CurrentPathGuard(), _calleeCheckEvidence);
+        //
+        // The module-VC tier has no antecedent to fold them into, so it records
+        // them as domain axioms instead — the seam its discharges already drain
+        // (#500). `ForModuleVc` states why assuming them is sound there.
+        if (_function is null)
+        {
+            AssumeChecks(
+                callee.Checks, callEnv, _moduleVcCalleeChecks,
+                guard: _exprEncoder.CurrentPathGuard());
+            foreach (var fact in _moduleVcCalleeChecks) _exprEncoder.RecordCalleeFact(fact);
+            _moduleVcCalleeChecks.Clear();
+        }
+        else
+        {
+            AssumeChecks(
+                callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors,
+                _exprEncoder.CurrentPathGuard(), _calleeCheckEvidence);
+        }
 
         // #836 — the RETURN is a slot, and it was the one slot never guarded.
         // Every argument and every row input is checked against its declared
@@ -1317,7 +1441,31 @@ internal sealed class SmtEncoder : IDisposable
         // Refusing, not re-seeding: `SeedBaseType` keys on the hash-consed
         // `Expr.Id`, so re-tagging here would retype the term everywhere else it
         // appears, exactly as the caution on `RefuseSlotMismatch` says.
-        var returned = EncodeFunctionBody(callee, callEnv);
+        // Inlining is a finite unfolding, so a callee whose BODY is already being
+        // inlined has no fixed point this tier can build. Trulic bans recursion
+        // (#278), so this fires only on source the analyzer should have refused
+        // first — and an unguarded inliner would not terminate on it, which is a
+        // crash rather than a verdict.
+        //
+        // The guard covers the BODY alone. Arguments are evaluated in the
+        // caller's frame before the call, so `Double(Double(n))` is two finite
+        // unfoldings and not a cycle; guarding them too refused it.
+        if (!_inlining.Add(callee.Name))
+        {
+            throw new EncoderUnknownException(
+                $"call to `{callee.Name}` is recursive, and this tier inlines a callee rather "
+                + "than reasoning about a fixed point, so it is not encoded");
+        }
+        Expr returned;
+        try
+        {
+            returned = EncodeFunctionBody(callee, callEnv);
+        }
+        finally
+        {
+            _inlining.Remove(callee.Name);
+        }
+
         RefuseSlotMismatch(
             returned, callee.ReturnType, $"the return of `{callee.Name}`",
             $"the value `{callee.Name}` returns");
@@ -1339,7 +1487,7 @@ internal sealed class SmtEncoder : IDisposable
     // only case where the binding is the sole source.
     private TypeRef? ResolveBindingType(ForallBinding binding)
     {
-        var match = _function.Params.FirstOrDefault(p => p.Name == binding.Name);
+        var match = Function.Params.FirstOrDefault(p => p.Name == binding.Name);
         if (match is not null) return match.Type;
         return binding.Type;
     }
@@ -1480,7 +1628,12 @@ internal sealed class SmtEncoder : IDisposable
         return new WitnessModel(WitnessKind.Shape, Fields: fields);
     }
 
-    public void Dispose() => _ctx.Dispose();
+    /// <summary>Disposes the context this encoder created. A module-VC encoder
+    /// borrows the generator's context and closes nothing.</summary>
+    public void Dispose()
+    {
+        if (_ownsContext) _ctx.Dispose();
+    }
 
     /// <summary>Per-frame symbol → Z3 expression table; supports nested let-scopes.</summary>
     private sealed class Environment

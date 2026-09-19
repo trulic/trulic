@@ -321,9 +321,12 @@ union RefusalCause {
   /// Another expression form the encoder has no case for. Closing it means a
   /// case for that form.
   UnencodedExpressionForm
-  /// A call no collection or string table carries — a declared function, a
-  /// member of another built-in, or a projection every value has. Closing it
-  /// means inlining the callee the way the proof tier inlines a body.
+  /// A call the encoder cannot inline. A call to a visible same-module
+  /// function IS inlined, on every tier, so what remains is a callee whose
+  /// body this module cannot see — imported, or reached through an extern —
+  /// a callee with no body at all, and a recursive one, which is a finite
+  /// unfolding with no fixed point this tier builds. Closing the first means
+  /// reading a body across the module boundary.
   UnencodedCall
   /// A member only a `String` carries. Closing it means the string theory, so
   /// the encoder can state length, prefix and slice rather than an opaque sort.

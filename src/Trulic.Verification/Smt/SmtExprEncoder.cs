@@ -50,6 +50,23 @@ internal sealed class SmtExprEncoder
     /// non-negative built-in projection is encoded.</summary>
     public IReadOnlyList<BoolExpr> DomainAxioms => _domainAxioms;
 
+    /// <summary>
+    /// Record an inlined callee's <c>check</c> as a fact about every value the
+    /// call produces (#499).
+    /// </summary>
+    /// <remarks>
+    /// The module-VC tier has no claim antecedent to fold a precondition into,
+    /// so it rides the domain-axiom seam its discharges already drain. De-duped
+    /// on the encoded fact, because one call term encoded twice states the same
+    /// thing twice. The proof tier keeps its own assumption list, which carries
+    /// the unsat-core evidence and the defect-freedom floors only a proof has.
+    /// </remarks>
+    internal void RecordCalleeFact(BoolExpr fact)
+    {
+        ArgumentNullException.ThrowIfNull(fact);
+        if (_domainAxiomSeen.Add(("callee", fact.Id))) _domainAxioms.Add(fact);
+    }
+
     // ADR-0009 defect-freedom: every integer `+ - *` (and unary `-`) result is
     // a runtime `checked long`/`int` that THROWS on overflow, but Z3 models it
     // over unbounded ℤ. So the solver can discharge a claim that is false the

@@ -396,12 +396,12 @@ public class RefusalCensusTests
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
             ("StringRefinementBeyondEquality", 4, 0, 1),
-            ("UnencodedCall", 3, 0, 2),
             ("DefectFreedomUnproven", 2, 0, 2),
             ("NonExactDecimalDivision", 2, 0, 1),
             ("UnencodedCollectionMember", 2, 0, 2),
             ("CivilConversion", 1, 0, 1),
             ("UnencodableTableColumn", 1, 0, 1),
+            ("UnencodedCall", 0, 0, 0),
             ("UnencodedExpressionForm", 0, 0, 0),
             ("UnencodedListMember", 0, 0, 0),
             ("UnencodedMapMember", 0, 0, 0),
@@ -475,7 +475,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(10, byOwnership["EncoderOwned"]);
+        Assert.Equal(7, byOwnership["EncoderOwned"]);
         Assert.Equal(5, byOwnership["LanguageIntended"]);
     }
 
@@ -538,8 +538,8 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 97),
-                ("Refused", 10),
+                ("Verified", 100),
+                ("Refused", 7),
                 ("Failed", 2),
                 ("Unverified", 0),
             },
@@ -548,6 +548,17 @@ public class RefusalCensusTests
                 .ThenBy(kv => kv.Key, StringComparer.Ordinal)
                 .Select(kv => (kv.Key, kv.Value))
                 .ToArray());
+
+        // Which two, not just how many. A count alone holds while one failing
+        // module is replaced by another, and the two names are what a later
+        // change reads to say no module-VC outcome moved.
+        Assert.Equal(
+            new[]
+            {
+                "src/Trulic.Compiler.Tests.E2E/probes/704-bare-call-foreign-rejecting-namesake/App2.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/860-a-rejecting-call-rendered-in-place/Probe.trulic",
+            },
+            census.FailedModuleVcs.ToArray());
     }
 
     /// <summary>
@@ -673,6 +684,10 @@ public class RefusalCensusTests
             .ToDictionary(name => name, _ => 0, StringComparer.Ordinal);
         var moduleVcStates = Enum.GetNames<VerificationState>()
             .ToDictionary(name => name, _ => 0, StringComparer.Ordinal);
+        // The modules whose module VCs FAILED. A count alone says two rows moved
+        // nowhere; the names say which two, so a substitution that keeps the
+        // count is visible (#897 recheck, N8).
+        var failedModuleVcs = new SortedSet<string>(StringComparer.Ordinal);
 
         void Keep(VerifyRun run)
         {
@@ -687,6 +702,10 @@ public class RefusalCensusTests
                 {
                     var state = result.State.ToString();
                     moduleVcStates[state] = moduleVcStates.GetValueOrDefault(state) + 1;
+                    if (result.State == VerificationState.Failed)
+                    {
+                        failedModuleVcs.Add(Relative(repositoryRoot, result.SourceFile));
+                    }
                 }
 
                 if (result.State == VerificationState.Unverified)
@@ -739,7 +758,8 @@ public class RefusalCensusTests
             }
         }
 
-        return new CorpusCensus(population, units, rows, unverified, moduleVcStates);
+        return new CorpusCensus(
+            population, units, rows, unverified, moduleVcStates, failedModuleVcs.ToList());
     }
 
     /// <summary>
@@ -969,6 +989,12 @@ public class RefusalCensusTests
             text.Append(CultureInfo.InvariantCulture, $"- `{entry.Key}` — {entry.Value}\n");
         }
 
+        text.Append('\n');
+        foreach (var module in census.FailedModuleVcs)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"- failed in `{module}`\n");
+        }
+
         text.Append("\n## Unverified outcomes, by reason\n\n");
         foreach (var entry in census.UnverifiedByReason
             .Where(kv => kv.Value > 0)
@@ -1054,7 +1080,8 @@ public class RefusalCensusTests
         IReadOnlyList<CensusUnit> Units,
         IReadOnlyList<DemandRow> AllRows,
         IReadOnlyDictionary<string, int> UnverifiedByReason,
-        IReadOnlyDictionary<string, int> ModuleVcStates)
+        IReadOnlyDictionary<string, int> ModuleVcStates,
+        IReadOnlyList<string> FailedModuleVcs)
     {
         public int Measured => Units.Count(u => u.Measured);
 
