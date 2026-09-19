@@ -80,8 +80,8 @@ public sealed class ProofConjectureDispatcherParallelTests : IDisposable
             [module], paths, cache: null, targetHashes: null, maxParallelSmt: 4);
 
         Assert.Equal(5, sequential.Results.Count);
-        Assert.Equal(Render(sequential), Render(parallel));
-        Assert.Equal(RenderDiagnostics(sequential), RenderDiagnostics(parallel));
+        Assert.Equal(sequential.Results.Select(NormalizeResultForParity), parallel.Results.Select(NormalizeResultForParity));
+        Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
         Assert.Equal(VerificationState.Failed, sequential.Results.Single(r => r.EntryName.Contains("off", StringComparison.Ordinal)).State);
     }
 
@@ -115,7 +115,8 @@ public sealed class ProofConjectureDispatcherParallelTests : IDisposable
             [module], paths, parallelCache, hashes, maxParallelSmt: 4);
         parallelCache.Flush();
 
-        Assert.Equal(Render(sequential), Render(parallel));
+        Assert.Equal(sequential.Results.Select(NormalizeResultForParity), parallel.Results.Select(NormalizeResultForParity));
+        Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
 
         var seqEntries = ProofCache.LoadAllEntries(sequentialDir)
             .OrderBy(e => e.Claim.EntryName, StringComparer.Ordinal)
@@ -131,7 +132,8 @@ public sealed class ProofConjectureDispatcherParallelTests : IDisposable
         var warm = ProofCache.ForRoot(parallelDir);
         var hit = ProofConjectureDispatcher.Run(
             [module], paths, warm, hashes, maxParallelSmt: 4);
-        Assert.Equal(Render(parallel), Render(hit));
+        Assert.Equal(parallel.Results.Select(NormalizeResultForParity), hit.Results.Select(NormalizeResultForParity));
+        Assert.Equal(parallel.Diagnostics, hit.Diagnostics);
     }
 
     [Fact]
@@ -157,10 +159,6 @@ public sealed class ProofConjectureDispatcherParallelTests : IDisposable
         return module!;
     }
 
-    private static List<string> Render(ProofConjectureDispatcher.Output output) =>
-        output.Results.Select(r =>
-            $"{r.EntryName}|{r.TargetFunction}|{r.State}|{r.Reason}|{r.Line}|{r.Column}|{r.Message}").ToList();
-
-    private static List<string> RenderDiagnostics(ProofConjectureDispatcher.Output output) =>
-        output.Diagnostics.Select(d => $"{d.Code}|{d.Severity}|{d.Location.Line}|{d.Message}").ToList();
+    private static VerificationResult NormalizeResultForParity(VerificationResult row) =>
+        row with { Witness = null };
 }

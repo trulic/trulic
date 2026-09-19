@@ -145,12 +145,8 @@ public class ExamplesCorpusTests
                 new Dictionary<string, ConfigSeverityOverride>(),
                 Verify: new VerifyConfig(MaxParallelSmt: 4)));
 
-        static string Row(VerificationResult r) =>
-            $"{r.SourceFile}|{r.EntryName}|{r.TargetFunction}|{r.Claim}|{r.State}|{r.Reason}|{r.Line}|{r.Column}|{r.Message}";
-        Assert.Equal(sequential.Results.Select(Row).ToArray(), parallel.Results.Select(Row).ToArray());
-        Assert.Equal(
-            sequential.Diagnostics.Select(d => $"{d.Code}|{d.Severity}|{d.Location.Line}|{d.Message}").ToArray(),
-            parallel.Diagnostics.Select(d => $"{d.Code}|{d.Severity}|{d.Location.Line}|{d.Message}").ToArray());
+        Assert.Equal(sequential.Results, parallel.Results);
+        Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
         Assert.Equal(115, sequential.Results.Count);
     }
 }

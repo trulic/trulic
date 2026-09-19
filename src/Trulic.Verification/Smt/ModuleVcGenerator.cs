@@ -132,16 +132,53 @@ public static class ModuleVcGenerator
             // encoders fall back to an uninterpreted sort and refuse.
             var analysis = ModuleAnalysis.Build(module, modules);
 
+            var analysisGate = new object();
+
             // Order preserved from the original per-module Run so composed
             // output stays byte-identical: check-sat, rejection, match,
             // invariant, then decision tables (#394).
-            subjects.AddRange(CheckSatisfiabilityGenerator.CollectSubjects(module, sourceFile, analysis));
-            subjects.AddRange(RejectionCompletenessGenerator.CollectSubjects(module, sourceFile, analysis));
-            subjects.AddRange(MatchExhaustivenessGenerator.CollectSubjects(module, sourceFile, analysis));
-            subjects.AddRange(InvariantPreservationGenerator.CollectSubjects(module, sourceFile, analysis));
-            subjects.AddRange(DecisionTableGenerator.CollectSubjects(module, sourceFile, analysis));
+            AddWithAnalysisGate(
+                subjects,
+                CheckSatisfiabilityGenerator.CollectSubjects(module, sourceFile, analysis),
+                analysisGate);
+            AddWithAnalysisGate(
+                subjects,
+                RejectionCompletenessGenerator.CollectSubjects(module, sourceFile, analysis),
+                analysisGate);
+            AddWithAnalysisGate(
+                subjects,
+                MatchExhaustivenessGenerator.CollectSubjects(module, sourceFile, analysis),
+                analysisGate);
+            AddWithAnalysisGate(
+                subjects,
+                InvariantPreservationGenerator.CollectSubjects(module, sourceFile, analysis),
+                analysisGate);
+            AddWithAnalysisGate(
+                subjects,
+                DecisionTableGenerator.CollectSubjects(module, sourceFile, analysis),
+                analysisGate);
         }
         return subjects;
+    }
+
+    private static void AddWithAnalysisGate(
+        List<ModuleVcSubject> target,
+        IReadOnlyList<ModuleVcSubject> source,
+        object analysisGate)
+    {
+        foreach (var subject in source)
+        {
+            target.Add(subject with
+            {
+                Discharge = (capturedSubject, ctx) =>
+                {
+                    lock (analysisGate)
+                    {
+                        return subject.Discharge(capturedSubject, ctx);
+                    }
+                }
+            });
+        }
     }
 
     /// <summary>

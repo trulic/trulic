@@ -194,6 +194,7 @@ public static class ProofConjectureDispatcher
             // shapes/entities are typed correctly (#364, cross-module);
             // field types are rewrite-invariant, so the original modules serve.
             var analysis = ModuleAnalysis.Build(module, modules);
+            var analysisGate = new object();
 
             // Every claim key computed for this module, so the cache can be
             // reconciled against the live set once the module is walked (#427):
@@ -252,7 +253,7 @@ public static class ProofConjectureDispatcher
                         hit is not null
                             ? null
                             : () => DischargeProof(
-                                capturedProof, capturedFn, capturedModule, analysis, externTaint,
+                                capturedProof, capturedFn, capturedModule, analysis, analysisGate, externTaint,
                                 collectProofEvidence, verifiedProofQuerySink is not null,
                                 entryName, sourceFile, targetFunction)));
                 }
@@ -292,7 +293,7 @@ public static class ProofConjectureDispatcher
                         hit is not null
                             ? null
                             : () => DischargeConjecture(
-                                capturedConjecture, capturedFn, capturedModule, analysis, seed,
+                                capturedConjecture, capturedFn, capturedModule, analysis, analysisGate, seed,
                                 entryName, sourceFile, targetFunction)));
                 }
             }
@@ -384,6 +385,7 @@ public static class ProofConjectureDispatcher
         FunctionDecl fn,
         ModuleDecl module,
         ModuleAnalysis analysis,
+        object analysisGate,
         ExternTaintAnalyzer externTaint,
         bool collectProofEvidence,
         bool captureQuery,
@@ -392,9 +394,13 @@ public static class ProofConjectureDispatcher
         string targetFunction)
     {
         string? verifiedProofQuery = null;
-        var dischargeResult = ProofDischargeEngine.Discharge(
-            proof, fn, module, analysis, externTaint, collectProofEvidence,
-            captureQuery ? query => verifiedProofQuery = query : null);
+        ProofDischargeEngine.Result dischargeResult;
+        lock (analysisGate)
+        {
+            dischargeResult = ProofDischargeEngine.Discharge(
+                proof, fn, module, analysis, externTaint, collectProofEvidence,
+                captureQuery ? query => verifiedProofQuery = query : null);
+        }
         var state = MapProofOutcome(dischargeResult.Outcome);
         var reason = dischargeResult.Outcome == ProofDischargeEngine.Outcome.ExternTainted
             ? VerificationFailureReason.ExternTaint
@@ -422,12 +428,17 @@ public static class ProofConjectureDispatcher
         FunctionDecl fn,
         ModuleDecl module,
         ModuleAnalysis analysis,
+        object analysisGate,
         ulong seed,
         string entryName,
         string sourceFile,
         string targetFunction)
     {
-        var sampleResult = ConjectureSampler.Sample(conjecture, fn, module, analysis, seed);
+        ConjectureSampler.Result sampleResult;
+        lock (analysisGate)
+        {
+            sampleResult = ConjectureSampler.Sample(conjecture, fn, module, analysis, seed);
+        }
         var state = MapConjectureOutcome(sampleResult.Outcome);
         var result = new VerificationResult(
             EntryName: entryName,
