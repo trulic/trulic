@@ -283,7 +283,13 @@ public class ProseSeverityClaimTests
             claimedCodes,
             harvest.Claims.Select(c => c.Code).Distinct(StringComparer.Ordinal)
                 .OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(84, harvest.Claims.Count());
+        // 85 since #897 item 7: the harness-altitude row for
+        // `CallInliningTests` states that TRULIC2038 refuses recursion, which is
+        // why that test reads a parsed module rather than an analysis-clean one.
+        // A second claim of a code already in the set, and it agrees with the
+        // declared severity — `EveryHarvestedClaim_MatchesTheDeclaredSeverity`
+        // holds that half.
+        Assert.Equal(85, harvest.Claims.Count());
         Assert.Equal(9, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

@@ -1456,7 +1456,7 @@
             },
             {
               "name": "UnencodedCall",
-              "docs": "A call no collection or string table carries — a declared function, a\nmember of another built-in, or a projection every value has. Closing it\nmeans inlining the callee the way the proof tier inlines a body."
+              "docs": "A call the encoder cannot inline. A call to a visible same-module\nfunction IS inlined, on every tier, so what remains is a callee whose\nbody this module cannot see — imported, or reached through an extern —\na callee with no body at all, and a recursive one, which is a finite\nunfolding with no fixed point this tier builds. Closing the first means\nreading a body across the module boundary.\n\nA name no function of the module answers lands on the COLLECTION and\nstring causes below rather than here, and that is the census's one\nambiguity on this axis: after the UFCS rewrite an imported function and a\ncollection intrinsic both arrive as a bare call, so an imported function\nnamed like a member reads as that member's gap. The census says what the\nmember table says, and the member table reads a name."
             },
             {
               "name": "UnencodedStringMember",

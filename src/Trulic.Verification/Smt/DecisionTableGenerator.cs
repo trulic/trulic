@@ -730,6 +730,7 @@ internal static class DecisionTableGenerator
         private readonly Context _ctx;
         private readonly ModuleAnalysis _analysis;
         private readonly SmtExprEncoder _encoder;
+
         private readonly Dictionary<string, Expr> _empty = new();
 
         public Encoding(Context ctx, ModuleAnalysis analysis)
@@ -747,17 +748,28 @@ internal static class DecisionTableGenerator
             // `ResolveMember`) and delegate everything else unchanged, so numeric
             // projection columns keep their equality (and don't spuriously Refuse via
             // the column encode-or-refuse gate below).
-            _encoder = new SmtExprEncoder(ctx, fallback: null, (declaringType, member) =>
-            {
-                var parts = declaringType.Split('.');
-                if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
+            //
+            // Built through the module-VC factory so a guard, a `let` or a
+            // refinement that calls a same-module function reaches the proof
+            // tier's inliner (#897). The member-type resolver above and the
+            // absent member-check resolver are passed through unchanged, so no
+            // projection range and no alias axiom moves.
+            // Not held: the encoder's fallback delegate is bound to the inliner,
+            // so the inliner lives exactly as long as the encoder that needs it.
+            _encoder = SmtEncoder.ForModuleVc(
+                ctx,
+                analysis,
+                (declaringType, member) =>
                 {
-                    var vt = analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
-                    return vt is null ? null : (analysis.ResolveBaseTypeName(vt) ?? vt);
-                }
-                return analysis.MemberBaseTypeName(declaringType, member);
-            },
-            new DeclaredEqualityModel(analysis), memberChecks: null, new MatchVariantModel(analysis));
+                    var parts = declaringType.Split('.');
+                    if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
+                    {
+                        var vt = analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
+                        return vt is null ? null : (analysis.ResolveBaseTypeName(vt) ?? vt);
+                    }
+                    return analysis.MemberBaseTypeName(declaringType, member);
+                },
+                withMemberChecks: false);
         }
 
         public void Bind(IReadOnlyList<Column> columns)
