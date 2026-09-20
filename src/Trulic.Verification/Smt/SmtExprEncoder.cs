@@ -269,7 +269,8 @@ internal sealed class SmtExprEncoder
         {
             throw new EncoderRefusalException(
                 $"one term carries both `{a}` and `{b}`, and one of the two is on the "
-                + "timeline, so the encoder cannot say which range it has");
+                + "timeline, so the encoder cannot say which range it has",
+                VerificationFailureReason.RefusedOperator);
         }
 
         return b;
@@ -322,7 +323,8 @@ internal sealed class SmtExprEncoder
                 ? new OverflowObligation(realResult, DecimalRange, CurrentPathGuard())
                 : throw new EncoderRefusalException(
                     $"a `{temporalResult}` result of Real arithmetic has no runtime range the "
-                    + "encoder can state"));
+                    + "encoder can state",
+                    VerificationFailureReason.RefusedOperator));
         }
         return result;
     }
@@ -613,7 +615,8 @@ internal sealed class SmtExprEncoder
                   + "declares a type for it, and a bare `String` is an uninterpreted sort with "
                   + "no term that names one element (ADR-0028)"
                 : $"the literal `\"{lit.RawValue}\"` is refused: it names no `{expectedBaseType}` "
-                  + "this encoder can state as a whole number (ADR-0029)");
+                  + "this encoder can state as a whole number (ADR-0029)",
+            VerificationFailureReason.RefusedOperator);
     }
 
     /// <summary>
@@ -829,7 +832,7 @@ internal sealed class SmtExprEncoder
     internal static EncoderRefusalException Decline(string op, string message) =>
         IsOrdering(op)
             ? new EncoderOrderingRefusalException(message)
-            : new EncoderRefusalException(message);
+            : new EncoderRefusalException(message, VerificationFailureReason.EqualityInexpressible);
 
     /// <summary>
     /// Trulic <c>==</c> between two encoded values, expanded to the §3.7.5
@@ -911,7 +914,8 @@ internal sealed class SmtExprEncoder
             // entirely. Refusing is the honest reading of no evidence.
             throw new EncoderRefusalException(
                 $"equality over `{typeName}` is refused: this encoder has no module context, so the type's "
-                + "declared equality (§3.7.5) cannot be established");
+                + "declared equality (§3.7.5) cannot be established",
+                VerificationFailureReason.EqualityInexpressible);
         }
 
         var plan = _equality.PlanFor(typeName);
@@ -923,7 +927,8 @@ internal sealed class SmtExprEncoder
         {
             throw new EncoderRefusalException(
                 $"equality at `{path}` is refused: type `{typeName}` has no declared equality the SMT "
-                + $"encoder can expand (§3.7.5) — {plan.Note}, so the obligation is not discharged");
+                + $"encoder can expand (§3.7.5) — {plan.Note}, so the obligation is not discharged",
+                VerificationFailureReason.EqualityInexpressible);
         }
 
         // A self-referential type would expand forever; the encoder models an
@@ -934,7 +939,8 @@ internal sealed class SmtExprEncoder
         {
             throw new EncoderRefusalException(
                 $"equality at `{path}` is refused: type `{typeName}` transitively contains itself, and "
-                + "the encoder's single-uninterpreted-sort model cannot unfold a recursive envelope");
+                + "the encoder's single-uninterpreted-sort model cannot unfold a recursive envelope",
+                VerificationFailureReason.EqualityInexpressible);
         }
 
         try
@@ -950,7 +956,8 @@ internal sealed class SmtExprEncoder
                 {
                     throw new EncoderRefusalException(
                         $"equality at `{path}` is refused: the declared type of field `{typeName}.{field}` "
-                        + "does not resolve to a single visible declaration, so its equality is unpinned");
+                        + "does not resolve to a single visible declaration, so its equality is unpinned",
+                        VerificationFailureReason.EqualityInexpressible);
                 }
                 conjuncts.Add(Equate(
                     EncodeProjection(left, field),
@@ -985,11 +992,13 @@ internal sealed class SmtExprEncoder
             throw new EncoderRefusalException(
                 $"equality at `{path}` is refused: expanding it to the declared equality (§3.7.5) exceeds "
                 + $"the {MaxEqualityConjuncts}-comparison budget — the type graph unfolds exponentially, "
-                + "and the resulting formula would be reported as a solver timeout rather than a result");
+                + "and the resulting formula would be reported as a solver timeout rather than a result",
+                VerificationFailureReason.EqualityInexpressible);
         }
         if (!SortsMeet(left, right) && (IsTierDecline(left) || IsTierDecline(right)))
         {
-            throw MismatchedSorts("an equality compares", left, right);
+            throw MismatchedSorts("an equality compares", left, right,
+                VerificationFailureReason.EqualityInexpressible);
         }
 
         return _ctx.MkEq(left, right);
@@ -1066,7 +1075,8 @@ internal sealed class SmtExprEncoder
         //
         if (!SortsMeet(thenBranch, elseBranch))
         {
-            throw MismatchedSorts(yields, thenBranch, elseBranch);
+            throw MismatchedSorts(yields, thenBranch, elseBranch,
+                VerificationFailureReason.RefusedOperator);
         }
 
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
@@ -1185,13 +1195,18 @@ internal sealed class SmtExprEncoder
     /// solver error on one route and a refusal on another (#831).
     /// <para>
     /// This overload is for a site with NO operator to speak of — an <c>if</c>
-    /// whose branches disagree, and the equality expansion — so it reports the
-    /// base reason. <see cref="MismatchedOrderingSorts"/> is the ordering site's
-    /// own entry, rather than a sentinel operator passed to this one.
+    /// whose branches disagree, and the equality expansion. The two report
+    /// DIFFERENT reasons, so the caller names its own (#897): the expansion is
+    /// an <c>==</c> the encoder cannot state and reports
+    /// <c>EqualityInexpressible</c>; an <c>if</c> reaches no equality and
+    /// reports <c>RefusedOperator</c>. <see cref="MismatchedOrderingSorts"/> is
+    /// the ordering site's own entry, rather than a sentinel operator passed to
+    /// this one.
     /// </para>
     /// </summary>
-    internal EncoderRefusalException MismatchedSorts(string what, Expr a, Expr b) =>
-        new(MismatchedSortsMessage(what, a, b));
+    internal EncoderRefusalException MismatchedSorts(
+        string what, Expr a, Expr b, VerificationFailureReason reason) =>
+        new(MismatchedSortsMessage(what, a, b), reason);
 
     /// <summary>
     /// <see cref="MismatchedSorts"/> for an ORDERING, so the refusal carries
@@ -1385,12 +1400,13 @@ internal sealed class SmtExprEncoder
             throw new EncoderRefusalException(
                 $"`{memberName}` is refused: the receiver carries no type the encoder can read, "
                 + "and its sort is `Int`, which every timeline name shares — so nothing here "
-                + $"says what a `{memberName}` off it would range over (ADR-0029)");
+                + $"says what a `{memberName}` off it would range over (ADR-0029)",
+                VerificationFailureReason.RefusedOperator);
         }
         receiverBase ??= obj.Sort.Name.ToString();
 
         if (ProjectionRefusal(receiverBase, memberName) is { } reason)
-            throw new EncoderRefusalException($"`{memberName}` is refused: {reason}");
+            throw new EncoderRefusalException($"`{memberName}` is refused: {reason}", VerificationFailureReason.RefusedOperator);
 
         // `.length` over a SEQUENCE is the sequence's own length, not an
         // uninterpreted projection of it. Both spellings must reach the same
@@ -1611,7 +1627,8 @@ internal sealed class SmtExprEncoder
         {
             throw new EncoderRefusalException(
                 $"`{DescribeSort(e)}` carries no arithmetic in this tier, so an obligation "
-                + "over it cannot be stated");
+                + "over it cannot be stated",
+                VerificationFailureReason.RefusedOperator);
         }
 
         throw new EncoderUnknownException($"expected arithmetic operand, got {DescribeSort(e)}");

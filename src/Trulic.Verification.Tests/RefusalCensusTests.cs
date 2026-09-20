@@ -616,7 +616,7 @@ public class RefusalCensusTests
             census.UnverifiedByReason.Keys.OrderBy(name => name, StringComparer.Ordinal).ToArray());
 
         Assert.Equal(
-            new (string Reason, int Count)[] { (NoReason, 4) },
+            new (string Reason, int Count)[] { (NoReason, 3), ("DischargeDeferred", 1) },
             census.UnverifiedByReason
                 .Where(kv => kv.Value > 0)
                 .OrderByDescending(kv => kv.Value)
@@ -628,6 +628,36 @@ public class RefusalCensusTests
         // it nowhere. `AProofOverACollectionMember_IsCountedAsEncoderDemand`
         // drives the channel from a fixture, so the zero is a measurement.
         Assert.Equal(0, census.UnverifiedByReason[nameof(VerificationFailureReason.EncoderError)]);
+    }
+
+    /// <summary>
+    /// The schema's promise, measured: a result whose state is not
+    /// <c>Verified</c> carries a <see cref="VerificationFailureReason"/> —
+    /// except an executed <c>verify</c> row, which reports through
+    /// <c>Actual</c> / <c>Expected</c> instead.
+    /// </summary>
+    /// <remarks>
+    /// <para>The promise used to have three more exceptions. A proof the
+    /// refusal predicate declined carried no reason at all, and neither did any
+    /// conjecture the sampler did not verify (#897, deferred finding 1). Both
+    /// paths now name one, and this is the sweep that says so over the whole
+    /// tracked corpus rather than over a fixture.</para>
+    /// <para>The `verify` exception is named rather than closed. A failed
+    /// verify row is an EXECUTED assertion: its report is the value it got
+    /// beside the value it stated, which is a different shape from a reason,
+    /// and inventing one would tell a consumer that a claim the runtime
+    /// answered was a claim a tier declined. The count is pinned so the
+    /// exception stays a decision.</para>
+    /// </remarks>
+    [Fact]
+    public void EveryNonVerifiedResult_CarriesAReason_ExceptAnExecutedVerifyRow()
+    {
+        var census = Taken.Value;
+
+        Assert.Equal(
+            new[] { "Verify" },
+            census.ReasonlessByClaim.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+        Assert.Equal(14, census.ReasonlessByClaim["Verify"]);
     }
 
     /// <summary>
@@ -805,6 +835,11 @@ public class RefusalCensusTests
             .ToDictionary(name => name, _ => 0, StringComparer.Ordinal);
         var moduleVcStates = Enum.GetNames<VerificationState>()
             .ToDictionary(name => name, _ => 0, StringComparer.Ordinal);
+        // Every non-Verified result carrying NO reason, by the claim kind that
+        // produced it. The schema promises a reason on each of these, so an
+        // entry here is an exception to a published contract and the census is
+        // where it is counted rather than assumed away (#897).
+        var reasonless = new Dictionary<string, int>(StringComparer.Ordinal);
         // The modules whose module VCs FAILED. A count alone says two rows moved
         // nowhere; the names say which two, so a substitution that keeps the
         // count is visible (#897 recheck, N8).
@@ -833,6 +868,12 @@ public class RefusalCensusTests
                 {
                     var key = result.Reason?.ToString() ?? NoReason;
                     unverified[key] = unverified.GetValueOrDefault(key) + 1;
+                }
+
+                if (result.State != VerificationState.Verified && result.Reason is null)
+                {
+                    var claim = NameOf(VerificationStatePolicy.ClaimKindOf(result));
+                    reasonless[claim] = reasonless.GetValueOrDefault(claim) + 1;
                 }
 
                 var channel = result switch
@@ -880,7 +921,7 @@ public class RefusalCensusTests
         }
 
         return new CorpusCensus(
-            population, units, rows, unverified, moduleVcStates, failedModuleVcs.ToList());
+            population, units, rows, unverified, reasonless, moduleVcStates, failedModuleVcs.ToList());
     }
 
     /// <summary>
@@ -1227,6 +1268,7 @@ public class RefusalCensusTests
         IReadOnlyList<CensusUnit> Units,
         IReadOnlyList<DemandRow> AllRows,
         IReadOnlyDictionary<string, int> UnverifiedByReason,
+        IReadOnlyDictionary<string, int> ReasonlessByClaim,
         IReadOnlyDictionary<string, int> ModuleVcStates,
         IReadOnlyList<string> FailedModuleVcs)
     {

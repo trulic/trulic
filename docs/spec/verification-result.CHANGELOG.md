@@ -24,7 +24,54 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
-## 0.4 — 2026-09 (current)
+## 0.5 — 2026-09 (current)
+
+Adds `OutOfModuleCall` to `VerificationFailureReason`, and narrows two reasons
+already in the vocabulary so a consumer that ranks demand by reason reads a
+truthful count (#897).
+
+- **`OutOfModuleCall` (new).** A `proof` refused because it reaches a call
+  whose body the module cannot see — an imported pure helper this tier does
+  not inline (#66). It used to arrive with NO reason at all, because the
+  refusal-predicate path built its result without one; the schema has always
+  said a reason is set on every non-`Verified` result. The member is new
+  because no existing one names an unreadable body: `RefusedOperator` is an
+  operator the tier cannot state, and `ExternTaint` is permanent.
+- **`RefusedOperator` (widened).** It now also carries a refusal the encoder
+  raises outside an equality — a projection the tier cannot model (a civil
+  component of a date, ADR-0029), `DateTime` arithmetic, a slot whose written
+  term names another timeline, a member whose receiver does not encode as a
+  sequence. Each of those reported `EqualityInexpressible` before, although no
+  `==` was involved.
+- **`EqualityInexpressible` (narrowed).** It is now the equality family and
+  nothing else: every refusal it carries is raised while an `==` is expanded.
+  That is what makes a count of it a count of demand for a datatype or
+  sequence encoding.
+
+A `proof` refused by the refusal predicate also carries a reason now:
+`RefusedOperator` for a non-exact `Decimal` operation, `OutOfModuleCall` for an
+unreadable body, `ExternTaint` for a reached `extern`.
+
+A `conjecture` the sampler did not verify carries one too, and a refused
+sampling reports which of the sampler's four declines it was rather than one
+answer for all four: an `extern` target reports `ExternTaint`, a body-less
+target `OutOfModuleCall`, and a binding no generator covers or a run where no
+sample reached the assertions reports `DischargeDeferred`. `DischargeDeferred`
+therefore now appears on `Refused` rows as well as `Unverified` ones; `State`
+carries that difference, and the reason says only that nothing was discharged.
+
+No diagnostic code and no severity moves: only `ExternTaint`,
+`TimeoutInDischarge` and `DefectFreedomUnproven` steer a diagnostic, and none of
+them changes hands.
+
+`OutOfModuleCall` is INSERTED between `ExternTaint` and `RecursiveEnvelope`
+rather than appended, so the ordinal of five members shifts. Nothing in the
+repository depends on an ordinal: the schema states string-valued enums, the
+exporters render by name, and no integer is persisted or round-tripped. A
+consumer that binds to the C# enum by VALUE rather than by name is the one this
+would break, and the contract has always been the name.
+
+## 0.4 — 2026-09
 
 Adds optional `ProofEvidence` to a verification result. Each entry names one
 proof obligation, whether its assumptions are contradictory, and which encoded

@@ -262,8 +262,7 @@ public static class ModuleVcGenerator
     internal static VerificationFailureReason RefusalReasonFor(EncoderUnknownException ex)
         => ex switch
         {
-            EncoderOrderingRefusalException => VerificationFailureReason.RefusedOperator,
-            EncoderRefusalException => VerificationFailureReason.EqualityInexpressible,
+            EncoderRefusalException refusal => refusal.Reason,
             _ => VerificationFailureReason.RefusedOperator,
         };
 }
