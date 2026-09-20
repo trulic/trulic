@@ -1171,33 +1171,37 @@ public sealed class ConjectureSampler
         /// </summary>
         /// <remarks>
         /// <para><b>What it reads.</b> The subject is evaluated ONCE and every
-        /// arm tests that value. Three pattern forms match: the wildcard, a
-        /// literal (compared with the interpreter's own
-        /// <see cref="ValueEquals"/>, so a pattern and a <c>==</c> answer alike),
-        /// and a plain binding, which binds the subject in a child environment
-        /// the arm's guard and body read. A <c>when</c> guard runs AFTER the
-        /// pattern binds and must yield a Boolean; an arm whose guard is false
-        /// is not taken, and the search continues. An arm body is an expression
-        /// or a block, the latter through <see cref="EvalBlock"/>.</para>
+        /// arm tests that value. Two pattern forms take it: the wildcard, and a
+        /// literal compared with the interpreter's own
+        /// <see cref="ValueEquals"/>, so a pattern and a <c>==</c> answer
+        /// alike. A <c>when</c> guard runs after the pattern and must yield a
+        /// Boolean; an arm whose guard is false is not taken, and the search
+        /// continues. A guard and a body read the subject by the name the
+        /// enclosing declaration gave it (#601), so no arm needs an
+        /// environment of its own. An arm body is an expression or a block, the
+        /// latter through <see cref="EvalBlock"/>.</para>
+        /// <para><b>Which scalar arm forms stay unread.</b> The non-variant arm
+        /// grammar is the wildcard, comparison predicates and literals
+        /// (language reference §4.7.6). Of those, a COMPARISON-PREDICATE arm
+        /// and a NEGATIVE literal — which parses as a <c>UnaryExpr</c>, not a
+        /// <c>LiteralExpr</c> — are not read, and both refuse with the form
+        /// named. The symbolic tier does not read them either, so the two
+        /// agree; ship-plan-913 `deferred.md` §10 holds that shared gap.</para>
         /// <para><b>Where this tier and the symbolic one differ.</b>
-        /// <see cref="SmtExprEncoder"/>'s <c>PatternPredicate</c> reads a
-        /// fourth form — a union variant, bare or destructuring a payload —
-        /// which this tier does not, and cannot: <see cref="Draw"/> generates
-        /// Integer, Int32, Int64, Decimal and Boolean and nothing else, so no
-        /// union value exists for a subject to hold. A conjecture whose BINDING
-        /// is a union is refused before the interpreter runs, with
+        /// <see cref="SmtExprEncoder"/>'s <c>PatternPredicate</c> reads a third
+        /// form — a union variant, bare or destructuring a payload — which this
+        /// tier does not, and cannot: <see cref="Draw"/> generates Integer,
+        /// Int32, Int64, Decimal and Boolean and nothing else, so no union
+        /// value exists for a subject to hold. A conjecture whose BINDING is a
+        /// union is refused before the interpreter runs, with
         /// <see cref="Decline.BindingDomain"/> naming the missing generator; a
-        /// union reached any other way stops at the value form, not here. That
-        /// is also why a bare identifier pattern is read as a BINDING and never
-        /// as a variant: over a scalar subject the type system admits no
-        /// variant pattern, and a union subject never arrives.</para>
-        /// <para>Every other pattern form — a nested pattern, a payload slot,
-        /// a variant spelling — raises
+        /// union reached any other way stops at the VALUE form, before any
+        /// pattern is consulted.</para>
+        /// <para>Every other pattern form raises
         /// <see cref="InterpreterUnknownException"/> naming the form, so the
         /// row is <c>Unverified</c> rather than matched too often. A subject no
-        /// arm takes does the same: the analyzer closes every domain
-        /// (TRULIC2097), so reaching that line is this tier's defect, never a
-        /// counter-example about the author's claim.</para>
+        /// arm takes declines too, and the comment at that line says why it is
+        /// a decline rather than a counter-example.</para>
         /// </remarks>
         private object EvalMatch(MatchExpr match, Dictionary<string, object> env)
         {
@@ -1205,10 +1209,10 @@ public sealed class ConjectureSampler
 
             foreach (var arm in match.Arms)
             {
-                if (!PatternMatches(arm.Pattern, subject, env, out var armEnv)) continue;
+                if (!PatternTakes(arm.Pattern, subject)) continue;
                 if (arm.Guard is not null)
                 {
-                    var guard = Eval(arm.Guard, armEnv);
+                    var guard = Eval(arm.Guard, env);
                     if (guard is not bool taken)
                     {
                         throw new InterpreterUnknownException("match arm `when` guard is not bool");
@@ -1218,42 +1222,50 @@ public sealed class ConjectureSampler
 
                 return arm.Body switch
                 {
-                    ExprStatement statement => Eval(statement.Expression, armEnv),
-                    Block block => EvalBlock(block, armEnv),
-                    var other => Eval(other, armEnv),
+                    ExprStatement statement => Eval(statement.Expression, env),
+                    Block block => EvalBlock(block, env),
+                    var other => Eval(other, env),
                 };
             }
 
+            // The emitted program does not stop here: an unguarded scalar match
+            // that closes nothing is a WARNING (TRULIC2102), so it compiles, and
+            // its C# throws `InvalidOperationException("Non-exhaustive match")`
+            // on an uncovered value. This tier declines instead of calling that
+            // a counter-example, because a counter-example is a DEFECT and the
+            // defect set is the language's, not this tier's
+            // (`RuntimeDefects.DefectKind` holds three members, none of them
+            // this). Reporting Unverified keeps the row conservative; naming it
+            // a fourth defect is a language change, not a sampler change.
             throw new InterpreterUnknownException(
-                "no `match` arm took the subject, so the match has no value");
+                "no `match` arm took the subject; the emitted program throws "
+                + "`Non-exhaustive match` on this input");
         }
 
-        /// <summary>Whether an arm's pattern takes <paramref name="subject"/>,
-        /// and the environment its guard and body read. The environment is the
-        /// caller's unless the pattern BINDS, so an arm that binds nothing
-        /// copies no dictionary.</summary>
-        private bool PatternMatches(
-            AstNode pattern,
-            object subject,
-            Dictionary<string, object> env,
-            out Dictionary<string, object> armEnv)
+        /// <summary>
+        /// Whether an arm's pattern takes <paramref name="subject"/>.
+        /// </summary>
+        /// <remarks>
+        /// Two forms, and NOTHING binds: Trulic has no identifier binding
+        /// pattern. The non-variant arm grammar is the wildcard, comparison
+        /// predicates and literals (language reference §4.7.6), which is why
+        /// <c>MatchExhaustivenessGenerator</c> and
+        /// <c>SmtExprEncoder.PatternPredicate</c> have no binding branch
+        /// either. A bare identifier arm is a SPECIFIC VALUE to the analyzer —
+        /// that is what TRULIC2102 reports — and the emitter refuses to lower
+        /// it, so reading one as a catch-all here would take arms the emitted
+        /// program does not, in the matching-too-often direction. It refuses
+        /// with the form named instead. An arm reads the subject by the name
+        /// the enclosing declaration gave it, never by an arm-local alias
+        /// (#601), so no arm needs a child environment.
+        /// </remarks>
+        private bool PatternTakes(AstNode pattern, object subject)
         {
-            armEnv = env;
-
             // The wildcard is spelled as an identifier, so it is asked first —
             // and it is asked of the binder's owner, not by matching on `_`.
             if (ExpressionTypes.IsWildcard(pattern)) return true;
 
             if (pattern is LiteralExpr literal) return ValueEquals(subject, EvalLiteral(literal));
-
-            if (pattern is IdentifierExpr binder)
-            {
-                armEnv = new Dictionary<string, object>(env, StringComparer.Ordinal)
-                {
-                    [binder.Name] = subject,
-                };
-                return true;
-            }
 
             throw new InterpreterUnknownException(
                 $"match arm pattern `{pattern.GetType().Name}`");
