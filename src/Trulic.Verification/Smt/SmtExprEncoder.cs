@@ -1792,6 +1792,107 @@ internal sealed class SmtExprEncoder
         return result;
     }
 
+    /// <summary>
+    /// The condition under which SOME arm of a match covers the subject: the
+    /// disjunction of (pattern &#8743; guard) over every arm. Records the
+    /// subject's variant axioms on the way, so a caller that negates this is
+    /// searching a domain the union really has.
+    /// </summary>
+    /// <remarks>
+    /// <para>The module-VC match-exhaustiveness tier asks a different question
+    /// from <see cref="EncodeMatch"/> — "is any value covered by no arm",
+    /// rather than "what value does this match yield" — but the two must agree
+    /// about what an ARM covers, or a match could discharge as exhaustive and
+    /// then yield the wrong branch. <see cref="PatternPredicate"/> is that one
+    /// answer, and this method is how the other tier reaches it (#897).</para>
+    /// <para>First-match order is deliberately absent. Coverage is "some arm
+    /// matches", and an earlier arm shadowing a later one changes which arm
+    /// runs, never whether one does. The value-producing encoder needs the
+    /// order and carries it there.</para>
+    /// <para><paramref name="subjectUnion"/> is the union the SUBJECT's
+    /// declared type names, which is what makes a Verified exhaustiveness a
+    /// promise about the EFFECTIVE constructor set rather than about the set
+    /// the arms happen to mention. Arms naming a different union are refused
+    /// rather than merged: two exhaustiveness axioms over one term would
+    /// contradict, and a contradiction discharges every coverage question
+    /// vacuously.</para>
+    /// </remarks>
+    internal BoolExpr ArmCoverage(
+        MatchExpr match,
+        Expr subject,
+        IReadOnlyDictionary<string, Expr> env,
+        string? subjectUnion,
+        IReadOnlyList<EffectiveVariant>? subjectVariants)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+
+        if (subjectUnion is not null && subjectVariants is not null)
+            RecordVariantAxioms(subject, subjectUnion, subjectVariants);
+
+        if (UnionNamedByArms(match) is { } named
+            && subjectUnion is not null
+            && !string.Equals(named, subjectUnion, StringComparison.Ordinal))
+        {
+            throw new EncoderUnknownException(
+                $"match arms name `{named}` while the subject is a `{subjectUnion}`, so the "
+                + "subject's domain is not encoded by the SMT expression encoder");
+        }
+
+        var disjuncts = new List<BoolExpr>(match.Arms.Count);
+        foreach (var arm in match.Arms)
+        {
+            var bindings = new Dictionary<string, Expr>(StringComparer.Ordinal);
+            var pattern = PatternPredicate(arm.Pattern, subject, bindings);
+            if (arm.Guard is null)
+            {
+                disjuncts.Add(pattern);
+                continue;
+            }
+
+            // A guard runs only where its pattern holds, so its own obligations
+            // are discharged under that condition (ADR-0009) — an overflow in a
+            // guard the subject never reaches must not refuse the coverage
+            // question.
+            var armEnv = bindings.Count == 0 ? env : ChildEnvironment(env, bindings);
+            PushPathGuard(pattern);
+            try
+            {
+                disjuncts.Add((BoolExpr)_ctx.MkAnd(pattern, EncodeBool(arm.Guard, armEnv)));
+            }
+            finally
+            {
+                PopPathGuard();
+            }
+        }
+
+        return disjuncts.Count == 1 ? disjuncts[0] : (BoolExpr)_ctx.MkOr(disjuncts.ToArray());
+    }
+
+    /// <summary>
+    /// The variant a model gives the subject, or null when the model names
+    /// none.
+    /// </summary>
+    /// <remarks>
+    /// Read through the same recognisers the axioms constrain, so the name a
+    /// counter-example reports is the one the formula was written over. A model
+    /// that names none can only come from a subject no axiom reached, which is
+    /// why the caller treats null as "no variant to name" rather than as a
+    /// defect.
+    /// </remarks>
+    internal string? VariantInModel(
+        Model model, Expr subject, string union, IReadOnlyList<EffectiveVariant> variants)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(variants);
+
+        foreach (var variant in variants)
+        {
+            var recogniser = _ctx.MkApp(RecogniserFor(subject, union, variant.Name), subject);
+            if (model.Eval(recogniser, true) is BoolExpr { IsTrue: true }) return variant.Name;
+        }
+        return null;
+    }
+
     /// <summary>The expression an arm yields. An arm body parses to a statement
     /// wrapper; a block-bodied arm is a statement sequence this tier does not
     /// lower to a value.</summary>

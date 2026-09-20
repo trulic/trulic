@@ -78,6 +78,66 @@ public class MatchExhaustivenessPipelineTests : IDisposable
     }
 
     [Fact]
+    public void LiteralArmAndGuardedWildcard_ReportTheGapBetweenThem()
+    {
+        // A literal arm covers one value and the guarded wildcard covers the
+        // positives, so every negative falls through. This REFUSED until
+        // #897 item 10 — the tier stated the wildcard alone, so a literal was a
+        // condition it could not write and the whole question declined. The
+        // literal is now the equality the shared encoder writes for it.
+        WriteSource("literal.trulic", """
+            module Test.Literal
+
+            pure Keep(ns: List<Integer>, n: Integer): List<Integer>
+              verify "keeps everything when n is positive" {
+                ([1, 2], 3) == [1, 2]
+              }
+            {
+              return ns.filter(x => match n {
+                0 => true,
+                _ when n > 0 => true,
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+    }
+
+    [Fact]
+    public void LiteralArmThatCompletesTheGuards_Verifies()
+    {
+        // The other direction, end to end: the literal is what closes the hole
+        // the two guards leave at zero. Without the pattern predicate the same
+        // match Refused, so this row could not be Verified by any spelling.
+        WriteSource("closed.trulic", """
+            module Test.Closed
+
+            pure Keep(ns: List<Integer>, n: Integer): List<Integer>
+              verify "keeps everything when n is positive" {
+                ([1, 2], 3) == [1, 2]
+              }
+            {
+              return ns.filter(x => match n {
+                0 => true,
+                _ when n > 0 => true,
+                _ when n < 0 => false,
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Verified, matchVc.State);
+    }
+
+    [Fact]
     public void ShadowingCollectionLambdaParameter_UsesTheElementTypeInProof()
     {
         // The subject is the lambda's `n: Decimal`, not the function's

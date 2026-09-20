@@ -1121,12 +1121,14 @@ pure Sgn(n: PositiveInt): Integer {
     }
 
     [Fact]
-    public void MatchExhaustiveness_NonIdentifierPattern_RoutesToRefused()
+    public void MatchExhaustiveness_LiteralPattern_ReportsTheGapItLeaves()
     {
-        // A literal-pattern arm (`0 => 0`) does not cover the full domain
-        // of the subject. Until the pattern-match predicate is encoded
-        // alongside the guard, this VC must refuse rather than silently
-        // treat the unguarded literal as full coverage.
+        // A literal-pattern arm (`0 => 0`) covers exactly one value, and the
+        // guarded wildcard covers the positives, so every negative is
+        // uncovered. This REFUSED until #897 item 10: the tier encoded the
+        // wildcard alone, so a literal arm was a condition it could not state
+        // and the whole question declined. The literal is now the equality the
+        // shared encoder writes for it, and the gap is reported.
         var output = Run(@"
 module Test.Match
 
@@ -1138,8 +1140,29 @@ pure Q(n: Integer): Integer {
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
-        Assert.Equal(VerificationState.Refused, matchVc.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, matchVc.Reason);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_LiteralPatternsThatCoverTheDomain_Verify()
+    {
+        // The other direction, so the arm above is read as a real gap rather
+        // than as the tier answering Failed to every literal. The two guarded
+        // arms and the literal together leave nothing.
+        var output = Run(@"
+module Test.Match
+
+pure Q(n: Integer): Integer {
+  return match n {
+    0 => 0,
+    _ when n > 0 => 1,
+    _ when n < 0 => -1,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Verified, matchVc.State);
     }
 
     [Fact]
@@ -1204,10 +1227,12 @@ pure Local(): Integer {
     }
 
     [Fact]
-    public void MatchExhaustiveness_UnionSubject_SkipsClaim()
+    public void MatchExhaustiveness_UnionSubject_CoveredByItsArms_Verifies()
     {
-        // Subject type is a union — day-1 skips union subjects (the
-        // structural TRULIC2030 path owns those).
+        // A union subject was SKIPPED until #897 item 10: the sort gate
+        // admitted only integers and decimals, so a guarded union match got no
+        // coverage obligation at all. Both variants are named and both guards
+        // are `true`, so the arms cover the effective domain.
         var output = Run(@"
 module Test.Match
 
@@ -1220,7 +1245,107 @@ pure Which(s: Side): Integer {
   };
 }
 ");
-        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Verified, matchVc.State);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_UnionSubject_MissingVariant_NamesIt()
+    {
+        // The gap direction, and the row says WHICH constructor is uncovered.
+        // A guard on one arm is what keeps the match off the syntactic
+        // closer’s path, so this tier owns the answer.
+        var output = Run(@"
+module Test.Match
+
+union Side { Left, Right, Centre }
+
+pure Which(s: Side): Integer {
+  return match s {
+    Left when true => 0,
+    Right when true => 1,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+        Assert.Contains("Side.Centre", matchVc.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_InjectedVariant_IsPartOfTheDomain()
+    {
+        // #898 condition 2: a Verified exhaustiveness over a closed union
+        // promises coverage of the EFFECTIVE constructor set, not of the
+        // variants the declaration spells. `MoveError` is a transition
+        // rejection type, so the binder gives it an injected `InvalidState`
+        // (#415) that the emitted C# type really carries. Arms covering every
+        // DECLARED variant therefore leave a real hole, and the row names it.
+        //
+        // Reading `ErrorDecl.Variants` raw would report this match covered,
+        // which is the unsound direction: the obligation would be suppressed
+        // on a program whose runtime value has nowhere to go.
+        var output = Run(@"
+module Test.Match
+
+error MoveError {
+  TooFast(Speed: Integer)
+}
+
+union Gear { Low, High }
+
+shape Car {
+  Position: Gear
+
+  example Parked {
+    Position: Gear.Low
+  }
+
+  transitions on Position {
+    Shift(speed: Integer) {
+      Low => High
+        check speed < 100 rejects MoveError.TooFast { Speed: speed }
+      High => Low
+    }
+  }
+}
+
+pure Describe(e: MoveError): Integer {
+  return match e {
+    TooFast(s) when s > 0 => 1,
+    TooFast(s) when s <= 0 => 0,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+        Assert.Contains("MoveError.InvalidState", matchVc.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_NestedPattern_StillRefuses()
+    {
+        // The forms the shared encoder does not state still refuse, and the
+        // refusal names the form. A payload sub-pattern needs a recogniser
+        // over the payload's own sort, which no tier mints.
+        var output = Run(@"
+module Test.Match
+
+union Cell { One(Value: Integer), Empty }
+union Wrapper { Holds(Slot: Cell), Nothing }
+
+pure Read(w: Wrapper): Integer {
+  return match w {
+    Holds(One(v)) when v > 0 => v,
+    Nothing when true => 0,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Contains("is not encoded by the SMT expression encoder", matchVc.Message, System.StringComparison.Ordinal);
     }
 
     [Fact]
