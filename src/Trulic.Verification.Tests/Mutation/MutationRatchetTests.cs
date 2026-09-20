@@ -78,6 +78,16 @@ public sealed class MutationRatchetTests
         var keys = doc.RootElement.GetProperty("Declarations").EnumerateObject()
             .Select(p => p.Name).ToList();
         Assert.Equal(keys.OrderBy(k => k, StringComparer.Ordinal).ToList(), keys);
+
+        // A committed baseline ends with a newline (.editorconfig), and the
+        // WRITER puts it there: the file has to reproduce byte for byte from
+        // `--write-baseline`, so a newline added by hand would make the next
+        // regeneration a diff. A bare line feed, never Environment.NewLine,
+        // because the rest of the content does not vary by platform.
+        Assert.EndsWith("}\n", first, StringComparison.Ordinal);
+        Assert.DoesNotContain("\r", first, StringComparison.Ordinal);
+        // And the reader still takes it: a trailing newline is not garbage.
+        Assert.NotNull(MutationRatchet.ReadBaseline(first));
     }
 
     [Theory]

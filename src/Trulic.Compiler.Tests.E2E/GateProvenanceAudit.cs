@@ -872,6 +872,13 @@ internal static class GateProvenanceAudit
                 + "exact set against its owner — the operator catalog by reflection, the scope "
                 + "from the config, the triggers and matrix from the workflows",
                 Owner.Resolving("Trulic.Compiler.Analysis.Mutation.MutationOp", "ToString")),
+            ["MutationCatalogReachTests"] = new(
+                Closed, "TheCatalogDerivesMatchArmStepsFromSmtEncodingPolicy",
+                "the per-declaration step counts are hand-kept, and the test crosses them against "
+                + "the variant generator run over the committed SmtEncodingPolicy module — a "
+                + "declaration that stops deriving reddens the row as loudly as one that starts",
+                Owner.Resolving(
+                    "Trulic.Compiler.Analysis.Mutation.MutationVariantGenerator", "Generate")),
             ["NestedArmPayloadMatchE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over fixtures chosen so a wrong re-binding changes the answer"),

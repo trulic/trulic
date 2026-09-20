@@ -88,7 +88,7 @@ internal sealed record MutationVariantArtifact(
 /// <summary>Builds and serializes the `compile mutate` run artifact.</summary>
 internal static class MutationRunExporter
 {
-    public const string SchemaVersion = "0.4";
+    public const string SchemaVersion = "0.5";
 
     /// <summary>The tier names a run reports as excluded. Conjectures and
     /// module verification conditions never run per variant (ADR-0019);

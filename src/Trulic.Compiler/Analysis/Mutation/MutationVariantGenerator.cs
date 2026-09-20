@@ -77,7 +77,8 @@ internal static class MutationVariantGenerator
     }
 
     private static bool IsCandidate(AstNode node) =>
-        node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or RejectStatement
+        node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or MatchExpr
+            or RejectStatement
             or MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 }
             or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
 
@@ -112,6 +113,9 @@ internal static class MutationVariantGenerator
                 break;
             case TableExpr table:
                 AddTableCellFlips(ctx, table, site.Scope, targetFqn);
+                break;
+            case MatchExpr match:
+                AddMatchArmResultSteps(ctx, match, site, targetFqn);
                 break;
             case RejectStatement reject:
                 AddRejectionSwaps(ctx, reject.Error, site.Scope, targetFqn);
@@ -294,14 +298,52 @@ internal static class MutationVariantGenerator
                     break;
                 }
                 case QualifiedIdentifierExpr or IdentifierExpr:
-                    AddVariantCellStep(ctx, row.Result, scope, targetFqn);
+                    AddVariantCellStep(ctx, row.Result, scope, targetFqn, MutationOp.TableCellFlip);
                     break;
             }
         }
     }
 
+    // ---- Match-arm result steps ------------------------------------------------
+
+    /// <summary>
+    /// Step each <c>match</c> arm's RESULT the same way
+    /// <see cref="AddTableCellFlips"/> steps a decision-table output cell: a
+    /// zero-payload union variant moves to the next declared zero-payload
+    /// variant, cyclically. An arm is a one-column row, so the cell mechanism
+    /// is reused whole and only the operator name differs.
+    /// <para>
+    /// The arm's own scope — the outer scope extended with the pattern's
+    /// payload bindings — is what a result resolves against, so the scopes come
+    /// from <see cref="BoundSites.BranchResults"/> rather than from the match's
+    /// enclosing site: an arm that BINDS a name spelled like a variant
+    /// (<c>Some(Normal) =&gt; Normal</c>) must decline, and only the arm scope
+    /// says so. A body whose type cannot be positively determined — a
+    /// payload-carrying variant, a call, a literal, a computed expression — is
+    /// declined by the cell mechanism itself.
+    /// </para>
+    /// </summary>
+    private static void AddMatchArmResultSteps(
+        Context ctx, MatchExpr match, BoundSite site, string targetFqn)
+    {
+        foreach (var branch in BoundSites.BranchResults(
+            match, site.Scope, site.Types, ctx.Analysis))
+        {
+            // The parser wraps an expression-bodied arm in an ExprStatement. A
+            // block-bodied arm is a Block, which carries no single result THIS
+            // operator reads: its statements may well end in a variant, and
+            // reaching into them is a different edit, pinned as a decline by
+            // MutationMatchArmTests.BlockBodiedArm_DeclinesTheStep.
+            var result = branch.Node is ExprStatement wrapped ? wrapped.Expression : branch.Node;
+            if (result is not (QualifiedIdentifierExpr or IdentifierExpr)) continue;
+            AddVariantCellStep(
+                ctx, result, branch.Scope, targetFqn, MutationOp.MatchArmResultStep);
+        }
+    }
+
     private static void AddVariantCellStep(
-        Context ctx, AstNode cell, IReadOnlyDictionary<string, string> scope, string targetFqn)
+        Context ctx, AstNode cell, IReadOnlyDictionary<string, string> scope, string targetFqn,
+        MutationOp op)
     {
         var reference = ResolveVariantReference(ctx, cell, scope);
         if (reference is not { } r) return;
@@ -319,7 +361,7 @@ internal static class MutationVariantGenerator
 
         var replacement = RenameVariant(cell, next);
         if (replacement is null) return;
-        Emit(ctx, cell, replacement, MutationOp.TableCellFlip, targetFqn,
+        Emit(ctx, cell, replacement, op, targetFqn,
             TrulicExpressionFormatter.Format(cell), TrulicExpressionFormatter.Format(replacement));
     }
 

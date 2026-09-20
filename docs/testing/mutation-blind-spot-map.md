@@ -237,7 +237,7 @@ incomplete.
 The native catalog is a closed union, and these are its members:
 
 <!-- derived:mutation-op begin -->
-`ArithmeticSwap` · `BooleanConnectiveSwap` · `CollationCapabilityElision` · `IntrinsicCallReplacement` · `NegationRemoval` · `RejectionKindSwap` · `RelationalSwap` · `RoundingModeFlip` · `TableCellFlip`
+`ArithmeticSwap` · `BooleanConnectiveSwap` · `CollationCapabilityElision` · `IntrinsicCallReplacement` · `MatchArmResultStep` · `NegationRemoval` · `RejectionKindSwap` · `RelationalSwap` · `RoundingModeFlip` · `TableCellFlip`
 <!-- derived:mutation-op end -->
 
 What each one edits is stated once, on the member itself in
@@ -287,20 +287,22 @@ digit count, and #755 records ten rounding sites mode-mutated with none
 digit-mutated. Precision is at least as error-prone as mode and its errors are
 less visible: on money, one digit is öre versus krona.
 
-**Union-variant substitution outside a rejection or a table cell.** Two
-operators already substitute variants, and between them they cover two
-positions: `RejectionKindSwap` at a rejection, within the declared closed set,
-and `TableCellFlip` in a decision-table output cell, stepping to the next
-declared zero-payload variant. Everywhere else a closed union is produced as a
-value — returned from a function body, or assigned into a constructed record's
-field — no variant is derived, so returning the wrong decision, the archetypal
+**Union-variant substitution outside a rejection, a table cell or a match
+arm.** Three operators already substitute variants, and between them they cover
+three positions: `RejectionKindSwap` at a rejection, within the declared closed
+set, `TableCellFlip` in a decision-table output cell, and `MatchArmResultStep`
+at a `match` arm's result — the last two step to the next declared zero-payload
+variant. Everywhere else a closed union is produced as a value — returned
+directly from a function body, or assigned into a constructed record's field —
+no variant is derived, so returning the wrong decision, the archetypal
 copy-paste error in a wide union, is an edit nothing produces. #755 measures a
 ten-variant union built into a record field at about twelve sites, none of them
-a table, with zero variants derived.
+a table or a match, with zero variants derived.
 
 **Numeric literals, and guard deletion.** One literal position is covered:
 `TableCellFlip` flips a Boolean output cell of a decision table. No numeric
-literal is edited anywhere, and no literal of any kind outside a table cell, so
+literal is edited anywhere, and no literal of any kind outside a table cell —
+`MatchArmResultStep` steps a variant result and never a literal one — so
 a domain constant embedded in an expression is unperturbed. Nor is a guard ever
 removed, which matters here specifically because TRULIC2053 refuses an unguarded
 divisor — a guard may exist only to satisfy the compiler, with no row proving it

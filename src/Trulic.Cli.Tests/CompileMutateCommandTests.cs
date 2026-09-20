@@ -193,7 +193,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // carries only the artifact.
         Assert.Equal(out1, out2);
         using var doc = JsonDocument.Parse(out1);
-        Assert.Equal("0.4", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.5", doc.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(1, doc.RootElement.GetProperty("IndistinguishableCount").GetInt32());
         Assert.Equal(0, doc.RootElement.GetProperty("DistinguishedCount").GetInt32());
         var variant = doc.RootElement.GetProperty("Declarations").EnumerateArray().Single()
@@ -891,7 +891,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // zero bytes is not an artifact: exit 0 beside an unparseable stdout
         // would leave the two disagreeing about whether a run happened.
         using var doc = JsonDocument.Parse(stdout);
-        Assert.Equal("0.4", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.5", doc.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(0, doc.RootElement.GetProperty("DenominatorSize").GetInt32());
         Assert.Empty(doc.RootElement.GetProperty("Declarations").EnumerateArray());
     }

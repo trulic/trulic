@@ -1,0 +1,275 @@
+using Trulic.Compiler.Analysis.Mutation;
+
+namespace Trulic.Compiler.Tests.Analysis.Mutation;
+
+/// <summary>
+/// The match-arm result step: a <c>match</c> arm is a one-column decision-table
+/// row, so an arm whose body is a zero-payload variant of an enumerable union
+/// steps to the next declared zero-payload variant, cyclically. Counts are
+/// exact in both directions — a fixture that derives nothing asserts zero
+/// steps rather than "no step of this shape", because a mis-bucketed variant
+/// would pass the weaker claim.
+/// </summary>
+public class MutationMatchArmTests
+{
+    private static IReadOnlyList<MutationVariant> Generate(string source) =>
+        MutationVariantGenerator.Generate(MutationVariantGoldenTests.ParseAnalysisClean(source));
+
+    private static List<MutationVariant> Steps(IReadOnlyList<MutationVariant> variants) =>
+        variants.Where(v => v.Op == MutationOp.MatchArmResultStep).ToList();
+
+    [Fact]
+    public void MatchArmsReturningVariants_StepToTheNextDeclaredVariant()
+    {
+        var variants = Generate("""
+            module Probe.MatchArmStep
+
+            union Sort {
+              IntSort
+              RealSort
+              BoolSort
+            }
+
+            pure Family(name: String): Sort
+              verify "sorts" {
+                ("Integer") == Sort.IntSort
+                ("Decimal") == Sort.RealSort
+                ("Boolean") == Sort.BoolSort
+              }
+            {
+              return match name {
+                "Integer" => Sort.IntSort
+                "Decimal" => Sort.RealSort
+                _ => Sort.BoolSort
+              };
+            }
+            """);
+
+        // The whole output: three arms, three steps, nothing else in the
+        // fixture carries an operator.
+        Assert.Equal(3, variants.Count);
+        var steps = Steps(variants);
+        Assert.Equal(3, steps.Count);
+        // Declared order is the enumerable order, and the last arm wraps.
+        Assert.Equal(
+            new[]
+            {
+                "Sort.IntSort -> Sort.RealSort",
+                "Sort.RealSort -> Sort.BoolSort",
+                "Sort.BoolSort -> Sort.IntSort",
+            },
+            steps.Select(s => $"{s.Original} -> {s.Replacement}").ToArray());
+        // Every step is attributed to the function that owns the arm.
+        Assert.All(steps, s => Assert.Equal("Probe.MatchArmStep.Family", s.TargetFqn));
+    }
+
+    [Fact]
+    public void BareVariantPatternsAndResults_Step()
+    {
+        // The census shape: bare variant names on both sides of the arrow. The
+        // PATTERN is not a result, so a two-arm match derives exactly two
+        // steps, not four.
+        var variants = Generate("""
+            module Probe.BareArmStep
+
+            union Cause {
+              Missing
+              Intended
+            }
+
+            union Owner {
+              EncoderOwned
+              LanguageIntended
+            }
+
+            pure OwnerOf(cause: Cause): Owner
+              verify "ownership" {
+                (Cause.Missing) == Owner.EncoderOwned
+                (Cause.Intended) == Owner.LanguageIntended
+              }
+            {
+              return match cause {
+                Missing => Owner.EncoderOwned
+                Intended => Owner.LanguageIntended
+              };
+            }
+            """);
+
+        var steps = Steps(variants);
+        Assert.Equal(2, steps.Count);
+        Assert.Equal(2, variants.Count);
+        Assert.Equal(
+            new[]
+            {
+                "Owner.EncoderOwned -> Owner.LanguageIntended",
+                "Owner.LanguageIntended -> Owner.EncoderOwned",
+            },
+            steps.Select(s => $"{s.Original} -> {s.Replacement}").ToArray());
+    }
+
+    [Fact]
+    public void PayloadCarryingArmResult_DeclinesTheStep()
+    {
+        // A payload-carrying result is not an enumerable value; only the two
+        // zero-payload arms step (to each other).
+        var variants = Generate("""
+            module Probe.PayloadArm
+
+            union Outcome {
+              Won
+              Lost
+              Scored(Points: Integer)
+            }
+
+            pure Judge(n: Integer): Outcome
+              verify "judged" {
+                (20) == Outcome.Won
+                (5) == Outcome.Scored(5)
+                (0) == Outcome.Lost
+              }
+            {
+              return match n {
+                20 => Outcome.Won
+                5 => Outcome.Scored(n)
+                _ => Outcome.Lost
+              };
+            }
+            """);
+
+        var steps = Steps(variants);
+        Assert.Equal(2, steps.Count);
+        Assert.Equal(
+            new[]
+            {
+                "Outcome.Won -> Outcome.Lost",
+                "Outcome.Lost -> Outcome.Won",
+            },
+            steps.Select(s => $"{s.Original} -> {s.Replacement}").ToArray());
+    }
+
+    [Fact]
+    public void NonVariantArmResults_DeriveNoStep()
+    {
+        // Boolean literals, a parameter reference and a call are all results
+        // the step does not claim: the edit is a union-variant step, and a
+        // literal flip in a match arm is not in the catalog. Zero steps, and
+        // the arithmetic site in the fixture still swaps, so the count is not
+        // vacuously empty.
+        var variants = Generate("""
+            module Probe.NonVariantArm
+
+            pure Carries(sort: Integer, whole: Boolean): Boolean
+              verify "carries" {
+                (0, true) == true
+                (0, false) == false
+                (1, false) == true
+                (2, false) == true
+              }
+            {
+              return match sort {
+                0 => whole
+                1 => true
+                _ => Bumped(sort) > 0
+              };
+            }
+
+            pure Bumped(n: Integer): Integer
+              verify "bumped" { (2) == 4 }
+            {
+              return n + 2;
+            }
+            """);
+
+        Assert.Equal(0, variants.Count(v => v.Op == MutationOp.MatchArmResultStep));
+        // Non-vacuity: the fixture's own operators still derive.
+        Assert.Equal(1, variants.Count(v => v.Op == MutationOp.RelationalSwap));
+        Assert.Equal(1, variants.Count(v => v.Op == MutationOp.ArithmeticSwap));
+    }
+
+    [Fact]
+    public void BlockBodiedArm_DeclinesTheStep()
+    {
+        // A block body holds statements, not one result expression, so the
+        // operator does not reach into it. The expression-bodied arm beside it
+        // still steps, so the decline is per ARM and the zero is not the
+        // generator failing to run.
+        var variants = Generate("""
+            module Probe.BlockArm
+
+            union Medal {
+              Won
+              Missed
+            }
+
+            pure Judge(n: Integer): Medal
+              verify "judged" {
+                (1) == Medal.Won
+                (0) == Medal.Missed
+              }
+            {
+              match n {
+                1 => { return Medal.Won; }
+                _ => { return Medal.Missed; }
+              };
+            }
+
+            pure Simple(n: Integer): Medal
+              verify "simple" {
+                (1) == Medal.Won
+                (0) == Medal.Missed
+              }
+            {
+              return match n {
+                1 => Medal.Won
+                _ => Medal.Missed
+              };
+            }
+            """);
+
+        var steps = Steps(variants);
+        Assert.Equal(2, steps.Count);
+        Assert.All(steps, s => Assert.Equal("Probe.BlockArm.Simple", s.TargetFqn));
+        Assert.Equal(0, steps.Count(s => s.TargetFqn == "Probe.BlockArm.Judge"));
+        Assert.Equal(2, variants.Count);
+    }
+
+    [Fact]
+    public void ArmBindingSpelledLikeAVariant_DeclinesTheStep()
+    {
+        // The arm PATTERN binds `Won`, so the body's `Won` is that payload
+        // binding, not the union's variant. The step resolves the result in
+        // the ARM's scope, so it declines; resolving in the match's enclosing
+        // scope would emit an edit the author never wrote.
+        var variants = Generate("""
+            module Probe.ShadowedArm
+
+            union Medal {
+              Won
+              Missed
+            }
+
+            union Wrapper {
+              Held(Inner: Medal)
+              Empty
+            }
+
+            pure Unwrap(w: Wrapper): Medal
+              verify "unwrapped" {
+                (Wrapper.Held(Medal.Won)) == Medal.Won
+                (Wrapper.Empty) == Medal.Missed
+              }
+            {
+              return match w {
+                Held(Won) => Won
+                Empty => Medal.Missed
+              };
+            }
+            """);
+
+        var steps = Steps(variants);
+        // Only the second arm's `Medal.Missed` is a real variant reference.
+        var step = Assert.Single(steps);
+        Assert.Equal("Medal.Missed", step.Original);
+        Assert.Equal("Medal.Won", step.Replacement);
+    }
+}
