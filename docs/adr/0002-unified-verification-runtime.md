@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-05-27
-amended: 2026-05-27
+amended: 2026-09-20
 ---
 
 # Unified verification runtime
@@ -23,6 +23,14 @@ amended: 2026-05-27
 > and the related Consequences bullet is rewritten. Bundled #264+#42 PR
 > implements the amended decision.
 
+> **Amendment 2026-09-20 (#786).** The cache key's version axis gains the
+> toolchain build: `{logicHash, toolchainVersion}`, where `toolchainVersion`
+> is the release version plus a fingerprint of the assemblies that decide a
+> claim. The original section rejected a per-axis `encoderVersion` because a
+> hand-bumped constant invites silent re-trust; the fingerprint is derived
+> from assembly MVIDs and cannot be forgotten. The **Cache** section below is
+> rewritten.
+
 The four verification kinds (`verify`, `proof`, `conjecture`, whole-module VCs) share one **verification runtime** — an in-process executor in a new `Trulic.Verification` project (net10.0) — that compiles emitted domain code with Roslyn, loads the resulting assembly, executes assertions, dispatches `proof` / module-VC discharge through a `Trulic-AST→Z3` encoder, and reports results as `TRULIC3xxx` diagnostics under a single four-state model (`verified` / `failed` / `unverified` / `refused`). `trulic compile verify` is the canonical command; `compile run` is removed in the same release. TRX and JUnit XML exporters on `compile verify` cover CI-consumer integrations that previously relied on `dotnet test`. This ADR records the substrate; the specific whole-module VC claim catalog (#201) and language-surface details of `proof`/`conjecture` (#200) remain owned by their issues.
 
 ## Scope
@@ -30,7 +38,7 @@ The four verification kinds (`verify`, `proof`, `conjecture`, whole-module VCs) 
 This ADR covers the v0.2 verification-cluster substrate:
 
 - **#264** — the runtime itself, command-line surface, build integration, exporter policy.
-- **#200** — the four-state failure model, narrow SMT tier (linear integer arithmetic, booleans, datatypes, equality on strings), Decimal-as-Real-with-refusal encoding, Z3-always-bundled packaging, single-axis cache key `{logicHash, trulicVersion}`, the recursion ban (no induction), refusal of `conjecture` on raw `String`.
+- **#200** — the four-state failure model, narrow SMT tier (linear integer arithmetic, booleans, datatypes, equality on strings), Decimal-as-Real-with-refusal encoding, Z3-always-bundled packaging, the cache key (see **Cache**, amended 2026-09-20), the recursion ban (no induction), refusal of `conjecture` on raw `String`.
 - **#201** — encoder reuse and severity defaults only. The specific catalog of synthesized module-level VCs (rejection completeness, invariant preservation, forbidden-state unreachability per the issue's stated examples) is decided separately on #201 before implementation.
 
 ## Decisions
@@ -81,9 +89,11 @@ Locked by #200's grilling (2026-05-26):
 
 All severities overridable per #194.
 
-### Cache — `{logicHash, trulicVersion}`, shared with #207
+### Cache — `{logicHash, toolchainVersion}`, shared with #207 (amended 2026-09-20)
 
-Single-axis version key. No separate `z3Version` or `encoderVersion` — the simplicity is bought by accepting one re-discharge per Trulic patch release, traded against the silent re-trust failure mode that per-axis versioning invites. Cache directory layout shared with #207's proof cache.
+The version axis is `<trulicVersion>+<toolchainFingerprint>` (`TrulicVersion.ProofCacheKey`). `trulicVersion` is the release MinVer stamps from the git tag. The fingerprint hashes the module version ids of `Trulic.Verification` and its reference closure restricted to `Trulic.*` and `Microsoft.Z3` — every assembly whose code decides a claim: the binder and Logic Hash, the runtime the conjecture sampler executes against, the verification policy module, the encoder, and the solver binding. A deterministic compilation keeps its MVID, so an unchanged rebuild keeps the cache warm; any code change to the prover drops every entry.
+
+The original decision (2026-05-27) keyed on `trulicVersion` alone and rejected a separate `z3Version` or `encoderVersion`, because a hand-bumped constant invites silent re-trust: forget the bump and a corrected encoder keeps replaying the old verdict. That reasoning stands; the fingerprint honours it by being derived, not maintained. What changed is the evidence (#786): between releases the version axis is constant and the Logic Hash covers only Trulic source, so `compile verify` replayed a refusal produced by an encoder build that no longer existed, and a claim cached `Verified` under an encoder later found unsound would have stayed `Verified`. The cost is one re-discharge per toolchain build that changes prover bytes; for an adopter on a released package that is the same one-per-release the original decision accepted. Rejected alternative: MinVer's `+<sha>` build metadata in non-release keys — a dirty tree does not move the sha, and encoder development is exactly the dirty-tree case. Cache directory layout shared with #207's proof cache. The committed `proof-status.json` sidecar keeps reporting `trulicVersion` alone: it names the release a reader can install, not a local build.
 
 ### Z3 always bundled
 
