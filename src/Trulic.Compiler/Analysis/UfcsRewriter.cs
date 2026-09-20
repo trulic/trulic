@@ -1347,8 +1347,17 @@ internal static class UfcsRewriter
             case CallExpr call:
             {
                 var target = RewriteExpr(call.Target, scope, functionsByName, typeFieldsByName);
+                // The types this call's callback parameters take, read off the
+                // one owner of "what does this intrinsic hand its lambda".
+                // Empty when the call is not a collection operation, when the
+                // receiver does not resolve, or when the argument is not the
+                // callback.
+                var callback = CallbackParameterTypes(call, scope, functionsByName, typeFieldsByName);
                 var arguments = call.Arguments
-                    .Select(arg => RewriteExpr(arg, scope, functionsByName, typeFieldsByName))
+                    .Select((arg, index) => arg is LambdaExpr lambdaArg && index == callback.Index
+                        ? RewriteCallbackLambda(
+                            lambdaArg, callback.Parameters, scope, functionsByName, typeFieldsByName)
+                        : RewriteExpr(arg, scope, functionsByName, typeFieldsByName))
                     .ToList();
 
                 if (target is MemberAccessExpr memberAccess &&
@@ -1625,23 +1634,12 @@ internal static class UfcsRewriter
                         .ToList(),
                 };
             case LambdaExpr lambda:
-            {
-                var nestedScope = CopyScope(scope);
-                nestedScope[lambda.Parameter] = UnknownLambdaParameterType;
-                // A lambda parameter that shares a shape-field name must
-                // shadow the field for the duration of the body — without
-                // this the inner reference is silently retargeted from the
-                // lambda's argument to the surrounding shape.
-                var wasField = _transitionFieldRefs?.Remove(lambda.Parameter) ?? false;
-                try
-                {
-                    return lambda with { Body = RewriteExpr(lambda.Body, nestedScope, functionsByName, typeFieldsByName) };
-                }
-                finally
-                {
-                    if (wasField) _transitionFieldRefs!.Add(lambda.Parameter);
-                }
-            }
+                // Reached as a lambda nobody typed — a nested one, or an
+                // argument to a call whose receiver did not resolve. The
+                // element-typed route is the CallExpr case below, which is the
+                // only place the receiver is in hand.
+                return RewriteLambda(
+                    lambda, UnknownLambdaParameterType, scope, functionsByName, typeFieldsByName);
             // A match arm body is never a bare expression: the parser wraps it
             // as a BLOCK or as a STATEMENT node (`ParseMatchArmBody` ->
             // `ParseStandaloneStatement`, so even `X => 1` arrives as an
@@ -1665,6 +1663,147 @@ internal static class UfcsRewriter
             default:
                 return expr;
         }
+    }
+
+    /// <summary>
+    /// Rewrite a lambda body with its parameter bound to
+    /// <paramref name="parameterType"/>.
+    /// </summary>
+    /// <remarks>
+    /// One owner for the lambda body, so a parameter the caller COULD type and
+    /// one it could not take the same route and differ only in what the name is
+    /// bound to. Everything downstream reads the scope: a <c>match</c> over the
+    /// parameter resolves its variant domain from it and qualifies its arms
+    /// through <see cref="QualifyVariantPattern"/>, exactly as a match over a
+    /// function parameter does. There is no lambda-specific spelling anywhere,
+    /// and that is the point — the defect this closes was the parameter being
+    /// bound to an opaque sentinel, not the match being inside a lambda.
+    /// </remarks>
+    private static AstNode RewriteLambda(
+        LambdaExpr lambda,
+        TypeRef parameterType,
+        Dictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        var nestedScope = CopyScope(scope);
+        nestedScope[lambda.Parameter] = parameterType;
+        // A lambda parameter that shares a shape-field name must
+        // shadow the field for the duration of the body — without
+        // this the inner reference is silently retargeted from the
+        // lambda's argument to the surrounding shape.
+        var wasField = _transitionFieldRefs?.Remove(lambda.Parameter) ?? false;
+        try
+        {
+            return lambda with { Body = RewriteExpr(lambda.Body, nestedScope, functionsByName, typeFieldsByName) };
+        }
+        finally
+        {
+            if (wasField) _transitionFieldRefs!.Add(lambda.Parameter);
+        }
+    }
+
+    /// <summary>
+    /// Rewrite a callback lambda, binding each stage's parameter to the type
+    /// the intrinsic hands it.
+    /// </summary>
+    /// <remarks>
+    /// <para>One list, one stage each. <c>map</c> and <c>filter</c> hand their
+    /// lambda one element and the list has one entry; <c>fold</c> and
+    /// <c>reduce</c> take theirs curried (<c>acc =&gt; e =&gt; …</c>) and the list
+    /// has two, so the accumulator types the outer parameter and the element
+    /// the inner one. A stage the caller could not type is the sentinel, which
+    /// is what the parameter was ALWAYS bound to before this — the defect this
+    /// closes was every stage being the sentinel, not the lambda being a
+    /// lambda.</para>
+    /// <para>A body that is not the next lambda ends the walk: the shape is
+    /// then not what the contract said whatever the table holds, and inventing
+    /// a binding for a parameter that is not there would be a guess.</para>
+    /// </remarks>
+    private static AstNode RewriteCallbackLambda(
+        LambdaExpr lambda,
+        IReadOnlyList<TypeRef> parameters,
+        Dictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        var head = parameters.Count > 0 ? parameters[0] : UnknownLambdaParameterType;
+        if (parameters.Count <= 1 || lambda.Body is not LambdaExpr inner)
+            return RewriteLambda(lambda, head, scope, functionsByName, typeFieldsByName);
+
+        var outerScope = CopyScope(scope);
+        outerScope[lambda.Parameter] = head;
+        var wasField = _transitionFieldRefs?.Remove(lambda.Parameter) ?? false;
+        try
+        {
+            return lambda with
+            {
+                Body = RewriteCallbackLambda(
+                    inner, parameters.Skip(1).ToList(), outerScope, functionsByName, typeFieldsByName),
+            };
+        }
+        finally
+        {
+            if (wasField) _transitionFieldRefs!.Add(lambda.Parameter);
+        }
+    }
+
+    /// <summary>
+    /// Which argument of this call is the callback, and the type each of its
+    /// stages takes.
+    /// </summary>
+    /// <remarks>
+    /// <para>Read from <see cref="IntrinsicCallSignatures.CollectionOperation"/>
+    /// — the dogfooded contract that already says, per member, which argument
+    /// is the callback, whether it is curried, and where the seed is. A second
+    /// list of member names here would be the duplicate-owner defect this
+    /// repository gates against, and the two copies would disagree the first
+    /// time a member joined one of them.</para>
+    /// <para>The ELEMENT still comes from the declared <c>TypeRef</c>, because
+    /// that is the vocabulary this rewrite works in and because the declared
+    /// name is what a match must resolve: an element typed
+    /// <c>type Level: Status</c> resolves to <c>Status</c> through the alias
+    /// chain in the one place that already does it (#620). The receiver must be
+    /// a one-argument generic; a <c>Map</c> hands its lambda a pair rather than
+    /// an element, so it declines rather than guess.</para>
+    /// </remarks>
+    private static (int Index, IReadOnlyList<TypeRef> Parameters) CallbackParameterTypes(
+        CallExpr call,
+        Dictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        var none = (-1, (IReadOnlyList<TypeRef>)Array.Empty<TypeRef>());
+
+        if (call.Target is not MemberAccessExpr member) return none;
+        if (IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not { } contract)
+            return none;
+        if (!IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)) return none;
+        if (contract.CallbackKind == CollectionCallbackKind.None) return none;
+
+        var receiver = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
+        if (receiver is not { TypeArgs.Count: 1 }) return none;
+        var element = receiver.TypeArgs[0];
+
+        return contract.CallbackKind switch
+        {
+            CollectionCallbackKind.Element => (contract.CallbackArgumentIndex, new[] { element }),
+            // The seed types the accumulator. A seed that does not resolve
+            // leaves that stage on the sentinel and still types the element:
+            // the two stages are independent questions.
+            CollectionCallbackKind.Fold when contract.SeedArgumentIndex >= 0
+                    && contract.SeedArgumentIndex < call.Arguments.Count =>
+                (contract.CallbackArgumentIndex, new[]
+                {
+                    TryResolveExprType(
+                        call.Arguments[contract.SeedArgumentIndex], scope, functionsByName, typeFieldsByName)
+                        ?? UnknownLambdaParameterType,
+                    element,
+                }),
+            // `reduce` folds elements, so both stages are one.
+            CollectionCallbackKind.Reduce => (contract.CallbackArgumentIndex, new[] { element, element }),
+            _ => none,
+        };
     }
 
     private static bool TryRewriteUfcsCall(
