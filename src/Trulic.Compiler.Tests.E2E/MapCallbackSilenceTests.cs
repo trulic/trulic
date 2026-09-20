@@ -71,7 +71,7 @@ public class MapCallbackSilenceTests : IDisposable
         // Every severity, not just Error. A warning here is a claim nobody
         // made, and the error-only filter is what let PR #1031's gate admit a
         // TRULIC2102 warning.
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity != DiagnosticSeverity.Info);
+        Assert.Empty(run.Diagnostics);
         Assert.DoesNotContain(
             run.Diagnostics,
             d => string.Equals(d.Code, DiagnosticCodes.VariantPatternOverUntypedCallback, StringComparison.Ordinal));
