@@ -2,6 +2,7 @@
 1000-taint-update-index
 1002-transition-self-shadowed-trait
 1023-table-row-wider-than-its-columns
+1030-bare-variant-pattern-in-a-lambda
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

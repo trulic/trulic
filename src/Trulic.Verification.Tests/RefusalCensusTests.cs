@@ -686,7 +686,15 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 104),
+                // 104 until a bare variant pattern in a lambda lowered. The
+                // 105th is `vc.match.CountPositive` in
+                // `probes/1030-bare-variant-pattern-in-a-lambda`: the FIRST
+                // match-exhaustiveness subject the union half of that VC has
+                // ever had end to end. A guarded union match is TRULIC2097
+                // wherever the syntactic tier walks, and a lambda is the one
+                // position it does not — so until the emitter could lower one,
+                // the widened tier had nothing to answer.
+                ("Verified", 105),
                 ("Refused", 3),
                 ("Failed", 2),
                 ("Unverified", 0),
