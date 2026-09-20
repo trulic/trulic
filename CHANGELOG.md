@@ -161,6 +161,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`compile mutate` derives a variant from a `match` arm's result
+  (`MatchArmResultStep`, #755 gap 3).** The v1 catalog stepped a zero-payload
+  union variant only in a decision-table output cell, so a module that writes
+  its decisions as `match` arms derived no variant at all and its mutation gate
+  exited 0 without asserting anything. An arm whose result is a zero-payload
+  variant of an enumerable union now steps to the next declared zero-payload
+  variant, cyclically — the same step, at the other construct that writes one
+  result per branch. A payload-carrying result, a literal, a call and a name the
+  arm pattern binds all decline. The run artifact's schema moves to `0.5`.
+
 - **`TRULIC2122` refuses an intrinsic member the receiver's type does not
   carry (#810, #979).** Every intrinsic name was reserved for every receiver,
   so `m.add(1)` over a `Map` and `xs.at` over a `List` passed `compile check`

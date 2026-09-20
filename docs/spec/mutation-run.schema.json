@@ -3,7 +3,7 @@
   "$id": "https://trulic.dev/spec/mutation-run.schema.json",
   "title": "Trulic Mutation Run",
   "description": "Schema for the `compile mutate --format json` run artifact (ADR-0019). One document per run: the effective-oracle honesty figures, the tiers the run excluded, the denominator summary, and every assessed variant grouped by its target declaration in the run's deterministic order. Property names and enum values mirror the C# records verbatim (PascalCase property names, string-valued enums). Deliberately timestamp-free: the artifact is a deterministic function of the sources and options. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`mutation-run.CHANGELOG.md`).",
-  "schemaVersion": "0.4",
+  "schemaVersion": "0.5",
   "type": "object",
   "required": [
     "SchemaVersion",
@@ -21,7 +21,7 @@
   "additionalProperties": false,
   "properties": {
     "SchemaVersion": {
-      "const": "0.4",
+      "const": "0.5",
       "description": "Version of this artifact schema."
     },
     "EffectiveOracleSize": {
@@ -194,7 +194,8 @@
         "NegationRemoval",
         "RoundingModeFlip",
         "RejectionKindSwap",
-        "TableCellFlip"
+        "TableCellFlip",
+        "MatchArmResultStep"
       ]
     },
     "variantOutcome": {

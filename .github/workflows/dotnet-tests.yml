@@ -148,11 +148,13 @@ jobs:
         # - Trulic.Cli: strict (--fail-on indistinguishable) — all 10
         #   denominator variants are distinguished today, and any new
         #   indistinguishable variant fails the build.
-        # - Trulic.Lsp: strict too, but over a population of zero — the
-        #   catalog derives no variant from its .trulic modules, so the step
-        #   asserts nothing about them and its exit 0 is not evidence. The
-        #   run says so (NothingDerived); widening the catalog is #755. The
-        #   step stays so the day a variant appears it is gated.
+        # - Trulic.Lsp: strict too. Its population was zero until the
+        #   catalog gained the match-arm result step (#755 gap 3): both
+        #   LspPolicy render functions are match-shaped, so the step derives
+        #   17 variants there and all 17 are distinguished. The step no
+        #   longer reports NothingDerived. The remaining catalog gaps — an
+        #   argument transposition, a rounding-digit edit, a variant
+        #   substitution outside these three positions — stay #755.
         # - Trulic.Verification, Trulic.Verification.Execution and
         #   Trulic.Compiler: Logic-Hash ratchet (--fail-on-new) against the
         #   committed mutation-baseline.json. One baseline per project
