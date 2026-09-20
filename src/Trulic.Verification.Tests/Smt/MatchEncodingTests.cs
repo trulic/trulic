@@ -569,6 +569,62 @@ public class MatchEncodingTests
     }
 
     /// <summary>
+    /// Arms naming a union other than the subject's refuse, rather than
+    /// contributing a second exhaustiveness axiom over the one subject term.
+    /// </summary>
+    /// <remarks>
+    /// <para>The UNSOUND direction, and the only new refusal the
+    /// match-exhaustiveness widening adds. Two exhaustiveness axioms over one
+    /// term say "the value is a Pale or a Deep" and "the value is a Red or a
+    /// Blue" at once. That is a contradiction, and a contradictory antecedent
+    /// discharges every coverage question vacuously: the VC would report
+    /// <c>Verified</c> on a match that covers nothing.</para>
+    /// <para>Driven through the encoder directly because the language refuses
+    /// such a program first — an arm naming a foreign union does not type
+    /// against the subject, so no analysis-clean module reaches this line. It
+    /// is pinned for the reason its siblings are
+    /// (<see cref="ArmsThatDoNotCloseTheDomain_Refuse"/>, the recursive-callee
+    /// refusal in <c>CallInliningTests</c>): the discharge must be a sound
+    /// function of the match ON ITS OWN, so a caller that ever hands this
+    /// encoder one has to get a refusal rather than a free answer.</para>
+    /// </remarks>
+    [Fact]
+    public void ArmsNamingAnotherUnion_RefuseRatherThanContradict()
+    {
+        const string source =
+            "module Match.Mismatch\n\n"
+            + "union Colour {\n  Red\n  Blue\n}\n\n"
+            + "union Shade {\n  Pale\n  Deep\n}\n\n"
+            + "type Light: Shade\n"
+            + "  check match value {\n"
+            + "    Pale => true\n"
+            + "    Deep => false\n"
+            + "  } rejects \"a deep shade is not light\"\n";
+
+        var (analysis, alias) = AliasUnderTest(source, "Light");
+        var match = Assert.IsType<MatchExpr>(Assert.Single(alias.Checks).Condition);
+
+        using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var encoder = new SmtExprEncoder(
+            ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
+            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
+
+        var subject = ctx.MkConst("value", SmtTypeMapping.SortFor(ctx, "Colour"));
+        var env = new Dictionary<string, Expr> { ["value"] = subject };
+
+        // The arms name `Shade`; the caller says the subject is a `Colour`.
+        var refusal = Assert.Throws<EncoderUnknownException>(() => encoder.ArmCoverage(
+            match, subject, env, "Colour", analysis.EffectiveVariantsOf("Colour")));
+
+        Assert.Contains("match arms name `Shade`", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("while the subject is a `Colour`", refusal.Message, StringComparison.Ordinal);
+
+        // And nothing was recorded on the way out: a refused discharge must not
+        // leave the encoder carrying facts about a question it did not answer.
+        Assert.Empty(encoder.DomainAxioms);
+    }
+
+    /// <summary>
     /// The analysis and the alias declaration a direct-encoding test works over,
     /// rewritten the way <c>ModuleVcGenerator</c> rewrites before discharge so
     /// the variant patterns carry their owner.

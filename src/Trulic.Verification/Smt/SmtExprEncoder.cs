@@ -1826,10 +1826,11 @@ internal sealed class SmtExprEncoder
     {
         ArgumentNullException.ThrowIfNull(match);
 
-        if (subjectUnion is not null && subjectVariants is not null)
-            RecordVariantAxioms(subject, subjectUnion, subjectVariants);
-
-        if (UnionNamedByArms(match) is { } named
+        // Read the arms BEFORE recording anything. A mismatch refuses, and a
+        // refusal that had already written axioms would leave the encoder
+        // carrying facts about a discharge that did not happen.
+        var named = UnionNamedByArms(match);
+        if (named is not null
             && subjectUnion is not null
             && !string.Equals(named, subjectUnion, StringComparison.Ordinal))
         {
@@ -1837,6 +1838,16 @@ internal sealed class SmtExprEncoder
                 $"match arms name `{named}` while the subject is a `{subjectUnion}`, so the "
                 + "subject's domain is not encoded by the SMT expression encoder");
         }
+
+        // The mismatch check is skipped when the SUBJECT names no union — an
+        // integer or Decimal with variant arms. That shape is unreachable in an
+        // analysis-clean module, because such an arm does not type against such
+        // a subject, and it is the conservative direction if it ever were: the
+        // recognisers would be minted with no exhaustiveness axiom, so the
+        // solver could put every one of them false and report a gap. A false
+        // `Failed`, never a false `Verified`.
+        if (subjectUnion is not null && subjectVariants is not null)
+            RecordVariantAxioms(subject, subjectUnion, subjectVariants);
 
         var disjuncts = new List<BoolExpr>(match.Arms.Count);
         foreach (var arm in match.Arms)
