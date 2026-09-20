@@ -108,6 +108,94 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
     }
 
+    /// <summary>
+    /// A guarded UNION match with a real gap reports it and names the
+    /// constructor, end to end.
+    /// </summary>
+    /// <remarks>
+    /// <para>PR #1030 widened this VC to union subjects and pinned the gap
+    /// direction at the generator's own altitude, because nothing could reach
+    /// it: a guarded match is TRULIC2097 wherever the syntactic tier walks, a
+    /// lambda is the one position it does not, and a bare variant pattern in a
+    /// lambda did not lower (`deferred.md` §9). Both halves are closed now, so
+    /// the claim is held where a user meets it.</para>
+    /// <para>`Sensor(v)` is covered only for a positive payload and `Missing`
+    /// is covered outright, so every `Sensor` with a non-positive value falls
+    /// through. The row says which constructor, in the spelling an author
+    /// writes, because the row is read by someone about to edit the arms.</para>
+    /// </remarks>
+    [Fact]
+    public void GuardedUnionMatch_ReportsTheUncoveredConstructor()
+    {
+        WriteSource("uniongap.trulic", """
+            module Test.UnionGap
+
+            union Reading {
+              Sensor(Value: Integer)
+              Missing
+            }
+
+            pure CountPositive(rs: List<Reading>): Integer
+              verify "counts the positive readings" {
+                ([Reading.Sensor { Value: 1 }, Reading.Missing]) == 1
+              }
+            {
+              return rs.filter(r => match r {
+                Sensor(v) when v > 0 => true
+                Missing when true => false
+              }).length;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        // The program compiles and runs: the gap is a VERIFICATION verdict, not
+        // a build failure, which is what makes the row worth reading.
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+        Assert.Contains("Reading.Sensor", matchVc.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The same match with the missing arm restored Verifies, so the row above
+    /// reads as a real gap rather than as the tier answering Failed to every
+    /// guarded union match.
+    /// </summary>
+    [Fact]
+    public void GuardedUnionMatch_ThatCoversItsDomain_Verifies()
+    {
+        WriteSource("unioncovered.trulic", """
+            module Test.UnionCovered
+
+            union Reading {
+              Sensor(Value: Integer)
+              Missing
+            }
+
+            pure CountPositive(rs: List<Reading>): Integer
+              verify "counts the positive readings" {
+                ([Reading.Sensor { Value: 1 }, Reading.Missing]) == 1
+                ([Reading.Sensor { Value: 0 }]) == 0
+              }
+            {
+              return rs.filter(r => match r {
+                Sensor(v) when v > 0 => true
+                Sensor(v) when v <= 0 => false
+                Missing when true => false
+              }).length;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Verified, matchVc.State);
+    }
+
     [Fact]
     public void LiteralArmThatCompletesTheGuards_Verifies()
     {

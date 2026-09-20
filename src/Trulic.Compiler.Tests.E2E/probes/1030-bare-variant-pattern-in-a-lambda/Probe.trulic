@@ -1,5 +1,7 @@
 module Probe.BareVariantInALambda
 
+import Probe.BareVariantShared
+
 // Found by the review of PR #1030 and recorded as `deferred.md` §9. A bare
 // nullary variant pattern in a `match` inside a lambda did not lower:
 //
@@ -20,11 +22,6 @@ module Probe.BareVariantInALambda
 union Status {
   Online
   Offline
-}
-
-union Level {
-  Low
-  High
 }
 
 /// An alias over a union denotes that union's variants (#620).
@@ -169,4 +166,21 @@ pure CountPositive(rs: List<Reading>): Integer
     Sensor(v) when v <= 0 => false
     Missing when true => false
   }).length;
+}
+
+
+/// An IMPORTED union. The element type crosses a module boundary, and the arms
+/// resolve against the union the receiver's element names rather than against
+/// anything local — the consumer a fix reading the union's own module would
+/// miss.
+pure AnyHigh(ls: List<Level>): Boolean
+  verify "an imported union" {
+    ([Level.Low]) == false
+    ([Level.Low, Level.High]) == true
+  }
+{
+  return ls.any(l => match l {
+    High => true
+    Low => false
+  });
 }
