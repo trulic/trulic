@@ -1,0 +1,2 @@
+status: rejected TRULIC2124
+issue: #1032

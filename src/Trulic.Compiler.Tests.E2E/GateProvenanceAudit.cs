@@ -835,6 +835,9 @@ internal static class GateProvenanceAudit
             ["ManifestImportClosureE2ETests"] = new(
                 NoClaim, "",
                 "one module pair, compiled whole"),
+            ["MapCallbackSilenceTests"] = new(
+                NoClaim, "",
+                "six fixtures, each its own program run end to end — the silence half of TRULIC2124. A fixture is one shape, not a member of a set: the set of shapes a `Map` callback can take is unbounded, and the ones here are the ones the diagnostic's own boundary names"),
             ["MatchArmDropExecutionTests"] = new(
                 NoClaim, "",
                 "both directions of one annotation's consequence, executed"),

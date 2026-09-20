@@ -273,7 +273,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2123", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2123", "TRULIC2124", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
             "TRULIC3017",
         ];
 
@@ -291,7 +291,10 @@ public class ProseSeverityClaimTests
         // Both are second claims of a code already in the set, and both agree
         // with the declared severity — `EveryHarvestedClaim_MatchesTheDeclaredSeverity`
         // holds that half.
-        Assert.Equal(86, harvest.Claims.Count());
+        // 86 until §3.9.6 gained the sentence refusing a variant pattern over a
+        // `Map` callback parameter. The 87th claim is TRULIC2124's severity, and
+        // the severity test below reads it against the declaration.
+        Assert.Equal(87, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

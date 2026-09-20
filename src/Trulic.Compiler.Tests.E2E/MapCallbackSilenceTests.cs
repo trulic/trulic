@@ -1,0 +1,200 @@
+using System;
+using System.IO;
+using System.Linq;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Verification;
+using Xunit;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The SILENCE half of TRULIC2124, run end to end.
+/// </summary>
+/// <remarks>
+/// <para><c>docs/agents/testing.md</c> asks a new diagnostic for silence cases
+/// that assert zero diagnostics and a clean emit-compile, and prefers
+/// emit → Roslyn → execute over analyzer-only assertions. An analyzer-only
+/// silence suite cannot see the two regressions that matter here: a shape that
+/// starts emitting a WARNING, and a shape that stops LOWERING. The second is
+/// the failure mode TRULIC2124 exists to remove — a program that passes
+/// analysis and fails at Roslyn — so asserting it away with an error filter
+/// would leave the guard blind to its own relapse.</para>
+/// <para>So each fixture below runs the whole pipeline: analysis, emit, Roslyn,
+/// and the happy-path <c>verify</c> row it carries. The assertion is zero
+/// diagnostics at EVERY severity and a Verified row.</para>
+/// <para>The sharpest of them is <c>values()</c>. TRULIC2124's message tells
+/// every author to write it, so the remedy has to be exercised by something —
+/// and `status: rejected` probes cannot carry it. The corpus half lives in
+/// <c>probes/1033-a-map-walked-through-values</c>; this is the unit half.</para>
+/// </remarks>
+public class MapCallbackSilenceTests : IDisposable
+{
+    private readonly string _root;
+
+    public MapCallbackSilenceTests()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "trulic-map-silence-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_root);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (IOException) { /* best-effort */ }
+        catch (UnauthorizedAccessException) { /* best-effort */ }
+        GC.SuppressFinalize(this);
+    }
+
+    private const string Header = """
+        module Test.MapSilence
+
+        union Status {
+          Online
+          Offline
+        }
+
+
+        """;
+
+    /// <summary>
+    /// Runs the fixture through the pipeline and asserts it is silent at every
+    /// severity and that its row actually ran.
+    /// </summary>
+    private void AssertRunsClean(string body)
+    {
+        File.WriteAllText(
+            Path.Combine(_root, "M.trulic"),
+            (Header + body).ReplaceLineEndings("\n"));
+
+        var run = VerifyRunner.Run(_root);
+
+        // Every severity, not just Error. A warning here is a claim nobody
+        // made, and the error-only filter is what let PR #1031's gate admit a
+        // TRULIC2102 warning.
+        Assert.Empty(run.Diagnostics);
+        Assert.DoesNotContain(
+            run.Diagnostics,
+            d => string.Equals(d.Code, DiagnosticCodes.VariantPatternOverUntypedCallback, StringComparison.Ordinal));
+
+        // The row EXECUTED. Emit, Roslyn and the runtime all answered, which is
+        // the half an analyzer-only assertion cannot reach.
+        var row = Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Verified, row.State);
+    }
+
+    /// <summary>
+    /// The remedy the diagnostic names. `values()` hands its callback a Trulic
+    /// value, so the parameter types, the arms qualify, and the program runs.
+    /// </summary>
+    [Fact]
+    public void WalkingValues_RunsClean()
+    {
+        AssertRunsClean("""
+            pure AnyOnline(m: Map<String, Status>): Boolean
+              verify "walks the values" {
+                (Map<String, Status> { "a": Status.Online }) == true
+              }
+            {
+              return m.values().any(s => match s {
+                Online => true
+                Offline => false
+              });
+            }
+            """);
+    }
+
+    /// <summary>The other half of the remedy: `keys()` hands over the key type,
+    /// which is a Trulic value too.</summary>
+    [Fact]
+    public void WalkingKeys_RunsClean()
+    {
+        AssertRunsClean("""
+            pure HasShortKey(m: Map<String, Status>): Boolean
+              verify "walks the keys" {
+                (Map<String, Status> { "a": Status.Online }) == true
+              }
+            {
+              return m.keys().any(k => k.length < 5);
+            }
+            """);
+    }
+
+    /// <summary>A `List` callback, typed from the element by #1032. The
+    /// neighbouring case to every fire, and the one that breaks if the
+    /// predicate ever reads "untyped" rather than "untyped CALLBACK".</summary>
+    [Fact]
+    public void AListCallbackMatch_RunsClean()
+    {
+        AssertRunsClean("""
+            pure AnyOnline(xs: List<Status>): Boolean
+              verify "walks a list" {
+                ([Status.Offline, Status.Online]) == true
+              }
+            {
+              return xs.any(s => match s {
+                Online => true
+                Offline => false
+              });
+            }
+            """);
+    }
+
+    /// <summary>A `Map` callback with no `match`. The parameter is just as
+    /// untyped; nothing names a variant, so nothing is refused — and the
+    /// program lowers, which is why the refusal must not widen to the
+    /// subject.</summary>
+    [Fact]
+    public void AMapCallbackWithNoMatch_RunsClean()
+    {
+        AssertRunsClean("""
+            pure Any(m: Map<String, Status>): Boolean
+              verify "walks" {
+                (Map<String, Status> { "a": Status.Online }) == true
+              }
+            {
+              return m.any(kv => true);
+            }
+            """);
+    }
+
+    /// <summary>A `match` over a `Map` callback parameter whose only arm is a
+    /// wildcard. It lowers, so the refusal must not reach it.</summary>
+    [Fact]
+    public void AWildcardOnlyMatchOverAMapCallback_RunsClean()
+    {
+        AssertRunsClean("""
+            pure Any(m: Map<String, Status>): Boolean
+              verify "walks" {
+                (Map<String, Status> { "a": Status.Online }) == true
+              }
+            {
+              return m.any(kv => match kv {
+                _ => true
+              });
+            }
+            """);
+    }
+
+    /// <summary>
+    /// A typed inner lambda under an untyped outer one: the inner receiver is a
+    /// `List`, so the inner parameter LEAVES the untyped set even though the
+    /// outer one is in it. This is the direction `BoundSites.Without` exists
+    /// for.
+    /// </summary>
+    [Fact]
+    public void ATypedInnerLambdaUnderAnUntypedOuterOne_RunsClean()
+    {
+        AssertRunsClean("""
+            pure Any(m: Map<String, Status>, xs: List<Status>): Boolean
+              verify "walks both" {
+                (Map<String, Status> { "a": Status.Online }, [Status.Online]) == true
+              }
+            {
+              return m.any(kv => xs.any(s => match s {
+                Online => true
+                Offline => false
+              }));
+            }
+            """);
+    }
+}

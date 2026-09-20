@@ -1076,6 +1076,14 @@ public static class DiagnosticCodes
     /// positively type.
     /// </para>
     /// <para>
+    /// One subject that does not positively type is NOT skipped, and that is
+    /// the boundary with <see cref="VariantPatternOverUntypedCallback"/>
+    /// (TRULIC2124): a callback lambda parameter the call could not type has no
+    /// Trulic type by decision rather than by omission, so a variant pattern
+    /// over it answers to no union and is refused there. Every other untypeable
+    /// subject stays this code's documented silence.
+    /// </para>
+    /// <para>
     /// Hard error, band-2 non-overridable: membership is by numeric range, and
     /// only the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
@@ -1598,6 +1606,48 @@ public static class DiagnosticCodes
 
     /// <summary>A value member is not a declared field, intrinsic, or resolved function.</summary>
     public const string UndeclaredMember = "TRULIC2123";
+
+    /// <summary>
+    /// A <c>match</c> arm names a union VARIANT while its subject is a CALLBACK
+    /// lambda parameter the call could not type — today, a lambda handed to a
+    /// <c>Map</c> member. §3.9.6 settles what such a parameter is: a map walks
+    /// as a sequence of ENTRIES, and "what a walk hands back on those two
+    /// receivers is a host sequence, not a Trulic value — and no Trulic type
+    /// names either". So the parameter has no Trulic type by DECISION rather
+    /// than by omission, and a variant name written against it answers to no
+    /// union at all.
+    /// <para>
+    /// The sibling of <see cref="UnknownVariantPattern"/> (TRULIC2100), and the
+    /// two state their boundary once: there the pattern answers to a union that
+    /// does not declare the variant; here it answers to no union. Both lowered
+    /// the name VERBATIM and both reached Roslyn as CS0103, which is the raw
+    /// host error each replaces with a located Trulic one.
+    /// </para>
+    /// <para>
+    /// The remedy is in the message: <c>m.keys()</c> and <c>m.values()</c> hand
+    /// their callback a Trulic value, so
+    /// <c>m.values().any(s =&gt; match s { … })</c> types, lowers and runs.
+    /// </para>
+    /// <para>
+    /// Fires only on a CALLBACK binder (<c>BoundSite.UntypedCallbacks</c>),
+    /// never on a name that is merely untyped: a <c>let</c> over an untypeable
+    /// initializer is a gap something further out may close, and
+    /// <c>probes/640-emitting-callee-match-subject</c> is the measured case
+    /// that must stay silent. The grammar closes the question rather than the
+    /// walk merely declining to open it: a lambda body is an EXPRESSION — a
+    /// block-bodied lambda does not parse (TRULIC1001) and a block-bodied arm
+    /// in expression position is refused (TRULIC2050) — so no <c>let</c> can
+    /// occur inside a lambda body at all, and none can shadow a name already in
+    /// the set. Silent too where the arms name no variant — a
+    /// wildcard, a literal, a comparison — because such a match over an opaque
+    /// subject lowers.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable, for TRULIC2100's reason: a severity
+    /// knob would ship uncompilable host code.
+    /// </para>
+    /// </summary>
+    public const string VariantPatternOverUntypedCallback = "TRULIC2124";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

@@ -1,0 +1,92 @@
+module Probe.MapCallbackMatch
+
+// Found by the review of PR #1032 and recorded in the ship plan's deferred list, entry 12. That PR
+// typed a callback lambda parameter from the receiver's ELEMENT, which closed
+// the defect for every `List` receiver. A `Map` has no element to give:
+// §3.9.6 says a map walks as a sequence of ENTRIES and that such a walk hands
+// back "a host sequence, not a Trulic value — and no Trulic type names
+// either". So the parameter kept the opaque sentinel, the arms were never
+// owner-qualified, and the program passed `compile check` and failed Roslyn:
+//
+//   ERR TRULIC0001: Generated C# compilation failed:
+//     The name 'Online' does not exist in the current context
+//
+// The decline is right and its REPORT was not. Each function below is one
+// shape of it, refused at analysis with TRULIC2124 and never reaching emit.
+
+union Status {
+  Online
+  Offline
+}
+
+/// The reported shape: `any` over a `Map`, unguarded arms.
+pure AnyOnline(m: Map<String, Status>): Boolean
+  verify "any online" {
+    (Map<String, Status> { "a": Status.Online }) == true
+  }
+{
+  return m.any(kv => match kv {
+    Online => true
+    Offline => false
+  });
+}
+
+/// A guard changes nothing: the parameter still has no type to qualify against.
+pure AnyOnlineGuarded(m: Map<String, Status>, limit: Integer): Boolean
+  verify "guarded" {
+    (Map<String, Status> { "a": Status.Online }, 1) == true
+  }
+{
+  return m.any(kv => match kv {
+    Online when limit > 0 => true
+    _ => false
+  });
+}
+
+/// `all`, the sibling quantifier.
+pure AllOnline(m: Map<String, Status>): Boolean
+  verify "all online" {
+    (Map<String, Status> { "a": Status.Online }) == true
+  }
+{
+  return m.all(kv => match kv {
+    Online => true
+    Offline => false
+  });
+}
+
+/// `filter`, whose result on a `Map` is a host sequence §3.9.6 does not name.
+pure OnlineCount(m: Map<String, Status>): Integer
+  verify "counts" {
+    (Map<String, Status> { "a": Status.Online }) == 1
+  }
+{
+  return m.filter(kv => match kv {
+    Online => true
+    Offline => false
+  }).length;
+}
+
+/// `map`, the other walk.
+pure Flags(m: Map<String, Status>): Integer
+  verify "flags" {
+    (Map<String, Status> { "a": Status.Online }) == 1
+  }
+{
+  return m.map(kv => match kv {
+    Online => true
+    Offline => false
+  }).length;
+}
+
+/// `fold`, whose lambda is curried: the ELEMENT stage is the untyped one.
+pure Tally(m: Map<String, Status>): Integer
+  verify "tallies" {
+    (Map<String, Status> { "a": Status.Online }) == 1
+  }
+{
+  return m.fold(0, acc => kv => acc + match kv {
+    Online => 1
+    Offline => 0
+  });
+}

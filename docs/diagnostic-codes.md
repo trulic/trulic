@@ -145,6 +145,7 @@
 | TRULIC2121 | ListLiteralNeedsElementType |
 | TRULIC2122 | IntrinsicMemberReceiver |
 | TRULIC2123 | UndeclaredMember |
+| TRULIC2124 | VariantPatternOverUntypedCallback |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 
