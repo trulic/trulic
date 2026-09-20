@@ -16,21 +16,30 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// either". The parameter therefore has no Trulic type by DECISION, the arms
 /// were never owner-qualified, and the program passed <c>compile check</c> and
 /// failed Roslyn with CS0103.</para>
-/// <para><b>The silence half is the load-bearing one.</b> An earlier attempt
-/// used "bound and untyped" as the predicate and fired on
-/// <c>probes/640-emitting-callee-match-subject</c>, a documented silent case.
-/// The predicate is now <c>BoundSite.UntypedCallbacks</c>, which only the
-/// binder's lambda walk adds to, so a <c>let</c> cannot enter it BY
-/// CONSTRUCTION rather than by a list of exceptions. Every silent case below
-/// asserts zero errors, and the ones that describe a working program are
-/// carried end to end by their own probes and tests.</para>
+/// <para><b>The silence half is the load-bearing one, and it is not here.</b>
+/// <c>MapCallbackSilenceTests</c> in the E2E assembly runs every silent shape
+/// through emit → Roslyn → execute and asserts zero diagnostics at EVERY
+/// severity, which is what <c>docs/agents/testing.md</c> asks and what an
+/// analyzer-only assertion cannot give: it cannot see a shape that starts
+/// emitting a warning, nor one that stops lowering — and the second is the
+/// failure mode this code exists to remove. The corpus half is
+/// <c>probes/1033-a-map-walked-through-values</c>.</para>
+/// <para>What stays here is the FIRE half, plus the one silent case that is
+/// not a working program: <see cref="AMatchOverAnUntypeableLet_DoesNotReachThisCode"/>
+/// asserts only that this code is absent from a module another owner refuses.
+/// An earlier attempt used "bound and untyped" as the predicate and fired on
+/// <c>probes/640-emitting-callee-match-subject</c>; the predicate is now
+/// <c>BoundSite.UntypedCallbacks</c>.</para>
 /// </remarks>
 public class MapCallbackVariantPatternTests
 {
-    private static List<Diagnostic> Errors(string source) =>
-        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .ToList();
+    /// <summary>
+    /// EVERY diagnostic, at every severity. An error-only filter would let a
+    /// future WARNING through unseen, which is the gate defect PR #1031 was
+    /// blocked for two items ago in this plan.
+    /// </summary>
+    private static List<Diagnostic> Diagnostics(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.ToList();
 
     private const string Header = """
         module Test.MapCallback
@@ -55,7 +64,7 @@ public class MapCallbackVariantPatternTests
     [InlineData("map")]
     public void AVariantArmOverAMapCallback_IsRefused(string member)
     {
-        var errors = Errors(Module($$"""
+        var errors = Diagnostics(Module($$"""
             pure Walk(m: Map<String, Status>): Boolean
               verify "walks" { (Map<String, Status> { "a": Status.Online }) == true }
             {
@@ -78,7 +87,7 @@ public class MapCallbackVariantPatternTests
     [Fact]
     public void AGuardedVariantArmOverAMapCallback_IsRefused()
     {
-        var errors = Errors(Module("""
+        var errors = Diagnostics(Module("""
             pure Walk(m: Map<String, Status>, limit: Integer): Boolean
               verify "walks" { (Map<String, Status> { "a": Status.Online }, 1) == true }
             {
@@ -98,7 +107,7 @@ public class MapCallbackVariantPatternTests
     [Fact]
     public void AVariantArmInAFoldOverAMap_IsRefused()
     {
-        var errors = Errors(Module("""
+        var errors = Diagnostics(Module("""
             pure Tally(m: Map<String, Status>): Integer
               verify "tallies" { (Map<String, Status> { "a": Status.Online }) == 1 }
             {
@@ -118,7 +127,7 @@ public class MapCallbackVariantPatternTests
     [Fact]
     public void TheRefusal_NamesTheRemedy()
     {
-        var diagnostic = Assert.Single(Errors(Module("""
+        var diagnostic = Assert.Single(Diagnostics(Module("""
             pure Walk(m: Map<String, Status>): Boolean
               verify "walks" { (Map<String, Status> { "a": Status.Online }) == true }
             {
@@ -134,75 +143,39 @@ public class MapCallbackVariantPatternTests
         Assert.Contains("§3.9.6", diagnostic.Message, StringComparison.Ordinal);
     }
 
-    // ---- silence ------------------------------------------------------------
-
     /// <summary>
-    /// The remedy the message names. `values()` hands its callback a Trulic
-    /// value, so the parameter types, the arms qualify, and the program is
-    /// clean.
+    /// A `Map` callback NESTED inside a typed `List` callback fires, so the set
+    /// really propagates past the first lambda.
     /// </summary>
+    /// <remarks>
+    /// The other shadowing direction. <c>BoundSites.Without</c> is pinned by
+    /// the typed-inner case in <c>MapCallbackSilenceTests</c>; this pins
+    /// <c>Extend</c> AT DEPTH. Without it the suite would stay green if the set
+    /// stopped propagating into a nested lambda, and a silent case is the
+    /// weaker of the two directions to rely on.
+    /// </remarks>
     [Fact]
-    public void WalkingValues_IsSilent()
+    public void AMapCallbackNestedInAListCallback_IsRefused()
     {
-        Assert.Empty(Errors(Module("""
-            pure Walk(m: Map<String, Status>): Boolean
-              verify "walks the values" { (Map<String, Status> { "a": Status.Online }) == true }
+        var errors = Diagnostics(Module("""
+            pure AnyOnline(ms: List<Map<String, Status>>): Boolean
+              verify "walks a list of maps" {
+                ([Map<String, Status> { "a": Status.Online }]) == true
+              }
             {
-              return m.values().any(s => match s {
+              return ms.any(m => m.any(kv => match kv {
                 Online => true
                 Offline => false
-              });
+              }));
             }
-            """)));
+            """));
+
+        Assert.Equal(2, errors.Count);
+        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.VariantPatternOverUntypedCallback, d.Code));
+        Assert.All(errors, d => Assert.Contains("'kv'", d.Message, StringComparison.Ordinal));
     }
 
-    /// <summary>A `List` callback, which PR #1032 typed. The neighbouring case
-    /// to every fire above, and the one that would break if the predicate read
-    /// "untyped" rather than "untyped CALLBACK".</summary>
-    [Fact]
-    public void AVariantArmOverAListCallback_IsSilent()
-    {
-        Assert.Empty(Errors(Module("""
-            pure Walk(xs: List<Status>): Boolean
-              verify "walks a list" { ([Status.Online]) == true }
-            {
-              return xs.any(s => match s {
-                Online => true
-                Offline => false
-              });
-            }
-            """)));
-    }
-
-    /// <summary>A `Map` callback with no `match` at all. The parameter is just
-    /// as untyped; nothing names a variant, so nothing is refused.</summary>
-    [Fact]
-    public void AMapCallbackWithNoMatch_IsSilent()
-    {
-        Assert.Empty(Errors(Module("""
-            pure Walk(m: Map<String, Status>): Boolean
-              verify "walks" { (Map<String, Status> { "a": Status.Online }) == true }
-            {
-              return m.any(kv => true);
-            }
-            """)));
-    }
-
-    /// <summary>A `match` over a `Map` callback parameter whose arms name no
-    /// variant. A wildcard arm lowers, so the refusal must not reach it.</summary>
-    [Fact]
-    public void AWildcardOnlyMatchOverAMapCallback_IsSilent()
-    {
-        Assert.Empty(Errors(Module("""
-            pure Walk(m: Map<String, Status>): Boolean
-              verify "walks" { (Map<String, Status> { "a": Status.Online }) == true }
-            {
-              return m.any(kv => match kv {
-                _ => true
-              });
-            }
-            """)));
-    }
+    // ---- silence ------------------------------------------------------------
 
     /// <summary>
     /// A `let` whose initializer is untypeable — the shape
@@ -220,7 +193,7 @@ public class MapCallbackVariantPatternTests
     [Fact]
     public void AMatchOverAnUntypeableLet_DoesNotReachThisCode()
     {
-        var errors = Errors("""
+        var errors = Diagnostics("""
             module Test.Emitting
 
             union Ping {
@@ -254,23 +227,5 @@ public class MapCallbackVariantPatternTests
 
         Assert.DoesNotContain(
             errors, d => d.Code == DiagnosticCodes.VariantPatternOverUntypedCallback);
-    }
-
-    /// <summary>A nested lambda whose OWN parameter types: the inner receiver is
-    /// a `List`, so the inner parameter leaves the untyped set even though the
-    /// outer one is in it.</summary>
-    [Fact]
-    public void ATypedInnerLambdaUnderAnUntypedOuterOne_IsSilent()
-    {
-        Assert.Empty(Errors(Module("""
-            pure Walk(m: Map<String, Status>, xs: List<Status>): Boolean
-              verify "walks" { (Map<String, Status> { "a": Status.Online }, [Status.Online]) == true }
-            {
-              return m.any(kv => xs.any(s => match s {
-                Online => true
-                Offline => false
-              }));
-            }
-            """)));
     }
 }

@@ -211,6 +211,12 @@ public static class ForeignVariantPatternAnalyzer
     /// <c>probes/640-emitting-callee-match-subject</c> silent BY CONSTRUCTION
     /// rather than by a list of exceptions. An earlier attempt used "bound and
     /// untyped", which fired on that probe.</para>
+    /// <para>The grammar says the same thing one step earlier, which is the
+    /// complete answer to "could a <c>let</c> ever shadow a name already in the
+    /// set". It could not: a lambda body is an EXPRESSION. A block-bodied
+    /// lambda does not parse (TRULIC1001), and a block-bodied arm in expression
+    /// position is refused (TRULIC2050), so there is no position inside a
+    /// lambda body where a <c>let</c> can be written.</para>
     /// <para>Why a callback parameter is different from every other untypeable
     /// subject: the call is what supplies the type, and for a <c>Map</c> the
     /// language decides there is none to supply (§3.9.6). Nothing further out

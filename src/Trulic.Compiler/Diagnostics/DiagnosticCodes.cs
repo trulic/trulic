@@ -1633,7 +1633,12 @@ public static class DiagnosticCodes
     /// never on a name that is merely untyped: a <c>let</c> over an untypeable
     /// initializer is a gap something further out may close, and
     /// <c>probes/640-emitting-callee-match-subject</c> is the measured case
-    /// that must stay silent. Silent too where the arms name no variant — a
+    /// that must stay silent. The grammar closes the question rather than the
+    /// walk merely declining to open it: a lambda body is an EXPRESSION — a
+    /// block-bodied lambda does not parse (TRULIC1001) and a block-bodied arm
+    /// in expression position is refused (TRULIC2050) — so no <c>let</c> can
+    /// occur inside a lambda body at all, and none can shadow a name already in
+    /// the set. Silent too where the arms name no variant — a
     /// wildcard, a literal, a comparison — because such a match over an opaque
     /// subject lowers.
     /// </para>
