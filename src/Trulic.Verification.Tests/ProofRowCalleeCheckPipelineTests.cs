@@ -517,8 +517,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     }
 
     /// <summary>
-    /// The proof tier reads a claim that holds a <c>match</c>; the sampler's
-    /// interpreter still does not.
+    /// Both tiers read a claim that holds a <c>match</c> over a scalar subject,
+    /// and both answer the same.
     /// </summary>
     /// <remarks>
     /// <para>The encoder gained a <c>MatchExpr</c> case (#897), so the arm no
@@ -526,20 +526,22 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     /// arm's own condition, and <c>Guarded</c>'s <c>check x &gt; 0</c> is
     /// assumed under that path (§6.9.2). At <c>n == 5</c> the guard holds and
     /// the claim is true, so the proof discharges.</para>
-    /// <para>The conjecture half is unchanged, and that is the point of keeping
-    /// both here: the two tiers decline for different reasons, and only the
-    /// encoder's reason is closed. The sampler's interpreter has no
-    /// <c>MatchExpr</c> case, so it reports <c>Unverified</c> naming the form.
-    /// </para>
-    /// <para>§6.9.2 named three forms neither tier read, each with its own
+    /// <para>The sampler's interpreter now reads the same form, so the
+    /// conjecture discharges too. Keeping both halves in ONE fixture is what
+    /// makes the agreement a measurement: an author who writes the claim twice
+    /// gets one answer, and a tier that stopped reading the form would redden
+    /// this test rather than a separate one nobody compares.</para>
+    /// <para>Where they still differ is the SUBJECT, not the form:
+    /// <see cref="ClaimHoldingAUnionMatch_IsReadByTheProofTierAndNotTheSampler"/>
+    /// pins that. §6.9.2 named three forms neither tier read, each with its own
     /// fixture: this one,
     /// <see cref="ClaimHoldingADecisionTable_IsReadByNeitherTier"/> and
     /// <see cref="ClaimHoldingALambda_IsReadByNeitherTier"/>. Two remain, and
-    /// teaching the encoder either one turns its own fixture red the way this
-    /// one turned red.</para>
+    /// teaching either tier one of them turns its own fixture red the way this
+    /// one turned red twice.</para>
     /// </remarks>
     [Fact]
-    public void ClaimHoldingAMatch_IsReadByTheProofTierAndNotTheSampler()
+    public void ClaimHoldingAScalarMatch_IsReadByBothTiers()
     {
         WriteSource("matcharm.trulic", """
             module Test.MatchArm
@@ -583,9 +585,74 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
-        Assert.Equal(VerificationState.Unverified, conjecture.State);
+        Assert.Equal(VerificationState.Verified, conjecture.State);
+        Assert.Null(conjecture.Reason);
+    }
+
+    /// <summary>
+    /// The subject is where the two tiers still part. The encoder reads a union
+    /// subject; the sampler cannot draw a union value, so it never runs the
+    /// interpreter at all.
+    /// </summary>
+    /// <remarks>
+    /// <para>The decline is at the BINDING, not at the match: the sampler
+    /// generates Integer, Int32, Int64, Decimal and Boolean, so a union binding
+    /// is refused with the missing generator named
+    /// (<c>ConjectureSampler.Decline.BindingDomain</c>, reported as
+    /// <c>DischargeDeferred</c>). Naming the binding rather than the form is
+    /// what says which WORK closes it — a generator, not a wider interpreter —
+    /// and #279 holds that work.</para>
+    /// <para>So the disagreement this fixture pins is narrower than the one it
+    /// replaces. A union subject stops one step earlier than a form the
+    /// interpreter cannot evaluate, and the message says so.</para>
+    /// </remarks>
+    [Fact]
+    public void ClaimHoldingAUnionMatch_IsReadByTheProofTierAndNotTheSampler()
+    {
+        WriteSource("unionmatcharm.trulic", """
+            module Test.UnionMatchArm
+
+            union Colour {
+              Red
+              Green
+            }
+
+            pure Rank(c: Colour): Integer
+              verify "red" { (Colour.Red) == 1 }
+              verify "green" { (Colour.Green) == 2 }
+              proof "the union arms answer" forall (c) {
+                (c) == match c {
+                  Colour.Red => 1
+                  Colour.Green => 2
+                }
+              }
+              conjecture "the union arms answer sampled" forall (c) {
+                (c) == match c {
+                  Colour.Red => 1
+                  Colour.Green => 2
+                }
+              }
+            {
+              return match c {
+                Colour.Red => 1
+                Colour.Green => 2
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var proof = Single(run, "proof_Rank_");
+        var conjecture = Single(run, "conjecture_Rank_");
+
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+        Assert.Equal(VerificationState.Refused, conjecture.State);
         Assert.Equal(VerificationFailureReason.DischargeDeferred, conjecture.Reason);
-        Assert.Contains("`MatchExpr`", conjecture.Message, StringComparison.Ordinal);
+        // The BINDING is named, not the match: the work that closes it is a
+        // generator for the union's domain.
+        Assert.Contains("`Colour`", conjecture.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("`MatchExpr`", conjecture.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
