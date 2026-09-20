@@ -159,7 +159,15 @@ public static class ForeignVariantPatternAnalyzer
                 var union = SubjectUnionOf(
                     match.Subject, site.Scope, site.Types, site.BoundTypes,
                     analysis, symbols, moduleLookup, consumingModule, injectionScope);
-                if (union is null) return;
+                if (union is null)
+                {
+                    // The subject types to no union. Where it is a CALLBACK
+                    // parameter the call could not type, that is a decision and
+                    // not a gap, so a variant arm over it is refused rather than
+                    // lowered verbatim (TRULIC2124).
+                    CheckUntypedCallback(match, site, diagnostics);
+                    return;
+                }
                 foreach (var arm in match.Arms)
                     CheckPattern(
                         arm.Pattern, union, match.Subject, symbols, bindings,
@@ -191,6 +199,59 @@ public static class ForeignVariantPatternAnalyzer
             }
         }
     }
+
+    /// <summary>
+    /// Refuse a variant arm whose subject is a callback lambda parameter the
+    /// call could not type (TRULIC2124).
+    /// </summary>
+    /// <remarks>
+    /// <para>The predicate is <see cref="BoundSite.UntypedCallbacks"/> and
+    /// nothing wider. A <c>let</c> can never enter that set — only the binder's
+    /// lambda walk adds to it — which is what keeps
+    /// <c>probes/640-emitting-callee-match-subject</c> silent BY CONSTRUCTION
+    /// rather than by a list of exceptions. An earlier attempt used "bound and
+    /// untyped", which fired on that probe.</para>
+    /// <para>Why a callback parameter is different from every other untypeable
+    /// subject: the call is what supplies the type, and for a <c>Map</c> the
+    /// language decides there is none to supply (§3.9.6). Nothing further out
+    /// can close it, so silence would only postpone the same CS0103.</para>
+    /// <para>Only a BARE name fires it. Trulic has no identifier BINDING
+    /// pattern — the non-variant arm grammar is the wildcard, a literal and a
+    /// comparison — so a bare name in a pattern IS a variant reference. A
+    /// wildcard or literal arm over the same subject lowers, and stays silent.</para>
+    /// </remarks>
+    private static void CheckUntypedCallback(
+        MatchExpr match,
+        BoundSite site,
+        List<Diagnostic> diagnostics)
+    {
+        if (match.Subject is not IdentifierExpr subject) return;
+        if (!site.UntypedCallbacks.Contains(subject.Name)) return;
+
+        foreach (var arm in match.Arms)
+        {
+            if (BareVariantName(arm.Pattern) is not { } variant) continue;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.VariantPatternOverUntypedCallback,
+                $"Match arm names variant '{variant}', but '{subject.Name}' is a callback parameter "
+                + "with no Trulic type: a `Map` walks as a sequence of host entries, and no Trulic "
+                + "type names one (§3.9.6), so the arm answers to no union. Walk `keys()` or "
+                + "`values()` instead — `m.values().any(v => match v { ... })` types its parameter.",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location));
+        }
+    }
+
+    /// <summary>The bare variant name a pattern writes, or null when the
+    /// pattern is not one — a wildcard, a literal, a comparison, or an
+    /// already-qualified variant, which answers to its own union.</summary>
+    private static string? BareVariantName(AstNode pattern) => pattern switch
+    {
+        IdentifierExpr { Name: "_" } => null,
+        IdentifierExpr id => id.Name,
+        CallExpr { Target: IdentifierExpr { Name: not "_" } head } => head.Name,
+        _ => null,
+    };
 
     /// <summary>The construct the pattern sits in — vocabulary for the message.</summary>
     private enum Site

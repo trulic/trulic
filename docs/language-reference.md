@@ -2886,6 +2886,17 @@ so such a result can be bound with `let` and passed on but cannot be declared as
 a field, a parameter or a return type. Reach for them on a `List`, whose results
 this language can name.
 
+**And a callback over one of them has no Trulic value to match on.** A
+`Map` hands its lambda an ENTRY, which the paragraph above says no Trulic
+type names, so a `match` over that parameter answers to no union: a variant
+arm there is refused with **`TRULIC2124`** (error, non-overridable), naming
+the parameter and pointing at `keys()` and `values()`. Those two DO hand a
+callback a Trulic value, so `m.values().any(s => match s { ... })` types its
+parameter, qualifies its arms and runs. A `List` callback types from the
+element and was never in question. The sibling code `TRULIC2100` covers a
+variant a subject’s union does not declare; this one covers a subject with
+no union at all.
+
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 
 | Member | Receiver | Meaning |
