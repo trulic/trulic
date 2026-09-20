@@ -329,8 +329,11 @@ internal static class MutationVariantGenerator
         foreach (var branch in BoundSites.BranchResults(
             match, site.Scope, site.Types, ctx.Analysis))
         {
-            // The parser wraps an expression-bodied arm in an ExprStatement; a
-            // block-bodied arm is a Block and carries no single result.
+            // The parser wraps an expression-bodied arm in an ExprStatement. A
+            // block-bodied arm is a Block, which carries no single result THIS
+            // operator reads: its statements may well end in a variant, and
+            // reaching into them is a different edit, pinned as a decline by
+            // MutationMatchArmTests.BlockBodiedArm_DeclinesTheStep.
             var result = branch.Node is ExprStatement wrapped ? wrapped.Expression : branch.Node;
             if (result is not (QualifiedIdentifierExpr or IdentifierExpr)) continue;
             AddVariantCellStep(

@@ -187,6 +187,53 @@ public class MutationMatchArmTests
     }
 
     [Fact]
+    public void BlockBodiedArm_DeclinesTheStep()
+    {
+        // A block body holds statements, not one result expression, so the
+        // operator does not reach into it. The expression-bodied arm beside it
+        // still steps, so the decline is per ARM and the zero is not the
+        // generator failing to run.
+        var variants = Generate("""
+            module Probe.BlockArm
+
+            union Medal {
+              Won
+              Missed
+            }
+
+            pure Judge(n: Integer): Medal
+              verify "judged" {
+                (1) == Medal.Won
+                (0) == Medal.Missed
+              }
+            {
+              match n {
+                1 => { return Medal.Won; }
+                _ => { return Medal.Missed; }
+              };
+            }
+
+            pure Simple(n: Integer): Medal
+              verify "simple" {
+                (1) == Medal.Won
+                (0) == Medal.Missed
+              }
+            {
+              return match n {
+                1 => Medal.Won
+                _ => Medal.Missed
+              };
+            }
+            """);
+
+        var steps = Steps(variants);
+        Assert.Equal(2, steps.Count);
+        Assert.All(steps, s => Assert.Equal("Probe.BlockArm.Simple", s.TargetFqn));
+        Assert.Equal(0, steps.Count(s => s.TargetFqn == "Probe.BlockArm.Judge"));
+        Assert.Equal(2, variants.Count);
+    }
+
+    [Fact]
     public void ArmBindingSpelledLikeAVariant_DeclinesTheStep()
     {
         // The arm PATTERN binds `Won`, so the body's `Won` is that payload
