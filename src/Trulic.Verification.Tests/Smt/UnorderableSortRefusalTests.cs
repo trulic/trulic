@@ -359,8 +359,12 @@ public class UnorderableSortRefusalTests : IDisposable
         Assert.Equal(equality.Message, ordering.Message);
 
         // Named, so the boundary is stated and not merely equal on both sides:
-        // the literal's own refusal reason, never the ordering one.
-        Assert.Equal(VerificationFailureReason.EqualityInexpressible, ordering.Reason);
+        // the literal's own refusal reason. It is `RefusedOperator`, and it was
+        // `EqualityInexpressible` until #897: an operand the tier cannot state
+        // reaches no `==`, so calling it an inexpressible equality counted it as
+        // demand for a datatype encoding it never asked for. Both spellings
+        // still answer identically, which is the property this test holds.
+        Assert.Equal(VerificationFailureReason.RefusedOperator, ordering.Reason);
         Assert.DoesNotContain("ordering", ordering.Message!, StringComparison.Ordinal);
     }
 

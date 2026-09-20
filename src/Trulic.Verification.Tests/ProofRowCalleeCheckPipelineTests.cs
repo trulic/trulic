@@ -96,7 +96,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         // The differential itself: one claim, two tiers, one answer.
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, conjecture.Reason);
     }
 
     /// <summary>
@@ -299,7 +299,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, conjecture.Reason);
     }
 
     /// <summary>
@@ -406,7 +406,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, conjecture.Reason);
     }
 
     /// <summary>
@@ -584,7 +584,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
         Assert.Equal(VerificationState.Unverified, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.DischargeDeferred, conjecture.Reason);
         Assert.Contains("`MatchExpr`", conjecture.Message, StringComparison.Ordinal);
     }
 
@@ -640,7 +640,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
         Assert.Contains("`TableExpr` is not encoded", proof.Message, StringComparison.Ordinal);
         Assert.Equal(VerificationState.Unverified, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.DischargeDeferred, conjecture.Reason);
         Assert.Contains("`TableExpr`", conjecture.Message, StringComparison.Ordinal);
     }
 
@@ -680,7 +680,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
         Assert.Contains("member call `all` is not encoded", proof.Message, StringComparison.Ordinal);
         Assert.Equal(VerificationState.Refused, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, conjecture.Reason);
         Assert.Contains("no generator exists yet", conjecture.Message, StringComparison.Ordinal);
     }
 
@@ -833,7 +833,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, conjecture.Reason);
     }
 
     /// <summary>
@@ -1071,7 +1071,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
         Assert.Equal(VerificationState.Refused, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, conjecture.Reason);
         Assert.Contains("no assertions were evaluated", conjecture.Message, StringComparison.Ordinal);
     }
 

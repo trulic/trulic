@@ -111,10 +111,13 @@ public enum VerificationFailureReason
     /// the operand's fault rather than the operator's.
     /// </para>
     /// <para>
-    /// The rule is about what the OPERATOR asked for, so the converse does not
-    /// follow either: <see cref="EqualityInexpressible"/> still answers for a
-    /// decline that is neither an ordering nor an <c>==</c>, such as
-    /// <c>DateTime</c> arithmetic.
+    /// A decline that is neither an ordering nor an <c>==</c> carries this
+    /// reason too — <c>DateTime</c> arithmetic, a projection the tier cannot
+    /// model such as a civil component of a date (ADR-0029), a slot whose
+    /// written term names a different timeline, a member whose receiver does
+    /// not encode as a sequence. Each is a construct the tier cannot state,
+    /// which is what this reason says. <see cref="EqualityInexpressible"/>
+    /// answers for an <c>==</c> and for nothing else.
     /// </para>
     /// </summary>
     RefusedOperator,
@@ -155,6 +158,22 @@ public enum VerificationFailureReason
     ExternTaint,
 
     /// <summary>
+    /// A <c>proof</c> reaches a call whose body the module cannot see — an
+    /// imported pure helper this tier does not yet inline (#66). The callee is
+    /// not an <c>extern</c>, so nothing here is permanent: reading a body
+    /// across the module boundary closes it. The outcome is <c>Refused</c>
+    /// carrying this reason.
+    /// <para>
+    /// Distinct from <see cref="RefusedOperator"/> on purpose. A reader who
+    /// ranks demand by reason must be able to tell "the tier cannot state this
+    /// operator" from "the tier cannot see this body": the two are closed by
+    /// different work. Distinct from <see cref="ExternTaint"/> for the opposite
+    /// reason — that one is a can't-ever.
+    /// </para>
+    /// </summary>
+    OutOfModuleCall,
+
+    /// <summary>
     /// The obligation's subject is a <em>recursive envelope</em> — a
     /// shape/entity that transitively contains itself through its fields
     /// (#399 case 2). Recursive generic types are allowed (they emit as
@@ -179,6 +198,13 @@ public enum VerificationFailureReason
     /// declared equality, so the outcome is <c>Refused</c> carrying this reason.
     /// A widenable "can't-yet": a datatype / sequence encoding for the position
     /// closes it.
+    /// <para>
+    /// The reason is the EQUALITY family and nothing else: every refusal it
+    /// carries is raised while an <c>==</c> is expanded. A refusal the encoder
+    /// raises anywhere else — an ordering, a projection, an operand, a slot —
+    /// carries <see cref="RefusedOperator"/>, which is what makes a count of
+    /// this reason a count of demand for a datatype or sequence encoding.
+    /// </para>
     /// </summary>
     EqualityInexpressible,
 

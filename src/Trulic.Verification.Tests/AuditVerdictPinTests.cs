@@ -97,7 +97,7 @@ public class AuditVerdictPinTests : IDisposable
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, conjecture.Reason);
     }
 
     /// <summary>

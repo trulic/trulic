@@ -447,7 +447,8 @@ public static class ProofConjectureDispatcher
             Column: conjecture.Location.Column,
             State: state,
             Message: sampleResult.Detail,
-            TargetFunction: targetFunction);
+            TargetFunction: targetFunction,
+            Reason: ConjectureReason(sampleResult.Outcome));
         return new ClaimSlot(result, conjecture.Name, VerifiedProofQuery: null, WasMiss: true);
     }
 
@@ -473,6 +474,37 @@ public static class ProofConjectureDispatcher
         ProofDischargeEngine.Outcome.ExternTainted => VerificationPolicy.ProofEngineOutcome.ExternTainted,
         _ => throw new System.ArgumentOutOfRangeException(
             nameof(outcome), outcome, "unmapped proof-discharge outcome"),
+    };
+
+    /// <summary>
+    /// The <see cref="VerificationFailureReason"/> a sampled conjecture reports,
+    /// or null when it verified.
+    /// </summary>
+    /// <remarks>
+    /// <para>The result shape promises a reason on every non-<c>Verified</c>
+    /// claim, and this row carried none until #897 read the census. The sampler
+    /// is a different tier from the SMT encoder, so each outcome is mapped to
+    /// the member that says what the SAMPLER did.</para>
+    /// <para><c>Failed</c> is a counter-example, which is the claim disproven.
+    /// <c>Refused</c> is the sampler declining the claim — a binding domain it
+    /// cannot draw, an <c>extern</c> or body-less target, or a <c>where</c> no
+    /// sample satisfied — which is a tier that cannot state the claim over the
+    /// operands it was given. <c>Unverified</c> is the interpreter meeting a
+    /// construct it has no case for, which is a discharge path deferred rather
+    /// than a claim decided.</para>
+    /// <para>None of the three steers a diagnostic: only <c>ExternTaint</c>,
+    /// <c>TimeoutInDischarge</c> and <c>DefectFreedomUnproven</c> reach
+    /// <c>DiagnosticFor</c>, so TRULIC3008 and TRULIC3007 answer here exactly
+    /// as they did.</para>
+    /// </remarks>
+    internal static VerificationFailureReason? ConjectureReason(ConjectureSampler.Outcome outcome) => outcome switch
+    {
+        ConjectureSampler.Outcome.Verified => null,
+        ConjectureSampler.Outcome.Failed => VerificationFailureReason.ProofDisproven,
+        ConjectureSampler.Outcome.Refused => VerificationFailureReason.RefusedOperator,
+        ConjectureSampler.Outcome.Unverified => VerificationFailureReason.DischargeDeferred,
+        _ => throw new System.ArgumentOutOfRangeException(
+            nameof(outcome), outcome, "unmapped conjecture-sampling outcome"),
     };
 
     /// <summary>

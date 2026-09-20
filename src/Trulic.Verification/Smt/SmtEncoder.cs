@@ -286,22 +286,17 @@ internal sealed class SmtEncoder : IDisposable
             return new DischargeResult(DischargeStatus.Refused, ex.Message,
                 VerificationFailureReason.DefectFreedomUnproven);
         }
-        catch (EncoderOrderingRefusalException ex)
-        {
-            // A comparison this tier declines (#908). A widenable can't-yet, so
-            // it carries `RefusedOperator`; the claim reaches no equality
-            // position, which is what `EqualityInexpressible` is written for.
-            return new DischargeResult(DischargeStatus.Refused, ex.Message,
-                VerificationFailureReason.RefusedOperator);
-        }
         catch (EncoderRefusalException ex)
         {
-            // A deliberate decline, not a gap in the translator: the proof
-            // reaches an equality position whose declared semantics (§3.7.5)
-            // the encoder cannot express, so it Refuses with the reason rather
-            // than discharging against an opaque sort (#367).
-            return new DischargeResult(DischargeStatus.Refused, ex.Message,
-                VerificationFailureReason.EqualityInexpressible);
+            // A deliberate decline, not a gap in the translator, so it Refuses
+            // rather than discharging against a sort whose `=` is not the
+            // declared equality (#367). The reason comes from the SITE, which
+            // is the only place that knows what it declined: an `==` the
+            // encoder cannot expand reports `EqualityInexpressible`, and an
+            // ordering, a projection, an operand or a slot reports
+            // `RefusedOperator` (#897). Reading it off the exception TYPE made
+            // every one of them an equality.
+            return new DischargeResult(DischargeStatus.Refused, ex.Message, ex.Reason);
         }
         catch (EncoderUnknownException ex)
         {
@@ -1068,7 +1063,8 @@ internal sealed class SmtEncoder : IDisposable
             throw new EncoderRefusalException(
                 $"{what} is a `{writtenBase}`, and {slotDescription} is a "
                 + $"`{slotBase}`. One of the two is on the timeline, so the names "
-                + "must be equal");
+                + "must be equal",
+                VerificationFailureReason.RefusedOperator);
         }
 
         if (slotIsTimeline && writtenBase is null)
@@ -1076,7 +1072,8 @@ internal sealed class SmtEncoder : IDisposable
             throw new EncoderRefusalException(
                 $"{what} carries no type the encoder can read, and {slotDescription} "
                 + $"is a `{slotBase}`. A `{slotBase}` slot takes a value "
-                + $"the encoder can read as a `{slotBase}`");
+                + $"the encoder can read as a `{slotBase}`",
+                VerificationFailureReason.RefusedOperator);
         }
 
     }
@@ -1290,7 +1287,8 @@ internal sealed class SmtEncoder : IDisposable
         {
             case "sort" when arguments.Count == 2:
                 throw new EncoderRefusalException(
-                    "`sort` with linguistic collation is refused: the host supplies the collation table, and the proof tier has no pinned table to encode");
+                    "`sort` with linguistic collation is refused: the host supplies the collation table, and the proof tier has no pinned table to encode",
+                    VerificationFailureReason.RefusedOperator);
 
             // `seq.len` is a mathematical integer with no upper bound, so a
             // length is an UNBOUNDED intermediate. Comparing two lengths is
@@ -1339,7 +1337,7 @@ internal sealed class SmtEncoder : IDisposable
             // sites, and a member that refused on only one of them let Z3
             // answer a claim the encoder cannot model.
             case string refusing when SmtExprEncoder.RefusalReasonFor(refusing) is { } reason:
-                throw new EncoderRefusalException($"`{refusing}` is refused: {reason}");
+                throw new EncoderRefusalException($"`{refusing}` is refused: {reason}", VerificationFailureReason.RefusedOperator);
 
             default:
                 throw new EncoderUnknownException(
@@ -1354,12 +1352,14 @@ internal sealed class SmtEncoder : IDisposable
             ? (SeqExpr)encoded
             : throw new EncoderRefusalException(
             $"`{member}` is refused: its receiver does not encode as a sequence, so the "
-            + "sequence theory this member is discharged under does not apply");
+            + "sequence theory this member is discharged under does not apply",
+            VerificationFailureReason.RefusedOperator);
 
     private IntExpr AsInteger(AstNode argument, Environment env, string member) =>
         Encode(argument, env) as IntExpr
         ?? throw new EncoderRefusalException(
-            $"`{member}` is refused: its count does not encode as an integer");
+            $"`{member}` is refused: its count does not encode as an integer",
+            VerificationFailureReason.RefusedOperator);
 
     private Expr EncodeCall(CallExpr call, Environment env)
     {
@@ -1712,12 +1712,23 @@ internal class EncoderUnknownException : Exception
 /// not any composite's declared equality). Derives from
 /// <see cref="EncoderUnknownException"/> so the module-VC generators, which
 /// already map an untranslatable construct to <c>Refused</c>, need no change;
-/// the proof path catches it explicitly to report <c>Refused</c> with
-/// <c>EqualityInexpressible</c> instead of an encoder error.
+/// the proof path catches it explicitly to report <c>Refused</c> with the
+/// carried reason instead of an encoder error.
+/// <para>
+/// The <see cref="Reason"/> is REQUIRED, and that is the point (#897). Every
+/// refusal used to arrive as <c>EqualityInexpressible</c> because the reason
+/// was read off the exception TYPE, so a civil-conversion refusal — no <c>==</c>
+/// anywhere in it — was counted as demand for a datatype encoding. A site that
+/// declines must now say what it declined, and the compiler is what asks.
+/// </para>
 /// </summary>
 internal class EncoderRefusalException : EncoderUnknownException
 {
-    public EncoderRefusalException(string message) : base(message) { }
+    public EncoderRefusalException(string message, VerificationFailureReason reason)
+        : base(message) => Reason = reason;
+
+    /// <summary>The reason a discharge reports for this refusal.</summary>
+    public VerificationFailureReason Reason { get; }
 }
 
 /// <summary>
@@ -1731,7 +1742,8 @@ internal class EncoderRefusalException : EncoderUnknownException
 /// </summary>
 internal sealed class EncoderOrderingRefusalException : EncoderRefusalException
 {
-    public EncoderOrderingRefusalException(string message) : base(message) { }
+    public EncoderOrderingRefusalException(string message)
+        : base(message, VerificationFailureReason.RefusedOperator) { }
 }
 
 /// <summary>

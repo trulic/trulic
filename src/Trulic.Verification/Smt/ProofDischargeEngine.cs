@@ -87,7 +87,12 @@ public static class ProofDischargeEngine
             var outcome = VerificationDischargePolicy.FromPolicy(refusal.RefusalKind.ToPolicy().RefusalOutcome());
             return new Result(
                 outcome, refusal.Reason, refusal.Location,
-                refusal.RefusalKind == ProofRefusalPredicate.Kind.ExternTaint ? refusal.ExternFqn : null);
+                refusal.RefusalKind == ProofRefusalPredicate.Kind.ExternTaint ? refusal.ExternFqn : null,
+                // The schema promises a reason on every non-Verified result, and
+                // this exit gave none until #897 read the census. Keyed on the
+                // refusal KIND, beside the outcome, so the two can never
+                // disagree about which refusal a row reports.
+                Reason: refusal.RefusalKind.ReasonFor());
         }
 
         using var encoder = new SmtEncoder(enclosingFunction, module, analysis);

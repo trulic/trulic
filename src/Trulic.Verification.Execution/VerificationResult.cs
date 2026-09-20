@@ -88,6 +88,14 @@ public sealed record ProofEvidenceReport(
 /// Why a non-<c>Verified</c> outcome occurred. Null on <c>Verified</c>.
 /// Populated by both the unified runtime (refused / unverified paths)
 /// and the module-VC generator (every failure / refusal / encoder error).
+/// <para>
+/// One kind of row is the exception, and it is named rather than closed: an
+/// EXECUTED <c>verify</c> assertion reports through <see cref="Actual"/> and
+/// <see cref="Expected"/>, which is a different shape from a reason. A reason
+/// says which tier declined and what work closes the row; a verify row was not
+/// declined, it ran. <c>RefusalCensusTests</c> measures the exception over the
+/// whole tracked corpus so it stays a decision (#897).
+/// </para>
 /// </param>
 /// <param name="Witness">
 /// Counter-example value on SAT-failure (invariant violated, match input
