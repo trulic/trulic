@@ -1109,6 +1109,8 @@ public sealed class ConjectureSampler
                     return Eval(cb ? ife.ThenBranch : ife.ElseBranch, env);
                 case CallExpr call:
                     return EvalCall(call, env);
+                case MatchExpr match:
+                    return EvalMatch(match, env);
                 case ReturnStatement ret:
                     return Eval(ret.Value, env);
                 default:
@@ -1142,6 +1144,16 @@ public sealed class ConjectureSampler
                             return EvalBlock(ifs.ElseBlock, local);
                         }
                         break;
+                    // A STATEMENT-shaped match, in either spelling the parser
+                    // produces. Every arm of one returns — that is what makes
+                    // it statement-shaped (<see cref="BlockReturnSemantics"/>)
+                    // — so its value is the block's value. This is also the
+                    // only position a block-bodied arm can occupy: the
+                    // analyzer rejects one in an expression-position match.
+                    case MatchExpr statementMatch:
+                        return EvalMatch(statementMatch, local);
+                    case ExprStatement { Expression: MatchExpr wrappedMatch }:
+                        return EvalMatch(wrappedMatch, local);
                     default:
                         throw new InterpreterUnknownException($"statement `{stmt.GetType().Name}`");
                 }
@@ -1151,6 +1163,100 @@ public sealed class ConjectureSampler
                 throw new InterpreterUnknownException("block has no trailing value");
             }
             return Eval(block.TrailingExpr, local);
+        }
+
+        /// <summary>
+        /// First-match evaluation of a <c>match</c>, over the value kinds this
+        /// interpreter holds.
+        /// </summary>
+        /// <remarks>
+        /// <para><b>What it reads.</b> The subject is evaluated ONCE and every
+        /// arm tests that value. Three pattern forms match: the wildcard, a
+        /// literal (compared with the interpreter's own
+        /// <see cref="ValueEquals"/>, so a pattern and a <c>==</c> answer alike),
+        /// and a plain binding, which binds the subject in a child environment
+        /// the arm's guard and body read. A <c>when</c> guard runs AFTER the
+        /// pattern binds and must yield a Boolean; an arm whose guard is false
+        /// is not taken, and the search continues. An arm body is an expression
+        /// or a block, the latter through <see cref="EvalBlock"/>.</para>
+        /// <para><b>Where this tier and the symbolic one differ.</b>
+        /// <see cref="SmtExprEncoder"/>'s <c>PatternPredicate</c> reads a
+        /// fourth form — a union variant, bare or destructuring a payload —
+        /// which this tier does not, and cannot: <see cref="Draw"/> generates
+        /// Integer, Int32, Int64, Decimal and Boolean and nothing else, so no
+        /// union value exists for a subject to hold. A conjecture whose BINDING
+        /// is a union is refused before the interpreter runs, with
+        /// <see cref="Decline.BindingDomain"/> naming the missing generator; a
+        /// union reached any other way stops at the value form, not here. That
+        /// is also why a bare identifier pattern is read as a BINDING and never
+        /// as a variant: over a scalar subject the type system admits no
+        /// variant pattern, and a union subject never arrives.</para>
+        /// <para>Every other pattern form — a nested pattern, a payload slot,
+        /// a variant spelling — raises
+        /// <see cref="InterpreterUnknownException"/> naming the form, so the
+        /// row is <c>Unverified</c> rather than matched too often. A subject no
+        /// arm takes does the same: the analyzer closes every domain
+        /// (TRULIC2097), so reaching that line is this tier's defect, never a
+        /// counter-example about the author's claim.</para>
+        /// </remarks>
+        private object EvalMatch(MatchExpr match, Dictionary<string, object> env)
+        {
+            var subject = Eval(match.Subject, env);
+
+            foreach (var arm in match.Arms)
+            {
+                if (!PatternMatches(arm.Pattern, subject, env, out var armEnv)) continue;
+                if (arm.Guard is not null)
+                {
+                    var guard = Eval(arm.Guard, armEnv);
+                    if (guard is not bool taken)
+                    {
+                        throw new InterpreterUnknownException("match arm `when` guard is not bool");
+                    }
+                    if (!taken) continue;
+                }
+
+                return arm.Body switch
+                {
+                    ExprStatement statement => Eval(statement.Expression, armEnv),
+                    Block block => EvalBlock(block, armEnv),
+                    var other => Eval(other, armEnv),
+                };
+            }
+
+            throw new InterpreterUnknownException(
+                "no `match` arm took the subject, so the match has no value");
+        }
+
+        /// <summary>Whether an arm's pattern takes <paramref name="subject"/>,
+        /// and the environment its guard and body read. The environment is the
+        /// caller's unless the pattern BINDS, so an arm that binds nothing
+        /// copies no dictionary.</summary>
+        private bool PatternMatches(
+            AstNode pattern,
+            object subject,
+            Dictionary<string, object> env,
+            out Dictionary<string, object> armEnv)
+        {
+            armEnv = env;
+
+            // The wildcard is spelled as an identifier, so it is asked first —
+            // and it is asked of the binder's owner, not by matching on `_`.
+            if (ExpressionTypes.IsWildcard(pattern)) return true;
+
+            if (pattern is LiteralExpr literal) return ValueEquals(subject, EvalLiteral(literal));
+
+            if (pattern is IdentifierExpr binder)
+            {
+                armEnv = new Dictionary<string, object>(env, StringComparer.Ordinal)
+                {
+                    [binder.Name] = subject,
+                };
+                return true;
+            }
+
+            throw new InterpreterUnknownException(
+                $"match arm pattern `{pattern.GetType().Name}`");
         }
 
         // A literal the host cannot read is a text this interpreter cannot

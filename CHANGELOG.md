@@ -161,6 +161,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The conjecture sampler's interpreter reads a `match` (#897).** The SMT tier
+  gained a `MatchExpr` case, and the sampler did not, so one claim written as
+  both a `proof` and a `conjecture` got a green proof and a red conjecture. The
+  interpreter now evaluates a `match` first-match over the value kinds it draws:
+  a literal pattern, the wildcard and a plain binding, with a `when` guard
+  evaluated after the pattern binds and an arm body that is an expression or a
+  block. A conjecture whose binding is a union is still refused at the BINDING,
+  with the missing generator named (#279) — the sampler draws no union value, so
+  a union subject never reaches the match. A pattern form the interpreter does
+  not read is `Unverified` with the form named, never a counter-example.
+
 - **`compile mutate` derives a variant from a `match` arm's result
   (`MatchArmResultStep`, #755 gap 3).** The v1 catalog stepped a zero-payload
   union variant only in a decision-table output cell, so a module that writes
