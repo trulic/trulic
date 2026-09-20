@@ -50,10 +50,26 @@ truthful count (#897).
 
 A `proof` refused by the refusal predicate also carries a reason now:
 `RefusedOperator` for a non-exact `Decimal` operation, `OutOfModuleCall` for an
-unreadable body, `ExternTaint` for a reached `extern`. A `conjecture` the
-sampler did not verify carries one too. No diagnostic code and no severity
-moves: only `ExternTaint`, `TimeoutInDischarge` and `DefectFreedomUnproven`
-steer a diagnostic, and none of them changes hands.
+unreadable body, `ExternTaint` for a reached `extern`.
+
+A `conjecture` the sampler did not verify carries one too, and a refused
+sampling reports which of the sampler's four declines it was rather than one
+answer for all four: an `extern` target reports `ExternTaint`, a body-less
+target `OutOfModuleCall`, and a binding no generator covers or a run where no
+sample reached the assertions reports `DischargeDeferred`. `DischargeDeferred`
+therefore now appears on `Refused` rows as well as `Unverified` ones; `State`
+carries that difference, and the reason says only that nothing was discharged.
+
+No diagnostic code and no severity moves: only `ExternTaint`,
+`TimeoutInDischarge` and `DefectFreedomUnproven` steer a diagnostic, and none of
+them changes hands.
+
+`OutOfModuleCall` is INSERTED between `ExternTaint` and `RecursiveEnvelope`
+rather than appended, so the ordinal of five members shifts. Nothing in the
+repository depends on an ordinal: the schema states string-valued enums, the
+exporters render by name, and no integer is persisted or round-tripped. A
+consumer that binds to the C# enum by VALUE rather than by name is the one this
+would break, and the contract has always been the name.
 
 ## 0.4 — 2026-09
 

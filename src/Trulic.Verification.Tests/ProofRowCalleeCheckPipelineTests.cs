@@ -680,7 +680,9 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
         Assert.Contains("member call `all` is not encoded", proof.Message, StringComparison.Ordinal);
         Assert.Equal(VerificationState.Refused, conjecture.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, conjecture.Reason);
+        // The sampler declined because no generator exists for a `List` binding, which is a discharge that did
+        // not happen rather than a construct the tier could not state (#897).
+        Assert.Equal(VerificationFailureReason.DischargeDeferred, conjecture.Reason);
         Assert.Contains("no generator exists yet", conjecture.Message, StringComparison.Ordinal);
     }
 
@@ -1071,7 +1073,9 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
         Assert.Equal(VerificationState.Refused, conjecture.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, conjecture.Reason);
+        // The sampler declined because no sample reached the assertions, which is a discharge that did
+        // not happen rather than a construct the tier could not state (#897).
+        Assert.Equal(VerificationFailureReason.DischargeDeferred, conjecture.Reason);
         Assert.Contains("no assertions were evaluated", conjecture.Message, StringComparison.Ordinal);
     }
 

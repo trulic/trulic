@@ -448,7 +448,7 @@ public static class ProofConjectureDispatcher
             State: state,
             Message: sampleResult.Detail,
             TargetFunction: targetFunction,
-            Reason: ConjectureReason(sampleResult.Outcome));
+            Reason: ConjectureReason(sampleResult.Outcome, sampleResult.Declined));
         return new ClaimSlot(result, conjecture.Name, VerifiedProofQuery: null, WasMiss: true);
     }
 
@@ -486,23 +486,39 @@ public static class ProofConjectureDispatcher
     /// is a different tier from the SMT encoder, so each outcome is mapped to
     /// the member that says what the SAMPLER did.</para>
     /// <para><c>Failed</c> is a counter-example, which is the claim disproven.
-    /// <c>Refused</c> is the sampler declining the claim — a binding domain it
-    /// cannot draw, an <c>extern</c> or body-less target, or a <c>where</c> no
-    /// sample satisfied — which is a tier that cannot state the claim over the
-    /// operands it was given. <c>Unverified</c> is the interpreter meeting a
-    /// construct it has no case for, which is a discharge path deferred rather
-    /// than a claim decided.</para>
+    /// <c>Unverified</c> is the interpreter meeting a construct it has no case
+    /// for, which is a discharge path deferred rather than a claim decided.</para>
+    /// <para><c>Refused</c> is FOUR declines, and one answer for all four would
+    /// reproduce the defect this change fixes. Two of them are the very families
+    /// the reason vocabulary separates: an <c>extern</c> target is the boundary
+    /// a proof reports as extern taint, and a body-less target is a body the
+    /// tier cannot read. The other two reach no verdict at all — a binding no
+    /// generator covers, and a run where no sample reached the assertions — so
+    /// they report a deferred discharge rather than a construct refused. The
+    /// sampler names which one it hit, exactly as the refusal predicate names
+    /// its kind.</para>
     /// <para>None of the three steers a diagnostic: only <c>ExternTaint</c>,
     /// <c>TimeoutInDischarge</c> and <c>DefectFreedomUnproven</c> reach
     /// <c>DiagnosticFor</c>, so TRULIC3008 and TRULIC3007 answer here exactly
     /// as they did.</para>
     /// </remarks>
-    internal static VerificationFailureReason? ConjectureReason(ConjectureSampler.Outcome outcome) => outcome switch
+    internal static VerificationFailureReason? ConjectureReason(
+        ConjectureSampler.Outcome outcome, ConjectureSampler.Decline? declined) => outcome switch
     {
         ConjectureSampler.Outcome.Verified => null,
         ConjectureSampler.Outcome.Failed => VerificationFailureReason.ProofDisproven,
-        ConjectureSampler.Outcome.Refused => VerificationFailureReason.RefusedOperator,
         ConjectureSampler.Outcome.Unverified => VerificationFailureReason.DischargeDeferred,
+        ConjectureSampler.Outcome.Refused => declined switch
+        {
+            ConjectureSampler.Decline.ExternTarget => VerificationFailureReason.ExternTaint,
+            ConjectureSampler.Decline.BodylessTarget => VerificationFailureReason.OutOfModuleCall,
+            ConjectureSampler.Decline.BindingDomain => VerificationFailureReason.DischargeDeferred,
+            ConjectureSampler.Decline.NoSampleReached => VerificationFailureReason.DischargeDeferred,
+            // A refusal that names no decline is a site that forgot to, and a
+            // silent default would put it back in one bucket.
+            _ => throw new System.ArgumentOutOfRangeException(
+                nameof(declined), declined, "a refused sampling names no decline"),
+        },
         _ => throw new System.ArgumentOutOfRangeException(
             nameof(outcome), outcome, "unmapped conjecture-sampling outcome"),
     };

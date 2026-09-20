@@ -162,16 +162,125 @@ public class RefusalReasonTests : IDisposable
         {
             (ConjectureSampler.Outcome.Verified, null),
             (ConjectureSampler.Outcome.Failed, VerificationFailureReason.ProofDisproven),
-            (ConjectureSampler.Outcome.Refused, VerificationFailureReason.RefusedOperator),
             (ConjectureSampler.Outcome.Unverified, VerificationFailureReason.DischargeDeferred),
         };
 
         Assert.Equal(
-            Enum.GetValues<ConjectureSampler.Outcome>().OrderBy(o => o.ToString(), StringComparer.Ordinal),
+            Enum.GetValues<ConjectureSampler.Outcome>()
+                .Where(o => o != ConjectureSampler.Outcome.Refused)
+                .OrderBy(o => o.ToString(), StringComparer.Ordinal),
             expected.Select(e => e.Outcome).OrderBy(o => o.ToString(), StringComparer.Ordinal));
 
         foreach (var (outcome, reason) in expected)
-            Assert.Equal(reason, ProofConjectureDispatcher.ConjectureReason(outcome));
+            Assert.Equal(reason, ProofConjectureDispatcher.ConjectureReason(outcome, declined: null));
+    }
+
+    /// <summary>
+    /// Every decline a refused sampling can be, and the exact reason it
+    /// reports.
+    /// </summary>
+    /// <remarks>
+    /// <para>One outcome, four declines, and they are not one family. An
+    /// <c>extern</c> target is the boundary a proof reports as extern taint,
+    /// and a body-less target is a body the tier cannot read — the two
+    /// distinctions this change exists to draw. Giving all four
+    /// <c>RefusedOperator</c> told a reader that a missing generator and a
+    /// vacuous <c>where</c> were demand for a wider expression encoder, which
+    /// is the harm the equality reason was doing.</para>
+    /// <para>The population is the enum, so a decline added later fails here
+    /// rather than picking up a neighbour's reason, and a refusal that names no
+    /// decline throws rather than defaulting into one bucket.</para>
+    /// </remarks>
+    [Fact]
+    public void EverySamplerDecline_ReportsItsOwnReason()
+    {
+        var expected = new (ConjectureSampler.Decline Decline, VerificationFailureReason Reason)[]
+        {
+            (ConjectureSampler.Decline.ExternTarget, VerificationFailureReason.ExternTaint),
+            (ConjectureSampler.Decline.BodylessTarget, VerificationFailureReason.OutOfModuleCall),
+            (ConjectureSampler.Decline.BindingDomain, VerificationFailureReason.DischargeDeferred),
+            (ConjectureSampler.Decline.NoSampleReached, VerificationFailureReason.DischargeDeferred),
+        };
+
+        Assert.Equal(
+            Enum.GetValues<ConjectureSampler.Decline>().OrderBy(d => d.ToString(), StringComparer.Ordinal),
+            expected.Select(e => e.Decline).OrderBy(d => d.ToString(), StringComparer.Ordinal));
+
+        foreach (var (decline, reason) in expected)
+        {
+            Assert.Equal(
+                reason,
+                ProofConjectureDispatcher.ConjectureReason(ConjectureSampler.Outcome.Refused, decline));
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ProofConjectureDispatcher.ConjectureReason(ConjectureSampler.Outcome.Refused, declined: null));
+    }
+
+    /// <summary>
+    /// A conjecture over a binding the sampler cannot draw reports a deferred
+    /// discharge, end to end — not an operator the tier could not state.
+    /// </summary>
+    /// <remarks>
+    /// Red before the repair batch, where it read <c>RefusedOperator</c>. A raw
+    /// <c>String</c> is not in the day-one generator set (#279); nothing about
+    /// this claim is an operator, and the work that closes it is a generator.
+    /// This is the corpus-reachable one of the four declines, so it is the one
+    /// held at pipeline altitude; the other three are pinned on the mapping and
+    /// at each site.
+    /// </remarks>
+    [Fact]
+    public void AConjectureTheSamplerCannotDraw_IsNotAnOperatorRefusal()
+    {
+        WriteSource("draw.trulic", """
+            module Test.Draw
+
+            pure Echo(s: String): String
+              verify "echoes" { ("a") == "a" }
+              conjecture "an echo is its input" forall (s: String) {
+                (s) == s
+              }
+            {
+              return s;
+            }
+            """);
+
+        var conjecture = Single(VerifyRunner.Run(_tempDir), "conjecture_Echo_");
+
+        Assert.Equal(VerificationState.Refused, conjecture.State);
+        Assert.Equal(VerificationFailureReason.DischargeDeferred, conjecture.Reason);
+    }
+
+    /// <summary>
+    /// Every site the sampler declines from names WHICH decline it is.
+    /// </summary>
+    /// <remarks>
+    /// The same shape as the encoder's site census, and for the same reason: a
+    /// site that named no decline would throw at the mapping, so the compiler
+    /// does not catch it and a corpus that never reaches that site would not
+    /// either. The site list is derived from the source, so a decline added
+    /// later joins the count rather than escaping it.
+    /// </remarks>
+    [Fact]
+    public void EverySamplerDeclineSite_NamesItsDecline()
+    {
+        var path = Path.Combine(
+            RecordedProjectMetadata.RepositoryRoot,
+            Path.Combine("src", "Trulic.Verification", "Smt", "ConjectureSampler.cs"));
+        var source = File.ReadAllText(path);
+
+        var silent = new List<int>();
+        var sites = 0;
+        foreach (Match site in Regex.Matches(source, @"new Result\(Outcome\.Refused,"))
+        {
+            sites++;
+            var end = source.IndexOf(");", site.Index, StringComparison.Ordinal);
+            var call = end < 0 ? source[site.Index..] : source[site.Index..end];
+            if (!call.Contains("Decline.", StringComparison.Ordinal)) silent.Add(site.Index);
+        }
+
+        Assert.Equal(5, sites);
+        Assert.Empty(silent);
     }
 
     // ---- D2: the encoder's own refusals ------------------------------------
@@ -263,16 +372,27 @@ public class RefusalReasonTests : IDisposable
         var byReason = new Dictionary<string, int>(StringComparer.Ordinal);
         var silent = new List<string>();
 
-        foreach (var relative in new[]
+        // The FILES are derived too (review N1). A site added in a third file
+        // would carry a reason — the constructor requires one — but would not
+        // join this census, so the sweep is the whole project rather than the
+        // two files that happen to raise the exception today.
+        var project = Path.Combine(
+            RecordedProjectMetadata.RepositoryRoot,
+            Path.Combine("src", "Trulic.Verification"));
+        var sources = Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .OrderBy(f => f, StringComparer.Ordinal)
+            .ToList();
+
+        // Anti-vacuity: the axis is the project, so a sweep that found no file
+        // would pass while asserting nothing.
+        Assert.True(sources.Count > 20, $"only {sources.Count} source file(s) swept");
+
+        foreach (var path in sources)
         {
-            "src/Trulic.Verification/Smt/SmtEncoder.cs",
-            "src/Trulic.Verification/Smt/SmtExprEncoder.cs",
-        })
-        {
-            var path = Path.Combine(
-                RecordedProjectMetadata.RepositoryRoot,
-                relative.Replace('/', Path.DirectorySeparatorChar));
             var source = File.ReadAllText(path);
+            var relative = Path.GetRelativePath(RecordedProjectMetadata.RepositoryRoot, path);
 
             foreach (Match site in Regex.Matches(source, @"new EncoderRefusalException\("))
             {
@@ -320,28 +440,12 @@ public class RefusalReasonTests : IDisposable
     [Fact]
     public void OnlyThreeReasons_SteerADiagnostic()
     {
-        var steering = new[]
-        {
-            VerificationFailureReason.ExternTaint,
-            VerificationFailureReason.TimeoutInDischarge,
-            VerificationFailureReason.DefectFreedomUnproven,
-        };
-
-        Assert.DoesNotContain(VerificationFailureReason.OutOfModuleCall, steering);
-        Assert.DoesNotContain(VerificationFailureReason.RefusedOperator, steering);
-        Assert.DoesNotContain(VerificationFailureReason.EqualityInexpressible, steering);
-        Assert.DoesNotContain(VerificationFailureReason.DischargeDeferred, steering);
-        Assert.DoesNotContain(VerificationFailureReason.ProofDisproven, steering);
-
-        // The same claim, read off the production bridge rather than asserted
-        // about it: a refused proof emits TRULIC3006 whichever of the two
-        // non-steering refusal reasons it carries.
-        foreach (var reason in new[]
-        {
-            VerificationFailureReason.RefusedOperator,
-            VerificationFailureReason.EqualityInexpressible,
-            VerificationFailureReason.OutOfModuleCall,
-        })
+        // Every reason, through the production bridge, in both states a
+        // diagnostic-bearing claim can reach. A reason STEERS when the code or
+        // the severity it produces differs from what a reason-less row of the
+        // same state produces. The set is derived, so a bridge that starts
+        // reading a fourth reason reddens this rather than passing (review N2).
+        static string Rendered(VerificationFailureReason? reason, VerificationState state)
         {
             var diagnostic = ProofConjectureDispatcher.DiagnosticFor(
                 new VerificationResult(
@@ -349,12 +453,39 @@ public class RefusalReasonTests : IDisposable
                     SourceFile: "f.trulic",
                     Line: 1,
                     Column: 1,
-                    State: VerificationState.Refused,
+                    State: state,
                     TargetFunction: "M.F",
                     Reason: reason),
                 "p");
+            return diagnostic is null ? "(none)" : $"{diagnostic.Code}/{diagnostic.Severity}";
+        }
 
-            Assert.Equal("TRULIC3006", diagnostic!.Code);
+        var states = new[] { VerificationState.Refused, VerificationState.Unverified };
+        var steering = Enum.GetValues<VerificationFailureReason>()
+            .Where(reason => states.Any(state => Rendered(reason, state) != Rendered(null, state)))
+            .OrderBy(reason => reason.ToString(), StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(
+            new[]
+            {
+                VerificationFailureReason.DefectFreedomUnproven,
+                VerificationFailureReason.ExternTaint,
+                VerificationFailureReason.TimeoutInDischarge,
+            },
+            steering);
+
+        // Named as well as counted: a refused proof emits TRULIC3006 whichever
+        // of the reasons this change hands out it carries.
+        foreach (var reason in new[]
+        {
+            VerificationFailureReason.RefusedOperator,
+            VerificationFailureReason.EqualityInexpressible,
+            VerificationFailureReason.OutOfModuleCall,
+            VerificationFailureReason.DischargeDeferred,
+        })
+        {
+            Assert.Equal("TRULIC3006/Warning", Rendered(reason, VerificationState.Refused));
         }
     }
 

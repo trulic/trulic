@@ -48,14 +48,46 @@ public sealed class ConjectureSampler
         Verified,   // No counter-example in any sample; reports evaluated case count and seed
         Failed,     // A sample produced a counter-example
         Unverified, // Interpreter could not evaluate (out-of-scope construct)
-        Refused,    // Sampler declined: unsupported domain (raw String, unresolvable/unknown type), an extern or bodyless target, or no sample reached the assertions (vacuous `where`, or a caseCount that drew none)
+        Refused,    // Sampler declined; `Decline` says which of the four declines it was
+    }
+
+    /// <summary>Which decline a <see cref="Outcome.Refused"/> result is.</summary>
+    /// <remarks>
+    /// The four are closed by four different kinds of work, so a reader owed
+    /// "what would make this row answerable" cannot be handed one answer for
+    /// all of them (#897). The dispatcher maps each to its own
+    /// <c>VerificationFailureReason</c>; two of the four are the very families
+    /// the reason vocabulary separates.
+    /// </remarks>
+    public enum Decline
+    {
+        /// <summary>The target is an <c>extern</c>: there is no Trulic body to
+        /// evaluate, and sampling against the bundled implementation is not
+        /// supported. The same boundary a proof meets as extern taint.</summary>
+        ExternTarget,
+
+        /// <summary>The target declares no body at all, so the interpreter has
+        /// nothing to run.</summary>
+        BodylessTarget,
+
+        /// <summary>A binding the sampler cannot draw values for: a type that
+        /// does not resolve, a raw <c>String</c>, or a base type no generator
+        /// covers yet (#279). Closed by writing a generator, not by widening an
+        /// encoder.</summary>
+        BindingDomain,
+
+        /// <summary>No sample reached the assertions — a <c>where</c> clause or
+        /// a <c>check</c> rejected every attempt, or the case count drew none.
+        /// Nothing was refused; the claim was never exercised.</summary>
+        NoSampleReached,
     }
 
     public readonly record struct Result(
         Outcome Outcome,
         string Detail,
         ulong Seed,
-        int CasesRun);
+        int CasesRun,
+        Decline? Declined = null);
 
     public static Result Sample(
         ConjectureBlock conjecture,
@@ -251,7 +283,13 @@ public sealed class ConjectureSampler
             return new Result(Outcome.Refused,
                 $"conjecture on extern `{enclosingFunction.Name}` requires sampling against the bundled implementation, " +
                 "which is not yet supported; use `verify` with explicit known-answer vectors",
-                seed, 0);
+                seed, 0,
+                // One branch, two declines. An `extern` is the boundary a proof
+                // reports as extern taint; a body-less declaration is a body the
+                // tier cannot read. The reader is owed the difference (#897).
+                enclosingFunction.Kind == FunctionKind.Extern
+                    ? Decline.ExternTarget
+                    : Decline.BodylessTarget);
         }
 
         var functionsByName = analysis.FunctionsByName;
@@ -269,7 +307,7 @@ public sealed class ConjectureSampler
             if (typeRef is null)
             {
                 return new Result(Outcome.Refused,
-                    $"binding `{b.Name}` has no resolvable type", seed, 0);
+                    $"binding `{b.Name}` has no resolvable type", seed, 0, Decline.BindingDomain);
             }
             // Resolve through the alias chain across every module in scope so a
             // binding typed as a multi-hop alias, or an alias imported from a
@@ -281,13 +319,13 @@ public sealed class ConjectureSampler
             {
                 return new Result(Outcome.Refused,
                     $"binding `{b.Name}` is `String`; raw String is not in the day-one generator set (#279)",
-                    seed, 0);
+                    seed, 0, Decline.BindingDomain);
             }
             if (!Generators.ContainsKey(baseName))
             {
                 return new Result(Outcome.Refused,
                     $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
-                    seed, 0);
+                    seed, 0, Decline.BindingDomain);
             }
             bindings.Add((b.Name, baseName, analysis.CollectInheritedChecks(typeRef.Name)));
         }
@@ -476,7 +514,7 @@ public sealed class ConjectureSampler
                 : $"no samples were drawn (caseCount = {caseCount})";
             return new Result(Outcome.Refused,
                 $"{cause}, seed 0x{seed:X8}; no assertions were evaluated{Excluded(filterUnevaluated)}",
-                seed, 0);
+                seed, 0, Decline.NoSampleReached);
         }
 
         return new Result(Outcome.Verified,
