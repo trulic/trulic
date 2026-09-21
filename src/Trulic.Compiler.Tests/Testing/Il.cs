@@ -254,11 +254,110 @@ internal static class Il
                 if (next >= 0) succs[b].Add(next);
             }
 
+            ThreadSpilledBooleans(instructions, flow, succs);
+
             var idom = Dominators(succs);
             for (var b = 1; b < starts.Count; b++)
                 if (idom[b] >= 0 && idom[b] != b) flow._domChildren[idom[b]].Add(b);
             return flow;
         }
+
+        /// <summary>
+        /// A Debug build materializes an <c>if</c> condition's <c>&amp;&amp;</c>
+        /// chain as ONE boolean: every failed conjunct jumps to a shared
+        /// <c>ldc.i4.0</c>, the last conjunct leaves its value on the stack and
+        /// jumps past it, and both paths meet at <c>stloc; ldloc; brfalse</c>.
+        /// Read literally, that merge block is the only dominator of the body,
+        /// so the type test that opened the chain guards nothing — while a
+        /// Release build branches from each conjunct directly and the same test
+        /// dominates the body. The two configurations must read alike, so a
+        /// constant a predecessor pushes is threaded through the merge:
+        /// <c>ldc.i4.0</c> into <c>brfalse L</c> goes to L, <c>ldc.i4.1</c> to
+        /// the fall-through, and the non-constant path keeps the merge's two
+        /// edges. That is constant propagation over one block, and it changes
+        /// nothing on IL that carries no spill.
+        /// </summary>
+        private static void ThreadSpilledBooleans(
+            IReadOnlyList<Instruction> instructions, ControlFlow flow, List<List<int>> succs)
+        {
+            var body = new List<Instruction>[flow.BlockCount];
+            for (var b = 0; b < body.Length; b++) body[b] = [];
+            foreach (var ins in instructions)
+            {
+                var b = flow.BlockAt(ins.Offset);
+                if (b >= 0 && ins.Op != OpCodes.Nop) body[b].Add(ins);
+            }
+
+            var moved = true;
+            while (moved)
+            {
+                moved = false;
+                for (var merge = 0; merge < body.Length; merge++)
+                {
+                    if (!IsSpillMerge(body[merge], out var whenTrue, out var whenFalse)) continue;
+                    var toTrue = flow.BlockAt(whenTrue);
+                    var toFalse = flow.BlockAt(whenFalse);
+                    if (toTrue < 0 || toFalse < 0) continue;
+
+                    for (var p = 0; p < body.Length; p++)
+                    {
+                        if (p == merge || !succs[p].Contains(merge)) continue;
+                        if (PushedConstant(body[p]) is not { } constant) continue;
+                        succs[p].Remove(merge);
+                        var to = constant ? toTrue : toFalse;
+                        if (!succs[p].Contains(to)) succs[p].Add(to);
+                        moved = true;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// A block that only stores the boolean on the stack, reloads it and
+        /// branches on it — <c>stloc; ldloc; brfalse L</c>, with any further
+        /// local moves between. Yields the offsets its true and false paths go to.
+        /// </summary>
+        private static bool IsSpillMerge(List<Instruction> ops, out int whenTrue, out int whenFalse)
+        {
+            whenTrue = whenFalse = -1;
+            if (ops.Count < 3 || !ops[0].Op.Name!.StartsWith("stloc", StringComparison.Ordinal)) return false;
+            for (var i = 1; i < ops.Count - 1; i++)
+                if (!IsLocalMove(ops[i].Op)) return false;
+            var tail = ops[^1];
+            if (tail.Op == OpCodes.Brfalse || tail.Op == OpCodes.Brfalse_S)
+            {
+                whenTrue = tail.Next;
+                whenFalse = tail.BranchTarget;
+                return true;
+            }
+            if (tail.Op == OpCodes.Brtrue || tail.Op == OpCodes.Brtrue_S)
+            {
+                whenTrue = tail.BranchTarget;
+                whenFalse = tail.Next;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>The boolean a block leaves on the stack for its successor, when it is a constant.</summary>
+        private static bool? PushedConstant(List<Instruction> ops)
+        {
+            if (ops.Count == 0) return null;
+            var last = ops[^1];
+            if (last.Op == OpCodes.Br || last.Op == OpCodes.Br_S)
+            {
+                if (ops.Count < 2) return null;
+                last = ops[^2];
+            }
+            if (last.Op == OpCodes.Ldc_I4_0) return false;
+            if (last.Op == OpCodes.Ldc_I4_1) return true;
+            return null;
+        }
+
+        private static bool IsLocalMove(OpCode op) =>
+            op.Name is { } name
+            && (name.StartsWith("stloc", StringComparison.Ordinal)
+                || name.StartsWith("ldloc", StringComparison.Ordinal));
 
         // Cooper/Harvey/Kennedy: iterate over reverse postorder until the
         // immediate-dominator assignment stops moving.

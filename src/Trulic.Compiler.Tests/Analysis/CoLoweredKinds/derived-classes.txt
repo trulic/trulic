@@ -32,6 +32,11 @@ ExpressionEmitter.Emit
       via ExpressionEmitter.IntrinsicOperationOf
       reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer
 
+ExpressionEmitter.EmitCoerced
+    ListExpr SomeExpr
+      via CommonEmitter.ResolveType
+      reached by BytesConstructorAnalyzer ComplexityAnalyzer IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+
 SiblingCallQualifier.Rewrite
     MatchExpr TableExpr
       via ExpressionTypes.ArmBoundNames
@@ -68,7 +73,7 @@ IntegerRangeAnalyzer — rows: 2
 IntrinsicCallAnalyzer — rows: 2
 IntrinsicReceiverAnalyzer — rows: 1
 MemberSurfaceAnalyzer — rows: 1
-NumericNarrowingAnalyzer — converged
+NumericNarrowingAnalyzer — rows: 1
 PropertyVerificationAnalyzer — outside
 RecursionAnalyzer — rows: 1
 RejectionRowAnalyzer — rows: 3

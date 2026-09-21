@@ -242,18 +242,123 @@ public class CoLoweredKindConvergenceTests
     /// branch target in one shape and the fall-through in the other. Anything
     /// else consuming the test — a comparison, a call — withholds the region
     /// rather than guessing it.
+    /// <para>
+    /// A Debug build spells the same test inside an <c>&amp;&amp;</c> chain as
+    /// <c>isinst; ldnull; cgt.un; br &lt;merge&gt;</c> — the truth as a boolean,
+    /// carried to the chain's merge block, whose own <c>brfalse</c> decides. That
+    /// pair is skipped and the jump followed, so both configurations read the
+    /// same true block; <see cref="Il.ControlFlow"/> threads the merge so the
+    /// same block is dominated in both. <see cref="TheCaseRead_SeesThroughADebugBooleanSpill"/>
+    /// holds both shapes.
+    /// </para>
     /// </summary>
     private static int TrueSuccessor(List<Il.Instruction> instructions, int test, Il.ControlFlow flow)
     {
-        for (var j = test + 1; j < instructions.Count && j <= test + 8; j++)
+        var j = test + 1;
+        for (var steps = 0; j < instructions.Count && steps < 16; steps++, j++)
         {
             var op = instructions[j].Op;
             if (op == OpCodes.Dup || op == OpCodes.Nop || IsLocalMove(op)) continue;
+            if (op == OpCodes.Ldnull && j + 1 < instructions.Count && instructions[j + 1].Op == OpCodes.Cgt_Un)
+            {
+                j++;
+                continue;
+            }
+            if (op == OpCodes.Br || op == OpCodes.Br_S)
+            {
+                var target = instructions[j].BranchTarget;
+                var at = instructions.FindIndex(i => i.Offset == target);
+                if (at < 0) return -1;
+                j = at - 1;
+                continue;
+            }
             if (op == OpCodes.Brfalse || op == OpCodes.Brfalse_S) return flow.BlockAt(instructions[j].Next);
             if (op == OpCodes.Brtrue || op == OpCodes.Brtrue_S) return flow.BlockAt(instructions[j].BranchTarget);
             return -1;
         }
         return -1;
+    }
+
+    /// <summary>
+    /// The read answers alike in Debug and Release. A Debug build materializes
+    /// an <c>if</c>'s <c>&amp;&amp;</c> chain as one boolean: every failed
+    /// conjunct jumps to a shared <c>ldc.i4.0</c>, the last leaves its value on
+    /// the stack and jumps past it, and both meet at <c>stloc; ldloc; brfalse</c>.
+    /// Read literally, the body is dominated by that merge block and by nothing
+    /// above it, so the case that opened the chain guards no call — which is
+    /// how <c>EmitCoerced</c>'s <c>SomeExpr</c> and <c>ListExpr</c> arms read as
+    /// reaching nothing in Debug while Release saw both reach
+    /// <c>CommonEmitter.ResolveType</c>, and the goldens disagreed by
+    /// configuration. The IL below is hand-built in the two Debug shapes, so the
+    /// pin does not depend on which configuration compiled this assembly.
+    /// </summary>
+    [Fact]
+    public void TheCaseRead_SeesThroughADebugBooleanSpill()
+    {
+        // `value is T t && other != null`: the test branches to the shared
+        // false constant itself; a later conjunct spills.
+        byte[] guardedChain =
+        [
+            0x02,                         //  0: ldarg.0
+            0x75, 0x01, 0x00, 0x00, 0x02, //  1: isinst T
+            0x0A,                         //  6: stloc.0
+            0x06,                         //  7: ldloc.0
+            0x2C, 0x09,                   //  8: brfalse.s -> 19
+            0x03,                         // 10: ldarg.1
+            0x2C, 0x06,                   // 11: brfalse.s -> 19
+            0x03,                         // 13: ldarg.1
+            0x14,                         // 14: ldnull
+            0xFE, 0x03,                   // 15: cgt.un
+            0x2B, 0x01,                   // 17: br.s -> 20
+            0x16,                         // 19: ldc.i4.0
+            0x0B,                         // 20: stloc.1
+            0x07,                         // 21: ldloc.1
+            0x2C, 0x07,                   // 22: brfalse.s -> 31
+            0x06,                         // 24: ldloc.0        (body)
+            0x28, 0x01, 0x00, 0x00, 0x06, // 25: call H
+            0x2A,                         // 30: ret
+            0x14,                         // 31: ldnull         (skip)
+            0x2A,                         // 32: ret
+        ];
+        var instructions = Il.Walk(guardedChain).ToList();
+        var flow = Il.ControlFlow.Of(instructions);
+        var trueBlock = TrueSuccessor(instructions, instructions.FindIndex(i => i.Op == OpCodes.Isinst), flow);
+        Assert.Equal(flow.BlockAt(10), trueBlock);
+        var dominated = flow.DominatedBy(trueBlock).ToList();
+        Assert.Contains(flow.BlockAt(24), dominated);
+        Assert.DoesNotContain(flow.BlockAt(31), dominated);
+
+        // `other != null && value is T t`: the test IS the spilled conjunct,
+        // so its truth reaches the merge block as `ldnull; cgt.un; br`.
+        byte[] spilledTest =
+        [
+            0x03,                         //  0: ldarg.1
+            0x2C, 0x0D,                   //  1: brfalse.s -> 16
+            0x02,                         //  3: ldarg.0
+            0x75, 0x01, 0x00, 0x00, 0x02, //  4: isinst T
+            0x0A,                         //  9: stloc.0
+            0x06,                         // 10: ldloc.0
+            0x14,                         // 11: ldnull
+            0xFE, 0x03,                   // 12: cgt.un
+            0x2B, 0x01,                   // 14: br.s -> 17
+            0x16,                         // 16: ldc.i4.0
+            0x0B,                         // 17: stloc.1
+            0x07,                         // 18: ldloc.1
+            0x2C, 0x07,                   // 19: brfalse.s -> 28
+            0x06,                         // 21: ldloc.0        (body)
+            0x28, 0x01, 0x00, 0x00, 0x06, // 22: call H
+            0x2A,                         // 27: ret
+            0x14,                         // 28: ldnull         (skip)
+            0x2A,                         // 29: ret
+        ];
+        instructions = Il.Walk(spilledTest).ToList();
+        flow = Il.ControlFlow.Of(instructions);
+        var testAt = instructions.FindIndex(i => i.Op == OpCodes.Isinst);
+        trueBlock = TrueSuccessor(instructions, testAt, flow);
+        Assert.Equal(flow.BlockAt(21), trueBlock);
+        var testBlock = flow.BlockAt(instructions[testAt].Offset);
+        Assert.Contains(trueBlock, flow.DominatedBy(testBlock));
+        Assert.DoesNotContain(flow.BlockAt(28), flow.DominatedBy(testBlock));
     }
 
     private static readonly Memo<IReadOnlyList<string>> Below = new();
@@ -325,7 +430,7 @@ public class CoLoweredKindConvergenceTests
     /// this side the question is whether ONE dispatch method sends two kinds to
     /// one treatment, and it does: both arms extend a shadow scope with the
     /// names the arms bind. Applying the exclusion symmetrically would drop that
-    /// class and 5 of the 42 crossings, and it would drop them for a reason that
+    /// class and 5 of the 43 crossings, and it would drop them for a reason that
     /// is about the helper's OWNER rather than about what the case does.
     /// </para>
     /// </summary>

@@ -238,12 +238,12 @@ construction.
 The exclusion is ONE-SIDED, and that is a decision rather than an oversight. A
 shared traversal is kept out of an ANALYZER's reach because it answers for every
 kind; it is NOT kept out of the WITNESS side, so a binder helper may witness a
-class — `ExpressionTypes.ArmBoundNames` is the sole witness of one of the five.
+class — `ExpressionTypes.ArmBoundNames` is the sole witness of one of the six.
 The two sides ask different questions. On the analyzer side the question is what
 THIS analyzer classifies, and a traversal answers it for nobody. On the witness
 side the question is whether ONE dispatch method sends two kinds to one
 treatment, and a shared helper can be exactly that treatment. Applying the
-exclusion symmetrically would drop that class and 5 of the 42 crossings, for a
+exclusion symmetrically would drop that class and 5 of the 43 crossings, for a
 reason about the helper's owner rather than about what the case does.
 
 A jump table IS followed: `Il.ControlFlow` decodes every `switch` case target
