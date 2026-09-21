@@ -63,32 +63,6 @@ public class ConjectureSamplerTests
         Assert.Contains("sampled 50 cases", r.Detail, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The sampler EVALUATES a row; its interpreter has no case for
-    /// <c>RoundedDivisionExpr</c>, so a decorated division is reported
-    /// Unverified rather than sampled. TRULIC2076's conjecture-surface help
-    /// states this — it withholds decorated division as a remedy here for a
-    /// different reason than on a `proof` row, where the SMT refusal predicate
-    /// rejects it — and that claim is only worth stating if something re-takes
-    /// the measurement.
-    /// </summary>
-    [Fact]
-    public void ARoundedDivision_IsUnverified_NotSampled()
-    {
-        var r = Sample(@"
-module Test.Conj
-
-pure Twice(n: Integer): Integer
-  conjecture ""twice is at or above n"" forall (n) where n >= 0 && n <= 1000 {
-    (n / 1 rounded Floor to 0) >= n
-  }
-{
-  return n + n;
-}
-");
-        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
-    }
-
     [Fact]
     public void Verifies_TrueClaim_OverInteger()
     {

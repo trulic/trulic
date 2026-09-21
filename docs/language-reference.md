@@ -4072,15 +4072,15 @@ pure Twice(n: Integer): Integer
 }
 ```
 
-**The remedy differs by claim tier, and there are three.** Decorated division fixes an executable slot, because the slot runs. Neither claim tier accepts it, for two different reasons — so `TRULIC2076`'s suggested fix is position-dependent and names the tier it is talking about.
+**The remedy differs by claim tier, and there are three.** Decorated division fixes an executable slot and a sampled conjecture. The SMT proof tier refuses it, so `TRULIC2076` names the tier in its suggested fix.
 
 | position | tier | narrowing with `rounded … to 0` | remedy |
 | :--- | :--- | :--- | :--- |
 | executable code, `verify` row | runs | works | decorated division |
-| `proof` row, its `where` filter | SMT discharge (§4.8.8) | `TRULIC3006` refusal — the tier refuses every `rounded` operator before the solver is invoked | write the input at the slot's declared type, downgrade to a `conjecture`, or state concrete `verify` rows |
-| `conjecture` row, its `where` filter | sampled (§6.10) | `Unverified` — the sampler evaluates the row, and its interpreter has no case for a decorated division | write the input at the slot's declared type, or state concrete `verify` rows |
+| `proof` row, its `where` filter | SMT discharge (§4.8.8) | usually `TRULIC3006`; §4.8.8 defines the exact whole-number `Floor to 0` exception | write the input at the slot's declared type, downgrade to a `conjecture`, or state concrete `verify` rows |
+| `conjecture` row, its `where` filter | sampled (§6.10) | works with the generated runtime's rounding semantics | decorated division |
 
-A `conjecture` is **not** SMT-discharged: `ProofConjectureDispatcher` routes it to the sampler. So "downgrade to a `conjecture`" is a real escape hatch from a `proof` and is no help at all on a conjecture, which is why the diagnostic does not offer it there.
+A `conjecture` is **not** SMT-discharged: `ProofConjectureDispatcher` routes it to the sampler. Downgrading from a `proof` lets the sampler evaluate decorated division, but the result remains sampled rather than proven.
 
 ### 4.8.5 Decorated Division (Explicit Rounding)
 
@@ -4193,7 +4193,7 @@ The day-one refusal predicate only short-circuits literal division by `1` (the i
 
 That identity short-circuit is why the `proof` surface is type-checked for numeric narrowing before discharge is ever attempted: `n / 1` is the same value on a different sort, and written into an `Integer` slot it erased every overflow obligation the slot carried. `compile check` now refuses it as `TRULIC2076` (§4.8.4), and the encoder keeps its own refusal underneath as the ADR-0009 backstop — the encoder is also reached with no `compile check` in its path at all — `SmtEquivalenceProver` builds only a `ModuleAnalysis` before calling `ProofDischargeEngine.Discharge`.
 
-Neither `compile check` nor this tier offers `rounded … to 0` as the fix for a narrowing on a `proof` row: this section refuses every `rounded` operator, so an author narrowing that way would only reach a second refusal. Both say the same thing instead — write the input at the slot's declared type, downgrade the claim to a `conjecture`, or state it as concrete `verify` rows. This paragraph is about the `proof` tier only; a `conjecture` never reaches the encoder at all, and §4.8.4 gives its remedy.
+`compile check` does not offer `rounded … to 0` as generic proof advice. The proof tier accepts only the exact whole-number `Floor to 0` shape above, so that advice would send other operands and modes to a second refusal. The diagnostic says to write the declared type, downgrade to a `conjecture`, or use concrete `verify` rows. A `conjecture` never reaches the encoder, and §4.8.4 gives its remedy.
 
 `Money` is mapped to Z3 `Real` for its amount component. Currency tags ride on the Trulic type system: a `MoneyValue` shape carries `Currency: String`, and the existing semantic checks reject cross-currency operations, so the day-one encoder can leave currency out of the SMT theory. A widening to a proper opaque `Currency` uninterpreted sort (parametrising every Money value, so cross-currency comparisons fail by sort distinction inside the solver) is the natural extension when adopters start writing proofs that reason about currency directly. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
 

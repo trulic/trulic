@@ -554,9 +554,9 @@ pure Caller(m: Integer): Integer
     /// reason TRULIC2076's remedy is position-dependent: `rounded … to 0` is
     /// what `compile check` ASKS FOR on an executable slot, it is accepted
     /// there, and the SMT tier refuses the spellings outside #807's accept set
-    /// — so offering the spelling blind on a claim row can trade one refusal
-    /// for another. `NumericNarrowingAnalyzerTests`
-    /// `.OnAClaimSurface_TheRemedyIsNotDecoratedDivision` holds the other half.
+    /// — so offering the spelling on a proof row can trade one refusal for
+    /// another. `NumericNarrowingAnalyzerTests`
+    /// `.OnAClaimSurface_TheRemedyMatchesItsDischargeTier` holds the other half.
     /// <para>
     /// #807 narrowed this. `rounded Floor to 0` by a positive whole literal
     /// over an integer base now discharges, so the tiers agree on THAT
