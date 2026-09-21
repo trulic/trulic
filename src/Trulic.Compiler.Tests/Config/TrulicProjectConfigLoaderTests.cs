@@ -624,6 +624,23 @@ public class TrulicProjectConfigLoaderTests
         Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC3017"]);
     }
 
+    [Fact]
+    public void Load_OverridableCode_TRULIC3018_ProofAssumptionEvidence_IsAccepted()
+    {
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC3018": "none"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC3018"]);
+    }
+
     [Theory]
     [InlineData("none")]
     [InlineData("info")]
@@ -858,16 +875,15 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void Discover_StopsAtGitRoot()
     {
-        using var root = TempDir();
-        // Create a .git directory to mark this as the repo root
-        Directory.CreateDirectory(System.IO.Path.Combine(root.Path, ".git"));
-
-        // Create config ABOVE the .git root (simulate grandparent)
-        // but since .git stops the walk, it should NOT be found
-        var child = System.IO.Path.Combine(root.Path, "subdir");
+        using var parent = TempDir();
+        var repository = System.IO.Path.Combine(parent.Path, "repository");
+        var child = System.IO.Path.Combine(repository, "subdir");
         Directory.CreateDirectory(child);
+        Directory.CreateDirectory(System.IO.Path.Combine(repository, ".git"));
+        File.WriteAllText(
+            System.IO.Path.Combine(parent.Path, "trulic.json"),
+            """{ "trackers": { "GH": "https://github.com/org/repo/issues/{id}" } }""");
 
-        // No trulic.json inside root or child; walk stops at root due to .git
         var (config, diags) = TrulicProjectConfigLoader.Discover(child);
 
         Assert.Same(TrulicProjectConfig.Empty, config);
@@ -894,6 +910,30 @@ public class TrulicProjectConfigLoaderTests
         Assert.Empty(diags);
         Assert.NotNull(config.Verify);
         Assert.Equal(4, config.Verify!.MaxParallelSmt);
+        Assert.False(config.Verify.CollectProofEvidence);
+    }
+
+    [Fact]
+    public void Load_VerifyCollectProofEvidence_ParsesBoolean()
+    {
+        using var tmp = TempJson("""{ "verify": { "collectProofEvidence": true } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.True(config.Verify!.CollectProofEvidence);
+    }
+
+    [Fact]
+    public void Load_VerifyCollectProofEvidenceNonBoolean_EmitsErrorAndDefaultsFalse()
+    {
+        using var tmp = TempJson("""{ "verify": { "collectProofEvidence": "yes" } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diagnostic = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diagnostic.Code);
+        Assert.False(config.Verify!.CollectProofEvidence);
     }
 
     [Fact]

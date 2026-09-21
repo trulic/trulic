@@ -1,9 +1,7 @@
 module Probe.IndexReceiver
 
-// The receiver is an indexed element. Same provenance axis as
-// probes/961-receiver-from-a-lambda-parameter: the binder does not type the
-// element, so no site is recorded and the emitter writes the Trulic name
-// verbatim. #810 owns the fallthrough.
+// An indexed List receiver takes the declared element type. The Bytes owner
+// therefore lowers `take` instead of leaving the member to the host.
 
 pure First(xs: List<Bytes>): Bytes
   verify "the first byte of the first row" {

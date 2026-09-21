@@ -27,12 +27,8 @@ namespace Trulic.Compiler.Analysis;
 /// the rendering §3.12 gives every value.
 /// </para>
 /// <para>
-/// A TYPED VALUE RECEIVER IS ANOTHER ROUTE, and it stays open.
-/// <see cref="IsSite"/> reads the head of the path, so it never sees that
-/// spelling. <c>z.Id</c> on a parameter <c>z: Zone</c> reaches the
-/// bundled-release identifier. That route is #739, untyped member access,
-/// which reaches <c>String</c>, <c>Decimal</c> and <c>Uuid</c> too.
-/// <c>probes/795-zone-value-receiver/</c> records it.
+/// <see cref="MemberSurfaceAnalyzer"/> owns typed value receivers. It refuses
+/// a member outside the declared Trulic surface as <c>TRULIC2123</c>.
 /// </para>
 /// <para>
 /// WHO OWNS THE HEAD IN C# is the question. A declaration answers it only

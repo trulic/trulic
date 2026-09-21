@@ -55,9 +55,15 @@ variant changed observable behavior.
 one seam function into the AST's string operators (normalizing the dual
 `and`/`&&` spellings); applicability consults `Binding/ExpressionTypes` so
 type-invalid edits are never generated. v1 catalog: relational, arithmetic,
-and boolean operator swaps; rounding-mode flips on rounded division;
-rejection-kind substitution within the declared closed set; decision-table
-cell flips.
+and boolean operator swaps; negation removal; rounding-mode flips on rounded
+division; rejection-kind substitution within the declared closed set;
+decision-table cell flips; and typed intrinsic replacements through compatible
+member substitution, receiver replacement, or flattened-result reversal; and
+collated-sort capability elision from `sort(key, Collation)` to `sort(key)`.
+A match-arm result step joins that list at the other construct which writes one
+result per branch. An arm whose result is a zero-payload variant steps to the
+next declared zero-payload variant. It answers #755 gap 3, narrowed to a variant
+result so the variant count stays linear.
 
 **Classification: native outcomes over `(state, reason)`, dogfooded.** The
 fold from a variant run to an outcome consumes `(VerificationState, Reason)`

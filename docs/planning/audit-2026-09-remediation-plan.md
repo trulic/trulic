@@ -34,9 +34,9 @@ Most "passes check, fails Roslyn" findings, filed and unfiled, share one cause: 
 
 Instance fixes (S each):
 
-- A `pure` function calling a `contextual` one is a `compile check` diagnostic, and the reference states the rule. This is #655's untitled half.
+- **#655 capability calls:** function forwarding and missing-capability diagnostics landed in #671 and #993. Transition blocks use the same declared-capability rule, including `self` and trait receiver calls. `ContextualCapabilityThreadingTests` and `TransitionCapabilityThreadingTests` check the scope described in [the language reference §4.4](../language-reference.md#44-capability-access-in-contextual-functions). The retained transition probes now cite #655.
 - `UndefinedReferenceAnalyzer` walks transition target payload arguments (`probes/979-transition-target-payload-unresolved`).
-- Intrinsic member names are checked against the receiver type, so `map.contains` is a diagnostic; #810 is the same defect on `String`.
+- Intrinsic member names are checked against the receiver type, so `map.add` is a diagnostic; #810 is the same defect on `String`. `map.contains(key)` is NOT, because a map's ELEMENT is an entry and the host resolves `contains` over one — separating the two reads the ARGUMENT, which this rule does not.
 - The parser reads a comparison pattern's operand as a full postfix expression, and a labelled check whose condition starts with `(` keeps its label.
 - Taint checks `with` updates the way it checks constructions, and follows the call graph so `tag … blocks` states the containment rule the reference §9 shows. If neither is scheduled, mark taint experimental in the reference so no compliance reader relies on it.
 
@@ -56,7 +56,7 @@ Three rules refuse ordinary code on codes `trulic.json` cannot demote. Each is a
 
 ## Phase 4. Say only what ships (M, one sweep)
 
-The reference and CONTEXT.md document eight things the compiler does not have: `private`, `verify … fulfills(…)`, `example Name("desc")`, `tag X blocks [Y]` as written, Replay Tokens, randomness as a capability, `Map.contains`, `init --pattern`. The §6.6.3 code table names the wrong codes for five rules, and §7.4 shows recursion and a two-parameter lambda. ADR-0017's policy already forbids this; the sweep applies it.
+The reference and CONTEXT.md document seven things the compiler does not have: `private`, `verify … fulfills(…)`, `example Name("desc")`, `tag X blocks [Y]` as written, Replay Tokens, randomness as a capability, `init --pattern`. `Map.contains` was an eighth; #810's fix made the reference's receiver column generated and §3.9.6 now says what a map carries `contains` for, and that a KEY test is `containsKey`. The §6.6.3 code table names the wrong codes for five rules, and §7.4 shows recursion and a two-parameter lambda. ADR-0017's policy already forbids this; the sweep applies it.
 
 - Remove or move each unimplemented feature to a clearly marked "not yet" appendix. Two of them, `fulfills` on a verify block and `example` descriptions, could instead be implemented cheaply — the AST and the doc artifact already carry the fields, and #746 asks for `fulfills` in `examples/`. That choice is OPEN and belongs to the owner, because it contradicts the freeze this document states below: they are two new parser productions landing ahead of the gate built to stop the "check passes, Roslyn fails" family. Nothing in this phase decides it; see "What not to do during these phases".
 - Correct the §6.6.3 table from `DiagnosticCodes.cs` and cite the generated `docs/diagnostic-codes.md` instead of restating.

@@ -1,0 +1,50 @@
+# Validation and command output
+
+## Preserve evidence, return compact results
+
+Save full build, test, and CI logs under the plan's artifact directory. Prefer
+native structured reports for test counts and outcomes. Capture the process
+exit code before another command or pipeline can overwrite it; verify completion
+and that the expected tests actually executed. A success string alone is not
+evidence of a successful run. Missing counts stay unknown, not zero.
+
+Return the command and working directory, tested revision, exit code, execution
+status, executed/pass/fail/skip counts when applicable, failure details, and
+artifact paths. If failures are numerous, include their exact count and link a
+complete failure list; mark any displayed excerpt as partial. Include warnings
+that affect validity. Do not repeatedly print progress output or whole logs.
+Keep long-running processes observable through their log and process handle;
+read targeted progress on a meaningful event or due status check.
+
+## One validation record
+
+Keep `artifacts/ship-plan-<id>/validation.md` as the shared index. Give each run
+a stable ID and record its command/filter, working directory, source SHA,
+relevant environment/configuration, exit and completion status, test counts,
+and log/report paths. For uncommitted code, identify the dirty patch or saved
+diff as well as HEAD; do not label it as a clean commit's result. Link each
+requirement to its relevant evidence, including demonstrated-red regressions.
+
+Builders write records for their runs. State, build reports, and reviews cite
+record IDs instead of copying result tables. Preserve prior records when a new
+run supersedes them; mark applicability to the current head separately. External
+CI evidence includes the run URL, tested SHA, and required check results.
+
+## Decide what a change invalidates
+
+After an edit or base change, identify affected code, dependencies, configuration,
+generated surfaces, and tested assumptions. Record which checks need reruns and
+why retained evidence still applies. Never relabel an old run as a new-head run.
+When impact is uncertain, broaden validation enough to resolve that uncertainty.
+
+Run affected local checks. Documentation changes can require snippet compilation,
+citation, prose, or generated-document checks; they do not automatically require
+every runtime suite. Reuse unaffected local evidence when its assumptions hold.
+Repository-required final gates remain mandatory, including any explicitly
+required full local suite. Required CI must satisfy the actual current head and
+base under branch policy; earlier local results cannot replace it.
+
+Reviewers inspect this evidence before repeating tests. Run additional checks
+only for a concrete gap, invalidated assumption, or reproduction. A compact
+summary is navigation to complete evidence, not a substitute for inspecting the
+relevant failures or proving that a gate completed.

@@ -1,8 +1,8 @@
 module Probe.UnresolvedVerifyExpectation
 
-// A verify row's expected value is a bare identifier that names nothing.
-// `compile check` accepts it; the emitted manifest writes the name verbatim
-// and Roslyn reports CS0103 (#712).
+// A verify row's expected value is a bare identifier that names nothing. The
+// emitted manifest would write the name verbatim, so the row is refused at the
+// emission boundary (#712, #600).
 shape Thing {
   Total: Integer
 

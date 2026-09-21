@@ -24,15 +24,33 @@ namespace Trulic.Compiler.Analysis;
 ///   against "matches nothing at all", never "is not a value": a legal head
 ///   can be a binding, a field, a type, a function, a variant, or an import
 ///   spelling.</item>
-///   <item>Member names are validated only in call position; property-style
-///   access (<c>.length</c>) is untyped in v0.x and passes through.</item>
-///   <item>Verify / proof / conjecture blocks, <c>example</c> values and
-///   <c>@Tag(…)</c> arguments have their own binding rules (subject fields,
-///   forall bindings, example references) so their BARE names are not walked
-///   — but their qualified heads are, through
-///   <see cref="Binding.ExpressionRootEnumerator.NonExecutableValueRoots"/>,
+///   <item>This analyzer validates member names in call position. Property-style
+///   access belongs to <see cref="MemberSurfaceAnalyzer"/>.</item>
+///   <item>Verify rows, <c>example</c> values and <c>@Tag(…)</c> arguments are
+///   walked in full — bare names included — through
+///   <see cref="Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots"/>,
 ///   because every one of those positions is lowered through the same
-///   <c>ExpressionEmitter</c> as a function body (#616).</item>
+///   <c>ExpressionEmitter</c> as a function body (#616, #600). Their scope is
+///   <see cref="Context.QualifiedHeads"/>, the admission set a qualified head
+///   already reads: it carries the names the module binds, every visible field —
+///   which is what a bare <c>Total</c> in an <c>is { … }</c> predicate needs,
+///   because <c>ManifestEmitter.RootSubjectMembers</c> roots it at the subject —
+///   the import spellings and the subject keywords. A sibling or imported
+///   function needs nothing here: it is a function, and
+///   <see cref="Context.IsFunction"/> answers for it in every position.
+///   <c>proof</c> and <c>conjecture</c> rows keep the qualified-head-only walk
+///   (<see cref="Binding.ExpressionRootEnumerator.ClaimValueRoots"/>): no
+///   emitter lowers a claim, so a bare name there has no host diagnostic for
+///   this rule to replace. A transition row's synthesized HEAD is withheld by
+///   its own owner, <see cref="Binding.RowInputSlots.TransitionRowHead"/>, which
+///   this walk never sees.</item>
+///   <item>A transition arrow's target payload is walked in the arrow's scope,
+///   beside the guards and the <c>with</c> updates; the target's NAME belongs
+///   to the state owners (#979, see <see cref="WalkTransitionTarget"/>).</item>
+///   <item>A statement reaching the expression walk — the shape
+///   <c>ParseMatchArmBody</c> gives a plain expression arm — routes to the
+///   statement walk, so an expression-shaped arm body is checked like a
+///   block-bodied one (#594).</item>
 /// </list>
 /// </summary>
 public static class UndefinedReferenceAnalyzer
@@ -78,14 +96,21 @@ public static class UndefinedReferenceAnalyzer
         // guards the emitted wrapper. Exempting the module wholesale would let
         // an unresolvable head in either position reach Roslyn as a raw CS0103.
         var context = new Context(
-            module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics);
+            module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics,
+            CodeGen.EmitContext.Build(allModules));
 
-        // The specification rows, `example` values and `@Tag(…)` arguments an
-        // emitter lowers (#616). Their bare-name rules are not this analyzer's,
-        // but a qualified name's head resolves identically everywhere, and an
-        // unresolvable one reaches Roslyn from here exactly as it does from a
-        // function body.
-        foreach (var root in Binding.ExpressionRootEnumerator.NonExecutableValueRoots(module))
+        // The verify rows, `example` values and `@Tag(…)` arguments an emitter
+        // lowers (#616, #600). An unresolvable name reaches Roslyn from here
+        // exactly as it does from a function body — a raw CS0103 over generated
+        // code — so the whole walk runs, in the scope the emitters give these
+        // positions.
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module))
+            Walk(root.Node, Scope(context.QualifiedHeads), context);
+
+        // A claim row takes the qualified-head-only walk: the SMT encoder and
+        // the conjecture sampler discharge it, so a bare name there is bound by
+        // a tier the host compiler never sees.
+        foreach (var root in Binding.ExpressionRootEnumerator.ClaimValueRoots(module))
             CheckQualifiedHeadsUnder(root.Node, Scope(root.Scope.Keys), context);
 
         foreach (var decl in module.Declarations)
@@ -96,10 +121,14 @@ public static class UndefinedReferenceAnalyzer
                     AnalyzeFunction(func, context);
                     break;
                 case ShapeDecl shape:
-                    AnalyzeStructure(shape.Fields, shape.Checks, shape.Transitions, context);
+                    AnalyzeStructure(
+                        shape.Name, shape.TraitImpls, shape.Fields, shape.Checks,
+                        shape.Transitions, context);
                     break;
                 case EntityDecl entity:
-                    AnalyzeStructure(entity.Fields, entity.Checks, entity.Transitions, context);
+                    AnalyzeStructure(
+                        entity.Name, entity.TraitImpls, entity.Fields, entity.Checks,
+                        entity.Transitions, context);
                     break;
                 case TypeAliasDecl alias:
                     // Alias checks bind the aliased value as `value`.
@@ -119,8 +148,37 @@ public static class UndefinedReferenceAnalyzer
         ModuleDecl Module,
         SymbolTable Symbols,
         IReadOnlyDictionary<string, ModuleDecl> ModuleLookup,
-        List<Diagnostic> Diagnostics)
+        List<Diagnostic> Diagnostics,
+        CodeGen.EmitContext EmitContext)
     {
+        /// <summary>
+        /// What resolves on <c>self</c> inside the transition arrow being
+        /// walked, from <see cref="UfcsRewriter.MembersResolvingOn"/> — null
+        /// everywhere else, where <c>self</c> is an ordinary name the scope
+        /// answers for. Set on the context rather than threaded because every
+        /// walk already carries it, and a `self.` path can sit at any depth.
+        /// </summary>
+        public IReadOnlyDictionary<string, UfcsRewriter.ReceiverMember>? SelfMembers { get; set; }
+
+        /// <summary>The host members this arrow withholds because a parameter or
+        /// a capability shares their name — kept so the refusal can say which of
+        /// the four causes it is, rather than giving them one text.</summary>
+        public HashSet<string> WithheldSelfMembers { get; set; } = new(StringComparer.Ordinal);
+
+        /// <summary>The host the receiver denotes, for the refusal's text.</summary>
+        public string SelfHostName { get; set; } = "";
+
+        /// <summary>
+        /// The projection whose <c>init</c> block is being walked — null
+        /// everywhere else. Set on the context for the same reason
+        /// <see cref="SelfMembers"/> is: the name can sit at any depth under the
+        /// block. It separates one cause of "not defined" from the rest, because
+        /// a bare "not defined" on <c>state</c> contradicts the <c>when</c>
+        /// handler beside it. <see cref="Binding.CodeRootKind.ProjectionInit"/>
+        /// states the rule.
+        /// </summary>
+        public string? InitProjectionName { get; set; }
+
         private HashSet<string>? _variantNames;
         private List<string>? _functionNames;
         private HashSet<string>? _qualifiedHeads;
@@ -352,6 +410,8 @@ public static class UndefinedReferenceAnalyzer
     }
 
     private static void AnalyzeStructure(
+        string hostName,
+        IReadOnlyList<TypeRef> hostTraits,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<CheckClause> checks,
         TransitionsBlock? transitions,
@@ -365,13 +425,58 @@ public static class UndefinedReferenceAnalyzer
         if (transitions is null)
             return;
 
+        // What resolves on `self` is a question about the HOST TYPE, and the
+        // emitter owns it: `UfcsRewriter.MembersResolvingOn` answers with the
+        // host's fields and every function the UFCS spelling lowers (#658). It
+        // is the same answer for every entry, so it is taken once.
+        var hostMembers = UfcsRewriter.MembersResolvingOn(
+            TypeRef.Simple(hostName, transitions.Location),
+            hostTraits,
+            fields,
+            context.Symbols.AllFunctions.Select(f => f.Declaration).OfType<FunctionDecl>(),
+            context.EmitContext);
+
         foreach (var entry in transitions.Entries)
         {
-            // Arrow checks and with-updates see the host's fields, the
-            // transition's parameters, and the block's capabilities.
+            // Every arrow position sees the host's fields, the transition's
+            // parameters and the block's capabilities.
             var scope = Scope(fieldScope);
             scope.UnionWith(entry.Params.Select(p => p.Name));
             scope.UnionWith(transitions.Capabilities);
+
+            // The walk KEEPS the owner's answer rather than rewriting `self.X`
+            // to a bare `X` for the scope to resolve again: the scope answers
+            // for a different name when a transition parameter shares a field's
+            // name, and the two then disagree about which one the arrow reads.
+            //
+            // A member a parameter or a capability shadows is withheld, and this
+            // walk is not the reason. `self.Count` names the field and lowers to
+            // it, but the typing owner
+            // (`Binding.ExpressionTypes.PeelValueAccess`) still peels the
+            // receiver to a bare name and resolves it through the scope the
+            // parameter won, so admitting the spelling ships a program the
+            // equality rule refuses with the parameter's type
+            // (`probes/994-transition-self-path-shadowed-by-a-parameter`).
+            //
+            // A real `self` binding makes `self` an ordinary name the scope
+            // already answers for, and the walk stands aside.
+            Dictionary<string, UfcsRewriter.ReceiverMember>? selfMembers = null;
+            var withheld = Scope([]);
+            if (!scope.Contains("self"))
+            {
+                selfMembers = new Dictionary<string, UfcsRewriter.ReceiverMember>(
+                    hostMembers, StringComparer.Ordinal);
+                foreach (var shadowing in entry.Params.Select(p => p.Name)
+                             .Concat(transitions.Capabilities))
+                {
+                    if (selfMembers.Remove(shadowing))
+                        withheld.Add(shadowing);
+                }
+            }
+
+            context.SelfMembers = selfMembers;
+            context.WithheldSelfMembers = withheld;
+            context.SelfHostName = hostName;
 
             foreach (var arrow in entry.Arrows)
             {
@@ -379,17 +484,49 @@ public static class UndefinedReferenceAnalyzer
                     WalkCheck(check, scope, context);
                 foreach (var update in arrow.WithUpdates)
                     Walk(update.Value, scope, context);
-                // The arrow's target variant is a state name, not a value
-                // reference — #463's TRULIC2006 validates it.
+                WalkTransitionTarget(arrow.TargetVariant, scope, context);
             }
+
+            context.SelfMembers = null;
         }
     }
 
+    /// <summary>
+    /// A transition arrow's target payload. The arguments are ordinary value
+    /// references that <see cref="Binding.CodeRootEnumerator"/> roots as
+    /// <c>CodeRootKind.TransitionTarget</c> and the emitter lowers into the entry
+    /// method; the target's NAME is a state, answered by #463's TRULIC2006 and by
+    /// <see cref="TransitionGraphAnalyzer"/>'s TRULIC2066, so validating it here
+    /// would report one typo in two vocabularies.
+    /// <para>
+    /// Only the call form carries arguments, which is why any other target
+    /// returns nothing to walk: a bare or dotted name enters its variant with no
+    /// payload, and TRULIC2066 refuses every remaining shape before the emitter
+    /// sees it. <c>probes/979-transition-target-payload-unresolved</c> records
+    /// the defect; <c>TransitionTargetPayloadScopeTests</c> holds both lines.
+    /// </para>
+    /// </summary>
+    private static void WalkTransitionTarget(AstNode target, HashSet<string> scope, Context context)
+    {
+        if (target is not CallExpr call)
+            return;
+        foreach (var argument in call.Arguments)
+            Walk(argument, scope, context);
+    }
+
+    /// <summary>
+    /// <c>state</c> is the implicit accumulator in every handler, which
+    /// additionally binds its event payload. The <c>init</c> block binds neither
+    /// — see <see cref="Binding.CodeRootKind.ProjectionInit"/>. The projection
+    /// name travels on the context so the refusal can say which position the
+    /// name is missing from.
+    /// </summary>
     private static void AnalyzeProjection(ProjectionDecl projection, Context context)
     {
-        // `state` is the implicit accumulator in init and every handler; each
-        // handler additionally binds its event payload.
-        WalkBlock(projection.InitBlock, Scope(["state"]), context);
+        context.InitProjectionName = projection.Name;
+        WalkBlock(projection.InitBlock, Scope([]), context);
+        context.InitProjectionName = null;
+
         foreach (var handler in projection.Handlers)
             WalkBlock(handler.Body, Scope(["state", handler.BindingName]), context);
     }
@@ -482,6 +619,18 @@ public static class UndefinedReferenceAnalyzer
 
             case CallExpr call:
                 WalkCall(call, scope, context);
+                break;
+
+            case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
+                when context.SelfMembers is { } members && !scope.Contains("self"):
+                // A value position takes a FIELD of the host. A function is not
+                // a value here: the emitted spelling would be a method group.
+                //
+                // `scope` is asked again because an inner binder can rebind the
+                // receiver — a match arm's `Cancelled(self)` makes `self` an
+                // ordinary payload binding, and the host's table says nothing
+                // about it.
+                CheckSelfMember(receiver, UfcsRewriter.ReceiverMember.Field, scope, context);
                 break;
 
             case MemberAccessExpr member:
@@ -582,6 +731,19 @@ public static class UndefinedReferenceAnalyzer
                 Walk(rounded.Left, scope, context);
                 Walk(rounded.Right, scope, context);
                 break;
+
+            // A match arm's body is a block OR a statement (`ParseMatchArmBody`),
+            // so the fall-through goes to the statement owner rather than to a
+            // list of kinds (#594, `probes/594-expression-shaped-arm-body`).
+            //
+            // `WalkStatement` mutates the scope for one form only — a `let`
+            // adds its name — and a `let` reached HERE binds nothing that
+            // follows it, so that form alone is handed a copy. Every other node
+            // walks the caller's set: this arm is also where every literal
+            // lands, and copying a scope per literal costs the whole walk.
+            default:
+                WalkStatement(node, node is LetStatement ? Scope(scope) : scope, context);
+                break;
         }
     }
 
@@ -592,6 +754,16 @@ public static class UndefinedReferenceAnalyzer
             case IdentifierExpr target:
                 CheckCallTarget(target, scope, context);
                 break;
+
+            case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } receiver
+                when context.SelfMembers is { } members && !scope.Contains("self"):
+                // A call position takes a function the receiver accepts. A FIELD
+                // is not callable, so it is refused here rather than passing on
+                // membership alone.
+                CheckSelfMember(receiver, UfcsRewriter.ReceiverMember.Function, scope, context);
+                foreach (var argument in call.Arguments)
+                    Walk(argument, scope, context);
+                return;
 
             case MemberAccessExpr member:
                 CheckMemberCall(member, context);
@@ -607,6 +779,77 @@ public static class UndefinedReferenceAnalyzer
             Walk(argument, scope, context);
     }
 
+    /// <summary>
+    /// A name after the receiver's dot, judged against what
+    /// <see cref="UfcsRewriter.MembersResolvingOn"/> answers for the host type.
+    /// The diagnostic names the MEMBER and points at it, because that is the
+    /// token the author wrote wrong — reporting on <c>self</c> sends the reader
+    /// to a spelling that is correct.
+    /// <para>
+    /// Four causes reach this refusal and each says its own thing, derived from
+    /// the answer rather than from a list: the host carries no such member; it
+    /// carries one of the OTHER kind (a field is not callable, a function is not
+    /// a value); a visible function exists that the receiver cannot head; or the
+    /// member is withheld while a parameter or capability of this transition
+    /// shares its name.
+    /// </para>
+    /// </summary>
+    private static void CheckSelfMember(
+        MemberAccessExpr receiver,
+        UfcsRewriter.ReceiverMember required,
+        HashSet<string> scope,
+        Context context)
+    {
+        var members = context.SelfMembers!;
+        var name = receiver.MemberName;
+        members.TryGetValue(name, out var resolved);
+        if (resolved.HasFlag(required))
+            return;
+
+        var host = context.SelfHostName;
+        string message;
+        if (context.WithheldSelfMembers.Contains(name))
+        {
+            message = $"'{name}' is a member of '{host}', but this transition declares "
+                + $"'{name}' of its own, and the receiver cannot reach the member while "
+                + "the name is taken";
+        }
+        else if (resolved != UfcsRewriter.ReceiverMember.None)
+        {
+            message = required == UfcsRewriter.ReceiverMember.Function
+                ? $"'{name}' is a field of '{host}', not a function"
+                : $"'{name}' is a function of '{host}', not a value; call it";
+        }
+        else if (scope.Contains(name))
+        {
+            // A parameter or a capability of this block. It IS in scope, and the
+            // receiver is what makes it unreachable, so the reader is sent to the
+            // spelling that works rather than told the name means nothing.
+            message = $"'{name}' is in scope here, but it is not a member of '{host}'; "
+                + $"write '{name}' without the receiver";
+        }
+        else if (context.IsFunction(name))
+        {
+            // Receiver membership comes from the emitted form, including its
+            // first parameter type and whether the receiver implements it.
+            message = $"'{name}' is a function, but the receiver does not reach it: '{name}' "
+                + $"on a '{host}' is not a call its emitted form accepts";
+        }
+        else
+        {
+            var suggestion = Suggestions.ClosestKeyword(name, [.. members.Keys]);
+            message = suggestion is null
+                ? $"'{name}' is not a member of '{host}'"
+                : $"'{name}' is not a member of '{host}'; did you mean '{suggestion}'?";
+        }
+
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UndefinedSymbol,
+            message,
+            DiagnosticSeverity.Error,
+            receiver.Location));
+    }
+
     private static void CheckValueReference(IdentifierExpr id, HashSet<string> scope, Context context)
     {
         if (id.Name == "_" || scope.Contains(id.Name))
@@ -616,6 +859,22 @@ public static class UndefinedReferenceAnalyzer
         // contexts), or a type name (constructor/receiver positions).
         if (context.IsFunction(id.Name) || context.VariantNames.Contains(id.Name) || context.IsTypeName(id.Name))
             return;
+
+        // The accumulator of the enclosing projection, read where the fold has
+        // not started. The name IS the projection's, and it binds in every
+        // `when` handler, so the generic text would send the author to look for
+        // a typo that is not there.
+        if (id.Name == "state" && context.InitProjectionName is { } projectionName)
+        {
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UndefinedSymbol,
+                $"Value 'state' is not defined in the 'init' block of projection "
+                    + $"'{projectionName}': 'init' produces the first state, so there is no "
+                    + "accumulated state to read; 'state' binds in every 'when' handler",
+                DiagnosticSeverity.Error,
+                id.Location));
+            return;
+        }
 
         var candidates = new List<string>(scope);
         candidates.AddRange(context.FunctionNames);
@@ -631,10 +890,10 @@ public static class UndefinedReferenceAnalyzer
 
     /// <summary>
     /// Walks <paramref name="node"/> for qualified names and validates each
-    /// head, checking nothing else. Used for the positions whose BARE-name
-    /// rules are not this analyzer's (verify / proof / conjecture rows,
-    /// <c>example</c> values, <c>@Tag(…)</c> arguments), where a dotted name
-    /// nevertheless lowers through the same emitter as a function body.
+    /// head, checking nothing else. Used for the <c>proof</c> and
+    /// <c>conjecture</c> rows, whose BARE-name rules are not this analyzer's (a
+    /// <c>forall</c> binding, the enclosing parameters a proof inherits), while
+    /// a dotted name's head resolves identically everywhere.
     /// Traversal is <see cref="AstWalk.Children"/>, so a new AST node kind is
     /// reached the moment the binder's walk covers it; interior binders are not
     /// threaded here because the head set already carries every name the module

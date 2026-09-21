@@ -36,6 +36,7 @@ union ClaimKind {
 
 /// Severity a policy-selected diagnostic is reported at.
 union DiagnosticSeverity {
+  Info
   Warning
   Error
 }
@@ -285,9 +286,9 @@ pure IsCacheable(state: VerificationState): Boolean
   };
 }
 
-/// Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016).
-/// Verified outcomes and module-VC rows surface nothing here: Verified is a
-/// non-event, and module-VC diagnostics are owned by the VC generator.
+/// Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018).
+/// A Verified proof with assumption evidence emits an informational diagnostic.
+/// Other Verified outcomes and module-VC rows surface nothing here.
 /// Failed proofs and conjectures render through the result-failure path.
 /// `transient` splits an Unverified caused by a Z3 resource/time abort
 /// (retriable — reported at warning as TRULIC3015) from a genuinely
@@ -300,78 +301,87 @@ pure DiagnosticFor(
   state: VerificationState,
   externTaint: Boolean,
   transient: Boolean,
-  defectReachable: Boolean
+  defectReachable: Boolean,
+  assumptionEvidence: Boolean
 ): DiagnosticChoice
   verify "Diagnostic selection" {
-    (ClaimKind.Proof, VerificationState.Verified, false, false, false) == DiagnosticChoice.NoDiagnostic
-    (ClaimKind.ModuleVc, VerificationState.Failed, false, false, false) == DiagnosticChoice.NoDiagnostic
-    (ClaimKind.Proof, VerificationState.Refused, false, false, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Proof, VerificationState.Verified, false, false, false, false) == DiagnosticChoice.NoDiagnostic
+    (ClaimKind.Proof, VerificationState.Verified, false, false, false, true) == DiagnosticChoice.Emit {
+      Code: "TRULIC3018",
+      Severity: DiagnosticSeverity.Info,
+    }
+    (ClaimKind.ModuleVc, VerificationState.Failed, false, false, false, false) == DiagnosticChoice.NoDiagnostic
+    (ClaimKind.Proof, VerificationState.Refused, false, false, false, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3006",
       Severity: DiagnosticSeverity.Warning,
     }
-    (ClaimKind.Proof, VerificationState.Refused, false, false, true) == DiagnosticChoice.Emit {
+    (ClaimKind.Proof, VerificationState.Refused, false, false, true, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3016",
       Severity: DiagnosticSeverity.Warning,
     }
-    (ClaimKind.Conjecture, VerificationState.Refused, false, false, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Conjecture, VerificationState.Refused, false, false, false, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3008",
       Severity: DiagnosticSeverity.Warning,
     }
-    (ClaimKind.Proof, VerificationState.Unverified, true, false, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Proof, VerificationState.Unverified, true, false, false, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3013",
       Severity: DiagnosticSeverity.Error,
     }
-    (ClaimKind.Proof, VerificationState.Unverified, false, false, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Proof, VerificationState.Unverified, false, false, false, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3007",
       Severity: DiagnosticSeverity.Error,
     }
-    (ClaimKind.Proof, VerificationState.Unverified, false, true, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Proof, VerificationState.Unverified, false, true, false, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3015",
       Severity: DiagnosticSeverity.Warning,
     }
-    (ClaimKind.Conjecture, VerificationState.Unverified, false, true, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Conjecture, VerificationState.Unverified, false, true, false, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3015",
       Severity: DiagnosticSeverity.Warning,
     }
-    (ClaimKind.Proof, VerificationState.Failed, false, false, false) == DiagnosticChoice.NoDiagnostic
-    (ClaimKind.Verify, VerificationState.Failed, false, false, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Proof, VerificationState.Failed, false, false, false, false) == DiagnosticChoice.NoDiagnostic
+    (ClaimKind.Verify, VerificationState.Failed, false, false, false, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3010",
       Severity: DiagnosticSeverity.Error,
     }
   }
 {
-  return table (kind, state, externTaint, transient, defectReachable) {
-    (_, Verified, _, _, _) => DiagnosticChoice.NoDiagnostic
-    (ModuleVc, _, _, _, _) => DiagnosticChoice.NoDiagnostic
-    (Verify, _, _, _, _) => DiagnosticChoice.Emit {
+  return table (kind, state, externTaint, transient, defectReachable, assumptionEvidence) {
+    (Proof, Verified, _, _, _, true) => DiagnosticChoice.Emit {
+      Code: "TRULIC3018",
+      Severity: DiagnosticSeverity.Info,
+    }
+    (_, Verified, _, _, _, _) => DiagnosticChoice.NoDiagnostic
+    (ModuleVc, _, _, _, _, _) => DiagnosticChoice.NoDiagnostic
+    (Verify, _, _, _, _, _) => DiagnosticChoice.Emit {
       Code: "TRULIC3010",
       Severity: DiagnosticSeverity.Error,
     }
-    (Proof, Refused, _, _, true) => DiagnosticChoice.Emit {
+    (Proof, Refused, _, _, true, _) => DiagnosticChoice.Emit {
       Code: "TRULIC3016",
       Severity: DiagnosticSeverity.Warning,
     }
-    (Proof, Refused, _, _, _) => DiagnosticChoice.Emit {
+    (Proof, Refused, _, _, _, _) => DiagnosticChoice.Emit {
       Code: "TRULIC3006",
       Severity: DiagnosticSeverity.Warning,
     }
-    (Conjecture, Refused, _, _, _) => DiagnosticChoice.Emit {
+    (Conjecture, Refused, _, _, _, _) => DiagnosticChoice.Emit {
       Code: "TRULIC3008",
       Severity: DiagnosticSeverity.Warning,
     }
-    (_, Unverified, true, _, _) => DiagnosticChoice.Emit {
+    (_, Unverified, true, _, _, _) => DiagnosticChoice.Emit {
       Code: "TRULIC3013",
       Severity: DiagnosticSeverity.Error,
     }
-    (_, Unverified, false, true, _) => DiagnosticChoice.Emit {
+    (_, Unverified, false, true, _, _) => DiagnosticChoice.Emit {
       Code: "TRULIC3015",
       Severity: DiagnosticSeverity.Warning,
     }
-    (_, Unverified, false, false, _) => DiagnosticChoice.Emit {
+    (_, Unverified, false, false, _, _) => DiagnosticChoice.Emit {
       Code: "TRULIC3007",
       Severity: DiagnosticSeverity.Error,
     }
-    (_, _, _, _, _) => DiagnosticChoice.NoDiagnostic
+    (_, _, _, _, _, _) => DiagnosticChoice.NoDiagnostic
   };
 }
 

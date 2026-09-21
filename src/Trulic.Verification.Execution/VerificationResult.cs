@@ -28,6 +28,35 @@ public enum VerificationState
     Refused,
 }
 
+/// <summary>An encoded source precondition considered by an unsat-core solve.</summary>
+public sealed record ProofAssumption(string Name, int Line, int Column);
+
+/// <summary>
+/// Unsat-core evidence for one assertion in a verified proof. A vacuous
+/// obligation has a core that excludes the negated assertion goal.
+/// </summary>
+public sealed record ProofObligationEvidence(
+    int Line,
+    int Column,
+    bool IsVacuous,
+    IReadOnlyList<ProofAssumption> CoreAssumptions,
+    IReadOnlyList<ProofAssumption> UnusedAssumptions);
+
+/// <summary>Whether the requested evidence solve produced a complete result.</summary>
+public enum ProofEvidenceAvailability
+{
+    Available,
+    Unavailable,
+}
+
+/// <summary>
+/// The result of an explicitly requested evidence solve. A null report means
+/// that the caller did not request evidence.
+/// </summary>
+public sealed record ProofEvidenceReport(
+    ProofEvidenceAvailability Availability,
+    IReadOnlyList<ProofObligationEvidence> Obligations);
+
 /// <summary>
 /// The runtime's result record per executed verification entry. One
 /// record per <c>verify</c> assertion, per <c>proof</c> / <c>conjecture</c>
@@ -59,6 +88,14 @@ public enum VerificationState
 /// Why a non-<c>Verified</c> outcome occurred. Null on <c>Verified</c>.
 /// Populated by both the unified runtime (refused / unverified paths)
 /// and the module-VC generator (every failure / refusal / encoder error).
+/// <para>
+/// One kind of row is the exception, and it is named rather than closed: an
+/// EXECUTED <c>verify</c> assertion reports through <see cref="Actual"/> and
+/// <see cref="Expected"/>, which is a different shape from a reason. A reason
+/// says which tier declined and what work closes the row; a verify row was not
+/// declined, it ran. <c>RefusalCensusTests</c> measures the exception over the
+/// whole tracked corpus so it stays a decision (#897).
+/// </para>
 /// </param>
 /// <param name="Witness">
 /// Counter-example value on SAT-failure (invariant violated, match input
@@ -72,6 +109,11 @@ public enum VerificationState
 /// <param name="ConsumedProofs">
 /// Verified proofs whose conclusions were asserted as axioms during this
 /// discharge (ADR-0003 §Proofs as axioms — verified only).
+/// </param>
+/// <param name="ProofEvidence">
+/// Per-assertion unsat-core evidence for a verified proof. Null when evidence
+/// was not requested; an unavailable report means the separate solve returned
+/// unknown.
 /// </param>
 /// <param name="Tier">Tier classification metadata for #276's scheduler.</param>
 /// <param name="BranchPath">
@@ -106,6 +148,7 @@ public sealed record VerificationResult(
     WitnessModel? Witness = null,
     IReadOnlyList<ConsumedRef>? ConsumedSymbols = null,
     IReadOnlyList<ConsumedRef>? ConsumedProofs = null,
+    ProofEvidenceReport? ProofEvidence = null,
     VcTier? Tier = null,
     IReadOnlyList<BranchStep>? BranchPath = null,
     ExecutionTrace? Trace = null)
@@ -146,7 +189,8 @@ public sealed record VerificationResult(
             && Tier == other.Tier
             && TraceHashesEqual(TraceHashes, other.TraceHashes)
             && ConsumedRefsBagEqual(ConsumedSymbols, other.ConsumedSymbols)
-            && ConsumedRefsBagEqual(ConsumedProofs, other.ConsumedProofs);
+            && ConsumedRefsBagEqual(ConsumedProofs, other.ConsumedProofs)
+            && ProofEvidenceEqual(ProofEvidence, other.ProofEvidence);
     }
 
     public override int GetHashCode()
@@ -174,7 +218,55 @@ public sealed record VerificationResult(
         // commutative + associative so the fold is invariant under order.
         hash.Add(ConsumedRefsBagHash(ConsumedSymbols));
         hash.Add(ConsumedRefsBagHash(ConsumedProofs));
+        if (ProofEvidence is not null)
+        {
+            hash.Add(ProofEvidence.Availability);
+            hash.Add(ProofEvidence.Obligations.Count);
+            foreach (var evidence in ProofEvidence.Obligations)
+            {
+                hash.Add(evidence.Line);
+                hash.Add(evidence.Column);
+                hash.Add(evidence.IsVacuous);
+                hash.Add(evidence.CoreAssumptions.Count);
+                foreach (var assumption in evidence.CoreAssumptions) hash.Add(assumption);
+                hash.Add(evidence.UnusedAssumptions.Count);
+                foreach (var assumption in evidence.UnusedAssumptions) hash.Add(assumption);
+            }
+        }
         return hash.ToHashCode();
+    }
+
+    private static bool SequenceEqual<T>(IReadOnlyList<T>? a, IReadOnlyList<T>? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null || a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (!EqualityComparer<T>.Default.Equals(a[i], b[i])) return false;
+        }
+        return true;
+    }
+
+    private static bool ProofEvidenceEqual(
+        ProofEvidenceReport? a,
+        ProofEvidenceReport? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null
+            || a.Availability != b.Availability
+            || a.Obligations.Count != b.Obligations.Count) return false;
+        for (var i = 0; i < a.Obligations.Count; i++)
+        {
+            var left = a.Obligations[i];
+            var right = b.Obligations[i];
+            if (left.Line != right.Line
+                || left.Column != right.Column
+                || left.IsVacuous != right.IsVacuous
+                || !SequenceEqual(left.CoreAssumptions, right.CoreAssumptions)
+                || !SequenceEqual(left.UnusedAssumptions, right.UnusedAssumptions))
+                return false;
+        }
+        return true;
     }
 
     private static bool TraceHashesEqual(IReadOnlyList<ulong>? a, IReadOnlyList<ulong>? b)

@@ -44,6 +44,69 @@ public class IntrinsicVocabularyConvergenceTests
             + "codegen emits raw member-access C# that does not compile.");
     }
 
+    [Fact]
+    public void EveryEmittedCollectionCallbackOrResult_HasOneTypedContract()
+    {
+        var emitted = ExpressionEmitter.CollectionContractMethodNames
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+        var contracted = IntrinsicMemberCalls.All
+            .Where(name => IntrinsicCallSignatures.CollectionOperation(name) is not null)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(emitted, contracted);
+    }
+
+    [Fact]
+    public void A_NewMaterializedLowering_CannotOptOutOfTheTypedContractPopulation()
+    {
+        var lowering = new ExpressionEmitter.MemberLowering(
+            ".scan",
+            ".Scan",
+            ExpressionEmitter.MemberLoweringRoute.Materialized,
+            ExpressionEmitter.MemberContractOwner.Other);
+
+        Assert.Equal(
+            ["scan"],
+            ExpressionEmitter.CollectionContractMethodNamesFor([lowering]));
+    }
+
+    /// <summary>
+    /// The same crossing one question deeper (#810). Reserving a name and
+    /// lowering it agree above; what the RECEIVER-typed table admits must agree
+    /// with them too, or the language reserves a member no receiver has, or a
+    /// receiver is given a member the emitter cannot lower.
+    /// <para>
+    /// The emitter's dispatch keys on the member name over the emitted TEXT and
+    /// carries no receiver types, so this is the whole of the cross it can
+    /// derive: the pair set it lowers is every receiver against these names.
+    /// The receiver axis has emit → Roslyn for an oracle, and
+    /// <c>IntrinsicReceiverGridTests</c> crosses it there.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryLoweredIntrinsic_IsCarriedBySomeReceiver()
+    {
+        var lowered = ExpressionEmitter.LoweredMethodNames.ToHashSet(StringComparer.Ordinal);
+        var admitted = IntrinsicReceivers.AdmittedMembers.ToHashSet(StringComparer.Ordinal);
+
+        var loweredNotCarried = lowered.Except(admitted).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        var carriedNotLowered = admitted.Except(lowered).OrderBy(n => n, StringComparer.Ordinal).ToList();
+
+        Assert.True(
+            loweredNotCarried.Count == 0 && carriedNotLowered.Count == 0,
+            "The intrinsic vocabulary disagrees with its receiver table (#810).\n"
+            + $"  lowered by ExpressionEmitter, carried by no receiver: "
+            + $"{string.Join(", ", loweredNotCarried)}\n"
+            + "    — the emitter lowers a name TRULIC2122 refuses on every "
+            + "receiver, so the lowering is unreachable.\n"
+            + $"  carried by a receiver, not lowered by ExpressionEmitter: "
+            + $"{string.Join(", ", carriedNotLowered)}\n"
+            + "    — the table admits a member codegen has no rule for, and the "
+            + "emitted C# names a host member that does not exist.");
+    }
+
     /// <summary>
     /// <see cref="IntrinsicMemberCalls.IsReserved"/> exists to stop the UFCS
     /// rewriter lowering a user function that shares an intrinsic's name. The

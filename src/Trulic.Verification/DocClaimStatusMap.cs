@@ -47,6 +47,17 @@ public static class DocClaimStatusMap
                 StatusString(state);
         }
 
+        foreach (var result in results.Where(r =>
+                     IsKind(r, DocVerificationStatus.Proof)
+                     && ProofEvidenceFormatter.HasReportableEvidence(r.ProofEvidence)))
+        {
+            map[DocVerificationStatus.EvidenceKeyFor(
+                result.TargetFunction,
+                DocVerificationStatus.Proof,
+                result.Line,
+                result.Column)] = result.Message ?? "unsat-core assumption evidence is available";
+        }
+
         return map;
     }
 

@@ -89,7 +89,8 @@ public static class ShapeEmitter
             [.. (docChecks ?? decl.Checks).Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]),
         new RemarksBulletSection(
             "Examples",
-            [.. decl.Examples.Select(e => new RemarkBullet(e.Name, e.Description ?? ""))]),
+            [.. decl.Examples.Select(e => new RemarkBullet(
+                e.Name, e.Doc is null ? "" : DocCommentNormalizer.Normalize(e.Doc.Text)))]),
     ];
 
     private static void EmitAliasedTraitFields(
@@ -138,13 +139,10 @@ public static class ShapeEmitter
     private static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example,
         IReadOnlyList<FieldDecl> fields)
     {
-        // Name/description flow into an XML `<summary>`; route both through the
-        // XML-escape helper (#503) so a `<`, `>`, or `&` cannot produce malformed
-        // generated doc comments.
-        var exampleDesc = example.Description is not null
-            ? $" - {CommonEmitter.EscapeXmlText(example.Description)}"
-            : "";
-        sb.AppendLine($"    /// <summary>Example: {CommonEmitter.EscapeXmlText(example.Name)}{exampleDesc}</summary>");
+        var exampleDoc = example.Doc is null ? "" : DocCommentNormalizer.Normalize(example.Doc.Text);
+        var prefix = $"<summary>Example: {CommonEmitter.EscapeXmlText(example.Name)}"
+            + (exampleDoc.Length == 0 ? "" : " - ");
+        CommonEmitter.AppendXmlDocText(sb, "    ", prefix, exampleDoc, "</summary>");
         sb.AppendLine($"    public static readonly {shapeName} {example.Name} = new(");
 
         var assignments = example.Assignments.Select(a =>

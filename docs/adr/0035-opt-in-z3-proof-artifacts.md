@@ -1,0 +1,93 @@
+# ADR-0035: Opt-in Z3 proof artifacts
+
+**Status:** Accepted
+
+**Date:** 2026-09-15
+
+**Issue:** #892
+
+## Context
+
+A `Verified` proof records the Trulic encoder and Z3 result. It does not retain
+the exact SMT query or a checkable proof log.
+
+Z3 proof-log generation uses process-global parameters. An invalid proof can
+also terminate the native checker with exit code 0 before control returns to
+managed code. A parent process therefore cannot use the exit code as proof of
+a successful check.
+
+## Decision
+
+`compile verify --proof-artifacts <DIR>` writes artifacts for each verified
+`proof` claim. The command bypasses the proof cache to obtain the exact primary
+query. The verifier captures that query only after the claim and its separate
+defect-freedom check succeed.
+
+Each claim gets a unique directory with these files:
+
+- `query.smt2` contains the canonical primary query that Z3 discharged.
+- `proof.smt2` contains the Z3 proof log.
+- `check-result.json` conforms to `docs/spec/proof-check-result.schema.json`.
+
+The generation worker owns the global Z3 settings in a child process. A
+separate child process runs the Z3 proof checker. The parent accepts a check
+only when the child writes a private random completion token after the managed
+checker call returns.
+
+Before the self-check, an inspection pass accepts only declarations,
+definitions, `assume`, `infer`, and `del` commands. It requires an empty inferred
+clause and matches every assumption to a typed Boolean part of the original
+query. It fails closed on unsupported transformations. The inspection callback
+never runs in the self-check process because Z3 disables its checker when that
+callback is present.
+
+The requested artifact operation fails explicitly if no verified proof query
+exists, generation fails, inspection rejects the log, the checker does not
+return, or the deadline expires. Existing verification rows and the four-state
+result schema do not change. An ordinary run creates no proof artifact.
+
+## Trust boundary
+
+The artifact covers the primary claim query. The query includes the claim
+domain and the negated proof goal. The artifact does not cover the separate
+defect-freedom solve, concrete `verify` rows, conjectures, or module conditions.
+
+Z3 validates its own proof log. Some theory steps can fall back to a general
+SMT check, so this is not an independent theorem prover. The
+[Z3 proof-log guide](https://microsoft.github.io/z3guide/programming/Proof%20Logs/)
+documents this fallback. The pinned Z3 source also shows that an `OnClause`
+callback disables self-checking in
+[`proof_cmds.cpp`](https://github.com/Z3Prover/z3/blob/z3-5.1.0/src/cmd_context/extra_cmds/proof_cmds.cpp)
+and that a failed inference can call `exit(0)` in
+[`euf_proof_checker.cpp`](https://github.com/Z3Prover/z3/blob/z3-5.1.0/src/sat/smt/euf_proof_checker.cpp).
+
+The opt-in artifact does not strengthen the global meaning of `Verified`.
+
+## Measured cost
+
+`ProofDischargeBenchmarks` replays three canonical queries exported by the real
+verification runner. Its setup excludes source parsing, analysis, code
+generation, query capture, and the original primary verification. The bare
+case parses and solves the exported query in-process. Generation adds one child
+process and file output. Checking adds inspection and a second child process.
+
+| Query | Bare mean ± SD | Generate mean ± SD | Generate and check mean ± SD | Log size |
+| :--- | ---: | ---: | ---: | ---: |
+| Integer | 4.943 ± 0.034 ms | 74.434 ± 0.653 ms | 148.789 ± 1.242 ms | 1,644 bytes |
+| Decimal | 4.953 ± 0.041 ms | 75.111 ± 0.124 ms | 161.800 ± 3.963 ms | 4,023 bytes |
+| Multiple rows | 4.931 ± 0.005 ms | 74.179 ± 1.762 ms | 152.774 ± 3.260 ms | 2,080 bytes |
+
+The benchmark uses one launch, three warmups, and three measured iterations on
+.NET 10.0.12 and Z3 5.1.0. It does not allocate the added time among worker
+launch, proof work, inspection, checking, completion handling, and file I/O.
+The checked-replay minus bare-replay delta is neither isolated startup cost nor
+full CLI cost.
+Keep artifacts opt-in because the measured checked replay adds 143.8–156.8 ms
+to bare replay. Do not add checking to every discharge by default.
+
+## Rejected alternatives
+
+- In-process generation would mutate global Z3 settings in the CLI and LSP.
+- Exit-code validation would accept the native checker's `exit(0)` failure.
+- One callback pass would disable Z3 self-checking.
+- The full CLI cost of default artifact generation was not measured.

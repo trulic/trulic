@@ -191,15 +191,13 @@ public class UndefinedReferenceAnalyzerTests
         // named form's bindings were invisible and every use raised a false
         // TRULIC2002 (#586).
         //
-        // Both halves are load-bearing, which took care to arrange. The GUARD
-        // half always was: a two-field variant CANNOT be destructured
-        // positionally (TRULIC2067), so the named form is the only way to guard
-        // over its payload. The BODY half was NOT — an expression-shaped arm
-        // body is never walked (#594, reproduced by
-        // probes/594-expression-shaped-arm-body), so a binding used there would
-        // have produced no diagnostic either way and the assertion passed
-        // vacuously. The bodies below are therefore BLOCKS, which do route
-        // through WalkStatement and would report an unbound `w` / `h` / `r`.
+        // Both halves are load-bearing. The GUARD half always was: a two-field
+        // variant CANNOT be destructured positionally (TRULIC2067), so the
+        // named form is the only way to guard over its payload. The BODY half
+        // reaches the walk through `WalkStatement` whichever shape it takes —
+        // a block, or an expression the parser wraps in an ExprStatement
+        // (#594, probes/594-expression-shaped-arm-body). The bodies below stay
+        // BLOCKS, and either shape reports an unbound `w` / `h` / `r`.
         var diags = Analyze("""
             module Test.Undef
             union Shape { Circle(Radius: Integer), Rect(Width: Integer, Height: Integer) }
@@ -411,6 +409,371 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     // =========================================================================
+    // Transition target payloads (#979)
+    // =========================================================================
+
+    /// <summary>The transition scope, spelled once for every target-payload case
+    /// below. The block carries a capability, the entry a parameter, and the host
+    /// a field, so one module crosses every source the arrow binds.</summary>
+    private static string TargetModule(string target) => $$"""
+        module Test.Undef
+        union St {
+          Draft
+          Cancelled(Reason: String)
+        }
+        error Bad { Nope }
+        pure Describe(text: String): String { return text; }
+        pure Summarize(o: Order): String { return o.Note; }
+        shape Order {
+          Status: St
+          Note: String
+          transitions on Status {
+            using [Moment]
+            Cancel(reason: String) {
+              Draft => {{target}}
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void TransitionTargetPayload_UndefinedValue_ProducesTRULIC2002()
+    {
+        var diags = Analyze(TargetModule("Cancelled(reasn)"));
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal("Value 'reasn' is not defined; did you mean 'reason'?", error.Message);
+        Assert.Equal(15, error.Location.Line);
+        Assert.Equal(26, error.Location.Column);
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_UndefinedFunction_ProducesTRULIC2002()
+    {
+        var diags = Analyze(TargetModule("Cancelled(Describ(reason))"));
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Function 'Describ' is not defined; did you mean 'Describe'?", error.Message);
+        Assert.Equal(15, error.Location.Line);
+        Assert.Equal(26, error.Location.Column);
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_UndefinedQualifiedHead_ProducesTRULIC2002()
+    {
+        var diags = Analyze(TargetModule("Cancelled(Nonsense.Label)"));
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("Qualified name 'Nonsense.Label' is not defined", error.Message);
+        Assert.Equal(15, error.Location.Line);
+        Assert.Equal(26, error.Location.Column);
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_UndefinedValueUnderANestedBinder_ProducesTRULIC2002()
+    {
+        var diags = Analyze(TargetModule("""
+            Cancelled(match Status {
+                    Draft => reasn
+                    Cancelled(r) => r
+                  })
+            """));
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'reasn' is not defined; did you mean 'reason'?", error.Message);
+        Assert.Equal(16, error.Location.Line);
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_QualifiedVariantCall_IsWalked()
+    {
+        var diags = Analyze(TargetModule("St.Cancelled(reasn)"));
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'reasn' is not defined; did you mean 'reason'?", error.Message);
+        Assert.Equal(15, error.Location.Line);
+        Assert.Equal(29, error.Location.Column);
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_EveryNameTheArrowBinds_NoDiagnostic()
+    {
+        foreach (var payload in new[]
+                 { "reason", "Note", "self.Note", "Describe(reason)", "Moment", "\"fixed\"" })
+        {
+            var diags = Analyze(TargetModule($"Cancelled({payload})"));
+            Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        }
+    }
+
+    [Fact]
+    public void TransitionTargetPayload_NestedBinderBindsItsPayload_NoDiagnostic()
+    {
+        var diags = Analyze(TargetModule("""
+            Cancelled(match Status {
+                    Draft => reason
+                    Cancelled(r) => r
+                  })
+            """));
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    /// <summary>
+    /// The target's HEAD names a state, and TRULIC2006 / TRULIC2066 own it. A
+    /// walk that validated the head too would report one typo twice, in two
+    /// vocabularies.
+    /// </summary>
+    [Fact]
+    public void TransitionTargetHead_UnknownVariant_IsNotAValueReference()
+    {
+        var diags = Analyze(TargetModule("Cancelld(reason)"));
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    /// <summary>
+    /// The emitted entry method takes the host as a parameter named <c>self</c>,
+    /// so <c>self.&lt;field&gt;</c> is a READ that lowers in every arrow
+    /// position. The scope carried the bare field names only, which made the
+    /// written-out receiver a false refusal — in the guard as well as in the
+    /// payload. Both answer the same way now, so one spelling does not get two
+    /// verdicts inside one arrow.
+    /// </summary>
+    [Fact]
+    public void TransitionArrow_SelfQualifiedField_IsAdmittedInEveryPosition()
+    {
+        Assert.DoesNotContain(
+            Analyze(TargetModule("Cancelled(self.Note)")),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+
+        Assert.DoesNotContain(
+            Analyze(TargetModule("""
+                Cancelled(reason)
+                        check self.Note == reason rejects Bad.Nope
+                        with { Note: self.Note }
+                """)),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    /// <summary>
+    /// The receiver is not a VALUE. <c>self.&lt;field&gt;</c> is a read the
+    /// emitter lowers; <c>self</c> alone reaches no slot with a type for it, so
+    /// <c>St.Cancelled(self)</c> is CS1503 and <c>check self == self</c> is
+    /// CS0019. Admitting the read must not admit the receiver, and every arrow
+    /// position answers the same way.
+    /// <para>
+    /// <c>self</c> is not WRITABLE either, and there the language says nothing:
+    /// a <c>with</c> update reads its path as field names that no walk
+    /// validates, so <c>with { self.Note: … }</c> passes the check and Roslyn
+    /// refuses the emitted update
+    /// (<c>probes/994-transition-self-path-with-update</c>).
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TransitionArrow_BareSelf_IsRefusedInEveryPosition()
+    {
+        var payload = Assert.Single(
+            Analyze(TargetModule("Cancelled(self)")),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'self' is not defined", payload.Message);
+
+        var guardAndUpdate = Analyze(TargetModule("""
+            Cancelled(reason)
+                    check self == reason rejects Bad.Nope
+                    with { Note: self }
+            """))
+            .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol)
+            .ToList();
+        Assert.Equal(2, guardAndUpdate.Count);
+        Assert.All(guardAndUpdate, d => Assert.Equal("Value 'self' is not defined", d.Message));
+    }
+
+    /// <summary>
+    /// What may follow <c>self.</c> is a question about the HOST TYPE, and
+    /// <c>UfcsRewriter.MembersResolvingOn</c> owns it: the host's fields, plus
+    /// every function the UFCS spelling lowers (#658). Author source puts other
+    /// things after the dot, and each of those emits the receiver verbatim into
+    /// a class with no such member. They keep their head, and the walk's
+    /// ordinary rule answers them
+    /// (<c>probes/994-transition-self-path-names-a-parameter</c>).
+    /// <para>
+    /// <c>SelfReceiverMemberAgreementTests</c> crosses the admitted set against
+    /// what the emitted C# compiles; this theory pins the REFUSED half at the
+    /// diagnostic, in each of the three arrow positions.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "a transition parameter", "self.reason",
+        "'reason' is in scope here, but it is not a member of 'Order'; "
+        + "write 'reason' without the receiver")]
+    [InlineData(
+        "a capability", "self.Moment",
+        "'Moment' is in scope here, but it is not a member of 'Order'; "
+        + "write 'Moment' without the receiver")]
+    [InlineData(
+        "a function whose first parameter is not the host", "self.Describe(reason)",
+        "'Describe' is a function, but the receiver does not reach it: 'Describe' on a "
+        + "'Order' is not a call its emitted form accepts")]
+    [InlineData(
+        "a name that resolves to nothing", "self.Extra",
+        "'Extra' is not a member of 'Order'")]
+    public void TransitionArrow_SelfPathThatNoMemberAnswers_IsRefusedInEveryPosition(
+        string form, string path, string expected)
+    {
+        Assert.NotEmpty(form);
+
+        var payload = Assert.Single(
+            Analyze(TargetModule($"Cancelled({path})")),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal(expected, payload.Message);
+
+        var guardAndUpdate = Analyze(TargetModule($$"""
+            Cancelled(reason)
+                    check {{path}} == reason rejects Bad.Nope
+                    with { Note: {{path}} }
+            """))
+            .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol)
+            .ToList();
+        Assert.Equal(2, guardAndUpdate.Count);
+        Assert.All(guardAndUpdate, d => Assert.Equal(expected, d.Message));
+    }
+
+    /// <summary>
+    /// The admitted half. A function whose first parameter takes the host is the
+    /// UFCS spelling the rewriter lowers, so <c>self.Summarize()</c> is a call
+    /// the arrow makes and not a name that resolves to nothing. Refusing it was
+    /// the defect three rounds of hand-written predicates each reproduced from a
+    /// different direction.
+    /// </summary>
+    [Fact]
+    public void TransitionArrow_SelfPathThatNamesAHostFirstFunction_IsAdmitted()
+    {
+        Assert.DoesNotContain(
+            Analyze(TargetModule("Cancelled(self.Summarize())")),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+
+        Assert.DoesNotContain(
+            Analyze(TargetModule("""
+                Cancelled(reason)
+                        check self.Summarize() == reason rejects Bad.Nope
+                        with { Note: self.Summarize() }
+                """)),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    /// <summary>
+    /// A member a transition parameter shadows is withheld, in every arrow
+    /// position. The walk keeps the host's answer, but a second owner does not:
+    /// <c>Binding.ExpressionTypes.PeelValueAccess</c> peels the receiver to the
+    /// bare name and resolves it through the arrow's scope, where the parameter
+    /// has won — so admitting the spelling would ship a program whose equality
+    /// rule reads one type and whose emitter reads another. Withholding keeps
+    /// the base's answer
+    /// (<c>probes/994-transition-self-path-shadowed-by-a-parameter</c>).
+    /// </summary>
+    [Fact]
+    public void TransitionArrow_SelfPathAParameterShadows_IsWithheld()
+    {
+        const string shadowed = """
+            module Test.Undef
+            union St { Draft, Paid }
+            error Bad { Nope }
+            shape Order {
+              Status: St
+              Count: Integer
+              transitions on Status {
+                Cancel(Count: String) {
+                  Draft => Paid
+                    check self.Count == 1 rejects Bad.Nope
+                    with { Count: self.Count }
+                }
+              }
+            }
+            """;
+
+        var errors = Analyze(shadowed)
+            .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol)
+            .ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.All(errors, d => Assert.Equal(
+            "'Count' is a member of 'Order', but this transition declares 'Count' of its own, "
+            + "and the receiver cannot reach the member while the name is taken",
+            d.Message));
+    }
+
+    /// <summary>
+    /// A FIELD is not callable, so <c>self.Note()</c> is the receiver used as
+    /// something the host does not carry. The kinds
+    /// <c>UfcsRewriter.MembersResolvingOn</c> returns are what tells the two
+    /// positions apart; membership alone would pass this and reach CS1955.
+    /// </summary>
+    [Fact]
+    public void TransitionArrow_FieldOfTheHostAsACallTarget_IsRefused()
+    {
+        var error = Assert.Single(
+            Analyze(TargetModule("Cancelled(self.Note())")),
+            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("'Note' is a field of 'Order', not a function", error.Message);
+    }
+
+    // =========================================================================
+    // Statement-shaped match arm bodies (#594)
+    // =========================================================================
+
+    /// <summary>
+    /// #594's own position, which no transition reaches: a function body whose
+    /// <c>match</c> arms are expressions. <c>ParseMatchArmBody</c> wraps each in
+    /// an <c>ExprStatement</c>, so the walk reads them through
+    /// <c>WalkStatement</c>.
+    /// </summary>
+    [Fact]
+    public void ExpressionShapedArmBody_UndefinedValue_ProducesTRULIC2002()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Point }
+            pure A(s: Shape): Integer {
+              return match s {
+                Point => zzzUndefinedInArmBody
+                Circle(r) => r
+              };
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'zzzUndefinedInArmBody' is not defined", error.Message);
+        Assert.Equal(5, error.Location.Line);
+        Assert.Equal(14, error.Location.Column);
+    }
+
+    /// <summary>
+    /// The silence corpus for the same widening. Undefined-reference checking is
+    /// now ON for an expression-shaped arm at every position the analyzer reads,
+    /// so each binder form that can stand over such an arm needs a cell: a
+    /// payload binding, an enclosing <c>let</c>, a lambda parameter, a table-row
+    /// binding, and a guard. A scope this walk fails to thread reports a false
+    /// TRULIC2002 on legal code, which is the direction that costs the author.
+    /// </summary>
+    [Theory]
+    [InlineData("an arm payload binding", "match s {\n    Point => 0\n    Circle(r) => r\n  }")]
+    [InlineData("an enclosing let", "match s {\n    Point => n\n    Circle(r) => r\n  }")]
+    [InlineData(
+        "a lambda parameter",
+        "[1].map(x => match s {\n    Point => x\n    Circle(r) => r\n  }).head()")]
+    [InlineData(
+        "a guard over a binding",
+        "match s {\n    Circle(r) when r > n => r\n    _ => n\n  }")]
+    [InlineData("a table row binding", "table (s) {\n    (Circle(r)) => r\n    (_) => n\n  }")]
+    public void ExpressionShapedArmBody_UnderEveryBinder_NoDiagnostic(string form, string body)
+    {
+        Assert.NotEmpty(form);
+        var diags = Analyze($$"""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Point }
+            pure A(s: Shape): Integer {
+              let n: Integer = 1;
+              return {{body}};
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    // =========================================================================
     // Projection scopes
     // =========================================================================
 
@@ -448,6 +811,146 @@ public class UndefinedReferenceAnalyzerTests
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
         Assert.Contains("'evnt'", error.Message);
         Assert.Contains("did you mean 'evt'?", error.Message);
+    }
+
+    /// <summary>
+    /// #619 — <c>init</c> is the fold's identity element, so the implicit
+    /// accumulator does not exist there. The refusal keeps TRULIC2002 and says
+    /// which position the name is missing from, because "not defined" alone
+    /// contradicts the <c>when</c> handler ten lines below.
+    /// <c>probes/619-state-in-init</c> records the emitted CS0103 this replaces.
+    /// </summary>
+    [Fact]
+    public void ProjectionInit_State_ProducesTRULIC2002_NamingTheInitBlock()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Phase { Open, Closed }
+            union Evt { Tick }
+            shape Box { Stage: Phase }
+            projection Box handles Evt {
+              init {
+                Stage: match state.Stage {
+                  Open => Phase.Closed
+                  Closed => Phase.Open
+                },
+              }
+              when Tick(evt) { return state; }
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("'state'", error.Message);
+        Assert.Contains("'init'", error.Message);
+        Assert.Contains("'when'", error.Message);
+        Assert.Equal(7, error.Location.Line);
+        Assert.Equal(18, error.Location.Column);
+    }
+
+    [Fact]
+    public void ProjectionInit_StateInsideALambda_ProducesTRULIC2002()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Evt { Bump }
+            shape Counter { Count: Integer }
+            projection Counter handles Evt {
+              init {
+                Count: [1, 2].map(n => n + state.Count).length,
+              }
+              when Bump(evt) { return state; }
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'state'", error.Message);
+        Assert.Contains("'init'", error.Message);
+    }
+
+    /// <summary>
+    /// The rule refuses the implicit accumulator only. A binding an author
+    /// writes in <c>init</c> owns the name, so the arm body reads it.
+    /// </summary>
+    [Fact]
+    public void ProjectionInit_ArmBindingNamedState_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Evt { Bump }
+            union Seed { Holds(Amount: Integer), Empty }
+            shape Counter { Count: Integer }
+            pure Pick(): Seed { return Seed.Empty; }
+            projection Counter handles Evt {
+              init {
+                Count: match Pick() {
+                  Holds(state) => state
+                  Empty => 0
+                },
+              }
+              when Bump(evt) { return state; }
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void ProjectionInit_LambdaParameterNamedState_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Evt { Bump }
+            shape Counter { Count: Integer }
+            projection Counter handles Evt {
+              init {
+                Count: [1, 2].map(state => state + 1).length,
+              }
+              when Bump(evt) { return state; }
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    /// <summary>
+    /// The over-fire side of #619: every position a <c>when</c> handler lowers
+    /// still binds the accumulator. <c>probes/619-state-outside-init</c> pins
+    /// that the same positions emit compilable C#.
+    /// </summary>
+    [Theory]
+    [InlineData("return state;")]
+    [InlineData("return state with { Count: state.Count + 1 };")]
+    [InlineData("""
+        return match state.Count {
+          0 => state
+          _ => state with { Count: state.Count - 1 }
+        };
+        """)]
+    [InlineData("""
+        let raised = state.Count > 0;
+        return table (raised) {
+          (true) => state
+          (_) => state with { Count: 0 }
+        };
+        """)]
+    [InlineData("return state with { Count: [1, 2].map(n => n + state.Count).length };")]
+    [InlineData("""
+        if (state.Count > 0) {
+          return state;
+        }
+        return state with { Count: 1 };
+        """)]
+    public void ProjectionHandler_StateInEveryPosition_NoDiagnostic(string body)
+    {
+        var diags = Analyze($$"""
+            module Test.Undef
+            union Evt { Bump }
+            shape Counter { Count: Integer }
+            projection Counter handles Evt {
+              init { Count: 0, }
+              when Bump(evt) {
+                {{body}}
+              }
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
 
     // =========================================================================

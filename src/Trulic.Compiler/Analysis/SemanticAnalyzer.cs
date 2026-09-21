@@ -224,9 +224,10 @@ public sealed class SemanticAnalyzer
         // a subject typed by an IMPORTED alias over Boolean stays unresolved
         // and `ContractValidator` computes `RequiredDistinctTraces` over arms
         // codegen removes. Measured: the same function demanding 4 traces for 2
-        // rows when the alias is imported, and passing when it is local. It is
-        // read for the alias scope only; the variant-domain index below stays
-        // module-local on this path.
+        // rows when the alias is imported, and passing when it is local. Every
+        // index the rewrite builds from it — the alias scope, the field map and
+        // the variant domains — is built from this same set on both paths
+        // (#622), so the analyzers and the emitters read one rewritten program.
         // The lookup is precomputed rather than rebuilt per module: without it
         // `RewriteModule` calls `BuildModuleLookup` once for each, which is
         // O(n^2) over the module set. Same
@@ -334,7 +335,7 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
-            AddModuleDiagnostics(module.Name, TaintAnalyzer.Analyze(module, table, tables));
+            AddModuleDiagnostics(module.Name, TaintAnalyzer.Analyze(module, table, tables, rewrittenModules));
         }
 
         // Phase 9: projection when-handler exhaustiveness
@@ -352,10 +353,11 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
-            // Driven by CodeRootEnumerator so refined-alias checks and
-            // transition-arrow checks / payloads / with-updates are walked too;
-            // a guarded closing arm in one of those positions would otherwise
-            // ship undiagnosed and throw at runtime.
+            // Driven by ExpressionRootEnumerator.EmittedRoots so refined-alias
+            // checks, transition-arrow checks / payloads / with-updates, verify
+            // rows, example values and tag arguments are walked too; a guarded
+            // closing arm in one of those positions would otherwise ship
+            // undiagnosed and throw at runtime (#600).
             // #603: the analysis set is passed so a subject typed across the
             // import boundary (a call to an imported function, a field of an
             // imported shape) resolves rather than declining — and so the alias
@@ -374,6 +376,14 @@ public sealed class SemanticAnalyzer
                 module.Name,
                 ForeignVariantPatternAnalyzer.Analyze(
                     module, table, rewrittenModules, analyses.For(module)));
+            // #678: the same literal-typing rule (TRULIC2101) over decision-table
+            // input cells. A cell lowers to a constant or relational pattern
+            // exactly as a match arm does, so it needs the same check against the
+            // type of what it matches — its column.
+            AddModuleDiagnostics(
+                module.Name,
+                TransitionAnalyzer.CheckTableCellTyping(
+                    module, table, rewrittenModules, analyses.For(module)));
         }
 
         // Phase 10b: `with` writes to transitions-governed fields (#365,
@@ -388,16 +398,22 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
+            var analysis = analyses.For(module);
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(func, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(func, table, analysis));
             foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(projection, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(projection, table, analysis));
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(shape, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(shape, table, analysis));
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(entity, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(entity, table, analysis));
             foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(alias, table));
+                AddModuleDiagnostics(
+                    module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(alias, table, analysis));
         }
 
         // Phase 11: entity identity resolution
@@ -497,6 +513,27 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 BytesReceiverAnalyzer.Analyze(module, analyses.For(module)));
+
+        // Phase 17c: an intrinsic member the receiver's TYPE does not carry
+        // (TRULIC2122, #810). `IntrinsicReceivers` owns the receiver axis and
+        // subtracts the receivers and spellings the two rules above own.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                IntrinsicReceiverAnalyzer.Analyze(module, analyses.For(module)));
+
+        // Phase 17d: an intrinsic call whose receiver SHAPE, arity, argument
+        // type or call form the contract table refuses (TRULIC2120). A member
+        // the receiver's kind does not carry stays TRULIC2122's.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                IntrinsicCallAnalyzer.Analyze(module, analyses.For(module)));
+
+        // Phase 17e: close value-member access to the language surface (#739).
+        // The binder supplies every root, scope and receiver type. The intrinsic
+        // analyzers above retain their more specific diagnostics.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, MemberSurfaceAnalyzer.Analyze(
+                module, tables[module.Name], rewrittenModules, analyses.For(module)));
 
         // Phase 18: refuse a Decimal division result flowing into an integer
         // position (#531). `/` always yields Decimal and never truncates, so

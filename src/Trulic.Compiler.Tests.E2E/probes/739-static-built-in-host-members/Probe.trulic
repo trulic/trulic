@@ -1,0 +1,29 @@
+module Probe
+
+rationale {
+  A built-in type head reaches only a constructor, value, variant, or function
+  that the Trulic language declares. Host static properties and methods do not
+  become language operations because the emitter maps the built-in type name.
+
+  This probe crosses a property that emits successfully on String, ambient
+  time on DateTime, and a call that emits successfully on Uuid. TRULIC2123
+  must stop all three before host compilation.
+}
+
+pure EmptyText(): String
+  verify "empty" { () == "" }
+{
+  return String.Empty;
+}
+
+pure CurrentLabel(): DateTime
+  verify "ambient time" { () == DateTime("2026-01-01T00:00:00") }
+{
+  return DateTime.Now;
+}
+
+pure FreshId(): Uuid
+  verify "random id" { () == Uuid.Empty }
+{
+  return Uuid.NewGuid();
+}

@@ -92,7 +92,7 @@ public class VerificationResultSchemaTests
         // Mirrors DocArtifactSchemaTests.SchemaVersion_MatchesEmitterVersion:
         // a version bump without a CHANGELOG entry must be visible in review.
         using var doc = LoadSchemaDoc();
-        Assert.Equal("0.3", doc.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("0.5", doc.RootElement.GetProperty("schemaVersion").GetString());
     }
 
     // ---- Structural drift: property-name bijections ------------------------
@@ -140,6 +140,9 @@ public class VerificationResultSchemaTests
     [InlineData(typeof(BindingValue), "bindingValue")]
     [InlineData(typeof(WitnessModel), "witnessModel")]
     [InlineData(typeof(ExecutionTrace), "executionTrace")]
+    [InlineData(typeof(ProofAssumption), "proofAssumption")]
+    [InlineData(typeof(ProofObligationEvidence), "proofObligationEvidence")]
+    [InlineData(typeof(ProofEvidenceReport), "proofEvidenceReport")]
     public void NestedRecordProperties_MirrorSchemaDef(Type recordType, string defName)
     {
         using var doc = LoadSchemaDoc();
@@ -175,6 +178,7 @@ public class VerificationResultSchemaTests
     [InlineData(typeof(VcTier), "vcTier")]
     [InlineData(typeof(VerificationFailureReason), "verificationFailureReason")]
     [InlineData(typeof(WitnessKind), "witnessKind")]
+    [InlineData(typeof(ProofEvidenceAvailability), "proofEvidenceAvailability")]
     public void Enum_MembersMirrorSchema(Type enumType, string defName)
     {
         using var doc = LoadSchemaDoc();
@@ -241,6 +245,12 @@ public class VerificationResultSchemaTests
             Witness: witness,
             ConsumedSymbols: new[] { new ConsumedRef("Billing.Order", 42UL) },
             ConsumedProofs: new[] { new ConsumedRef("Billing.NonNegative", 7UL) },
+            ProofEvidence: new ProofEvidenceReport(
+                ProofEvidenceAvailability.Available,
+                [new ProofObligationEvidence(
+                    41, 7, false,
+                    [new ProofAssumption("where clause", 39, 9)],
+                    [])]),
             Tier: VcTier.Fast,
             BranchPath: new[] { new BranchStep(0, 1) },
             Trace: trace);

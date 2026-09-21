@@ -1,0 +1,845 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+public sealed class IntrinsicCallAnalyzerTests
+{
+    [Fact]
+    public void CollatedSort_UsesTheDeclaredCapabilityAndAStringSelector()
+    {
+        var diagnostics = Errors("""
+            module Test.CollatedSort
+
+            contextual Sort(values: List<String>): List<String>
+              using [Collation]
+              verify "Swedish" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
+            {
+              return values.sort(value => value, Collation);
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void CollatedSort_RefusesANonStringSelector()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.BadCollatedSort
+
+            contextual Sort(values: List<Integer>): List<Integer>
+              using [Collation]
+              verify "sample" { ([2, 1], "sv-SE") == [1, 2] }
+            {
+              return values.sort(value => value, Collation);
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`sort` with a collation requires a selector that returns `String`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(7, 10), diagnostic.Location);
+    }
+
+    [Fact]
+    public void CollatedSort_OnAKindThatDoesNotCarrySort_IsTheReceiverRuleAlone()
+    {
+        var diagnostics = Errors("""
+            module Test.IntegerCollatedSort
+
+            contextual Sort(n: Integer): Integer
+              using [Collation]
+              verify "sample" { (1, "sv-SE") == 1 }
+            {
+              return n.sort(value => value, Collation);
+            }
+            """);
+
+        var atCall = diagnostics.Where(d => d.Location.Line == 7).ToList();
+        var diagnostic = Assert.Single(atCall);
+        Assert.Equal("TRULIC2122", diagnostic.Code);
+        Assert.Contains("'sort' is not a member of 'Integer'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(diagnostics, d => d.Code == "TRULIC2120");
+    }
+
+    [Fact]
+    public void CollatedSort_OnAMap_IsTheCallContract()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.MapCollatedSort
+
+            contextual Sort(values: Map<String, String>): Map<String, String>
+              using [Collation]
+              verify "sample" { (Map<String, String> { }, "sv-SE") == Map<String, String> { } }
+            {
+              return values.sort(value => value, Collation);
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`sort` with a collation requires a `List` receiver.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(7, 10), diagnostic.Location);
+    }
+
+    [Fact]
+    public void Collation_CannotBeAnOrdinaryParameter()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.CollationParameter
+
+            pure Wrong(value: Collation): String
+              verify "sample" { ("sv-SE") == "x" }
+            {
+              return "x";
+            }
+            """));
+
+        Assert.Equal("TRULIC2004", diagnostic.Code);
+        Assert.Contains("contextual capability", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(new Ast.SourceLocation(3, 19), diagnostic.Location);
+    }
+
+    [Fact]
+    public void Collation_CannotBeAnExplicitContextualParameter()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.ContextualCollationParameter
+
+            contextual Wrong(value: Collation): String
+              using [Collation]
+              verify "sample" { ("sv-SE", "sv-SE") == "x" }
+            {
+              return "x";
+            }
+            """));
+
+        Assert.Equal("TRULIC2004", diagnostic.Code);
+        Assert.Equal("Type 'Collation' is a contextual capability and cannot be declared as domain data", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(3, 25), diagnostic.Location);
+    }
+
+    [Theory]
+    [InlineData("xx-XX", "locale is unavailable")]
+    [InlineData("sv-u-co-fake", "keyword 'fake' is unavailable")]
+    [InlineData("sv-SE-!", "identifier is malformed")]
+    public void CollationRow_RejectsAnIdentifierTheHostCannotResolve(
+        string identifier,
+        string reason)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.BadCollationRow
+
+            contextual Sort(values: List<String>): List<String>
+              using [Collation]
+              verify "bad" { (["a"], "{{identifier}}") == ["a"] }
+            {
+              return values.sort(value => value, Collation);
+            }
+            """));
+
+        Assert.Equal("TRULIC2114", diagnostic.Code);
+        Assert.Contains(reason, diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(new Ast.SourceLocation(5, 26), diagnostic.Location);
+    }
+
+    [Fact]
+    public void QualifiedValuePath_DoesNotRebindAnUntypedPatternBinderAsAnExample()
+    {
+        var diagnostics = Errors("""
+            module Test.QualifiedBinder
+
+            shape SampleShape { Items: Map<String, String> }
+            shape Bag { Sample: SampleShape }
+            shape Subject {
+              Items: Map<Integer, String>
+              example Sample { Items: Map<Integer, String> { 1: "x" } }
+            }
+            union Inner { Bagged(Value: Bag) }
+            union Outer { Holds(Value: Inner) }
+
+            pure Check(value: Outer): Boolean
+              verify "payload path" {
+                (Outer.Holds(Inner.Bagged(Bag {
+                  Sample: SampleShape { Items: Map<String, String> { "a": "x" } },
+                }))) == false
+              }
+            {
+              return match value {
+                Holds(Bagged(Subject)) => Subject.Sample.Items.remove("a").containsKey("a")
+                _ => false
+              };
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void QualifiedExampleField_ReportsItsOwnedGenericReceiverType()
+    {
+        var diagnostics = Errors("""
+            module Test.QualifiedExampleReceiver
+
+            shape Subject {
+              Items: List<Integer>
+
+              example Sample {
+                Items: [1]
+              }
+            }
+
+            pure Wrong(): Boolean
+              verify "sample" { () == false }
+            {
+              return Subject.Sample.Items.startsWith("a");
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal(
+            "`startsWith` requires a `String` receiver, and `Subject.Sample.Items` has type `List<Integer>`.",
+            diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(14, 10), diagnostic.Location);
+        Assert.Equal(36, diagnostic.Length);
+    }
+
+    [Fact]
+    public void MatchAndTableArguments_ReportExactKnownTypeMismatches()
+    {
+        var diagnostics = Errors("""
+            module Test.BranchArguments
+
+            pure WrongMatch(flag: Boolean): Boolean
+              verify "sample" { (true) == false }
+            {
+              return "alpha".startsWith(match flag {
+                true => 1
+                false => 2
+              });
+            }
+            pure WrongTable(flag: Boolean): Boolean
+              verify "sample" {
+                (true) == false
+                (false) == false
+              }
+            {
+              return "alpha".startsWith(table (flag) {
+                (true) => 1
+                (false) => 2
+              });
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            match =>
+            {
+                Assert.Equal("TRULIC2120", match.Code);
+                Assert.Equal(
+                    "`startsWith` requires a `String` argument, and `match …` has type `Integer`.",
+                    match.Message);
+                Assert.Equal(new Ast.SourceLocation(6, 10), match.Location);
+                Assert.Equal(1, match.Length);
+            },
+            table =>
+            {
+                Assert.Equal("TRULIC2120", table.Code);
+                Assert.Equal(
+                    "`startsWith` requires a `String` argument, and `table (…)` has type `Integer`.",
+                    table.Message);
+                Assert.Equal(new Ast.SourceLocation(17, 10), table.Location);
+                Assert.Equal(1, table.Length);
+            });
+    }
+
+    [Fact]
+    public void ConditionalReceiverAndArgument_ReportExactKnownTypeMismatches()
+    {
+        var diagnostics = Errors("""
+            module Test.ConditionalIntrinsics
+
+            pure WrongReceiver(flag: Boolean): Boolean
+              verify "sample" { (true) == false }
+            {
+              return (if (flag) { 1 } else { 2 }).startsWith("1");
+            }
+
+            pure WrongArgument(flag: Boolean): Boolean
+              verify "sample" { (true) == false }
+            {
+              return "alpha".startsWith(if (flag) { 1 } else { 2 });
+            }
+
+            pure UnknownBranch(flag: Boolean): Boolean
+              verify "sample" { (true) == false }
+            {
+              let ignored = (if (flag) { "alpha" } else { [] }).startsWith("a");
+              return false;
+            }
+
+            pure DifferentBranches(flag: Boolean): Boolean
+              verify "sample" { (true) == false }
+            {
+              let ignored = (if (flag) { "alpha" } else { 2 }).startsWith("a");
+              return false;
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            receiver =>
+            {
+                Assert.Equal("TRULIC2120", receiver.Code);
+                Assert.Equal(
+                    "`startsWith` requires a `String` receiver, and `if (…)` has type `Integer`.",
+                    receiver.Message);
+                Assert.Equal(new Ast.SourceLocation(6, 11), receiver.Location);
+                Assert.Equal(43, receiver.Length);
+            },
+            argument =>
+            {
+                Assert.Equal("TRULIC2120", argument.Code);
+                Assert.Equal(
+                    "`startsWith` requires a `String` argument, and `if (…)` has type `Integer`.",
+                    argument.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 10), argument.Location);
+                Assert.Equal(46, argument.Length);
+            });
+    }
+
+    [Fact]
+    public void StringPredicates_RefuseWrongReceiverAndArgumentTypes()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            pure WrongReceiver(n: Integer): Boolean
+              verify "sample" { (1) == false }
+            {
+              return n.startsWith("1");
+            }
+
+            pure WrongArgument(s: String): Boolean
+              verify "sample" { ("x") == false }
+            {
+              return s.endsWith(1);
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2122", diagnostic.Code);
+                Assert.Equal(
+                    "'startsWith' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
+                    diagnostic.Message);
+                Assert.Equal(6, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(1, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal("`endsWith` requires a `String` argument, and `1` has type `Integer`.", diagnostic.Message);
+                Assert.Equal(12, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(13, diagnostic.Length);
+            });
+    }
+
+    [Fact]
+    public void StringLiteralIdentity_RejectsWrongFamiliesAndShadowedExactSlots()
+    {
+        var diagnostics = Errors("""
+            module Test.StringIdentity
+
+            type String: Integer
+
+            pure WrongFamily(): List<String>
+              verify "sample" { () == [] }
+            {
+              return "a".distinct();
+            }
+
+            pure WrongSlot(value: String): Boolean
+              verify "sample" { (1) == false }
+            {
+              return "x".startsWith(value);
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal("`distinct` requires a `List<T>` receiver, and `\"a\"` has type `String`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(8, 10), diagnostic.Location);
+                Assert.Equal(14, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal("`startsWith` requires a `String` argument, and `value` has type `String`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(14, 10), diagnostic.Location);
+                Assert.Equal(21, diagnostic.Length);
+            });
+    }
+
+    [Fact]
+    public void Slice_RefusesWrongArityAndBothWrongArgumentTypes()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            pure WrongArity(s: String): String
+              verify "sample" { ("abc") == "abc" }
+            {
+              return s.slice(1);
+            }
+
+            pure WrongTypes(s: String): String
+              verify "sample" { ("abc") == "abc" }
+            {
+              return s.slice("one", false);
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal("`slice` takes 2 arguments, and this call passes 1.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+                Assert.Equal(10, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal("`slice` requires an `Integer` argument at position 1, and `\"one\"` has type `String`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
+                Assert.Equal(21, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal("`slice` requires an `Integer` argument at position 2, and `false` has type `Boolean`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
+                Assert.Equal(21, diagnostic.Length);
+            });
+    }
+
+    [Fact]
+    public void CollectionIntrinsics_RefuseInvalidReceiverShapesAndKeyTypes()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            trait Auditable {
+              Key: String
+            }
+
+            pure LastArity(items: List<Integer>): Option<Integer>
+              verify "sample" { ([1]) == Some(1) }
+            {
+              return items.last(1);
+            }
+
+            pure DistinctTrait(items: List<Auditable>): Integer
+              verify "sample" { ([]) == 0 }
+            {
+              return items.distinct().length;
+            }
+
+            pure FlatIntegers(items: List<Integer>): List<Integer>
+              verify "sample" { ([]) == [] }
+            {
+              return items.flatten;
+            }
+
+            pure RemoveFromList(items: List<Integer>): List<Integer>
+              verify "sample" { ([1]) == [1] }
+            {
+              return items.remove(1);
+            }
+
+            pure WrongMapKey(items: Map<String, Integer>): Map<String, Integer>
+              verify "sample" { (Map<String, Integer> { }) == Map<String, Integer> { } }
+            {
+              return items.remove(1);
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2122", diagnostic.Code);
+                Assert.Equal(
+                    "'remove' is not a member of 'List'. 'List' carries add, all, any, contains, distinct, drop and 18 more (the reference lists them).",
+                    diagnostic.Message);
+                Assert.Equal(28, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(1, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal("`last` takes 0 arguments, and this call passes 1.", diagnostic.Message);
+                Assert.Equal(10, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(13, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal(
+                    "`distinct` requires an element type with declared equality, and `Auditable` has none.",
+                    diagnostic.Message);
+                Assert.Equal(16, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(16, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal(
+                    "`flatten` requires a `List<List<T>>` receiver, and `items` has type `List<Integer>`.",
+                    diagnostic.Message);
+                Assert.Equal(22, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(13, diagnostic.Length);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("TRULIC2120", diagnostic.Code);
+                Assert.Equal("`remove` requires a `String` key, and `1` has type `Integer`.", diagnostic.Message);
+                Assert.Equal(34, diagnostic.Location.Line);
+                Assert.Equal(10, diagnostic.Location.Column);
+                Assert.Equal(15, diagnostic.Length);
+            });
+    }
+
+    [Fact]
+    public void Distinct_RequiresTheDeclaredCallForm()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            pure Unique(items: List<Integer>): List<Integer>
+              verify "sample" { ([1]) == [1] }
+            {
+              return items.distinct;
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`distinct` must be called with parentheses.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+        Assert.Equal(14, diagnostic.Length);
+    }
+
+    [Fact]
+    public void ExampleValuePath_UsesTheDeclaredFieldType()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            shape Subject {
+              Label: String
+              example Sample { Label: "abc" }
+            }
+
+            pure LastLabel(): String
+              verify "sample" { () == "abc" }
+            {
+              return Subject.Sample.Label.last;
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal(
+            "`last` requires a `List<T>` receiver, and `Subject.Sample.Label` has type `String`.",
+            diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(11, 10), diagnostic.Location);
+        Assert.Equal(25, diagnostic.Length);
+    }
+
+    [Fact]
+    public void GenericFunctionResults_ComposeWithCollectionIntrinsics()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            pure Items(): List<Integer> verify "items" { () == [1, 2, 1] } { return [1, 2, 1]; }
+            pure Index(): Map<String, Integer>
+              verify "index" { () == Map<String, Integer> { "x": 1 } }
+            { return Map<String, Integer> { "x": 1 }; }
+            pure Final(): Option<Integer> verify "final" { () == Some(1) } { return Items().last; }
+            pure Unique(): List<Integer> verify "unique" { () == [1, 2] } { return Items().distinct(); }
+            pure Without(): Map<String, Integer>
+              verify "without" { () == Map<String, Integer> { } }
+            { return Index().remove("x"); }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void Arguments_UseSlotCompatibilityAndKeepSiblingAliasesNominal()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            type CustomerId: String
+            type OrderId: String
+
+            pure WideSlice(value: String, start: Int32): String
+              verify "slice" { ("abc", 1) == "b" }
+            { return value.slice(start, 1); }
+            pure WideRemove(values: Map<Integer, String>, key: Int32): Map<Integer, String>
+              verify "remove" { (Map<Integer, String> { 1: "x" }, 1) == Map<Integer, String> { } }
+            {
+              return values.remove(key);
+            }
+            pure WrongAlias(values: Map<CustomerId, String>, key: OrderId): Map<CustomerId, String>
+              verify "sample" { (Map<CustomerId, String> { }, "x") == Map<CustomerId, String> { } }
+            {
+              return values.remove(key);
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`remove` requires a `CustomerId` key, and `key` has type `OrderId`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(17, 10), diagnostic.Location);
+        Assert.Equal(18, diagnostic.Length);
+    }
+
+    [Fact]
+    public void CollectionAliases_KeepReceiverShapeAndDeclaredEquality()
+    {
+        var diagnostics = Errors("""
+            module Test.Intrinsics
+
+            trait Auditable { Key: String }
+            type AuditRows: List<Auditable>
+            type Numbers: List<Integer>
+            type Batches: List<Numbers>
+            type Index: Map<String, Integer>
+
+            pure Final(values: Numbers): Option<Integer>
+              verify "final" { ([1]) == Some(1) }
+            { return values.last; }
+            pure Flat(values: Batches): List<Integer>
+              verify "flat" { ([]) == [] }
+            { return values.flatten; }
+            pure Without(values: Index): Map<String, Integer>
+              verify "without" { (Map<String, Integer> { }) == Map<String, Integer> { } }
+            { return values.remove("x"); }
+            pure Unique(values: AuditRows): List<Auditable>
+              verify "unique" { ([]) == [] }
+            { return values.distinct(); }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`distinct` requires an element type with declared equality, and `Auditable` has none.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(20, 10), diagnostic.Location);
+        Assert.Equal(17, diagnostic.Length);
+    }
+
+    [Fact]
+    public void IndexedAndCollectionLambdaReceivers_UseTheirElementTypes()
+    {
+        var diagnostics = Errors("""
+            module Test.IntrinsicElements
+
+            pure Indexed(rows: List<Integer>): Option<Integer>
+              verify "sample" { ([1]) == Some(1) }
+            {
+              return rows[0].last;
+            }
+
+            pure Lambda(values: List<Bytes>): List<String>
+              verify "sample" { ([Bytes.Empty]) == [""] }
+            {
+              return values.map(value => value.slice(0, 1));
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            lambda =>
+            {
+                Assert.Equal("TRULIC2118", lambda.Code);
+                Assert.Equal("'slice' is not a member of 'Bytes'. A byte string is a binary value, not a sequence to work through; it carries contains, drop, get, length, reverse, take.", lambda.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 30), lambda.Location);
+                Assert.Equal(1, lambda.Length);
+            },
+            indexed =>
+            {
+                Assert.Equal("TRULIC2120", indexed.Code);
+                Assert.Equal("`last` requires a `List<T>` receiver, and `rows[0]` has type `Integer`.", indexed.Message);
+                Assert.Equal(new Ast.SourceLocation(6, 10), indexed.Location);
+                Assert.Equal(12, indexed.Length);
+            });
+    }
+
+    [Fact]
+    public void ImportedAliasParts_KeepDeclaredEqualityAndNominalIdentity()
+    {
+        var diagnostics = Errors(
+            """
+            module Test.Equality
+
+            trait Auditable { Key: String }
+            """,
+            """
+            module Test.Library
+            import Test.Equality { Auditable }
+
+            type AuditRows: List<Auditable>
+            type Key: String
+            type Store: Map<Key, Integer>
+
+            pure Empty(): Store
+              verify "empty" { () == Map<Key, Integer> { } }
+            { return Map<Key, Integer> { }; }
+            """,
+            """
+            module Test.Consumer
+            import Test.Library { AuditRows, Store, Empty }
+
+            type Key: Integer
+
+            pure Unique(rows: AuditRows): AuditRows
+              verify "empty" { ([]) == [] }
+            {
+              return rows.distinct();
+            }
+
+            pure Remove(values: Store, key: Key): Store
+              verify "empty" { (Empty(), 1) == Empty() }
+            {
+              return values.remove(key);
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            equality =>
+            {
+                Assert.Equal("TRULIC2120", equality.Code);
+                Assert.Equal("`distinct` requires an element type with declared equality, and `Auditable` has none.", equality.Message);
+                Assert.Equal(new Ast.SourceLocation(9, 10), equality.Location);
+                Assert.Equal(15, equality.Length);
+            },
+            identity =>
+            {
+                Assert.Equal("TRULIC2120", identity.Code);
+                Assert.Equal("`remove` requires a `Key` key, and `key` has type `Key`.", identity.Message);
+                Assert.Equal(new Ast.SourceLocation(15, 10), identity.Location);
+                Assert.Equal(18, identity.Length);
+            });
+    }
+
+    [Fact]
+    public void ImportedAliasContinuation_IgnoresAHiddenLocalNamesake()
+    {
+        var diagnostics = Errors(
+            """
+            module Shared
+
+            shape Order { Name: String }
+            type ItemList: List<Order>
+            type Orders: ItemList
+            """,
+            """
+            module Consumer
+
+            import Shared { Order, Orders }
+            type ItemList: Bytes
+
+            pure Count(items: Orders): Integer
+              verify "empty" { ([]) == 0 }
+            {
+              return items.fold(0, count => _ => count + 1);
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void AggregateLambdaParameters_UseSeedAndElementTypes()
+    {
+        var diagnostics = Errors("""
+            module Test.AggregateIntrinsics
+
+            pure Fold(values: List<Bytes>): Bytes
+              verify "empty" { ([]) == Bytes.Empty }
+            {
+              return values.fold(Bytes.Empty, acc => item => acc.slice(0, 1) + item.slice(0, 1));
+            }
+            pure Reduce(values: List<Bytes>): Bytes
+              verify "one" { ([Bytes.Empty]) == Bytes.Empty }
+            {
+              return values.reduce(left => right => left.slice(0, 1) + right.slice(0, 1));
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 6, 50),
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 6, 68),
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 11, 41),
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 11, 60));
+    }
+
+    [Fact]
+    public void MapValues_PropertyAndCallBindTheValueType()
+    {
+        var diagnostics = Errors("""
+            module Test.MapValueIntrinsics
+
+            pure Property(values: Map<String, Bytes>): List<String>
+              verify "empty" { (Map<String, Bytes> { }) == [] }
+            {
+              return values.values.map(value => value.slice(0, 1));
+            }
+            pure Call(values: Map<String, Bytes>): List<String>
+              verify "empty" { (Map<String, Bytes> { }) == [] }
+            {
+              return values.values().map(value => value.slice(0, 1));
+            }
+            """);
+
+        Assert.Collection(
+            diagnostics,
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 6, 37),
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 11, 39));
+    }
+
+    private static void AssertBytesSliceDiagnostic(
+        Trulic.Compiler.Diagnostics.Diagnostic diagnostic, int line, int column)
+    {
+        Assert.Equal("TRULIC2118", diagnostic.Code);
+        Assert.Equal("'slice' is not a member of 'Bytes'. A byte string is a binary value, not a sequence to work through; it carries contains, drop, get, length, reverse, take.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(line, column), diagnostic.Location);
+        Assert.Equal(1, diagnostic.Length);
+    }
+
+    private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(params string[] sources)
+    {
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        return SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+    }
+}

@@ -24,4 +24,16 @@ public static class TrulicSort
         if (keySelector is null) throw new ArgumentNullException(nameof(keySelector));
         return source.OrderBy(keySelector, TrulicOrdering.ComparerOf<TKey>());
     }
+
+    /// <summary>Stable ascending sort by a text key in the supplied linguistic order.</summary>
+    public static IEnumerable<TSource> TrulicSortBy<TSource>(
+        this IEnumerable<TSource> source,
+        Func<TSource, string> keySelector,
+        Collation collation)
+    {
+        if (source is null) throw new ArgumentNullException(nameof(source));
+        if (keySelector is null) throw new ArgumentNullException(nameof(keySelector));
+        if (collation is null) throw new ArgumentNullException(nameof(collation));
+        return collation.Apply(source, keySelector);
+    }
 }

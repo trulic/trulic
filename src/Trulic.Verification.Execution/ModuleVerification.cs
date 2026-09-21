@@ -93,14 +93,31 @@ public enum VerificationFailureReason
     SolverIncomplete,
 
     /// <summary>
-    /// The obligation reaches an operator this tier cannot state over the
-    /// operands it was given, so the outcome is <c>Refused</c> carrying this
-    /// reason. A widenable "can't-yet": the claim may be true and the encoder is
-    /// what is narrow. Covers a non-exact <c>Decimal</c> operation, a construct
-    /// the translator has no case for, and an ORDERING the tier cannot state —
-    /// over a sort it cannot order (a <c>String</c>, a <c>DateTime</c>, a shape,
-    /// an entity, a list or a map), over a pair with no common sort, or over two
-    /// timeline names that disagree (#908).
+    /// The obligation reaches a construct this tier cannot state, so the
+    /// outcome is <c>Refused</c> carrying this reason. Covers a non-exact
+    /// <c>Decimal</c> operation, a construct the translator has no case for,
+    /// and an ORDERING the tier cannot state — over a sort it cannot order (a
+    /// <c>String</c>, a <c>DateTime</c>, a shape, an entity, a list or a map),
+    /// over a pair with no common sort, or over two timeline names that
+    /// disagree (#908).
+    /// <para>
+    /// The family is NOT uniformly widenable, and reading it as such is the
+    /// mistake #897 found in <see cref="EqualityInexpressible"/>. Most of what
+    /// it carries is a "can't-yet" — the claim may be true and the encoder is
+    /// what is narrow. Some of it is permanent by a language decision: reading a
+    /// civil component off a temporal value is not linear integer arithmetic
+    /// (ADR-0029), and a non-exact <c>Decimal</c> division would let the solver
+    /// accept a model the runtime rounds or rejects (#268), so a wider encoder
+    /// would make those answers wrong rather than better.
+    /// </para>
+    /// <para>
+    /// Which is which is not read off this member. The dogfooded
+    /// <c>RefusalOwnershipOf</c> in
+    /// <c>src/Trulic.Verification/SmtEncodingPolicy.trulic</c> classifies each
+    /// refusal CAUSE as encoder-owned or language-intended, and the refusal
+    /// census ranks demand by that. This member says what the tier could not
+    /// state; that policy says whether stating it is work worth doing.
+    /// </para>
     /// <para>
     /// Every decline OF THE COMPARISON carries this reason — all three exits of
     /// the ordering path. It is not a claim about every proof whose operator is
@@ -111,10 +128,13 @@ public enum VerificationFailureReason
     /// the operand's fault rather than the operator's.
     /// </para>
     /// <para>
-    /// The rule is about what the OPERATOR asked for, so the converse does not
-    /// follow either: <see cref="EqualityInexpressible"/> still answers for a
-    /// decline that is neither an ordering nor an <c>==</c>, such as
-    /// <c>DateTime</c> arithmetic.
+    /// A decline that is neither an ordering nor an <c>==</c> carries this
+    /// reason too — <c>DateTime</c> arithmetic, a projection the tier cannot
+    /// model such as a civil component of a date (ADR-0029), a slot whose
+    /// written term names a different timeline, a member whose receiver does
+    /// not encode as a sequence. Each is a construct the tier cannot state,
+    /// which is what this reason says. <see cref="EqualityInexpressible"/>
+    /// answers for an <c>==</c> and for nothing else.
     /// </para>
     /// </summary>
     RefusedOperator,
@@ -133,12 +153,20 @@ public enum VerificationFailureReason
     DefectFreedomUnproven,
 
     /// <summary>
-    /// The VC is well-formed and within the encoder substrate's scope, but
-    /// the discharge path that would close it is implementation-deferred —
-    /// the result is honestly <c>Unverified</c> rather than silently
-    /// <c>Verified</c>. Used today by the invariant-preservation generator
-    /// when an arrow's field-assignment set overlaps the check's
-    /// referenced-field set; will retire as the SMT discharge path lands.
+    /// The claim is well-formed and within the tier's scope, but the discharge
+    /// path that would close it is implementation-deferred — the result is
+    /// honestly not <c>Verified</c> rather than silently <c>Verified</c>.
+    /// <para>
+    /// Three paths report it. The invariant-preservation generator, when an
+    /// arrow's field-assignment set overlaps the check's referenced-field set;
+    /// that use will retire as the SMT discharge path lands. The conjecture
+    /// sampler, when its interpreter meets a construct it has no case for. And
+    /// the sampler again when it reaches no verdict at all — a binding no
+    /// generator covers yet (#279), or a run where no sample reached the
+    /// assertions. The last two are <c>Refused</c> rather than
+    /// <c>Unverified</c>, and <c>State</c> is what carries that difference:
+    /// this reason says only that nothing was discharged.
+    /// </para>
     /// </summary>
     DischargeDeferred,
 
@@ -153,6 +181,23 @@ public enum VerificationFailureReason
     /// the bundled impl.
     /// </summary>
     ExternTaint,
+
+    /// <summary>
+    /// The claim reaches a body the tier cannot read, and the callee is not an
+    /// <c>extern</c>. For a <c>proof</c> that is a call into an imported pure
+    /// helper this tier does not yet inline (#66); for a <c>conjecture</c> it is
+    /// a target that declares no body for the interpreter to run. Nothing here
+    /// is permanent: a readable body closes it. The outcome is <c>Refused</c>
+    /// carrying this reason.
+    /// <para>
+    /// Distinct from <see cref="RefusedOperator"/> on purpose. A reader who
+    /// ranks demand by reason must be able to tell "the tier cannot state this
+    /// operator" from "the tier cannot see this body": the two are closed by
+    /// different work. Distinct from <see cref="ExternTaint"/> for the opposite
+    /// reason — that one is a can't-ever.
+    /// </para>
+    /// </summary>
+    OutOfModuleCall,
 
     /// <summary>
     /// The obligation's subject is a <em>recursive envelope</em> — a
@@ -179,6 +224,13 @@ public enum VerificationFailureReason
     /// declared equality, so the outcome is <c>Refused</c> carrying this reason.
     /// A widenable "can't-yet": a datatype / sequence encoding for the position
     /// closes it.
+    /// <para>
+    /// The reason is the EQUALITY family and nothing else: every refusal it
+    /// carries is raised while an <c>==</c> is expanded. A refusal the encoder
+    /// raises anywhere else — an ordering, a projection, an operand, a slot —
+    /// carries <see cref="RefusedOperator"/>, which is what makes a count of
+    /// this reason a count of demand for a datatype or sequence encoding.
+    /// </para>
     /// </summary>
     EqualityInexpressible,
 

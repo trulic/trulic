@@ -75,12 +75,12 @@ public abstract record SeverityParse
             case "Recognized":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Recognized");
-                ConfigSeverity Value = default!;
+                global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity Value = default!;
                 var __present_Value = map.TryGetValue("Value", out var __raw_Value);
                 if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = ConfigSeverity.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
+                    var __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
                     if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }

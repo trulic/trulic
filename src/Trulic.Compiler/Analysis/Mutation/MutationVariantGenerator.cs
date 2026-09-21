@@ -59,7 +59,7 @@ internal static class MutationVariantGenerator
             if (root.Kind == CodeRootKind.RejectionPayload)
                 AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
 
-            var sites = BoundSites.Collect(root, ctx.Analysis, IsCandidate);
+            var sites = BoundSites.CollectMemberOperations(root, ctx.Analysis, IsCandidate);
             if (sites.Count == 0) continue;
             // BoundSites RECONSTRUCTS the tree for a root that mentions `self`
             // (SelfFieldNormalizer) — its sites then live in a parallel graph
@@ -68,14 +68,19 @@ internal static class MutationVariantGenerator
             if (!ReferenceEquals(sites[0].Root, root.Node)) continue;
 
             foreach (var site in sites)
+            {
                 AddSiteVariants(ctx, site, root.TargetFqn);
+            }
         }
 
         return ctx.Results;
     }
 
     private static bool IsCandidate(AstNode node) =>
-        node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or RejectStatement;
+        node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or MatchExpr
+            or RejectStatement
+            or MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 }
+            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
 
     /// <summary>
     /// Dispatch one selected site to the edit operators that claim its node
@@ -109,10 +114,82 @@ internal static class MutationVariantGenerator
             case TableExpr table:
                 AddTableCellFlips(ctx, table, site.Scope, targetFqn);
                 break;
+            case MatchExpr match:
+                AddMatchArmResultSteps(ctx, match, site, targetFqn);
+                break;
             case RejectStatement reject:
                 AddRejectionSwaps(ctx, reject.Error, site.Scope, targetFqn);
                 break;
+            case MemberAccessExpr or QualifiedIdentifierExpr or CallExpr:
+                AddIntrinsicReplacement(ctx, site, targetFqn);
+                break;
         }
+    }
+
+    private static void AddIntrinsicReplacement(Context ctx, BoundSite site, string targetFqn)
+    {
+        var operation = IntrinsicOperations.Resolve(site, ctx.Analysis);
+        if (operation is { CollectionContract: not null, ResolvedCollectionReceiver.Element: { } element }
+            && IntrinsicCallSignatures.IsCollatedSort(operation.Member.MemberName, operation.Arguments.Count)
+            && site.Node is CallExpr call
+            && call.Arguments[0] is LambdaExpr selector
+            && ExpressionTypes.CollectionLambdaResult(selector, element, site, ctx.Analysis) is { } selectorResult
+            && ctx.Analysis.ResolveBaseType(selectorResult)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "String" }
+            && call.Arguments[1] is IdentifierExpr { Name: "Collation" }
+            && operation.ArgumentTypes[1] is { } capability
+            && ctx.Analysis.ResolveBaseType(capability)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Collation" })
+        {
+            var target = TrulicExpressionFormatter.Format(call.Target);
+            var selectorText = $"{selector.Parameter} => {TrulicExpressionFormatter.Format(selector.Body)}";
+            Emit(
+                ctx, call, call with { Arguments = [call.Arguments[0]] },
+                MutationOp.CollationCapabilityElision, targetFqn,
+                $"{target}({selectorText}, {TrulicExpressionFormatter.Format(call.Arguments[1])})",
+                $"{target}({selectorText})");
+            return;
+        }
+        if (operation is not { IsAccepted: true, Signature: not null }) return;
+        var member = operation.Member;
+        var signature = operation.Signature;
+
+        AstNode? replacement = signature.MutationKind switch
+        {
+            IntrinsicMutationKind.ReplaceMember => RenameMember(site.Node, signature.MutationMember!),
+            IntrinsicMutationKind.ReplaceWithReceiver =>
+                UnwrapReceiver(member.Object, operation.AliasHops),
+            IntrinsicMutationKind.ReplaceWithHead => RenameMember(site.Node, "head"),
+            IntrinsicMutationKind.ReverseResult =>
+                new MemberAccessExpr(site.Node, "reverse", site.Node.Location),
+            _ => null,
+        };
+        if (replacement is null) return;
+        Emit(
+            ctx,
+            site.Node,
+            replacement,
+            MutationOp.IntrinsicCallReplacement,
+            targetFqn,
+            TrulicExpressionFormatter.Format(site.Node),
+            TrulicExpressionFormatter.Format(replacement));
+    }
+
+    private static AstNode? RenameMember(AstNode node, string replacement) => node switch
+    {
+        MemberAccessExpr member => member with { MemberName = replacement },
+        QualifiedIdentifierExpr path => path with
+        {
+            Parts = [.. path.Parts.Take(path.Parts.Count - 1), replacement],
+        },
+        CallExpr call when RenameMember(call.Target, replacement) is { } target =>
+            call with { Target = target },
+        _ => null,
+    };
+
+    private static AstNode UnwrapReceiver(AstNode receiver, int aliasHops)
+    {
+        for (var i = 0; i < aliasHops; i++)
+            receiver = new MemberAccessExpr(receiver, "Value", receiver.Location);
+        return receiver;
     }
 
     // ---- Operator swaps -------------------------------------------------------
@@ -221,14 +298,52 @@ internal static class MutationVariantGenerator
                     break;
                 }
                 case QualifiedIdentifierExpr or IdentifierExpr:
-                    AddVariantCellStep(ctx, row.Result, scope, targetFqn);
+                    AddVariantCellStep(ctx, row.Result, scope, targetFqn, MutationOp.TableCellFlip);
                     break;
             }
         }
     }
 
+    // ---- Match-arm result steps ------------------------------------------------
+
+    /// <summary>
+    /// Step each <c>match</c> arm's RESULT the same way
+    /// <see cref="AddTableCellFlips"/> steps a decision-table output cell: a
+    /// zero-payload union variant moves to the next declared zero-payload
+    /// variant, cyclically. An arm is a one-column row, so the cell mechanism
+    /// is reused whole and only the operator name differs.
+    /// <para>
+    /// The arm's own scope — the outer scope extended with the pattern's
+    /// payload bindings — is what a result resolves against, so the scopes come
+    /// from <see cref="BoundSites.BranchResults"/> rather than from the match's
+    /// enclosing site: an arm that BINDS a name spelled like a variant
+    /// (<c>Some(Normal) =&gt; Normal</c>) must decline, and only the arm scope
+    /// says so. A body whose type cannot be positively determined — a
+    /// payload-carrying variant, a call, a literal, a computed expression — is
+    /// declined by the cell mechanism itself.
+    /// </para>
+    /// </summary>
+    private static void AddMatchArmResultSteps(
+        Context ctx, MatchExpr match, BoundSite site, string targetFqn)
+    {
+        foreach (var branch in BoundSites.BranchResults(
+            match, site.Scope, site.Types, ctx.Analysis))
+        {
+            // The parser wraps an expression-bodied arm in an ExprStatement. A
+            // block-bodied arm is a Block, which carries no single result THIS
+            // operator reads: its statements may well end in a variant, and
+            // reaching into them is a different edit, pinned as a decline by
+            // MutationMatchArmTests.BlockBodiedArm_DeclinesTheStep.
+            var result = branch.Node is ExprStatement wrapped ? wrapped.Expression : branch.Node;
+            if (result is not (QualifiedIdentifierExpr or IdentifierExpr)) continue;
+            AddVariantCellStep(
+                ctx, result, branch.Scope, targetFqn, MutationOp.MatchArmResultStep);
+        }
+    }
+
     private static void AddVariantCellStep(
-        Context ctx, AstNode cell, IReadOnlyDictionary<string, string> scope, string targetFqn)
+        Context ctx, AstNode cell, IReadOnlyDictionary<string, string> scope, string targetFqn,
+        MutationOp op)
     {
         var reference = ResolveVariantReference(ctx, cell, scope);
         if (reference is not { } r) return;
@@ -246,7 +361,7 @@ internal static class MutationVariantGenerator
 
         var replacement = RenameVariant(cell, next);
         if (replacement is null) return;
-        Emit(ctx, cell, replacement, MutationOp.TableCellFlip, targetFqn,
+        Emit(ctx, cell, replacement, op, targetFqn,
             TrulicExpressionFormatter.Format(cell), TrulicExpressionFormatter.Format(replacement));
     }
 

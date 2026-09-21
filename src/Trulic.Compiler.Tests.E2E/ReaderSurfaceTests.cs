@@ -83,6 +83,15 @@ public class ReaderSurfaceTests
                 + "table needs is a crossing of the REGISTRY against the index owner, which the "
                 + "class already carries; a member pin is the wrong instrument here and inventing "
                 + "one to clear this row would be the shape this gate refuses",
+            ["SelfReceiverMemberAgreementTests"] =
+                "a test class rather than a helper, and the table that brings it into this set is "
+                + "a GRID rather than a disposition: one spelling after the receiver's dot beside "
+                + "the KIND its position asks for, which reads as a category with a sentence. Its "
+                + "MEMBERS are its own tests, so a row naming the test that pins each one would "
+                + "name itself. What the grid needs is its cells crossed against the builder and "
+                + "against an independent oracle, which the class runs in both directions "
+                + "already; a member pin is the wrong instrument here and writing one to clear "
+                + "this row would be the shape this gate refuses",
             ["QualifiedCallHeadConvergenceTests"] =
                 "the same, and it is the reader that made the sentence-by-name bound visible: its "
                 + "disposition spells the sentence `Why`, so it was invisible while an identical "

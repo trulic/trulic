@@ -1,0 +1,399 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// The sampler's interpreter reads a <c>match</c> (#897). Each case drives one
+/// arm form through the whole sampler, and each fixture is built so the form is
+/// LOAD-BEARING: a guard the interpreter dropped, or an enclosing name it
+/// failed to keep in scope, changes the outcome rather than passing quietly.
+/// <para>
+/// The forms this tier does not read are here too, with the outcome each one
+/// produces — a union binding stops before the interpreter, and an unread
+/// pattern stops inside it. Both are `Unverified`/`Refused`, never a
+/// counter-example: a form the interpreter cannot evaluate says nothing about
+/// the author's claim.
+/// </para>
+/// <para>
+/// Every fixture is a program the toolchain BUILDS, and the last two cases
+/// drive the gate that establishes it. That matters here more than usual: a
+/// bare identifier arm reads as a catch-all to a careless interpreter and as a
+/// specific value to Trulic, so a fixture holding one would pin arm-selection
+/// semantics over a program the emitter refuses.
+/// </para>
+/// </summary>
+public class ConjectureSamplerMatchTests : IDisposable
+{
+    private readonly List<string> _tempDirs = [];
+
+    public void Dispose()
+    {
+        foreach (var dir in _tempDirs)
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    /// Sample one fixture, GATED — in two halves, because one half cannot see
+    /// what the other catches.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Analysis, at ANY severity.</b> An error is not the only refusal
+    /// that matters. <c>TRULIC2102</c> — "the unguarded arms cover only
+    /// specific VALUES" — is a WARNING, and a fixture carrying it is a program
+    /// whose emitted C# throws on an uncovered input. A gate reading
+    /// <c>Severity == Error</c> passes it, so this one admits no diagnostic at
+    /// all.</para>
+    /// <para><b>Emit, through the real pipeline.</b>
+    /// <c>SemanticAnalyzer.Analyze</c> NEVER EMITS, so an arm the emitter
+    /// cannot lower (<c>TRULIC0001</c>, "the name does not exist in the current
+    /// context") is invisible to it at every severity. Each fixture therefore
+    /// runs through <see cref="VerifyRunner"/>, which emits, compiles and
+    /// executes, and its happy-path <c>verify</c> row must report
+    /// <c>Verified</c>: a fixture that does not compile produces no such row,
+    /// so the assertion cannot pass over a program that does not build.</para>
+    /// <para>Only the <c>verify</c> rows are judged. A fixture's
+    /// <c>conjecture</c> may be deliberately false, and judging it here would
+    /// make the gate contradict the case it gates.
+    /// <see cref="TheGate_RejectsAFixtureTheEmitterCannotLower"/> drives both
+    /// halves red.</para>
+    /// </remarks>
+    private ConjectureSampler.Result Sample(string source, ulong seed = 0xC0FFEE)
+    {
+        var module = Gate(source);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
+        return ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed, caseCount: 50);
+    }
+
+    /// <summary>The two-half gate above, on its own, so a case can drive it.</summary>
+    private ModuleDecl Gate(string source)
+    {
+        var module = TrulicParser.Parse(source);
+
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Select(d => $"{d.Severity} {d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(diagnostics.Count == 0,
+            "A sampler fixture must be a program the compiler accepts with no diagnostic of ANY "
+            + "severity; got: " + string.Join(" | ", diagnostics));
+
+        var dir = Path.Combine(
+            Path.GetTempPath(), "trulic-sampler-match-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        _tempDirs.Add(dir);
+        File.WriteAllText(Path.Combine(dir, "fixture.trulic"), source);
+
+        var run = VerifyRunner.Run(dir);
+        // A claim row is named for its kind; a `verify` row is named for the
+        // function that owns it. Excluding the two claim kinds rather than
+        // matching a verify prefix keeps a NEW claim kind from reading as a
+        // verify row that was never judged.
+        var verifyRows = run.Results
+            .Where(r => !r.EntryName.StartsWith("proof_", StringComparison.Ordinal)
+                && !r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal))
+            .ToList();
+        Assert.True(verifyRows.Count > 0,
+            "A sampler fixture must EMIT and COMPILE, evidenced by its happy-path verify row "
+            + "running. No verify row ran, so the pipeline stopped before execution; got: "
+            + string.Join(" | ", run.Diagnostics.Select(d => $"{d.Severity} {d.Code}: {d.Message}")));
+        Assert.All(verifyRows, row => Assert.Equal(VerificationState.Verified, row.State));
+
+        return module;
+    }
+
+    [Fact]
+    public void LiteralAndWildcardArms_Sample()
+    {
+        // The claim restates the match as an `if`, a form the interpreter
+        // already read. So the case measures the MATCH: before this change the
+        // row was Unverified naming `MatchExpr`.
+        var r = Sample("""
+            module Test.ScalarMatchConjecture
+
+            pure Bucket(n: Integer): Integer
+              verify "the zero bucket" { (0) == 10 }
+              conjecture "the match agrees with the conditional" forall (n) {
+                (n) == if (n == 0) { 10 } else { 20 }
+              }
+            {
+              return match n {
+                0 => 10
+                _ => 20
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.Equal(50, r.CasesRun);
+        Assert.Null(r.Declined);
+    }
+
+    [Fact]
+    public void AFalseClaimOverAMatch_ReportsTheCounterExample()
+    {
+        // The literal arm is the counter-example, and case 0 is the all-zero
+        // smoke case, so the sampler reaches it deterministically.
+        var r = Sample("""
+            module Test.FalseMatchConjecture
+
+            pure Bucket(n: Integer): Integer
+              verify "the zero bucket" { (0) == 10 }
+              conjecture "every input buckets to twenty" forall (n) where n > -10 && n < 10 {
+                (n) == 20
+              }
+            {
+              return match n {
+                0 => 10
+                _ => 20
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("n = 0", r.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AGuardedArm_IsTakenOnlyWhereItsGuardHolds()
+    {
+        // The guard is load-bearing: an interpreter that took the first arm
+        // whenever its PATTERN matched would answer 1 for every input, and the
+        // claim is false at every n <= 0.
+        //
+        // The guard reads the subject by the name the DECLARATION gave it.
+        // Trulic has no arm-local alias (#601), so `_ when n > 0` is the shape
+        // the language has and the shape the emitter lowers.
+        var r = Sample("""
+            module Test.GuardedArmConjecture
+
+            pure Sign(n: Integer): Integer
+              verify "a positive input" { (1) == 1 }
+              conjecture "the guard selects the arm" forall (n) where n > -100 && n < 100 {
+                (n) == if (n > 0) { 1 } else { 0 }
+              }
+            {
+              return match n {
+                _ when n > 0 => 1
+                _ => 0
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        // The `where` filter admits 9 of the 50 drawn cases; the rest are the
+        // boundary extremes it excludes. Pinned from the run.
+        Assert.Equal(9, r.CasesRun);
+    }
+
+    [Fact]
+    public void AnArmBody_ReadsTheSubjectByItsDeclaredName()
+    {
+        // Trulic has no identifier BINDING pattern, so an arm reads the subject
+        // by the name its declaration gave it. `n` is read in the wildcard
+        // arm's body: an interpreter that shadowed or dropped the enclosing
+        // environment would raise `unbound` and report Unverified.
+        var r = Sample("""
+            module Test.ArmBodyScopeConjecture
+
+            pure Step(n: Integer): Integer
+              verify "the wildcard arm" { (3) == 4 }
+              conjecture "the arm body reads the subject" forall (n) where n > -100 && n < 100 {
+                (n) == if (n == 0) { 100 } else { n + 1 }
+              }
+            {
+              return match n {
+                0 => 100
+                _ => n + 1
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        // The `where` filter admits 9 of the 50 drawn cases; the rest are the
+        // boundary extremes it excludes. Pinned from the run.
+        Assert.Equal(9, r.CasesRun);
+    }
+
+    [Fact]
+    public void ABlockBodiedArm_EvaluatesThroughTheBlock()
+    {
+        // A block-bodied arm exists only in a STATEMENT-shaped match: the
+        // analyzer rejects one in an expression-position match
+        // (ExpressionPositionMatchAnalyzerTests.BlockBodiedArm_InExpressionPosition_IsRejected).
+        // So this case also drives the statement-position match itself.
+        var r = Sample("""
+            module Test.BlockArmConjecture
+
+            pure Route(n: Integer): Integer
+              verify "the literal arm" { (1) == 10 }
+              conjecture "the block arms agree with the conditional" forall (n) where n > -100 && n < 100 {
+                (n) == if (n == 1) { 10 } else { 20 }
+              }
+            {
+              match n {
+                1 => { return 10; }
+                _ => { return 20; }
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        // The `where` filter admits 9 of the 50 drawn cases; the rest are the
+        // boundary extremes it excludes. Pinned from the run.
+        Assert.Equal(9, r.CasesRun);
+    }
+
+    [Fact]
+    public void AUnionBinding_IsRefusedBeforeTheInterpreterRuns()
+    {
+        // The sampler draws Integer, Int32, Int64, Decimal and Boolean. A union
+        // is none of those, so the row is refused at the BINDING with the
+        // generator named — the interpreter never runs and the match is never
+        // reached. This is the disagreement with the symbolic tier that item 11
+        // does not close, and it is closed by writing a generator.
+        var r = Sample("""
+            module Test.UnionMatchConjecture
+
+            union Colour {
+              Red
+              Green
+            }
+
+            pure Rank(c: Colour): Integer
+              verify "red" { (Colour.Red) == 1 }
+              conjecture "a union subject" forall (c) {
+                (c) == 1
+              }
+            {
+              return match c {
+                Red => 1
+                Green => 2
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Equal(ConjectureSampler.Decline.BindingDomain, r.Declined);
+        Assert.Contains("`Colour`", r.Detail, StringComparison.Ordinal);
+        Assert.Equal(0, r.CasesRun);
+    }
+
+    [Fact]
+    public void APatternFormThisTierDoesNotRead_NamesTheForm()
+    {
+        // A NEGATIVE literal pattern parses as a `UnaryExpr`, not a
+        // `LiteralExpr`, so neither tier reads it: the symbolic tier's
+        // `SmtExprEncoder.PatternPredicate` accepts a `LiteralExpr` and this
+        // one does the same. The row is Unverified with the form named, never a
+        // counter-example, and never a silent match.
+        //
+        // This is the reachable stand-in for a nested pattern. A nested pattern
+        // needs a union payload, and no union value can exist in this
+        // interpreter (see AUnionBinding_IsRefusedBeforeTheInterpreterRuns), so
+        // the sampler cannot be driven to one.
+        var r = Sample("""
+            module Test.UnreadPatternConjecture
+
+            pure Bucket(n: Integer): Integer
+              verify "the wildcard arm" { (0) == 7 }
+              conjecture "a negative literal pattern" forall (n) where n > -10 && n < 10 {
+                (n) == if (n == 0) { 5 } else { 7 }
+              }
+            {
+              return match n {
+                -1 => 5
+                _ => 7
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+        Assert.Contains("match arm pattern `UnaryExpr`", r.Detail, StringComparison.Ordinal);
+        Assert.Null(r.Declined);
+    }
+
+    /// <summary>
+    /// The gate, driven. This fixture is the one an earlier revision of this
+    /// suite sampled and pinned <c>Verified</c> over: a bare identifier arm,
+    /// which Trulic reads as a SPECIFIC VALUE rather than as a catch-all. It
+    /// emits a warning and then fails to compile, and a gate reading
+    /// <c>Severity == Error</c> off <c>SemanticAnalyzer</c> sees neither.
+    /// </summary>
+    /// <remarks>
+    /// Without a case like this the gate is an unfalsifiable surface: it would
+    /// read the same whether it checked anything or not.
+    /// </remarks>
+    [Fact]
+    public void TheGate_RejectsAFixtureTheEmitterCannotLower()
+    {
+        const string BareIdentifierArm = """
+            module Test.BareIdentifierArm
+
+            pure Step(n: Integer): Integer
+              verify "the bound arm" { (3) == 4 }
+              conjecture "the binding is the subject" forall (n) where n > -100 && n < 100 {
+                (n) == if (n == 0) { 100 } else { n + 1 }
+              }
+            {
+              return match n {
+                0 => 100
+                m => m + 1
+              };
+            }
+            """;
+
+        var rejected = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Gate(BareIdentifierArm));
+
+        // The analysis half fires first, and it names the WARNING a
+        // severity-filtered gate would have passed.
+        Assert.Contains("TRULIC2102", rejected.Message, StringComparison.Ordinal);
+        Assert.Contains("Warning", rejected.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The gate's PIPELINE half, driven on its own. A guarded bare identifier
+    /// arm passes analysis at every severity — no <c>TRULIC2102</c>, because
+    /// the guard is what the closer reads — and then fails to emit. So this
+    /// fixture reaches the second half, and only the second half can reject it.
+    /// </summary>
+    [Fact]
+    public void TheGate_RejectsAFixtureThatPassesAnalysisAndFailsToEmit()
+    {
+        const string GuardedBareIdentifierArm = """
+            module Test.GuardedBareIdentifierArm
+
+            pure Sign(n: Integer): Integer
+              verify "a positive input" { (1) == 1 }
+              conjecture "the guard selects the arm" forall (n) where n > -100 && n < 100 {
+                (n) == if (n > 0) { 1 } else { 0 }
+              }
+            {
+              return match n {
+                m when m > 0 => 1
+                _ => 0
+              };
+            }
+            """;
+
+        // The analysis half is silent on this one, which is what makes it a
+        // drive of the pipeline half rather than a repeat of the case above.
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(GuardedBareIdentifierArm)]).Diagnostics);
+
+        var rejected = Assert.ThrowsAny<Xunit.Sdk.XunitException>(
+            () => Gate(GuardedBareIdentifierArm));
+        Assert.Contains("must EMIT and COMPILE", rejected.Message, StringComparison.Ordinal);
+    }
+}

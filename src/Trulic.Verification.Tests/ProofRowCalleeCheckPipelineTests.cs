@@ -96,7 +96,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         // The differential itself: one claim, two tiers, one answer.
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, conjecture.Reason);
     }
 
     /// <summary>
@@ -299,7 +299,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, conjecture.Reason);
     }
 
     /// <summary>
@@ -406,7 +406,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, conjecture.Reason);
     }
 
     /// <summary>
@@ -517,27 +517,31 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     }
 
     /// <summary>
-    /// Neither tier reads a claim that holds a <c>match</c>, and the callee's
-    /// <c>check</c> has nothing to do with it: the encoder has no case for the
-    /// form and the sampler's interpreter has none either. Both report
-    /// <c>Unverified</c>, which is an error and fails the build — so no callee
-    /// `check` is ever assumed inside one, and nothing here is assumed on a
-    /// path this tier cannot state.
-    ///
-    /// <para>§6.9.2 states this of three forms, so each has its own fixture:
-    /// this one, <see cref="ClaimHoldingADecisionTable_IsReadByNeitherTier"/>
-    /// and <see cref="ClaimHoldingALambda_IsReadByNeitherTier"/>. Teaching the
-    /// encoder any one of them turns its own fixture red.</para>
-    ///
-    /// <para>The sentence names a second axis — row, <c>where</c> clause,
-    /// inlined body — and these fixtures cross only the form one, at the row
-    /// cell. That is a decision, not an omission: all three declines come from
-    /// the single default arm of <c>SmtExprEncoder.Encode</c>, which a row, a
-    /// <c>where</c> clause and an inlined body all reach by the same route, so
-    /// position is not a discriminator the code reads.</para>
+    /// Both tiers read a claim that holds a <c>match</c> over a scalar subject,
+    /// and both answer the same.
     /// </summary>
+    /// <remarks>
+    /// <para>The encoder gained a <c>MatchExpr</c> case (#897), so the arm no
+    /// longer hides the callee's guard: the arm's body is encoded under the
+    /// arm's own condition, and <c>Guarded</c>'s <c>check x &gt; 0</c> is
+    /// assumed under that path (§6.9.2). At <c>n == 5</c> the guard holds and
+    /// the claim is true, so the proof discharges.</para>
+    /// <para>The sampler's interpreter now reads the same form, so the
+    /// conjecture discharges too. Keeping both halves in ONE fixture is what
+    /// makes the agreement a measurement: an author who writes the claim twice
+    /// gets one answer, and a tier that stopped reading the form would redden
+    /// this test rather than a separate one nobody compares.</para>
+    /// <para>Where they still differ is the SUBJECT, not the form:
+    /// <see cref="ClaimHoldingAUnionMatch_IsReadByTheProofTierAndNotTheSampler"/>
+    /// pins that. §6.9.2 named three forms neither tier read, each with its own
+    /// fixture: this one,
+    /// <see cref="ClaimHoldingADecisionTable_IsReadByNeitherTier"/> and
+    /// <see cref="ClaimHoldingALambda_IsReadByNeitherTier"/>. Two remain, and
+    /// teaching either tier one of them turns its own fixture red the way this
+    /// one turned red twice.</para>
+    /// </remarks>
     [Fact]
-    public void ClaimHoldingAMatch_IsReadByNeitherTier()
+    public void ClaimHoldingAScalarMatch_IsReadByBothTiers()
     {
         WriteSource("matcharm.trulic", """
             module Test.MatchArm
@@ -579,12 +583,76 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var proof = Single(run, "proof_Inc_");
         var conjecture = Single(run, "conjecture_Inc_");
 
-        Assert.Equal(VerificationState.Unverified, proof.State);
-        Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
-        Assert.Contains("`MatchExpr` is not encoded", proof.Message, StringComparison.Ordinal);
-        Assert.Equal(VerificationState.Unverified, conjecture.State);
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+        Assert.Equal(VerificationState.Verified, conjecture.State);
         Assert.Null(conjecture.Reason);
-        Assert.Contains("`MatchExpr`", conjecture.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The subject is where the two tiers still part. The encoder reads a union
+    /// subject; the sampler cannot draw a union value, so it never runs the
+    /// interpreter at all.
+    /// </summary>
+    /// <remarks>
+    /// <para>The decline is at the BINDING, not at the match: the sampler
+    /// generates Integer, Int32, Int64, Decimal and Boolean, so a union binding
+    /// is refused with the missing generator named
+    /// (<c>ConjectureSampler.Decline.BindingDomain</c>, reported as
+    /// <c>DischargeDeferred</c>). Naming the binding rather than the form is
+    /// what says which WORK closes it — a generator, not a wider interpreter —
+    /// and #279 holds that work.</para>
+    /// <para>So the disagreement this fixture pins is narrower than the one it
+    /// replaces. A union subject stops one step earlier than a form the
+    /// interpreter cannot evaluate, and the message says so.</para>
+    /// </remarks>
+    [Fact]
+    public void ClaimHoldingAUnionMatch_IsReadByTheProofTierAndNotTheSampler()
+    {
+        WriteSource("unionmatcharm.trulic", """
+            module Test.UnionMatchArm
+
+            union Colour {
+              Red
+              Green
+            }
+
+            pure Rank(c: Colour): Integer
+              verify "red" { (Colour.Red) == 1 }
+              verify "green" { (Colour.Green) == 2 }
+              proof "the union arms answer" forall (c) {
+                (c) == match c {
+                  Colour.Red => 1
+                  Colour.Green => 2
+                }
+              }
+              conjecture "the union arms answer sampled" forall (c) {
+                (c) == match c {
+                  Colour.Red => 1
+                  Colour.Green => 2
+                }
+              }
+            {
+              return match c {
+                Colour.Red => 1
+                Colour.Green => 2
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var proof = Single(run, "proof_Rank_");
+        var conjecture = Single(run, "conjecture_Rank_");
+
+        Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.Reason);
+        Assert.Equal(VerificationState.Refused, conjecture.State);
+        Assert.Equal(VerificationFailureReason.DischargeDeferred, conjecture.Reason);
+        // The BINDING is named, not the match: the work that closes it is a
+        // generator for the union's domain.
+        Assert.Contains("`Colour`", conjecture.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("`MatchExpr`", conjecture.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -639,7 +707,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
         Assert.Contains("`TableExpr` is not encoded", proof.Message, StringComparison.Ordinal);
         Assert.Equal(VerificationState.Unverified, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.DischargeDeferred, conjecture.Reason);
         Assert.Contains("`TableExpr`", conjecture.Message, StringComparison.Ordinal);
     }
 
@@ -679,7 +747,9 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
         Assert.Contains("member call `all` is not encoded", proof.Message, StringComparison.Ordinal);
         Assert.Equal(VerificationState.Refused, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        // The sampler declined because no generator exists for a `List` binding, which is a discharge that did
+        // not happen rather than a construct the tier could not state (#897).
+        Assert.Equal(VerificationFailureReason.DischargeDeferred, conjecture.Reason);
         Assert.Contains("no generator exists yet", conjecture.Message, StringComparison.Ordinal);
     }
 
@@ -832,7 +902,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, conjecture.Reason);
     }
 
     /// <summary>
@@ -1070,7 +1140,9 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
         Assert.Equal(VerificationState.Refused, conjecture.State);
-        Assert.Null(conjecture.Reason);
+        // The sampler declined because no sample reached the assertions, which is a discharge that did
+        // not happen rather than a construct the tier could not state (#897).
+        Assert.Equal(VerificationFailureReason.DischargeDeferred, conjecture.Reason);
         Assert.Contains("no assertions were evaluated", conjecture.Message, StringComparison.Ordinal);
     }
 

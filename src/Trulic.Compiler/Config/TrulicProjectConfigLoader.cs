@@ -462,6 +462,7 @@ public static class TrulicProjectConfigLoader
         }
 
         int? maxParallelSmt = null;
+        var collectProofEvidence = false;
         foreach (var prop in element.EnumerateObject())
         {
             switch (prop.Name)
@@ -481,6 +482,19 @@ public static class TrulicProjectConfigLoader
                     maxParallelSmt = n;
                     break;
 
+                case "collectProofEvidence":
+                    if (prop.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.ConfigJsonParseError,
+                            $"'verify.collectProofEvidence' in '{configPath}' must be a Boolean.",
+                            DiagnosticSeverity.Error,
+                            FileLocation));
+                        continue;
+                    }
+                    collectProofEvidence = prop.Value.GetBoolean();
+                    break;
+
                 default:
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ConfigUnknownField,
@@ -491,7 +505,7 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new VerifyConfig(maxParallelSmt);
+        return new VerifyConfig(maxParallelSmt, collectProofEvidence);
     }
 
     private static string? ParseTrulicLang(

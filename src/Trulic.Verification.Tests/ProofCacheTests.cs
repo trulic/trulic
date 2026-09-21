@@ -35,6 +35,76 @@ public sealed class ProofCacheTests : IDisposable
         Assert.False(string.IsNullOrEmpty(TrulicVersion.Current));
     }
 
+    /// <summary>
+    /// #786: the release version alone does not key the cache. A prover build
+    /// that wrote its entries under the bare release version (the pre-#786 key,
+    /// and what a build with different toolchain bytes would still share) must
+    /// not be replayed by the current build.
+    /// </summary>
+    [Fact]
+    public void ReleaseVersionAlone_DoesNotKeyTheCache()
+    {
+        var otherBuild = ProofCache.ForRoot(_root, TrulicVersion.Current);
+        otherBuild.PutClaim("M", 42UL, Claim("proof_M_p", VerificationState.Refused));
+        otherBuild.Flush();
+
+        Assert.False(ProofCache.ForRoot(_root).TryGetClaim("M", 42UL, out _));
+        Assert.Empty(ProofCache.LoadAllEntries(_root));
+    }
+
+    /// <summary>
+    /// #786: the cache-key axis is the release version plus the fingerprint of
+    /// the assemblies that decide a claim, and the current build reads what it
+    /// wrote under that key. This pins the key's shape only; the population is
+    /// pinned by <see cref="ToolchainAssemblies_AreTheProverClosure"/>, the hash
+    /// properties by <see cref="ToolchainFingerprint_IgnoresOrder_AndTracksEveryMember"/>,
+    /// and that two prover builds produce two fingerprints is a hand check
+    /// (two builds cannot share one test process).
+    /// </summary>
+    [Fact]
+    public void ProofCacheKey_IsReleaseVersionPlusToolchainFingerprint()
+    {
+        var expected = TrulicVersion.Current + "+" + TrulicVersion.ToolchainFingerprint(
+            TrulicVersion.ToolchainAssemblies().Select(a => a.ManifestModule.ModuleVersionId));
+        Assert.Equal(expected, TrulicVersion.ProofCacheKey);
+
+        var write = ProofCache.ForRoot(_root);
+        write.PutClaim("M", 42UL, Claim("proof_M_p"));
+        write.Flush();
+
+        Assert.True(ProofCache.ForRoot(_root).TryGetClaim("M", 42UL, out _));
+        Assert.Single(ProofCache.LoadAllEntries(_root));
+    }
+
+    /// <summary>
+    /// #786: the fingerprint population is every assembly whose code decides a
+    /// claim — the binder and logic hash, the runtime the sampler executes
+    /// against, the policy module, the encoder, and the solver binding — and
+    /// nothing outside the verifier's reference closure.
+    /// </summary>
+    [Fact]
+    public void ToolchainAssemblies_AreTheProverClosure()
+    {
+        var names = TrulicVersion.ToolchainAssemblies().Select(a => a.GetName().Name).ToList();
+        Assert.Equal(
+            ["Microsoft.Z3", "Trulic.Compiler", "Trulic.Runtime", "Trulic.Verification", "Trulic.Verification.Execution"],
+            names);
+    }
+
+    [Fact]
+    public void ToolchainFingerprint_IgnoresOrder_AndTracksEveryMember()
+    {
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var c = Guid.NewGuid();
+
+        var fingerprint = TrulicVersion.ToolchainFingerprint([a, b, c]);
+        Assert.Matches("^[0-9a-f]{16}$", fingerprint);
+        Assert.Equal(fingerprint, TrulicVersion.ToolchainFingerprint([c, a, b]));
+        Assert.NotEqual(fingerprint, TrulicVersion.ToolchainFingerprint([a, b, Guid.NewGuid()]));
+        Assert.NotEqual(fingerprint, TrulicVersion.ToolchainFingerprint([a, b]));
+    }
+
     [Fact]
     public void PutThenGet_Hits_InSameInstance()
     {

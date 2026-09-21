@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Runtime;
 
 namespace Trulic.Verification.Smt;
 
@@ -266,6 +267,10 @@ internal static class DecisionTableGenerator
             // (e.g. `items.length >= 0`) AFTER all encoding, so both the solver and
             // the boundedness region reason over them.
             enc.CollectDomainAxioms(constraints);
+            // The length facts LAST of all: every literal a row, a refinement or
+            // a guard names is interned by now, and a literal whose length went
+            // unstated would leave a dead row reading as reachable.
+            enc.CollectStringLengthFacts(columns, constraints);
             foreach (var c in constraints) solver.Assert(c);
 
             // A purely-Boolean table is a FINITE domain: no bounded-vs-open
@@ -334,6 +339,12 @@ internal static class DecisionTableGenerator
     /// refinement <c>value + 100 &gt;= 0</c>, a guard <c>x &lt;= 10</c>, a string
     /// guard binding an id to one value, an arm exclusion, a precondition) — no
     /// harvest, no affine normalization, no string/affine special cases.
+    /// <para>The dimensions are the COLUMN consts and nothing else. A string
+    /// column's length term is a function OF the column's id, not a column, so
+    /// it is never probed: a refinement that pins a length bounds no dimension,
+    /// the tail id stays unbounded, and a gap over the strings of that length
+    /// stays open. That is the honest reading — the hybrid can say how long an
+    /// interned literal is, never how many strings have that length.</para>
     /// </summary>
     private static VerificationResult ClassifyGap(
         ModuleVcSubject subject,
@@ -519,6 +530,10 @@ internal static class DecisionTableGenerator
             // (e.g. `items.length >= 0`) AFTER all encoding, so both the solver and
             // the boundedness region reason over them.
             enc.CollectDomainAxioms(constraints);
+            // The length facts LAST of all: every literal a row, a refinement or
+            // a guard names is interned by now, and a literal whose length went
+            // unstated would leave a dead row reading as reachable.
+            enc.CollectStringLengthFacts(columns, constraints);
             foreach (var c in constraints) solver.Assert(c);
             solver.Assert(row);
             solver.Assert(ctx.MkNot(prior));
@@ -601,6 +616,12 @@ internal static class DecisionTableGenerator
         public Dictionary<string, int> StringIds { get; private set; } = new(System.StringComparer.Ordinal);
         public Dictionary<int, string> StringById { get; private set; } = new();
 
+        // The length projection over this column's ids, minted on first use by
+        // `Encoding.LengthFuncFor` and null while no refinement or guard reads
+        // `.length`. Shared with a duplicate input, whose length is the same
+        // variable's.
+        public FuncDecl? LengthOf { get; set; }
+
         public int StringId(string raw)
         {
             if (StringIds.TryGetValue(raw, out var id)) return id;
@@ -618,6 +639,7 @@ internal static class DecisionTableGenerator
             Const = other.Const;
             StringIds = other.StringIds;
             StringById = other.StringById;
+            LengthOf = other.LengthOf;
         }
     }
 
@@ -730,6 +752,7 @@ internal static class DecisionTableGenerator
         private readonly Context _ctx;
         private readonly ModuleAnalysis _analysis;
         private readonly SmtExprEncoder _encoder;
+
         private readonly Dictionary<string, Expr> _empty = new();
 
         public Encoding(Context ctx, ModuleAnalysis analysis)
@@ -747,17 +770,28 @@ internal static class DecisionTableGenerator
             // `ResolveMember`) and delegate everything else unchanged, so numeric
             // projection columns keep their equality (and don't spuriously Refuse via
             // the column encode-or-refuse gate below).
-            _encoder = new SmtExprEncoder(ctx, fallback: null, (declaringType, member) =>
-            {
-                var parts = declaringType.Split('.');
-                if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
+            //
+            // Built through the module-VC factory so a guard, a `let` or a
+            // refinement that calls a same-module function reaches the proof
+            // tier's inliner (#897). The member-type resolver above and the
+            // absent member-check resolver are passed through unchanged, so no
+            // projection range and no alias axiom moves.
+            // Not held: the encoder's fallback delegate is bound to the inliner,
+            // so the inliner lives exactly as long as the encoder that needs it.
+            _encoder = SmtEncoder.ForModuleVc(
+                ctx,
+                analysis,
+                (declaringType, member) =>
                 {
-                    var vt = analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
-                    return vt is null ? null : (analysis.ResolveBaseTypeName(vt) ?? vt);
-                }
-                return analysis.MemberBaseTypeName(declaringType, member);
-            },
-            new DeclaredEqualityModel(analysis));
+                    var parts = declaringType.Split('.');
+                    if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
+                    {
+                        var vt = analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
+                        return vt is null ? null : (analysis.ResolveBaseTypeName(vt) ?? vt);
+                    }
+                    return analysis.MemberBaseTypeName(declaringType, member);
+                },
+                withMemberChecks: false);
         }
 
         public void Bind(IReadOnlyList<Column> columns)
@@ -836,12 +870,155 @@ internal static class DecisionTableGenerator
                 into.Add(axiom);
         }
 
+        /// <summary>
+        /// The length projection over a String-hybrid column's ids: one
+        /// uninterpreted <c>len : Int → Int</c> per column, minted on first use.
+        /// </summary>
+        /// <remarks>
+        /// <para>The hybrid gives each distinct literal a fresh id and leaves the
+        /// TAIL — every string no row and no refinement names — as the rest of
+        /// the integers. A length refinement has to reach both halves, and this
+        /// is how: <see cref="CollectStringLengthFacts"/> pins <c>len</c> at each
+        /// interned id to that literal's own length, and says nothing about the
+        /// tail beyond non-negativity. So a tail value of the required length
+        /// still exists, which is what keeps an uncovered region of such strings
+        /// a real gap rather than one the refinement argues away.</para>
+        /// <para>Per COLUMN, not per table: two String columns are two variables,
+        /// and one function over both would make their lengths a function of the
+        /// id alone — which is true only because the ids come from one interner,
+        /// and is not something this encoding should lean on. A duplicate input
+        /// (<c>table (zip, zip)</c>) shares the column's const, interner and this
+        /// function through <see cref="Column.ShareWith"/>.</para>
+        /// </remarks>
+        private FuncDecl LengthFuncFor(Column col) =>
+            col.LengthOf ??= _ctx.MkFuncDecl($"len_col{col.Index}", _ctx.IntSort, _ctx.IntSort);
+
+        /// <summary>
+        /// The facts that make <c>len</c> mean the length a run reports: one per
+        /// interned literal, plus non-negativity of the column's own length.
+        /// </summary>
+        /// <remarks>
+        /// <para>Call AFTER every literal is interned — rows, refinements and
+        /// guards all intern — or a literal named only by a row would carry a
+        /// free length and a dead row could read as reachable.</para>
+        /// <para>The length of a literal is <see cref="TrulicString.Length"/>,
+        /// the same function the emitted code calls, so the encoder counts code
+        /// points exactly as <c>.length</c> does at run time (§3.1.2). Reading
+        /// the .NET <c>string.Length</c> here would count UTF-16 code units and
+        /// disagree with the runtime on any astral character.</para>
+        /// <para>Nothing PINS the length of a value no literal names, beyond the
+        /// non-negativity above. That silence is the soundness of the whole
+        /// scheme: the tail keeps every length the refinement admits, so a gap
+        /// over it survives.</para>
+        /// </remarks>
+        public void CollectStringLengthFacts(IReadOnlyList<Column> columns, List<BoolExpr> into)
+        {
+            var recorded = new HashSet<uint>();
+            foreach (var col in columns)
+            {
+                if (col.LengthOf is not { } len) continue;
+                // A duplicate input shares the function; its facts are one set.
+                if (!recorded.Add(len.Id)) continue;
+
+                into.Add(_ctx.MkGe((ArithExpr)_ctx.MkApp(len, col.Const!), _ctx.MkInt(0)));
+                foreach (var interned in col.StringIds)
+                {
+                    into.Add(_ctx.MkEq(
+                        _ctx.MkApp(len, _ctx.MkInt(interned.Value)),
+                        _ctx.MkInt(TrulicString.Length(interned.Key))));
+                }
+            }
+        }
+
+        /// <summary>
+        /// The <c>.length</c> projection a comparison carries: the name of its
+        /// receiver, and the side it sits on. Null when neither side is one.
+        /// </summary>
+        /// <remarks>
+        /// The one owner of the shape test. A caller that must find the COLUMN
+        /// reads the receiver's name here and hands the side to
+        /// <see cref="LengthComparison"/>, which then tests no shape of its own
+        /// — the guard used to scan every column label and make the same test
+        /// the comparison immediately made again.
+        /// </remarks>
+        private static (string Subject, bool OnLeft)? LengthProjection(BinaryExpr b) =>
+            LengthReceiver(b.Left) is { } left ? (left, true)
+            : LengthReceiver(b.Right) is { } right ? (right, false)
+            : null;
+
+        // The receiver of a `<name>.length` read, in either spelling the parser
+        // produces: a member access when the receiver is an expression, a
+        // two-part qualified name when it is a bare identifier. Null for
+        // anything else.
+        private static string? LengthReceiver(AstNode node) => node switch
+        {
+            MemberAccessExpr { MemberName: "length", Object: IdentifierExpr id } => id.Name,
+            QualifiedIdentifierExpr { Parts.Count: 2 } q
+                when string.Equals(q.Parts[1], "length", System.StringComparison.Ordinal) => q.Parts[0],
+            _ => null,
+        };
+
+        /// <summary>
+        /// A String-hybrid column's <c>.length</c> compared with an integer
+        /// literal, or null when the other side is not one.
+        /// </summary>
+        /// <remarks>
+        /// The integer side is a LITERAL and nothing wider. A term reading the
+        /// column itself would be a claim about the id, which denotes nothing
+        /// about the string; a term reading another column would relate two
+        /// variables the hybrid models independently. Both refuse, as they did
+        /// before this shape was encoded at all.
+        /// <para>Which side the projection sits on is the CALLER's answer, from
+        /// <see cref="LengthProjection"/>, so the shape is read once.</para>
+        /// </remarks>
+        private BoolExpr? LengthComparison(BinaryExpr b, Column col, bool projectionOnLeft)
+        {
+            if (b.Operator is not ("==" or "!=" or "<" or "<=" or ">" or ">=")) return null;
+
+            var op = b.Operator;
+            var other = projectionOnLeft ? b.Right : b.Left;
+            if (!projectionOnLeft)
+            {
+                // The projection sits on the right, so the ordering flips with it.
+                op = op switch { "<" => ">", "<=" => ">=", ">" => "<", ">=" => "<=", _ => op };
+            }
+
+            if (other is not LiteralExpr { Kind: LiteralKind.Integer } lit
+                || !long.TryParse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
+            {
+                return null;
+            }
+
+            var length = (ArithExpr)_ctx.MkApp(LengthFuncFor(col), col.Const!);
+            var bound = (ArithExpr)_ctx.MkInt(n);
+            return op switch
+            {
+                "==" => _ctx.MkEq(length, bound),
+                "!=" => _ctx.MkNot(_ctx.MkEq(length, bound)),
+                "<" => _ctx.MkLt(length, bound),
+                "<=" => _ctx.MkLe(length, bound),
+                ">" => _ctx.MkGt(length, bound),
+                _ => _ctx.MkGe(length, bound),
+            };
+        }
+
+        // `value.length <op> <integer literal>` in a column's inherited
+        // refinement, where the subject is always `value`.
+        private BoolExpr? LengthRefinement(BinaryExpr b, Column col)
+        {
+            if (LengthProjection(b) is not { } projection) return null;
+            if (!string.Equals(projection.Subject, "value", System.StringComparison.Ordinal)) return null;
+            return LengthComparison(b, col, projection.OnLeft);
+        }
+
         // Encode a String-hybrid column's inherited refinement over the literal-id
         // map: conjunction/disjunction/negation of `value == "lit"` / `value !=
-        // "lit"` comparisons. Any other shape (ordering `<`/`>`, a length/format
-        // projection, a non-literal operand) is not modellable by the id hybrid,
-        // so it throws EncoderUnknownException → the discharge Refuses instead of
-        // silently discharging a string table while ignoring the refinement.
+        // "lit"` comparisons, plus `value.length <op> <integer literal>` over the
+        // length projection. Any other shape (ordering `<`/`>` on the string, a
+        // format or `startsWith` projection, a non-literal operand) is not
+        // modellable by the id hybrid, so it throws EncoderUnknownException → the
+        // discharge Refuses instead of silently discharging a string table while
+        // ignoring the refinement.
         private BoolExpr EncodeStringRefinement(AstNode node, Column col)
         {
             switch (node)
@@ -850,6 +1027,12 @@ internal static class DecisionTableGenerator
                     return _ctx.MkAnd(EncodeStringRefinement(b.Left, col), EncodeStringRefinement(b.Right, col));
                 case BinaryExpr { Operator: "||" } b:
                     return _ctx.MkOr(EncodeStringRefinement(b.Left, col), EncodeStringRefinement(b.Right, col));
+                // `value.length <op> <integer literal>`, in any of the six
+                // comparisons. Tried before the equality arm below, which reads
+                // `value` itself and would call `value.length` a non-literal
+                // operand.
+                case BinaryExpr cmp when LengthRefinement(cmp, col) is { } length:
+                    return length;
                 case BinaryExpr { Operator: "==" or "!=" } b:
                 {
                     var literal = StringEqualityLiteral(b.Left, b.Right, col);
@@ -873,14 +1056,16 @@ internal static class DecisionTableGenerator
         }
 
         // A single, form-agnostic refusal for any string refinement the id-hybrid
-        // can't model — an equality against a non-literal, or a length / format /
-        // ordering constraint where `value` may not even appear literally. Does
-        // NOT assert a specific offending shape (a `value.length == 5` check is
-        // not a "value == non-literal"); states only what the hybrid supports.
+        // can't model — an equality against a non-literal, or a format / ordering
+        // constraint where `value` may not even appear literally. Does NOT assert
+        // a specific offending shape (a `value.matches(...)` check is not a
+        // "value == non-literal"); states only what the hybrid models, which now
+        // includes `.length` against an integer literal.
         private static EncoderUnknownException StringRefinementUnmodelled(Column col) =>
             new($"string column `{col.Label}`'s refinement cannot be modeled by the string-hybrid " +
-                "solver (only equality / membership over string literals is supported; length / " +
-                "format / ordering constraints are not)");
+                "solver (equality / membership over string literals, and `.length` against an " +
+                "integer literal, are what it models; format, `matches`, `startsWith`, ordering, " +
+                "cross-column and non-literal comparisons are not)");
 
         private static bool IsValueRef(AstNode node) => node is IdentifierExpr { Name: "value" };
 
@@ -1142,6 +1327,11 @@ internal static class DecisionTableGenerator
                     return _ctx.MkOr(EncodeGuardBool(b.Left, env, byLabel), EncodeGuardBool(b.Right, env, byLabel));
                 case UnaryExpr { Operator: "!" } u:
                     return _ctx.MkNot(EncodeGuardBool(u.Operand, env, byLabel));
+                // The same-owner rule: a guard reads `.length` exactly where a
+                // refinement does, or the two would disagree about what the
+                // hybrid models.
+                case BinaryExpr cmp when LengthGuard(cmp, byLabel) is { } length:
+                    return length;
                 case BinaryExpr { Operator: "==" or "!=" } b when TouchesAnyStringColumn(b, byLabel):
                 {
                     // Modellable iff `stringColumn ==/!= "literal"`; anything else
@@ -1159,6 +1349,20 @@ internal static class DecisionTableGenerator
                     if (TouchesAnyStringColumn(node, byLabel)) throw StringGuardUnmodelled();
                     return _encoder.EncodeBool(node, env); // may throw → Refused
             }
+        }
+
+        // `stringColumn.length <op> <integer literal>` over a String-hybrid
+        // column, or null when the node is not that shape. The projection NAMES
+        // its own receiver, so the column is read from the node rather than
+        // found by making the same shape test against every label; a guard over
+        // a column this table does not have falls through to the generic
+        // encoder as before.
+        private BoolExpr? LengthGuard(BinaryExpr b, Dictionary<string, Column> byLabel)
+        {
+            if (LengthProjection(b) is not { } projection) return null;
+            if (!byLabel.TryGetValue(projection.Subject, out var col)) return null;
+            if (col.Kind != ColKind.StringHybrid) return null;
+            return LengthComparison(b, col, projection.OnLeft);
         }
 
         // `stringColumn ==/!= "literal"` → (column, raw literal); anything else
@@ -1190,9 +1394,10 @@ internal static class DecisionTableGenerator
         // Shared refusal wording with the refinement gate (StringRefinementUnmodelled)
         // so guards and refinements agree on what the id-hybrid can model.
         private static EncoderUnknownException StringGuardUnmodelled() =>
-            new("a String-column guard can only be modeled by the string-hybrid solver as " +
-                "equality / inequality against a string literal; member projections (`.length`), " +
-                "ordering, and cross-column comparisons are not");
+            new("a String-column guard cannot be modeled by the string-hybrid solver beyond " +
+                "equality / inequality against a string literal and `.length` against an integer " +
+                "literal; format, `matches`, `startsWith`, ordering, and cross-column comparisons " +
+                "are not modelled");
 
         // Encode "the subject column matches this arm pattern". A wildcard or a
         // bare binding identifier is a catch-all (matches every value) → no
@@ -1362,6 +1567,11 @@ internal static class DecisionTableGenerator
     /// value beyond int32 — range-check on <c>BigInteger</c> before the cast
     /// (<c>IntNum.Int</c> throws on overflow) instead of crashing. Internal so
     /// the overflow guard can be pinned directly.
+    /// <para>A value a length refinement admits but no row names falls in that
+    /// same fallback: the model fixes an id and a length, never a string, so
+    /// the witness names the REGION ("a string other than the listed
+    /// literals") rather than invent a member of it. Naming one would be a
+    /// string the encoding never chose.</para>
     /// </summary>
     internal static string RenderStringHybridValue(
         IReadOnlyDictionary<int, string> byId, Expr value)

@@ -220,7 +220,7 @@ public class TypeCheckerTests
             [new ExampleBlock("sample", [
                 new FieldAssignment(["Id"], new LiteralExpr(LiteralKind.String, "abc", Loc), Loc),
                 new FieldAssignment(["Total"], new LiteralExpr(LiteralKind.Decimal, "10.0", Loc), Loc)
-            ], null, Loc)],
+            ], Loc)],
             [], [], null, Loc);
 
         var diagnostics = CheckModule(shape);
@@ -236,7 +236,7 @@ public class TypeCheckerTests
             [], null,
             [new ExampleBlock("sample", [
                 new FieldAssignment(["NonExistent"], new LiteralExpr(LiteralKind.String, "x", Loc), Loc)
-            ], null, Loc)],
+            ], Loc)],
             [], [], null, Loc);
 
         var diagnostics = CheckModule(shape);

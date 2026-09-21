@@ -172,19 +172,11 @@ Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
   or `entity` constructor is public and takes `DateTimeOffset`, so a caller
   reaches the domain without passing a parser.
 
-- **This ADR does not claim to close every path to a machine-dependent answer.**
-  It decides where an instant's offset comes from. It does not decide what a
-  module may then do with the value.
-
-  One path stays open, and it is known. Member access on a mapped host type is
-  untyped. So `e.At.LocalDateTime.Hour` compiles inside a `pure` function and
-  reads the machine zone. Ingress normalization does not help there. It sets the
-  offset to `Zero`, and `.LocalDateTime` then converts away from it.
-
-  That hole is not about instants. It reaches the whole public surface of every
-  host type a Trulic type maps to. It needs a language-surface decision, so it
-  is tracked as **#739** with a committed probe. Read this ADR's rules as
-  covering ingress and the operations it names, and nothing wider.
+- **The language surface also blocks host member access.** A pure function can
+  use declared Trulic fields, intrinsics, and resolved Trulic functions.
+  `e.At.LocalDateTime` is none of those, so `TRULIC2123` refuses it before the
+  host can convert the instant through the machine zone. The committed #739
+  probes pin this rule.
 
 ## Consequences
 

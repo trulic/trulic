@@ -65,31 +65,39 @@ remediation guidance below is where it is named.
 
 | Class | Parse sites | Analysis | Risk | Note |
 |---|---|---|---|---|
+| `CallInliningTests` | 1 | named | low | Every case but one runs `VerifyRunner` and asserts the fixture is analysis-clean first, the soundness lever among them; the one parse feeds the single question no analysis-clean module can ask, a recursive callee, which TRULIC2038 refuses before the encoder sees it, and the test names that where it is used |
+| `MatchEncodingTests` | 1 | named | low | Every pipeline case runs `VerifyRunner` and asserts the fixture is analysis-clean first; the one parse feeds the soundness pin, which reads the encoder's own axioms rather than an outcome |
 | `ModuleVcGeneratorTests` | 8 | none | high | The proven case (#608); the pipeline complement exists (`MatchExhaustivenessPipelineTests`) but the unit corpus still feeds raw ASTs |
-| `DecisionTableGeneratorTests` | 3 | none | high | `ResolveColumn` classification is asserted on fixtures never gated as analysis-clean — a refused program's columns are ones production never classifies |
+| `ModuleVcParallelTests` | 1 | named | high | Gates its fixture with `SemanticAnalyzer`, then asserts degree 4 matches degree 1 on VC results and diagnostics |
+| `DecisionTableGeneratorTests` | 3 | none | high | `ResolveColumn` classification is asserted on fixtures never gated as analysis-clean — a refused program's columns are ones production never classifies. The rating now also covers the string-length soundness pin (#897): two of its six cases assert a DEAD row, and the TCC and TRULIC3005 gates stop a module with a dead row before the pipeline, so those two cannot be lifted. `ExamplesCorpusTests` holds the positive direction at pipeline altitude |
 | `RefinedAliasConstraintTests` | 11 | none | high | Alias-chain fixtures are easy to write in shapes analysis would refuse (broken chains, conflicting checks), and none of the eleven is gated |
 | `RejectionProducibilityTests` | 4 | none | high | Rejection contracts are easy to declare in analysis-refused shapes; the effective sets come from the generator's own helper, so the exposure is the gate, not a different AST |
 | `RejectionWitnessIndexTests` | 5 | none | high | Same exposure as the row above, over the witness index |
 | `ListSequenceSortTests` | 1 | none | high | Asserts `Verified` against `Refused` per encoder member (#729, ADR-0028) on ungated fixtures — the outcome pair production computes from analyzed modules |
+| `IntrinsicProofRefusalTests` | 1 | named | high | Gates its seven-intrinsic fixture with `SemanticAnalyzer` before asserting the exact `Refused` outcomes |
 | `ClaimScopeTierAgreementTests` | 2 | none | medium | Runs each discharge tier and asserts which names resolved, on fixtures no gate admits |
 | `ModuleVcEnumerationConsistencyTests` | 6 | none | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
 | `EntityIdentityProjectionTests` | 6 | none | medium | Identity projection over raw entity decls |
 | `FunctionCheckAssumptionTests` | 5 | named | medium | Check clauses are code roots the analyzer touches; the #979 fixtures go through `DischargeAnalysed`, which runs `SemanticAnalyzer` and asserts the fixture is error-free, while the older #499 fixtures still parse alone |
+| `GuardClauseProofPipelineTests` | 2 | named | high | Gates both source fixtures with `SemanticAnalyzer`, then uses `VerifyRunner` over files and asserts exact proof states and failure reasons |
 | `FieldAliasCheckAssumptionTests` | 2 | none | medium | Alias checks reached through a field projection (#946) are the same code roots, over fixtures no gate admits |
 | `CrossModuleAliasDischargeTests` | 1 | none | medium | Cross-module resolution is analysis work |
 | `ExternTaintDischargeTests` | 1 | none | medium | Same, over extern taint |
 | `MutationRunnerTests` | 1 | none | medium | Asserts distinguishability outcomes and the analysis-rejection gate's counter over baselines built from an ungated fixture |
 | `ProofConjectureDispatcherCancellationTests` | 1 | none | medium | Asserts that a non-cancelled run discharges every claim, on a fixture gated for parse errors only |
+| `ProofConjectureDispatcherParallelTests` | 1 | named | high | Gates its fixture with `SemanticAnalyzer`, then asserts degree 4 matches degree 1 on claim order, verdicts, and cache write-back |
 | `ProjectionDomainAxiomTests` | 2 | none | low | Pure-component contracts over the parsed shape |
 | `RecursiveEnvelopeDetectorTests` | 1 | none | low | Same |
 | `SmtDefectFreedomTests` | 1 | none | high | Asserts discharge OUTCOMES — `Verified` against `Refused` per fixture, integer and `Decimal` alike — on fixtures no gate admits, which is the exposure `ListSequenceSortTests` carries the same label for |
 | `DecimalDomainTests` | 1 | none | high | Same shape: the differential runs `ProofDischargeEngine.Discharge` and asserts `Verified` against `Refused`. The bound rows beside it are pure-component and would be `low` on their own |
 | `SamplerBoundaryTests` | 1 | named | high | Runs both quantified tiers and asserts the verdict pair per fixture. Every fixture goes through `Analysed`, which runs `SemanticAnalyzer` and asserts it reports no error, so the gate production applies is applied here too; the risk stays `high` because the assertions are still discharge outcomes |
 | `ProofDischargeEngineTests` | 1 | none | low | Same |
+| `UnsatCoreEvidenceTests` | 3 | named | high | Gates its source fixture with `SemanticAnalyzer` before it asserts the discharge verdict; its direct two-obligation solver fixture isolates core membership |
 | `DocClaimStatusMapTests` | 2 | named | low | Gates every fixture with `SemanticAnalyzer.Analyze` before folding rows; the gate refused three proof-only fixtures for having no happy-path verification when it was added |
 | `ProofRefusalPredicateTests` | 5 | none | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; its fixtures are ungated like the rows above |
 | `SmtEncoderTests` | 3 | none | low | Unit-tests the component itself — the encoder takes built VCs |
 | `ConjectureSamplerTests` | 4 | none | high | Asserts sampler outcomes and their messages per fixture, on fixtures no gate admits. The gate `SamplerBoundaryTests` carries cannot be added here as the suite stands, because almost every fixture declares a `conjecture` and no `verify` row and `SemanticAnalyzer` refuses it with `TRULIC3001` (no happy-path verification). Measured once, by hand, while [#991](https://github.com/trulic/trulic/pull/991) was in review — none of these three figures is re-taken by a gate, so read them as a report rather than as a census: 70 `conjecture` blocks, one `verify` row, 73 reddened tests. Closing it means a happy-path row per fixture, each a claim this suite never executes, or moving the suite to pipeline altitude, which is the remediation this table names below |
+| `ConjectureSamplerMatchTests` | 2 | named | low | Gates every fixture in two halves before it samples: `SemanticAnalyzer.Analyze` must report no diagnostic of ANY severity, and `VerifyRunner` must emit, compile and run the fixture's happy-path `verify` row to `Verified`. Two halves because neither sees the other's refusal: `TRULIC2102` is a WARNING, so a severity-filtered gate passes it, and a lowering failure is raised by the host compiler, which `Analyze` never reaches at any severity. `TheGate_RejectsAFixtureTheEmitterCannotLower` and `TheGate_RejectsAFixtureThatPassesAnalysisAndFailsToEmit` drive one half each. The gate the row above it cannot carry is carried here because each fixture declares a happy-path `verify` row beside its `conjecture`, which is what `TRULIC3001` asks for |
 | `Z3ContextGateConcurrencyTests` | 1 | none | low | Same |
 | `TableSiteCoverageConvergenceTests` | 4 | none | low | Same |
 | `ExecutionStageTests` | 1 | named | low | Drives the stages through `VerifyRunner` and gates its fixture with `SemanticAnalyzer.Analyze` |
@@ -113,31 +121,29 @@ stage under test, so parse-only is usually the right altitude there) and
 `Trulic.Lsp.Tests` (runs against the in-memory workspace, which analyzes).
 When a defect lands in their gap, record it in the section below rather than
 in this table: this table's rows are derived from one project, so a foreign row
-fails the gate instead of extending it. Four are recorded there.
+fails the gate instead of extending it.
 
 ## Defects that landed in the unaudited gap
 
-Four defects have landed where the paragraph above declines to audit, all
-recorded against #979. They are listed here and not in the table above because
+The findings below lie outside the derived audit. They include the #979 audit
+and the contextual receiver oracle corrected with #655. They live here because
 that table's population is DERIVED from `Trulic.Verification.Tests`: a row for
 anything else is a row the census cannot take, and adding one would fail the
 gate rather than extend it. Same five columns, so the two read as one shape.
 
 | Class | Parse sites | Analysis | Risk | Note |
 |---|---|---|---|---|
+| `SelfReceiverMemberAgreementTests` | — | named | low | The receiver oracle holds the same capabilities as the transition. A pure oracle could refuse a contextual call before receiver resolution, masking disagreement. `TransitionCapabilityThreadingTests` checks the capability relation and executes host-supplied values. |
 | `ConfigSeverityOverrideWireTests` | 0 | named | low | The `Trulic.Lsp.Tests` premise holds: the pin reaches the publish payload through `TrulicLanguageServer.BuildMergedDiagnostics`, so the workspace analyses the fixture. The gap is a different altitude question — whether an assertion sits on the seam a fix would change, which no column here measures |
 | `TaintAnalyzerTests` | 3 | none | medium | The `Trulic.Compiler.Tests` premise holds for the subject and not for the ASSERTION width: parse-only is the right altitude for an analyzer, and an empty-diagnostics assertion over a fixture that also reaches an unrelated rule reddens for that rule instead of for the one it is about |
 | `vscode-extension/src` | 0 | none | medium | Not in either unaudited project, and on no row anywhere: no test executes `extension.ts`. It imports `vscode` at module scope and the test setup declares no alias for that module, so the receive path is reachable only through the vscode-free modules it delegates to. Unpinned by decision, and Phase 5 of `docs/planning/audit-2026-09-remediation-plan.md` owns the seam |
 | `LiveDecorationsWireTests`, `TrulicReferencesWireTests` | 0 | none | high | Neither analysed nor parsed anything, so both columns above read as low exposure and the defect was in neither: two classes serializing through one process-global instance raced its configuration, and the shape they raced into was the one a fix produces, so an intermittent red read as the defect being fixed. Measured at 4 reds in 120 filtered runs. What the file measures is a fixture's altitude; what bit here was SHARED STATE between assertions, on an axis with no column |
 
-None of the four is the kind this file measures. The first two are
-assertion-width defects, the third is a coverage fact about a surface the
-population never reaches, and the fourth is shared state between assertions.
-Fixture altitude — the axis every column here reads — is not what any of them
-turned on. The `Parse sites` column is taken
-by the same derivation the table above states — references to a `TrulicParser`
-method answering with a `ModuleDecl`, attributed to the enclosing type — but
-nothing re-takes it here; see § "What holds this file, and what does not".
+These entries cover an oracle with the wrong capability scope, assertion-width
+limits, unreachable coverage and shared state. The parse-site counts are
+one-off measurements, not a census this table re-takes. The receiver-oracle row
+instead cites the tests that check the corrected scope and runtime behavior.
+See § "What holds this file, and what does not".
 
 `ModuleAnalysisSetTests`, `TemporalMemberAnalysisTierTests` and
 `BinderTierIndependenceTests` test analysis ownership inside the excluded
@@ -206,17 +212,15 @@ already carries.
 unaudited gap" is hand-kept from end to end. `TestingDocuments.RowsUnder` stops
 at the next heading, so no gate reads it: its rows are not a population anything
 derives, its `Parse sites` counts are not re-taken, and the next defect landing
-in the gap fails nothing — which is not hypothetical, since the fourth row was
-added by hand after the fact rather than by anything noticing. That is the same
+in the gap fails nothing — which is the same
 class of exposure the first table was built to escape, taken deliberately,
-because the alternative is a derived population spanning three projects and a
+because the alternative is a derived population spanning all test projects and a
 surface with no C# classes at all —
 which is a gate this file's own § "Remediation guidance" does not ask for. What
 holds it is that each row states a fact a reader can check in one step.
 
-The DERIVED audit stops at one project, `Trulic.Verification.Tests`; the two
-projects excluded above are excluded by judgement. The file as a whole no longer
-stops there — the second table names `Trulic.Lsp.Tests`, `Trulic.Compiler.Tests`
-and `vscode-extension/src` — and nothing gates that half.
+The derived audit stops at `Trulic.Verification.Tests`. The second table also
+names compiler, E2E and LSP tests and `vscode-extension/src`; nothing gates that
+half of the audit.
 
 Refs #864, #615, #608, #593, #729.

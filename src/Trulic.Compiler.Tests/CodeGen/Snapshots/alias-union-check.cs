@@ -83,7 +83,7 @@ public readonly record struct Accepted(
     {
         var errors = new List<ParseError>();
         if (input is null) { errors.Add(new ParseError(path, "MissingRequired")); return ParseResult.Failure<Accepted>(errors); }
-        var __bv = Grade.ParseAt(input, path, draft);
+        var __bv = global::Test.AliasUnionCheck.Grade.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return ParseResult.Failure<Accepted>(errors); }
         var value = __bv.Value;
         if (!(value switch

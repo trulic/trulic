@@ -68,6 +68,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>Result</c> success type are not expressible as a transition host or a
 /// projection state, so those cells have no program to write.
 /// </para>
+/// <para>
+/// Every emitted expression-node kind is crossed with the six expressible
+/// context/subject fixtures. <c>ItExpr</c> is lowered before expression emission,
+/// so its separate row executes the function spelling that can contain it.
+/// </para>
 /// </summary>
 public class VerifyPredicateEmitGridTests
 {
@@ -251,6 +256,166 @@ public class VerifyPredicateEmitGridTests
         // declares the same two members, so the cells differ only in what
         // declares them.
         AssertPredicateDecides(FixtureFor(kind), form);
+    }
+
+    private sealed record NodeKindPredicate(
+        string Holding, string Falsified, bool CarriesSubject = true);
+
+    /// <summary>
+    /// One deciding predicate for every node kind that
+    /// <see cref="ExpressionEmitter.CanEmit"/> admits. The population comes
+    /// from the emitter in <see cref="EveryEmittableExpressionNodeKind_HasADecidingManifestCase"/>;
+    /// this table supplies only the legal source spelling and its opposite.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, NodeKindPredicate> NodeKindPredicates =
+        new Dictionary<string, NodeKindPredicate>(StringComparer.Ordinal)
+        {
+            ["LiteralExpr"] = new("Total: 5,", "Total: 6,", CarriesSubject: false),
+            ["IdentifierExpr"] = new("true && Total == 5,", "true && Total == 6,"),
+            ["QualifiedIdentifierExpr"] = new(
+                "true && Lines.length == 2,", "true && Lines.length == 3,"),
+            ["BinaryExpr"] = new("true && Total == 5,", "true && Total == 6,"),
+            ["UnaryExpr"] = new("!(Total != 5),", "!(Total != 6),"),
+            ["CallExpr"] = new("Lines.contains(1),", "Lines.contains(99),"),
+            ["MemberAccessExpr"] = new(
+                "(Lines).length == 2,", "(Lines).length == 3,"),
+            ["IndexExpr"] = new("Lines[0] == 1,", "Lines[0] == 9,"),
+            ["WithExpr"] = new(
+                "(Box.Ex with { Value: Total }).Value == 5,",
+                "(Box.Ex with { Value: Total }).Value == 6,"),
+            ["MatchExpr"] = new(
+                "match Total { 5 => true\n        _ => false\n      },",
+                "match Total { 6 => true\n        _ => false\n      },"),
+            ["TableExpr"] = new(
+                "Lines.any(n => table (n) { (1) => Total == 5\n        (_) => false\n      }),",
+                "Lines.any(n => table (n) { (1) => Total == 6\n        (_) => false\n      }),"),
+            ["ConstructExpr"] = new(
+                "(Box { Value: Total }).Value == 5,",
+                "(Box { Value: Total }).Value == 6,"),
+            ["SomeExpr"] = new(
+                "(MaybeBox { Value: Some(Total) }) == MaybeBox.Five,",
+                "(MaybeBox { Value: Some(Total) }) == MaybeBox.Six,"),
+            ["NoneExpr"] = new(
+                "(MaybeBox { Value: None }) != (MaybeBox { Value: Some(Total) }),",
+                "(MaybeBox { Value: None }) == (MaybeBox { Value: Some(Total) }),",
+                CarriesSubject: false),
+            ["IfExpr"] = new(
+                "if (Total == 5) { true } else { false },",
+                "if (Total == 6) { true } else { false },"),
+            ["ListExpr"] = new("[Total].contains(5),", "[Total].contains(6),"),
+            ["RoundedDivisionExpr"] = new(
+                "(Total / 1 rounded HalfUp to 0) == 5,",
+                "(Total / 1 rounded HalfUp to 0) == 6,"),
+            ["FieldAssignment"] = new(
+                "(Box { Value: Total }).Value == 5,",
+                "(Box { Value: Total }).Value == 6,"),
+            ["LambdaExpr"] = new("Lines.any(n => n < Total),", "Lines.any(n => n > Total),"),
+            ["ExprStatement"] = new(
+                "match Total { 5 => true\n        _ => false\n      },",
+                "match Total { 6 => true\n        _ => false\n      },"),
+        };
+
+    private static readonly IReadOnlyDictionary<string, string> PreEmissionExpressionNodes =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ItExpr"] = "the manifest lowerer replaces the subject keyword before expression emission",
+        };
+
+    [Fact]
+    [PinsTheMembersOf(typeof(VerifyPredicateEmitGridTests))]
+    public void EveryEmittableExpressionNodeKind_HasADecidingManifestCase()
+    {
+        var canEmit = typeof(ExpressionEmitter).GetMethod(nameof(ExpressionEmitter.CanEmit))
+            ?? throw new InvalidOperationException("ExpressionEmitter.CanEmit not found.");
+        var emittedKinds = IlProbe.DispatchedAstTypes(canEmit)
+            .Where(t => t != typeof(AstNode))
+            .Select(t => t.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.Contains("MatchExpr", emittedKinds);
+        Assert.Contains("FieldAssignment", emittedKinds);
+        Assert.Contains("ExprStatement", emittedKinds);
+        Assert.True(emittedKinds.Count >= 20,
+            $"Derived only {emittedKinds.Count} expression kinds from ExpressionEmitter.CanEmit.");
+
+        Assert.Equal(
+            emittedKinds.OrderBy(k => k, StringComparer.Ordinal),
+            NodeKindPredicates.Keys.OrderBy(k => k, StringComparer.Ordinal));
+
+        var expressionPopulation = typeof(AstNode).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && typeof(AstNode).IsAssignableFrom(t))
+            .Where(t => t.Name.EndsWith("Expr", StringComparison.Ordinal)
+                || emittedKinds.Contains(t.Name))
+            .Select(t => t.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.Equal(
+            expressionPopulation.OrderBy(k => k, StringComparer.Ordinal),
+            emittedKinds.Concat(PreEmissionExpressionNodes.Keys)
+                .OrderBy(k => k, StringComparer.Ordinal));
+        Assert.All(PreEmissionExpressionNodes.Values, Assert.NotEmpty);
+    }
+
+    public static TheoryData<string, VerifyContext> EmittableExpressionNodeKindsByContext()
+    {
+        var data = new TheoryData<string, VerifyContext>();
+        foreach (var kind in NodeKindPredicates.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            foreach (var context in Enum.GetValues<VerifyContext>())
+                data.Add(kind, context);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(EmittableExpressionNodeKindsByContext))]
+    public void AnEmittableExpressionNodeKind_CompilesAndDecidesInEveryContext(
+        string kind, VerifyContext context)
+    {
+        AssertNodeKindDecides(kind, FixtureFor(context));
+    }
+
+    public static TheoryData<string, SubjectKind> EmittableExpressionNodeKindsBySubject()
+    {
+        var data = new TheoryData<string, SubjectKind>();
+        foreach (var kind in NodeKindPredicates.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            foreach (var subject in Enum.GetValues<SubjectKind>())
+                data.Add(kind, subject);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(EmittableExpressionNodeKindsBySubject))]
+    public void AnEmittableExpressionNodeKind_CompilesAndDecidesForEverySubject(
+        string kind, SubjectKind subject)
+    {
+        AssertNodeKindDecides(kind, FixtureFor(subject));
+    }
+
+    private static void AssertNodeKindDecides(string kind, Func<string, string> build)
+    {
+        var cell = NodeKindPredicates[kind];
+        var module = TrulicParser.Parse(build(cell.Holding));
+        var item = Descendants(module).OfType<VerifyPatternItem>().Single();
+        var reached = Descendants(item).Select(n => n.GetType().Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.Contains(kind, reached);
+        if (cell.CarriesSubject)
+        {
+            Assert.Contains(Descendants(item), node =>
+                node is IdentifierExpr { Name: "Total" or "Lines" }
+                || node is QualifiedIdentifierExpr { Parts: ["Total", ..] or ["Lines", ..] });
+        }
+        AssertRowsDecide(build(cell.Holding), build(cell.Falsified));
+    }
+
+    [Fact]
+    public void SubjectKeyword_LowersBeforeTheManifestCompilesAndDecides()
+    {
+        const string holding = "it(Thing.Ex) == Thing.Ex,";
+        const string falsified = "it(Thing.Ex) == (Thing.Ex with { Total: 6 }),";
+        var module = TrulicParser.Parse(FunctionModule(holding));
+        Assert.Contains(Descendants(module), node => node is ItExpr);
+        AssertRowsDecide(FunctionModule(holding), FunctionModule(falsified));
     }
 
     public static TheoryData<PredicateForm, int> FormsInOneRow()
@@ -478,8 +643,32 @@ public class VerifyPredicateEmitGridTests
         }
     }
 
+    private const string CommonNodeDeclarations = """
+        shape Box {
+          Value: Integer
+
+          example Ex {
+            Value: 5
+          }
+        }
+
+        shape MaybeBox {
+          Value: Option<Integer>
+
+          example Five {
+            Value: Some(5)
+          }
+
+          example Six {
+            Value: Some(6)
+          }
+        }
+        """;
+
     private static string FunctionModule(string predicate) => $$"""
         module Vpg.Fn
+
+        {{CommonNodeDeclarations}}
 
         shape Thing {
           Total: Integer
@@ -507,6 +696,8 @@ public class VerifyPredicateEmitGridTests
     // never called `Shut` fails every form, not none of them.
     private static string TransitionModule(string predicate) => $$"""
         module Vpg.Tr
+
+        {{CommonNodeDeclarations}}
 
         union Stage {
           Open
@@ -548,6 +739,8 @@ public class VerifyPredicateEmitGridTests
     private static string ProjectionModule(string predicate) => $$"""
         module Vpg.Pr
 
+        {{CommonNodeDeclarations}}
+
         union Ev {
           Bumped(By: Integer)
         }
@@ -583,6 +776,8 @@ public class VerifyPredicateEmitGridTests
     private static string EntitySubjectModule(string predicate) => $$"""
         module Vpg.Ent
 
+        {{CommonNodeDeclarations}}
+
         entity Account {
           Id: Integer
           Total: Integer
@@ -608,6 +803,8 @@ public class VerifyPredicateEmitGridTests
 
     private static string TraitSubjectModule(string predicate) => $$"""
         module Vpg.Tra
+
+        {{CommonNodeDeclarations}}
 
         trait Totalled {
           Total: Integer
@@ -637,6 +834,8 @@ public class VerifyPredicateEmitGridTests
 
     private static string RejectingModule(string predicate) => $$"""
         module Vpg.Rej
+
+        {{CommonNodeDeclarations}}
 
         error BillError {
           TooSmall(Why: String)

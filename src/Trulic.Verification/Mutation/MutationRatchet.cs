@@ -29,11 +29,24 @@ internal static class MutationRatchet
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
+        // The indent break is pinned. Left at its default the writer takes
+        // Environment.NewLine, so the same modules produce different bytes on
+        // Windows and on Linux, and a regeneration on the other platform
+        // rewrites every line of a file nothing changed.
+        NewLine = "\n",
     };
 
     /// <summary>The baseline file content for the current modules: every
     /// declaration the Logic Hasher covers, ordinally sorted so the file is
-    /// deterministic and diff-friendly.</summary>
+    /// deterministic and diff-friendly.
+    /// <para>
+    /// The text ends with a final newline, which <c>.editorconfig</c> asks of
+    /// every committed file. The writer appends it rather than a person adding
+    /// it to the file, because a committed baseline must reproduce byte for
+    /// byte from the documented <c>--write-baseline</c> command. Every break is
+    /// a bare line feed, the indent breaks above included, so a run on Windows
+    /// and a run on Linux write the same bytes.
+    /// </para></summary>
     public static string WriteBaseline(IReadOnlyList<ModuleDecl> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -41,7 +54,7 @@ internal static class MutationRatchet
         foreach (var pair in LogicHasher.ComputeTargetHashes(modules))
             sorted[pair.Key] = MutationRunExporter.FormatLogicHash(pair.Value);
         return JsonSerializer.Serialize(
-            new BaselineFile(SchemaVersion, sorted), JsonOptions);
+            new BaselineFile(SchemaVersion, sorted), JsonOptions) + "\n";
     }
 
     /// <summary>Parse a stored baseline file. Returns null — a decline, the

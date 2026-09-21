@@ -1,18 +1,15 @@
 module Probe
 
 rationale {
-  The refusal reads the HEAD of a path. A Zone-typed VALUE receiver has
-  another head, so the gate never sees it.
+  `z.Id` reads a public member of the runtime representation, but the language
+  names no member `Id`. MemberSurfaceAnalyzer owns the Zone-typed value route
+  and reports TRULIC2123 before code generation (#739, ADR-0029).
 
-  `z.Id` then reads a public member of the runtime type. It passes analysis,
-  it passes Roslyn, and it answers. The language names no member `Id`.
-
-  That is #739, untyped member access, which reaches String, Decimal and Uuid
-  the same way (ADR-0029). 795-zone-value-receiver pins the half Roslyn
-  refuses. This directory pins the half Roslyn takes, which is the quiet one.
+  This probe pins the ordinary property route. 795-zone-value-receiver pins an
+  intrinsic spelling on the same receiver.
 }
 
-/// A host member of the runtime type, read off a Zone-typed value.
+/// A host member that the closed Trulic surface refuses.
 pure IdOfAZone(z: Zone): String
   verify "the bundled-release identifier" {
     (Zone.Utc) == "UTC"

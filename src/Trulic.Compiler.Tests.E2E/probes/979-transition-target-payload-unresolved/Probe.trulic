@@ -1,8 +1,9 @@
 module Probe
 
-// `UndefinedReferenceAnalyzer.AnalyzeStructure` skips `arrow.TargetVariant`,
-// and the transition analyzer validates only the variant NAME, so a payload
-// argument that names nothing reaches the host compiler.
+// `UndefinedReferenceAnalyzer.AnalyzeStructure` walks the arrow's target payload
+// (`WalkTransitionTarget`), so a payload argument that names nothing is
+// TRULIC2002 at the argument. The variant NAME stays the state owner's: #463's
+// TRULIC2006 and TRULIC2066 answer for it.
 
 union St {
   Draft

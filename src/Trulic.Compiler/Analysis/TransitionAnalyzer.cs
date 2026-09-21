@@ -765,44 +765,57 @@ public static class TransitionAnalyzer
     /// initial state rather than traversing an edge — stays legal.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        FunctionDecl func, SymbolTable symbols)
+        FunctionDecl func, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(func, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        FunctionDecl func, SymbolTable symbols, ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
         var scope = TypeScope(func.Params.Select(p => (p.Name, p.Type)));
         foreach (var root in FunctionCodeRoots(func))
-            CollectGovernedWrites(root, scope, symbols, diagnostics);
+            CollectGovernedWrites(root, scope, symbols, diagnostics, analysis);
         return diagnostics;
     }
 
     /// <summary>
-    /// #365 for a projection's <c>init</c> block and <c>when</c> handler bodies:
-    /// the implicit <c>state</c> accumulator is typed by the projection's state
-    /// shape, so <c>state with { Status: … }</c> on a governed shape is flagged
-    /// exactly as in a function body.
+    /// #365 for a projection's <c>when</c> handler bodies: the implicit
+    /// <c>state</c> accumulator is typed by the projection's state shape, so
+    /// <c>state with { Status: … }</c> on a governed shape is flagged exactly as
+    /// in a function body. The <c>init</c> block is walked too, and it binds no
+    /// accumulator — see <see cref="Binding.CodeRootKind.ProjectionInit"/>.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        ProjectionDecl projection, SymbolTable symbols)
+        ProjectionDecl projection, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(projection, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        ProjectionDecl projection, SymbolTable symbols, ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
-        CollectGovernedWrites(projection.InitBlock, ProjectionTypeScope(projection, null), symbols, diagnostics);
+        CollectGovernedWrites(
+            projection.InitBlock, ProjectionTypeScope(projection, null), symbols, diagnostics, analysis);
         foreach (var handler in projection.Handlers)
-            CollectGovernedWrites(handler.Body, ProjectionTypeScope(projection, handler), symbols, diagnostics);
+            CollectGovernedWrites(
+                handler.Body, ProjectionTypeScope(projection, handler), symbols, diagnostics, analysis);
         return diagnostics;
     }
 
-    /// <summary>The typed value scope of a projection root: the implicit
-    /// <c>state</c> accumulator, typed by the projection's state shape. A
-    /// handler's event-payload binding is a variant value with no
-    /// <see cref="TypeRef"/> of its own, so it stays unbound (and un-binds a
-    /// colliding <c>state</c> name honestly).</summary>
+    /// <summary>The typed value scope of a projection root: inside a
+    /// <c>when</c> handler, the implicit <c>state</c> accumulator, typed by the
+    /// projection's state shape. The <c>init</c> block
+    /// (<paramref name="handler"/> null) binds nothing — see
+    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>. A handler's
+    /// event-payload binding is a variant value with no <see cref="TypeRef"/> of
+    /// its own, so it stays unbound (and un-binds a colliding <c>state</c> name
+    /// honestly).</summary>
     private static Dictionary<string, TypeRef> ProjectionTypeScope(ProjectionDecl projection, WhenHandler? handler)
     {
-        var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal)
-        {
-            ["state"] = TypeRef.Simple(projection.Name),
-        };
-        if (handler is not null)
-            scope.Remove(handler.BindingName);
+        var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        if (handler is null)
+            return scope;
+        scope["state"] = TypeRef.Simple(projection.Name);
+        scope.Remove(handler.BindingName);
         return scope;
     }
 
@@ -812,12 +825,17 @@ public static class TransitionAnalyzer
     /// as a <c>with</c> base resolves to its declared type.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols)
+        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(checks, fields, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols,
+        ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
         var scope = TypeScope(fields.Select(f => (f.Name, f.Type)));
         foreach (var root in CheckClauseRoots(checks))
-            CollectGovernedWrites(root, scope, symbols, diagnostics);
+            CollectGovernedWrites(root, scope, symbols, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -827,7 +845,11 @@ public static class TransitionAnalyzer
     /// <c>value</c> to the alias's base type.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        TypeAliasDecl alias, SymbolTable symbols)
+        TypeAliasDecl alias, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(alias, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        TypeAliasDecl alias, SymbolTable symbols, ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
         var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal)
@@ -835,7 +857,7 @@ public static class TransitionAnalyzer
             ["value"] = alias.BaseType,
         };
         foreach (var root in CheckClauseRoots(alias.Checks))
-            CollectGovernedWrites(root, scope, symbols, diagnostics);
+            CollectGovernedWrites(root, scope, symbols, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -849,23 +871,34 @@ public static class TransitionAnalyzer
     /// expressions can still write ANOTHER declaration's governed field and is
     /// flagged like any other write.
     /// </summary>
-    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(ShapeDecl shape, SymbolTable symbols) =>
-        GovernedWritesForDecl(shape.Fields, shape.Checks, shape.Transitions, symbols);
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        ShapeDecl shape, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(shape, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        ShapeDecl shape, SymbolTable symbols, ModuleAnalysis? analysis) =>
+        GovernedWritesForDecl(shape.Fields, shape.Checks, shape.Transitions, symbols, analysis);
 
     /// <summary>#365 for a whole entity — see the shape overload.</summary>
-    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(EntityDecl entity, SymbolTable symbols) =>
-        GovernedWritesForDecl(entity.Fields, entity.Checks, entity.Transitions, symbols);
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        EntityDecl entity, SymbolTable symbols) =>
+        CheckGovernedFieldWrites(entity, symbols, null);
+
+    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        EntityDecl entity, SymbolTable symbols, ModuleAnalysis? analysis) =>
+        GovernedWritesForDecl(entity.Fields, entity.Checks, entity.Transitions, symbols, analysis);
 
     private static List<Diagnostic> GovernedWritesForDecl(
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<CheckClause> checks,
         TransitionsBlock? transitions,
-        SymbolTable symbols)
+        SymbolTable symbols,
+        ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
         var fieldScope = TypeScope(fields.Select(f => (f.Name, f.Type)));
         foreach (var root in CheckClauseRoots(checks))
-            CollectGovernedWrites(root, fieldScope, symbols, diagnostics);
+            CollectGovernedWrites(root, fieldScope, symbols, diagnostics, analysis);
 
         if (transitions is null)
             return diagnostics;
@@ -878,12 +911,12 @@ public static class TransitionAnalyzer
             {
                 foreach (var check in arrow.Checks)
                 {
-                    CollectGovernedWrites(check.Condition, scope, symbols, diagnostics);
-                    CollectGovernedWrites(check.RejectsExpr, scope, symbols, diagnostics);
+                    CollectGovernedWrites(check.Condition, scope, symbols, diagnostics, analysis);
+                    CollectGovernedWrites(check.RejectsExpr, scope, symbols, diagnostics, analysis);
                 }
-                CollectGovernedWrites(arrow.TargetVariant, scope, symbols, diagnostics);
+                CollectGovernedWrites(arrow.TargetVariant, scope, symbols, diagnostics, analysis);
                 foreach (var update in arrow.WithUpdates)
-                    CollectGovernedWrites(update.Value, scope, symbols, diagnostics);
+                    CollectGovernedWrites(update.Value, scope, symbols, diagnostics, analysis);
             }
         }
         return diagnostics;
@@ -912,8 +945,31 @@ public static class TransitionAnalyzer
         AstNode node,
         Dictionary<string, TypeRef> scope,
         SymbolTable symbols,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis)
     {
+        if (analysis is not null)
+        {
+            var namedScope = scope.ToDictionary(
+                pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal);
+            foreach (var site in BoundSites.Collect(
+                         node,
+                         namedScope,
+                         analysis,
+                         Array.Empty<PathGuard>(),
+                         candidate => candidate is WithExpr,
+                         baseTypes: scope))
+            {
+                var update = (WithExpr)site.Node;
+                var baseType = ExpressionTypes.ResolveBoundType(
+                    update.Base, site.Scope, site.Types, site.BoundTypes, analysis);
+                if (baseType is null) continue;
+                foreach (var assignment in update.Assignments)
+                    CheckGovernedAssignment(baseType, assignment, analysis, diagnostics);
+            }
+            return;
+        }
+
         switch (node)
         {
             case Block block:
@@ -923,11 +979,11 @@ public static class TransitionAnalyzer
                 var blockScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
                 foreach (var stmt in block.Statements)
                 {
-                    CollectGovernedWrites(stmt, blockScope, symbols, diagnostics);
+                    CollectGovernedWrites(stmt, blockScope, symbols, diagnostics, analysis);
                     if (stmt is LetStatement let)
                     {
                         var letType = let.TypeAnnotation
-                            ?? ResolveValueType(let.Value, blockScope, symbols);
+                            ?? ResolveValueType(let.Value, blockScope, symbols, analysis);
                         if (letType is not null)
                             blockScope[let.Name] = letType;
                         else
@@ -935,13 +991,13 @@ public static class TransitionAnalyzer
                     }
                 }
                 if (block.TrailingExpr is not null)
-                    CollectGovernedWrites(block.TrailingExpr, blockScope, symbols, diagnostics);
+                    CollectGovernedWrites(block.TrailingExpr, blockScope, symbols, diagnostics, analysis);
                 return;
             }
             case MatchExpr match:
             {
-                CollectGovernedWrites(match.Subject, scope, symbols, diagnostics);
-                var subjectType = ResolveValueType(match.Subject, scope, symbols);
+                CollectGovernedWrites(match.Subject, scope, symbols, diagnostics, analysis);
+                var subjectType = ResolveValueType(match.Subject, scope, symbols, analysis);
                 foreach (var arm in match.Arms)
                 {
                     var armScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
@@ -953,36 +1009,8 @@ public static class TransitionAnalyzer
                             armScope.Remove(name);
                     }
                     if (arm.Guard is not null)
-                        CollectGovernedWrites(arm.Guard, armScope, symbols, diagnostics);
-                    CollectGovernedWrites(arm.Body, armScope, symbols, diagnostics);
-                }
-                return;
-            }
-            case CallExpr { Target: MemberAccessExpr member } call
-                when call.Arguments.Any(a => a is LambdaExpr):
-            {
-                // A collection method taking a lambda: a UNARY lambda passed to
-                // an element method binds its parameter to the receiver's
-                // element type (`c.Items.map(o => …)` with `Items: List<Order>`
-                // binds `o: Order`). A curried lambda (fold's `acc => x => …`)
-                // is not element-typed and shadows instead.
-                CollectGovernedWrites(member.Object, scope, symbols, diagnostics);
-                var element = LambdaElementType(member, scope, symbols);
-                foreach (var argument in call.Arguments)
-                {
-                    if (argument is LambdaExpr lambda)
-                    {
-                        var lambdaScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
-                        if (element is not null && lambda.Body is not LambdaExpr)
-                            lambdaScope[lambda.Parameter] = element;
-                        else
-                            lambdaScope.Remove(lambda.Parameter);
-                        CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics);
-                    }
-                    else
-                    {
-                        CollectGovernedWrites(argument, scope, symbols, diagnostics);
-                    }
+                        CollectGovernedWrites(arm.Guard, armScope, symbols, diagnostics, analysis);
+                    CollectGovernedWrites(arm.Body, armScope, symbols, diagnostics, analysis);
                 }
                 return;
             }
@@ -992,12 +1020,12 @@ public static class TransitionAnalyzer
                 // source for its parameter — shadow it honestly.
                 var lambdaScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
                 lambdaScope.Remove(lambda.Parameter);
-                CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics);
+                CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics, analysis);
                 return;
             }
             case WithExpr with:
             {
-                var baseType = ResolveValueType(with.Base, scope, symbols);
+                var baseType = ResolveValueType(with.Base, scope, symbols, analysis);
                 if (baseType is not null)
                 {
                     foreach (var assignment in with.Assignments)
@@ -1008,7 +1036,7 @@ public static class TransitionAnalyzer
         }
 
         foreach (var child in AstWalk.Children(node))
-            CollectGovernedWrites(child, scope, symbols, diagnostics);
+            CollectGovernedWrites(child, scope, symbols, diagnostics, analysis);
     }
 
     /// <summary>
@@ -1023,7 +1051,8 @@ public static class TransitionAnalyzer
     /// agree.
     /// </summary>
     private static TypeRef? ResolveValueType(
-        AstNode node, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+        AstNode node, Dictionary<string, TypeRef> scope, SymbolTable symbols,
+        ModuleAnalysis? analysis)
     {
         switch (node)
         {
@@ -1031,8 +1060,10 @@ public static class TransitionAnalyzer
                 return scope.TryGetValue(id.Name, out var bound) ? bound : null;
             case MemberAccessExpr member:
             {
-                var objectType = ResolveValueType(member.Object, scope, symbols);
-                return objectType is null ? null : MemberStep(objectType, member.MemberName, symbols);
+                var objectType = ResolveValueType(member.Object, scope, symbols, analysis);
+                return objectType is null
+                    ? null
+                    : MemberStep(objectType, member.MemberName, symbols);
             }
             case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified:
             {
@@ -1052,15 +1083,15 @@ public static class TransitionAnalyzer
             }
             case IndexExpr index:
             {
-                var collectionType = ResolveValueType(index.Collection, scope, symbols);
+                var collectionType = ResolveValueType(index.Collection, scope, symbols, analysis);
                 return collectionType is null ? null : ElementTypeRef(collectionType);
             }
             case IfExpr ifExpr:
             {
                 // Attribute only when both branches agree — a diverging branch
                 // pair cannot be pinned to one declaration.
-                var thenType = ResolveValueType(ifExpr.ThenBranch, scope, symbols);
-                var elseType = ResolveValueType(ifExpr.ElseBranch, scope, symbols);
+                var thenType = ResolveValueType(ifExpr.ThenBranch, scope, symbols, analysis);
+                var elseType = ResolveValueType(ifExpr.ElseBranch, scope, symbols, analysis);
                 return thenType is not null && elseType is not null
                     && string.Equals(thenType.Name, elseType.Name, StringComparison.Ordinal)
                     ? thenType
@@ -1070,13 +1101,13 @@ public static class TransitionAnalyzer
                 // An if-expression branch is a statement-less block whose value
                 // is its trailing expression. A block WITH statements may bind
                 // lets this scope doesn't carry — leave it unresolved.
-                return ResolveValueType(block.TrailingExpr, scope, symbols);
+                return ResolveValueType(block.TrailingExpr, scope, symbols, analysis);
             case WithExpr with:
-                return ResolveValueType(with.Base, scope, symbols);
+                return ResolveValueType(with.Base, scope, symbols, analysis);
             case ConstructExpr construct:
                 return construct.Type;
             case CallExpr call:
-                return CalleeReturnType(call, scope, symbols);
+                return CalleeReturnType(call, scope, symbols, analysis);
             default:
                 return null;
         }
@@ -1100,17 +1131,6 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Intrinsic member calls whose result type equals the receiver's type
-    /// (<c>filter</c>/<c>sort</c> return the same list, <c>add</c>/<c>set</c>
-    /// the same collection), so a chain like
-    /// <c>Items.filter(p).map(…)</c> keeps its element type. <c>map</c> is
-    /// deliberately absent — its result element is the lambda's result type,
-    /// which this walk does not model (the honest residual).
-    /// </summary>
-    private static readonly HashSet<string> SameShapeIntrinsics =
-        new(StringComparer.Ordinal) { "filter", "sort", "add", "set" };
-
-    /// <summary>
     /// The declared return type of a user-function call — <c>MakeOrder()</c>,
     /// or <c>Shared.MakeOrder()</c> via the joined alias-qualified name the
     /// import registered — or the receiver's own type for a same-shape
@@ -1120,7 +1140,8 @@ public static class TransitionAnalyzer
     /// name would misattribute the value's type.
     /// </summary>
     private static TypeRef? CalleeReturnType(
-        CallExpr call, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+        CallExpr call, Dictionary<string, TypeRef> scope, SymbolTable symbols,
+        ModuleAnalysis? analysis)
     {
         switch (call.Target)
         {
@@ -1129,8 +1150,8 @@ public static class TransitionAnalyzer
             case QualifiedIdentifierExpr q:
                 return (symbols.ResolveFunction(string.Join(".", q.Parts))?.Declaration as FunctionDecl)
                     ?.ReturnType;
-            case MemberAccessExpr member when SameShapeIntrinsics.Contains(member.MemberName):
-                return ResolveValueType(member.Object, scope, symbols);
+            case MemberAccessExpr member:
+                return null;
             default:
                 return null;
         }
@@ -1219,35 +1240,6 @@ public static class TransitionAnalyzer
             ?.PayloadOf(variantName);
     }
 
-    /// <summary>
-    /// Intrinsic member calls whose unary lambda argument ranges over the
-    /// receiver's ELEMENT — <c>map</c>/<c>filter</c>/<c>sort</c> and the
-    /// predicate quantifiers. <c>fold</c>/<c>reduce</c> take a curried
-    /// accumulator lambda, which the caller already excludes (a curried
-    /// lambda's body is itself a lambda).
-    /// </summary>
-    private static readonly HashSet<string> ElementLambdaIntrinsics =
-        new(StringComparer.Ordinal)
-        {
-            "map", "filter", "sort", "any", "exists", "some", "all", "forall", "every",
-        };
-
-    /// <summary>
-    /// The element type a unary lambda parameter binds to when passed to a
-    /// collection element method — the receiver's <c>List&lt;T&gt;</c> element
-    /// (or <c>Map&lt;K, V&gt;</c> value) for an
-    /// <see cref="ElementLambdaIntrinsics"/> call; null for any other method
-    /// or an unresolvable receiver.
-    /// </summary>
-    private static TypeRef? LambdaElementType(
-        MemberAccessExpr member, Dictionary<string, TypeRef> scope, SymbolTable symbols)
-    {
-        if (!ElementLambdaIntrinsics.Contains(member.MemberName))
-            return null;
-        var receiver = ResolveValueType(member.Object, scope, symbols);
-        return receiver is null ? null : ElementTypeRef(receiver);
-    }
-
     /// <summary>The typed value scope seeded from parameter / field
     /// declarations, keeping full <see cref="TypeRef"/>s so generic arguments
     /// survive into arm-binding and lambda-parameter typing.</summary>
@@ -1271,21 +1263,8 @@ public static class TransitionAnalyzer
     private static void CheckGovernedAssignment(
         string baseTypeName, AstNode assignment, SymbolTable symbols, List<Diagnostic> diagnostics)
     {
-        IReadOnlyList<(string Field, bool Indexed)> segments;
-        SourceLocation location;
-        switch (assignment)
-        {
-            case FieldAssignment fa:
-                segments = fa.Path.Select(p => (p, false)).ToList();
-                location = fa.Location;
-                break;
-            case IndexedFieldAssignment ifa:
-                segments = ifa.Segments.Select(s => (s.FieldName, s.Index is not null)).ToList();
-                location = ifa.Location;
-                break;
-            default:
-                return;
-        }
+        if (AssignmentPath(assignment) is not { } path) return;
+        var (segments, location) = path;
 
         var containerType = baseTypeName;
         for (var i = 0; i < segments.Count; i++)
@@ -1294,16 +1273,8 @@ public static class TransitionAnalyzer
             var governed = GovernedBy(containerType, field, symbols);
             if (governed is not null)
             {
-                var (declKind, declName) = governed.Value;
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.TransitionGovernedFieldWrite,
-                    $"Field '{field}' of {declKind} '{declName}' is governed by its " +
-                    $"'transitions on {field}' block and cannot be assigned in a 'with' update; " +
-                    "state changes must go through a declared transition — only construction " +
-                    $"('{declName} {{ … }}') may set the initial state",
-                    DiagnosticSeverity.Error,
-                    location));
-                return; // one diagnostic per assignment
+                AddGovernedDiagnostic(governed.Value, field, location, diagnostics);
+                return;
             }
 
             if (i == segments.Count - 1)
@@ -1319,6 +1290,71 @@ public static class TransitionAnalyzer
             }
             containerType = next.Name;
         }
+    }
+
+    private static void CheckGovernedAssignment(
+        BoundType baseType,
+        AstNode assignment,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
+        if (AssignmentPath(assignment) is not { } path) return;
+        var (segments, location) = path;
+        var containerType = baseType;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var (field, indexed) = segments[i];
+            var governed = GovernedBy(containerType, field, analysis);
+            if (governed is not null)
+            {
+                AddGovernedDiagnostic(governed.Value, field, location, diagnostics);
+                return;
+            }
+            if (i == segments.Count - 1) return;
+            var next = analysis.MemberTypeOf(containerType, field);
+            if (next is null) return;
+            if (indexed)
+            {
+                next = analysis.ResolveBaseType(next)?.Base switch
+                {
+                    {
+                        Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
+                        TypeArguments.Count: 1,
+                    } list => list.TypeArguments[0],
+                    _ => null,
+                };
+                if (next is null) return;
+            }
+            containerType = next;
+        }
+    }
+
+    private static (IReadOnlyList<(string Field, bool Indexed)> Segments, SourceLocation Location)?
+        AssignmentPath(AstNode assignment) => assignment switch
+        {
+            FieldAssignment field =>
+                (field.Path.Select(segment => (segment, false)).ToList(), field.Location),
+            IndexedFieldAssignment indexed =>
+                (indexed.Segments.Select(segment =>
+                    (segment.FieldName, segment.Index is not null)).ToList(), indexed.Location),
+            _ => null,
+        };
+
+    private static void AddGovernedDiagnostic(
+        (string DeclKind, string DeclName) governed,
+        string field,
+        SourceLocation location,
+        List<Diagnostic> diagnostics)
+    {
+        var (declKind, declName) = governed;
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.TransitionGovernedFieldWrite,
+            $"Field '{field}' of {declKind} '{declName}' is governed by its " +
+            $"'transitions on {field}' block and cannot be assigned in a 'with' update; " +
+            "state changes must go through a declared transition — only construction " +
+            $"('{declName} {{ … }}') may set the initial state",
+            DiagnosticSeverity.Error,
+            location));
     }
 
     /// <summary>The (kind, name) of the shape/entity whose <c>transitions on</c>
@@ -1337,6 +1373,21 @@ public static class TransitionAnalyzer
         };
     }
 
+    private static (string DeclKind, string DeclName)? GovernedBy(
+        BoundType type, string fieldName, ModuleAnalysis analysis)
+    {
+        return analysis.ResolvedDeclarationOf(type)?.Declaration switch
+        {
+            ShapeDecl shape when shape.Transitions is not null
+                                 && shape.Transitions.TargetField == fieldName =>
+                ("shape", shape.Name),
+            EntityDecl entity when entity.Transitions is not null
+                                   && entity.Transitions.TargetField == fieldName =>
+                ("entity", entity.Name),
+            _ => null,
+        };
+    }
+
     /// <summary>The declared <see cref="TypeRef"/> of a shape/entity field, or
     /// null when the type or field cannot be resolved.</summary>
     private static TypeRef? FieldTypeRef(string typeName, string fieldName, SymbolTable symbols)
@@ -1350,12 +1401,10 @@ public static class TransitionAnalyzer
         return fields?.FirstOrDefault(f => f.Name == fieldName)?.Type;
     }
 
-    /// <summary>The element type an indexed path segment steps into:
-    /// <c>List&lt;T&gt;</c> → <c>T</c>, <c>Map&lt;K, V&gt;</c> → <c>V</c>.</summary>
+    /// <summary>The element type an indexed List path segment steps into.</summary>
     private static TypeRef? ElementTypeRef(TypeRef collection) => collection switch
     {
         { Name: "List", TypeArgs.Count: 1 } => collection.TypeArgs[0],
-        { Name: "Map", TypeArgs.Count: 2 } => collection.TypeArgs[1],
         _ => null,
     };
 
@@ -1364,20 +1413,34 @@ public static class TransitionAnalyzer
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// Match exhaustiveness / reachability over <b>every</b> code root a module's
-    /// declarations lower, enumerated by
-    /// <see cref="Binding.CodeRootEnumerator"/> — the single owner of "where does
-    /// executable code live, and what is in scope there". This is the entry point
-    /// <c>SemanticAnalyzer</c> uses.
+    /// Match exhaustiveness / reachability over <b>every</b> root an emitter
+    /// lowers, enumerated by
+    /// <see cref="Binding.ExpressionRootEnumerator.EmittedRoots"/>. This is the
+    /// entry point <c>SemanticAnalyzer</c> uses.
     /// <para>
     /// #587: the per-declaration overloads below reach function bodies +
     /// function/shape/entity <c>check</c> clauses and projection bodies, but not
     /// refined-alias checks or transition-arrow checks / target payloads /
     /// <c>with</c>-update values. A <c>match</c> with a guarded closing arm in one
     /// of those positions shipped with no diagnostic and threw at runtime exactly
-    /// like the function-body case. Routing through the enumerator closes them all
+    /// like the function-body case. Routing through an enumerator closes them all
     /// at once and keeps future roots covered by construction rather than by a
     /// second list of positions maintained here.
+    /// </para>
+    /// <para>
+    /// #600: the enumerator is the EMISSION boundary, not
+    /// <see cref="Binding.CodeRootEnumerator"/>'s VC boundary. Every per-match
+    /// rule replaces a host-compiler error or a run-time throw over lowered
+    /// text, so its scope is whatever an emitter lowers — a <c>verify</c> row
+    /// (<c>ManifestEmitter</c>), an <c>example</c> value
+    /// (<c>ShapeEmitter</c>/<c>EntityEmitter</c>) and a <c>@Tag(…)</c> argument
+    /// (<c>CommonEmitter</c>) included. Reading the VC roots left them blind in
+    /// those positions, and the emitted C# failed Roslyn with CS0029 or threw an
+    /// unhandled-match exception with no Trulic diagnostic on either side.
+    /// <c>EmissionBoundaryMatchGridTests</c> crosses the rules against the
+    /// positions and is where their number is measured.
+    /// This moves no verification condition: the VC enumeration still reads
+    /// <see cref="Binding.CodeRootEnumerator"/>.
     /// </para>
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
@@ -1401,7 +1464,7 @@ public static class TransitionAnalyzer
             ? new AliasContext(null, null)
             : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
 
-        var roots = Binding.CodeRootEnumerator.Enumerate(module).ToList();
+        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module).ToList();
         if (roots.Count == 0) return diagnostics;
 
         // #603: the binder owns scope and typing, so the subject of a match is
@@ -1434,14 +1497,110 @@ public static class TransitionAnalyzer
             // `BoundSite.Root`, where a consumer refused a whole root class with
             // no symptom. Taking the walked tree makes the correlation hold by
             // CONSTRUCTION rather than by a condition kept in sync by hand.
-            var binderScopes = new Dictionary<MatchExpr, IReadOnlyDictionary<string, string>>(
+            var binderSites = new Dictionary<MatchExpr, Binding.BoundSite>(
                 MatchReferenceComparer.Instance);
             foreach (var site in sites)
-                binderScopes[(MatchExpr)site.Node] = site.Scope;
+                binderSites[(MatchExpr)site.Node] = site;
 
-            CheckMatchesIn(sites[0].Root, root.Scope, symbols, diagnostics, analysis, binderScopes);
+            CheckMatchesIn(sites[0].Root, root.Scope, symbols, diagnostics, analysis, binderSites);
         }
         return diagnostics;
+    }
+
+    /// <summary>
+    /// TRULIC2101 over decision-table INPUT CELLS (#678): a cell whose literal
+    /// can never match its column.
+    /// <para>
+    /// The rule is the one <see cref="CheckLiteralPatternTyping"/> applies to a
+    /// <c>match</c> arm — the same policy cross and the same host-range test
+    /// through <see cref="ReportLiteralPatternTyping"/>. Only the SUBJECT
+    /// differs: a cell answers to its column rather than to a match subject, and
+    /// a column is a subject expression at a bound site, which
+    /// <see cref="DomainAtBinderSite"/> already types. So the two constructs
+    /// cannot classify one literal differently;
+    /// <c>TableCellTypingGridTests</c> crosses them and asserts they agree.
+    /// </para>
+    /// <para>
+    /// Scope is the EMISSION boundary
+    /// (<see cref="Binding.ExpressionRootEnumerator.EmittedRoots"/>), because the
+    /// code replaces a Roslyn error over a lowered constant or relational pattern
+    /// (#600). Every row is in scope: <c>ExpressionEmitter.EmitTable</c> lowers
+    /// each row verbatim and drops none, so a table has no live-row boundary of
+    /// the kind <see cref="MatchArmSubsumption.LiveArms"/> gives a match.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyList<Diagnostic> CheckTableCellTyping(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules,
+        ModuleAnalysis analysis)
+    {
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
+
+        var diagnostics = new List<Diagnostic>();
+        // The alias walk continues in the module that DECLARED each alias, so it
+        // needs the module set — the same contract every other entry point that
+        // can reach the domain resolver opens.
+        using var context = allModules is null
+            ? new AliasContext(null, null)
+            : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
+
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module))
+            foreach (var site in Binding.BoundSites.Collect(
+                         root, analysis, static n => n is TableExpr))
+                CheckTableCells((TableExpr)site.Node, site, symbols, analysis, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// Every cell of one decision table, typed against the column it sits in.
+    /// The column's declared type is READ from the binder — the scope
+    /// <see cref="Binding.BoundSites"/> threads to this table — so a column
+    /// bound by a <c>let</c>, a lambda parameter or a match-arm payload is typed
+    /// by what binds it rather than by the root's parameters.
+    /// <c>TableColumnRouteSilenceTests</c> holds the route list and the routes a
+    /// column cannot take.
+    /// </summary>
+    private static void CheckTableCells(
+        TableExpr table,
+        Binding.BoundSite site,
+        SymbolTable symbols,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
+        var anyLiteral = false;
+        foreach (var row in table.Rows)
+            foreach (var pattern in row.Patterns)
+                anyLiteral |= PatternCarriesALiteral(pattern);
+        if (!anyLiteral)
+            return;
+
+        // Once per column, not once per cell.
+        var columns = new (SubjectDomain? Domain, string Text)[table.InputVars.Count];
+        for (var col = 0; col < columns.Length; col++)
+        {
+            var input = table.InputVars[col];
+            columns[col] = (
+                DomainAtBinderSite(input, null, symbols, analysis, site),
+                // The PEELED spelling: a refined-alias column arrives as the
+                // rewriter's `x.Value` handle, and a message naming that quotes
+                // text the author never wrote.
+                DescribeSubject(
+                    Binding.ExpressionTypes.PeelValueAccess(input, site.Scope, analysis)));
+        }
+
+        for (var row = 0; row < table.Rows.Count; row++)
+        {
+            var patterns = table.Rows[row].Patterns;
+            // A row whose width differs from the column list carries no column
+            // for its extra cells, and no rule owns that arity today; the cells
+            // that DO have a column are still typed. Same bound as the
+            // foreign-variant rule and the binder's own row walk.
+            var width = System.Math.Min(patterns.Count, columns.Length);
+            for (var col = 0; col < width; col++)
+                ReportLiteralPatternTyping(
+                    patterns[col], columns[col].Domain, columns[col].Text,
+                    new PatternPosition($"Table row {row + 1}, column {col + 1}", "row"),
+                    analysis, symbols, diagnostics);
+        }
     }
 
     /// <summary>
@@ -1466,7 +1625,8 @@ public static class TransitionAnalyzer
     /// block and <c>when</c> handler bodies. Each handler binds its event payload
     /// (<c>when Bump(evt)</c>) and the implicit <c>state</c> accumulator, so a
     /// non-exhaustive <c>match</c> in a handler is diagnosed exactly as in a
-    /// function body.
+    /// function body. The <c>init</c> block binds neither — see
+    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
         ProjectionDecl projection, SymbolTable symbols)
@@ -1506,13 +1666,14 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis = null,
-        Dictionary<MatchExpr, IReadOnlyDictionary<string, string>>? binderScopes = null)
+        Dictionary<MatchExpr, Binding.BoundSite>? binderSites = null)
     {
         foreach (var match in FindMatches(root))
         {
-            IReadOnlyDictionary<string, string>? binderScope = null;
-            binderScopes?.TryGetValue(match, out binderScope);
-            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderScope);
+            Binding.BoundSite? binderSite = null;
+            if (binderSites is not null && binderSites.TryGetValue(match, out var found))
+                binderSite = found;
+            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderSite);
         }
     }
 
@@ -1540,19 +1701,19 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// The value scope visible inside a projection handler (or its <c>init</c>
-    /// block when <paramref name="handler"/> is null): the implicit <c>state</c>
-    /// accumulator, typed by the projection's state shape, plus the handler's
-    /// event-payload binding, typed by the event variant name.
+    /// The value scope visible inside a projection handler: the implicit
+    /// <c>state</c> accumulator, typed by the projection's state shape, plus the
+    /// handler's event-payload binding, typed by the event variant name. The
+    /// <c>init</c> block (<paramref name="handler"/> null) binds nothing — see
+    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
     /// </summary>
     private static Dictionary<string, string> ProjectionScope(ProjectionDecl projection, WhenHandler? handler)
     {
-        var scope = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["state"] = projection.Name,
-        };
-        if (handler is not null)
-            scope[handler.BindingName] = handler.EventVariantName;
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (handler is null)
+            return scope;
+        scope["state"] = projection.Name;
+        scope[handler.BindingName] = handler.EventVariantName;
         return scope;
     }
 
@@ -1573,10 +1734,10 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis = null,
-        IReadOnlyDictionary<string, string>? binderScope = null)
+        Binding.BoundSite? binderSite = null)
     {
         var diagnosticsBefore = diagnostics.Count;
-        var domain = CheckMatchRules(match, paramTypes, symbols, diagnostics, analysis, binderScope);
+        var domain = CheckMatchRules(match, paramTypes, symbols, diagnostics, analysis, binderSite);
         CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore);
     }
 
@@ -1586,7 +1747,7 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis,
-        IReadOnlyDictionary<string, string>? binderScope)
+        Binding.BoundSite? binderSite)
     {
         // Reachability runs first — it must fire even when an (early) unguarded
         // wildcard makes the match exhaustive, because that very wildcard is
@@ -1648,7 +1809,7 @@ public static class TransitionAnalyzer
             {
                 domainResolved = true;
                 domain = ResolveSubjectDomain(
-                    match, subject, paramTypes, symbols, analysis, binderScope);
+                    match, subject, paramTypes, symbols, analysis, binderSite);
             }
             return domain;
         }
@@ -1671,7 +1832,10 @@ public static class TransitionAnalyzer
         // TRULIC2077 a warning, so two answers here refuse a program the
         // coverage rule calls total, or report a variant of a union the match
         // never mentions.
-        var matchedUnion = MatchedUnion(subject, Domain, symbols);
+        var modeledSubject = binderSite is { } ownedSite
+                             && analysis is not null
+                             && ModeledSubjectOf(match.Subject, ownedSite, analysis);
+        var matchedUnion = MatchedUnion(subject, Domain, symbols, !modeledSubject);
         var payloadOf = PayloadDomains(matchedUnion);
 
         CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics);
@@ -1727,7 +1891,10 @@ public static class TransitionAnalyzer
     /// <c>ANullGuessSubject_StillReportsThePartialArm</c> pin both directions.
     /// </remarks>
     private static Func<VariantDomain?> MatchedUnion(
-        VariantDomain? subject, Func<SubjectDomain?> resolveDomain, SymbolTable symbols)
+        VariantDomain? subject,
+        Func<SubjectDomain?> resolveDomain,
+        SymbolTable symbols,
+        bool allowLegacySubject)
     {
         VariantDomain? union = null;
         var resolved = false;
@@ -1740,11 +1907,27 @@ public static class TransitionAnalyzer
                 var bound = resolveDomain();
                 union = bound?.UnionName is { Length: > 0 } named
                     ? BoundVariantDomain(named, bound.UnionDeclaringModule, symbols)
-                    : subject;
+                    : allowLegacySubject ? subject : null;
             }
 
             return union;
         };
+    }
+
+    private static bool ModeledSubjectOf(
+        AstNode subject,
+        Binding.BoundSite site,
+        ModuleAnalysis analysis)
+    {
+        var current = Binding.ExpressionTypes.PeelValueAccess(subject, site.Scope, analysis);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        while (current is IdentifierExpr id
+               && seen.Add(id.Name)
+               && site.BindingInitializers.TryGetValue(id.Name, out var initializer))
+        {
+            current = Binding.ExpressionTypes.PeelValueAccess(initializer, site.Scope, analysis);
+        }
+        return Binding.ExpressionTypes.OwnsBoundResult(current, site.Scope);
     }
 
     /// <summary>
@@ -1934,7 +2117,7 @@ public static class TransitionAnalyzer
     /// <see cref="Binding.BoundSites"/> threaded from its initializer. What
     /// remains skipped is what genuinely has no declared type to read: an
     /// unresolvable or ambiguity-poisoned callee, a generic return type, a
-    /// division, an un-typeable <c>let</c> initializer, a lambda parameter.
+    /// division, an un-typeable <c>let</c> initializer, or an unowned lambda parameter.
     /// </para>
     /// <para>
     /// The restriction that did NOT move is the one that matters: the type is
@@ -1961,7 +2144,7 @@ public static class TransitionAnalyzer
     /// <para>
     /// The residual gap is narrower but real: a genuinely non-total match whose
     /// subject STILL will not type — a generic-returning call, a division, a
-    /// lambda parameter — goes undiagnosed and throws at run time. It stays
+    /// unowned lambda parameter — goes undiagnosed and throws at run time. It stays
     /// skipped rather than guessed at.
     /// </para>
     /// <para>
@@ -2059,11 +2242,49 @@ public static class TransitionAnalyzer
         foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
                      match, domain?.IsBoolean ?? false))
         {
-            var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
-            CollectLiteralSites(arm.Pattern, domain, null, analysis, symbols, sites);
+            ReportLiteralPatternTyping(
+                arm.Pattern, domain, subjectText,
+                new PatternPosition($"Match arm {i + 1}", "arm"),
+                analysis, symbols, diagnostics);
+        }
+    }
 
-            foreach (var (node, siteDomain, describes) in sites)
-            {
+    /// <summary>
+    /// Where a refused pattern sits, in the words its message uses: the label
+    /// that opens the sentence and the noun for the branch that can never match.
+    /// The construct is a message parameter rather than a second rule, so a
+    /// <c>match</c> arm and a <c>table</c> cell cannot classify the same literal
+    /// differently (#678).
+    /// </summary>
+    private readonly record struct PatternPosition(string Label, string Branch);
+
+    /// <summary>
+    /// Types every literal one pattern carries against the domain of the
+    /// position that pattern matches, and reports TRULIC2101 for each literal
+    /// that can never match it. The two questions are the policy's: the scalar
+    /// CLASS cross (<c>MatchPatternPolicy.ClassifyLiteralPattern</c>) and, where
+    /// the classes agree, the host type's RANGE
+    /// (<see cref="LiteralOutsideHostRange"/>).
+    /// <para>
+    /// Construct-neutral. A <c>match</c> arm passes the subject's domain and a
+    /// decision-table cell passes its COLUMN's, which is the only thing that
+    /// differs between them.
+    /// </para>
+    /// </summary>
+    private static void ReportLiteralPatternTyping(
+        AstNode pattern,
+        SubjectDomain? domain,
+        string subjectText,
+        PatternPosition position,
+        ModuleAnalysis? analysis,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
+        CollectLiteralSites(pattern, domain, null, analysis, symbols, sites);
+
+        foreach (var (node, siteDomain, describes) in sites)
+        {
             if (LiteralPatternKind(node) is not { } kind)
                 continue;
 
@@ -2075,14 +2296,14 @@ public static class TransitionAnalyzer
                 MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);
             if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
             {
-                    if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
+                if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
                     && LiteralOutsideHostRange(terminal, node, out var range))
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.LiteralPatternTypeMismatch,
-                        $"Match arm {i + 1} uses a literal outside the range of " +
+                        $"{position.Label} uses a literal outside the range of " +
                         $"'{describes ?? subjectText}', which has type {terminal} and holds " +
-                        $"{range} — the arm can never match. " +
+                        $"{range} — the {position.Branch} can never match. " +
                         $"Use a value in range, {RemedyTail(siteClass)}",
                         DiagnosticSeverity.Error,
                         node.Location));
@@ -2093,12 +2314,11 @@ public static class TransitionAnalyzer
             var advice = RemedyAdvice(siteClass, terminal);
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.LiteralPatternTypeMismatch,
-                $"Match arm {i + 1} uses a {kind} literal pattern, but " +
-                $"'{describes ?? subjectText}' has type {terminal} — the arm can never " +
-                $"match. {advice}",
+                $"{position.Label} uses a {kind} literal pattern, but " +
+                $"'{describes ?? subjectText}' has type {terminal} — the {position.Branch} " +
+                $"can never match. {advice}",
                 DiagnosticSeverity.Error,
                 node.Location));
-            }
         }
     }
 
@@ -2210,8 +2430,10 @@ public static class TransitionAnalyzer
     /// that one Roslyn code so it expires when the emitter unwraps.
     /// </para>
     /// <para>
-    /// Decision-table rows are a different construct with its own column
-    /// resolution, tracked as #678.
+    /// Decision-table cells ride the same walk (#678). Their subject is the
+    /// COLUMN, resolved at the table's bound site by
+    /// <see cref="CheckTableCells"/>; everything below this point is identical
+    /// for the two constructs.
     /// </para>
     /// </summary>
     private static void CollectLiteralSites(
@@ -2496,6 +2718,13 @@ public static class TransitionAnalyzer
                 TerminalTypeName: terminalTypeName,
                 TerminalIsBuiltIn: terminalIsBuiltIn);
 
+        public static SubjectDomain OwnedTerminal(
+            string terminalTypeName, bool terminalIsBuiltIn, bool isBoolean) =>
+            new(VariantNames: null,
+                IsBoolean: isBoolean,
+                TerminalTypeName: terminalTypeName,
+                TerminalIsBuiltIn: terminalIsBuiltIn);
+
         /// <summary>
         /// <paramref name="unionName"/> is the union's OWN name, not the
         /// alias's. Two unions may declare the same variant name with different
@@ -2544,7 +2773,7 @@ public static class TransitionAnalyzer
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         ModuleAnalysis? analysis,
-        IReadOnlyDictionary<string, string>? binderScope)
+        Binding.BoundSite? binderSite)
     {
         // The binder is the owner of "what type does this expression denote
         // here" (#603): it reaches a call's declared return type, a comparison's
@@ -2560,9 +2789,10 @@ public static class TransitionAnalyzer
         // exact wrong-domain failure the threaded scope exists to remove. The
         // flat reader serves only the per-declaration overloads, which have no
         // binder at all.
-        var declared = binderScope is not null && analysis is not null
-            ? ResolveBinderSubjectTypeName(match.Subject, analysis, binderScope)
-            : ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
+        if (binderSite is { } site && analysis is not null)
+            return DomainAtBinderSite(match.Subject, subject, symbols, analysis, site);
+
+        var declared = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
         if (declared is null)
             return null;
 
@@ -2607,6 +2837,93 @@ public static class TransitionAnalyzer
         // the terminal below reports an OPEN non-Boolean domain, which is what
         // makes TRULIC2097 fire.
         return DomainOfDeclaredType(declared, subject, symbols);
+    }
+
+    /// <summary>
+    /// The domain a subject expression denotes at a BOUND SITE — the scope,
+    /// declared TypeRefs and owned type facts <see cref="Binding.BoundSites"/>
+    /// threads to that position.
+    /// <para>
+    /// A <c>match</c> subject and a decision-table COLUMN are the same question
+    /// asked at the same kind of site, so both read this one answer (#678). The
+    /// binder is AUTHORITATIVE here: see <see cref="ResolveSubjectDomain"/> for
+    /// why no flat-scope reader stands behind it.
+    /// </para>
+    /// </summary>
+    private static SubjectDomain? DomainAtBinderSite(
+        AstNode subject,
+        VariantDomain? subjectUnion,
+        SymbolTable symbols,
+        ModuleAnalysis analysis,
+        Binding.BoundSite site)
+    {
+        var node = Binding.ExpressionTypes.PeelValueAccess(subject, site.Scope, analysis);
+        var bound = Binding.ExpressionTypes.ResolveBoundType(
+            node, site.Scope, site.Types, site.BoundTypes, analysis);
+        if (bound is not null)
+            return DomainOfBoundType(bound, analysis, symbols);
+
+        if (_moduleLookup is not null)
+            return null;
+
+        var supplied = ResolveBinderSubjectTypeName(subject, analysis, site.Scope);
+        return supplied is null
+            ? null
+            : DomainOfDeclaredType(supplied, subjectUnion, symbols);
+    }
+
+    private static SubjectDomain? DomainOfBoundType(
+        BoundType bound,
+        ModuleAnalysis analysis,
+        SymbolTable symbols)
+    {
+        var resolved = analysis.ResolveBaseType(bound);
+        if (resolved is null) return null;
+
+        switch (resolved.Base.Identity)
+        {
+            case BoundTypeIdentity.TypeParameter:
+                return null;
+
+            case BoundTypeIdentity.BuiltIn builtIn:
+            {
+                var domain = BoundVariantDomain(
+                    builtIn.Name, VariantDomains.BuiltInModule, symbols);
+                return domain is null
+                    ? SubjectDomain.OwnedTerminal(
+                        builtIn.Name,
+                        terminalIsBuiltIn: true,
+                        isBoolean: string.Equals(
+                            builtIn.Name, "Boolean", StringComparison.Ordinal))
+                    : SubjectDomain.Union(
+                        domain.Name,
+                        domain.EffectiveVariants.Select(v => v.Name).ToList(),
+                        VariantDomains.BuiltInModule);
+            }
+
+            case BoundTypeIdentity.Declared declared:
+            {
+                var declaration = analysis.DeclarationOf(resolved.Base)?.Declaration;
+                if (declaration is UnionDecl or ErrorDecl)
+                {
+                    var domain = BoundVariantDomain(declared.Name, declared.ModuleName, symbols);
+                    return domain is null
+                        ? null
+                        : SubjectDomain.Union(
+                            domain.Name,
+                            domain.EffectiveVariants.Select(v => v.Name).ToList(),
+                            declared.ModuleName);
+                }
+
+                return declaration is null
+                    ? null
+                    : SubjectDomain.OwnedTerminal(
+                        declared.Name, terminalIsBuiltIn: false, isBoolean: false);
+            }
+
+            default:
+                return null;
+        }
     }
 
     /// <summary>

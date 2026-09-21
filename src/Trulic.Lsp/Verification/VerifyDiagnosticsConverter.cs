@@ -14,14 +14,16 @@ namespace Trulic.Lsp.Verification;
 /// both paths take their code + severity from the shared policy in
 /// <c>VerificationPolicy.trulic</c>. Verified results produce no
 /// diagnostic — they're communicated through the live-decoration channel
-/// only (ADR-0004 §LSP wire surface).
+/// only, except an opted-in verified proof with reportable assumption evidence
+/// emits the informational TRULIC3018 (ADR-0004 §LSP wire surface).
 /// </summary>
 public static class VerifyDiagnosticsConverter
 {
     /// <summary>
     /// Convert one result. Returns null when the state is
-    /// <see cref="VerificationState.Verified"/> or when the result lacks
-    /// the source location needed to attach a diagnostic.
+    /// <see cref="VerificationState.Verified"/> without reportable assumption
+    /// evidence, or when the result lacks the source location needed to attach
+    /// a diagnostic.
     /// </summary>
     public static CompilerDiagnostic? Convert(VerificationResult result)
     {
@@ -38,7 +40,11 @@ public static class VerifyDiagnosticsConverter
             result.State.ToPolicy(),
             result.Reason == VerificationFailureReason.ExternTaint,
             result.Reason == VerificationFailureReason.TimeoutInDischarge,
-            result.Reason == VerificationFailureReason.DefectFreedomUnproven);
+            result.Reason == VerificationFailureReason.DefectFreedomUnproven,
+            result.ProofEvidence is { } evidence
+                && (evidence.Availability == ProofEvidenceAvailability.Unavailable
+                    || evidence.Obligations.Any(e =>
+                        e.IsVacuous || e.UnusedAssumptions.Count > 0)));
         if (choice is not DiagnosticChoice.Variants.Emit emit) return null;
 
         return new CompilerDiagnostic(

@@ -19,10 +19,13 @@ public static class CapabilityDefaults
     /// <summary>The default <c>CauseId</c> observed by <c>contextual</c> verifies.</summary>
     public static Guid CauseId => Canonical.CauseId;
 
+    /// <summary>The default <c>Collation</c> observed by contextual verifies.</summary>
+    public static Trulic.Runtime.Collation Collation => Canonical.Collation;
+
     /// <summary>
     /// Default seed for stochastic operations. The conjecture sampler
-    /// overrides this per block by deriving from <c>{logicHash, trulicVersion}</c>
-    /// (#207); this constant is the fallback when no per-block seed applies.
+    /// overrides this per block by deriving from the claim's cache key
+    /// (#207, ADR-0002); this constant is the fallback when no per-block seed applies.
     /// </summary>
     public const ulong Seed = Canonical.Seed;
 }

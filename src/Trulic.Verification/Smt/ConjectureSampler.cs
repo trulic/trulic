@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;
@@ -47,14 +48,46 @@ public sealed class ConjectureSampler
         Verified,   // No counter-example in any sample; reports evaluated case count and seed
         Failed,     // A sample produced a counter-example
         Unverified, // Interpreter could not evaluate (out-of-scope construct)
-        Refused,    // Sampler declined: unsupported domain (raw String, unresolvable/unknown type), an extern or bodyless target, or no sample reached the assertions (vacuous `where`, or a caseCount that drew none)
+        Refused,    // Sampler declined; `Decline` says which of the four declines it was
+    }
+
+    /// <summary>Which decline a <see cref="Outcome.Refused"/> result is.</summary>
+    /// <remarks>
+    /// The four are closed by four different kinds of work, so a reader owed
+    /// "what would make this row answerable" cannot be handed one answer for
+    /// all of them (#897). The dispatcher maps each to its own
+    /// <c>VerificationFailureReason</c>; two of the four are the very families
+    /// the reason vocabulary separates.
+    /// </remarks>
+    public enum Decline
+    {
+        /// <summary>The target is an <c>extern</c>: there is no Trulic body to
+        /// evaluate, and sampling against the bundled implementation is not
+        /// supported. The same boundary a proof meets as extern taint.</summary>
+        ExternTarget,
+
+        /// <summary>The target declares no body at all, so the interpreter has
+        /// nothing to run.</summary>
+        BodylessTarget,
+
+        /// <summary>A binding the sampler cannot draw values for: a type that
+        /// does not resolve, a raw <c>String</c>, or a base type no generator
+        /// covers yet (#279). Closed by writing a generator, not by widening an
+        /// encoder.</summary>
+        BindingDomain,
+
+        /// <summary>No sample reached the assertions — a <c>where</c> clause or
+        /// a <c>check</c> rejected every attempt, or the case count drew none.
+        /// Nothing was refused; the claim was never exercised.</summary>
+        NoSampleReached,
     }
 
     public readonly record struct Result(
         Outcome Outcome,
         string Detail,
         ulong Seed,
-        int CasesRun);
+        int CasesRun,
+        Decline? Declined = null);
 
     public static Result Sample(
         ConjectureBlock conjecture,
@@ -250,7 +283,13 @@ public sealed class ConjectureSampler
             return new Result(Outcome.Refused,
                 $"conjecture on extern `{enclosingFunction.Name}` requires sampling against the bundled implementation, " +
                 "which is not yet supported; use `verify` with explicit known-answer vectors",
-                seed, 0);
+                seed, 0,
+                // One branch, two declines. An `extern` is the boundary a proof
+                // reports as extern taint; a body-less declaration is a body the
+                // tier cannot read. The reader is owed the difference (#897).
+                enclosingFunction.Kind == FunctionKind.Extern
+                    ? Decline.ExternTarget
+                    : Decline.BodylessTarget);
         }
 
         var functionsByName = analysis.FunctionsByName;
@@ -268,7 +307,7 @@ public sealed class ConjectureSampler
             if (typeRef is null)
             {
                 return new Result(Outcome.Refused,
-                    $"binding `{b.Name}` has no resolvable type", seed, 0);
+                    $"binding `{b.Name}` has no resolvable type", seed, 0, Decline.BindingDomain);
             }
             // Resolve through the alias chain across every module in scope so a
             // binding typed as a multi-hop alias, or an alias imported from a
@@ -280,13 +319,13 @@ public sealed class ConjectureSampler
             {
                 return new Result(Outcome.Refused,
                     $"binding `{b.Name}` is `String`; raw String is not in the day-one generator set (#279)",
-                    seed, 0);
+                    seed, 0, Decline.BindingDomain);
             }
             if (!Generators.ContainsKey(baseName))
             {
                 return new Result(Outcome.Refused,
                     $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
-                    seed, 0);
+                    seed, 0, Decline.BindingDomain);
             }
             bindings.Add((b.Name, baseName, analysis.CollectInheritedChecks(typeRef.Name)));
         }
@@ -475,7 +514,7 @@ public sealed class ConjectureSampler
                 : $"no samples were drawn (caseCount = {caseCount})";
             return new Result(Outcome.Refused,
                 $"{cause}, seed 0x{seed:X8}; no assertions were evaluated{Excluded(filterUnevaluated)}",
-                seed, 0);
+                seed, 0, Decline.NoSampleReached);
         }
 
         return new Result(Outcome.Verified,
@@ -521,12 +560,13 @@ public sealed class ConjectureSampler
         Dictionary<string, object> binding,
         Interpreter interp)
     {
-        // Build the implicit call site: bind each parameter to the
-        // corresponding tuple input expression's evaluated value.
-        if (assertion.Inputs.Count != fn.Params.Count)
+        var slots = RowInputSlots.Of(assertion, fn).ToList();
+        if (slots.Count != assertion.Inputs.Count
+            || slots.Count(slot => slot.Kind == RowInputSlotKind.Parameter) != fn.Params.Count)
         {
             throw new InterpreterUnknownException(
-                $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects {fn.Params.Count}");
+                $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects "
+                + $"{fn.Params.Count} parameter input(s) and optional declared capabilities");
         }
 
         // Tuple inputs evaluate in the conjecture's `binding` env (so a
@@ -535,26 +575,53 @@ public sealed class ConjectureSampler
         // only its own parameters — the function body must not see the
         // conjecture's forall bindings or unrelated names from the caller.
         var callEnv = new Dictionary<string, object>(StringComparer.Ordinal);
-        for (int i = 0; i < fn.Params.Count; i++)
+        var ownedCollations = new List<Runtime.Collation>();
+        try
         {
-            callEnv[fn.Params[i].Name] = interp.Eval(assertion.Inputs[i], binding);
+            foreach (var slot in slots)
+            {
+                var value = interp.Eval(slot.Input, binding);
+                if (slot.Kind == RowInputSlotKind.Capability)
+                {
+                    var capability = Capabilities.Resolve(slot.Name);
+                    if (!string.Equals(capability, "Collation", StringComparison.Ordinal)
+                        || value is not string identifier)
+                        throw new InterpreterUnknownException($"capability `{slot.Name}` is out of scope for conjecture sampling");
+                    var collation = Runtime.Collation.For(identifier);
+                    ownedCollations.Add(collation);
+                    callEnv[capability!] = collation;
+                }
+                else
+                {
+                    callEnv[slot.Name] = value;
+                }
+            }
+            if (fn.Capabilities.Any(capability =>
+                    string.Equals(Capabilities.Resolve(capability), "Collation", StringComparison.Ordinal))
+                && !callEnv.ContainsKey("Collation"))
+                callEnv["Collation"] = Runtime.Verification.CanonicalCapabilityDefaults.Collation;
+
+            // #499 — the function only returns for inputs its `check … rejects`
+            // preconditions accept; a rejected input can never witness a
+            // counter-example against the returned value.
+            Interpreter.RequireChecksPass(fn, callEnv, interp);
+
+            var lhs = interp.EvalBlock(fn.Body ?? throw new InterpreterUnknownException(
+                $"function `{fn.Name}` has no body"), callEnv);
+
+            if (assertion.Expected.EqualityValue is null)
+            {
+                throw new InterpreterUnknownException("non-equality / non-comparison expectations are out of scope for conjecture day-one");
+            }
+
+            var rhs = interp.Eval(assertion.Expected.EqualityValue, binding);
+            return Compare(lhs, rhs, assertion.Expected.ComparisonOp);
         }
-
-        // #499 — the function only returns for inputs its `check … rejects`
-        // preconditions accept; a rejected input can never witness a
-        // counter-example against the returned value.
-        Interpreter.RequireChecksPass(fn, callEnv, interp);
-
-        var lhs = interp.EvalBlock(fn.Body ?? throw new InterpreterUnknownException(
-            $"function `{fn.Name}` has no body"), callEnv);
-
-        if (assertion.Expected.EqualityValue is null)
+        finally
         {
-            throw new InterpreterUnknownException("non-equality / non-comparison expectations are out of scope for conjecture day-one");
+            foreach (var collation in ownedCollations)
+                collation.Dispose();
         }
-
-        var rhs = interp.Eval(assertion.Expected.EqualityValue, binding);
-        return Compare(lhs, rhs, assertion.Expected.ComparisonOp);
     }
 
     private static bool Compare(object lhs, object rhs, string op)
@@ -575,6 +642,15 @@ public sealed class ConjectureSampler
     private static bool ValueEquals(object a, object b)
     {
         if (a is bool ab && b is bool bb) return ab == bb;
+        if (a is string ats && b is string bts) return string.Equals(ats, bts, StringComparison.Ordinal);
+        if (a is System.Collections.IEnumerable ae && b is System.Collections.IEnumerable be
+            && a is not string && b is not string)
+        {
+            var left = ae.Cast<object?>().ToList();
+            var right = be.Cast<object?>().ToList();
+            return left.Count == right.Count
+                && left.Zip(right, (x, y) => x is null ? y is null : y is not null && ValueEquals(x, y)).All(x => x);
+        }
         return ValueCompare(a, b) == 0;
     }
 
@@ -982,7 +1058,7 @@ public sealed class ConjectureSampler
     }
 
     private static string FormatAssignment(Dictionary<string, object> a) =>
-        string.Join(", ", a.Select(kv => $"{kv.Key} = {kv.Value}"));
+        string.Join(", ", a.Select(kv => FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
 
     /// <summary>
     /// Tiny tree-walking interpreter — covers the same expression surface as
@@ -1015,6 +1091,8 @@ public sealed class ConjectureSampler
             {
                 case LiteralExpr lit:
                     return EvalLiteral(lit);
+                case ListExpr list when _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal):
+                    return list.Elements.Select(element => Eval(element, env)).ToList();
                 case IdentifierExpr id:
                     if (!env.TryGetValue(id.Name, out var v))
                     {
@@ -1031,6 +1109,8 @@ public sealed class ConjectureSampler
                     return Eval(cb ? ife.ThenBranch : ife.ElseBranch, env);
                 case CallExpr call:
                     return EvalCall(call, env);
+                case MatchExpr match:
+                    return EvalMatch(match, env);
                 case ReturnStatement ret:
                     return Eval(ret.Value, env);
                 default:
@@ -1064,6 +1144,16 @@ public sealed class ConjectureSampler
                             return EvalBlock(ifs.ElseBlock, local);
                         }
                         break;
+                    // A STATEMENT-shaped match, in either spelling the parser
+                    // produces. Every arm of one returns — that is what makes
+                    // it statement-shaped (<see cref="BlockReturnSemantics"/>)
+                    // — so its value is the block's value. This is also the
+                    // only position a block-bodied arm can occupy: the
+                    // analyzer rejects one in an expression-position match.
+                    case MatchExpr statementMatch:
+                        return EvalMatch(statementMatch, local);
+                    case ExprStatement { Expression: MatchExpr wrappedMatch }:
+                        return EvalMatch(wrappedMatch, local);
                     default:
                         throw new InterpreterUnknownException($"statement `{stmt.GetType().Name}`");
                 }
@@ -1075,10 +1165,116 @@ public sealed class ConjectureSampler
             return Eval(block.TrailingExpr, local);
         }
 
+        /// <summary>
+        /// First-match evaluation of a <c>match</c>, over the value kinds this
+        /// interpreter holds.
+        /// </summary>
+        /// <remarks>
+        /// <para><b>What it reads.</b> The subject is evaluated ONCE and every
+        /// arm tests that value. Two pattern forms take it: the wildcard, and a
+        /// literal compared with the interpreter's own
+        /// <see cref="ValueEquals"/>, so a pattern and a <c>==</c> answer
+        /// alike. A <c>when</c> guard runs after the pattern and must yield a
+        /// Boolean; an arm whose guard is false is not taken, and the search
+        /// continues. A guard and a body read the subject by the name the
+        /// enclosing declaration gave it (#601), so no arm needs an
+        /// environment of its own. An arm body is an expression or a block, the
+        /// latter through <see cref="EvalBlock"/>.</para>
+        /// <para><b>Which scalar arm forms stay unread.</b> The non-variant arm
+        /// grammar is the wildcard, comparison predicates and literals
+        /// (language reference §4.7.6). Of those, a COMPARISON-PREDICATE arm
+        /// and a NEGATIVE literal — which parses as a <c>UnaryExpr</c>, not a
+        /// <c>LiteralExpr</c> — are not read, and both refuse with the form
+        /// named. The symbolic tier does not read them either, so the two
+        /// agree; ship-plan-913 `deferred.md` §10 holds that shared gap.</para>
+        /// <para><b>Where this tier and the symbolic one differ.</b>
+        /// <see cref="SmtExprEncoder"/>'s <c>PatternPredicate</c> reads a third
+        /// form — a union variant, bare or destructuring a payload — which this
+        /// tier does not, and cannot: <see cref="Draw"/> generates Integer,
+        /// Int32, Int64, Decimal and Boolean and nothing else, so no union
+        /// value exists for a subject to hold. A conjecture whose BINDING is a
+        /// union is refused before the interpreter runs, with
+        /// <see cref="Decline.BindingDomain"/> naming the missing generator; a
+        /// union reached any other way stops at the VALUE form, before any
+        /// pattern is consulted.</para>
+        /// <para>Every other pattern form raises
+        /// <see cref="InterpreterUnknownException"/> naming the form, so the
+        /// row is <c>Unverified</c> rather than matched too often. A subject no
+        /// arm takes declines too, and the comment at that line says why it is
+        /// a decline rather than a counter-example.</para>
+        /// </remarks>
+        private object EvalMatch(MatchExpr match, Dictionary<string, object> env)
+        {
+            var subject = Eval(match.Subject, env);
+
+            foreach (var arm in match.Arms)
+            {
+                if (!PatternTakes(arm.Pattern, subject)) continue;
+                if (arm.Guard is not null)
+                {
+                    var guard = Eval(arm.Guard, env);
+                    if (guard is not bool taken)
+                    {
+                        throw new InterpreterUnknownException("match arm `when` guard is not bool");
+                    }
+                    if (!taken) continue;
+                }
+
+                return arm.Body switch
+                {
+                    ExprStatement statement => Eval(statement.Expression, env),
+                    Block block => EvalBlock(block, env),
+                    var other => Eval(other, env),
+                };
+            }
+
+            // The emitted program does not stop here: an unguarded scalar match
+            // that closes nothing is a WARNING (TRULIC2102), so it compiles, and
+            // its C# throws `InvalidOperationException("Non-exhaustive match")`
+            // on an uncovered value. This tier declines instead of calling that
+            // a counter-example, because a counter-example is a DEFECT and the
+            // defect set is the language's, not this tier's
+            // (`RuntimeDefects.DefectKind` holds three members, none of them
+            // this). Reporting Unverified keeps the row conservative; naming it
+            // a fourth defect is a language change, not a sampler change.
+            throw new InterpreterUnknownException(
+                "no `match` arm took the subject; the emitted program throws "
+                + "`Non-exhaustive match` on this input");
+        }
+
+        /// <summary>
+        /// Whether an arm's pattern takes <paramref name="subject"/>.
+        /// </summary>
+        /// <remarks>
+        /// Two forms, and NOTHING binds: Trulic has no identifier binding
+        /// pattern. The non-variant arm grammar is the wildcard, comparison
+        /// predicates and literals (language reference §4.7.6), which is why
+        /// <c>MatchExhaustivenessGenerator</c> and
+        /// <c>SmtExprEncoder.PatternPredicate</c> have no binding branch
+        /// either. A bare identifier arm is a SPECIFIC VALUE to the analyzer —
+        /// that is what TRULIC2102 reports — and the emitter refuses to lower
+        /// it, so reading one as a catch-all here would take arms the emitted
+        /// program does not, in the matching-too-often direction. It refuses
+        /// with the form named instead. An arm reads the subject by the name
+        /// the enclosing declaration gave it, never by an arm-local alias
+        /// (#601), so no arm needs a child environment.
+        /// </remarks>
+        private bool PatternTakes(AstNode pattern, object subject)
+        {
+            // The wildcard is spelled as an identifier, so it is asked first —
+            // and it is asked of the binder's owner, not by matching on `_`.
+            if (ExpressionTypes.IsWildcard(pattern)) return true;
+
+            if (pattern is LiteralExpr literal) return ValueEquals(subject, EvalLiteral(literal));
+
+            throw new InterpreterUnknownException(
+                $"match arm pattern `{pattern.GetType().Name}`");
+        }
+
         // A literal the host cannot read is a text this interpreter cannot
         // evaluate, never a defect: no operation ran. The seam reads the
         // exception TYPE, so the site that knows better says so here.
-        private static object EvalLiteral(LiteralExpr lit)
+        private object EvalLiteral(LiteralExpr lit)
         {
             try
             {
@@ -1087,6 +1283,7 @@ public sealed class ConjectureSampler
                     LiteralKind.Integer => (object)BigInteger.Parse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture),
                     LiteralKind.Decimal => decimal.Parse(lit.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture),
                     LiteralKind.Boolean => lit.RawValue is "true",
+                    LiteralKind.String when _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal) => lit.RawValue,
                     _ => throw new InterpreterUnknownException($"literal kind {lit.Kind}"),
                 };
             }
@@ -1149,6 +1346,8 @@ public sealed class ConjectureSampler
 
         private object EvalCall(CallExpr call, Dictionary<string, object> env)
         {
+            if (call.Target is MemberAccessExpr { MemberName: "sort" } member)
+                return EvalSort(member.Object, call.Arguments, env);
             var name = call.Target switch
             {
                 IdentifierExpr i => i.Name,
@@ -1181,11 +1380,42 @@ public sealed class ConjectureSampler
             {
                 callEnv[callee.Params[i].Name] = Eval(call.Arguments[i], env);
             }
+            foreach (var capability in callee.Capabilities)
+            {
+                if (env.TryGetValue(capability, out var value)) callEnv[capability] = value;
+            }
             // #499 — an inlined callee's preconditions gate its return the
             // same way the enclosing function's do: a rejected argument means
             // the whole evaluation rejects this sample.
             RequireChecksPass(callee, callEnv, this);
             return EvalBlock(callee.Body, callEnv);
+        }
+
+        private List<object> EvalSort(
+            AstNode receiver,
+            IReadOnlyList<AstNode> arguments,
+            Dictionary<string, object> env)
+        {
+            if (arguments.Count is < 1 or > 2 || arguments[0] is not LambdaExpr selector)
+                throw new InterpreterUnknownException("unsupported `sort` form");
+            if (Eval(receiver, env) is not IEnumerable<object> values)
+                throw new InterpreterUnknownException("`sort` receiver is not a list");
+
+            string Select(object value)
+            {
+                var local = new Dictionary<string, object>(env, StringComparer.Ordinal)
+                {
+                    [selector.Parameter] = value,
+                };
+                return Eval(selector.Body, local) as string
+                    ?? throw new InterpreterUnknownException("`sort` selector does not return text");
+            }
+
+            var collation = arguments.Count == 1
+                ? Runtime.Collation.Ordinal
+                : Eval(arguments[1], env) as Runtime.Collation
+                    ?? throw new InterpreterUnknownException("`sort` collation is unavailable");
+            return Trulic.Runtime.TrulicSort.TrulicSortBy(values, Select, collation).ToList();
         }
 
         /// <summary>

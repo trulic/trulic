@@ -45,8 +45,8 @@ namespace Trulic.Compiler.Analysis;
 /// SCOPE — the load-bearing restriction inherited from #587/#598: a pattern is
 /// judged only against a subject whose union is <b>positively</b> determined
 /// from its declared type, resolved by the binder
-/// (<see cref="ExpressionTypes.ResolveDeclaredType"/>) over the scope
-/// <see cref="BoundSites"/> threads, so a <c>let</c> rebinding, a lambda
+/// (<see cref="ExpressionTypes.ResolveBoundType"/>) over the scope and owned
+/// type facts <see cref="BoundSites"/> threads, so a <c>let</c> rebinding, a lambda
 /// parameter, or an arm payload binding is honoured rather than shadowed by the
 /// root's parameter of the same name — and a call result types by the callee's
 /// declared return type (#603). Where the subject does not type — a
@@ -132,9 +132,11 @@ public static class ForeignVariantPatternAnalyzer
 
         var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
         var bindings = ImportBindings.For(module, moduleLookup);
+        var injectionScope = VariantDomains.InjectionScope.Build(allModules);
         foreach (var root in roots)
             foreach (var site in BoundSites.Collect(root, analysis, IsPatternSite))
-                CheckSite(site, analysis, symbols, bindings, moduleLookup, module.Name, diagnostics);
+                CheckSite(site, analysis, symbols, bindings, moduleLookup, module.Name,
+                    injectionScope, diagnostics);
         return diagnostics;
     }
 
@@ -147,6 +149,7 @@ public static class ForeignVariantPatternAnalyzer
         ImportBindings bindings,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
+        VariantDomains.InjectionScope injectionScope,
         List<Diagnostic> diagnostics)
     {
         switch (site.Node)
@@ -154,8 +157,17 @@ public static class ForeignVariantPatternAnalyzer
             case MatchExpr match:
             {
                 var union = SubjectUnionOf(
-                    match.Subject, site.Scope, analysis, symbols, moduleLookup, consumingModule);
-                if (union is null) return;
+                    match.Subject, site.Scope, site.Types, site.BoundTypes,
+                    analysis, symbols, moduleLookup, consumingModule, injectionScope);
+                if (union is null)
+                {
+                    // The subject types to no union. Where it is a CALLBACK
+                    // parameter the call could not type, that is a decision and
+                    // not a gap, so a variant arm over it is refused rather than
+                    // lowered verbatim (TRULIC2124).
+                    CheckUntypedCallback(match, site, diagnostics);
+                    return;
+                }
                 foreach (var arm in match.Arms)
                     CheckPattern(
                         arm.Pattern, union, match.Subject, symbols, bindings,
@@ -171,7 +183,8 @@ public static class ForeignVariantPatternAnalyzer
                     .Select(v => (
                         Subject: v,
                         Union: SubjectUnionOf(
-                            v, site.Scope, analysis, symbols, moduleLookup, consumingModule)))
+                            v, site.Scope, site.Types, site.BoundTypes,
+                            analysis, symbols, moduleLookup, consumingModule, injectionScope)))
                     .ToList();
                 foreach (var row in table.Rows)
                 {
@@ -187,6 +200,65 @@ public static class ForeignVariantPatternAnalyzer
         }
     }
 
+    /// <summary>
+    /// Refuse a variant arm whose subject is a callback lambda parameter the
+    /// call could not type (TRULIC2124).
+    /// </summary>
+    /// <remarks>
+    /// <para>The predicate is <see cref="BoundSite.UntypedCallbacks"/> and
+    /// nothing wider. A <c>let</c> can never enter that set — only the binder's
+    /// lambda walk adds to it — which is what keeps
+    /// <c>probes/640-emitting-callee-match-subject</c> silent BY CONSTRUCTION
+    /// rather than by a list of exceptions. An earlier attempt used "bound and
+    /// untyped", which fired on that probe.</para>
+    /// <para>The grammar says the same thing one step earlier, which is the
+    /// complete answer to "could a <c>let</c> ever shadow a name already in the
+    /// set". It could not: a lambda body is an EXPRESSION. A block-bodied
+    /// lambda does not parse (TRULIC1001), and a block-bodied arm in expression
+    /// position is refused (TRULIC2050), so there is no position inside a
+    /// lambda body where a <c>let</c> can be written.</para>
+    /// <para>Why a callback parameter is different from every other untypeable
+    /// subject: the call is what supplies the type, and for a <c>Map</c> the
+    /// language decides there is none to supply (§3.9.6). Nothing further out
+    /// can close it, so silence would only postpone the same CS0103.</para>
+    /// <para>Only a BARE name fires it. Trulic has no identifier BINDING
+    /// pattern — the non-variant arm grammar is the wildcard, a literal and a
+    /// comparison — so a bare name in a pattern IS a variant reference. A
+    /// wildcard or literal arm over the same subject lowers, and stays silent.</para>
+    /// </remarks>
+    private static void CheckUntypedCallback(
+        MatchExpr match,
+        BoundSite site,
+        List<Diagnostic> diagnostics)
+    {
+        if (match.Subject is not IdentifierExpr subject) return;
+        if (!site.UntypedCallbacks.Contains(subject.Name)) return;
+
+        foreach (var arm in match.Arms)
+        {
+            if (BareVariantName(arm.Pattern) is not { } variant) continue;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.VariantPatternOverUntypedCallback,
+                $"Match arm names variant '{variant}', but '{subject.Name}' is a callback parameter "
+                + "with no Trulic type: a `Map` walks as a sequence of host entries, and no Trulic "
+                + "type names one (§3.9.6), so the arm answers to no union. Walk `keys()` or "
+                + "`values()` instead — `m.values().any(v => match v { ... })` types its parameter.",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location));
+        }
+    }
+
+    /// <summary>The bare variant name a pattern writes, or null when the
+    /// pattern is not one — a wildcard, a literal, a comparison, or an
+    /// already-qualified variant, which answers to its own union.</summary>
+    private static string? BareVariantName(AstNode pattern) => pattern switch
+    {
+        IdentifierExpr { Name: "_" } => null,
+        IdentifierExpr id => id.Name,
+        CallExpr { Target: IdentifierExpr { Name: not "_" } head } => head.Name,
+        _ => null,
+    };
+
     /// <summary>The construct the pattern sits in — vocabulary for the message.</summary>
     private enum Site
     {
@@ -197,8 +269,8 @@ public static class ForeignVariantPatternAnalyzer
     /// <summary>
     /// The union a subject expression denotes, or null when it does not
     /// positively type to one. Typing is the binder's
-    /// (<see cref="ExpressionTypes.ResolveDeclaredType"/>); turning the type
-    /// NAME into a variant domain is <c>VariantDomains.DomainOf</c>'s (#613),
+    /// (<see cref="ExpressionTypes.ResolveBoundType"/>); turning its resolved
+    /// identity into a variant domain is <c>ModuleAnalysis.VariantDomainOf</c>'s,
     /// so the effective error variants (extern faults, the injected
     /// <c>InvalidState</c>) are the same set the exhaustiveness tier sees.
     /// A refined alias over a union resolves THROUGH its chain to that union,
@@ -217,11 +289,21 @@ public static class ForeignVariantPatternAnalyzer
     private static VariantDomain? SubjectUnionOf(
         AstNode subject,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType> boundTypes,
         ModuleAnalysis analysis,
         SymbolTable symbols,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
-        string consumingModule)
+        string consumingModule,
+        VariantDomains.InjectionScope injectionScope)
     {
+        var bound = ExpressionTypes.ResolveBoundType(
+            subject, scope, types, boundTypes, analysis);
+        if (bound is not null)
+            return analysis.VariantDomainOf(bound, injectionScope);
+        if (ExpressionTypes.OwnsBoundResult(subject, scope))
+            return null;
+
         var declared = ExpressionTypes.ResolveDeclaredType(subject, scope, analysis);
         return declared is null
             ? null

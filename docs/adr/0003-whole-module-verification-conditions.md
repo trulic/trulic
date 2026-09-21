@@ -52,7 +52,19 @@ families. Adding a fifth requires its own ADR.
 | Rejection completeness | `pure` / `contextual` fn with `rejects T` union | ∃ input | one VC per declared variant | dead variant (`failed`) | variant reachable (`verified`) |
 | Invariant preservation | transition arrows, projection step/init | ∀ pre-state | one VC per (transformer × individual check) | invariant holds (`verified`) | violation witness (`failed`) |
 | Check satisfiability | shapes / entities / refined types with `check` | ∃ value | one VC per type | uninhabited (`failed`) | inhabited witness (`verified`) |
-| Match exhaustiveness (under guards) | `match` with guarded arms, no wildcard, structural TRULIC2030 already passing | ∀ input | one VC per match expression | covered (`verified`) | uncovered input witness (`failed`) |
+| Match exhaustiveness (under guards) | `match` with guarded arms no unguarded arm closes, over an integer / `Decimal` / union subject, structural TRULIC2030 already passing | ∀ input | one VC per match expression | covered (`verified`) | uncovered input witness (`failed`), naming the uncovered variant over a union |
+
+**What a Verified match exhaustiveness promises over a union.** The domain
+the VC is discharged against is the **effective** variant set — the list the
+variant-domain owner answers with, which carries an `extern` result's injected
+`Unexpected` and a transition rejection union's injected `InvalidState`
+(#415), the same variants the emitted C# type has. So `Verified` says the arms
+cover every constructor of that set and no more: a union the binder cannot pin
+yields no VC rather than a weaker one, and a variant added to the union later
+reddens the row instead of being silently covered. Reading the DECLARED variant
+list instead would be the unsound direction — a short list asserts the subject
+is not a variant the type has, which certifies an open match as covered and
+suppresses the obligation.
 
 The four families are wired through the unified runtime under the same
 four-state outcomes (`Verified` / `Failed` / `Unverified` / `Refused`) as
@@ -126,7 +138,7 @@ its consumers — is structurally prevented by the "verified only" rule.
 
 ### Capabilities — fresh Z3 constants, no axioms
 
-`Moment`, `Seed`, `CauseId` arguments on `contextual` functions are bound
+`Moment`, `Seed`, `CauseId`, and `Collation` arguments on `contextual` functions are bound
 as fresh Z3 constants of the appropriate sort per VC. No monotonicity
 axioms on `Moment.Now()`, no determinism axioms on `Seed.Next()`. Adopters
 who need such axioms write them as `proof` blocks (#200) and they enter
@@ -153,7 +165,7 @@ identically by every claim family (and by `verify` / `proof` /
 | Field | Type | Population rule |
 |---|---|---|
 | `Witness` | `WitnessModel?` (discriminated-union value tree over primitives, shapes, variants, bounded lists) | Set on SAT-failure (invariant violated, match input uncovered). Null on UNSAT-failure (dead variant, uninhabited type). |
-| `Reason` | `VerificationFailureReason?` enum | Set on every non-`Verified` outcome. Values: `RejectionVariantDead`, `RejectionProducibilityUnknown`, `InvariantViolated`, `TypeUninhabited`, `MatchInputUncovered`, `ProofDisproven`, `TimeoutInDischarge`, `SolverIncomplete`, `RefusedOperator`, `CallDepthExceeded`, `EncoderError`, `DefectFreedomUnproven`, `DischargeDeferred`, `ExternTaint`, `RecursiveEnvelope`, `EqualityInexpressible`, `TableCoverageGap`, `TableRowUnreachable`, `TableDomainOpen`. |
+| `Reason` | `VerificationFailureReason?` enum | Set on every non-`Verified` outcome, except an executed `verify` row, which reports through `Actual` / `Expected`. Values: `RejectionVariantDead`, `RejectionProducibilityUnknown`, `InvariantViolated`, `TypeUninhabited`, `MatchInputUncovered`, `ProofDisproven`, `TimeoutInDischarge`, `SolverIncomplete`, `RefusedOperator`, `CallDepthExceeded`, `EncoderError`, `DefectFreedomUnproven`, `DischargeDeferred`, `ExternTaint`, `OutOfModuleCall`, `RecursiveEnvelope`, `EqualityInexpressible`, `TableCoverageGap`, `TableRowUnreachable`, `TableDomainOpen`. |
 | `ConsumedSymbols`, `ConsumedProofs` | `IReadOnlyList<ConsumedRef>` | Populated on every discharged VC, regardless of outcome. Inputs to #207's cache key. |
 
 `RefusedOperator` includes an ordering the proof tier cannot state. The
@@ -234,6 +246,10 @@ structural analyzers that ship today:
 - Variant-coverage match exhaustiveness — `TransitionAnalyzer.CheckMatch`
   (TRULIC2030). Match exhaustiveness *under guards* fires only when this
   structural check already passes; it covers the remaining gap.
+  `MatchArmSubsumption.ClosedByUnguardedArms` is the one definition of "what
+  closes a match", and the VC is raised only for a match it does not close —
+  so an unguarded wildcard, a full unguarded variant cover, or both Boolean
+  literals leave no obligation for this tier at all.
 - `Fulfills` strings — documentation / traceability, no logical claim.
 
 ## Out of scope — deferred to dedicated work

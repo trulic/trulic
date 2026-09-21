@@ -22,7 +22,9 @@ public sealed record CachedClaim(
     string? Message,
     string TargetFunction,
     string BlockName = "",
-    VerificationFailureReason? Reason = null);
+    VerificationFailureReason? Reason = null,
+    ProofEvidenceReport? ProofEvidence = null,
+    ulong? ProofEvidenceLocationFingerprint = null);
 
 /// <summary>A cached claim paired with its cache key (the claim hash).</summary>
 public sealed record CachedEntry(ulong ClaimKey, CachedClaim Claim);
@@ -31,7 +33,10 @@ public sealed record CachedEntry(ulong ClaimKey, CachedClaim Claim);
 /// The proof / conjecture / module-VC discharge cache (#207). Verification is
 /// slow; re-discharging a claim whose logic has not changed is waste. The
 /// cache lives under <c>&lt;root&gt;/.trulic/proof-cache/</c> (gitignored) and
-/// is keyed by <c>{logicHash, trulicVersion}</c> (ADR-0002).
+/// is keyed by <c>{logicHash, toolchainVersion}</c> (ADR-0002), where the
+/// version axis is <see cref="TrulicVersion.ProofCacheKey"/>: the release
+/// version plus the toolchain fingerprint, so a prover build never replays
+/// another build's answers (#786).
 /// <para>
 /// Function-attached claims (<c>proof</c> / <c>conjecture</c>) are stored one
 /// file per module, <c>&lt;Module&gt;.json</c>, keyed by the claim's
@@ -47,7 +52,8 @@ public sealed record CachedEntry(ulong ClaimKey, CachedClaim Claim);
 /// while dropping the VCs' diagnostics on a hit. Module VCs therefore
 /// re-discharge every run until the consumed-symbol mechanism lands.
 /// </para>
-/// <para>Not thread-safe; the discharge dispatcher calls it sequentially.</para>
+/// <para>Not thread-safe; the discharge dispatcher reads and writes it on the
+/// coordinating thread even when misses discharge in parallel (#1014).</para>
 /// </summary>
 public sealed class ProofCache
 {
@@ -73,10 +79,10 @@ public sealed class ProofCache
 
     /// <summary>
     /// Open (without yet reading) the cache rooted at <paramref name="rootDir"/>
-    /// for the current toolchain version.
+    /// for the current toolchain build (<see cref="TrulicVersion.ProofCacheKey"/>).
     /// </summary>
     public static ProofCache ForRoot(string rootDir) =>
-        ForRoot(rootDir, TrulicVersion.Current);
+        ForRoot(rootDir, TrulicVersion.ProofCacheKey);
 
     /// <summary>Overload with an explicit version, for tests.</summary>
     public static ProofCache ForRoot(string rootDir, string version)
@@ -259,13 +265,13 @@ public sealed class ProofCache
 
     /// <summary>
     /// Read every cached function-attached claim under <paramref name="rootDir"/>
-    /// for the current version, pairing each with its cache key, without
+    /// for the current toolchain build, pairing each with its cache key, without
     /// discharging anything. Backs <c>compile proof status</c> (which compares
     /// keys against the current source to detect drift) and the committable
     /// sidecar.
     /// </summary>
     public static IReadOnlyList<CachedEntry> LoadAllEntries(string rootDir) =>
-        LoadAllEntries(rootDir, TrulicVersion.Current);
+        LoadAllEntries(rootDir, TrulicVersion.ProofCacheKey);
 
     /// <summary>Overload with an explicit version, for tests.</summary>
     public static IReadOnlyList<CachedEntry> LoadAllEntries(string rootDir, string version)

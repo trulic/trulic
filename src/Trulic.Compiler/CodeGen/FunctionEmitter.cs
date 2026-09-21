@@ -381,38 +381,15 @@ public static class FunctionEmitter
     }
 
     /// <summary>
-    /// Whether the signature emitted for <paramref name="decl"/> carries
-    /// <c>this</c> on its first parameter — i.e. whether <c>x.F()</c> is
-    /// already a valid C# call and needs no lowering. THE single answer to
-    /// that question: <c>UfcsRewriter</c> asks it rather than deciding
-    /// separately, because the two rules disagreeing is what left a
-    /// <c>contextual</c> callee over a primitive receiver neither lowered nor
-    /// emitted as an extension method — CS1061 on an analysis-clean program
-    /// (#658).
+    /// Whether the emitted signature carries <c>this</c> on its first parameter.
+    /// Supply <paramref name="context"/> when deciding receiver membership:
+    /// a trait can shadow a built-in scalar and emit as an interface.
+    /// <c>ExtensionReceiverCorrespondenceTests</c> checks agreement with emission.
     /// <para>
-    /// <paramref name="context"/> is the emitter's, and it CHANGES THE ANSWER —
-    /// the earlier claim that it could not was wrong, and measurably so. A
-    /// trait resolves to its emitted interface only with a context
-    /// (<c>Billable</c> → <c>IBillable</c>, always eligible); without one the
-    /// bare name goes through the scalar table instead, so a trait whose name
-    /// shadows a built-in scalar — <c>trait Integer</c>, which the language
-    /// permits and <c>ModuleAnalysis.RebindsBuiltInName</c> exists to track —
-    /// resolves to <c>long</c> and is REFUSED. Measured on
-    /// <c>probes/658-trait-shadows-scalar/</c>: the emitted signature is
-    /// <c>ViaShadowed(this IInteger x, …)</c> while the context-free answer is
-    /// <see langword="false"/>.
-    /// </para>
-    /// <para>
-    /// The divergence is one-directional and the safe direction. Adding a
-    /// context can only move a name from the scalar table to an <c>I</c>-prefixed
-    /// interface, so the context-ful eligible set is a SUPERSET: this can
-    /// under-report but never over-report. Under-reporting costs
-    /// <c>UfcsRewriter</c> only a lowering it did not need — <c>F(x, …)</c>
-    /// instead of <c>x.F(…)</c>, both legal C# for an extension method — whereas
-    /// over-reporting would name an extension that was never emitted (CS1061,
-    /// #658). The rewriter has no <see cref="EmitContext"/> and so passes none;
-    /// <c>ExtensionReceiverCorrespondenceTests</c> pins both the agreement under
-    /// a context and the shape of the residual gap without one.
+    /// Context-free under-reporting is safe only for UFCS lowering, where a
+    /// static call can still invoke an extension method. It is not safe for
+    /// rejecting receiver members; see <see cref="UfcsRewriter.MembersResolvingOn"/>
+    /// and <c>probes/1002-transition-self-shadowed-trait</c>.
     /// </para>
     /// </summary>
     public static bool EmitsAsExtensionMethod(FunctionDecl decl, EmitContext? context = null) =>

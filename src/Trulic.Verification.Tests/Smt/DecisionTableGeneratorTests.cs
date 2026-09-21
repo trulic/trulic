@@ -917,7 +917,7 @@ pure Fee(order: Order): String {
     }
 
     [Fact]
-    public void UnencodableLetInitializer_ColumnUntyped_RefusesHonestly_NotFalseResult()
+    public void LetInitializerOverACall_TypesTheColumn_AndTheGuardMakesTheRowTotal()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -934,12 +934,43 @@ pure Grade(x: Integer): Integer {
   return 0;
 }
 ");
-        // The initializer `Id(x)` is a call — unencodable by the arithmetic
-        // encoder, so no defining equality is asserted and the column stays untyped;
-        // the table Refuses honestly (four-state) rather than inventing a false
-        // Verified/Failed. Sound: an un-assertable let is never forced.
+        // The initializer `Id(x)` is a call, and the tier now inlines a
+        // same-module callee (#897), so the defining equality `s == x` IS
+        // asserted. With the branch guard `s > 0` the single row covers the
+        // reachable domain exactly. Before the inliner this Refused on the
+        // untyped column; the honest-refusal path it stood for is pinned by
+        // `LetInitializerWithNoAssertableDefinition_RefusesHonestly` below.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void LetInitializerWithNoAssertableDefinition_RefusesHonestly()
+    {
+        // A recursive callee has no fixed point this tier can build, so its
+        // defining equality is still unassertable and the table Refuses rather
+        // than reasoning over a value disconnected from its definition. The
+        // language bans recursion, so only a fixture the analyzer would refuse
+        // reaches this — which is what makes it a pin on the encoder's own
+        // guard rather than on a program anyone writes.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Loop(n: Integer): Integer { return Loop(n); }
+
+pure Grade(x: Integer): Integer {
+  let s = Loop(x);
+  if (s > 0) {
+    return table (s) {
+      (> 0) => 1
+    };
+  }
+  return 0;
+}
+");
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Contains("is recursive", cov.Message, System.StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------
@@ -2249,16 +2280,15 @@ pure Dup(x: Integer): String {
     }
 
     // ------------------------------------------------------------------
-    // Review-7 — a `let` with an untypeable initializer that SHADOWS an outer
-    // binding must un-type the name, never inherit the outer (wrong) refined
-    // type, which would produce a false unreachable / gap.
+    // Review-7 — a `let` with an owned arithmetic initializer that SHADOWS an
+    // outer binding takes the arithmetic result, not the outer refined type.
     // ------------------------------------------------------------------
 
     [Fact]
-    public void ShadowingLet_UntypeableInitializer_DoesNotInheritOuterRefinedType()
+    public void ShadowingLet_UsesTheOwnedArithmeticResultInsteadOfTheOuterRefinedType()
     {
         // The outer `x` is PositiveInt (value > 0); the shadowing `let x` binds
-        // an untypeable arithmetic expression. The column must NOT be typed as
+        // an arithmetic expression whose owned result is Integer. The column must NOT be typed as
         // PositiveInt — otherwise `(< 0)` would be falsely flagged unreachable.
         var results = RunResults(@"
 module Test.Tables
@@ -2273,12 +2303,10 @@ pure Shadow(x: PositiveInt): String {
   };
 }
 ");
-        // The column is un-typed (the untypeable `let` un-binds the shadowed
-        // param), so with no all-wildcard catch-all the table refuses honestly
-        // rather than reasoning over PositiveInt's domain.
+        // The column is Integer, so the two rows cover its whole domain.
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+        Assert.Equal(VerificationState.Verified, cov.State);
+        Assert.Null(cov.Reason);
 
         // Crucially, no row is falsely reported unreachable.
         Assert.DoesNotContain(Reachability(results),
@@ -3248,7 +3276,7 @@ pure Route(x: Pct): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-type Zone: String check value.length == 5 rejects BadZone(""bad"")
+type Zone: String check value.startsWith(""x"") rejects BadZone(""bad"")
 
 union St {
   A
@@ -3270,7 +3298,7 @@ entity E {
   }
 }
 ");
-        // `s` is a String column (ENCODABLE), but its `value.length == 5`
+        // `s` is a String column (ENCODABLE), but its `value.startsWith("x")`
         // refinement is unmodellable, so SMT reachability of row 2 Refuses. Row 2
         // is post-wildcard dead by first-match though, and a transition root isn't
         // covered by the syntactic tier — so the SMT-free floor must flag it.
@@ -3291,7 +3319,7 @@ entity E {
         var results = RunResults(@"
 module Test.Tables
 
-type Zone: String check value.length == 5 rejects BadZone(""bad"")
+type Zone: String check value.startsWith(""x"") rejects BadZone(""bad"")
 
 pure Route(s: Zone): Boolean {
   return table (s) {
@@ -3540,19 +3568,21 @@ pure Route(a: Integer, b: Integer): Integer {
 
     // ------------------------------------------------------------------
     // A guard that touches a String column in a form the
-    // id-hybrid can't model (member projection, ordering) must Refuse, like a
+    // id-hybrid can't model (a format projection, ordering) must Refuse, like a
     // string refinement — not encode a meaningless projection and false-Verify a
-    // dead row. Only equality/inequality against a string LITERAL is modellable.
+    // dead row. Equality/inequality against a string LITERAL is modellable, and
+    // so is `.length` against an integer literal (LengthGuard_* below); every
+    // other projection is not.
     // ------------------------------------------------------------------
 
     [Fact]
-    public void StringColumnGuard_MemberProjection_Refuses_NotFalseVerifiedDeadRow()
+    public void StringColumnGuard_UnmodellableProjection_Refuses_NotFalseVerifiedDeadRow()
     {
         var results = RunResults(@"
 module Test.Tables
 
 pure Route(z: String): Integer {
-  if (z.length != 3) {
+  if (!z.startsWith(""a"")) {
     return table (z) {
       (""abc"") => 1
       (_) => 0
@@ -3561,10 +3591,10 @@ pure Route(z: String): Integer {
   return 0;
 }
 ");
-        // `z.length` on a String column is unmodellable by the literal-id hybrid,
-        // so the guard `z.length != 3` Refuses rather than encode `.length` as an
-        // uninterpreted projection over the id and false-Verify the (""abc"") row
-        // (length 3, unreachable under the guard) as reachable.
+        // `z.startsWith(...)` on a String column is unmodellable by the literal-id
+        // hybrid, so the guard Refuses rather than encode the projection as an
+        // uninterpreted term over the id and false-Verify the (""abc"") row (which
+        // starts with ""a"", so it is unreachable under the guard) as reachable.
         Assert.NotEmpty(Reachability(results));
         Assert.All(Reachability(results), r => Assert.Equal(VerificationState.Refused, r.State));
         Assert.All(Reachability(results), r => Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason));
@@ -4588,14 +4618,14 @@ pure Band(n: Integer, k: Integer): Integer {
     }
 
     [Fact]
-    public void LetOverCallColumn_Plans_ButRefusesOnTheUnencodableDefinition()
+    public void LetOverCallColumn_CarriesItsDefinition_SoTheApparentHoleIsUnreachable()
     {
-        // The other half of the propagation, and the honest limit of it. A call
-        // TYPES the column (the table now plans, where before it did not), but
-        // the `let` defining equality `m == Doubled(n)` is not encodable — so the
-        // discharge Refuses on the DEFINITION rather than reasoning over a value
-        // disconnected from it. The refusal reason moves; the outcome does not
-        // silently become green.
+        // The other half of the propagation. A call TYPES the column, and the
+        // tier now also INLINES it (#897), so the defining equality
+        // `m == n * 2` is asserted. That is what decides the apparent hole at
+        // `m == 5`: no doubled integer is 5, so the two rows cover every
+        // reachable value and coverage is total. Before the inliner this
+        // Refused on the unassertable definition.
         var results = RunResults(@"
 module Test.Tables
 
@@ -4612,6 +4642,251 @@ pure Holed(n: Integer): String {
 }
 ");
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationState.Verified, cov.State);
     }
+
+    // ------------------------------------------------------------------
+    // A String column's LENGTH refinement is encoded over the literal ids
+    // (#897 cause C), so a `.length` constraint answers the table instead of
+    // refusing it — while the unconstrained tail keeps an open domain open.
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Every row literal satisfies the alias's length, so the table discharges
+    /// on its merits rather than Refusing.
+    /// </summary>
+    /// <remarks>
+    /// The id hybrid gives each literal a number, which says nothing about the
+    /// string it stands for. The length projection says exactly one thing more:
+    /// how long each INTERNED literal is. That is enough to answer this table,
+    /// and nothing else.
+    /// </remarks>
+    [Fact]
+    public void LengthRefinement_RowLiteralsSatisfyIt_Discharges_NotRefused()
+    {
+        var results = RunResults(LengthTable.Replace("{{ROW}}", @"""30301""", System.StringComparison.Ordinal));
+
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+
+        var reach = Reachability(results);
+        Assert.Equal(3, reach.Count);
+        Assert.All(reach, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    /// <summary>
+    /// A row literal the refinement excludes is DEAD, and the length facts are
+    /// what say so.
+    /// </summary>
+    /// <remarks>
+    /// <c>"123"</c> is three code points and the alias admits five, so no
+    /// <c>Zip</c> ever reaches that row. Before the length projection the whole
+    /// table Refused and the dead row went unreported: the refinement was a
+    /// constraint the hybrid could not state, and a solver that cannot ask the
+    /// question must not answer it.
+    /// </remarks>
+    [Fact]
+    public void LengthRefinement_RowLiteralOfTheWrongLength_IsFlaggedUnreachable()
+    {
+        var results = RunResults(LengthTable.Replace("{{ROW}}", @"""123""", System.StringComparison.Ordinal));
+
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+
+        var dead = Assert.Single(Reachability(results), r => r.State != VerificationState.Verified);
+        Assert.Equal(VerificationState.Failed, dead.State);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+        Assert.Contains("row 2", dead.Message, System.StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A length refinement does NOT bound the column, so an uncovered region of
+    /// admissible strings stays an open domain.
+    /// </summary>
+    /// <remarks>
+    /// This is the direction the length facts must not close. Only the interned
+    /// literals carry a length; the tail id carries none beyond non-negativity,
+    /// so a five-character string outside every row exists in the model exactly
+    /// as it does at run time. The boundedness probe reads each COLUMN const,
+    /// and the length term is not one, so a bounded length can never be read as
+    /// a bounded column.
+    /// </remarks>
+    [Fact]
+    public void LengthRefinement_NoCatchAll_IsStillRefusedAsOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Zip: String
+  check value.length == 5 rejects BadZip(""five characters"")
+
+pure Fee(z: Zip): Integer {
+  return table (z) {
+    (""90210"") => 1
+    (""10001"") => 2
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
+
+    /// <summary>
+    /// A guard reads <c>.length</c> exactly where a refinement does — the
+    /// same-owner rule — so a branch that narrows the column by length narrows
+    /// the table's domain with it.
+    /// </summary>
+    [Fact]
+    public void LengthGuard_NarrowsTheDomain_TableDischarges()
+    {
+        var results = RunResults(LengthGuardTable.Replace("{{LEN}}", "5", System.StringComparison.Ordinal));
+
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+
+        var reach = Reachability(results);
+        Assert.Equal(2, reach.Count);
+        Assert.All(reach, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    /// <summary>
+    /// A guard whose length no row literal can have kills that row, so the
+    /// guard is really read rather than skipped.
+    /// </summary>
+    [Fact]
+    public void LengthGuard_ExcludingARowLiteral_FlagsItUnreachable()
+    {
+        var results = RunResults(LengthGuardTable.Replace("{{LEN}}", "3", System.StringComparison.Ordinal));
+
+        var dead = Assert.Single(Reachability(results), r => r.State != VerificationState.Verified);
+        Assert.Equal(VerificationState.Failed, dead.State);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+    }
+
+    /// <summary>
+    /// The length the encoder pins is the one <c>.length</c> reports: code
+    /// points, not UTF-16 code units.
+    /// </summary>
+    /// <remarks>
+    /// The row literal is one astral character, which .NET counts as two and
+    /// Trulic counts as one (§3.1.2). Reading the host's own <c>Length</c> here
+    /// would make the row dead under a <c>length == 1</c> alias — a Failed
+    /// verdict on a program that runs.
+    /// </remarks>
+    [Fact]
+    public void LengthFacts_CountCodePoints_NotUtf16CodeUnits()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type OneChar: String
+  check value.length == 1 rejects NotOne(""one character"")
+
+pure Pick(c: OneChar): Integer {
+  return table (c) {
+    (""😀"") => 1
+    (_) => 2
+  };
+}
+");
+        var reach = Reachability(results);
+        Assert.Equal(2, reach.Count);
+        Assert.All(reach, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    /// <summary>
+    /// Every String refinement BEYOND equality, membership and length still
+    /// Refuses, and the refusal names what the hybrid does model.
+    /// </summary>
+    [Theory]
+    [InlineData(@"value.startsWith(""9"")")]
+    [InlineData(@"value.matches(""^[0-9]+$"")")]
+    [InlineData(@"value > ""m""")]
+    public void StringRefinementBeyondLength_StillRefuses(string refinement)
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Zip: String check " + refinement + @" rejects BadZip(""bad"")
+
+pure Fee(z: Zip): Integer {
+  return table (z) {
+    (""90210"") => 1
+    (_) => 2
+  };
+}
+");
+        // The `(_)` row makes COVERAGE trivially total, so the refusal lands
+        // where the refinement is actually needed: every reachability VC.
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+
+        var reach = Reachability(results);
+        Assert.Equal(2, reach.Count);
+        Assert.All(reach, r => Assert.Equal(VerificationState.Refused, r.State));
+        Assert.All(reach, r => Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason));
+        Assert.All(reach, r => Assert.Contains(
+            "cannot be modeled by the string-hybrid solver", r.Message, System.StringComparison.Ordinal));
+        Assert.All(reach, r => Assert.Contains(
+            "`.length` against an integer literal", r.Message, System.StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A length compared with anything but an integer literal is not modelled:
+    /// the bound has to be a number the encoder can name.
+    /// </summary>
+    [Fact]
+    public void LengthAgainstANonLiteralBound_Refuses()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Zip: String check value.length == value.length + 1 rejects BadZip(""bad"")
+
+pure Fee(z: Zip): Integer {
+  return table (z) {
+    (""90210"") => 1
+    (_) => 2
+  };
+}
+");
+        var reach = Reachability(results);
+        Assert.NotEmpty(reach);
+        Assert.All(reach, r => Assert.Equal(VerificationState.Refused, r.State));
+        Assert.All(reach, r => Assert.Contains(
+            "cannot be modeled by the string-hybrid solver", r.Message, System.StringComparison.Ordinal));
+    }
+
+    /// <summary>The table the two length-refinement cases share; row 2's literal
+    /// is what each one varies.</summary>
+    private const string LengthTable = @"
+module Test.Tables
+
+type Zip: String
+  check value.length == 5 rejects BadZip(""five characters"")
+
+pure Fee(z: Zip): Integer {
+  return table (z) {
+    (""90210"") => 1
+    ({{ROW}}) => 2
+    (_) => 3
+  };
+}
+";
+
+    /// <summary>The table the two length-GUARD cases share; the guard's bound is
+    /// what each one varies.</summary>
+    private const string LengthGuardTable = @"
+module Test.Tables
+
+pure Fee(z: String): Integer {
+  if (z.length == {{LEN}}) {
+    return table (z) {
+      (""90210"") => 1
+      (_) => 2
+    };
+  }
+  return 0;
+}
+";
 }

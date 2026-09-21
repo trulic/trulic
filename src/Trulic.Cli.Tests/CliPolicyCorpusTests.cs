@@ -5,6 +5,7 @@ using Trulic.Verification;
 using Xunit;
 using PolicyCachedState = Trulic.Cli.CliPolicy.CachedProofState;
 using PolicyLoggerFormat = Trulic.Cli.CliPolicy.LoggerFormat;
+using Trulic.Cli.ProofChecking;
 
 namespace Trulic.Cli.Tests;
 
@@ -104,6 +105,22 @@ public class CliPolicyAdapterTests
         // The nullable state has exactly 4 non-null values; a fifth would need
         // an explicit policy mapping.
         Assert.Equal(4, Enum.GetValues<VerificationState>().Length);
+    }
+
+    [Fact]
+    public void ProofArtifactIsChecked_MapsEveryWorkerStatus()
+    {
+        var actual = Enum.GetValues<ProofLogGenerationStatus>()
+            .ToDictionary(status => status, CliPolicyAdapter.ProofArtifactIsChecked);
+
+        Assert.Equal(6, actual.Count);
+        Assert.False(actual[ProofLogGenerationStatus.Generated]);
+        Assert.True(actual[ProofLogGenerationStatus.GeneratedAndChecked]);
+        Assert.False(actual[ProofLogGenerationStatus.ArtifactPathCollision]);
+        Assert.False(actual[ProofLogGenerationStatus.GenerationRejected]);
+        Assert.False(actual[ProofLogGenerationStatus.ProofRejected]);
+        Assert.False(actual[ProofLogGenerationStatus.TimedOut]);
+        Assert.Single(actual, pair => pair.Value);
     }
 
     [Fact]

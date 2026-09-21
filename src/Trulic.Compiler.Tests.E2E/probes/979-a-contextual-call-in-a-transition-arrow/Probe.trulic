@@ -1,9 +1,5 @@
 module Probe
 
-// A call TRULIC2119 does not reach: `Analysis/CallCapabilityAnalyzer` states
-// which scopes those are and why. The emitter threads no capability here, so
-// the host refuses the call.
-
 union Status {
   Draft
   Live

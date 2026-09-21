@@ -44,4 +44,20 @@ internal enum MutationOp
     /// literal flips, a zero-payload union variant steps to the next declared
     /// zero-payload variant.</summary>
     TableCellFlip,
+
+    /// <summary>Step a <c>match</c> arm's RESULT to the adjacent value within
+    /// the result's resolved type, where that type is enumerable: a
+    /// zero-payload union variant steps to the next declared zero-payload
+    /// variant. The same step <see cref="TableCellFlip"/> makes in a
+    /// decision-table output cell, at the other construct that writes one
+    /// result per branch — named apart because a reader of a report must know
+    /// which construct the edit landed in.</summary>
+    MatchArmResultStep,
+
+    /// <summary>Replace a typed intrinsic member with a compatible sibling or
+    /// receiver expression, or reverse a flattened result.</summary>
+    IntrinsicCallReplacement,
+
+    /// <summary>Remove the contextual capability from a collated sort.</summary>
+    CollationCapabilityElision,
 }

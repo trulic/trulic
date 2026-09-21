@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Trulic.Cli.Commands;
 using Xunit;
 
@@ -107,19 +108,30 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
         Assert.Contains("TRULIC2072", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void FolderMode_SiblingFoldersDifferingOnlyByCase_AreRefused()
+    [Theory]
+    [InlineData("Billing", "billing")]
+    [InlineData("billing-tools", "billing_tools")]
+    public void FolderMode_SiblingFolderCollisions_FollowTheFilesystem(string first, string second)
     {
         WriteFile("trulic.json",
             """{ "module_names": { "mode": "folders", "root": "domain" } }""");
-        WriteFile(Path.Combine("domain", "Billing", "Orders.trulic"), LeafModule);
-        WriteFile(Path.Combine("domain", "billing", "Refunds.trulic"),
+        WriteFile(Path.Combine("domain", first, "Orders.trulic"), LeafModule);
+        var distinctDirectories = !Directory.Exists(Path.Combine(_dir, "domain", second));
+        WriteFile(Path.Combine("domain", second, "Refunds.trulic"),
             "module Refunds\n\npure Total(n: Integer): Integer\n  verify \"identity\" {\n    (1) == 1\n  }\n{\n  return n;\n}\n");
 
         var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", _dir);
 
-        Assert.Equal(1, exit);
-        Assert.Contains("TRULIC2073", output, StringComparison.Ordinal);
+        var domain = Path.Combine(_dir, "domain");
+        Assert.Equal(distinctDirectories ? 2 : 1, Directory.GetDirectories(domain).Length);
+        Assert.Equal(new[] { "Orders.trulic", "Refunds.trulic" },
+            Directory.GetFiles(domain, "*.trulic", SearchOption.AllDirectories)
+                .Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.Equal(distinctDirectories ? 1 : 0, exit);
+        if (distinctDirectories)
+            Assert.Contains("TRULIC2073", output, StringComparison.Ordinal);
+        else
+            Assert.DoesNotContain("TRULIC2073", output, StringComparison.Ordinal);
     }
 
     [Fact]

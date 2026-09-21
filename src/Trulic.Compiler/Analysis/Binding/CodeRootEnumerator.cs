@@ -23,7 +23,21 @@ internal enum CodeRootKind
     TransitionTarget,
     /// <summary>A transition arrow's <c>with</c>-update value.</summary>
     TransitionWithUpdate,
-    /// <summary>A projection's <c>init</c> block.</summary>
+    /// <summary>
+    /// A projection's <c>init</c> block.
+    /// <para>
+    /// THE ONE STATEMENT OF WHAT <c>init</c> BINDS. <c>init</c> is the identity
+    /// element of the fold: it PRODUCES the first state, so the implicit
+    /// <c>state</c> accumulator does not exist there and the block binds nothing
+    /// (#619). A reference to <c>state</c> there is refused with TRULIC2002, and
+    /// a name the author writes inside the block — a <c>match</c> arm's payload
+    /// binding, a lambda parameter — owns the spelling and keeps working.
+    /// <c>probes/619-state-in-init</c> records the CS0103 the bound name emitted,
+    /// and <c>probes/619-state-outside-init</c> pins the positions that keep it.
+    /// Every other owner of this rule cites this member rather than restating
+    /// it; <c>docs/language-reference.md</c> §3.14 is the reader-facing half.
+    /// </para>
+    /// </summary>
     ProjectionInit,
     /// <summary>A projection <c>when</c> handler's body.</summary>
     ProjectionHandler,
@@ -98,6 +112,7 @@ internal static class CodeRootEnumerator
             {
                 var scope = ParamScope(fn.Params);
                 var types = ParamTypes(fn.Params);
+                AddCapabilities(fn.Capabilities, scope, types);
                 var target = $"{module.Name}.{fn.Name}";
                 // A function's `check` preconditions gate its body: the body runs
                 // only when every check passed, so expression semantics under the
@@ -142,11 +157,9 @@ internal static class CodeRootEnumerator
             case ProjectionDecl proj:
             {
                 var target = $"{module.Name}.{proj.Name}";
-                // The implicit `state` accumulator is typed by the projection.
-                var initScope = new Dictionary<string, string>(System.StringComparer.Ordinal)
-                {
-                    ["state"] = proj.Name,
-                };
+                // The init block binds nothing; `CodeRootKind.ProjectionInit`
+                // states why.
+                var initScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
                 // A projection `init` block and its `when` handlers have no `check`
                 // preconditions — a handler runs on its event (the binding is the
                 // precondition, carried in scope), init runs unconditionally — so
@@ -155,6 +168,8 @@ internal static class CodeRootEnumerator
                     InitialGuards: EmptyGuards, CodeRootKind.ProjectionInit);
                 foreach (var handler in proj.Handlers)
                 {
+                    // A handler folds the accumulator forward, so `state` binds
+                    // here and is typed by the projection.
                     // Type the event binding OWNER-QUALIFIED (`Union.Variants.Variant`)
                     // so `evt.Amount` resolves via the owner-keyed variant index —
                     // otherwise a same-named variant in another visible union
@@ -186,11 +201,22 @@ internal static class CodeRootEnumerator
         foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true, sequenced: false, fieldTypes))
             yield return root;
 
+        if (transitions is not null)
+            foreach (var root in TransitionRoots(module, name, fields, transitions))
+                yield return root;
+    }
+
+    public static IEnumerable<CodeRoot> TransitionRoots(
+        ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions)
+    {
+        var target = $"{module.Name}.{name}";
+        var fieldScope = FieldScope(fields);
+        var fieldTypes = FieldTypes(fields);
+
         // Transition arrows lower expression roots (guard/rejection checks and
         // `with`-update values) that the syntactic tier never runs table
         // exhaustiveness on. The scope adds the transition entry's params to the
         // fields.
-        if (transitions is null) yield break;
         foreach (var entry in transitions.Entries)
         {
             var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
@@ -200,6 +226,7 @@ internal static class CodeRootEnumerator
                 scope[p.Name] = p.Type.Name;
                 types[p.Name] = p.Type;
             }
+            AddCapabilities(transitions.Capabilities, scope, types);
             foreach (var arrow in entry.Arrows)
             {
                 // The arrow's own `check`s sequence like a function's: check_i is
@@ -270,6 +297,19 @@ internal static class CodeRootEnumerator
         foreach (var p in parameters)
             scope[p.Name] = p.Type.Name;
         return scope;
+    }
+
+    private static void AddCapabilities(
+        IReadOnlyList<string> capabilities,
+        Dictionary<string, string> scope,
+        Dictionary<string, TypeRef> types)
+    {
+        foreach (var capability in capabilities)
+        {
+            if (Capabilities.DeclaredType(capability) is not { } type) continue;
+            scope[capability] = type.Name;
+            types[capability] = type;
+        }
     }
 
     private static Dictionary<string, string> FieldScope(IReadOnlyList<FieldDecl> fields)

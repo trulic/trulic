@@ -124,9 +124,13 @@ project config can switch off is a report, not a gate.
   - `(2, "TRULIC2117")` == false
   - `(2, "TRULIC2118")` == false
   - `(2, "TRULIC2119")` == false
+  - `(2, "TRULIC2120")` == false
+  - `(2, "TRULIC2121")` == false
+  - `(2, "TRULIC2122")` == false
   - `(3, "TRULIC3002")` == false
   - `(3, "TRULIC3011")` == false
   - `(3, "TRULIC3001")` == true
   - `(3, "TRULIC3005")` == true
+  - `(3, "TRULIC3018")` == true
   - `(9, "TRULIC9001")` == true
 

@@ -13,12 +13,17 @@ namespace Trulic.Compiler.Analysis;
 /// becomes <c>Subject(args)</c>, a call whose target is produced by the caller's
 /// <c>makeTarget</c> factory. Two callers supply two targets:
 /// <list type="bullet">
-///   <item>codegen (<c>ManifestEmitter</c>) qualifies the call to the emitted
+///   <item>codegen (<c>ManifestEmitter</c>, through
+///   <see cref="LowerModuleForEmission"/>) qualifies the call to the emitted
 ///   functions class so the manifest compiles;</item>
 ///   <item>the property tier (proof / conjecture discharge) uses a bare name,
 ///   which the SMT encoder and the sampler both resolve by inlining the
 ///   same-module function.</item>
 /// </list>
+/// Both callers lower a WHOLE MODULE, ahead of the rewrite that types its
+/// expressions: a resolver must give one answer for <c>it(args)</c> whatever
+/// phase it runs in, and a resolver that meets the un-lowered node declines it
+/// and drops the fallback a closed switch still needs (#651).
 /// The leading subject application of a row (<c>(args)</c> sugar or explicit
 /// <c>it(args)</c>) is destructured by the parser into
 /// <see cref="VerifyAssertion.Inputs"/> and never becomes an <see cref="ItExpr"/>;
@@ -36,27 +41,62 @@ public static class SubjectApplicationLowerer
     /// dischargeable. Applied as a module normalization at the discharge seam,
     /// alongside UFCS rewriting.
     /// </summary>
-    public static ModuleDecl LowerModuleForProperties(ModuleDecl module)
+    public static ModuleDecl LowerModuleForProperties(ModuleDecl module) =>
+        LowerModule(module, fn => loc => new IdentifierExpr(fn.Name, loc), includeClaims: true);
+
+    /// <summary>
+    /// Lowers every function's verify rows for CODE GEN: each <c>it</c> becomes
+    /// a call qualified to <paramref name="functionsClass"/>, the class the
+    /// module's functions emit into, so the manifest — a static class of its own
+    /// — resolves the name.
+    /// <para>
+    /// <c>ManifestEmitter</c> applies this BEFORE <c>UfcsRewriter.RewriteModule</c>
+    /// so the rewrite types the lowered call and reads the EMITTED return shape
+    /// off it (a <c>rejects</c> callee's <c>Result&lt;T, E&gt;</c>, an emitting
+    /// callee's <c>DomainOutcome&lt;T&gt;</c>). Lowering after the rewrite left
+    /// the subject an <see cref="ItExpr"/> application that no case could type,
+    /// so a <c>match it(x)</c> over a Boolean subject lost its annotation and
+    /// took the appended fallback into a closed switch (CS8510, #651).
+    /// </para>
+    /// <para>
+    /// Claim rows are left alone: the manifest DESCRIBES a proof or conjecture
+    /// (ADR-0024) and emits no expression for one.
+    /// </para>
+    /// </summary>
+    public static ModuleDecl LowerModuleForEmission(ModuleDecl module, string functionsClass) =>
+        LowerModule(
+            module,
+            fn => loc => new QualifiedIdentifierExpr(new[] { functionsClass, fn.Name }, loc),
+            includeClaims: false);
+
+    private static ModuleDecl LowerModule(
+        ModuleDecl module,
+        Func<FunctionDecl, Func<SourceLocation, AstNode>> makeTarget,
+        bool includeClaims)
     {
         var declarations = module.Declarations
-            .Select(d => d is FunctionDecl fn ? LowerFunction(fn) : d)
+            .Select(d => d is FunctionDecl fn ? LowerFunction(fn, makeTarget(fn), includeClaims) : d)
             .ToList();
         return module with { Declarations = declarations };
     }
 
-    private static FunctionDecl LowerFunction(FunctionDecl fn)
+    private static FunctionDecl LowerFunction(
+        FunctionDecl fn, Func<SourceLocation, AstNode> mk, bool includeClaims)
     {
-        if (fn.VerifyBlocks.Count == 0 && fn.ProofBlocks.Count == 0 && fn.ConjectureBlocks.Count == 0)
+        var claimBlocks = includeClaims && (fn.ProofBlocks.Count > 0 || fn.ConjectureBlocks.Count > 0);
+        if (fn.VerifyBlocks.Count == 0 && !claimBlocks)
             return fn;
 
-        Func<SourceLocation, AstNode> mk = loc => new IdentifierExpr(fn.Name, loc);
+        var verifyBlocks = fn.VerifyBlocks
+            .Select(b => b with { Assertions = b.Assertions.Select(a => Lower(a, mk)).ToList() })
+            .ToList();
 
-        VerifyBlock LowerBlock(VerifyBlock b) =>
-            b with { Assertions = b.Assertions.Select(a => Lower(a, mk)).ToList() };
+        if (!includeClaims)
+            return fn with { VerifyBlocks = verifyBlocks };
 
         return fn with
         {
-            VerifyBlocks = fn.VerifyBlocks.Select(LowerBlock).ToList(),
+            VerifyBlocks = verifyBlocks,
             ProofBlocks = fn.ProofBlocks
                 .Select(p => p with { Assertions = p.Assertions.Select(a => Lower(a, mk)).ToList() }).ToList(),
             ConjectureBlocks = fn.ConjectureBlocks
@@ -67,9 +107,11 @@ public static class SubjectApplicationLowerer
     /// <summary>
     /// Rewrites every <c>it</c> occurrence in an assertion's inputs and
     /// expectation to a concrete call to the subject built by
-    /// <paramref name="makeTarget"/>.
+    /// <paramref name="makeTarget"/>. Both module entry points above lower a
+    /// whole module through this, and it is the per-row seam
+    /// <c>SubjectApplicationLowererTests</c> drives.
     /// </summary>
-    public static VerifyAssertion Lower(VerifyAssertion assertion, Func<SourceLocation, AstNode> makeTarget)
+    internal static VerifyAssertion Lower(VerifyAssertion assertion, Func<SourceLocation, AstNode> makeTarget)
     {
         var inputs = assertion.Inputs.Select(i => Rewrite(i, makeTarget)).ToList();
         var expected = LowerExpectation(assertion.Expected, makeTarget);
@@ -77,9 +119,11 @@ public static class SubjectApplicationLowerer
     }
 
     /// <summary>True when any <c>it</c> occurs outside the leading subject
-    /// application — i.e. this assertion needs lowering before it reaches an
-    /// emitter or the property tier.</summary>
-    public static bool ContainsIt(VerifyAssertion assertion) =>
+    /// application. The observable behind "no <c>it</c> survives lowering":
+    /// <c>SubjectApplicationLowererTests</c> asserts it of every fixture before
+    /// and after <see cref="Lower"/>, so a node kind the rewrite below forgets
+    /// fails there instead of reaching an emitter.</summary>
+    internal static bool ContainsIt(VerifyAssertion assertion) =>
         assertion.Inputs.Any(ContainsIt) || ExpectationContainsIt(assertion.Expected);
 
     private static VerifyExpectation LowerExpectation(VerifyExpectation e, Func<SourceLocation, AstNode> mk)

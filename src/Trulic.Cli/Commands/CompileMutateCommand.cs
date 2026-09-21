@@ -67,6 +67,10 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         [Description("Write the per-declaration Logic-Hash baseline file consumed by --fail-on-new (whole-tree only: refused with --target)")]
         public string? WriteBaseline { get; init; }
 
+        [CommandOption("--max-parallel <N>")]
+        [Description("Upper bound on concurrently-executing variants (default: processor count). Result ordering does not change.")]
+        public int? MaxParallel { get; init; }
+
         [CommandOption("--allow-empty")]
         [Description("Exit 0 and end the run when the input directory holds no .trulic file; --format json then writes an empty artifact with Loss 'NothingDerived' (without it, an empty tree fails the run)")]
         public bool AllowEmpty { get; init; }
@@ -76,6 +80,12 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
     {
         if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
             return badInput;
+
+        if (settings.MaxParallel is < 1)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] --max-parallel must be a positive integer.");
+            return 1;
+        }
 
         var jsonFormat = false;
         if (settings.Format is not null)
@@ -264,6 +274,7 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
                     IncludeProofTier = settings.WithProofs,
                     CheckEquivalence = settings.ProveEquivalence,
                     TargetFqn = settings.Target,
+                    MaxDegreeOfParallelism = settings.MaxParallel ?? Environment.ProcessorCount,
                 },
                 cancellationToken);
         }

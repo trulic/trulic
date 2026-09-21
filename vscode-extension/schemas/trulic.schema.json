@@ -102,7 +102,12 @@
         "maxParallelSmt": {
           "type": "integer",
           "minimum": 1,
-          "description": "Worker-pool ceiling for cold SMT discharges in the LSP scheduler. Default: min(8, ProcessorCount - 1). The cap at 8 bounds Z3 context memory pressure on high-core dev workstations."
+          "description": "Worker-pool ceiling for concurrent SMT discharges in `compile verify` and the LSP scheduler. Default: available processor count for the CLI; min(8, max(1, ProcessorCount - 1)) for the LSP. Set a positive integer to override either default."
+        },
+        "collectProofEvidence": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run a separate unsat-core solve after a proof verifies. Reports contradictory and per-obligation unused assumptions without changing the verdict."
         }
       }
     },

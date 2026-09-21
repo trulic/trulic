@@ -1,11 +1,5 @@
 module Probe
 
-// A `transitions` block DOES declare `using [...]`, and the emitted entry
-// method carries the capability parameters — `TransitionEmitter` just never
-// establishes the capability context, so the call is emitted bare. This is a
-// mechanism gap in the emitter, not the no-clause case the five sibling probes
-// hold; `Analysis/CallCapabilityAnalyzer` states the difference.
-
 union Status {
   Draft
   Live

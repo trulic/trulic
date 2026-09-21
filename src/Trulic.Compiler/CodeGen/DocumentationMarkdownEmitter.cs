@@ -647,6 +647,8 @@ public static class DocumentationMarkdownEmitter
                 foreach (var v in f.VerifyBlocks)
                 {
                     sb.Append("- **").Append(v.Name).Append("**");
+                    if (v.Doc is not null)
+                        sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
                     AppendStatus(sb, verificationStatus, targetFunction, DocVerificationStatus.Verify, v.Location);
                     if (v.Fulfills.Count > 0)
                     {
@@ -726,6 +728,16 @@ public static class DocumentationMarkdownEmitter
                 sb.Append(" — fulfills ").Append(string.Join(", ", rendered));
             }
             sb.Append('\n');
+            if (targetFunction is not null
+                && claimKind == DocVerificationStatus.Proof
+                && verificationStatus is not null
+                && verificationStatus.TryGetValue(
+                    DocVerificationStatus.EvidenceKeyFor(
+                        targetFunction, claimKind, block.Location.Line, block.Location.Column),
+                    out var evidence))
+            {
+                sb.Append("  - Assumption evidence: ").Append(evidence).Append('\n');
+            }
             foreach (var assertion in block.Assertions)
                 sb.Append("  - ").Append(FormatVerifyAssertion(assertion, redactedInputIndexes)).Append('\n');
         }
@@ -860,6 +872,8 @@ public static class DocumentationMarkdownEmitter
                 foreach (var v in p.VerifyBlocks)
                 {
                     sb.Append("- **").Append(v.Name).Append("**");
+                    if (v.Doc is not null)
+                        sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
                     AppendStatus(sb, verificationStatus, TargetOf(moduleName, p.Name), DocVerificationStatus.Verify, v.Location);
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
@@ -929,7 +943,7 @@ public static class DocumentationMarkdownEmitter
 
     /// <summary>
     /// Renders every <c>example</c> block. A header line labels the example
-    /// (with an optional description). Examples that carry field assignments
+    /// (with optional documentation). Examples that carry field assignments
     /// render them as a fenced <c>trulic</c> block; examples without any
     /// assignments emit only the header line (no placeholder is inserted).
     /// A value assigned to a field carrying a redacting tag (<c>@Secret</c> /
@@ -944,8 +958,8 @@ public static class DocumentationMarkdownEmitter
         foreach (var ex in examples)
         {
             sb.Append("**Example `").Append(ex.Name).Append("`**");
-            if (ex.Description is not null)
-                sb.Append(" — ").Append(EscapePipe(ex.Description));
+            if (ex.Doc is not null)
+                sb.Append(" — ").Append(EscapePipe(SummarizeDoc(ex.Doc)));
             sb.Append("\n\n");
 
             if (ex.Assignments.Count == 0)
@@ -1027,6 +1041,16 @@ public static class DocumentationMarkdownEmitter
               .Append(string.Join(", ", transitions.Capabilities.Select(c => $"`{c}`")))
               .Append("\n\n");
 
+        var documentedEntries = transitions.Entries.Where(e => e.Doc is not null).ToList();
+        if (documentedEntries.Count > 0)
+        {
+            sb.Append("**Transition notes:**\n\n");
+            foreach (var entry in documentedEntries)
+                sb.Append("- **").Append(entry.Name).Append("** — ")
+                  .Append(EscapePipe(SummarizeDoc(entry.Doc!))).Append('\n');
+            sb.Append('\n');
+        }
+
         sb.Append("```mermaid\n").Append(mermaid);
         // Guaranteed non-whitespace by the IsNullOrWhiteSpace check above; just
         // ensure the closing fence sits on its own line.
@@ -1053,6 +1077,8 @@ public static class DocumentationMarkdownEmitter
             foreach (var v in transitions.VerifyBlocks)
             {
                 sb.Append("- **").Append(v.Name).Append("**");
+                if (v.Doc is not null)
+                    sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
                 AppendStatus(sb, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
                 if (v.Fulfills.Count > 0)
                     sb.Append(" — fulfills ")

@@ -36,7 +36,8 @@ public static class ProofStatus
         string SourceFile,
         VerificationState? State,
         bool IsStale,
-        VerificationFailureReason? Reason = null);
+        VerificationFailureReason? Reason = null,
+        ProofEvidenceReport? ProofEvidence = null);
 
     /// <summary>
     /// Reconcile the cache under <paramref name="rootDir"/> against the claims
@@ -69,7 +70,8 @@ public static class ProofStatus
                 entry.Claim.SourceFile,
                 entry.Claim.State,
                 isStale,
-                entry.Claim.Reason));
+                entry.Claim.Reason,
+                entry.Claim.ProofEvidence));
         }
 
         // Claims present in source but absent from the cache: never discharged.
@@ -92,23 +94,31 @@ public static class ProofStatus
 
     /// <summary>
     /// Write the committable <c>proof-status.json</c> sidecar from the cache
-    /// under <paramref name="rootDir"/>. Deliberately narrow — claim identity,
-    /// hash, and four-state status only — so it is safe to commit before the
-    /// full <c>VerificationResult</c> schema freeze (#293) and diffs cleanly:
+    /// under <paramref name="rootDir"/>. It carries claim identity, hash,
+    /// four-state status, and requested proof evidence, so it diffs cleanly:
     /// a PR that breaks a proof flips an entry, a PR that changes logic flips
     /// the hash, and either way <c>git diff --exit-code</c> catches it.
     /// Returns the number of claims written.
     /// </summary>
     public static int ExportSidecar(string rootDir, string outputPath) =>
-        ExportSidecar(rootDir, outputPath, TrulicVersion.Current);
+        ExportSidecar(rootDir, outputPath, TrulicVersion.ProofCacheKey, TrulicVersion.Current);
 
-    /// <summary>Overload with an explicit version, for tests.</summary>
-    public static int ExportSidecar(string rootDir, string outputPath, string version)
+    /// <summary>
+    /// Overload with one explicit version used as both the cache-key axis and
+    /// the reported <c>trulicVersion</c>, for tests.
+    /// </summary>
+    public static int ExportSidecar(string rootDir, string outputPath, string version) =>
+        ExportSidecar(rootDir, outputPath, version, version);
+
+    // The sidecar reports the release version, not the cache-key axis: the
+    // toolchain fingerprint identifies a local build, and the committed file
+    // names the release its readers can install.
+    private static int ExportSidecar(string rootDir, string outputPath, string cacheVersion, string trulicVersion)
     {
         ArgumentNullException.ThrowIfNull(rootDir);
         ArgumentNullException.ThrowIfNull(outputPath);
 
-        var entries = ProofCache.LoadAllEntries(rootDir, version);
+        var entries = ProofCache.LoadAllEntries(rootDir, cacheVersion);
 
         var claims = new SortedDictionary<string, SidecarClaim>(StringComparer.Ordinal);
         foreach (var entry in entries)
@@ -124,12 +134,13 @@ public static class ProofStatus
                 Target = entry.Claim.TargetFunction,
                 ClaimHash = entry.ClaimKey.ToString("x16", CultureInfo.InvariantCulture),
                 State = entry.Claim.State,
+                ProofEvidence = entry.Claim.ProofEvidence,
             };
         }
 
         var sidecar = new Sidecar
         {
-            TrulicVersion = version,
+            TrulicVersion = trulicVersion,
             // A proof over a zone reads the bundled release, and two releases
             // can put one payment on different days. Purity closes the
             // ambient-zone hole and not the data-version hole, so a discharged
@@ -163,5 +174,6 @@ public static class ProofStatus
         public string Target { get; set; } = "";
         public string ClaimHash { get; set; } = "";
         public VerificationState State { get; set; }
+        public ProofEvidenceReport? ProofEvidence { get; set; }
     }
 }

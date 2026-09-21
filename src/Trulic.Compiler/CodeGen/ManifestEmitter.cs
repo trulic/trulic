@@ -1,11 +1,11 @@
 using System;
 using System.Text;
 using Trulic.Compiler.Analysis;
-using RowInputSlots = Trulic.Compiler.Analysis.Binding.RowInputSlots;
-using RowInputSlotKind = Trulic.Compiler.Analysis.Binding.RowInputSlotKind;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Runtime.Verification;
+using RowInputSlotKind = Trulic.Compiler.Analysis.Binding.RowInputSlotKind;
+using RowInputSlots = Trulic.Compiler.Analysis.Binding.RowInputSlots;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -127,8 +127,18 @@ public static class ManifestEmitter
         var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
             CSharpEmitter.BuildCrossModuleFunctionContext(
                 module, rewriteScope, importLookup, config);
+        var sourceIntrinsicOperations = IntrinsicOperations.ForEmission(
+            module, rewriteScope ?? [module]);
+        var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
+        // The verify subject keyword `it` (ADR-0012) lowers to a call on the
+        // function under test, qualified to its emitted functions class:
+        // `it(b, a)` becomes `{Functions}.{Name}(b, a)`. Lowered HERE, ahead of
+        // the rewrite, so the rewrite types the lowered call — the phase a
+        // resolver runs in must not change its answer (#651). The single owner
+        // of the lowering is `SubjectApplicationLowerer`; nothing downstream
+        // lowers `it` a second time.
         module = UfcsRewriter.RewriteModule(
-            module,
+            SubjectApplicationLowerer.LowerModuleForEmission(module, functionsClass),
             allModules: rewriteScope,
             moduleLookup: importLookup,
             importedFunctionClasses: importedFunctionClasses,
@@ -174,13 +184,21 @@ public static class ManifestEmitter
         // ADR-0029 and #794: a verify row lowers through the same
         // ExpressionEmitter as a function body. So it needs the same literal
         // spellings and target-typed operands.
-        var (rowSpellings, rowOperands, rowTimeComponents, rowTimeRejections, rowBytesMembers) =
+        var (rowSpellings, rowOperands, rowTimeComponents, rowTimeRejections, rowBytesMembers, _) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, [module, .. importedModules]);
         ExpressionEmitter.SetScalarLiteralSpellings(rowSpellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(rowOperands);
         ExpressionEmitter.SetTemporalMemberShapes(rowTimeComponents);
         ExpressionEmitter.SetTemporalMemberRejections(rowTimeRejections);
         ExpressionEmitter.SetBytesMemberShapes(rowBytesMembers);
+        ExpressionEmitter.SetIntrinsicOperations(sourceIntrinsicOperations);
+        ExpressionEmitter.SetBoundTypeNamespaces(
+            importedModules.Prepend(module)
+                .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
+                .ToDictionary(
+                    group => group.Key,
+                    group => EmitNamespaceResolver.Resolve(group.First(), config),
+                    StringComparer.Ordinal));
         // The question here is what the EMITTED C# resolves, so it asks who
         // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
         // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).
@@ -295,8 +313,6 @@ public static class ManifestEmitter
         sb.AppendLine();
         sb.AppendLine("    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]");
         sb.AppendLine("    {");
-
-        var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
 
         // #663: a verify row's input/expected expression can call a SIBLING
         // function, which only resolves in the emitted functions class — the
@@ -434,18 +450,12 @@ public static class ManifestEmitter
         var targetFunction = $"{module.Name}.{func.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
         var emits = inferredEmits.ContainsKey(func.Name);
-        // The verify subject keyword `it` (ADR-0012) lowers to a call to the
-        // function under test, qualified to its emitted functions class so the
-        // manifest compiles: `it(b, a)` becomes `{Functions}.{Name}(b, a)`.
-        AstNode SubjectTarget(SourceLocation loc) =>
-            new QualifiedIdentifierExpr(new[] { functionsClass, func.Name }, loc);
 
         foreach (var block in func.VerifyBlocks)
         {
             for (int i = 0; i < block.Assertions.Count; i++)
             {
-                var assertion = SiblingCallQualifier.RewriteRow(
-                    SubjectApplicationLowerer.Lower(block.Assertions[i], SubjectTarget), siblingCalls);
+                var assertion = SiblingCallQualifier.RewriteRow(block.Assertions[i], siblingCalls);
                 var entryName = VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Assertions.Count);
 
                 EmitVerifyEntry(
@@ -601,7 +611,7 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         bool emits)
     {
-        var call = BuildFunctionCall(assertion, func, functionsClass);
+        var call = BuildFunctionCall(sb, assertion, func, functionsClass);
         var (returnsResult, successType) = ResolveResultShape(func);
         var expected = assertion.Expected;
 
@@ -988,18 +998,23 @@ public static class ManifestEmitter
         var emittedArgs = new List<string>();
         var providedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var positionalIndex = 0;
+        var ownedCapabilityIndex = 0;
         foreach (var arg in call.Arguments)
         {
             if (arg is FieldAssignment fa)
             {
                 emittedArgs.Add(
-                    $"{CapabilityArgumentName(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}");
+                    $"{CapabilityArgumentName(fa.Path[0])}: "
+                    + CoerceOwnedCapabilityValue(
+                        sb, fa.Value, CapabilityTypeRef(fa.Path[0]), ref ownedCapabilityIndex));
                 providedCapabilities.Add(fa.Path[0]);
             }
             else
             {
                 var slot = RowInputSlots.PositionalSlot(declName, entry, transitions, positionalIndex++);
-                emittedArgs.Add(CoerceValue(arg, slot?.Type));
+                emittedArgs.Add(slot is { Kind: RowInputSlotKind.Capability }
+                    ? CoerceOwnedCapabilityValue(sb, arg, slot.Value.Type, ref ownedCapabilityIndex)
+                    : CoerceValue(arg, slot?.Type));
                 // A positional past the entity and the declared params consumes
                 // a capability — track it so it is not double-forwarded from
                 // ctx below.
@@ -1064,24 +1079,28 @@ public static class ManifestEmitter
     }
 
     private static string BuildFunctionCall(
-        VerifyAssertion assertion, FunctionDecl func, string functionsClass)
+        StringBuilder sb, VerifyAssertion assertion, FunctionDecl func, string functionsClass)
     {
         var args = new List<string>();
         var capabilityArgs = new List<(string Name, string Value)>();
         var providedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var paramIndex = 0;
+        var ownedCapabilityIndex = 0;
         foreach (var input in assertion.Inputs)
         {
             switch (input)
             {
                 case FieldAssignment fa:
                     // Capability input like Moment: "2026-01-20T12:00:00Z"
-                    capabilityArgs.Add((fa.Path[0], CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))));
+                    capabilityArgs.Add((fa.Path[0], CoerceOwnedCapabilityValue(
+                        sb, fa.Value, CapabilityTypeRef(fa.Path[0]), ref ownedCapabilityIndex)));
                     providedCapabilities.Add(fa.Path[0]);
                     break;
                 default:
                     var slot = RowInputSlots.PositionalSlot(func, paramIndex++);
-                    args.Add(CoerceValue(input, slot?.Type));
+                    args.Add(slot is { Kind: RowInputSlotKind.Capability }
+                        ? CoerceOwnedCapabilityValue(sb, input, slot.Value.Type, ref ownedCapabilityIndex)
+                        : CoerceValue(input, slot?.Type));
                     // A positional past the declared params consumes a
                     // capability — track it so it is not double-forwarded
                     // from ctx.
@@ -1124,6 +1143,7 @@ public static class ManifestEmitter
     {
         "Moment" => "ctx.Now",
         "CauseId" => "ctx.CauseId",
+        "Collation" => "ctx.Collation",
         // Seed is withdrawn (ADR-0017) and is not a forwardable capability.
         _ => null,
     };
@@ -1796,6 +1816,17 @@ public static class ManifestEmitter
 
     private static string CoerceValue(AstNode value, TypeRef? targetType) =>
         ExpressionEmitter.EmitCoerced(value, targetType);
+
+    private static string CoerceOwnedCapabilityValue(
+        StringBuilder sb, AstNode value, TypeRef? targetType, ref int index)
+    {
+        var emitted = CoerceValue(value, targetType);
+        if (!string.Equals(targetType?.Name, "Collation", StringComparison.Ordinal))
+            return emitted;
+        var name = $"__collationInput{index++}";
+        sb.AppendLine($"                    using var {name} = {emitted};");
+        return name;
+    }
 
     /// <summary>The expectation before the lift, and the lift's target when
     /// the target type takes one. <see cref="Lifts"/> tells the two apart.</summary>

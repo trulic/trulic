@@ -97,7 +97,7 @@ pure Area(s: Shape): Integer
 
 `compile check` passes. `compile verify` reports the third row `Unverified` with `Non-exhaustive match` thrown at run time. `TransitionAnalyzer.CheckMatchRules` builds the covered set with `ExtractPatternVariantName`, which answers `Rect` for a literal-payload pattern regardless of totality (`src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs:1668-1687`, `:2914-2925`); `MatchArmSubsumption.IsTotalVariantPattern` knows the arm is partial and is not consulted here. Pinned by `AuditVerdictPinTests`. Issues #696 and #688 describe the opposite direction (a complete cover not recognised). Related: none for this direction.
 
-### A `pure` function may call a `contextual` one; nothing reports it [run]
+### Calls without the required capabilities [fixed]
 
 ```trulic fails TRULIC2119
 module Probe.PureCallsContextual
@@ -115,7 +115,7 @@ pure Caller(s: String): String
 }
 ```
 
-**Fixed.** `compile check` now refuses the block above as TRULIC2119, which is the code the fence flag re-measures, and `docs/language-reference.md` §4.4 states the rule the code holds. `probes/979-pure-calls-contextual` is `rejected TRULIC2119` and cites #655. The finding as measured: `compile check` passed and emission failed in Roslyn with CS7036 (`no argument for 'moment'`); `CONTEXT.md` said a contextual function "Cannot be called from a pure function" while the reference stated nothing and no diagnostic code named it. Issue #655's title covers contextual-to-contextual threading and its last paragraph named this half; one code now covers the pure caller and #657's contextual caller together, because both ask whether the caller's capability set covers the callee's.
+**Fixed.** `compile check` now refuses the block above as TRULIC2119, which is the code the fence flag re-measures, and `docs/language-reference.md` §4.4 states the rule the code holds. `probes/979-pure-calls-contextual` is `rejected TRULIC2119` and cites #655. The finding as measured: `compile check` passed and emission failed in Roslyn with CS7036 (`no argument for 'moment'`); `CONTEXT.md` said a contextual function "Cannot be called from a pure function" while the reference stated nothing and no diagnostic code named it. The function-call fixes landed in #671 and #993. `TransitionCapabilityThreadingTests` covers transition blocks, including contextual receiver calls; [reference §4.4](../language-reference.md#44-capability-access-in-contextual-functions) states the scope.
 
 ### `tag … blocks` cannot express what the reference §9 says it does [run]
 
@@ -123,7 +123,7 @@ The reference (`docs/language-reference.md:5084-5104`) shows `tag Secret blocks 
 
 - `tag Secret blocks [Logging]` does not parse. The parser accepts `blocks` only after `propagates` (`src/Trulic.Compiler/Syntax/Parsing/Parser.Declarations.cs:1070-1077`).
 - `Logging` is not a capability; the closed set is `Moment` and `CauseId` (`src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic:16-24`).
-- With `tag Secret propagates blocks [Moment]` and a `pure Leak(pwd: @Secret String)` that calls a `contextual` function `using [Moment]`, `compile check` reports nothing. `TaintAnalyzer.CheckBlockingViolations` reads only the function's own capability list (`src/Trulic.Compiler/Analysis/TaintAnalyzer.cs:363-387`); there is no call-graph walk and no tag-blocks-tag check. Pinned by `TaintAnalyzerTests`.
+- With `tag Secret propagates blocks [Moment]` and a `pure Leak(pwd: @Secret String)` that calls a `contextual` function `using [Moment]`, the taint analyzer reports no containment diagnostic. The capability-call rule in [reference §4.4](../language-reference.md#44-capability-access-in-contextual-functions) rejects the pure caller. `TaintAnalyzer.CheckBlockingViolations` reads only the function's own capability list (`src/Trulic.Compiler/Analysis/TaintAnalyzer.cs:363-387`); there is no call-graph walk and no tag-blocks-tag check. Pinned by `TaintAnalyzerTests`.
 
 A compliance reader trusts a containment rule the compiler cannot state. Related: none.
 
@@ -150,6 +150,8 @@ pure Leak(u: User): User
 No diagnostic. The same flow written as `User { Email: u.Email, Note: u.Email }` draws TRULIC2023. `CheckConstructAssignments` runs for `ConstructExpr` only (`TaintAnalyzer.cs:613-617`); the `WithExpr` case walks values and checks nothing (`:670-683`).
 
 Pinned by `TaintAnalyzerTests`, which pairs the silent `with` against the construction that draws the diagnostic. Taint never walks transition arrows or projection bodies either (`TaintAnalyzer.Analyze` iterates `FunctionDecl` only, `:57-60`) [read]. Related: none.
+
+**Fixed (#1000):** one check answers a construction and a `with` update, so both spellings of the flow above draw TRULIC2023 at their own site, and `docs/language-reference.md` §9.3 states the rule. `TaintAnalyzerTests` keeps the retired pin as the paired assertion and crosses the update with every position a function body gives it; `TaintWithUpdateE2ETests` is the executing twin. The shared binder resolves the updated value's type; `TaintWithUpdateE2ETests` checks constructed and conditional bases, local and imported types, and legal flows. `probes/979-taint-with-update-untyped-base` preserves the conditional-base regression. The `[read]` half stands: a `with` inside a transition arrow still launders taint, which `probes/979-a-with-update-in-a-transition-arrow` now measures, and the remediation plan's Phase 4 owns the walk.
 
 ### Defects outside the closed defect set
 
@@ -332,7 +334,7 @@ These are places where two shipped surfaces disagree. The reference is `docs/lan
 | Capability parameters are "optional … `DateTimeOffset? moment = null`" | The reference §4.1, `:2862-2871` | ADR-0011, `:2992-2994`, `FacadeEmitter.cs:102-108`: required and non-nullable. |
 | The facade answers through `Result<T, ValidationError>` | `docs/architecture.md:41` | `:3004-3012`, `FacadeEmitter.cs:126-132`: `string` or `object`. |
 | A proof reaching an extern is turned away at the boundary | The reference §6.9.2, `:4570` | `:2915` and `ProofDischargeEngine.cs:28-35`: `Unverified` with `ExternTaint`, which stops the build. |
-| "Division by zero cannot reach runtime" | The reference §3.11, `:2587-2589` | `:2576-2578` lists it as a defect that throws; #887 shows a path. Both sentences cannot hold. |
+| "Division by zero cannot reach runtime" | The reference §3.11, `:2587-2589` | Fixed by #887: the zero rule now reads every shared expression root. |
 | Date aliases are allowed as bounded table columns | The reference §4.7.2, `:3074` | `:3103` and `DecisionTableGenerator.cs:131-148` decline date columns. Both mention "enums", which the language does not have (#353). |
 | The one `conjecture` example quantifies over `Bytes` | The reference §6.10, `:4639` | `:4649` and `:2914`: `Bytes` and `String` bindings are declined. |
 | Replay Tokens "`TRULIC-v1::{ModuleHash}::…`" are a runtime feature | The reference §6.7, `:4469-4479`, `CONTEXT.md:161` | No occurrence in `src/`. Issue #202 asks to promote tokens into fixtures; there is nothing to promote. |
@@ -382,7 +384,9 @@ Smaller drift, listed for the sweep: ADR-0003 `:98-101` lists `isEmpty`, `first`
 - Probes for #652, #655 and #725 are already `clean` while the issues stay open [read].
 - Four `961-*` probes cite a PR where issues #969, #856 and #810 now exist [read].
 - `OperandTypeGridTests.cs:102-104` types a decline as a `Defect` against closed #789 [read].
-- The probe turnstile has no status for a runtime defect: `887-*`, `716-*` and `739-*` are `clean` [read], so a regression that changes emitted semantics without breaking Roslyn moves no manifest.
+- The probe turnstile has no status for a runtime defect: `716-*` remains
+  `clean` [read]. The `739-*` probes now reject undeclared members with
+  `TRULIC2123`.
 - `samples/bad` accepts parse failures only (`BadSamplesDiagnosticTests.cs:51-58`), while `AGENTS.md:142` routes every must-fail program there [read].
 - The purity denylist bans `CultureInfo.CurrentCulture` and the current-culture comparers, and not the overloads that read them: `string.ToLower()`, `string.Compare(a, b)`, `StartsWith(string)`, numeric `ToString()`/`Parse(string)`, `string.Normalize()` [read] (`BannedSymbols.txt:91-104`). An extern `s.ToLower()` passes the purity gate and answers differently under `tr-TR`.
 - Stdlib externs throw on inputs their signatures admit and the `///` says nothing: `checked((int)iterations)` in `Security.impl.cs:50-51`; `Pbkdf2` with `iterations < 1`; `ToUtf8` on an unpaired surrogate where `Encoding.trulic:61` says "All valid Unicode strings can be encoded" [read].
@@ -393,7 +397,7 @@ Smaller drift, listed for the sweep: ADR-0003 `:98-101` lists `isEmpty`, `first`
 
 | Issue | What the issue says | What the audit found |
 |---|---|---|
-| #655 | Contextual-to-contextual threading (CS7036) | The titled half is fixed (probe clean). The pure-caller half in its last paragraph is unfixed and untitled; the reference never states the rule. |
+| #655 | Contextual-to-contextual threading (CS7036) | Function-call cases are covered by `ContextualCapabilityThreadingTests`; transition-block cases by `TransitionCapabilityThreadingTests`. Reference §4.4 states the diagnostic scope. |
 | #967 | `rejects E.V { … }` compares the variant only | The braced form and the bare form compare nothing. |
 | #973 | `.length` typed `int` in a lambda (CS0029) | `.length` arithmetic overflows at Int32 at run time today. |
 | #974 | A constrained alias bypasses its `check` from C# | Every shape and entity does the same through the public record constructor and `with`. |

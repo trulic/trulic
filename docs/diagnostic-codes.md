@@ -141,6 +141,11 @@
 | TRULIC2117 | UndefinedScalarArithmetic |
 | TRULIC2118 | BytesMemberReceiver |
 | TRULIC2119 | CallerLacksCalleeCapability |
+| TRULIC2120 | IntrinsicCallTypeMismatch |
+| TRULIC2121 | ListLiteralNeedsElementType |
+| TRULIC2122 | IntrinsicMemberReceiver |
+| TRULIC2123 | UndeclaredMember |
+| TRULIC2124 | VariantPatternOverUntypedCallback |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 
@@ -163,6 +168,7 @@
 | TRULIC3015 | ProofDischargeTimedOut |
 | TRULIC3016 | ProofRefusedDefectReachable |
 | TRULIC3017 | IndistinguishableMutationVariant |
+| TRULIC3018 | ProofAssumptionEvidence |
 
 ## 4xxx — Configuration (trulic.json)
 

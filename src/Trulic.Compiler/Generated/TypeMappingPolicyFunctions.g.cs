@@ -32,6 +32,7 @@ public static class TypeMappingPolicyFunctions
     ///   <item><description>Scalar ABI mapping: &quot;CalendarDuration&quot; == &quot;Trulic.Runtime.CalendarDuration&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;DayOfWeek&quot; == &quot;Trulic.Runtime.DayOfWeek&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Zone&quot; == &quot;Trulic.Runtime.Zone&quot;</description></item>
+    ///   <item><description>Scalar ABI mapping: &quot;Collation&quot; == &quot;Trulic.Runtime.Collation&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Void&quot; == &quot;void&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Bytes&quot; == &quot;TrulicBytes&quot;</description></item>
     ///   <item><description>Scalar ABI mapping: &quot;Invoice&quot; == &quot;Invoice&quot;</description></item>
@@ -42,27 +43,28 @@ public static class TypeMappingPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 44 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        #line 45 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
         return name switch
         {
-            "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 0, "long"),
-            "Int64" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 1, "long"),
-            "Int32" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 2, "int"),
-            "Decimal" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 3, "decimal"),
-            "String" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 4, "string"),
-            "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 5, "bool"),
-            "Uuid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 6, "Guid"),
-            "Instant" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 7, "DateTimeOffset"),
-            "DateTime" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 8, "System.DateTime"),
-            "Date" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 9, "DateOnly"),
-            "Time" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 10, "TimeOnly"),
-            "Duration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 11, "TimeSpan"),
-            "CalendarDuration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 12, "Trulic.Runtime.CalendarDuration"),
-            "DayOfWeek" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 13, "Trulic.Runtime.DayOfWeek"),
-            "Zone" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 14, "Trulic.Runtime.Zone"),
-            "Void" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 15, "void"),
-            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 16, "TrulicBytes"),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 17, name),
+            "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 0, "long"),
+            "Int64" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 1, "long"),
+            "Int32" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 2, "int"),
+            "Decimal" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 3, "decimal"),
+            "String" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 4, "string"),
+            "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 5, "bool"),
+            "Uuid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 6, "Guid"),
+            "Instant" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 7, "DateTimeOffset"),
+            "DateTime" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 8, "System.DateTime"),
+            "Date" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 9, "DateOnly"),
+            "Time" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 10, "TimeOnly"),
+            "Duration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 11, "TimeSpan"),
+            "CalendarDuration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 12, "Trulic.Runtime.CalendarDuration"),
+            "DayOfWeek" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 13, "Trulic.Runtime.DayOfWeek"),
+            "Zone" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 14, "Trulic.Runtime.Zone"),
+            "Collation" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 15, "Trulic.Runtime.Collation"),
+            "Void" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 16, "void"),
+            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 17, "TrulicBytes"),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(14, 18, name),
         };
         #line default
     }

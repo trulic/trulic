@@ -319,6 +319,40 @@ public class MessageSnapshotTests
                 }
                 """,
 
+            // #619 — the refusal's text IS the deliverable: it must send the
+            // author to the `when` handler rather than to a typo. The whole
+            // rendered output is pinned, so the sentence cannot regress to the
+            // generic one, and a second diagnostic beside it shows up here.
+            ["semantic-state-in-projection-init"] = """
+                module Test.Sem
+
+                union Phase {
+                  Open
+                  Closed
+                }
+
+                union Ev {
+                  Tick
+                }
+
+                shape Box {
+                  Stage: Phase
+                }
+
+                projection Box handles Ev {
+                  init {
+                    Stage: match state.Stage {
+                      Open => Phase.Closed
+                      Closed => Phase.Open
+                    },
+                  }
+
+                  when Tick(evt) {
+                    return state;
+                  }
+                }
+                """,
+
             ["semantic-tag-assertion-impossible"] = """
                 module Test.Sem
 
@@ -366,6 +400,63 @@ public class MessageSnapshotTests
                   implement Scheduled {
                     Recorded = ScheduledAt
                   }
+                }
+                """,
+
+            // #678 — TRULIC2101's two message forms, in a `match` arm and in a
+            // `table` cell. One rule and one reporter serve both constructs
+            // (TransitionAnalyzer.ReportLiteralPatternTyping), and only the
+            // position label and the branch noun differ, so the pair is what
+            // pins that parameterisation against drift.
+            ["semantic-literal-pattern-match-arm"] = """
+                module Test.Sem
+
+                pure Classify(n: Integer): Integer
+                  verify "the catch-all" {
+                    (1) == 2
+                  }
+                {
+                  return match n {
+                    true => 2
+                    _ => 2
+                  };
+                }
+
+                pure Narrow(b: Byte): Integer
+                  verify "the catch-all" {
+                    (1) == 2
+                  }
+                {
+                  return match b {
+                    256 => 2
+                    _ => 2
+                  };
+                }
+                """,
+
+            ["semantic-literal-pattern-table-cell"] = """
+                module Test.Sem
+
+                pure Classify(n: Integer): Integer
+                  verify "the catch-all" {
+                    (1) == 2
+                  }
+                {
+                  return table (n) {
+                    (true) => 2
+                    (_) => 2
+                  };
+                }
+
+                pure Narrow(b: Byte): Integer
+                  verify "the catch-all" {
+                    (1) == 2
+                  }
+                {
+                  return table (b) {
+                    (256) => 2
+                    (_) => 2
+                  };
                 }
                 """,
 

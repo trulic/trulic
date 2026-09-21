@@ -1,0 +1,42 @@
+ 1 | module Examples.Collation
+   | "module"→keyword.declaration.module.trulic  "Examples.Collation"→entity.name.namespace.trulic
+ 3 | rationale {
+   | "rationale"→keyword.declaration.rationale.trulic  " {"→meta.rationale.trulic
+ 4 |   A contextual rule names the linguistic order it needs. The host supplies
+   | "  A contextual rule names the linguistic order it needs. The host supplies"→string.unquoted.rationale.trulic
+ 5 |   the table for that order. A verify row names the order with a BCP 47
+   | "  the table for that order. A verify row names the order with a BCP 47"→string.unquoted.rationale.trulic
+ 6 |   collation identifier.
+   | "  collation identifier."→string.unquoted.rationale.trulic
+ 7 | }
+   | "}"→punctuation.section.block.end.trulic
+ 9 | /// Sorts names through the order supplied for this invocation.
+   | "/// Sorts names through the order supplied for this invocation."→comment.line.documentation.trulic
+10 | contextual SortNames(names: List<String>): List<String>
+   | "contextual"→storage.type.function.trulic  "SortNames"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "names"→variable.parameter.trulic  ": "→meta.function.contextual.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
+11 |   using [Collation]
+   | "using"→keyword.other.trulic  " ["→-  "Collation"→entity.name.type.custom.trulic  "]"→-
+12 |   verify "å follows z in Swedish" {
+   | "verify"→keyword.declaration.verify.trulic  "\"å follows z in Swedish\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+13 |     (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"]
+   | "    (["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Åke"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Zed"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "], "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "sv-SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Zed"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Åke"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
+14 |   }
+   | "}"→punctuation.section.block.end.trulic
+15 |   verify "Swedish differs from ordinal" {
+   | "verify"→keyword.declaration.verify.trulic  "\"Swedish differs from ordinal\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+16 |     (["Zed", "aron"], "sv-SE") == ["aron", "Zed"]
+   | "    (["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Zed"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "aron"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "], "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "sv-SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "aron"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Zed"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
+17 |   }
+   | "}"→punctuation.section.block.end.trulic
+18 |   verify "English differs from ordinal" {
+   | "verify"→keyword.declaration.verify.trulic  "\"English differs from ordinal\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+19 |     (["Zed", "Åke"], "en") == ["Åke", "Zed"]
+   | "    (["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Zed"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Åke"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "], "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "en"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Åke"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Zed"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
+20 |   }
+   | "}"→punctuation.section.block.end.trulic
+21 | {
+   | "{"→-
+22 |   return names.sort(name => name, Collation);
+   | "return"→keyword.control.trulic  " names"→-  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(name "→-  "=>"→keyword.operator.arrow.trulic  " name, "→-  "Collation"→entity.name.type.custom.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
+23 | }
+   | "}"→-

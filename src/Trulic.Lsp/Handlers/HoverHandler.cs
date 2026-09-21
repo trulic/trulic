@@ -18,7 +18,7 @@ public static class HoverProvider
             return null;
 
         var markdown = FormatSymbol(result.Symbol);
-        return markdown is not null ? new HoverResult(markdown) : null;
+        return markdown is not null ? new HoverResult(markdown.ReplaceLineEndings("\n")) : null;
     }
 
     private static string? FormatSymbol(SymbolEntry symbol)

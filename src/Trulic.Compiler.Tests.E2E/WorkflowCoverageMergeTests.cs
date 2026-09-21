@@ -969,7 +969,7 @@ public class WorkflowCoverageMergeTests
                 File.WriteAllText(path, content(report));
             }
 
-            var start = new ProcessStartInfo(Shell, ShellOption)
+            var start = new ProcessStartInfo(BashExecutable(), ShellOption)
             {
                 WorkingDirectory = work.FullName,
                 RedirectStandardInput = true,
@@ -990,23 +990,37 @@ public class WorkflowCoverageMergeTests
 
             var output = process.StandardOutput.ReadToEndAsync();
             var errors = process.StandardError.ReadToEndAsync();
-            process.StandardInput.Write(script);
-            process.StandardInput.Close();
-
-            if (!process.WaitForExit((int)ScriptTimeout.TotalMilliseconds))
+            try
             {
-                process.Kill(entireProcessTree: true);
-                Assert.Fail(
-                    $"The comparison step did not finish within {ScriptTimeout.TotalSeconds}s. It "
-                    + "reads two small reports, so a step that hangs here hangs the job.");
+                process.StandardInput.Write(script);
+                process.StandardInput.Close();
+                Assert.True(process.WaitForExit((int)ScriptTimeout.TotalMilliseconds),
+                    $"The comparison step did not finish within {ScriptTimeout.TotalSeconds}s.");
+                return new Run(process.ExitCode, output.Result + errors.Result);
             }
-
-            return new Run(process.ExitCode, output.Result + errors.Result);
+            finally
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                process.WaitForExit();
+                Task.WaitAll(output, errors);
+            }
         }
         finally
         {
             work.Delete(recursive: true);
         }
+    }
+
+    private static string BashExecutable()
+    {
+        if (!OperatingSystem.IsWindows()) return Shell;
+        foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+        {
+            if (!File.Exists(Path.Combine(directory, "git.exe"))) continue;
+            var bash = Path.GetFullPath(Path.Combine(directory, "..", "bin", "bash.exe"));
+            if (File.Exists(bash)) return bash;
+        }
+        throw new InvalidOperationException("The workflow tests require Git for Windows with Bash on PATH.");
     }
 
     /// <summary>

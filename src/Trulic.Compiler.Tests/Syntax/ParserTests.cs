@@ -1300,6 +1300,58 @@ pure Second(n: Integer): Integer {
         Assert.NotNull(second.Doc);
     }
 
+    [Fact]
+    public void DocComments_AttachToNamedNestedBlocks()
+    {
+        var module = Parse("""
+            module Test.Docs
+
+            union State {
+              A
+              B
+            }
+            shape Sample {
+              Status: State
+              Value: Integer
+              /// A canonical fixture.
+              example One {
+                Status: State.A
+                Value: 1
+              }
+              transitions on Status {
+                /// Moves the sample to B.
+                Go() { A => B }
+                /// The transition examples.
+                verify "go" { Go(Sample.One) is { Status: State.B } }
+              }
+            }
+
+            pure Identity(n: Integer): Integer
+              /// The function examples.
+              verify "identity" { (1) == 1 }
+            { return n; }
+            """);
+
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.Equal("A canonical fixture.", Assert.Single(shape.Examples).Doc!.Text);
+        Assert.Equal("Moves the sample to B.", Assert.Single(shape.Transitions!.Entries).Doc!.Text);
+        Assert.Equal("The transition examples.", Assert.Single(shape.Transitions.VerifyBlocks).Doc!.Text);
+
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal("The function examples.", Assert.Single(function.VerifyBlocks).Doc!.Text);
+    }
+
+    [Theory]
+    [InlineData("shape S { /// orphan\n transitions on Status { } }")]
+    [InlineData("pure F(): Integer\n /// orphan\n { return 1; }")]
+    public void DocComments_OnUnnamedNestedSyntax_ReportOneLocalDiagnostic(string declaration)
+    {
+        var (_, diagnostics) = TrulicParser.TryParse("module Test.Docs\n" + declaration);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("doc comment", diagnostic.Message, StringComparison.Ordinal);
+    }
+
     // -----------------------------------------------------------------------
     // Verify block — rejection assertions
     // -----------------------------------------------------------------------

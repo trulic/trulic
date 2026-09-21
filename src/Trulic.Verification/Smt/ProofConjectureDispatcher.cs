@@ -27,8 +27,8 @@ public static class ProofConjectureDispatcher
 {
     /// <summary>
     /// Derive a seed for the conjecture sampler that is stable across runs
-    /// of the same source. ADR-0002 calls for <c>{logicHash, trulicVersion}</c>;
-    /// until <c>logicHash</c> ships (a follow-up tracked alongside #207),
+    /// of the same source. ADR-0002 calls for a seed derived from the
+    /// claim's cache key; until <c>logicHash</c> ships (a follow-up tracked alongside #207),
     /// we hash the module + function + block name with FNV-1a, which gives
     /// us reproducibility per source location.
     /// </summary>
@@ -66,7 +66,7 @@ public static class ProofConjectureDispatcher
     /// each claim's cache key combines the function's Logic Hash, the
     /// declarations the claim references, and the block content hash; the
     /// conjecture sampler seeds from that full key so sampling is reproducible
-    /// per <c>{logicHash, trulicVersion}</c> (ADR-0002). When a non-null
+    /// per claim key (ADR-0002). When a non-null
     /// <paramref name="cache"/> is also supplied, a key hit returns the cached
     /// outcome and skips re-discharge; a miss discharges and stores.
     /// </para>
@@ -82,6 +82,8 @@ public static class ProofConjectureDispatcher
     /// pays only their discharge cost and never surfaces an unrelated module's
     /// proof/conjecture diagnostics.
     /// </para>
+    /// <para><paramref name="collectProofEvidence"/> requests a separate
+    /// evidence solve only after a proof has verified.</para>
     /// </summary>
     public static Output Run(
         IReadOnlyList<ModuleDecl> modules,
@@ -89,10 +91,42 @@ public static class ProofConjectureDispatcher
         ProofCache? cache = null,
         IReadOnlyDictionary<string, ulong>? targetHashes = null,
         IReadOnlySet<string>? limitToModules = null,
+        bool collectProofEvidence = false,
+        int maxParallelSmt = 1,
         CancellationToken cancellationToken = default)
+        => RunCore(
+            modules, modulePaths, cache, targetHashes, limitToModules,
+            collectProofEvidence, verifiedProofQuerySink: null, maxParallelSmt, cancellationToken);
+
+    internal static Output RunWithProofQueries(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        ProofCache? cache,
+        IReadOnlyDictionary<string, ulong>? targetHashes,
+        bool collectProofEvidence,
+        Action<VerifiedProofQuery> verifiedProofQuerySink,
+        int maxParallelSmt = 1,
+        CancellationToken cancellationToken = default)
+        => RunCore(
+            modules, modulePaths, cache, targetHashes, limitToModules: null,
+            collectProofEvidence, verifiedProofQuerySink, maxParallelSmt, cancellationToken);
+
+    private static Output RunCore(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        ProofCache? cache,
+        IReadOnlyDictionary<string, ulong>? targetHashes,
+        IReadOnlySet<string>? limitToModules,
+        bool collectProofEvidence,
+        Action<VerifiedProofQuery>? verifiedProofQuerySink,
+        int maxParallelSmt,
+        CancellationToken cancellationToken)
     {
-        var results = new List<VerificationResult>();
-        var diagnostics = new List<Diagnostic>();
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxParallelSmt, 1);
+
+        var evidenceLocationFingerprint = collectProofEvidence
+            ? EvidenceLocationFingerprint.Compute(modules)
+            : (ulong?)null;
 
         // Cross-module extern-taint set, computed once over the whole module
         // set: a proof whose call graph reaches an extern can never be
@@ -108,6 +142,14 @@ public static class ProofConjectureDispatcher
 
         ulong ClaimKey(string moduleName, string fnName, AstNode block) =>
             ProofClaimKeys.For(moduleName, fnName, block, targetHashes);
+
+        // Walk sequentially: cache reads, analysis, and claim-key collection
+        // stay on the coordinating thread (ProofCache is not thread-safe).
+        // Misses discharge in parallel into pre-ordered slots; write-back and
+        // ReconcileModule stay sequential. See SmtWorkSchedulerTests and
+        // ProofConjectureDispatcherParallelTests.
+        var work = new List<ClaimWork>();
+        var moduleKeys = new List<(string Name, HashSet<ulong> Keys)>();
 
         for (int i = 0; i < modules.Count; i++)
         {
@@ -152,6 +194,7 @@ public static class ProofConjectureDispatcher
             // shapes/entities are typed correctly (#364, cross-module);
             // field types are rewrite-invariant, so the original modules serve.
             var analysis = ModuleAnalysis.Build(module, modules);
+            var analysisGate = new object();
 
             // Every claim key computed for this module, so the cache can be
             // reconciled against the live set once the module is walked (#427):
@@ -182,47 +225,37 @@ public static class ProofConjectureDispatcher
                     var claimKey = ClaimKey(module.Name, fn.Name, proof);
                     moduleClaimKeys.Add(claimKey);
 
-                    VerificationResult result;
-                    var blockName = proof.Name;
-                    if (cache is not null && cache.TryGetClaim(module.Name, claimKey, out var cached))
+                    CachedClaim? hit = null;
+                    if (verifiedProofQuerySink is null
+                        && cache is not null
+                        && cache.TryGetClaim(module.Name, claimKey, out var cached)
+                        && (!collectProofEvidence
+                            || (cached.ProofEvidence is not null
+                                && cached.ProofEvidenceLocationFingerprint == evidenceLocationFingerprint)))
                     {
-                        // Use the current AST location, not the cached one: the
-                        // Logic Hash strips locations, so a content-identical
-                        // block hits the cache even after its lines shifted.
-                        // Reusing the stored location would point the diagnostic
-                        // at a stale line.
-                        result = FromCache(cached, sourceFile, proof.Location.Line, proof.Location.Column);
-                        blockName = cached.BlockName;
-                    }
-                    else
-                    {
-                        var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module, analysis, externTaint);
-                        var state = MapProofOutcome(dischargeResult.Outcome);
-                        // Extern taint owns its reason (it is not a discharge
-                        // outcome); otherwise carry the engine's classification —
-                        // ProofDisproven on Failed, and timeout / incomplete /
-                        // encoder-error on Unverified (#482), which DiagnosticFor
-                        // reads to pick the transient-vs-hard severity.
-                        var reason = dischargeResult.Outcome == ProofDischargeEngine.Outcome.ExternTainted
-                            ? VerificationFailureReason.ExternTaint
-                            : dischargeResult.Reason;
-                        result = new VerificationResult(
-                            EntryName: entryName,
-                            SourceFile: sourceFile,
-                            Line: proof.Location.Line,
-                            Column: proof.Location.Column,
-                            State: state,
-                            Message: dischargeResult.Detail,
-                            TargetFunction: targetFunction,
-                            Reason: reason,
-                            Witness: dischargeResult.Witness);
-                        if (IsCacheable(result.State))
-                            cache?.PutClaim(module.Name, claimKey, ToCache(result, blockName));
+                        hit = cached;
                     }
 
-                    results.Add(result);
-                    var proofDiag = DiagnosticFor(result, blockName);
-                    if (proofDiag is not null) diagnostics.Add(proofDiag);
+                    var capturedModule = module;
+                    var capturedFn = fn;
+                    var capturedProof = proof;
+                    work.Add(new ClaimWork(
+                        capturedModule.Name,
+                        claimKey,
+                        capturedProof.Name,
+                        capturedFn.Name,
+                        sourceFile,
+                        capturedProof.Location.Line,
+                        capturedProof.Location.Column,
+                        entryName,
+                        targetFunction,
+                        hit,
+                        hit is not null
+                            ? null
+                            : () => DischargeProof(
+                                capturedProof, capturedFn, capturedModule, analysis, analysisGate, externTaint,
+                                collectProofEvidence, verifiedProofQuerySink is not null,
+                                entryName, sourceFile, targetFunction)));
                 }
 
                 foreach (var conjecture in fn.ConjectureBlocks)
@@ -236,55 +269,187 @@ public static class ProofConjectureDispatcher
                     var claimKey = ClaimKey(module.Name, fn.Name, conjecture);
                     moduleClaimKeys.Add(claimKey);
 
-                    VerificationResult result;
-                    var blockName = conjecture.Name;
+                    CachedClaim? hit = null;
                     if (cache is not null && cache.TryGetClaim(module.Name, claimKey, out var cached))
-                    {
-                        // Use the current AST location for the same reason as
-                        // the proof path above — cached locations go stale when
-                        // lines shift but the block content (and its hash) does
-                        // not.
-                        result = FromCache(cached, sourceFile, conjecture.Location.Line, conjecture.Location.Column);
-                        blockName = cached.BlockName;
-                    }
-                    else
-                    {
-                        // Seed from the claim key (Logic Hash ⊕ block hash)
-                        // when available so sampling is reproducible per
-                        // {logicHash, trulicVersion}; fall back to the
-                        // name-derived seed when no hash context is supplied.
-                        var seed = targetHashes is not null
-                            ? claimKey
-                            : SeedFor(module.Name, fn.Name, conjecture.Name);
-                        var sampleResult = ConjectureSampler.Sample(conjecture, fn, module, analysis, seed);
-                        var state = MapConjectureOutcome(sampleResult.Outcome);
-                        result = new VerificationResult(
-                            EntryName: entryName,
-                            SourceFile: sourceFile,
-                            Line: conjecture.Location.Line,
-                            Column: conjecture.Location.Column,
-                            State: state,
-                            Message: sampleResult.Detail,
-                            TargetFunction: targetFunction);
-                        if (IsCacheable(result.State))
-                            cache?.PutClaim(module.Name, claimKey, ToCache(result, blockName));
-                    }
+                        hit = cached;
 
-                    results.Add(result);
-                    var conjectureDiag = DiagnosticFor(result, blockName);
-                    if (conjectureDiag is not null) diagnostics.Add(conjectureDiag);
+                    var capturedModule = module;
+                    var capturedFn = fn;
+                    var capturedConjecture = conjecture;
+                    var seed = targetHashes is not null
+                        ? claimKey
+                        : SeedFor(module.Name, fn.Name, conjecture.Name);
+                    work.Add(new ClaimWork(
+                        capturedModule.Name,
+                        claimKey,
+                        capturedConjecture.Name,
+                        capturedFn.Name,
+                        sourceFile,
+                        capturedConjecture.Location.Line,
+                        capturedConjecture.Location.Column,
+                        entryName,
+                        targetFunction,
+                        hit,
+                        hit is not null
+                            ? null
+                            : () => DischargeConjecture(
+                                capturedConjecture, capturedFn, capturedModule, analysis, analysisGate, seed,
+                                entryName, sourceFile, targetFunction)));
                 }
             }
 
-            // Reconcile this module's on-disk cache against the claims that
-            // actually exist now, dropping superseded/orphaned entries and
-            // persisting the prune on the next Flush (#427). Scoped to the
-            // module just walked, so a `limitToModules` subset never prunes an
-            // unrelated module whose claims this run did not enumerate.
-            cache?.ReconcileModule(module.Name, moduleClaimKeys);
+            moduleKeys.Add((module.Name, moduleClaimKeys));
         }
 
+        var slots = new ClaimSlot[work.Count];
+        var missIndices = new List<int>();
+        for (var i = 0; i < work.Count; i++)
+        {
+            if (work[i].Hit is { } hit)
+            {
+                slots[i] = new ClaimSlot(
+                    FromCache(hit, work[i].SourceFile, work[i].Line, work[i].Column, collectProofEvidence),
+                    hit.BlockName,
+                    VerifiedProofQuery: null,
+                    WasMiss: false);
+            }
+            else
+            {
+                missIndices.Add(i);
+            }
+        }
+
+        SmtWorkScheduler.For(missIndices.Count, maxParallelSmt, mi =>
+        {
+            var i = missIndices[mi];
+            slots[i] = work[i].Discharge!();
+        }, cancellationToken);
+
+        var results = new List<VerificationResult>(work.Count);
+        var diagnostics = new List<Diagnostic>();
+        for (var i = 0; i < work.Count; i++)
+        {
+            var slot = slots[i];
+            var claim = work[i];
+            if (slot.WasMiss && IsCacheable(slot.Result.State))
+            {
+                cache?.PutClaim(
+                    claim.ModuleName,
+                    claim.ClaimKey,
+                    ToCache(slot.Result, slot.BlockName, evidenceLocationFingerprint));
+            }
+
+            if (slot.VerifiedProofQuery is not null)
+            {
+                verifiedProofQuerySink!(new VerifiedProofQuery(
+                    claim.ModuleName, claim.FunctionName, claim.LiveBlockName,
+                    claim.ClaimKey, slot.VerifiedProofQuery));
+            }
+
+            results.Add(slot.Result);
+            var diag = DiagnosticFor(slot.Result, slot.BlockName);
+            if (diag is not null) diagnostics.Add(diag);
+        }
+
+        // Reconcile each walked module against the claims that actually exist
+        // now (#427). Scoped to walked modules, so a `limitToModules` subset
+        // never prunes an unrelated module whose claims this run did not
+        // enumerate.
+        foreach (var (name, keys) in moduleKeys)
+            cache?.ReconcileModule(name, keys);
+
         return new Output(results, diagnostics);
+    }
+
+    private readonly record struct ClaimWork(
+        string ModuleName,
+        ulong ClaimKey,
+        string LiveBlockName,
+        string FunctionName,
+        string SourceFile,
+        int Line,
+        int Column,
+        string EntryName,
+        string TargetFunction,
+        CachedClaim? Hit,
+        Func<ClaimSlot>? Discharge);
+
+    private readonly record struct ClaimSlot(
+        VerificationResult Result,
+        string BlockName,
+        string? VerifiedProofQuery,
+        bool WasMiss);
+
+    private static ClaimSlot DischargeProof(
+        ProofBlock proof,
+        FunctionDecl fn,
+        ModuleDecl module,
+        ModuleAnalysis analysis,
+        object analysisGate,
+        ExternTaintAnalyzer externTaint,
+        bool collectProofEvidence,
+        bool captureQuery,
+        string entryName,
+        string sourceFile,
+        string targetFunction)
+    {
+        string? verifiedProofQuery = null;
+        ProofDischargeEngine.Result dischargeResult;
+        lock (analysisGate)
+        {
+            dischargeResult = ProofDischargeEngine.Discharge(
+                proof, fn, module, analysis, externTaint, collectProofEvidence,
+                captureQuery ? query => verifiedProofQuery = query : null);
+        }
+        var state = MapProofOutcome(dischargeResult.Outcome);
+        var reason = dischargeResult.Outcome == ProofDischargeEngine.Outcome.ExternTainted
+            ? VerificationFailureReason.ExternTaint
+            : dischargeResult.Reason;
+        var blockName = proof.Name;
+        var evidenceMessage = ProofEvidenceFormatter.HasReportableEvidence(dischargeResult.ProofEvidence)
+            ? ProofEvidenceFormatter.Format(blockName, targetFunction, dischargeResult.ProofEvidence!)
+            : null;
+        var result = new VerificationResult(
+            EntryName: entryName,
+            SourceFile: sourceFile,
+            Line: proof.Location.Line,
+            Column: proof.Location.Column,
+            State: state,
+            Message: dischargeResult.Detail ?? evidenceMessage,
+            TargetFunction: targetFunction,
+            Reason: reason,
+            Witness: dischargeResult.Witness,
+            ProofEvidence: dischargeResult.ProofEvidence);
+        return new ClaimSlot(result, blockName, verifiedProofQuery, WasMiss: true);
+    }
+
+    private static ClaimSlot DischargeConjecture(
+        ConjectureBlock conjecture,
+        FunctionDecl fn,
+        ModuleDecl module,
+        ModuleAnalysis analysis,
+        object analysisGate,
+        ulong seed,
+        string entryName,
+        string sourceFile,
+        string targetFunction)
+    {
+        ConjectureSampler.Result sampleResult;
+        lock (analysisGate)
+        {
+            sampleResult = ConjectureSampler.Sample(conjecture, fn, module, analysis, seed);
+        }
+        var state = MapConjectureOutcome(sampleResult.Outcome);
+        var result = new VerificationResult(
+            EntryName: entryName,
+            SourceFile: sourceFile,
+            Line: conjecture.Location.Line,
+            Column: conjecture.Location.Column,
+            State: state,
+            Message: sampleResult.Detail,
+            TargetFunction: targetFunction,
+            Reason: ConjectureReason(sampleResult.Outcome, sampleResult.Declined));
+        return new ClaimSlot(result, conjecture.Name, VerifiedProofQuery: null, WasMiss: true);
     }
 
     /// <summary>
@@ -309,6 +474,53 @@ public static class ProofConjectureDispatcher
         ProofDischargeEngine.Outcome.ExternTainted => VerificationPolicy.ProofEngineOutcome.ExternTainted,
         _ => throw new System.ArgumentOutOfRangeException(
             nameof(outcome), outcome, "unmapped proof-discharge outcome"),
+    };
+
+    /// <summary>
+    /// The <see cref="VerificationFailureReason"/> a sampled conjecture reports,
+    /// or null when it verified.
+    /// </summary>
+    /// <remarks>
+    /// <para>The result shape promises a reason on every non-<c>Verified</c>
+    /// claim, and this row carried none until #897 read the census. The sampler
+    /// is a different tier from the SMT encoder, so each outcome is mapped to
+    /// the member that says what the SAMPLER did.</para>
+    /// <para><c>Failed</c> is a counter-example, which is the claim disproven.
+    /// <c>Unverified</c> is the interpreter meeting a construct it has no case
+    /// for, which is a discharge path deferred rather than a claim decided.</para>
+    /// <para><c>Refused</c> is FOUR declines, and one answer for all four would
+    /// reproduce the defect this change fixes. Two of them are the very families
+    /// the reason vocabulary separates: an <c>extern</c> target is the boundary
+    /// a proof reports as extern taint, and a body-less target is a body the
+    /// tier cannot read. The other two reach no verdict at all — a binding no
+    /// generator covers, and a run where no sample reached the assertions — so
+    /// they report a deferred discharge rather than a construct refused. The
+    /// sampler names which one it hit, exactly as the refusal predicate names
+    /// its kind.</para>
+    /// <para>None of the three steers a diagnostic: only <c>ExternTaint</c>,
+    /// <c>TimeoutInDischarge</c> and <c>DefectFreedomUnproven</c> reach
+    /// <c>DiagnosticFor</c>, so TRULIC3008 and TRULIC3007 answer here exactly
+    /// as they did.</para>
+    /// </remarks>
+    internal static VerificationFailureReason? ConjectureReason(
+        ConjectureSampler.Outcome outcome, ConjectureSampler.Decline? declined) => outcome switch
+    {
+        ConjectureSampler.Outcome.Verified => null,
+        ConjectureSampler.Outcome.Failed => VerificationFailureReason.ProofDisproven,
+        ConjectureSampler.Outcome.Unverified => VerificationFailureReason.DischargeDeferred,
+        ConjectureSampler.Outcome.Refused => declined switch
+        {
+            ConjectureSampler.Decline.ExternTarget => VerificationFailureReason.ExternTaint,
+            ConjectureSampler.Decline.BodylessTarget => VerificationFailureReason.OutOfModuleCall,
+            ConjectureSampler.Decline.BindingDomain => VerificationFailureReason.DischargeDeferred,
+            ConjectureSampler.Decline.NoSampleReached => VerificationFailureReason.DischargeDeferred,
+            // A refusal that names no decline is a site that forgot to, and a
+            // silent default would put it back in one bucket.
+            _ => throw new System.ArgumentOutOfRangeException(
+                nameof(declined), declined, "a refused sampling names no decline"),
+        },
+        _ => throw new System.ArgumentOutOfRangeException(
+            nameof(outcome), outcome, "unmapped conjecture-sampling outcome"),
     };
 
     /// <summary>
@@ -343,11 +555,20 @@ public static class ProofConjectureDispatcher
             r.State.ToPolicy(),
             r.Reason == VerificationFailureReason.ExternTaint,
             r.Reason == VerificationFailureReason.TimeoutInDischarge,
-            r.Reason == VerificationFailureReason.DefectFreedomUnproven);
+            r.Reason == VerificationFailureReason.DefectFreedomUnproven,
+            ProofEvidenceFormatter.HasReportableEvidence(r.ProofEvidence));
         if (choice is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
             return null;
 
         var kind = r.EntryName.StartsWith("conjecture_", System.StringComparison.Ordinal) ? "Conjecture" : "Proof";
+        if (emit.Code == DiagnosticCodes.ProofAssumptionEvidence)
+        {
+            return new Diagnostic(
+                emit.Code,
+                r.Message ?? $"{kind} '{blockName}' has unsat-core assumption evidence",
+                VerificationDischargePolicy.FromPolicy(emit.Severity),
+                new SourceLocation(r.Line, r.Column));
+        }
         var verb = emit.Code switch
         {
             // Extern taint is reported distinctly: a permanent can't-ever,
@@ -375,22 +596,41 @@ public static class ProofConjectureDispatcher
     internal static bool IsCacheable(VerificationState state) =>
         state.ToPolicy().IsCacheable();
 
-    private static CachedClaim ToCache(VerificationResult r, string blockName) =>
-        new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason);
+    private static CachedClaim ToCache(
+        VerificationResult r,
+        string blockName,
+        ulong? evidenceLocationFingerprint = null) =>
+        new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason,
+            r.ProofEvidence, evidenceLocationFingerprint);
 
     // The location comes from the live AST, not the cached claim: the cache
     // key is location-independent (the Logic Hash strips locations), so a hit
     // can occur on a block whose lines moved since the entry was written. The
     // cached location is retained only for `compile proof status`, which reads
     // the cache with no live AST to consult.
-    private static VerificationResult FromCache(CachedClaim c, string sourceFile, int line, int column) =>
-        new(
+    private static VerificationResult FromCache(
+        CachedClaim c,
+        string sourceFile,
+        int line,
+        int column,
+        bool collectProofEvidence = false)
+    {
+        var evidenceMessage = c.ProofEvidence is not null
+            && ProofEvidenceFormatter.HasReportableEvidence(c.ProofEvidence)
+                ? ProofEvidenceFormatter.Format(c.BlockName, c.TargetFunction, c.ProofEvidence)
+                : null;
+        return new(
             EntryName: c.EntryName,
             SourceFile: sourceFile,
             Line: line,
             Column: column,
             State: c.State,
-            Message: c.Message,
+            Message: !collectProofEvidence
+                && string.Equals(c.Message, evidenceMessage, System.StringComparison.Ordinal)
+                    ? null
+                    : c.Message,
             TargetFunction: c.TargetFunction,
-            Reason: c.Reason);
+            Reason: c.Reason,
+            ProofEvidence: collectProofEvidence ? c.ProofEvidence : null);
+    }
 }

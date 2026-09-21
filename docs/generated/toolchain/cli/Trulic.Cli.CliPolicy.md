@@ -45,6 +45,17 @@ source but has never been discharged.
 - **`Refused`**
 - **`Uncached`**
 
+### `ProofArtifactStatus`
+
+The result of a requested proof artifact operation.
+
+- **`Generated`**
+- **`GeneratedAndChecked`**
+- **`ArtifactPathCollision`**
+- **`GenerationRejected`**
+- **`ProofRejected`**
+- **`TimedOut`**
+
 ### `FailOnSet`
 
 The set of verification states that fails the build.
@@ -72,6 +83,21 @@ file.
 - **`RejectEmpty`** — The tree holds no module and the caller declared nothing. A gate that passes here reports a green build for a renamed or emptied directory.
 
 ## Functions
+
+### `pure ProofArtifactIsChecked(status: ProofArtifactStatus): Boolean`
+
+Whether the operation produced a proof log that passed inspection and
+the Z3 proof checker. Generation alone cannot satisfy the request.
+
+**Verified behaviors:**
+
+- **Artifact result mapping** _[verified]_
+  - `ProofArtifactStatus.Generated` == false
+  - `ProofArtifactStatus.GeneratedAndChecked` == true
+  - `ProofArtifactStatus.ArtifactPathCollision` == false
+  - `ProofArtifactStatus.GenerationRejected` == false
+  - `ProofArtifactStatus.ProofRejected` == false
+  - `ProofArtifactStatus.TimedOut` == false
 
 ### `pure LoggerSelection(format: LoggerFormat, hasLoggerFile: Boolean): LoggerDecision`
 

@@ -20,6 +20,7 @@ public static class VerificationDischargePolicy
 {
     public static Trulic.Compiler.Diagnostics.DiagnosticSeverity FromPolicy(PolicySeverity severity) => severity switch
     {
+        PolicySeverity.Variants.Info => Trulic.Compiler.Diagnostics.DiagnosticSeverity.Info,
         PolicySeverity.Variants.Warning => Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning,
         PolicySeverity.Variants.Error => Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
         _ => throw new ArgumentOutOfRangeException(nameof(severity), severity, "unmapped policy severity"),
@@ -30,6 +31,34 @@ public static class VerificationDischargePolicy
         Smt.ProofRefusalPredicate.Kind.Operator => VerificationPolicy.RefusalKind.Operator,
         Smt.ProofRefusalPredicate.Kind.OutOfModule => VerificationPolicy.RefusalKind.OutOfModule,
         Smt.ProofRefusalPredicate.Kind.ExternTaint => VerificationPolicy.RefusalKind.ExternTaint,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unmapped refusal kind"),
+    };
+
+    /// <summary>
+    /// The <see cref="VerificationFailureReason"/> a predicate refusal reports.
+    /// </summary>
+    /// <remarks>
+    /// <para>The schema says a reason is set on every result whose state is not
+    /// <c>Verified</c> (<c>docs/spec/verification-result.schema.json</c>), and a
+    /// predicate-refused proof used to carry none, so a consumer that groups by
+    /// reason lost the row into a null bucket.</para>
+    /// <para>One reason per kind, and three different ones, because the three
+    /// are closed by different work: an operator the tier cannot state, a body
+    /// it cannot read, and an <c>extern</c> it can never read. Collapsing them
+    /// would make a count of demand unreadable, which is the whole reason the
+    /// field exists.</para>
+    /// <para>This stays a C# switch rather than joining
+    /// <c>RefusalOutcome</c> in <c>VerificationPolicy.trulic</c>: the answer is
+    /// a member of a 19-member published enum, and stating it in Trulic means
+    /// declaring that enum a second time as a union with nothing keeping the
+    /// two in step. The mapping is pinned member by member instead
+    /// (<c>RefusalReasonTests</c>, the AGENTS.md N→M rule).</para>
+    /// </remarks>
+    public static VerificationFailureReason ReasonFor(this Smt.ProofRefusalPredicate.Kind kind) => kind switch
+    {
+        Smt.ProofRefusalPredicate.Kind.Operator => VerificationFailureReason.RefusedOperator,
+        Smt.ProofRefusalPredicate.Kind.OutOfModule => VerificationFailureReason.OutOfModuleCall,
+        Smt.ProofRefusalPredicate.Kind.ExternTaint => VerificationFailureReason.ExternTaint,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unmapped refusal kind"),
     };
 

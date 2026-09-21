@@ -16,6 +16,26 @@ public class MutationDeclineTests
     private static IReadOnlyList<MutationVariant> Generate(string source) =>
         MutationVariantGenerator.Generate(MutationVariantGoldenTests.ParseAnalysisClean(source));
 
+    [Fact]
+    public void CollatedSort_ElidesOnlyTheDeclaredCapability()
+    {
+        var variants = Generate("""
+            module Probe.CollationMutation
+
+            contextual Sort(values: List<String>): List<String>
+              using [Collation]
+              verify "Swedish" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
+            {
+              return values.sort(value => value, Collation);
+            }
+            """);
+
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.CollationCapabilityElision, variant.Op);
+        Assert.Equal("values.sort(value => value, Collation)", variant.Original);
+        Assert.Equal("values.sort(value => value)", variant.Replacement);
+    }
+
     // ---- Type-aware arithmetic declines ---------------------------------------
 
     [Fact]
@@ -39,11 +59,8 @@ public class MutationDeclineTests
     }
 
     [Fact]
-    public void UnresolvableOperandType_GeneratesNoArithmeticVariant()
+    public void CollectionLambdaOperand_UsesTheElementType()
     {
-        // A lambda parameter is deliberately un-typed by the binder (the
-        // honest-refuse rule), so `x + 1` cannot be positively typed and the
-        // arithmetic swap declines. Nothing else in the fixture is a site.
         var variants = Generate("""
             module Probe.LambdaOperand
 
@@ -55,7 +72,10 @@ public class MutationDeclineTests
               return xs.map(x => x + 1);
             }
             """);
-        Assert.Empty(variants);
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.ArithmeticSwap, variant.Op);
+        Assert.Equal("+", variant.Original);
+        Assert.Equal("-", variant.Replacement);
     }
 
     [Fact]
@@ -373,5 +393,220 @@ public class MutationDeclineTests
             $"{flips[0].Original} -> {flips[0].Replacement}");
         Assert.Equal("Outcome.Lost -> Outcome.Won",
             $"{flips[1].Original} -> {flips[1].Replacement}");
+    }
+
+    [Fact]
+    public void CollectionLambdaReceiver_ProducesNestedIntrinsicVariants()
+    {
+        var variants = Generate("""
+            module Probe.CollectionLambdaReceiver
+
+            pure Keep(values: List<String>): List<Boolean>
+              verify "kept" { (["ab"]) == [true] }
+            {
+              return values.map(value => value.slice(0, 1).endsWith("a"));
+            }
+            """);
+
+        Assert.Collection(
+            variants.Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement),
+            variant =>
+            {
+                Assert.Equal("value.slice(0, 1).endsWith(\"a\")", variant.Original);
+                Assert.Equal("value.slice(0, 1).startsWith(\"a\")", variant.Replacement);
+            },
+            variant =>
+            {
+                Assert.Equal("value.slice(0, 1)", variant.Original);
+                Assert.Equal("value", variant.Replacement);
+            });
+    }
+
+    [Fact]
+    public void ShadowedStringLiteral_ProducesTheResolvedIntrinsicVariant()
+    {
+        var variants = Generate("""
+            module Probe.ShadowedStringMutation
+
+            type String: Integer
+
+            pure HasPrefix(): Boolean
+              verify "prefix" { () == true }
+            {
+              return "alpha".startsWith("a");
+            }
+            """);
+
+        Assert.Equal(
+            ["\"alpha\".startsWith(\"a\") -> \"alpha\".endsWith(\"a\")"],
+            variants
+                .Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement)
+                .Select(variant => $"{variant.Original} -> {variant.Replacement}")
+                .ToList());
+    }
+
+    [Fact]
+    public void ConditionalReceiver_ProducesTheResolvedIntrinsicVariant()
+    {
+        var variants = Generate("""
+            module Probe.ConditionalMutation
+
+            pure HasPrefix(flag: Boolean): Boolean
+              verify "both" {
+                (true) == true
+                (false) == false
+              }
+            {
+              return (if (flag) { "alpha" } else { "beta" }).startsWith("a");
+            }
+            """);
+
+        Assert.Equal(
+            ["<IfExpr>.startsWith(\"a\") -> <IfExpr>.endsWith(\"a\")"],
+            variants
+                .Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement)
+                .Select(variant => $"{variant.Original} -> {variant.Replacement}")
+                .ToList());
+    }
+
+    [Fact]
+    public void MatchAndTableReceivers_ProduceResolvedIntrinsicVariants()
+    {
+        var variants = Generate("""
+            module Probe.BranchMutation
+
+            pure FromMatch(flag: Boolean): Boolean
+              verify "both" {
+                (true) == true
+                (false) == false
+              }
+            {
+              return (match flag { true => "alpha", false => "beta" }).startsWith("a");
+            }
+            pure FromTable(flag: Boolean): Boolean
+              verify "both" {
+                (true) == true
+                (false) == false
+              }
+            {
+              return (table (flag) { (true) => "alpha", (false) => "beta" }).startsWith("a");
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "<MatchExpr>.startsWith(\"a\") -> <MatchExpr>.endsWith(\"a\")",
+                "<TableExpr>.startsWith(\"a\") -> <TableExpr>.endsWith(\"a\")",
+            ],
+            variants
+                .Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement)
+                .Select(variant => $"{variant.Original} -> {variant.Replacement}")
+                .ToList());
+    }
+
+    [Fact]
+    public void NestedIntrinsicOperations_EachProduceOneVariant()
+    {
+        var variants = Generate("""
+            module Probe.NestedIntrinsicOperations
+
+            pure FinalUnique(values: List<Integer>): Option<Integer>
+              verify "final unique" { ([1, 2, 1]) == Some(2) }
+            {
+              return values.distinct().last;
+            }
+            """);
+
+        Assert.Collection(
+            variants.Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement),
+            variant =>
+            {
+                Assert.Equal("values.distinct().last", variant.Original);
+                Assert.Equal("values.distinct().head", variant.Replacement);
+            },
+            variant =>
+            {
+                Assert.Equal("values.distinct()", variant.Original);
+                Assert.Equal("values", variant.Replacement);
+            });
+    }
+
+    [Theory]
+    [InlineData(
+        "type Text: String\ntype Work: Text",
+        "pure Change(value: Work): String verify \"change\" { (\"abc\") == \"b\" } { return value.slice(1, 1); }",
+        "value.slice(1, 1)",
+        "value.Value.Value")]
+    [InlineData(
+        "type Work: String",
+        "pure Change(value: Work): String verify \"change\" { (\"abc\") == \"b\" } { return value.slice(1, 1); }",
+        "value.slice(1, 1)",
+        "value.Value")]
+    [InlineData(
+        "type Values: List<Integer>\ntype Work: Values",
+        "pure Change(value: Work): List<Integer> verify \"change\" { ([1, 2, 1]) == [1, 2] } { return value.distinct(); }",
+        "value.distinct()",
+        "value.Value.Value")]
+    [InlineData(
+        "type Work: List<Integer>",
+        "pure Change(value: Work): List<Integer> verify \"change\" { ([1, 2, 1]) == [1, 2] } { return value.distinct(); }",
+        "value.distinct()",
+        "value.Value")]
+    [InlineData(
+        "type Values: Map<String, Integer>\ntype Work: Values",
+        "pure Change(value: Work): Map<String, Integer> verify \"change\" { (Map<String, Integer> { \"a\": 1 }) == Map<String, Integer> { } } { return value.remove(\"a\"); }",
+        "value.remove(\"a\")",
+        "value.Value.Value")]
+    [InlineData(
+        "type Work: Map<String, Integer>",
+        "pure Change(value: Work): Map<String, Integer> verify \"change\" { (Map<String, Integer> { \"a\": 1 }) == Map<String, Integer> { } } { return value.remove(\"a\"); }",
+        "value.remove(\"a\")",
+        "value.Value")]
+    public void ReceiverReplacement_PreservesEveryOwnedAliasHop(
+        string aliases, string function, string original, string replacement)
+    {
+        var variants = Generate($$"""
+            module Probe.AliasReceiverMutation
+
+            {{aliases}}
+
+            {{function}}
+            """);
+
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.IntrinsicCallReplacement, variant.Op);
+        Assert.Equal(original, variant.Original);
+        Assert.Equal(replacement, variant.Replacement);
+    }
+
+    [Fact]
+    public void AggregateLambdaRoles_PreserveNestedIntrinsicMutationSites()
+    {
+        var variants = Generate("""
+            module Probe.AggregateIntrinsicMutation
+
+            pure Folded(values: List<String>): String
+              verify "empty" { ([]) == "x" }
+            {
+              return values.fold("x", acc => item => acc.slice(0, 1) + item.slice(0, 1));
+            }
+            pure Reduced(values: List<String>): String
+              verify "one" { (["x"]) == "x" }
+            {
+              return values.reduce(left => right => left.slice(0, 1) + right.slice(0, 1));
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "acc.slice(0, 1) -> acc",
+                "item.slice(0, 1) -> item",
+                "left.slice(0, 1) -> left",
+                "right.slice(0, 1) -> right",
+            ],
+            variants
+                .Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement)
+                .Select(variant => $"{variant.Original} -> {variant.Replacement}")
+                .ToList());
     }
 }

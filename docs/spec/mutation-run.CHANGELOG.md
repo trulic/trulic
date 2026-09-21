@@ -1,5 +1,21 @@
 # mutation-run schema changelog
 
+## 0.5
+
+Adds `MatchArmResultStep` to the mutation-operation vocabulary. The operation
+steps a `match` arm's zero-payload variant result to the next declared
+zero-payload variant of the same union.
+
+## 0.4
+
+Adds `CollationCapabilityElision` to the mutation-operation vocabulary. The
+operation replaces a contextual linguistic sort with its ordinal form.
+
+## 0.3
+
+Adds `IntrinsicCallReplacement` to the mutation-operation vocabulary. The new
+operation identifies a type-preserving replacement of an intrinsic member.
+
 ## 0.2
 
 Adds the run's measurement facts, so a `--format json` consumer reads what

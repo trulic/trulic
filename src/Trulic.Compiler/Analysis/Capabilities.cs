@@ -48,6 +48,10 @@ internal static class Capabilities
             ? TypeRef.Simple(name)
             : null;
 
+    /// <summary>Whether a built-in type exists only as a synthesized capability slot.</summary>
+    public static bool IsCapabilityOnlyType(string name) =>
+        CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType(name);
+
     /// <summary>The policy spells a decline as the empty name, because a closed
     /// table returns a name of the same type it is asked for. C# spells one as
     /// null.</summary>

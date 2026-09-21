@@ -1,5 +1,5 @@
 {
-  "version": "0.14",
+  "version": "0.16",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -321,6 +321,328 @@
                         "value": "1"
                       }
                     ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
+      "name": "Examples.CodedDispatch",
+      "isExtern": false,
+      "rationale": "Coded dispatch rules validate fixed fields and maintain immutable routing\ndata. The rules keep tag batches ordered while they remove duplicates and\nexpose the final tag as an optional value.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "IsInternalSwedish",
+          "docs": "Whether a code belongs to the internal Swedish dispatch channel.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "code",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "accepts the complete marker",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"INT-482-SE\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "requires both markers",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"INT-482-NO\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "CountryField",
+          "docs": "The two-code-point country field at the start of a dispatch code.",
+          "kind": "pure",
+          "returns": "String",
+          "params": [
+            {
+              "name": "code",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "reads a fixed-width field",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"SE355000\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"SE\""
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "FinalTag",
+          "docs": "The final tag, when the route has any tags.",
+          "kind": "pure",
+          "returns": "Option<String>",
+          "params": [
+            {
+              "name": "tags",
+              "type": "List<String>"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "returns the final tag",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[\"bulk\", \"fragile\"]"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Some(\"fragile\")"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "keeps absence explicit",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[]"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "None"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "UniqueTags",
+          "docs": "The first occurrence of each tag, in the author's order.",
+          "kind": "pure",
+          "returns": "List<String>",
+          "params": [
+            {
+              "name": "tags",
+              "type": "List<String>"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "keeps the first occurrence",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[\"fragile\", \"bulk\", \"fragile\"]"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[\"fragile\", \"bulk\"]"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "AllTags",
+          "docs": "All tags from ordered batches, with one list level removed.",
+          "kind": "pure",
+          "returns": "List<String>",
+          "params": [
+            {
+              "name": "batches",
+              "type": "List<List<String>>"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "keeps batch and tag order",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[[\"bulk\"], [], [\"fragile\", \"insured\"]]"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[\"bulk\", \"fragile\", \"insured\"]"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "WithoutDestination",
+          "docs": "Routing overrides without one destination.",
+          "kind": "pure",
+          "returns": "Map<String, Integer>",
+          "params": [
+            {
+              "name": "routes",
+              "type": "Map<String, Integer>"
+            },
+            {
+              "name": "destination",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "removes a destination immutably",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Map<String, Integer> { \"SE\": 1, \"US\": 2 }",
+                    "\"SE\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Map<String, Integer> { \"US\": 2 }"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "an absent destination is total",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Map<String, Integer> { \"SE\": 1 }",
+                    "\"NO\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Map<String, Integer> { \"SE\": 1 }"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
+      "name": "Examples.Collation",
+      "isExtern": false,
+      "rationale": "A contextual rule names the linguistic order it needs. The host supplies\nthe table for that order. A verify row names the order with a BCP 47\ncollation identifier.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "SortNames",
+          "docs": "Sorts names through the order supplied for this invocation.",
+          "kind": "contextual",
+          "returns": "List<String>",
+          "params": [
+            {
+              "name": "names",
+              "type": "List<String>"
+            }
+          ],
+          "capabilities": [
+            "Collation"
+          ],
+          "verifications": [
+            {
+              "name": "å follows z in Swedish",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[\"Åke\", \"Zed\"]",
+                    "\"sv-SE\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[\"Zed\", \"Åke\"]"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Swedish differs from ordinal",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[\"Zed\", \"aron\"]",
+                    "\"sv-SE\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[\"aron\", \"Zed\"]"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "English differs from ordinal",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[\"Zed\", \"Åke\"]",
+                    "\"en\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[\"Åke\", \"Zed\"]"
                   }
                 }
               ]

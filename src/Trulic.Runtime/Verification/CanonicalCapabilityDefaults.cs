@@ -31,6 +31,9 @@ public static class CanonicalCapabilityDefaults
     public static readonly Guid CauseId =
         new Guid("00000000-0000-0000-0000-000000000001");
 
+    /// <summary>The ordinal default for a contextual <c>Collation</c>.</summary>
+    public static readonly Collation Collation = Collation.Ordinal;
+
     /// <summary>Default seed for stochastic operations.</summary>
     public const ulong Seed = 0xC0DE_DEAD_BEEF_F00DUL;
 }

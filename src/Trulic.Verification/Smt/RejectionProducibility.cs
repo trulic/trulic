@@ -84,9 +84,9 @@ internal static class RejectionProducibility
                 if (path is { Count: 0 }) return Verdict.Producible;
 
         using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "false" });
-        var exprEncoder = new SmtExprEncoder(
-            ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks);
+        // The proof tier's inliner: a `check` or a body guard on the path to a
+        // rejection site may call a same-module function (#897).
+        var exprEncoder = SmtEncoder.ForModuleVc(ctx, analysis);
 
         // Bind parameters as fresh consts and assume each one's refined-alias
         // constraints (#458): a variant is only producible over legal inputs.

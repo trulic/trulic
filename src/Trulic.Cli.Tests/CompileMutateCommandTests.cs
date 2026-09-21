@@ -193,7 +193,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // carries only the artifact.
         Assert.Equal(out1, out2);
         using var doc = JsonDocument.Parse(out1);
-        Assert.Equal("0.2", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.5", doc.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(1, doc.RootElement.GetProperty("IndistinguishableCount").GetInt32());
         Assert.Equal(0, doc.RootElement.GetProperty("DistinguishedCount").GetInt32());
         var variant = doc.RootElement.GetProperty("Declarations").EnumerateArray().Single()
@@ -201,6 +201,34 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.Equal("Indistinguishable", variant.GetProperty("Outcome").GetString());
         Assert.Equal(">", variant.GetProperty("Original").GetString());
         Assert.Equal(">=", variant.GetProperty("Replacement").GetString());
+    }
+
+    [Fact]
+    public void Mutate_MaxParallelZero_ExitsOne()
+    {
+        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--max-parallel", "0");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("--max-parallel must be a positive integer.", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_MaxParallel_DoesNotChangeTheArtifact()
+    {
+        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
+
+        var (exit1, out1, err1) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--format", "json", "--max-parallel", "1");
+        var (exit4, out4, _) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--format", "json", "--max-parallel", "4");
+
+        Assert.Equal(0, exit1);
+        Assert.Equal(0, exit4);
+        Assert.Equal("", err1);
+        Assert.Equal(out1, out4);
     }
 
     // ---- gates -----------------------------------------------------------------
@@ -693,17 +721,18 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("Entangled.trulic", NoOracleSource);
         var baselinePath = Path.Combine(_dir, "new-baseline.json");
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
             "mutate", "--input", _dir, "--fail-on", "indistinguishable",
-            "--write-baseline", baselinePath);
+            "--write-baseline", baselinePath, "--format", "json");
 
         Assert.Equal(4, exit);
         Assert.False(File.Exists(baselinePath), $"baseline written from a run that assessed nothing: {baselinePath}");
-        Assert.Contains(
+        Assert.Equal(
             $"Mutation baseline not written to {baselinePath}: this run assessed no variant, "
-            + "so its Logic Hashes would ratchet on no measurement.",
-            output,
-            StringComparison.Ordinal);
+            + "so its Logic Hashes would ratchet on no measurement." + Environment.NewLine
+            + "Mutation run assessed nothing: 1 of 1 variant(s) report no independent oracle "
+            + "and none entered the denominator." + Environment.NewLine,
+            stderr);
     }
 
     [Fact]
@@ -714,18 +743,20 @@ public sealed class CompileMutateCommandTests : IDisposable
         // in the output pointing at it.
         var baselinePath = Path.Combine(_dir, "bl.json");
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--allow-empty", "--write-baseline", baselinePath);
+        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--allow-empty", "--write-baseline", baselinePath, "--format", "json");
 
         Assert.Equal(0, exit);
         Assert.False(File.Exists(baselinePath), $"empty run wrote a baseline: {baselinePath}");
         // The message names the path, not only the reason: the scripted case
         // above needs to know WHICH file is missing.
-        Assert.Contains(
-            $"Mutation baseline not written to {baselinePath}: this run derived no variant, "
-            + "so its Logic Hashes would ratchet on no measurement.",
-            output,
-            StringComparison.Ordinal);
+        Assert.Equal(
+            $"No .trulic files found in {_dir} (--allow-empty)." + Environment.NewLine
+            + $"Mutation baseline not written to {baselinePath}: this run derived no variant, "
+            + "so its Logic Hashes would ratchet on no measurement." + Environment.NewLine
+            + "Mutation run derived no variant: this measures the catalog's reach, not the verify surface."
+            + Environment.NewLine,
+            stderr);
     }
 
     [Fact]
@@ -737,16 +768,17 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("Entangled.trulic", NoOracleSource);
         var baselinePath = Path.Combine(_dir, "new-baseline.json");
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--write-baseline", baselinePath);
+        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--write-baseline", baselinePath, "--format", "json");
 
         Assert.Equal(0, exit);
         Assert.False(File.Exists(baselinePath), $"baseline written from an unmeasured run: {baselinePath}");
-        Assert.Contains(
+        Assert.Equal(
             $"Mutation baseline not written to {baselinePath}: this run assessed no variant, "
-            + "so its Logic Hashes would ratchet on no measurement.",
-            output,
-            StringComparison.Ordinal);
+            + "so its Logic Hashes would ratchet on no measurement." + Environment.NewLine
+            + "Mutation run assessed nothing: 1 of 1 variant(s) report no independent oracle "
+            + "and none entered the denominator." + Environment.NewLine,
+            stderr);
     }
 
     [Fact]
@@ -859,7 +891,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // zero bytes is not an artifact: exit 0 beside an unparseable stdout
         // would leave the two disagreeing about whether a run happened.
         using var doc = JsonDocument.Parse(stdout);
-        Assert.Equal("0.2", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.5", doc.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(0, doc.RootElement.GetProperty("DenominatorSize").GetInt32());
         Assert.Empty(doc.RootElement.GetProperty("Declarations").EnumerateArray());
     }

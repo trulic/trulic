@@ -70,16 +70,26 @@ public class DocumentationMarkdownEmitterTests
         var proof = module.Declarations.OfType<FunctionDecl>().Single().ProofBlocks.Single();
         var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Proof,
             proof.Location.Line, proof.Location.Column);
+        var evidenceKey = DocVerificationStatus.EvidenceKeyFor(
+            "Test.Doc.Id", DocVerificationStatus.Proof, proof.Location.Line, proof.Location.Column);
 
         // Without a status map the badge is absent (AST-only docs unchanged).
         var plain = DocumentationMarkdownEmitter.Emit(module, config: null, externTaint: null, out _);
         Assert.DoesNotContain("_[", plain);
+        Assert.DoesNotContain("Assumption evidence:", plain);
 
         // With a status map the proof carries its outcome.
         var withStatus = DocumentationMarkdownEmitter.Emit(
             module, config: null, externTaint: null, out _,
-            new Dictionary<string, string> { [key] = "refused" });
-        Assert.Contains("_[refused]_", withStatus);
+            new Dictionary<string, string>
+            {
+                [key] = "verified",
+                [evidenceKey] = "obligation at line 3: bounded input at line 2",
+            });
+        Assert.Contains("_[verified]_", withStatus);
+        Assert.Equal(
+            "  - Assumption evidence: obligation at line 3: bounded input at line 2",
+            Assert.Single(withStatus.Split('\n'), line => line.Contains("Assumption evidence:")));
     }
 
     [Fact]
@@ -317,6 +327,38 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("```trulic", md);
         Assert.Contains("Sku: \"WIDGET-001\"", md);
         Assert.Contains("Quantity: 2", md);
+    }
+
+    [Fact]
+    public void NestedBlockDocs_RenderAtTheirNamedOwners()
+    {
+        var md = EmitMarkdown("""
+            module Test.NestedDocs
+            union State {
+              A
+              B
+            }
+            shape Sample {
+              Status: State
+              /// The standard fixture.
+              example Standard { Status: State.A }
+              transitions on Status {
+                /// Advances the state.
+                Go() { A => B }
+                /// Checks the transition.
+                verify "go" { Go(Sample.Standard) is { Status: State.B } }
+              }
+            }
+            pure Identity(n: Integer): Integer
+              /// Checks the function.
+              verify "identity" { (1) == 1 }
+            { return n; }
+            """);
+
+        Assert.Contains("**Example `Standard`** — The standard fixture.", md);
+        Assert.Contains("- **Go** — Advances the state.", md);
+        Assert.Contains("- **go** — Checks the transition.", md);
+        Assert.Contains("- **identity** — Checks the function.", md);
     }
 
     [Fact]

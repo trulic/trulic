@@ -233,6 +233,13 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IndistinguishableMutationVariant = "TRULIC3017";
 
+    /// <summary>
+    /// A verified proof has per-obligation unsat-core evidence. The diagnostic
+    /// reports contradictory assumptions or assumptions absent from that core.
+    /// Default severity <c>info</c>; overridable per #899.
+    /// </summary>
+    public const string ProofAssumptionEvidence = "TRULIC3018";
+
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
 
@@ -1069,6 +1076,14 @@ public static class DiagnosticCodes
     /// positively type.
     /// </para>
     /// <para>
+    /// One subject that does not positively type is NOT skipped, and that is
+    /// the boundary with <see cref="VariantPatternOverUntypedCallback"/>
+    /// (TRULIC2124): a callback lambda parameter the call could not type has no
+    /// Trulic type by decision rather than by omission, so a variant pattern
+    /// over it answers to no union and is refused there. Every other untypeable
+    /// subject stays this code's documented silence.
+    /// </para>
+    /// <para>
     /// Hard error, band-2 non-overridable: membership is by numeric range, and
     /// only the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
@@ -1546,37 +1561,93 @@ public static class DiagnosticCodes
     public const string BytesMemberReceiver = "TRULIC2118";
 
     /// <summary>
-    /// A function calls a <c>contextual</c> function whose declared
-    /// capabilities its own scope does not cover (#655 last paragraph, #657).
-    /// <para>
-    /// <c>FunctionEmitter</c> appends one required parameter per declared
-    /// capability (ADR-0011), and a call site can fill those parameters only
-    /// from the capabilities the CALLER declares. A <c>pure</c> caller declares
-    /// none, and a <c>contextual</c> caller declares its own
-    /// <c>using [...]</c> list. Where the caller cannot supply one,
-    /// <c>ExpressionEmitter</c> declines to thread it — passing a name nothing
-    /// binds would turn a missing argument into an unresolved identifier — so
-    /// the emitted call reached Roslyn as CS7036 on a program
-    /// <c>compile check</c> accepted.
-    /// </para>
-    /// <para>
-    /// ONE code covers three callers, because all three are the same question
-    /// asked of one relation: does the caller's capability set cover the
-    /// callee's? A <c>pure</c> and an <c>extern</c> function hold none, and an
-    /// <c>extern</c> takes its own remedy — declaring a capability would stop it
-    /// being host-implemented (ADR-0005). Which spellings and which calling
-    /// scopes this reaches is stated by
-    /// <see cref="Analysis.CallCapabilityAnalyzer"/>, and what a call target
-    /// NAMES is <see cref="Analysis.ModuleAnalysis.CallCallee"/>'s answer.
-    /// </para>
-    /// <para>
-    /// Hard error, band-2 non-overridable. A knob here would restore the
-    /// CS7036: the emitted call cannot be written at all, so demoting the
-    /// diagnostic demotes nothing — it only moves the failure to the host
-    /// compiler, which is the invariant this code exists to hold.
-    /// </para>
+    /// A function or transition block calls a contextual function without all
+    /// required capabilities. <see cref="Analysis.CallCapabilityAnalyzer"/>
+    /// defines the checked scopes; <see cref="Analysis.ModuleAnalysis.CallCallee"/>
+    /// resolves the callee. This is a non-overridable error.
     /// </summary>
     public const string CallerLacksCalleeCapability = "TRULIC2119";
+
+    /// <summary>An intrinsic call has the wrong receiver, arity, or argument type.</summary>
+    public const string IntrinsicCallTypeMismatch = "TRULIC2120";
+
+    /// <summary>An untargeted list literal has known elements with incompatible owned types.</summary>
+    public const string ListLiteralNeedsElementType = "TRULIC2121";
+
+    /// <summary>
+    /// An intrinsic member written on a receiver whose TYPE does not carry it —
+    /// <c>add</c> on a <c>Map</c>, <c>keys</c> on a <c>String</c>, any
+    /// collection member on a scalar (#810).
+    /// <para>
+    /// <see cref="Analysis.IntrinsicReceivers"/> owns the receiver axis of the
+    /// intrinsic vocabulary, composed from the three tables that state it: the
+    /// collection and string rows, <see cref="Analysis.BytesMembers"/>'s rows,
+    /// and <see cref="Analysis.TemporalMembers"/>'s. Every name is reserved for
+    /// every receiver, so without this rule the member reaches the host and the
+    /// author gets CS1929 or a C# type the source never spells.
+    /// </para>
+    /// <para>
+    /// Two neighbouring codes keep their cells. A call-spelled time member is
+    /// <see cref="TemporalMemberReceiver"/>'s on every receiver, and a member on
+    /// a <c>Bytes</c> receiver is <see cref="BytesMemberReceiver"/>'s; each says
+    /// what this one cannot, and one mistake earns one report. A member the
+    /// receiver's kind carries, refused for arity, argument type, call form or
+    /// element equality, is <see cref="IntrinsicCallTypeMismatch"/>'s. Which
+    /// receivers this code reaches, and which it declines to judge, is stated
+    /// by <see cref="Analysis.IntrinsicReceiverAnalyzer"/>.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable. A knob would leave the author a host
+    /// error naming a C# type the source never spells, which is the failure the
+    /// rule exists to replace.
+    /// </para>
+    /// </summary>
+    public const string IntrinsicMemberReceiver = "TRULIC2122";
+
+    /// <summary>A value member is not a declared field, intrinsic, or resolved function.</summary>
+    public const string UndeclaredMember = "TRULIC2123";
+
+    /// <summary>
+    /// A <c>match</c> arm names a union VARIANT while its subject is a CALLBACK
+    /// lambda parameter the call could not type — today, a lambda handed to a
+    /// <c>Map</c> member. §3.9.6 settles what such a parameter is: a map walks
+    /// as a sequence of ENTRIES, and "what a walk hands back on those two
+    /// receivers is a host sequence, not a Trulic value — and no Trulic type
+    /// names either". So the parameter has no Trulic type by DECISION rather
+    /// than by omission, and a variant name written against it answers to no
+    /// union at all.
+    /// <para>
+    /// The sibling of <see cref="UnknownVariantPattern"/> (TRULIC2100), and the
+    /// two state their boundary once: there the pattern answers to a union that
+    /// does not declare the variant; here it answers to no union. Both lowered
+    /// the name VERBATIM and both reached Roslyn as CS0103, which is the raw
+    /// host error each replaces with a located Trulic one.
+    /// </para>
+    /// <para>
+    /// The remedy is in the message: <c>m.keys()</c> and <c>m.values()</c> hand
+    /// their callback a Trulic value, so
+    /// <c>m.values().any(s =&gt; match s { … })</c> types, lowers and runs.
+    /// </para>
+    /// <para>
+    /// Fires only on a CALLBACK binder (<c>BoundSite.UntypedCallbacks</c>),
+    /// never on a name that is merely untyped: a <c>let</c> over an untypeable
+    /// initializer is a gap something further out may close, and
+    /// <c>probes/640-emitting-callee-match-subject</c> is the measured case
+    /// that must stay silent. The grammar closes the question rather than the
+    /// walk merely declining to open it: a lambda body is an EXPRESSION — a
+    /// block-bodied lambda does not parse (TRULIC1001) and a block-bodied arm
+    /// in expression position is refused (TRULIC2050) — so no <c>let</c> can
+    /// occur inside a lambda body at all, and none can shadow a name already in
+    /// the set. Silent too where the arms name no variant — a
+    /// wildcard, a literal, a comparison — because such a match over an opaque
+    /// subject lowers.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable, for TRULIC2100's reason: a severity
+    /// knob would ship uncompilable host code.
+    /// </para>
+    /// </summary>
+    public const string VariantPatternOverUntypedCallback = "TRULIC2124";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

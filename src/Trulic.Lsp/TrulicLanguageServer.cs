@@ -104,9 +104,10 @@ public static class TrulicLanguageServer
                         // the verification failures so they reach the Problems panel.
                         onResultsChanged: uri =>
                             PublishMergedDiagnostics(server, workspace, created, uri, capabilities.CodeLensRefreshSupported),
-                        // Share the CLI's {logicHash, trulicVersion} proof cache
-                        // under <root>/.trulic/proof-cache so live discharges hit it.
-                        cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath);
+                        // Share the CLI's proof cache (ADR-0002, Cache) under
+                        // <root>/.trulic/proof-cache so live discharges hit it.
+                        cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath,
+                        collectProofEvidence: projectConfig?.Verify?.CollectProofEvidence ?? false);
                     coordinator = created;
 
                     // Seed the coordinator with every parsed module the workspace

@@ -18,14 +18,14 @@ public static class CapabilityPolicyFunctions
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>
     /// <list type="bullet">
-    ///   <item><description>the closed set: () == [&quot;Moment&quot;, &quot;CauseId&quot;]</description></item>
+    ///   <item><description>the closed set: () == [&quot;Moment&quot;, &quot;CauseId&quot;, &quot;Collation&quot;]</description></item>
     /// </list>
     /// </remarks>
     public static TrulicList<string> DeclaredCapabilities()
     {
         #line default
         #line 22 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-        return TrulicList.Of<string>("Moment", "CauseId");
+        return TrulicList.Of<string>("Moment", "CauseId", "Collation");
         #line default
     }
 
@@ -40,6 +40,8 @@ public static class CapabilityPolicyFunctions
     ///   <item><description>a spelling resolves to the declared name: &quot;MOMENT&quot; == &quot;Moment&quot;</description></item>
     ///   <item><description>a spelling resolves to the declared name: &quot;CauseId&quot; == &quot;CauseId&quot;</description></item>
     ///   <item><description>a spelling resolves to the declared name: &quot;causeid&quot; == &quot;CauseId&quot;</description></item>
+    ///   <item><description>a spelling resolves to the declared name: &quot;Collation&quot; == &quot;Collation&quot;</description></item>
+    ///   <item><description>a spelling resolves to the declared name: &quot;collation&quot; == &quot;Collation&quot;</description></item>
     ///   <item><description>a spelling resolves to the declared name: &quot;Seed&quot; == &quot;&quot;</description></item>
     ///   <item><description>a spelling resolves to the declared name: &quot;NotACapability&quot; == &quot;&quot;</description></item>
     /// </list>
@@ -49,12 +51,13 @@ public static class CapabilityPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "spelling", spelling);
-        #line 37 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        #line 39 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         return TrulicCase.ToLower((string)(spelling), Locale.Invariant) switch
         {
             "moment" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, "Moment"),
             "causeid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, "CauseId"),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, ""),
+            "collation" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, "Collation"),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 3, ""),
         };
         #line default
     }
@@ -70,6 +73,7 @@ public static class CapabilityPolicyFunctions
     ///   <item><description>a capability&apos;s slot type: &quot;Moment&quot; == &quot;Instant&quot;</description></item>
     ///   <item><description>a capability&apos;s slot type: &quot;moment&quot; == &quot;Instant&quot;</description></item>
     ///   <item><description>a capability&apos;s slot type: &quot;CauseId&quot; == &quot;Uuid&quot;</description></item>
+    ///   <item><description>a capability&apos;s slot type: &quot;Collation&quot; == &quot;Collation&quot;</description></item>
     ///   <item><description>a capability&apos;s slot type: &quot;NotACapability&quot; == &quot;&quot;</description></item>
     /// </list>
     /// </remarks>
@@ -78,13 +82,36 @@ public static class CapabilityPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "spelling", spelling);
-        #line 55 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        #line 59 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         return DeclaredCapability(spelling) switch
         {
             "Moment" => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 0, "Instant"),
             "CauseId" => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 1, "Uuid"),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 2, ""),
+            "Collation" => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 2, "Collation"),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 3, ""),
         };
+        #line default
+    }
+
+    /// <summary>
+    /// Whether a built-in type exists only as a synthesized capability slot.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>only Collation is capability-only: &quot;Collation&quot; == true</description></item>
+    ///   <item><description>only Collation is capability-only: &quot;Instant&quot; == false</description></item>
+    ///   <item><description>only Collation is capability-only: &quot;Uuid&quot; == false</description></item>
+    ///   <item><description>only Collation is capability-only: &quot;String&quot; == false</description></item>
+    /// </list>
+    /// </remarks>
+    public static bool IsCapabilityOnlyType(string typeName)
+    {
+        #line default
+        #line default
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "typeName", typeName);
+        #line 76 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        return (global::Trulic.Runtime.TrulicEquality.AreEqual(typeName, "Collation"));
         #line default
     }
 

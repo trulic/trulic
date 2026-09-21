@@ -19,13 +19,25 @@ namespace Trulic.Verification.Smt;
 /// scope below is a wildcard arm carrying a guard rather than no wildcard
 /// at all.
 ///
-/// <para>Day-1 scope: integer / decimal subjects whose arms carry the
-/// wildcard pattern <c>_</c> plus a guard over the subject's own name. The
-/// disjunction of the per-arm guards is SAT-checked under negation; SAT
-/// means an uncovered input exists. Subjects of other sorts (unions,
-/// shapes, strings), and arms carrying any other pattern, are skipped or
-/// refused — adding them is a follow-up that does not change the outcome
-/// contract.</para>
+/// <para>Scope: a subject the tier can give a domain — an integer or
+/// <c>Decimal</c>, or a UNION the binder types — whose arms carry patterns
+/// the shared encoder states: the wildcard <c>_</c>, a literal, and a
+/// variant with or without payload bindings. The disjunction of the per-arm
+/// (pattern &#8743; guard) conditions is SAT-checked under negation; SAT means an
+/// uncovered input exists. Subjects of other sorts (shapes, strings) are
+/// skipped, and an arm carrying a pattern the encoder does not state — a
+/// nested pattern, a payload sub-pattern — refuses with the form named.</para>
+///
+/// <para><b>What a Verified exhaustiveness promises over a union</b> (#898
+/// condition 2). The domain asserted is the EFFECTIVE variant set
+/// <see cref="ModuleAnalysis.EffectiveVariantsOf"/> answers, which carries an
+/// extern's injected <c>Unexpected</c> and a transition rejection's
+/// <c>InvalidState</c>. So <c>Verified</c> says the arms cover every
+/// constructor that list holds, no more: a variant the binder cannot pin
+/// answers null and the subject is skipped, and a variant ADDED to the union
+/// later reddens the VC rather than being silently covered. The promise is
+/// about the constructor set the encoder built, and that set comes from the
+/// variant-domain owner rather than from the arms.</para>
 /// </summary>
 internal static class MatchExhaustivenessGenerator
 {
@@ -47,7 +59,7 @@ internal static class MatchExhaustivenessGenerator
     /// <summary>
     /// Enumerate the match-exhaustiveness-under-guards obligations for
     /// <paramref name="module"/> without invoking Z3 — one per guarded
-    /// integer/decimal match no unguarded arm closes. Sites come from the
+    /// integer / decimal / union match no unguarded arm closes. Sites come from the
     /// binder: <see cref="CodeRootEnumerator"/> supplies every code root a
     /// declaration lowers together with the scope and entry preconditions the
     /// EMITTED code enforces there, and <see cref="BoundSites"/> threads
@@ -79,25 +91,35 @@ internal static class MatchExhaustivenessGenerator
     {
         // Day-1 subject shape: a bare identifier. Its declared type comes from
         // the BINDER's scope at this site, never from a re-derived parameter
-        // lookup. That difference is load-bearing, not stylistic: a lambda
-        // parameter shadowing an outer name (`xs.filter(n => match n { … })`)
-        // is a DIFFERENT value of a DIFFERENT type, and BoundSites deliberately
-        // UN-TYPES a shadowing lambda parameter so a consumer declines instead
-        // of reasoning over the outer type. Reading `fn.Params` here would type
-        // such a subject `Integer` while the real subject is a `Decimal`, over
-        // which the same guards are not total — a FALSE `Verified` on a match
-        // that throws at run time. No entry in scope means no positive typing,
-        // so the site is skipped.
+        // lookup. That difference is load-bearing: a collection lambda
+        // parameter takes the receiver's element type, while an unowned lambda
+        // parameter stays untyped. Reading `fn.Params` here could instead reuse
+        // a shadowed outer declaration and verify a match over the wrong domain.
+        // No entry in scope means no positive typing, so the site is skipped.
         if (match.Subject is not IdentifierExpr subjectId) return;
         if (!site.Scope.TryGetValue(subjectId.Name, out var declaredTypeName)) return;
         var subjectType = analysis.ResolveBaseTypeName(declaredTypeName);
 
-        // Day-1 sort gating: only integer / Decimal subjects (resolved
-        // through the alias chain so refined types like `PositiveInt`
-        // count). The explicit integer widths encode to the same SMT sort
-        // as `Integer`, so they get the same exhaustiveness VC. Unions go
-        // through the structural pass; widening to encoded unions is a follow-up.
-        if (subjectType is not ("Integer" or "Int32" or "Int64" or "Decimal")) return;
+        // Sort gating: an integer / Decimal subject (resolved through the
+        // alias chain so refined types like `PositiveInt` count; the explicit
+        // integer widths encode to the same SMT sort as `Integer`), or a UNION
+        // the binder can pin.
+        //
+        // The union's domain comes from the EFFECTIVE variant list the
+        // variant-domain owner answers with, never from a declaration's own
+        // variant list: the effective list carries an extern's injected
+        // `Unexpected` and a transition rejection's `InvalidState`, and a
+        // short list would assert the subject
+        // is not a variant the type has — which certifies an open match as
+        // covered and suppresses the obligation. A union the binder cannot pin
+        // answers null, and a subject with no domain is skipped rather than
+        // guessed at.
+        var subjectVariants = analysis.EffectiveVariantsOf(subjectType);
+        if (subjectType is not ("Integer" or "Int32" or "Int64" or "Decimal")
+            && subjectVariants is null)
+        {
+            return;
+        }
 
         // Skip matches the structural pass already closes — the module-VC
         // claim's contract is to fire only on the remaining gap. The totality
@@ -106,20 +128,20 @@ internal static class MatchExhaustivenessGenerator
         // keeps this tier, the emitter's dead-arm drop, TRULIC2086 and
         // TRULIC2097 reasoning over one definition.
         //
-        // Both non-wildcard closers are supplied as inapplicable, and that is a
-        // POSITIVE answer rather than a decline: the sort gate above has
-        // already established that the subject is an integer or decimal, so it
-        // is neither a union (no variant cover exists) nor Boolean (no
-        // `true`/`false` pair exists). Over such an open domain an unguarded
-        // `_` is the only closer — the third row of TRULIC2097's coverage
-        // table. Widening the sort gate to unions or Boolean means supplying
-        // the domain HERE, and the variants must come from the EFFECTIVE
-        // variant helper (ExternContracts.GetEffectiveErrorVariants) — reading
-        // `UnionDecl`/`ErrorDecl` variants raw misses extern faults and the
-        // injected `InvalidState`, under-reports the domain, and would certify
-        // an open match as covered, suppressing the obligation.
+        // The union closer is supplied where the subject HAS one: a full
+        // unguarded variant cover closes the match syntactically, and this tier
+        // fires only on what is left. Over an integer or Decimal the variant
+        // list is null and an unguarded `_` is the only closer — the third row
+        // of TRULIC2097's coverage table. Boolean is still supplied as
+        // inapplicable, and that stays a POSITIVE answer: the sort gate admits
+        // no Boolean subject, so no `true`/`false` pair exists.
+        //
+        // The names come from the effective list, for the reason the gate
+        // above states: a short list would report a match closed that is not.
         if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match, subjectVariants: null, subjectIsBoolean: false))
+                match,
+                subjectVariants?.Select(v => v.Name).ToList(),
+                subjectIsBoolean: false))
             return;
 
         // Skip matches with no guards — they cannot be the under-guards case.
@@ -195,7 +217,7 @@ internal static class MatchExhaustivenessGenerator
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeMatch(
                 s, analysis, root.ContextName, match, subjectId.Name, subjectType,
-                declaredTypeName, unmodelledContext, ctx.Diagnostics)));
+                declaredTypeName, subjectVariants, unmodelledContext, ctx.Diagnostics)));
     }
 
     private static VerificationResult DischargeMatch(
@@ -206,6 +228,7 @@ internal static class MatchExhaustivenessGenerator
         string subjectName,
         string subjectType,
         string declaredTypeName,
+        IReadOnlyList<EffectiveVariant>? subjectVariants,
         string? unmodelledContext,
         List<Diagnostic> diagnostics)
     {
@@ -228,9 +251,10 @@ internal static class MatchExhaustivenessGenerator
             using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
             var sort = SmtTypeMapping.SortFor(ctx, subjectType);
             var subjectConst = ctx.MkConst("__match_subject", sort);
-            var encoder = new SmtExprEncoder(
-                ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks);
+            // The proof tier's inliner: an arm guard may call a same-module
+            // function, and a guard this tier cannot state refuses the whole
+            // coverage question (#897).
+            var encoder = SmtEncoder.ForModuleVc(ctx, analysis);
 
             // The subject is in scope under its own name for every arm's
             // guard. Trulic has no identifier BINDING pattern — the non-variant
@@ -239,42 +263,22 @@ internal static class MatchExhaustivenessGenerator
             // enclosing declaration gave it, not by an arm-local alias (#601).
             var env = new Dictionary<string, Expr> { [subjectName] = subjectConst };
 
-            var disjuncts = new List<BoolExpr>();
-            foreach (var arm in match.Arms)
-            {
-                // Day-1 restriction: the only pattern this tier encodes is the
-                // wildcard `_`, which matches every value so the arm's guard
-                // alone decides. Every other form — a bare identifier (a union
-                // VARIANT pattern), a literal, a comparison predicate, a
-                // constructor pattern — needs its pattern-match predicate
-                // encoded into coverage before the disjunction is sound;
-                // refusing keeps the four-state contract honest until that
-                // lands. The wildcard test is ExpressionTypes.IsWildcard, the
-                // compiler's one definition of `_`.
-                if (!ExpressionTypes.IsWildcard(arm.Pattern))
-                {
-                    throw new EncoderUnknownException(
-                        $"match arm pattern `{arm.Pattern.GetType().Name}` is not encoded by the module-VC tier");
-                }
-                // An unguarded `_` fires over the subject's full domain, so the
-                // remaining arms are unreachable and coverage is trivially
-                // satisfied. CollectMatch's closer already suppresses this
-                // shape, so the branch is belt-and-braces: the discharge stays
-                // a sound function of the match on its own, and the two answers
-                // can never disagree about coverage if the gate is ever moved.
-                if (arm.Guard is null)
-                {
-                    disjuncts.Add(ctx.MkTrue());
-                    break;
-                }
-                disjuncts.Add(encoder.EncodeBool(arm.Guard, env));
-            }
-
-            BoolExpr coverage = disjuncts.Count switch
-            {
-                1 => disjuncts[0],
-                _ => ctx.MkOr(disjuncts.ToArray()),
-            };
+            // One owner for "what does an arm cover". The shared encoder's
+            // `PatternPredicate` answers it for the value-producing tier too,
+            // so an arm cannot be exhaustive here and select a different branch
+            // there. A pattern the encoder does not state — a nested pattern,
+            // a payload sub-pattern — throws with the form named, and the
+            // whole coverage question Refuses rather than dropping a condition
+            // and reporting a gap the program does not have.
+            //
+            // The union the SUBJECT's type names is what the domain is asserted
+            // over, not the union the arms happen to mention, which is what
+            // makes a Verified row a promise about the effective constructor
+            // set (#898 condition 2).
+            var coverage = encoder.ArmCoverage(
+                match, subjectConst, env,
+                subjectVariants is null ? null : subjectType,
+                subjectVariants);
 
             using var solver = SolverBounds.NewSolver(ctx);
             // #458(b) — a refined-alias subject only ranges over the values
@@ -310,13 +314,27 @@ internal static class MatchExhaustivenessGenerator
                         Tier: VcTier.Fast);
                     break;
                 case Status.SATISFIABLE:
+                    // Over a union the model picks a recogniser, so the row can
+                    // say WHICH constructor is uncovered rather than only that
+                    // one is. That name is what an author acts on: a count
+                    // sends them to read every arm.
+                    var uncovered = subjectVariants is not null
+                        ? encoder.VariantInModel(solver.Model, subjectConst, subjectType, subjectVariants)
+                        : null;
                     result = new VerificationResult(
                         EntryName: entryName,
                         SourceFile: sourceFile,
                         Line: subject.Line,
                         Column: subject.Column,
                         State: VerificationState.Failed,
-                        Message: $"match in `{contextName}` has uncovered input under guards (subject: {subjectType})",
+                        Message: uncovered is null
+                            ? $"match in `{contextName}` has uncovered input under guards (subject: {subjectType})"
+                            // Named the way an AUTHOR spells a variant
+                            // (`Side.Centre`), not the way the rewriter
+                            // qualifies it internally: the row is read by
+                            // someone about to edit the arms.
+                            : $"match in `{contextName}` has uncovered input under guards: no arm covers "
+                              + $"`{subjectType}.{uncovered}`",
                         TargetFunction: target,
                         Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
                         Reason: VerificationFailureReason.MatchInputUncovered,

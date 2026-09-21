@@ -49,7 +49,7 @@ public readonly record struct Mid(
     {
         var errors = new List<ParseError>();
         if (input is null) { errors.Add(new ParseError(path, "MissingRequired")); return ParseResult.Failure<Mid>(errors); }
-        var __bv = Status.ParseAt(input, path, draft);
+        var __bv = global::Snapshot.AliasChainLocal.Status.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return ParseResult.Failure<Mid>(errors); }
         var value = __bv.Value;
         return errors.Count == 0 ? ParseResult.Success(new Mid(value)) : ParseResult.Failure<Mid>(errors);
@@ -108,7 +108,7 @@ public readonly record struct Public(
     {
         var errors = new List<ParseError>();
         if (input is null) { errors.Add(new ParseError(path, "MissingRequired")); return ParseResult.Failure<Public>(errors); }
-        var __bv = Mid.ParseAt(input, path, draft);
+        var __bv = global::Snapshot.AliasChainLocal.Mid.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return ParseResult.Failure<Public>(errors); }
         var value = __bv.Value;
         return errors.Count == 0 ? ParseResult.Success(new Public(value)) : ParseResult.Failure<Public>(errors);

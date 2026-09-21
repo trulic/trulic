@@ -866,6 +866,6 @@ public class QualifiedHeadResolutionTests
             ["DocError.Boom"],
             QualifiedRoots(Compiler.Analysis.Binding.ExpressionRootEnumerator.Enumerate(module)));
         Assert.Empty(
-            QualifiedRoots(Compiler.Analysis.Binding.ExpressionRootEnumerator.NonExecutableValueRoots(module)));
+            QualifiedRoots(Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module)));
     }
 }

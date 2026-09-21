@@ -93,11 +93,8 @@ public sealed class CompileEmitCommandTests : IDisposable
     [Fact]
     public void Emit_ReproducesBootstrapSnapshot_ByteForByte()
     {
-        // The whole-output pin for the CLI regeneration path (ADR-0018):
-        // `trulic compile emit`, run from the repo root, must write files
-        // byte-identical to the checked-in stage-0 snapshot — including its
-        // newline normalization and stamped SourceFile convention, which
-        // BootstrapSnapshotTests exercises only through CodeGenPipeline.
+        // Git can convert the snapshot to CRLF at checkout; emitted output
+        // must still match the complete snapshot with canonical LF newlines.
         var repoRoot = AppContext.BaseDirectory;
         while (repoRoot is not null && !Directory.Exists(Path.Combine(repoRoot, "src", "Trulic.Compiler", "Generated")))
             repoRoot = Path.GetDirectoryName(repoRoot);
@@ -124,7 +121,7 @@ public sealed class CompileEmitCommandTests : IDisposable
         foreach (var name in expected)
         {
             Assert.Equal(
-                File.ReadAllText(Path.Combine(snapshotDir, name!)),
+                File.ReadAllText(Path.Combine(snapshotDir, name!)).ReplaceLineEndings("\n"),
                 File.ReadAllText(Path.Combine(output, name!)));
         }
     }

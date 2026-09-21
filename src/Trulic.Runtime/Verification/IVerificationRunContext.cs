@@ -32,10 +32,13 @@ public interface IVerificationRunContext
     /// <summary>Capability default for the <c>CauseId</c> input.</summary>
     Guid CauseId { get; }
 
+    /// <summary>Capability default for the <c>Collation</c> input.</summary>
+    Collation Collation { get; }
+
     /// <summary>
     /// Deterministic seed for any stochastic operation (e.g.
-    /// <c>conjecture</c> sampling in #200). Derived from
-    /// <c>{logicHash, trulicVersion}</c> per ADR-0002.
+    /// <c>conjecture</c> sampling in #200). Derived from the claim's
+    /// cache key per ADR-0002.
     /// </summary>
     ulong Seed { get; }
 

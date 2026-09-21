@@ -172,6 +172,10 @@ public record FunctionDecl(
     public IReadOnlyList<ProofBlock> ProofBlocks { get; init; } = Array.Empty<ProofBlock>();
     public IReadOnlyList<ConjectureBlock> ConjectureBlocks { get; init; } = Array.Empty<ConjectureBlock>();
 
+    internal SourceLocation? RejectsClauseLocation { get; init; }
+    internal SourceLocation? CapabilitiesClauseLocation { get; init; }
+    internal SourceLocation? FulfillsClauseLocation { get; init; }
+
     /// <summary>
     /// Tag annotations on the return type (`): @Tag* TypeRef`), kept separate
     /// from <see cref="ReturnType"/> the same way <see cref="ParamDecl"/> keeps
@@ -227,7 +231,11 @@ public record TransitionEntry(
     IReadOnlyList<ParamDecl> Params,
     IReadOnlyList<TransitionArrow> Arrows,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    public DocComment? Doc { get; init; }
+    internal SourceLocation? OpeningBraceLocation { get; init; }
+}
 
 public record TransitionArrow(
     IReadOnlyList<string> SourceVariants,
@@ -254,7 +262,10 @@ public record ForbiddenTransitionEntry(
     string TargetVariant,
     string? Because,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    internal SourceLocation? HeaderLocation { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // Examples
@@ -263,9 +274,11 @@ public record ForbiddenTransitionEntry(
 public record ExampleBlock(
     string Name,
     IReadOnlyList<FieldAssignment> Assignments,
-    string? Description,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    public DocComment? Doc { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // Verify
@@ -276,7 +289,10 @@ public record VerifyBlock(
     IReadOnlyList<VerifyAssertion> Assertions,
     IReadOnlyList<string> Fulfills,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    public DocComment? Doc { get; init; }
+}
 
 public record VerifyAssertion(
     IReadOnlyList<AstNode> Inputs,
@@ -386,7 +402,10 @@ public record ProofBlock(
     IReadOnlyList<VerifyAssertion> Assertions,
     IReadOnlyList<string> Fulfills,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    internal SourceLocation? OpeningBraceLocation { get; init; }
+}
 
 /// <summary>
 /// A universally-quantified claim discharged by randomized sampling within the
@@ -400,7 +419,10 @@ public record ConjectureBlock(
     IReadOnlyList<VerifyAssertion> Assertions,
     IReadOnlyList<string> Fulfills,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    internal SourceLocation? OpeningBraceLocation { get; init; }
+}
 
 /// <summary>
 /// A name bound by a <c>forall (...)</c> quantifier. A null <see cref="Type"/>

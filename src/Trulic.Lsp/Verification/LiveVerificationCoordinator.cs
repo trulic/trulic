@@ -30,6 +30,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly Action<string>? _onResultsChanged;
     private readonly int? _maxParallelSmt;
     private readonly string? _cacheRoot;
+    private readonly bool _collectProofEvidence;
     private readonly VerificationStateStore _store = new();
     private readonly object _gate = new();
     private DriverPool? _pool;
@@ -61,22 +62,27 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// diagnostics. Null in tests that only assert on the decoration channel.
     /// </param>
     /// <param name="cacheRoot">
-    /// Workspace root for the <c>{logicHash, trulicVersion}</c> proof-discharge
-    /// cache (#207). Passed straight to the driver, which writes
+    /// Workspace root for the proof-discharge cache (#207, ADR-0002).
+    /// Passed straight to the driver, which writes
     /// <c>&lt;root&gt;/.trulic/proof-cache/</c> — the same location
     /// <c>compile verify</c> uses, so live and CLI runs share cache hits.
     /// Null disables the cache (every discharge runs fresh).
+    /// </param>
+    /// <param name="collectProofEvidence">
+    /// Runs the separate proof-evidence solve after a verified discharge.
     /// </param>
     public LiveVerificationCoordinator(
         ILiveDecorationPublisher publisher,
         int? maxParallelSmt = null,
         Action<string>? onResultsChanged = null,
-        string? cacheRoot = null)
+        string? cacheRoot = null,
+        bool collectProofEvidence = false)
     {
         _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
         _maxParallelSmt = maxParallelSmt;
         _onResultsChanged = onResultsChanged;
         _cacheRoot = cacheRoot;
+        _collectProofEvidence = collectProofEvidence;
     }
 
     /// <summary>
@@ -415,7 +421,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
             _cacheRoot,
             publishDecoration: RecordDecoration,
             publishResult: OnResult,
-            publishRunDiagnostics: OnRunDiagnostics);
+            publishRunDiagnostics: OnRunDiagnostics,
+            collectProofEvidence: _collectProofEvidence);
         return _pool;
     }
 

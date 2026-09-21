@@ -1,5 +1,5 @@
 {
-  "version": "0.14",
+  "version": "0.16",
   "modules": [
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy",
@@ -29,7 +29,7 @@
                   "inputs": [],
                   "expected": {
                     "kind": "equality",
-                    "value": "[\"Moment\", \"CauseId\"]"
+                    "value": "[\"Moment\", \"CauseId\", \"Collation\"]"
                   }
                 }
               ]
@@ -99,6 +99,24 @@
                 },
                 {
                   "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Collation\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Collation\""
+                  }
+                },
+                {
+                  "inputs": [
                     "\"Seed\""
                   ],
                   "expected": {
@@ -164,11 +182,722 @@
                 },
                 {
                   "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Collation\""
+                  }
+                },
+                {
+                  "inputs": [
                     "\"NotACapability\""
                   ],
                   "expected": {
                     "kind": "equality",
                     "value": "\"\""
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "IsCapabilityOnlyType",
+          "docs": "Whether a built-in type exists only as a synthesized capability slot.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "typeName",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "only Collation is capability-only",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Uuid\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
+      "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
+      "isExtern": false,
+      "rationale": "One policy owns each intrinsic member's receiver shape, argument roles,\nresult shape, call form, equality requirement, and collection-lambda binding.\nThe C# seam translates these domain rows to TypeRef operations and diagnostics.\nThe compiler uses the checked-in bootstrap snapshot from ADR-0018.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "ReceiverContract",
+          "variants": [
+            {
+              "name": "Exact",
+              "fields": [
+                {
+                  "name": "TypeName",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "ListReceiver"
+            },
+            {
+              "name": "NestedListReceiver"
+            },
+            {
+              "name": "MapReceiver"
+            }
+          ]
+        },
+        {
+          "name": "ArgumentContract",
+          "variants": [
+            {
+              "name": "Exact",
+              "fields": [
+                {
+                  "name": "TypeName",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "MapKey"
+            }
+          ]
+        },
+        {
+          "name": "ResultContract",
+          "variants": [
+            {
+              "name": "Exact",
+              "fields": [
+                {
+                  "name": "TypeName",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "ReceiverResult"
+            },
+            {
+              "name": "OptionOfElement"
+            },
+            {
+              "name": "ListOfNestedElement"
+            }
+          ]
+        },
+        {
+          "name": "MutationContract",
+          "variants": [
+            {
+              "name": "ReplaceMember",
+              "fields": [
+                {
+                  "name": "Name",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "ReplaceWithReceiver"
+            },
+            {
+              "name": "ReplaceWithHead"
+            },
+            {
+              "name": "ReverseResult"
+            }
+          ]
+        },
+        {
+          "name": "SignatureLookup",
+          "variants": [
+            {
+              "name": "Found",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "IntrinsicSignature"
+                }
+              ]
+            },
+            {
+              "name": "Unknown"
+            }
+          ]
+        },
+        {
+          "name": "CollectionReceiverContract",
+          "variants": [
+            {
+              "name": "ListReceiver"
+            },
+            {
+              "name": "MapReceiver"
+            },
+            {
+              "name": "StringReceiver"
+            },
+            {
+              "name": "ListOrMapReceiver"
+            }
+          ]
+        },
+        {
+          "name": "CallbackContract",
+          "variants": [
+            {
+              "name": "NoCallback"
+            },
+            {
+              "name": "Element",
+              "fields": [
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "Fold",
+              "fields": [
+                {
+                  "name": "SeedIndex",
+                  "type": "Integer"
+                },
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "Reduce",
+              "fields": [
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "CollectionResultContract",
+          "variants": [
+            {
+              "name": "ReceiverResult"
+            },
+            {
+              "name": "LambdaList",
+              "fields": [
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "StringList"
+            },
+            {
+              "name": "MapKeys"
+            },
+            {
+              "name": "MapValues"
+            },
+            {
+              "name": "FoldSeed",
+              "fields": [
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "ReduceElement"
+            },
+            {
+              "name": "BooleanResult"
+            }
+          ]
+        },
+        {
+          "name": "CollectionOperationLookup",
+          "variants": [
+            {
+              "name": "Found",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "CollectionOperationContract"
+                }
+              ]
+            },
+            {
+              "name": "Unknown"
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [
+        {
+          "name": "IntrinsicSignature",
+          "fields": [
+            {
+              "name": "Receiver",
+              "type": "ReceiverContract"
+            },
+            {
+              "name": "Arguments",
+              "type": "List<ArgumentContract>"
+            },
+            {
+              "name": "Returns",
+              "type": "ResultContract"
+            },
+            {
+              "name": "AllowsProperty",
+              "type": "Boolean"
+            },
+            {
+              "name": "RequiresDeclaredEquality",
+              "type": "Boolean"
+            },
+            {
+              "name": "Mutation",
+              "type": "MutationContract"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        },
+        {
+          "name": "CollectionOperationContract",
+          "fields": [
+            {
+              "name": "Receiver",
+              "type": "CollectionReceiverContract"
+            },
+            {
+              "name": "Arity",
+              "type": "Integer"
+            },
+            {
+              "name": "Callback",
+              "type": "CallbackContract"
+            },
+            {
+              "name": "Returns",
+              "type": "CollectionResultContract"
+            },
+            {
+              "name": "AllowsProperty",
+              "type": "Boolean"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Lookup",
+          "kind": "pure",
+          "returns": "SignatureLookup",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "all intrinsic contracts",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"startsWith\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact(\"String\"), Arguments: [ArgumentContract.Exact(\"String\")], Returns: ResultContract.Exact(\"Boolean\"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"endsWith\") })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"endsWith\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact(\"String\"), Arguments: [ArgumentContract.Exact(\"String\")], Returns: ResultContract.Exact(\"Boolean\"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"startsWith\") })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"slice\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact(\"String\"), Arguments: [ArgumentContract.Exact(\"Integer\"), ArgumentContract.Exact(\"Integer\")], Returns: ResultContract.Exact(\"String\"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"last\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"distinct\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"flatten\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NestedListReceiver, Arguments: [], Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"remove\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver, Arguments: [ArgumentContract.MapKey], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"sort\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Unknown"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "CollectionOperationOf",
+          "kind": "pure",
+          "returns": "CollectionOperationLookup",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "all emitted collection contracts",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"set\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"filter\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"sort\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"take\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"drop\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"reverse\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"distinct\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"map\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"split\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"keys\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"values\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"fold\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"reduce\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"any\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"exists\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"some\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"all\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"forall\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"every\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"last\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Unknown"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "IsCollatedSort",
+          "docs": "Whether this call shape is the contextual linguistic sort overload.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "name": "arity",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "only the collated sort form",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"sort\"",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"sort\"",
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"map\"",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
                   }
                 }
               ]
@@ -523,6 +1252,15 @@
                 {
                   "inputs": [
                     "\"CalendarShiftFault\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Collation\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -1569,6 +2307,15 @@
                 },
                 {
                   "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Trulic.Runtime.Collation\""
+                  }
+                },
+                {
+                  "inputs": [
                     "\"Void\""
                   ],
                   "expected": {
@@ -2033,6 +2780,36 @@
                 },
                 {
                   "inputs": [
+                    "2",
+                    "\"TRULIC2120\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "\"TRULIC2121\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "\"TRULIC2122\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
                     "3",
                     "\"TRULIC3002\""
                   ],
@@ -2065,6 +2842,16 @@
                   "inputs": [
                     "3",
                     "\"TRULIC3005\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "3",
+                    "\"TRULIC3018\""
                   ],
                   "expected": {
                     "kind": "equality",

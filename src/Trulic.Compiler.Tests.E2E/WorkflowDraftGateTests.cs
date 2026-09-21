@@ -1017,7 +1017,7 @@ public class WorkflowDraftGateTests
             + "//" + string.Join("|", reading.Selections.Select(s => $"{s.Job}:{s.Project}:{s.Term}"));
     }
 
-    private const string BaseWorkflow = """
+    private static readonly string BaseWorkflow = WorkflowYaml.Fixture("""
         on:
           pull_request:
             types: [opened, synchronize, ready_for_review]
@@ -1032,7 +1032,7 @@ public class WorkflowDraftGateTests
             steps:
               - name: Gates
                 run: dotnet test src/Some.Tests/Some.Tests.csproj --filter 'FullyQualifiedName~X' -- RunConfiguration.TreatNoTestsAsError=true
-        """;
+        """);
 
     public static TheoryData<string, string> KeysThatMustChangeTheReading()
     {

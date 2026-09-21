@@ -148,11 +148,13 @@ jobs:
         # - Trulic.Cli: strict (--fail-on indistinguishable) — all 10
         #   denominator variants are distinguished today, and any new
         #   indistinguishable variant fails the build.
-        # - Trulic.Lsp: strict too, but over a population of zero — the
-        #   catalog derives no variant from its .trulic modules, so the step
-        #   asserts nothing about them and its exit 0 is not evidence. The
-        #   run says so (NothingDerived); widening the catalog is #755. The
-        #   step stays so the day a variant appears it is gated.
+        # - Trulic.Lsp: strict too. Its population was zero until the
+        #   catalog gained the match-arm result step (#755 gap 3): both
+        #   LspPolicy render functions are match-shaped, so the step derives
+        #   17 variants there and all 17 are distinguished. The step no
+        #   longer reports NothingDerived. The remaining catalog gaps — an
+        #   argument transposition, a rounding-digit edit, a variant
+        #   substitution outside these three positions — stay #755.
         # - Trulic.Verification, Trulic.Verification.Execution and
         #   Trulic.Compiler: Logic-Hash ratchet (--fail-on-new) against the
         #   committed mutation-baseline.json. One baseline per project
@@ -232,6 +234,47 @@ jobs:
           name: coverage-suites
           path: coverage/*.xml
           retention-days: 1
+
+  # Exercises Windows ICU exports, output conventions, and filesystem casing.
+  windows-collation:
+    if: github.event.pull_request.draft == false
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Create crash-dump directory
+        run: mkdir -p dumps
+
+      - name: Windows host ICU loader tests
+        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests"
+
+      - name: Windows CLI tests
+        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
+
+      - name: Windows hover tests
+        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests"
+
+      - name: Counterexample culture tests
+        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText"
+
+      - name: Upload crash dumps
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-windows-collation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The emit-and-execute suite re-run under three machine time zones. A Trulic
   # instant takes its offset from the value, never from the machine (#724), so
@@ -412,7 +455,7 @@ jobs:
     runs-on: ubuntu-latest
     # `workflow-gates` is here so the dependency lives in this file rather than
     # only in branch-protection settings.
-    needs: [suites, verification, no-solver-probe, workflow-gates]
+    needs: [suites, verification, windows-collation, no-solver-probe, workflow-gates]
 
     steps:
       - name: Every job this one waits on must have succeeded

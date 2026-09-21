@@ -1,18 +1,10 @@
 module Probe
 
 rationale {
-  The closed surface reads the HEAD of a path. A `CalendarDuration`-typed VALUE
-  receiver has another head, so the gate never sees it.
-
-  `span.Months` then reads a public member of the runtime type. It passes
-  analysis, it passes Roslyn, and it answers. The language names no member
-  `Months` on a value.
-
-  That is #739, untyped member access, which reaches `String`, `Decimal`,
-  `Uuid` and `Zone` the same way (ADR-0029). It matters MORE here than for a
-  `Zone`: `.text` and `==` are the whole of what a span-typed value offers on
-  the supported surface, so the component read is the only way to use a
-  MEASURED span for anything but comparison.
+  `span.Months` reads a public member of the runtime representation, but the
+  language names no component member on a CalendarDuration value.
+  MemberSurfaceAnalyzer reports TRULIC2123 before code generation (#739,
+  ADR-0029). `.text` and comparison remain the supported value surface.
 
   Two facts the rows below state rather than the prose. Years are folded into
   the month count, so `Of(1, 2, 3).Months` is 14 while `.text` splits them back
@@ -22,7 +14,7 @@ rationale {
   operator half.
 }
 
-/// A host member of the runtime type, read off a span-typed value.
+/// A host component that the closed Trulic surface refuses.
 pure MonthsOfASpan(span: CalendarDuration): Integer
   verify "years are folded into the month count" {
     (CalendarDuration.Of(1, 2, 3)) == 14

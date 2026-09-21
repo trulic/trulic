@@ -146,6 +146,131 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.Equal(0, strong.IndistinguishableCount);
     }
 
+    [Fact]
+    public void CollationElision_SwedishBoundaryRowDistinguishesTheOrdinalMutation()
+    {
+        const string weakSource = """
+            module Probe.CollationMutation
+
+            contextual Rank(values: List<String>): List<String>
+              using [Collation]
+              verify "same order" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
+            { return values.sort(value => value, Collation); }
+            """;
+        const string strongSource = """
+            module Probe.CollationMutation
+
+            contextual Rank(values: List<String>): List<String>
+              using [Collation]
+              verify "same order" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
+              verify "different order" { (["Zed", "aron"], "sv-SE") == ["aron", "Zed"] }
+            { return values.sort(value => value, Collation); }
+            """;
+        using var runner = new MutationRunner();
+
+        var weak = Assert.Single(runner.Run(Baseline(weakSource)).Variants);
+        Assert.Equal(MutationOp.CollationCapabilityElision, weak.Variant.Op);
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, weak.Outcome);
+        Assert.Equal(1, weak.ExecutedRowCount);
+
+        var strong = Assert.Single(runner.Run(Baseline(strongSource)).Variants);
+        Assert.Equal(weak.Variant.Op, strong.Variant.Op);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, strong.Outcome);
+        Assert.Equal(2, strong.ExecutedRowCount);
+    }
+
+    [Fact]
+    public void SliceDifferential_PartialRangeRow_DistinguishesReceiverReplacement()
+    {
+        const string weakSource = """
+            module Probe.MutationSlice
+
+            pure Window(value: String, start: Integer, count: Integer): String
+              verify "window" {
+                ("trulic", 0, 6) == "trulic"
+              }
+            {
+              return value.slice(start, count);
+            }
+            """;
+        const string strongSource = """
+            module Probe.MutationSlice
+
+            pure Window(value: String, start: Integer, count: Integer): String
+              verify "window" {
+                ("trulic", 0, 6) == "trulic"
+                ("trulic", 1, 3) == "rul"
+              }
+            {
+              return value.slice(start, count);
+            }
+            """;
+        using var runner = new MutationRunner();
+
+        var weak = runner.Run(Baseline(weakSource));
+        var weakVariant = Assert.Single(weak.Variants);
+        Assert.Equal(MutationOp.IntrinsicCallReplacement, weakVariant.Variant.Op);
+        Assert.Equal("value.slice(start, count)", weakVariant.Variant.Original);
+        Assert.Equal("value", weakVariant.Variant.Replacement);
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, weakVariant.Outcome);
+        Assert.Equal(1, weakVariant.ExecutedRowCount);
+
+        var strong = runner.Run(Baseline(strongSource));
+        var strongVariant = Assert.Single(strong.Variants);
+        Assert.Equal(weakVariant.Variant.Op, strongVariant.Variant.Op);
+        Assert.Equal(weakVariant.Variant.Original, strongVariant.Variant.Original);
+        Assert.Equal(weakVariant.Variant.Replacement, strongVariant.Variant.Replacement);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, strongVariant.Outcome);
+        Assert.Equal(2, strongVariant.ExecutedRowCount);
+    }
+
+    [Fact]
+    public void AliasReceiverReplacements_AllReachTheOracleWithoutVariantLoss()
+    {
+        const string source = """
+            module Probe.AliasReceiverMutation
+
+            type Text: String
+            type WorkText: Text
+            type Values: List<Integer>
+            type WorkValues: Values
+            type Index: Map<String, Integer>
+            type WorkIndex: Index
+
+            pure Window(value: WorkText): String
+              verify "window" { ("abc") == "b" }
+            { return value.slice(1, 1); }
+
+            pure Unique(values: WorkValues): List<Integer>
+              verify "unique" { ([1, 2, 1]) == [1, 2] }
+            { return values.distinct(); }
+
+            pure Without(values: WorkIndex): Map<String, Integer>
+              verify "without" { (Map<String, Integer> { "a": 1 }) == Map<String, Integer> { } }
+            { return values.remove("a"); }
+            """;
+        using var runner = new MutationRunner();
+
+        var report = runner.Run(Baseline(source));
+
+        Assert.Equal(3, report.EffectiveOracleSize);
+        Assert.Equal(3, report.Variants.Count);
+        Assert.Equal(3, report.DenominatorSize);
+        Assert.Equal(3, report.DistinguishedCount);
+        Assert.Equal(0, report.IndistinguishableCount);
+        Assert.All(report.Variants, variant =>
+        {
+            Assert.Equal(MutationOp.IntrinsicCallReplacement, variant.Variant.Op);
+            Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, variant.Outcome);
+            Assert.True(variant.SiteReached);
+            Assert.Equal(1, variant.ExecutedRowCount);
+            Assert.True(variant.CountsInDenominator);
+        });
+        Assert.Equal(
+            ["value.Value.Value", "values.Value.Value", "values.Value.Value"],
+            report.Variants.Select(variant => variant.Variant.Replacement).ToList());
+    }
+
     // ---- (b) oracle closure ---------------------------------------------------
 
     [Fact]
@@ -267,8 +392,8 @@ public sealed class MutationRunnerTests : IDisposable
         // Entanglement is judged over EVERY expression a row carries — the
         // `rejects` payload included. The undefined-reference analyzer's
         // value-reference restriction (#636 withholds a row's rejects form
-        // from `NonExecutableValueRoots`, because there a dotted name is an
-        // error NAME) must not leak into `ExpressionRootEnumerator.RootsOf`:
+        // from `EmittedNonExecutableValueRoots`, because there a dotted name is
+        // an error NAME) must not leak into `ExpressionRootEnumerator.RootsOf`:
         // for the oracle closure a rejects payload naming the mutated helper
         // is a mirroring judge like any other, and the row is disqualified.
         // Route's BODY calls Bump so its rows are candidate judges for Bump's

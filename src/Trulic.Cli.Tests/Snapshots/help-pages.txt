@@ -159,6 +159,7 @@ OPTIONS:
         --fail-on <OUTCOMES>        Comma-separated outcomes that fail the build. Valid: indistinguishable (default: none — the run is informational)
         --fail-on-new <BASELINE>    Logic-Hash ratchet: fail only on indistinguishable variants whose declaration's Logic Hash changed against the stored baseline file (the intended CI gate)
         --write-baseline <PATH>     Write the per-declaration Logic-Hash baseline file consumed by --fail-on-new (whole-tree only: refused with --target)
+        --max-parallel <N>          Upper bound on concurrently-executing variants (default: processor count). Result ordering does not change
         --allow-empty               Exit 0 and end the run when the input directory holds no .trulic file; --format json then writes an empty artifact with Loss 'NothingDerived' (without it, an empty
                                     tree fails the run)
 
@@ -244,6 +245,7 @@ OPTIONS:
         --allow-empty              Exit 0 when the input directory holds no .trulic file; --logger then writes an empty passing suite and --coverage a 0-line report (without it, an empty tree fails
                                    the run)
         --coverage <PATH>          Write a Cobertura XML report of .trulic source coverage (lines and decision outcomes exercised by the executed verifications) to PATH
+        --proof-artifacts <DIR>    Write checked Z3 proof artifacts for verified proof claims to DIR
 
 === trulic init --help (exit 0) ===
 DESCRIPTION:

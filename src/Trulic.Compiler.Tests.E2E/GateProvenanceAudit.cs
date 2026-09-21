@@ -578,6 +578,19 @@ internal static class GateProvenanceAudit
                 + "byte string carries and the refusals derived from the remainder, and the "
                 + "closure test asserts the three sets sum to the vocabulary",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["IntrinsicReceiverGridTests"] = new(
+                Derived, "TheGrid_CoversEveryJudgedReceiverKind",
+                "both axes come from their owners — the member axis is IntrinsicMemberCalls.All "
+                + "and the receiver axis is IntrinsicReceivers.JudgedKinds — and the closure "
+                + "test fails on a receiver kind the rule judges and no cell declares",
+                Owner.Crossing(
+                    "Trulic.Compiler.Analysis.IntrinsicReceivers", "JudgedKinds",
+                    typeof(IntrinsicReceiverGridTests), "CrossedKinds",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["Result"] = "an explicit `Result` slot is extern-only (TRULIC2044), so "
+                            + "no function can take one as a parameter",
+                    })),
             ["BytesValueSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over named fixtures; each mutates a host array after "
@@ -600,6 +613,10 @@ internal static class GateProvenanceAudit
                 Unowned, "EveryCapabilityRelationEmitsItsDeclaredResult",
                 "Cells is the capability-relation axis, hand-kept, and nothing crosses it "
                 + "against the relations FunctionEmitter can actually emit"),
+            ["TransitionCapabilityThreadingTests"] = new(
+                StatedUnowned, "Grid_HasEveryCombinationOfItsDeclaredAxes",
+                "the regression axes are hand-kept; the class states that a new call form "
+                + "or expression position needs an explicit addition to Cells"),
             ["CustomFactFixture"] = new(
                 NoClaim, "",
                 "the fixture that separates asking xunit from matching a name. Its one fact "
@@ -607,9 +624,18 @@ internal static class GateProvenanceAudit
             ["DecimalSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "ratification pins for one equality model, each over its own emitted program"),
+            ["DerivedProseClaimTests"] = new(
+                Derived, "TheRecognizedClaimPopulation_IsPinned",
+                "the claims come from C# comments, Trulic source, and Markdown under src/ and "
+                + "docs/. A separate Git reading bounds that file population, and the count and "
+                + "classification values come from their live policy owners",
+                Owner.Filling("tracked src/**/*.cs, src/**/*.trulic, and docs/**/*.md")),
             ["DocExampleCompilationTests"] = new(
                 NoClaim, "",
                 "two named onboarding documents, one InlineData row each"),
+            ["ExampleDocXmlCompilationTests"] = new(
+                NoClaim, "",
+                "two named example owners, one InlineData row each; each compiles the emitted C#"),
             ["DocCommentOwnershipTests"] = new(
                 Derived, "EveryDocumentedMember_HasExactlyOneSummary",
                 "the population is every project src/Trulic.sln declares, and each project's "
@@ -652,6 +678,21 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "every verify row of ONE kitchen-sink fixture, with the row count pinned. That "
                 + "is a claim about the fixture, not about a population"),
+            ["EmissionBoundaryMatchGridTests"] = new(
+                Closed, "TheRootConstructors_AreEachCrossedOrLogged",
+                "both axes are hand-kept enums, and each is crossed against an owner outside "
+                + "this assembly, in BOTH directions. The rule axis is crossed against every "
+                + "TRULIC code the per-match rule layer loads, read from the IL of "
+                + "TransitionAnalyzer.CheckMatch and the Check… methods it reaches. The "
+                + "position axis is crossed against the methods of ExpressionRootEnumerator "
+                + "that CONSTRUCT a root, so a position the owner gains is a construction site "
+                + "with no cell and fails; a second test crosses the verify-row surfaces "
+                + "against the declaration kinds SpecificationRoots dispatches. Neither axis "
+                + "is counted from a fixture this class writes. The codes and the construction "
+                + "sites the grid does not cross are each recorded by name with the reason, and "
+                + "each cell's expected value is MEASURED in the function-body position rather "
+                + "than written down twice",
+                Owner.Resolving("Trulic.Compiler.Analysis.TransitionAnalyzer", "CheckMatch")),
             ["EmittedCodeExecutionTests"] = new(
                 NoClaim, "",
                 "full-pipeline execution pins, one generated function per test"),
@@ -784,12 +825,19 @@ internal static class GateProvenanceAudit
                 + "answers back, so a built-in name in neither the axis nor its exclusion list "
                 + "is outside the biconditional rather than inside and failing it. The class "
                 + "says the list cannot drift from the policy's, and nothing holds that"),
+            ["LoweredRootReferenceSilenceTests"] = new(
+                NoClaim, "",
+                "one module per reference form a lowered non-executable root may legally carry, "
+                + "each named by its form; the two turnstiles name their own subject"),
             ["ManifestClaimDescriptorE2ETests"] = new(
                 NoClaim, "",
                 "one fixture read back through reflection"),
             ["ManifestImportClosureE2ETests"] = new(
                 NoClaim, "",
                 "one module pair, compiled whole"),
+            ["MapCallbackSilenceTests"] = new(
+                NoClaim, "",
+                "six fixtures, each its own program run end to end — the silence half of TRULIC2124. A fixture is one shape, not a member of a set: the set of shapes a `Map` callback can take is unbounded, and the ones here are the ones the diagnostic's own boundary names"),
             ["MatchArmDropExecutionTests"] = new(
                 NoClaim, "",
                 "both directions of one annotation's consequence, executed"),
@@ -815,6 +863,9 @@ internal static class GateProvenanceAudit
             ["MatchGuardSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "two guarantees, each on its own program"),
+            ["MemberSurfaceE2ETests"] = new(
+                NoClaim, "",
+                "one legal program proves analysis silence, host compilation, and execution"),
             ["ModulePathQualifiedCallE2ETests"] = new(
                 NoClaim, "",
                 "one qualified spelling, its control and its silence case"),
@@ -824,6 +875,13 @@ internal static class GateProvenanceAudit
                 + "exact set against its owner — the operator catalog by reflection, the scope "
                 + "from the config, the triggers and matrix from the workflows",
                 Owner.Resolving("Trulic.Compiler.Analysis.Mutation.MutationOp", "ToString")),
+            ["MutationCatalogReachTests"] = new(
+                Closed, "TheCatalogDerivesMatchArmStepsFromSmtEncodingPolicy",
+                "the per-declaration step counts are hand-kept, and the test crosses them against "
+                + "the variant generator run over the committed SmtEncodingPolicy module — a "
+                + "declaration that stops deriving reddens the row as loudly as one that starts",
+                Owner.Resolving(
+                    "Trulic.Compiler.Analysis.Mutation.MutationVariantGenerator", "Generate")),
             ["NestedArmPayloadMatchE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over fixtures chosen so a wrong re-binding changes the answer"),
@@ -994,11 +1052,47 @@ internal static class GateProvenanceAudit
             ["StringSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins for the string model, one operation per test"),
+            ["SubjectApplicationConsumerE2ETests"] = new(
+                NoClaim, "",
+                "three named fixtures, one per consumer of the call-return index that an `it` "
+                + "subject reaches, each asserting the emitted text its own consumer produces"),
+            ["SubjectApplicationEmissionPhaseE2ETests"] = new(
+                Closed, "EveryEmittedReturnShapeIsCovered",
+                "the emitted shapes of a verify subject are the cross product of the wrappers "
+                + "FunctionEmitter.BuildReturnType applies, and this test reads those wrapper "
+                + "names out of that method's IL, so a third wrapper demands its cells. The two "
+                + "cells over one shape are routes to it, and their count is asserted separately",
+                Owner.Resolving("Trulic.Compiler.CodeGen.FunctionEmitter", "BuildReturnType")),
             ["SwitchFallThroughGateTests"] = new(
                 Derived, "CorpusModule_HasNoGuardedArmLeftToCloseAMatch",
                 "the corpus modules are read from their directories, so the claim that no "
                 + "shipped match needs a guard to close it covers whatever is committed",
                 Owner.Filling("examples/ and stdlib/")),
+            ["TableCellTypingGridTests"] = new(
+                StatedUnowned, "TheClassVerdict_IsTheSameInBothConstructs_AndAgreesWithRoslyn",
+                "the RANGE half is derived from two owners — the names from "
+                + "SymbolTable.AllBuiltInTypeNames and the classification from "
+                + "MatchPatternPolicy.ClassOfType — and nothing filters that population: an "
+                + "Integral name whose host type has no recorded bounds fails rather than "
+                + "dropping out, asked over the whole population by "
+                + "EveryIntegralBuiltIn_HasRecordedBoundsAndFourBoundaryCells. The CLASS half reads "
+                + "LiteralPatternTypingGridTests' two axes, so it inherits that class's limit: "
+                + "the literal axis is crossed against LiteralKind and the SUBJECT axis is a "
+                + "list kept by hand there. The class doc states that inheritance and what a "
+                + "built-in outside both lists costs, which is a scalar class whose two "
+                + "constructs are never compared",
+                null),
+            ["TableColumnRouteSilenceTests"] = new(
+                StatedUnowned, "EveryColumnRoute_IsQuietAndEmitsCompilingCode",
+                "the SYNTACTIC half of the axis is closed by the class's own grammar cells — a "
+                + "column is one lower-case Identifier token and every other form is a parse "
+                + "error — and each route's column is checked against the binder's answer at its "
+                + "table site. The route list itself is kept by hand: nothing enumerates the "
+                + "binders BoundSites threads, so a binder added later joins no list here. The "
+                + "class doc states that and names the three routes that cannot be expressed at "
+                + "all, and a missing route costs a non-overridable false positive nobody "
+                + "measured",
+                null),
             ["TargetTypeResolutionMatrixTests"] = new(
                 Unowned, "TypeShapeAxis_IsADefendedEnumeration",
                 "every axis is asserted against a second copy of itself — a string "
@@ -1011,6 +1105,16 @@ internal static class GateProvenanceAudit
                 + "against the sibling grid, but the OPERATOR axis is a table the class holds. "
                 + "The operators the language has belong to the lexer, which nothing here asks, "
                 + "so an operator it misses is a temporal combination the grid never refuses"),
+            ["TaintWithUpdateE2ETests"] = new(
+                NoClaim, "",
+                "named update-base fixtures cross field tags, source tags, and imports, "
+                + "with exact diagnostics and emitted execution. These fixtures do not "
+                + "claim to enumerate all expression forms or binding scopes"),
+            ["TemporalAddHostSemanticsTests"] = new(
+                NoClaim, "",
+                "one named receiver per test, each pinning what the host does at the edge of "
+                + "its own type. A fifth time type gaining the shift is not pinned by this "
+                + "class; the receiver-typed grid is what covers every kind"),
             ["TemporalMemberTableTests"] = new(
                 Closed, "TheExpectations_CoverTheTableExactly",
                 "the expectations are hand-written and compared as an exact set against "
@@ -1026,6 +1130,22 @@ internal static class GateProvenanceAudit
                 "Positions is the axis the fix turns on — where a field path appears — and it is "
                 + "hand-kept. The positions a transition body can hold belong to the self "
                 + "rewrite's own walk, which nothing here asks"),
+            ["TransitionTargetPayloadScopeTests"] = new(
+                StatedUnowned, "UnresolvablePayload_IsRefusedInTrulic",
+                "the payload-shape grids are hand-kept, and the class says so: the target "
+                + "grammar is ParsePostfixExpr and no owner enumerates the expression forms "
+                + "under it, so a shape missing from the grids is one this gate does not judge"),
+            ["SelfReceiverMemberAgreementTests"] = new(
+                Closed, "TheBuilderAndTheToolchainAgree",
+                "the spellings after `self.`, and the KIND each position requires, are hand-kept; "
+                + "the VERDICTS are derived from two owners that do not move together. "
+                + "UfcsRewriter.MembersResolvingOn answers for the arrow, and the SAME member "
+                + "spelled on an ordinary parameter of the host — where the arrow's rule never "
+                + "runs — answers independently, so a builder mutated to admit or decline "
+                + "everything still fails. A spelling missing from the table is a receiver form "
+                + "this gate does not judge, and the contextual cell's oracle is non-clean for "
+                + "the purity rule rather than for the receiver, which the class says",
+                Owner.Resolving("Trulic.Compiler.Analysis.UfcsRewriter", "MembersResolvingOn")),
             ["UfcsEmitTargetE2ETests"] = new(
                 NoClaim, "",
                 "four emit sites, each pinned by emitted text and by execution"),
@@ -1059,7 +1179,13 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "ASubjectKind_LowersEveryPredicateForm",
                 "the subject-kind and predicate-form axes are enums this assembly declares, each "
                 + "carrying the reason nothing outside answers for its members; the verify "
-                + "context axis is closed against the specification-root owner"),
+                + "context axis is closed against the specification-root owner. The separate "
+                + "expression-node claim derives its population from the AST and emitter IL"),
+            ["VerifyRowStateScopeTests"] = new(
+                NoClaim, "",
+                "two named fixtures for one measurement, each pinning its own classification "
+                + "through the probe corpus classifier — the bare spelling that reaches Roslyn "
+                + "and the member spelling the analyzer refuses"),
             ["WithExpressionTargetTypingE2ETests"] = new(
                 NoClaim, "",
                 "two shapes that did not compile, each asserted by building"),
@@ -1086,10 +1212,10 @@ internal static class GateProvenanceAudit
                 + "nothing outside answers for its members, and the cross's exact size is "
                 + "asserted so a value arriving cannot be absorbed"),
             ["WorkflowMutationThresholdTests"] = new(
-                Derived, "TheScoreDoesNotGate_IsStillTrueOfTheWorkflow",
-                "the arguments come from the scheduled run's own expanded command line and the "
-                + "reading refuses any flag outside the permitted set, so an unknown flag fails "
-                + "by name instead of being credited",
+                Derived, "HostedPartialRuns_DisableTheWholeProjectFloor",
+                "the arguments come from the hosted run's own expanded command line and the "
+                + "reading refuses any flag outside the permitted set, while the compiler config "
+                + "owns the independently asserted whole-project floor",
                 Owner.Filling(".github/workflows/mutation.yml")),
             ["ZoneDataProvenanceTests"] = new(
                 Derived, "TheRuntime_ReachesNoHostZoneData",

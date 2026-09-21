@@ -14,7 +14,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class WorkflowCrashDumpTests
 {
-    private const string CompleteJob = """
+    private static readonly string CompleteJob = WorkflowYaml.Fixture("""
         env:
           DOTNET_DbgEnableMiniDump: '1'
           DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
@@ -37,7 +37,17 @@ public class WorkflowCrashDumpTests
                   path: |
                     dumps/**
                     **/*.dmp
-        """;
+        """);
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void FixtureEdits_RemoveTheCreateStep_WithEitherLineEnding(string newline)
+    {
+        var fixture = WorkflowYaml.Fixture(CompleteJob.ReplaceLineEndings(newline));
+        Assert.Equal("", Report(fixture));
+        Assert.Equal(NoCreate, Report(WithoutTheCreateStep(fixture)));
+    }
 
     private const string NoCreate =
         "ci.yml job 'suites' runs `dotnet test`, but no step before the first test step "
@@ -572,6 +582,7 @@ public class WorkflowCrashDumpTests
             "analyzer.yml job 'analyzer'",
             "docs-snippets.yml job 'docs-snippets'",
             "dotnet-tests.yml job 'suites'",
+            "dotnet-tests.yml job 'windows-collation'",
             "dotnet-tests.yml job 'timezone'",
             "dotnet-tests.yml job 'verification'",
             "dotnet-tests.yml job 'workflow-gates'",
@@ -621,8 +632,8 @@ public class WorkflowCrashDumpTests
     {
         string[] expected =
         [
-            "suites", "timezone", "verification", "test", "benchmark-smoke", "no-solver-probe",
-            "workflow-gates",
+            "suites", "windows-collation", "timezone", "verification", "test", "benchmark-smoke",
+            "no-solver-probe", "workflow-gates",
         ];
 
         var actual = WorkflowCrashDumps.JobNames(CommittedWorkflow());

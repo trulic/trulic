@@ -85,12 +85,9 @@ internal static class MatrixCells
     // legal, and the variant carries a payload — a payload-less one never
     // parses as a call, so a cell built from one could not fail.
     //
-    // Excluded, with reasons: a call in a scope that is not a function is
-    // outside this rule (`CallCapabilityAnalyzer` states which scopes and
-    // why), so a cell there would classify as an invariant violation rather
-    // than say anything about this family;
-    // `ContextualCapabilityThreadingTests` and a probe per scope carry that
-    // measurement.
+    // TransitionCapabilityThreadingTests crosses transition hosts, expression
+    // positions, capability relations and spellings. ContextualCapabilityThreadingTests
+    // pins the remaining scopes outside CallCapabilityAnalyzer.
     // ---------------------------------------------------------------------
     private static IEnumerable<MatrixCell> CapabilityScopes()
     {

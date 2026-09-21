@@ -49,11 +49,29 @@ that landed outside the derived population, in the projects the audit declines
 to census and in a surface with no C# classes at all. It is hand-kept end to
 end — no gate reads it, and nothing re-takes its counts — which is the exposure
 this axis names, taken deliberately there because a derived population spanning
-three projects and a TypeScript entry point is a larger mechanism than the
+all test projects and a TypeScript entry point is a larger mechanism than the
 finding justifies. The audit's § "What holds this file" carries that reasoning;
 this row describes the derived half only.
 
 ### Cannot generate the input
+
+A case-insensitive filesystem cannot create sibling folders whose names differ
+only by case. `ModuleNamesFolderModeTests.FolderMode_SiblingFolderCollisions_FollowTheFilesystem`
+checks whether the fixture creates distinct folders and also covers hyphen versus
+underscore collisions. `ModuleIdentityTests.Folders_SiblingsDifferingByCaseOnly_ReportTRULIC2073`
+checks the case-collision rule with explicit paths on every host.
+
+Text edits can leave a fixture unchanged when its newline convention differs
+from the edit pattern. `WorkflowYaml.Fixture` normalizes workflow fixtures before
+edits; `WorkflowCrashDumpTests.FixtureEdits_RemoveTheCreateStep_WithEitherLineEnding`
+checks both newline conventions against the gate's exact refusal.
+
+A probe classification can also absorb a regression when the expected manifest
+changes with the implementation. The four #795 weekday collision probes became
+rejected when a legal temporal member was refused, so the corpus stayed green.
+`MemberSurfaceE2ETests.DateDayOfWeek_WithDeclarationNameCollision_AnalyzesAndEmits`
+independently requires silence and emitted-code compilation across the local or
+imported tag or trait axes.
 
 Two answers, because the axis has two shapes and only one of them has an owner
 to ask.
@@ -121,18 +139,74 @@ criterion this table applies to other classes, executed against its own rows.
 What is left to judgement, and what a wrong row looks like, is stated beside the
 states.
 
+A third shape has no missing input at all. The oracle's input is the
+IMPLEMENTATION'S OWN OUTPUT, so the oracle certifies the implementation's blind
+spot along with its behaviour. `IntrinsicReceiverGridTests` asks Roslyn whether
+a refused pair compiles, and the program it asks about is what
+`ExpressionEmitter` wrote. Roslyn therefore cannot tell "this receiver has no
+such operation" from "the emitter put the Trulic name into C# unchanged".
+
+Measured: the emitter keys its intrinsic lowering on the NAME over emitted text,
+and routes a name written without parentheses through that lowering only when
+`IntrinsicMemberCalls.ZeroArgument` holds — seven of thirty-six. Every other
+name reaches the `MemberAccessExpr` passthrough and emits the receiver followed
+by the Trulic name, which the host rejects on a receiver that CARRIES the member
+exactly as loudly as on one that does not. So 515 of the grid's 1093 refused
+cells asked the host a question about the emitter and read the answer as a fact
+about the receiver table.
+
+The control that makes it visible is one cross, not one more oracle: run the
+positive control — the template typing on a receiver that HAS the member —
+against both spellings. Twenty-nine of seventy-two go red, and that red is the
+finding.
+
+The answer is a BASELINE rather than a second oracle. The 496 argument-taking
+parenless cells are named against #834 and the 19 whose emitted member name is a
+C# keyword against #830, with the mechanism sentence read from
+`InvariantSweepTests` rather than restated, and asserted in both directions: a
+baselined cell that starts compiling fails the build. The member-absence claim
+then reaches only the 578 cells the emitter lowers, and says so in its own name.
+
+Adding an oracle instead is what this instance is a record of. Three rounds each
+strengthened the oracle on the axis just falsified — argument count, then
+argument type, then the set of host codes that count as absence — and each new
+oracle was silent on the axis the next round used, because all three read the
+same emitted text. The fix is an owner, not a check: a receiver-keyed lowering
+table replacing the suffix fallback, which #810's third comment names and which
+is feature-sized.
+
+The grid leaves two crossings unmade, and they are recorded here rather than
+added to it. The receiver SHAPE is always a parameter, so a declaration-rooted
+path (#823) and an alias chain (#631) are reached by probes and by a separate
+alias corpus, not by the grid. And the argument TYPE on a CARRYING receiver is
+not crossed at all:
+the completion table is keyed on the member, so a map's `containsKey` is
+completed with a string and `containsKey(1)` — CS1503, and no Trulic rule — is a
+cell no gate here holds.
+
 ### No executable counterpart
 
-The decision is a **narrow mechanism plus an inventory**, and the narrowness is
-the point. `ProseSeverityClaimTests` makes one prose token class falsifiable —
-a `TRULICNNNN` code beside a severity word must carry the severity its raise
-site declares — reading the claim side from the prose and the declared side
-from the shipping projects' syntax trees. Every population the classifier
-declines is counted against a floor rather than described, with the census
-denominator taken by git so the classifier cannot narrow both sides at once.
-Every other token class and every paraphrase are neither gated nor inventoried;
-[AGENTS.md](../../AGENTS.md) points to the citation gates that define that boundary, and
-`CitationIntegrityTests.Citation_LimitIsRecordedNotHidden` carries the cost of
+The decision is a **set of narrow mechanisms plus an inventory**, and the
+narrowness is the point. `ProseSeverityClaimTests` checks a `TRULICNNNN` code
+beside a severity word against its raise site. `DerivedProseClaimTests` checks
+“N [deliberately] overridable band-2 code(s)” against
+`ConfigSeverityPolicy.IsOverridable`. It also checks “BuiltIn is/as [a]
+[ScalarClass.]Class” against `SymbolTable.AllBuiltInTypeNames` and
+`MatchPatternPolicy.ClassOfType`. Optional backticks and XML `c` wrappers are
+the only markup those two grammars accept.
+
+The derived-claim gate scans tracked C# comments, Trulic source, and Markdown
+under `src/` and `docs/`. A separate filesystem walk bounds that population.
+The severity gate counts each declined population against a floor and takes its
+census denominator from git.
+
+Paraphrases and claims about decisions remain review-only. A measurement claim
+names the test that re-takes it. A pronoun stays in the same sentence as its
+referent, or the sentence repeats the noun. Design-search narration and a
+pronoun whose meaning depends on a neighbouring sentence have no executable
+counterpart. [AGENTS.md](../../AGENTS.md) points to the citation gates that
+define the remaining boundary, and
+`CitationIntegrityTests.Citation_LimitIsRecordedNotHidden` records the cost of
 the paraphrase gate that was declined.
 
 ### Never executed
@@ -147,53 +221,22 @@ separately.
 
 ## May the mutation baseline fail, and at what threshold
 
-**The run may fail. The score may not, and there is no threshold.**
+**A complete compiler-unit-suite score below the configured floor fails.**
 
-The scheduled compiler baseline refuses to publish its badge and table under a
-set of fault modes, each one failing the aggregate job, annotating the mode it raised, and leaving the badge
-at its previous value. Which modes those are is derived from the aggregate's own
-script by
-`MutationBlindSpotMapTests.MapsStrykerFailModes_AreExactlyTheAggregatesOwn` and
-printed in the blind-spot map's `derived:stryker-fail-modes` block; naming them
-again here would be a second copy that no script re-takes.
+Plain `dotnet stryker` applies the compiler config's floor to the whole compiler.
+Targeted and changed-file commands must pass `--break-at 0`; their subset score
+cannot answer for the whole project. The manually dispatched hosted workflow
+does the same for each shard, then applies the config's floor to the combined
+score only after all shards produced scored reports.
 
-The separate Runtime job fails on an invalid report and uploads that report for
-inspection even when the job is red.
+`WorkflowMutationThresholdTests` reads the config and every hosted Stryker
+argument. `WorkflowMutationHonestyTests` executes the aggregate over incomplete,
+below-floor, at-floor, and above-floor reports. The derived refusal modes live in
+the blind-spot map. Runtime keeps a zero floor and only validates its report.
 
-The percentage gates nothing, deliberately, and a threshold can arrive from
-either of two source classes: a Stryker configuration file, or the scheduled
-run's own command line, which beats its selected configuration.
-`WorkflowMutationThresholdTests` holds the decision against both — the workflow
-half as an allowlist over the arguments the run passes, rather than a search for
-the flag whose name is known today. A threshold set by either route fails naming
-this section instead of moving the policy quietly. What that reader takes as an
-invocation is every command whose head is a name the tool manifest declares,
-plus any command naming the tool by package or bare suffix — so moving the run
-behind a wrapper script fails loudly, and a second step running one beside it is
-outside the reading. That class is named so that a job which runs on a
-draft pull request selects it, and `WorkflowDraftGateTests` owns which jobs
-those are: the set is derived over every workflow that a pull request triggers,
-rather than named, and every reading it rests on — the job guards, the `needs`
-closure, and the commands a draft-reachable step runs — refuses a shape it has
-not proven it reads rather than reading it partially. The refusal covers the SET
-OF THINGS READ as well as the values they carry: a disposition table in the shape
-of `WorkflowCrashDumps.RecognizedKeys` answers every workflow, job and step key
-and every argument the command passes, and anything absent fails by name. Refusing
-only unknown values leaves the enumeration one level up, where each shape somebody
-thinks of gets an arm and everything nobody thought of is credited. So this
-decision is the part of the taxonomy that holds on every push, and a draft guard,
-a one-line dependency, an exclusion clause, a step guard or a runsettings file
-added to the job holding it fails by name.
-
-The reason is that the score does not measure what a threshold on it would
-claim to hold. What it does measure is the sentence beside the badge, derived
-from the config in the blind-spot map's `derived:badge-sentence` block and
-compared against the README's copy — not repeated here, for the reason the
-paragraph above gives. A threshold on that number would gate assertion density
-in one project while reading as a claim about the repository, which is the exact
-substitution this taxonomy exists to refuse. Several of the axes above are
-outside what any mutation score can reach in any case: there is no mutant of a
-paragraph, and no mutant of an arm that does not exist.
+The floor is scoped to `Trulic.Compiler` judged by `Trulic.Compiler.Tests`. It
+does not measure the repository, absent behavior, prose, or mutation operators
+Stryker cannot generate. The badge sentence and map state those limits.
 
 ## What holds this file, and what does not
 
@@ -212,7 +255,7 @@ axis arriving moves every sentence that counts them, including one written in
 the same commit as the gate. The mutation answer is held by
 `WorkflowMutationThresholdTests` against both surfaces named in that section —
 and the workflow half is asserted to have EXECUTED, because every Stryker
-argument the scheduled run passes arrives through a matrix reference and a
+argument the hosted run passes arrives through a matrix reference and a
 reader that never expands one reports on an empty command line. That class also pins
 its own membership of the draft-proof CI job, against a filter anchored to a
 namespace prefix, so neither a rename nor a new draft guard can drop it out in

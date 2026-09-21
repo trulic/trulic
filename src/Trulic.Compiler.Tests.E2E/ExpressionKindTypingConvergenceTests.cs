@@ -302,21 +302,20 @@ public class ExpressionKindTypingConvergenceTests
                 Binding: null,
                 BindingNote: "a `with`/construct child in expression position writes a field; the binder "
                     + "positions of the same node in PATTERN position belong to MatchExpr's cell"),
-            ["ItExpr"] = new("declined",
-                "the verify subject keyword. UNSAFE, and filed rather than argued away: "
-                + "`match it(x)` inside a verify row IS analysis-clean and DOES emit CS8510 "
-                + "(the probe below, committed broken). It is not fixed here because "
-                + "ManifestEmitter rewrites with no module set, so this pass cannot determine "
-                + "whether the emitted call is wrapped in Result<,> or DomainOutcome<> — and a "
-                + "WRONG annotation drops a fallback the switch needs, which is strictly worse "
-                + "than a missing one. Tracked by #651",
+            ["ItExpr"] = new("typed",
+                "the verify subject keyword. ManifestEmitter lowers `it(args)` to a call on the "
+                + "function under test BEFORE this pass runs, so the pass types the lowered call "
+                + "and never meets the ItExpr — the phase a resolver runs in must not change its "
+                + "answer (#651). The answer is the EMITTED return shape, so a subject that "
+                + "rejects or emits hands back its wrapper and declines downstream; "
+                + "SubjectApplicationEmissionPhaseE2ETests holds that grid",
                 "module App\n\n"
                 + "pure Flip(b: Boolean): Boolean\n"
                 + "  verify \"it in a match subject\" {\n"
                 + "    (match it(true) { true => false\n      false => true }) == true\n"
                 + "  }\n"
                 + "{\n  return !b;\n}\n",
-                "invariant-violation CS8510",
+                "clean",
                 Binding: null,
                 BindingNote: "the subject keyword is a leaf; applying it to arguments makes a CallExpr, not a binder"),
         };
@@ -410,10 +409,7 @@ public class ExpressionKindTypingConvergenceTests
     /// so an unsafe decline is loud instead of buried in a reason string.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> UnsafeDeclines =
-        new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["ItExpr"] = "#651",
-        };
+        new Dictionary<string, string>(StringComparer.Ordinal);
 
     [Fact]
     public void DecliningIsSafe_ExceptWhereAnIssueSaysOtherwise()
@@ -534,7 +530,7 @@ public class ExpressionKindTypingConvergenceTests
 
     /// <summary>
     /// The premise the ONE name-based classification stands on, pinned rather
-    /// than assumed: a Boolean-returning intrinsic is recognised by its member
+    /// than assumed: an intrinsic is recognised by its member
     /// NAME, which is only safe because no user-declared name can collide with
     /// one. Every declared-name position in the grammar requires a
     /// <c>TypeIdentifier</c> — a capitalized name — and every intrinsic is
@@ -555,7 +551,7 @@ public class ExpressionKindTypingConvergenceTests
     [InlineData("alias", "module App\n\ntype {0}: Boolean\n")]
     public void IntrinsicNamesCannotBeUserDeclared(string position, string template)
     {
-        var names = Trulic.Compiler.Analysis.IntrinsicMemberCalls.BooleanResultNames;
+        var names = Trulic.Compiler.Analysis.IntrinsicMemberCalls.All;
         Assert.NotEmpty(names);
 
         foreach (var name in names)
@@ -563,7 +559,7 @@ public class ExpressionKindTypingConvergenceTests
             var failure = Record.Exception(
                 () => TrulicParser.Parse(string.Format(CultureInfo.InvariantCulture, template, name)));
             Assert.True(failure is ParseException,
-                $"The grammar now admits `{name}` in {position} position. The Boolean-intrinsic "
+                $"The grammar now admits `{name}` in {position} position. Intrinsic "
                 + "classification reads a member NAME and is only sound because no user-declared "
                 + "name can collide with one — resolve the callee instead of trusting the name.");
         }

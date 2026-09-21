@@ -359,9 +359,9 @@ public class EntityEmitterTests
     }
 
     [Fact]
-    public void ExampleDescription_WithXmlSignificantChars_IsEscapedInDocComment()
+    public void ExampleDoc_WithXmlSignificantChars_IsEscapedInDocComment()
     {
-        // #503 (related sites): example names/descriptions flow into an XML
+        // #503 (related sites): example names/docs flow into an XML
         // <summary>; XML-significant characters must be escaped or the
         // generated doc comment is malformed.
         var module = TrulicParser.Parse("""
@@ -369,21 +369,19 @@ public class EntityEmitterTests
             entity Account {
               Id: Uuid
 
+              /// a < b & c
               example Standard {
                 Id: "11111111-1111-1111-1111-111111111111"
               }
             }
             """);
         var decl = module.Declarations.OfType<EntityDecl>().First();
-        decl = decl with
-        {
-            Examples = [decl.Examples[0] with { Description = "a < b & c" }],
-        };
 
         var code = EntityEmitter.Emit(decl, ["Id"]);
 
         Assert.Contains(
             "/// <summary>Example: Standard - a &lt; b &amp; c</summary>",
             code);
+        Assert.Contains("<c>Standard</c> — a &lt; b &amp; c", code);
     }
 }

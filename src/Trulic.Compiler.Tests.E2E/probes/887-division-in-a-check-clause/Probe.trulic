@@ -1,13 +1,7 @@
 module Probe
 
-// A GAP, committed so it cannot go quiet. The zero rule walks function BODIES
-// and nothing else, so the divisor in this `check` clause is never guarded:
-// `compile check` passes, `compile verify` exits 0, and a caller passing
-// `b = 0.0` throws. The same division one line lower, in the body, is refused.
-//
-// Every sibling rule takes its roots from `CodeRootEnumerator`, which yields
-// check conditions too. Closing it is a root-set change with its own blast
-// radius — tracked as #887.
+// A function check is an executable root. The zero rule must report this
+// divisor before emitted validation code can divide by zero (#887).
 error E {
   Bad
 }

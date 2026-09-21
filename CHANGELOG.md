@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`compile verify` discharges proofs, conjectures and module VCs on a bounded SMT pool (#1014).** The CLI defaults to the available processor count; `verify.maxParallelSmt` overrides it. The LSP keeps its conservative default; see [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md#worker-pool--min8-processorcount---1-configurable-single-pool). Cache reads and write-back stay on the coordinating thread. Verdicts, states and result order stay the same; see `Examples_Corpus_ParallelDischarge_MatchesSequential_OrderAndVerdicts`.
+- **`compile mutate` accepts `--max-parallel <N>` (#1014).** The runner already bounded variant work by `ProcessorCount` with no CLI knob. The new option pins the bound; result order does not change. The default stays `ProcessorCount`.
+- **The member surface is closed (`TRULIC2123`, #739).** Member access now
+  resolves only declared Trulic fields, intrinsics, and Trulic functions.
+  Unknown host properties no longer pass through to generated C#. Unknown
+  calls keep `TRULIC2002`; aliases, `.Value`, and the supported temporal API
+  remain available. **Breaking:** replace host member access with a declared
+  Trulic operation.
 - **`compile verify --fail-on` adds to the default failing set; `--fail-on-only`
   replaces it.** The option built the set from its tokens alone, so
   `--fail-on refused` — a request for a stricter gate — dropped `failed` and
@@ -153,6 +161,84 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The conjecture sampler's interpreter reads a `match` (#897).** The SMT tier
+  gained a `MatchExpr` case, and the sampler did not, so one claim written as
+  both a `proof` and a `conjecture` got a green proof and a red conjecture. The
+  interpreter now evaluates a `match` first-match over the value kinds it draws:
+  a literal pattern and the wildcard, with a `when` guard evaluated after the
+  pattern and an arm body that is an expression or a block. A guard and a body
+  read the subject by the name its declaration gave it, because Trulic has no
+  arm-local binding pattern. A conjecture whose binding is a union is still refused at the BINDING,
+  with the missing generator named (#279) — the sampler draws no union value, so
+  a union subject never reaches the match. A pattern form the interpreter does
+  not read is `Unverified` with the form named, never a counter-example.
+
+- **`compile mutate` derives a variant from a `match` arm's result
+  (`MatchArmResultStep`, #755 gap 3).** The v1 catalog stepped a zero-payload
+  union variant only in a decision-table output cell, so a module that writes
+  its decisions as `match` arms derived no variant at all and its mutation gate
+  exited 0 without asserting anything. An arm whose result is a zero-payload
+  variant of an enumerable union now steps to the next declared zero-payload
+  variant, cyclically — the same step, at the other construct that writes one
+  result per branch. A payload-carrying result, a literal, a call and a name the
+  arm pattern binds all decline. The run artifact's schema moves to `0.5`.
+
+- **`TRULIC2122` refuses an intrinsic member the receiver's type does not
+  carry (#810, #979).** Every intrinsic name was reserved for every receiver,
+  so `m.add(1)` over a `Map` and `xs.at` over a `List` passed `compile check`
+  and reached the host as CS1061. `IntrinsicReceivers` now owns the receiver
+  axis, composed from the three tables that state it, and the refusal names the
+  receiver's type, the member, and what that type does carry: `'add' is not a
+  member of 'Map'. 'Map' carries all, any, contains, containsKey, drop, every
+  and 18 more (the reference lists them).` A near miss is pointed at, both ways,
+  so `xs.containsKey` on a list reaches `contains` and `m.contains` on a map
+  reaches `containsKey`. The rule reads the RECEIVER and not the argument, so a
+  member the host resolves for one argument shape and not another is admitted
+  and the wrong shape stays the host's: a map's ELEMENT is an entry, so
+  `m.any(kv => m.contains(kv))` runs and `m.contains(key)` is still CS1929. An alias is judged by the type
+  it refines and the message names both — `'keys' is not a member of 'Email', an
+  alias over 'String'`. A receiver the binder does not type is not judged, and two
+  neighbouring codes keep their cells: a `Bytes` receiver stays `TRULIC2118`,
+  and the CALL spelling of a time member stays `TRULIC2111`. Its PARENLESS
+  spelling had no owner at all — `xs.at` on a list, and `d.at` on a byte string,
+  both passed check and named a host member that does not exist. Both rules now
+  subtract that neighbour by SPELLING rather than by name, so `TRULIC2122` takes
+  the first and `TRULIC2118` the second. `TRULIC2120` stays the call-contract
+  code: arity, argument type, call form and equality on a member the receiver
+  carries. No program that compiled before is
+  refused. A refused cell the emitter LOWERS is offered to Roslyn with its
+  argument list completed from the same table the rule reads, and the host must
+  refuse it for the MEMBER's absence rather than for an argument count or an
+  argument type — `IntrinsicReceiverGridTests.ARefusedCell_IsAProgramTheHostRefusesToo`
+  holds that. The rest of the refused cells are the parenless spelling of an
+  argument-taking member, which the emitter writes into C# unchanged, so the
+  host's objection there is `#834`'s and `#830`'s rather than this rule's. Those
+  cells are baselined against the two, with the mechanism read from the
+  invariant sweep's own list, and
+  `IntrinsicReceiverGridTests.EveryTemplate_TypesOnAReceiverThatCarriesTheMember`
+  fails the day one of them compiles.
+  `docs/testing/unfalsifiable-surface-taxonomy.md` records why the answer is a
+  baseline and not one more oracle: emit → Roslyn reads the emitter's own output,
+  so it certifies the emitter's blind spot along with the table. The sequence
+  members bind over a
+  `String` and a `Map` through the host's own sequence type, and `add` shifts an
+  `Instant`, a `DateTime`, a `Time` and a `Duration` by a `Duration`, so all of
+  those stay legal; §3.12 records that a sequence member's result on a `String`
+  or a `Map` is a host sequence no Trulic type names. The
+  reference's Receiver column is generated from the table, so §3.12 can no
+  longer document a member a receiver does not have; §3.9 said a map does not
+  carry `contains` and now says what it does carry it FOR, and a `Map` carries
+  no `add` at all (it inserts with `set`).
+- **String, List, and Map values have seven new intrinsic operations.**
+  `String.startsWith` and `String.endsWith` compare ordinal code points.
+  `String.slice(start, count)` clamps both bounds and counts Unicode code
+  points. `List.last` returns an `Option`. `List.distinct()` keeps the first
+  value under declared equality. `List.flatten` removes one list level.
+  `Map.remove(key)` returns a new map and accepts an absent key. The binder
+  reports `TRULIC2120` when a receiver, argument, call form, or equality
+  contract is invalid. Mutation analysis now perturbs each operation. The
+  mutation-run artifact schema is `0.3` because its operation enum adds
+  `IntrinsicCallReplacement`.
 - **`TRULIC2119` refuses a call whose `contextual` callee needs a capability the
   caller does not hold.** A capability is a parameter, so a call must supply it,
   and only the caller's own `using [...]` clause can. A `pure` caller holds
@@ -186,12 +272,120 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parenless `d.take` both report it, and a name a byte string does not carry
   is refused in either spelling too. Each member that takes an argument takes
   an `Integer`, so a wider number is refused where it stands rather than
-  reaching the host. A time member on a byte string stays `TRULIC2111`, which
-  names the types the member does live on. An alias over `Bytes` carries the
-  same members at any chain depth.
+  reaching the host. The temporal rule reads a CALL, so a time member CALLED on
+  a byte string stays `TRULIC2111`, which names the types the member does live
+  on; the parenless spelling is this rule's, and reports `TRULIC2118`. An alias
+  over `Bytes` carries the same members at any chain depth.
 
 ### Fixed
 
+- Sampled counterexamples use invariant numeric text on every locale.
+- LSP hover Markdown uses LF line endings on every host.
+
+- **A transition target's payload is checked, and it lowers (#979).**
+  `Draft => Cancelled(reasn)` passed `compile check` and reached the host
+  compiler as a raw CS0103. Two owners walked an arrow's guards and its `with`
+  updates and skipped the target: `UndefinedReferenceAnalyzer`, so a name that
+  resolved to nothing was never reported, and `UfcsRewriter`, so a name that DID
+  resolve emitted verbatim — `Cancelled(Note)` over a host field, and
+  `Cancelled(Describe(reason))` over a module function, both CS0103.
+  `Binding.CodeRootEnumerator` already roots the payload as executable code.
+  Both owners now read it. An argument that names nothing is **TRULIC2002** at
+  the argument — the same error the name gets in any other position — and an
+  argument that names a field, a capability or a parameter, or that calls a
+  function the module binds, lowers and runs. The target's NAME stays the state owner's: **TRULIC2006** and
+  **TRULIC2066** answer for it, so one typo is not reported twice.
+- **`self.<field>` is a legal read in a transition arrow, and `self` alone is
+  not a value.** The emitted entry method takes the host as a parameter named
+  `self`, so the written-out receiver lowers wherever the bare field does. The
+  arrow scope carried the bare names only, which refused the explicit spelling
+  in a guard and in a `with` update with **TRULIC2002**. What may follow the dot
+  is a question about the HOST TYPE, and #658 settled it: a name resolves on a
+  receiver when it is one of the receiver's fields, or a function the emitted
+  form accepts there — lowered to `F(receiver, …)`, or reached through a trait
+  the receiver implements. `UfcsRewriter.MembersResolvingOn` is that answer, and
+  the analyzer KEEPS it rather than rewriting `self.X` to a bare `X` for the
+  arrow's scope to resolve a second time. `self.Summarize()` over
+  `pure Summarize(o: Order)` and `self.Shout()` over `pure Shout(n: Named)` are
+  therefore calls the arrow makes; `self.<parameter>`, `self.<capability>` and
+  `self.<unknown>` are refused, each with a reason of its own and reported at the
+  MEMBER rather than at `self`, which is the token the author wrote correctly.
+  `SelfReceiverMemberAgreementTests` crosses the builder's answer against an
+  independent oracle — the same member spelled on an ordinary parameter of the
+  host type, where the arrow's rule never runs at all. The receiver ITSELF stays
+  a name no slot has a type for: `Cancelled(self)`, `check self == …` and
+  `Cancelled(Describe(self))` are **TRULIC2002**. **Breaking:** the last of those
+  lowered and ran before this walk reached the target payload, so an arrow that
+  passed the bare receiver to a function taking the host now fails
+  `compile check` (`probes/994-bare-self-as-an-argument`).
+  Five limits ride with the answer, and each is the emitter's rather than this
+  walk's. A field is a read and not a call target, because the answer carries
+  the member's KIND. A `contextual` callee taking the host first is not reached
+  through the receiver: it emits as an extension method carrying capabilities
+  the arrow's lowering supplies none of
+  (`probes/994-transition-self-calls-a-contextual-function`). A callee whose
+  first parameter is an ALIAS of the host is not reached either, because the
+  UFCS spelling does not lower through an alias for ANY receiver — the same
+  spelling on an ordinary parameter reaches the host compiler as CS1061
+  (`probes/994-transition-self-calls-an-alias-first-function`). A GENERIC host
+  reaches none of its host-first functions, because the receiver's type is the
+  host's bare name and a signature may only mention a concrete instantiation —
+  `TRULIC2091` forbids a generic function — so the two never meet structurally
+  (`probes/994-transition-self-on-a-generic-host`). And a member a transition
+  parameter or a capability shadows by name is WITHHELD.
+  **Breaking:** that last one refuses an arrow that compiled before, where the
+  shadowing parameter and the field share a type. Its cause is the typing owner
+  rather than this walk: `Binding.ExpressionTypes.PeelValueAccess` peels the
+  receiver to a bare name the parameter has already won, so admitting the
+  spelling would ship a program the equality rule types from the PARAMETER and
+  the emitter types from the FIELD. Binding `self` in the arrow's scope — the
+  change that would stop the peel — costs the SMT tier its decision-table
+  narrowing over `self.<field>` columns, which the three
+  `DecisionTableGeneratorTests` narrowing properties measure as Verified →
+  Refused, so the withhold is kept and recorded
+  (`probes/994-transition-self-path-shadowed-by-a-parameter`).
+  Writing through the receiver is a question the language does not answer —
+  `with { self.Note: … }` reads its path as field names that no walk validates,
+  and only the host compiler refuses the emitted update
+  (`probes/994-transition-self-path-with-update`). A REJECTING call in an arrow
+  is another: `compile check` passes and the emitted C# does not compile, in the
+  payload and in the guard alike, because `TRULIC2027` walks function bodies and
+  a transition entry carries no rejects clause for the rule to compare against
+  (`probes/994-a-rejecting-call-in-an-arrow`).
+- **An expression-shaped match arm body is checked (#594).**
+  `match s { Point => zzzUndefined  _ => 0 }` passed `compile check` while the
+  block-bodied spelling of the same arm was refused. `ParseMatchArmBody` wraps a
+  plain expression arm in an `ExprStatement`, and the undefined-reference walk
+  reached no statement at all, so every name under such an arm went unchecked at
+  every position the analyzer reads. The walk now routes a node it does not name
+  to the statement walk, which is also what makes a `match` inside a transition
+  target payload reachable. The issue asked for a warning-first rollout; the
+  corpus sweep over `examples/`, `stdlib/`, `patterns/`, `samples/`, the
+  dogfooded modules and every probe moves one verdict, which is the probe #594
+  filed, so the rule ships as the error it always was in the block-bodied
+  spelling. **Breaking:** a downstream tree with a typo under an
+  expression-shaped arm now fails `compile check` instead of the host compiler.
+- **Branch results retain their owned type through intrinsic and UFCS calls.**
+  An `if`, `match`, or decision table now supplies a result type when every
+  branch resolves to the same declaration and nested arguments. Match arms and
+  table rows use their binder-owned payload scope. A known intrinsic keeps its
+  identity when an argument conversion cannot be planned, so emission stops at
+  that intrinsic instead of treating it as a declared host member. Qualified
+  example fields also retain their generic type arguments.
+- **Expression results preserve their owned type through later consumers.**
+  A `with` expression keeps its base type, and established operators keep their
+  built-in result identity. List literals infer built-in numeric widening in
+  either order. Alias/base mixtures name each compatible direct `List<T>`
+  target. Other known mixtures require compatible elements or a compatible
+  direct target. Untargeted known mixtures report `TRULIC2121`.
+- **Type identity now survives intrinsic binding and boundary-parser emission.**
+  The binder keeps each built-in, declaration, type parameter, and nested type
+  argument tied to its declaring module. Intrinsic analysis, emission,
+  mutation, completion, and governed-write checks consume the same resolved
+  site facts. Boundary parsers use that identity for scalar, collection,
+  generic, and alias-base dispatch. Generated parse calls now qualify their
+  declared target, including scalar and list fields that share the target
+  type's name (#731).
 - **A comparison pattern's operand stopped at its head, and a labelled `check`
   lost its label to a parenthesis (#979, #880).** Two productions read less than
   the author wrote.
@@ -239,6 +433,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     TRULIC2117, and a second pass moved the bytes again. The printer now asks
     the parser's own question of the first token it is about to write, and
     parenthesizes a condition that question claims. One rule, both directions.
+- **A `with` update laundered a governance tag (#979).** `u with { Note:
+  u.Email }` moved `@PII` data into an untagged field and reported nothing,
+  while the same flow written as a construction drew `TRULIC2023`. The
+  propagation check ran for a construction only. One check now answers both
+  spellings, so an update draws the diagnostic at its own site, with the same
+  message and the same severity. The check reads the declared type of the
+  updated value to name the fields the update writes, and where no declared
+  type answers it reports nothing rather than name a type it did not resolve.
+  A `with` update inside a transition arrow or a projection handler is still
+  silent, because taint analysis walks a module's functions and nothing else;
+  `probes/979-a-with-update-in-a-transition-arrow` measures that.
 - **`Decimal` overflow reached no verdict, in either tier (#979, #910).** A
   `Decimal` throws when a result leaves its range, and neither tier said so.
   - **A conjecture over an overflowing body ended the run.** The sampler caught

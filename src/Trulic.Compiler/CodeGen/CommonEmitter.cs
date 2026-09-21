@@ -93,7 +93,10 @@ public static class CommonEmitter
     /// <para>
     /// Scoped to these two names ON PURPOSE. <c>Instant</c>, <c>Date</c>,
     /// <c>Boolean</c> and the rest behave the same way and predate this tier.
-    /// That is #653's family, and #812 tracks this arm. A partial close would
+    /// That is #653's family, and #812 tracks this arm. MemberSurfaceAnalyzer
+    /// now refuses declaration-owned member paths when this table still maps
+    /// their owner to a host scalar. Type positions and imported-name
+    /// ambiguity remain separate #653 routes. A partial emitter close would
     /// make an imported <c>shape Zone</c> legal while an imported
     /// <c>shape Boolean</c> stays broken. #653's scalar-ABI half needs its own
     /// tier. There the built-in maps to <c>bool</c>, <c>string</c> or
@@ -182,6 +185,7 @@ public static class CommonEmitter
             // rule and the boundary parser both call this method. No text
             // reaches a TimeSpan through a looser reading.
             ["Duration"] = "TrulicDuration.Parse({0})",
+            ["Collation"] = "Trulic.Runtime.Collation.For({0})",
         };
 
     private const string InvariantCulture = "System.Globalization.CultureInfo.InvariantCulture";
@@ -191,7 +195,7 @@ public static class CommonEmitter
     /// set from the owner rather than scrape it out of a consumer's source.
     /// </summary>
     public static System.Collections.Generic.IEnumerable<string> StringLiteralScalarNames =>
-        StringLiteralScalars.Keys;
+        StringLiteralScalars.Keys.Where(name => !Analysis.Capabilities.IsCapabilityOnlyType(name));
 
     /// <summary>
     /// The C# type a string literal in a <paramref name="trulicType"/> position
@@ -230,7 +234,12 @@ public static class CommonEmitter
     /// lowers to a host primitive" and "this name happens to spell one".
     /// </para>
     /// </summary>
-    public static bool IsHostScalarType(string csType) => HostScalarTypes.Contains(csType);
+    public static bool IsHostScalarType(string csType) =>
+        HostScalarTypes.Contains(csType)
+        && !Analysis.Capabilities.Declared.Any(capability =>
+            Analysis.Capabilities.DeclaredType(capability) is { } type
+            && Analysis.Capabilities.IsCapabilityOnlyType(type.Name)
+            && string.Equals(MapType(type.Name), csType, System.StringComparison.Ordinal));
 
     /// <summary>
     /// The built-in TRULIC names the scalar ABI lowers to a different host
@@ -245,7 +254,7 @@ public static class CommonEmitter
     /// </para>
     /// </summary>
     public static System.Collections.Generic.IReadOnlyList<string> HostMappedScalarNames =>
-        HostMapped;
+        HostMapped.Where(name => !Analysis.Capabilities.IsCapabilityOnlyType(name)).ToArray();
 
     private static readonly System.Collections.Generic.List<string> HostMapped = new();
 
@@ -323,6 +332,37 @@ public static class CommonEmitter
         return baseName;
     }
 
+    internal static string ResolveBoundType(
+        Analysis.BoundType type,
+        Func<string, string?> declaringNamespace)
+    {
+        string Recurse(Analysis.BoundType argument) =>
+            ResolveBoundType(argument, declaringNamespace);
+
+        var arguments = type.TypeArguments.Count == 0
+            ? string.Empty
+            : $"<{string.Join(", ", type.TypeArguments.Select(Recurse))}>";
+        return type.Identity switch
+        {
+            Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" }
+                when type.TypeArguments.Count == 1 => $"Option<{Recurse(type.TypeArguments[0])}>",
+            Analysis.BoundTypeIdentity.BuiltIn { Name: "Result" }
+                when type.TypeArguments.Count == 2 =>
+                $"Result<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
+            Analysis.BoundTypeIdentity.BuiltIn { Name: "List" }
+                when type.TypeArguments.Count == 1 => $"TrulicList<{Recurse(type.TypeArguments[0])}>",
+            Analysis.BoundTypeIdentity.BuiltIn { Name: "Map" }
+                when type.TypeArguments.Count == 2 =>
+                $"TrulicMap<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
+            Analysis.BoundTypeIdentity.BuiltIn builtIn =>
+                TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(builtIn.Name) + arguments,
+            Analysis.BoundTypeIdentity.Declared declared =>
+                $"global::{declaringNamespace(declared.ModuleName) ?? declared.ModuleName}.{declared.Name}{arguments}",
+            Analysis.BoundTypeIdentity.TypeParameter parameter => parameter.Name + arguments,
+            _ => throw new InvalidOperationException("Unknown bound type identity."),
+        };
+    }
+
     /// <summary>
     /// The C# value type a contextual capability lowers to. The set is closed
     /// (Moment/CauseId); <c>object</c> is an unreachable fallback. <c>Seed</c>
@@ -333,6 +373,7 @@ public static class CommonEmitter
     {
         "Moment" => "DateTimeOffset",
         "CauseId" => "Guid",
+        "Collation" => "Trulic.Runtime.Collation",
         _ => "object"
     };
 
@@ -811,12 +852,17 @@ public static class CommonEmitter
                     sb.AppendLine($"{indent}/// <list type=\"bullet\">");
                     foreach (var bullet in bullets.Bullets)
                     {
-                        var body = bullet.CodeFragment is null
-                            ? EscapeXmlText(bullet.Description)
+                        var prefix = bullet.CodeFragment is null
+                            ? ""
                             : bullet.Description.Length == 0
                                 ? $"<c>{EscapeXmlText(bullet.CodeFragment)}</c>"
-                                : $"<c>{EscapeXmlText(bullet.CodeFragment)}</c> — {EscapeXmlText(bullet.Description)}";
-                        sb.AppendLine($"{indent}///   <item><description>{body}</description></item>");
+                                : $"<c>{EscapeXmlText(bullet.CodeFragment)}</c> — ";
+                        AppendXmlDocText(
+                            sb,
+                            indent,
+                            $"  <item><description>{prefix}",
+                            bullet.Description,
+                            "</description></item>");
                     }
                     sb.AppendLine($"{indent}/// </list>");
                     break;
@@ -825,6 +871,22 @@ public static class CommonEmitter
         sb.AppendLine($"{indent}/// </remarks>");
 
         return sb.ToString();
+    }
+
+    internal static void AppendXmlDocText(
+        StringBuilder sb,
+        string indent,
+        string prefix,
+        string text,
+        string suffix)
+    {
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var before = i == 0 ? prefix : "";
+            var after = i == lines.Length - 1 ? suffix : "";
+            sb.AppendLine($"{indent}/// {before}{EscapeXmlText(lines[i].TrimEnd('\r'))}{after}");
+        }
     }
 
     /// <summary>Renders a single <c>condition rejects target — because</c>

@@ -1,0 +1,10 @@
+module P622.Grades
+
+union Grade {
+    Pass
+    Fail
+}
+
+union Ev {
+    Scored(G: Grade)
+}

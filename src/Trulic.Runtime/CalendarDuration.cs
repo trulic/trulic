@@ -23,10 +23,9 @@ namespace Trulic.Runtime;
 /// shifted month does not have.
 /// </para>
 /// <para>
-/// The component properties are public because a struct with no readable parts
-/// is not a value. Reading one off a <c>CalendarDuration</c>-typed receiver in
-/// a rule is untyped member access, which is #739 and reaches <c>String</c>,
-/// <c>Decimal</c> and <c>Zone</c> the same way.
+/// The component properties are public because generated code needs the host
+/// representation. They are outside the Trulic surface. MemberSurfaceAnalyzer
+/// reports <c>TRULIC2123</c> when a rule reads one from a value (#739).
 /// </para>
 /// </summary>
 public readonly struct CalendarDuration : IEquatable<CalendarDuration>, IFormattable

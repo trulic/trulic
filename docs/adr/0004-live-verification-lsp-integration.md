@@ -46,8 +46,8 @@ defined, on the substrate ADR-0003 widened to module-level claims:
 - The benchmark shape that enforces the latency SLO.
 
 It does **not** re-decide the runtime substrate (ADR-0002), the claim
-catalog or tier metadata source (ADR-0003), the proof cache key (#207's
-`{logicHash, trulicVersion}`), or the `verify` / `proof` / `conjecture`
+catalog or tier metadata source (ADR-0003), the proof cache key (ADR-0002's
+`{logicHash, toolchainVersion}`), or the `verify` / `proof` / `conjecture`
 language surface (#200).
 
 ## Decisions
@@ -94,8 +94,8 @@ The targeting key is `LogicHasher.ComputeTargetHashes` (`Trulic.Compiler`).
 On each `ApplyEdit`, the driver recomputes the target-hash map; for every
 FQN whose hash changed, every verify/proof/conjecture/module-VC whose
 `TargetFunction == FQN` is marked dirty and queued for the scheduler.
-Unaffected entries hit the `{logicHash, trulicVersion}` proof-discharge
-cache (#207) and skip execution.
+Unaffected entries hit the `{logicHash, toolchainVersion}` proof-discharge
+cache (#207, ADR-0002) and skip execution.
 
 The #42 trace fingerprint serves a different question — distinct execution
 traces per verify (TRULIC3005) — and is not used for targeting. The issue
@@ -164,13 +164,25 @@ concrete location and a second consumer.
 ### Worker pool — `min(8, ProcessorCount - 1)`, configurable, single pool
 
 The scheduler owns one worker pool whose default size is
-`Math.Min(8, Math.Max(1, Environment.ProcessorCount - 1))`. The cap at 8
+`VerificationScheduler.DefaultWorkerCount` (`Math.Min(8, Math.Max(1, Environment.ProcessorCount - 1))`).
+The cap at 8
 is an isolation guarantee, not a performance limit: each Z3 context
 allocates 50–200 MB, and uncapped parallelism on high-core dev workstations
 causes the LSP process to experience GC thrashing, eating into the < 100 ms P50 budget on
 *unrelated* code paths. Steady-state typing rarely saturates the pool;
 the cap matters most at cold-cache moments where dozens of proofs queue
 at once.
+
+`compile verify` instead defaults to the available processor count through
+`SmtParallelism.DefaultWorkerCount`. Batch verification prioritizes throughput;
+the editor cap protects interactive work. This permits more concurrent solver
+memory in the CLI. `verify.maxParallelSmt` remains the explicit limit for hosts
+that need it. `SmtWorkSchedulerTests` and `VerificationSchedulerTests` pin the
+separate defaults. `VerifyRunner` reads
+`verify.maxParallelSmt` and passes it to `ProofConjectureDispatcher` and
+`ModuleVcGenerator`. Cache reads and write-back stay on the coordinating
+thread. The incremental LSP driver keeps degree 1 inside one
+`ExecuteEntries` call so the scheduler pool does not nest.
 
 `trulic.json` exposes `"verify": { "maxParallelSmt": <int> }` for adopters
 who want different sizing. The single-pool decision (rather than a
@@ -349,7 +361,7 @@ real workspace + scheduler for the harness.
 - **ADR-0002** — unified verification runtime; this ADR's substrate.
 - **ADR-0003** — whole-module VCs and the `VcTier` metadata channel this
   ADR's scheduler consumes.
-- **#207** — proof-discharge cache; the `{logicHash, trulicVersion}` key
+- **#207** — proof-discharge cache; the `{logicHash, toolchainVersion}` key
   is the cache-hit primitive the scheduler relies on for instant cache
   short-circuit.
 - **#42** — trace fingerprinting; orthogonal to targeting (serves

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Threading;
 using Microsoft.Z3;
 
 namespace Trulic.Verification.Smt;
@@ -36,6 +37,8 @@ namespace Trulic.Verification.Smt;
 /// </remarks>
 internal static class SolverBounds
 {
+    private static readonly AsyncLocal<Action<Context, SolverExperimentTarget>?> ExperimentSetup = new();
+
     /// <summary>
     /// Work units a single query may consume — a budget, not a conversion from
     /// a duration. The units a second of solving buys vary by query family, so
@@ -105,9 +108,38 @@ internal static class SolverBounds
         ArgumentNullException.ThrowIfNull(ctx);
 
         var solver = ctx.MkSolver();
+        if (ExperimentSetup.Value is { } setup)
+        {
+            var target = new SolverExperimentTarget(solver);
+            setup(ctx, target);
+            solver = target.Solver;
+        }
         using var p = Bounds(ctx, rlimitOverride);
         solver.Parameters = p;
         return solver;
+    }
+
+    /// <summary>Replaces solver construction within one benchmark or test scope.</summary>
+    internal static IDisposable UseSolverSetupForExperiment(
+        Action<Context, SolverExperimentTarget> setup)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+
+        var previous = ExperimentSetup.Value;
+        ExperimentSetup.Value = setup;
+        return new ExperimentScope(previous);
+    }
+
+    internal sealed class SolverExperimentTarget(Solver solver)
+    {
+        internal Solver Solver = solver;
+
+        public void Replace(Solver replacement)
+        {
+            ArgumentNullException.ThrowIfNull(replacement);
+            Solver.Dispose();
+            Solver = replacement;
+        }
     }
 
     /// <summary>An <see cref="Optimize"/> that is bounded before any caller sees it.</summary>
@@ -133,5 +165,18 @@ internal static class SolverBounds
         p.Add("rlimit", EffectiveRlimit(rlimitOverride));
         p.Add("timeout", BackstopTimeoutMs);
         return p;
+    }
+
+    private sealed class ExperimentScope(
+        Action<Context, SolverExperimentTarget>? previous) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            ExperimentSetup.Value = previous;
+            _disposed = true;
+        }
     }
 }

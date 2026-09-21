@@ -257,6 +257,102 @@ public sealed class StringSemanticsE2ETests
     }
 
     [Fact]
+    public void StartsWithAndEndsWith_AreOrdinalAndTotal()
+    {
+        var assembly = LoadAssembly("""
+            module Test.StrEdges
+
+            pure Starts(s: String, prefix: String): Boolean
+              verify "matches an ordinal prefix" { ("SE123", "SE") == true }
+            {
+              return s.startsWith(prefix);
+            }
+
+            pure Ends(s: String, suffix: String): Boolean
+              verify "matches an ordinal suffix" { ("invoice.PDF", ".PDF") == true }
+            {
+              return s.endsWith(suffix);
+            }
+            """);
+        var functions = assembly.GetType("Test.StrEdges.StrEdgesFunctions")!;
+        var starts = functions.GetMethod("Starts")!;
+        var ends = functions.GetMethod("Ends")!;
+
+        Assert.True((bool)starts.Invoke(null, ["SE123", ""])!);
+        Assert.False((bool)starts.Invoke(null, ["SE", "SE123"])!);
+        Assert.False((bool)starts.Invoke(null, ["straße", "STR"])!);
+        Assert.True((bool)ends.Invoke(null, ["SE123", ""])!);
+        Assert.False((bool)ends.Invoke(null, ["123", "SE123"])!);
+        Assert.False((bool)ends.Invoke(null, ["invoice.pdf", ".PDF"])!);
+    }
+
+    [Fact]
+    public void Slice_UsesCodePointStartAndCount_WithClampedBounds()
+    {
+        var slice = LoadFunction("""
+            module Test.StrSlice
+
+            pure Slice(s: String, start: Integer, count: Integer): String
+              verify "reads an IBAN country code" { ("SE355000", 0, 2) == "SE" }
+            {
+              return s.slice(start, count);
+            }
+            """, "Test.StrSlice.StrSliceFunctions", "Slice");
+
+        Assert.Equal("😀b", (string)slice.Invoke(null, ["a😀bc", 1L, 2L])!);
+        Assert.Equal("a😀bc", (string)slice.Invoke(null, ["a😀bc", 0L, 5L])!);
+        Assert.Equal("", (string)slice.Invoke(null, ["abc", 9L, 2L])!);
+        Assert.Equal("bc", (string)slice.Invoke(null, ["abc", 1L, 99L])!);
+        Assert.Equal("", (string)slice.Invoke(null, ["abc", 1L, 0L])!);
+        Assert.Equal("", (string)slice.Invoke(null, ["abc", 1L, -1L])!);
+        Assert.Equal("ab", (string)slice.Invoke(null, ["abc", -2L, 2L])!);
+        Assert.Equal("", (string)slice.Invoke(null, ["", 0L, 2L])!);
+
+        var whole = LoadFunction("""
+            module Test.StrWhole
+
+            pure Whole(s: String): String
+              verify "whole range" { ("a😀bc") == "a😀bc" }
+            {
+              return s.slice(0, s.length);
+            }
+            """, "Test.StrWhole.StrWholeFunctions", "Whole");
+        Assert.Equal("a😀bc", (string)whole.Invoke(null, ["a😀bc"])!);
+    }
+
+    [Fact]
+    public void Slice_ResultType_ComposesWithAStringReceiverFunction()
+    {
+        var function = LoadFunction("""
+            module Test.StrSliceChain
+
+            type Code: String
+
+            pure IsCountryCode(value: String): Boolean
+              verify "accepts two code points" { ("SE") == true }
+            {
+              return value.length == 2;
+            }
+
+            pure HasCountryCode(value: Code): Boolean
+              verify "slice result composes" { ("SE355000") == true }
+            {
+              return value.slice(0, 2).IsCountryCode();
+            }
+            """, "Test.StrSliceChain.StrSliceChainFunctions", "HasCountryCode");
+        var codeType = function.DeclaringType!.Assembly.GetType("Test.StrSliceChain.Code")!;
+        var fromString = codeType
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(method => method.Name == "op_Implicit"
+                && method.ReturnType == codeType
+                && method.GetParameters() is [{ ParameterType: var parameter }]
+                && parameter == typeof(string));
+
+        Assert.True((bool)function.Invoke(null, [fromString.Invoke(null, ["SE355000"])!])!);
+        Assert.False((bool)function.Invoke(null, [fromString.Invoke(null, ["S"])!])!);
+    }
+
+    [Fact]
     public void AstralLiteral_RoundTripsThroughEmission()
     {
         var thumb = LoadFunction($$"""
@@ -296,9 +392,9 @@ public sealed class StringSemanticsE2ETests
             }
 
             pure ByName(people: List<Person>): List<Person>
-              verify "sorts by name" {
-                ([Person { Name: "b" }, Person { Name: "a" }])
-                  == [Person { Name: "a" }, Person { Name: "b" }]
+              verify "sorts by an ordinal string key" {
+                ([Person { Name: "a" }, Person { Name: "B" }])
+                  == [Person { Name: "B" }, Person { Name: "a" }]
               }
             {
               return people.sort(p => p.Name);
@@ -372,6 +468,36 @@ public sealed class StringSemanticsE2ETests
         var result = (System.Collections.IEnumerable)sorted.Invoke(null, new[] { items })!;
         var values = result.Cast<object>().Select(c => c.ToString()).ToList();
         Assert.Equal(new[] { "B", "a" }, values);
+    }
+
+    [Fact]
+    public void CollatedSort_UsesTheRequiredHostCapability()
+    {
+        var assembly = LoadAssembly("""
+            module Test.CollatedSort
+
+            contextual Sorted(items: List<String>): List<String>
+              using [Collation]
+              verify "Swedish" { (["Zed", "aron"], "sv-SE") == ["aron", "Zed"] }
+            { return items.sort(item => item, Collation); }
+            """);
+        var sorted = assembly.GetType("Test.CollatedSort.CollatedSortFunctions")!
+            .GetMethod("Sorted", BindingFlags.Public | BindingFlags.Static)!;
+
+        static IReadOnlyList<string> Run(MethodInfo method, Collation collation, params string[] values) =>
+            ((System.Collections.IEnumerable)method.Invoke(null, [TrulicList.Of(values), collation])!)
+                .Cast<string>().ToList();
+
+        using var swedish = Collation.For("sv-SE");
+        using var english = Collation.For("en");
+        using var pinyin = Collation.For("zh-u-co-pinyin");
+        using var stroke = Collation.For("zh-u-co-stroke");
+
+        Assert.Equal(new[] { "\uE000", "𐀀" }, Run(sorted, Collation.Ordinal, "𐀀", "\uE000"));
+        Assert.Equal(new[] { "aron", "Zed", "Åke" }, Run(sorted, swedish, "Åke", "Zed", "aron"));
+        Assert.Equal(new[] { "Åke", "Zed" }, Run(sorted, english, "Zed", "Åke"));
+        Assert.Equal(new[] { "陈", "李", "王", "张" }, Run(sorted, pinyin, "张", "王", "李", "陈"));
+        Assert.Equal(new[] { "王", "张", "李", "陈" }, Run(sorted, stroke, "陈", "李", "张", "王"));
     }
 
     /// <summary>Builds a <c>TrulicList&lt;T&gt;</c> for a reflection-only element type.</summary>
