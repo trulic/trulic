@@ -161,6 +161,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A convergence gate over the analyzers, derived from emitter IL
+  (`EmitterPairConvergenceTests`, PR_NUMBER).** The gate reads the shipped
+  assembly and derives the AST node kinds one emitter case lowers through one
+  helper — a member access beside a dotted name, a call beside its parenless
+  spelling, a `match` beside the `ExprStatement` a parser wraps an arm body in.
+  It crosses those classes against the node kinds each analyzer type-tests, and
+  fails when an analyzer classifies some members of a class and not the rest.
+  Nothing lists a node kind, so a kind joins a class the day an emitter lowers
+  it. The 141 crossings that hold today are baselined against #690, #834 and
+  #1036 and asserted in both directions, so a fix must delete its rows. No
+  analyzer and no emitter changes here. What the IL read cannot see is in
+  `docs/testing/unfalsifiable-surface-taxonomy.md`.
+
 - **The conjecture sampler's interpreter reads a `match` (#897).** The SMT tier
   gained a `MatchExpr` case, and the sampler did not, so one claim written as
   both a `proof` and a `conjecture` got a green proof and a red conjecture. The

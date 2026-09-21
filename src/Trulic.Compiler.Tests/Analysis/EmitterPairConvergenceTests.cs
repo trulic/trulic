@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Trulic.Compiler.Ast;
 using Trulic.Testing;
@@ -37,8 +38,9 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// node kind, only that it has an opinion about it. The limits of what IL can
 /// see — a name-keyed emitter dispatch above all — are recorded in
 /// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c> § "Cannot generate the
-/// input", and the acceptance measurement in PR #997 says which of four
-/// measured defects this shape reaches.
+/// input", which also records that five Phase 2 defects were measured against
+/// this shape and none of them was red before its fix. The gate is a NECESSARY
+/// condition on an analyzer's coverage, never a sufficient one.
 /// </para>
 /// </summary>
 public class EmitterPairConvergenceTests
@@ -239,14 +241,16 @@ public class EmitterPairConvergenceTests
         Below.GetOrAddCyclic(target.MetadataToken, [], () =>
         {
             var found = new List<string>();
+            // A method that type-tests an AST kind DECIDES the kind again, so it
+            // is a dispatch method rather than a lowering helper: `Emit` calling
+            // `Emit` on a child is descent, not two kinds sharing one case. It
+            // neither names the class nor is walked through.
+            if (TypeTests(target).Count > 0) return found;
             if (HelperName(target) is { } name) found.Add(name);
-            if (TypeTests(target).Count == 0)
+            foreach (var token in Callees(target))
             {
-                foreach (var token in Callees(target))
-                {
-                    if (!ByToken.TryGetValue(token, out var callee)) continue;
-                    found.AddRange(HelpersBelow(callee));
-                }
+                if (!ByToken.TryGetValue(token, out var callee)) continue;
+                found.AddRange(HelpersBelow(callee));
             }
             return found.Distinct(StringComparer.Ordinal).ToList();
         });
@@ -331,8 +335,25 @@ public class EmitterPairConvergenceTests
     {
         var classes = Classes.Value;
 
+        // Non-vacuity. The golden alone cannot hold this: a derivation that
+        // collapsed to nothing would regenerate to an empty file and pass. These
+        // three classes are the measured evidence the gate exists for — an
+        // expression-shaped arm body beside the `match` that holds it (#594), a
+        // member access beside the dotted name that spells the same receiver,
+        // and a call beside its parenless spelling (#834) — so the read is
+        // reaching the emitters when they are present.
+        Assert.Contains(classes, c =>
+            c.Dispatch == "ExpressionEmitter.AlwaysExits"
+            && c.Kinds.SequenceEqual(["ExprStatement", "MatchExpr"]));
+        Assert.Contains(classes, c =>
+            c.Dispatch == "ExpressionEmitter.Emit"
+            && c.Kinds.SequenceEqual(["MemberAccessExpr", "QualifiedIdentifierExpr"]));
+        Assert.Contains(classes, c =>
+            c.Dispatch == "ExpressionEmitter.IsSameTypeRejectingCall"
+            && c.Kinds.SequenceEqual(["CallExpr", "MemberAccessExpr"]));
+
         var rendered = new StringBuilder();
-        rendered.AppendLine("# Emitter-derived pair classes (PR #997). Each block is one DISPATCH");
+        rendered.AppendLine("# Emitter-derived pair classes (#689, #690). Each block is one DISPATCH");
         rendered.AppendLine("# method, the node KINDS its cases lower through one helper, and the");
         rendered.AppendLine("# helpers that witness it. Derived from the shipped assembly's IL by");
         rendered.AppendLine("# EmitterPairConvergenceTests.DeriveClasses; regenerate with UPDATE_GOLDENS=1.");
@@ -368,11 +389,16 @@ public class EmitterPairConvergenceTests
     {
         var found = HalfReached();
 
-        // Non-vacuity: the crossing must see both sides. An empty derivation or
-        // an empty analyzer read would otherwise report nothing and pass.
+        // Non-vacuity: the crossing must see both sides. An empty derivation, or
+        // an analyzer read that stopped seeing type tests, would otherwise
+        // report nothing and pass its own baseline.
         Assert.NotEmpty(Classes.Value);
-        Assert.NotEmpty(AnalyzerReach.Value);
-        Assert.All(AnalyzerReach.Value, entry => Assert.NotEmpty(entry.Value));
+        Assert.Contains("MemberAccessExpr", AnalyzerReach.Value["UndefinedReferenceAnalyzer"]);
+        Assert.Contains("MatchExpr", AnalyzerReach.Value["TaintAnalyzer"]);
+        Assert.Equal(
+            AstBlindAnalyzers.Keys.OrderBy(name => name, StringComparer.Ordinal).ToArray(),
+            AnalyzerReach.Value.Where(entry => entry.Value.Count == 0)
+                .Select(entry => entry.Key).OrderBy(name => name, StringComparer.Ordinal).ToArray());
 
         var baseline = ReadBaseline();
 
@@ -459,19 +485,15 @@ public class EmitterPairConvergenceTests
     [Fact]
     public void TheEmitterPopulation_IsEveryCodeGenTypeTheRepositoryDeclares()
     {
-        var onDisk = Directory
-            .GetFiles(Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler", "CodeGen"), "*.cs")
-            .Select(Path.GetFileNameWithoutExtension)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToList();
-        Assert.NotEmpty(onDisk);
+        var declared = TypesDeclaredUnder(Path.Combine("src", "Trulic.Compiler", "CodeGen"), "*.cs");
+        Assert.NotEmpty(declared);
 
         var compiled = TypesIn(CodeGenNamespace).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        var missing = onDisk.Where(name => !compiled.Contains(name!)).ToList();
+        var missing = declared.Where(name => !compiled.Contains(name)).ToList();
 
         Assert.True(missing.Count == 0,
-            "These files sit under src/Trulic.Compiler/CodeGen and declare no type of their own name, "
-            + "so the derivation reads less of the emitters than the directory holds: "
+            "These types are declared under src/Trulic.Compiler/CodeGen and the derivation does not "
+            + "read them, so it sees less of the emitters than the directory holds: "
             + string.Join(", ", missing));
     }
 
@@ -484,10 +506,8 @@ public class EmitterPairConvergenceTests
     [Fact]
     public void TheAnalyzerPopulation_IsEveryAnalyzerTheRepositoryDeclares()
     {
-        var onDisk = Directory
-            .GetFiles(Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler", "Analysis"), "*Analyzer.cs")
-            .Select(path => Path.GetFileNameWithoutExtension(path)!)
-            .OrderBy(name => name, StringComparer.Ordinal)
+        var onDisk = TypesDeclaredUnder(Path.Combine("src", "Trulic.Compiler", "Analysis"), "*Analyzer.cs")
+            .Where(name => name.EndsWith("Analyzer", StringComparison.Ordinal))
             .ToList();
         Assert.NotEmpty(onDisk);
 
@@ -519,6 +539,54 @@ public class EmitterPairConvergenceTests
             + "or cite the issue that already does:\n  " + string.Join("\n  ", unfiled));
     }
 
+    /// <summary>
+    /// The analyzers that type-test no AST node kind at all, each against the
+    /// reason. They read a DECLARATION list the AST already types — a module's
+    /// imports, a module's name — so there is no node kind for them to
+    /// classify and no class for them to half-reach.
+    /// <para>
+    /// Named rather than skipped: an analyzer that stops seeing node kinds
+    /// leaves every class it used to cross, and its crossings would vanish from
+    /// the baseline as a fix rather than as the regression it is. A third name
+    /// here fails
+    /// <see cref="EveryAnalyzer_ReachesAWholeDerivedClass_OrTheBaselineNamesIt"/>.
+    /// </para>
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> AstBlindAnalyzers =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ExamplesImportAnalyzer"] = "reads ImportDecl.ModuleName off the import list; no expression reaches it",
+            ["ImportGraphAnalyzer"] = "builds a graph over ModuleDecl.Name; no expression reaches it",
+        };
+
+    /// <summary>
+    /// The type names a directory's sources declare, read from the source text.
+    /// A file does not have to be named after the type it holds
+    /// (<c>CodeGen/BranchTable.cs</c> declares three, and none of them is
+    /// <c>BranchTable</c>), so a census keyed on the file name reports a
+    /// population the directory does not have.
+    /// </summary>
+    private static List<string> TypesDeclaredUnder(string relativeDirectory, string pattern)
+    {
+        var declaration = new Regex(
+            @"^(?:public |internal |file )?(?:static |sealed |abstract |partial |readonly |ref )*"
+            + @"(?:class|record|struct|enum|interface)\s+(?:class\s+|struct\s+)?([A-Za-z_][A-Za-z0-9_]*)",
+            RegexOptions.None);
+
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var file in Directory.GetFiles(
+            Path.Combine(GoldenFile.RepoRoot(), relativeDirectory), pattern))
+        {
+            foreach (var line in File.ReadAllLines(file))
+            {
+                if (line.Length == 0 || line[0] is ' ' or '\t' or '/') continue;
+                if (declaration.Match(line) is { Success: true } match)
+                    names.Add(match.Groups[1].Value);
+            }
+        }
+        return [.. names];
+    }
+
     // ---- Crossing and baseline ------------------------------------------------
 
     private static string ClassId(DerivedClass derived) =>
@@ -542,6 +610,11 @@ public class EmitterPairConvergenceTests
 
     private static Dictionary<string, string> HalfReached() => Cross(Classes.Value, AnalyzerReach.Value);
 
+    /// <summary>The class half of a row, with the analyzer dropped.</summary>
+    private static string ClassOf(string row) =>
+        row[(row.IndexOf(" | ", StringComparison.Ordinal) + 3)..];
+
+
     private static Dictionary<string, string> ReadBaseline()
     {
         var rows = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -563,7 +636,7 @@ public class EmitterPairConvergenceTests
         Dictionary<string, string> found, Dictionary<string, string> existing)
     {
         var rendered = new StringBuilder();
-        rendered.AppendLine("# Half-reached emitter pair classes (PR #997): every analyzer that");
+        rendered.AppendLine("# Half-reached emitter pair classes (#689, #690): every analyzer that");
         rendered.AppendLine("# classifies SOME member of a class the emitters lower through one case");
         rendered.AppendLine("# and not the rest, against the issue that owns it. Asserted in both");
         rendered.AppendLine("# directions by");
@@ -571,9 +644,19 @@ public class EmitterPairConvergenceTests
         rendered.AppendLine("# so a fix must delete its rows. Regenerate with UPDATE_GOLDENS=1; issue");
         rendered.AppendLine("# links are kept by row and a new row gets #TODO for a human to fill in.");
         rendered.AppendLine("# Format: analyzer | dispatch method | class | reaches <members> | #issue");
+        // A class is one defect shape and every analyzer half-reaching it is an
+        // instance, so a row arriving for a class already owned inherits that
+        // owner rather than landing as #TODO. The row still shows up in this
+        // file's diff, which is where a reader meets it.
+        var byClass = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (row, issue) in existing)
+            byClass.TryAdd(ClassOf(row), issue);
+
         foreach (var row in found.Keys.OrderBy(k => k, StringComparer.Ordinal))
         {
-            var issue = existing.TryGetValue(row, out var known) ? known : "#TODO";
+            var issue = existing.TryGetValue(row, out var known) ? known
+                : byClass.TryGetValue(ClassOf(row), out var owner) ? owner
+                : "#TODO";
             rendered.AppendLine($"{row} | reaches {found[row]} | {issue}");
         }
         Directory.CreateDirectory(GoldenDirectory);

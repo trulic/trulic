@@ -184,6 +184,40 @@ the completion table is keyed on the member, so a map's `containsKey` is
 completed with a string and `containsKey(1)` — CS1503, and no Trulic rule — is a
 cell no gate here holds.
 
+A fourth shape reads the implementation's COMPILED DECISIONS as its axis.
+`EmitterPairConvergenceTests` derives the node kinds an emitter case treats
+alike out of `Trulic.Compiler.dll`'s IL, and crosses them against the node kinds
+each analyzer type-tests. Nothing lists a node kind, so a kind joins a class the
+day an emitter lowers it. What the read cannot see is stated here, because a
+gate over compiled decisions is silent about every decision the compiler does
+not compile into a type test.
+
+**A dispatch by NAME is invisible.** The intrinsic tier keys its table by member
+name and the emitter writes every other member access verbatim, which #1036
+states as the cause of its seven children. A lowering chosen that way emits no
+`isinst`, so the two spellings it merges never become a class and no analyzer
+can half-reach them. The same holds for a `switch` over a string, a dictionary
+of handlers and any `dynamic` dispatch. The derivation reads `isinst`,
+`castclass` and a generic call's type arguments, and that is the whole of it.
+
+**A type test says the analyzer MENTIONS the kind, not that the rule HANDLES
+it.** Measured at `50aadce`: `TaintAnalyzer` carried three `case WithExpr with:`
+arms, so the crossing read it as reaching `WithExpr`, and the defect #1000 fixed
+was that its taint rule treated a construction and did not treat a `with`
+update. A rule that reaches a node kind and decides the wrong thing about it is
+outside this axis altogether.
+
+**The gate measures the analyzers that exist.** #993's defect was that NO rule
+refused a capability the caller lacks. There is no half-reached class for a rule
+nobody wrote.
+
+The decision is an **accepted limit** for the first and third, and the second is
+what keeps the gate honest about its own strength: it is a necessary condition
+on an analyzer's coverage, never a sufficient one. The class's own summary says
+so where a reader meets it, and the gate's acceptance measurement — five Phase 2
+defects, none of them red before its fix — is in the pull request that added it
+rather than restated here.
+
 ### No executable counterpart
 
 The decision is a **set of narrow mechanisms plus an inventory**, and the

@@ -393,10 +393,16 @@ internal static class GateProvenanceAudit
         new Dictionary<string, OutsideScope>(StringComparer.Ordinal)
         {
             ["Trulic.Compiler.Tests"] = new(
-                "the compiler's unit suite, and it holds the convergence gate for the binder's "
-                + "own traversals. That gate derives its axis from the emitters' IL, so it is "
-                + "the shape this audit would judge derived — unread here all the same",
-                ["BindingWalkConvergenceTests"]),
+                "the compiler's unit suite, and it holds the two convergence gates that derive "
+                + "their axis from the emitters' IL — the binder's own traversals, and the node "
+                + "kinds an emitter case treats alike crossed against what each analyzer "
+                + "type-tests. Both are the shape this audit would judge Closed: a derived "
+                + "population, and a hand-kept residual each gate crosses against it — "
+                + "BindingWalkConvergenceTests.AllowedWithoutCase and "
+                + "EmitterPairConvergenceTests' half-reached baseline, the second asserted in "
+                + "both directions so a retired defect must delete its rows. Unread here all "
+                + "the same, because this audit's scope is one project",
+                ["BindingWalkConvergenceTests", "EmitterPairConvergenceTests"]),
             ["Trulic.Verification.Tests"] = new(
                 "the verification suite. It holds the corpus sweep asserting every corpus table "
                 + "still yields a verification condition, and the harness-altitude audit's own "

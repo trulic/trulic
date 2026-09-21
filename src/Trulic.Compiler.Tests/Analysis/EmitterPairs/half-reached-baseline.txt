@@ -1,0 +1,149 @@
+# Half-reached emitter pair classes (#689, #690): every analyzer that
+# classifies SOME member of a class the emitters lower through one case
+# and not the rest, against the issue that owns it. Asserted in both
+# directions by
+# EmitterPairConvergenceTests.EveryAnalyzer_ReachesAWholeDerivedClass_OrTheBaselineNamesIt,
+# so a fix must delete its rows. Regenerate with UPDATE_GOLDENS=1; issue
+# links are kept by row and a new row gets #TODO for a human to fill in.
+# Format: analyzer | dispatch method | class | reaches <members> | #issue
+AliasMixingAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+AliasMixingAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+AliasMixingAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+AliasMixingAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+BoundaryParserTypeAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
+BoundaryParserTypeAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
+BoundaryParserTypeAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #1036
+BoundaryParserTypeAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+BoundaryParserTypeAnalyzer | ExpressionEmitter.IsSameTypeRejectingCall | CallExpr MemberAccessExpr | reaches CallExpr | #834
+BoundaryParserTypeAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+BoundaryParserTypeAnalyzer | SiblingCallQualifier.RewritePayloadValue | CallExpr IdentifierExpr | reaches CallExpr | #690
+BuiltInConstructorAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
+BuiltInConstructorAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+BuiltInConstructorAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
+BuiltInConstructorAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+BuiltInConstructorAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+BuiltInConstructorAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches MatchExpr | #690
+BuiltInConstructorAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+BuiltInConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
+BuiltInConstructorAnalyzer | SiblingCallQualifier.RewritePayloadValue | CallExpr IdentifierExpr | reaches CallExpr | #690
+BytesConstructorAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches LambdaExpr | #690
+BytesConstructorAnalyzer | SiblingCallQualifier.RewritePayloadValue | CallExpr IdentifierExpr | reaches CallExpr | #690
+BytesReceiverAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+BytesReceiverAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+BytesReceiverAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches LambdaExpr MatchExpr TableExpr | #690
+CallCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+CallCapabilityAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+CallCapabilityAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+CallCapabilityAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+CallCapabilityAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+ComparisonOperatorAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+ComparisonOperatorAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+ComparisonOperatorAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+ComparisonOperatorAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+ComplexityAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+ComplexityAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches Block MatchExpr TableExpr | #690
+DivisionGuardAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr TableExpr | #690
+EntityIdentityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
+EntityIdentityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
+EntityIdentityAnalyzer | ExpressionEmitter.EmitStatement | IfStatement LetStatement | reaches LetStatement | #690
+EntityIdentityAnalyzer | ExpressionEmitter.IsSameTypeRejectingCall | CallExpr MemberAccessExpr | reaches CallExpr | #834
+EntityIdentityAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches LambdaExpr MatchExpr | #690
+EntityIdentityAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+EntityIdentityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
+ExpressionPositionMatchAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
+ExpressionPositionMatchAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches Block MatchExpr | #690
+ExpressionPositionMatchAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
+ForeignVariantPatternAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+ForeignVariantPatternAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+ForeignVariantPatternAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches LambdaExpr MatchExpr TableExpr | #690
+GenericCheckVisibilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr UnaryExpr | reaches BinaryExpr | #690
+GenericCheckVisibilityAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+GenericCheckVisibilityAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+GenericCheckVisibilityAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches LambdaExpr | #690
+GenericCheckVisibilityAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
+GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
+GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches MatchExpr | #690
+GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
+GuardCapabilityAnalyzer | SiblingCallQualifier.RewritePayloadValue | CallExpr IdentifierExpr | reaches IdentifierExpr | #690
+IfRejectPreconditionAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches BinaryExpr MemberAccessExpr | #1036
+IfRejectPreconditionAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+IfRejectPreconditionAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr | #1036
+IfRejectPreconditionAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr RoundedDivisionExpr | #1036
+IfRejectPreconditionAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches RoundedDivisionExpr | #690
+IfRejectPreconditionAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr ListExpr WithExpr | #690
+ImplicitRenderingAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+ImplicitRenderingAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+ImplicitRenderingAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+ImplicitRenderingAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+IntegerRangeAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches BinaryExpr | #1036
+IntegerRangeAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+IntegerRangeAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches IfExpr | #690
+IntegerRangeAnalyzer | SiblingCallQualifier.RewritePayloadValue | CallExpr IdentifierExpr | reaches IdentifierExpr | #690
+IntrinsicCallAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+IntrinsicCallAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+IntrinsicCallAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches LambdaExpr MatchExpr TableExpr | #690
+IntrinsicReceiverAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+IntrinsicReceiverAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+IntrinsicReceiverAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+IntrinsicReceiverAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+MemberSurfaceAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+MemberSurfaceAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+MemberSurfaceAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches LambdaExpr MatchExpr TableExpr | #690
+RejectionRowAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches ExprStatement | #690
+RejectionRowAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches BinaryExpr QualifiedIdentifierExpr | #1036
+RejectionRowAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+RejectionRowAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
+RejectionRowAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #1036
+RejectionRowAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+RejectionRowAnalyzer | ExpressionEmitter.IsSameTypeRejectingCall | CallExpr MemberAccessExpr | reaches CallExpr | #834
+RejectionRowAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+ScalarArithmeticAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+ScalarArithmeticAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+ScalarEqualityAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+ScalarEqualityAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+ScalarEqualityAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+ScalarEqualityAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+ScalarLiteralSpellingAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+ScalarLiteralSpellingAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+ScalarLiteralSpellingAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+ScalarLiteralSpellingAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+TemporalArithmeticAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+TemporalArithmeticAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+TemporalMemberAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
+TemporalMemberAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+TemporalMemberAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+TemporalMemberAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+TemporalMemberAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches MatchExpr TableExpr | #690
+TemporalMemberAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr TableExpr | #690
+TraitEqualityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
+TraitEqualityAnalyzer | ExpressionEmitter.Emit | BinaryExpr UnaryExpr | reaches BinaryExpr | #690
+TraitEqualityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
+TraitEqualityAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+TraitEqualityAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+TraitEqualityAnalyzer | ExpressionEmitter.EmitStatement | IfStatement LetStatement | reaches LetStatement | #690
+TraitEqualityAnalyzer | SiblingCallQualifier.Rewrite | Block LambdaExpr MatchExpr TableExpr | reaches Block LambdaExpr MatchExpr | #690
+TraitEqualityAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+TraitEqualityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
+TransitionGraphAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
+TransitionGraphAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+TransitionGraphAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
+TransitionGraphAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #1036
+TransitionGraphAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+TransitionGraphAnalyzer | ExpressionEmitter.IsSameTypeRejectingCall | CallExpr MemberAccessExpr | reaches CallExpr | #834
+TransitionGraphAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+VariantConstructionAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
+VariantConstructionAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+VariantConstructionAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
+VariantConstructionAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #1036
+VariantConstructionAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+VariantConstructionAnalyzer | ExpressionEmitter.IsSameTypeRejectingCall | CallExpr MemberAccessExpr | reaches CallExpr | #834
+VariantConstructionAnalyzer | SiblingCallQualifier.Rewrite | CallExpr ListExpr TableExpr WithExpr | reaches CallExpr | #690
+VerifyExpectationAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches BinaryExpr QualifiedIdentifierExpr | #1036
+VerifyExpectationAnalyzer | ExpressionEmitter.Emit | BinaryExpr UnaryExpr | reaches BinaryExpr | #690
+VerifyExpectationAnalyzer | ExpressionEmitter.Emit | IdentifierExpr LambdaExpr | reaches IdentifierExpr | #690
+VerifyExpectationAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
+VerifyExpectationAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #1036
+VerifyExpectationAnalyzer | ExpressionEmitter.Emit | QualifiedIdentifierExpr RoundedDivisionExpr | reaches QualifiedIdentifierExpr | #690
+VerifyExpectationAnalyzer | SiblingCallQualifier.RewritePayloadValue | CallExpr IdentifierExpr | reaches IdentifierExpr | #690
