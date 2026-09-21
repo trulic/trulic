@@ -938,9 +938,9 @@ public class BindingWalkConvergenceTests
 
         var callers = typeof(AstNode).Assembly.GetTypes()
             .Where(t => !t.IsNested && string.Equals(t.Namespace, CodeGenNamespace, StringComparison.Ordinal))
-            .SelectMany(DeclaredMethodsDeep)
+            .SelectMany(Il.DeclaredMethodsDeep)
             .Where(m => Scan(m).CalleeTokens.Any(tagEmitters.Contains))
-            .Select(m => OutermostDeclaringType(m).Name)
+            .Select(m => Il.OutermostDeclaringType(m).Name)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToArray();
@@ -1053,7 +1053,7 @@ public class BindingWalkConvergenceTests
         Assert.Contains(typeof(TableExpr), expressionUniverse);
 
         var dispatched = new HashSet<Type>();
-        foreach (var method in DeclaredMethodsDeep(typeof(IntentInferrer)))
+        foreach (var method in Il.DeclaredMethodsDeep(typeof(IntentInferrer)))
         {
             if (method is not MethodInfo info) continue;
             foreach (var type in DispatchedTypes(info)) dispatched.Add(type);
@@ -1289,7 +1289,7 @@ public class BindingWalkConvergenceTests
     {
         var universe = typeof(AstNode).Assembly.GetTypes()
             .Where(t => !t.IsNested)
-            .SelectMany(DeclaredMethodsDeep)
+            .SelectMany(Il.DeclaredMethodsDeep)
             .ToList();
         var byToken = new Dictionary<int, MethodBase>();
         foreach (var method in universe)
@@ -1350,7 +1350,7 @@ public class BindingWalkConvergenceTests
         {
             var read = Scan(method).AstEdges;
             if (read.Count == 0) continue;
-            owners.Add(OutermostDeclaringType(method).Name);
+            owners.Add(Il.OutermostDeclaringType(method).Name);
             foreach (var edge in read)
                 if (IsExpressionBearingEdge(edge)) edges.Add(edge);
         }
@@ -1394,7 +1394,7 @@ public class BindingWalkConvergenceTests
         }
 
         var inOwners = new Dictionary<int, MethodBase>();
-        foreach (var method in owners.SelectMany(DeclaredMethodsDeep))
+        foreach (var method in owners.SelectMany(Il.DeclaredMethodsDeep))
             inOwners[method.MetadataToken] = method;
 
         var seen = new HashSet<int>();
@@ -1407,7 +1407,7 @@ public class BindingWalkConvergenceTests
             // whose MoveNext nothing in the owner CALLS — the stub only
             // constructs it — so reaching the type reaches all of its methods.
             if (method.DeclaringType?.IsNested != true) return;
-            foreach (var sibling in DeclaredMethodsDeep(method.DeclaringType))
+            foreach (var sibling in Il.DeclaredMethodsDeep(method.DeclaringType))
                 if (seen.Add(sibling.MetadataToken)) frontier.Enqueue(sibling);
         }
 
@@ -1429,29 +1429,6 @@ public class BindingWalkConvergenceTests
         return edges;
     }
 
-    // Every method a type declares, including the compiler-generated nested
-    // types that hold iterator state machines and lambda display classes — the
-    // switch of an `IEnumerable<T>` method and the body of a `Select(a => …)`
-    // both live there, not in the stub.
-    private static IEnumerable<MethodBase> DeclaredMethodsDeep(Type type)
-    {
-        const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic
-            | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
-        foreach (var m in type.GetMethods(All)) yield return m;
-        foreach (var c in type.GetConstructors(All)) yield return c;
-        foreach (var nested in type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
-            foreach (var m in DeclaredMethodsDeep(nested))
-                yield return m;
-    }
-
-    private static Type OutermostDeclaringType(MethodBase method)
-    {
-        var type = method.DeclaringType
-            ?? throw new InvalidOperationException($"{method.Name} has no declaring type.");
-        while (type.DeclaringType is not null) type = type.DeclaringType;
-        return type;
-    }
-
     // One IL pass per method: the calls it makes (for the call graph) and the
     // AST property getters among them (for the edge set).
     private static MethodScan Scan(MethodBase method) =>
@@ -1459,20 +1436,17 @@ public class BindingWalkConvergenceTests
 
     private static MethodScan ScanCore(MethodBase method)
     {
-        byte[] il;
-        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
-        catch (InvalidOperationException) { il = []; }
+        var il = Il.BodyOf(method);
         if (il.Length == 0) return new MethodScan([], []);
 
         var module = method.Module;
-        var typeArgs = method.DeclaringType?.IsGenericType == true
-            ? method.DeclaringType.GetGenericArguments() : null;
-        var methodArgs = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+        var (typeArgs, methodArgs) = Il.ResolutionContext(method);
 
         var callees = new List<int>();
         var edges = new List<string>();
-        foreach (var (opcode, operand) in WalkIl(il))
+        foreach (var instruction in Il.Walk(il))
         {
+            var opcode = instruction.Op;
             if (opcode != OpCodes.Call && opcode != OpCodes.Callvirt && opcode != OpCodes.Newobj
                 && opcode != OpCodes.Ldftn && opcode != OpCodes.Ldvirtftn)
             {
@@ -1480,7 +1454,7 @@ public class BindingWalkConvergenceTests
             }
 
             MethodBase? target;
-            try { target = module.ResolveMethod(operand, typeArgs, methodArgs); }
+            try { target = module.ResolveMethod(instruction.Token, typeArgs, methodArgs); }
             catch (ArgumentException) { continue; }
             if (target is null || target.Module != CompilerModule) continue;
             callees.Add(target.MetadataToken);
@@ -1549,76 +1523,13 @@ public class BindingWalkConvergenceTests
         var methodArgs = method.IsGenericMethod ? method.GetGenericArguments() : null;
 
         var types = new HashSet<Type>();
-        foreach (var (opcode, operand) in WalkIl(il))
+        foreach (var instruction in Il.Walk(il))
         {
-            if (opcode != OpCodes.Isinst && opcode != OpCodes.Castclass) continue;
-            var resolved = module.ResolveType(operand, typeArgs, methodArgs);
+            if (instruction.Op != OpCodes.Isinst && instruction.Op != OpCodes.Castclass) continue;
+            var resolved = module.ResolveType(instruction.Token, typeArgs, methodArgs);
             if (typeof(AstNode).IsAssignableFrom(resolved)) types.Add(resolved);
         }
         return types;
     }
 
-    // Minimal but sound IL walk: yields each instruction's opcode and (for
-    // 4-byte-token instructions) its operand token, skipping every
-    // instruction's operand by the exact width the runtime's OpCode metadata
-    // reports so a token byte is never mistaken for an opcode.
-    private static IEnumerable<(OpCode Op, int Token)> WalkIl(byte[] il)
-    {
-        var pos = 0;
-        while (pos < il.Length)
-        {
-            OpCode op;
-            var first = il[pos++];
-            if (first == 0xFE)
-            {
-                var second = il[pos++];
-                op = TwoByteOps[second];
-            }
-            else
-            {
-                op = OneByteOps[first];
-            }
-
-            var operandToken = 0;
-            var size = OperandSize(op.OperandType, il, pos);
-            if (size == 4 && Emits4ByteToken(op.OperandType))
-                operandToken = BitConverter.ToInt32(il, pos);
-            pos += size;
-            yield return (op, operandToken);
-        }
-    }
-
-    private static bool Emits4ByteToken(OperandType t) => t is
-        OperandType.InlineType or OperandType.InlineField or OperandType.InlineMethod
-        or OperandType.InlineTok or OperandType.InlineString or OperandType.InlineSig;
-
-    private static int OperandSize(OperandType type, byte[] il, int pos) => type switch
-    {
-        OperandType.InlineNone => 0,
-        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
-        OperandType.InlineVar => 2,
-        OperandType.InlineBrTarget or OperandType.InlineField or OperandType.InlineI
-            or OperandType.InlineMethod or OperandType.InlineSig or OperandType.InlineString
-            or OperandType.InlineTok or OperandType.InlineType or OperandType.ShortInlineR => 4,
-        OperandType.InlineI8 or OperandType.InlineR => 8,
-        OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(il, pos)),
-        _ => throw new NotSupportedException($"Unhandled operand type {type}."),
-    };
-
-    private static readonly Dictionary<byte, OpCode> OneByteOps = BuildOpcodeMap(twoByte: false);
-    private static readonly Dictionary<byte, OpCode> TwoByteOps = BuildOpcodeMap(twoByte: true);
-
-    private static Dictionary<byte, OpCode> BuildOpcodeMap(bool twoByte)
-    {
-        var map = new Dictionary<byte, OpCode>();
-        foreach (var field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
-        {
-            if (field.GetValue(null) is not OpCode op) continue;
-            var value = (ushort)op.Value;
-            var isPrefixed = (value & 0xFF00) == 0xFE00;
-            if (isPrefixed != twoByte) continue;
-            map[(byte)(value & 0xFF)] = op;
-        }
-        return map;
-    }
 }

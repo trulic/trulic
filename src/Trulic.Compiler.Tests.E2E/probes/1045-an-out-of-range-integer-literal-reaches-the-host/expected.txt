@@ -1,0 +1,3 @@
+status: invariant-violation CS0034
+issue: #1045
+agreement-pin: the bare operand and the wrapped one must classify the same — the wrapper silences TRULIC2054 and the host still refuses the literal

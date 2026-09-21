@@ -161,6 +161,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A convergence gate over the analyzers, derived from emitter IL
+  (`CoLoweredKindConvergenceTests`, #1045).** The gate reads the shipped
+  assembly and derives the CO-LOWERED KIND CLASSES — the node kinds one dispatch
+  method's cases reach one witness through, where a witness is a helper whose
+  signature admits an `AstNode`. It crosses those classes against the node kinds
+  each analyzer type-tests, and fails when an analyzer classifies some members
+  of a class and not the rest. Nothing lists a node kind, so a kind joins a
+  class the day an emitter lowers it. Six classes and 43 crossings hold today,
+  baselined against #690, #970 and #1036 and asserted in both directions, so a fix
+  must delete its rows. The IL read answers alike in Debug and Release: a Debug
+  build spills an `&&` chain into one boolean, and the read threads that merge,
+  pinned on hand-built IL. **The claim is a necessary condition on an analyzer's
+  coverage and not a sufficient one: measured against the five Phase 2 instance
+  defects, the gate is red on none of them**, and a construction and its `with`
+  update are not one class because the definition declines to call
+  `EmitCoerced`'s re-dispatch a shared case. No analyzer and no emitter changes
+  here. What the IL read cannot see is in
+  `docs/testing/unfalsifiable-surface-taxonomy.md`.
+
 - **The conjecture sampler's interpreter reads a `match` (#897).** The SMT tier
   gained a `MatchExpr` case, and the sampler did not, so one claim written as
   both a `proof` and a `conjecture` got a green proof and a red conjecture. The
