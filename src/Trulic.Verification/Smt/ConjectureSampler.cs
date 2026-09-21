@@ -1101,6 +1101,8 @@ public sealed class ConjectureSampler
                     return v;
                 case BinaryExpr b:
                     return EvalBinary(b, env);
+                case RoundedDivisionExpr rounded:
+                    return EvalRoundedDivision(rounded, env);
                 case UnaryExpr u:
                     return EvalUnary(u, env);
                 case IfExpr ife:
@@ -1331,6 +1333,42 @@ public sealed class ConjectureSampler
                 case ">=": return ValueCompare(left, right) >= 0;
                 default: throw new InterpreterUnknownException($"op `{b.Operator}`");
             }
+        }
+
+        private object EvalRoundedDivision(
+            RoundedDivisionExpr rounded,
+            Dictionary<string, object> env)
+        {
+            if (!Enum.TryParse<Trulic.Runtime.TrulicRounding>(
+                    rounded.RoundingMode, ignoreCase: false, out var mode)
+                || !Enum.IsDefined(mode))
+            {
+                throw new InterpreterUnknownException(
+                    $"rounding mode `{rounded.RoundingMode}`");
+            }
+
+            var quotient = Div(Eval(rounded.Left, env), Eval(rounded.Right, env));
+            if (rounded.Increment is not null)
+            {
+                try
+                {
+                    return Trulic.Runtime.TrulicMath.RoundToIncrement(
+                        quotient, ToDecimal(Eval(rounded.Increment, env)), mode);
+                }
+                catch (ArgumentOutOfRangeException escaped)
+                    when (escaped.ParamName == "value")
+                {
+                    throw new DefectException(
+                        DefectKind.ArithmeticOverflow,
+                        "rounded result exceeds the Decimal range");
+                }
+            }
+
+            var value = Trulic.Runtime.TrulicMath.Round(
+                quotient, rounded.DecimalPlaces, mode);
+            return rounded.DecimalPlaces == 0
+                ? GuardOverflow(rounded, new BigInteger(value))
+                : value;
         }
 
         private object EvalUnary(UnaryExpr u, Dictionary<string, object> env)

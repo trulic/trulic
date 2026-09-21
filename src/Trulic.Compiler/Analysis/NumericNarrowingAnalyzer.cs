@@ -68,15 +68,13 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>
     /// What the offending slot is part of, which decides the REMEDY. An
-    /// executable slot runs, so decorated division fixes it. A claim row does
-    /// not run, and the two claim kinds do not even share a tier
+    /// executable slot runs, so decorated division fixes it. The two claim
+    /// kinds do not share a tier
     /// (<c>ProofConjectureDispatcher</c>): a <c>proof</c> is encoded for the
-    /// solver, which refuses every <c>rounded</c> operator before the encoder
-    /// runs; a <c>conjecture</c> is evaluated over sampled inputs by an
-    /// interpreter that has no case for one at all. Decorated division is a
-    /// dead end on both, by different routes — and advice that names the wrong
-    /// tier, or tells the author of a conjecture to write a conjecture, is
-    /// worse than none.
+    /// solver, where <c>ProofRefusalPredicate</c> owns the narrow exact-integer
+    /// exception; a <c>conjecture</c> evaluates decorated division over sampled
+    /// inputs with the runtime rounding semantics. Advice must name the tier
+    /// that executes the row.
     /// </summary>
     private enum Surface { Executable, Proof, Conjecture }
 
@@ -1289,11 +1287,10 @@ public static class NumericNarrowingAnalyzer
         "usable where an integer is required";
 
     /// <summary>
-    /// The remedy for a <c>proof</c> row. Decorated division is deliberately
-    /// absent: <c>ProofRefusalPredicate</c> refuses every <c>rounded</c>
-    /// operator before the encoder runs, so an author following that advice
-    /// here lands on TRULIC3006 and never on a proof. The word does not appear
-    /// at all, for the same reason the encoder's own refusal never says it, and
+    /// The remedy for a <c>proof</c> row. Decorated division is absent because
+    /// <c>ProofRefusalPredicate</c> accepts only the exact-integer shape owned
+    /// by <c>ExactIntegerDivision</c>; generic narrowing advice cannot promise
+    /// that shape. The word does not appear at all, and
     /// <c>SlotObligationTests.TheRefusal_DoesNotPromiseAnOutcomeTheEngineCannotReach</c>
     /// holds the same line one tier down.
     /// </summary>
@@ -1308,17 +1305,13 @@ public static class NumericNarrowingAnalyzer
     /// <c>ProofConjectureDispatcher</c> routes it to <c>ConjectureSampler</c>,
     /// which EVALUATES the row over sampled inputs — so naming SMT discharge
     /// here would be false, and offering "state it as a conjecture" to the
-    /// author of a conjecture is circular. Decorated division is absent for a
-    /// third reason again: the sampler's interpreter has no case for
-    /// <c>RoundedDivisionExpr</c> and reports the claim Unverified rather than
-    /// sampling it, which
-    /// <c>ConjectureSamplerTests.ARoundedDivision_IsUnverified_NotSampled</c>
-    /// pins.
+    /// author of a conjecture is circular. The sampler evaluates decorated
+    /// division through the same runtime helper as generated code.
     /// </summary>
     private const string ConjectureHelp =
-        "write the input at the slot's declared type, or state the claim as concrete `verify` " +
-        "rows; a `conjecture` is evaluated over sampled inputs, so the value must already be " +
-        "of the slot's declared type";
+        "write the input at the slot's declared type, or use explicit decorated division such " +
+        "as `rounded Floor to 0`; a `conjecture` evaluates the runtime rounding semantics over " +
+        "sampled inputs";
 
     private static Surface SurfaceOf(ClaimKind kind) =>
         kind == ClaimKind.Conjecture ? Surface.Conjecture : Surface.Proof;

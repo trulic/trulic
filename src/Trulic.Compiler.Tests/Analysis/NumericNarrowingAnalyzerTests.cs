@@ -557,16 +557,15 @@ public class NumericNarrowingAnalyzerTests
 
     /// <summary>
     /// The remedy has to be reachable. `rounded … to 0` is the language's only
-    /// explicit integer narrowing and it fixes an executable slot — but
-    /// `ProofRefusalPredicate` refuses every rounded division before the
-    /// encoder runs, so on a claim row that advice ends at TRULIC3006 and never
-    /// at a proof. The encoder's own refusal is held to the same line one tier
-    /// down by
+    /// explicit integer narrowing and it fixes an executable slot. On a proof,
+    /// `ProofRefusalPredicate` accepts only `ExactIntegerDivision`'s narrow
+    /// shape, so generic advice cannot promise a proof. The encoder's own
+    /// refusal is held to the same line one tier down by
     /// `SlotObligationTests.TheRefusal_DoesNotPromiseAnOutcomeTheEngineCannotReach`.
     /// </summary>
     [Theory]
     [MemberData(nameof(SurfaceLandingSiteCells))]
-    public void OnAClaimSurface_TheRemedyIsNotDecoratedDivision(
+    public void OnAClaimSurface_TheRemedyMatchesItsDischargeTier(
         RowSurface surface, NarrowingLandingSite site, BindingAnnotation annotation)
     {
         var narrowing = BuildCell(surface, site, narrowing: true, annotation);
@@ -592,11 +591,6 @@ public class NumericNarrowingAnalyzerTests
             return;
         }
 
-        // Neither claim tier accepts a decorated division, by two different
-        // routes: the SMT refusal predicate rejects it, and the sampler's
-        // interpreter cannot evaluate it at all.
-        Assert.DoesNotContain("rounded", help, StringComparison.OrdinalIgnoreCase);
-
         if (surface is RowSurface.ConjectureRow or RowSurface.ConjectureWhere)
         {
             // A conjecture is SAMPLED, not discharged. Naming the solver here
@@ -606,12 +600,13 @@ public class NumericNarrowingAnalyzerTests
             Assert.DoesNotContain("SMT", help, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("as a `conjecture`", help, StringComparison.Ordinal);
             Assert.Contains("sampled", help, StringComparison.Ordinal);
-            Assert.Contains("`verify` rows", help, StringComparison.Ordinal);
+            Assert.Contains("rounded Floor to 0", help, StringComparison.Ordinal);
             return;
         }
 
         // A proof IS SMT-discharged, and downgrading to a conjecture is a real
         // escape hatch there.
+        Assert.DoesNotContain("rounded", help, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("SMT", help, StringComparison.Ordinal);
         Assert.Contains("conjecture", help, StringComparison.Ordinal);
         Assert.Contains("ADR-0009", help, StringComparison.Ordinal);
