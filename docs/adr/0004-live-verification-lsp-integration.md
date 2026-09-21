@@ -46,8 +46,8 @@ defined, on the substrate ADR-0003 widened to module-level claims:
 - The benchmark shape that enforces the latency SLO.
 
 It does **not** re-decide the runtime substrate (ADR-0002), the claim
-catalog or tier metadata source (ADR-0003), the proof cache key (#207's
-`{logicHash, trulicVersion}`), or the `verify` / `proof` / `conjecture`
+catalog or tier metadata source (ADR-0003), the proof cache key (ADR-0002's
+`{logicHash, toolchainVersion}`), or the `verify` / `proof` / `conjecture`
 language surface (#200).
 
 ## Decisions
@@ -94,8 +94,8 @@ The targeting key is `LogicHasher.ComputeTargetHashes` (`Trulic.Compiler`).
 On each `ApplyEdit`, the driver recomputes the target-hash map; for every
 FQN whose hash changed, every verify/proof/conjecture/module-VC whose
 `TargetFunction == FQN` is marked dirty and queued for the scheduler.
-Unaffected entries hit the `{logicHash, trulicVersion}` proof-discharge
-cache (#207) and skip execution.
+Unaffected entries hit the `{logicHash, toolchainVersion}` proof-discharge
+cache (#207, ADR-0002) and skip execution.
 
 The #42 trace fingerprint serves a different question — distinct execution
 traces per verify (TRULIC3005) — and is not used for targeting. The issue
@@ -361,7 +361,7 @@ real workspace + scheduler for the harness.
 - **ADR-0002** — unified verification runtime; this ADR's substrate.
 - **ADR-0003** — whole-module VCs and the `VcTier` metadata channel this
   ADR's scheduler consumes.
-- **#207** — proof-discharge cache; the `{logicHash, trulicVersion}` key
+- **#207** — proof-discharge cache; the `{logicHash, toolchainVersion}` key
   is the cache-hit primitive the scheduler relies on for instant cache
   short-circuit.
 - **#42** — trace fingerprinting; orthogonal to targeting (serves

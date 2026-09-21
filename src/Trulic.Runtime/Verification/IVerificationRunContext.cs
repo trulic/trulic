@@ -37,8 +37,8 @@ public interface IVerificationRunContext
 
     /// <summary>
     /// Deterministic seed for any stochastic operation (e.g.
-    /// <c>conjecture</c> sampling in #200). Derived from
-    /// <c>{logicHash, trulicVersion}</c> per ADR-0002.
+    /// <c>conjecture</c> sampling in #200). Derived from the claim's
+    /// cache key per ADR-0002.
     /// </summary>
     ulong Seed { get; }
 

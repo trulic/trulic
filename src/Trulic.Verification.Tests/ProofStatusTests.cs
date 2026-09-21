@@ -148,6 +148,27 @@ public sealed class ProofStatusTests : IDisposable
         Assert.Contains("Test.B.Double", json);
     }
 
+    /// <summary>
+    /// #786: the sidecar reads the cache under the toolchain build's key but
+    /// reports the release version, not that key.
+    /// </summary>
+    [Fact]
+    public void ExportSidecar_ReadsUnderTheBuildKey_AndReportsTheReleaseVersion()
+    {
+        var cache = ProofCache.ForRoot(_root);
+        cache.PutClaim("Test.S", 7UL, new CachedClaim("proof_Double_p", "S.trulic", 1, 1, VerificationState.Verified, null, "Test.S.Double"));
+        cache.Flush();
+
+        var outPath = Path.Combine(_root, "proof-status.json");
+        var count = ProofStatus.ExportSidecar(_root, outPath);
+
+        Assert.Equal(1, count);
+        var reported = System.Text.Json.JsonDocument.Parse(File.ReadAllText(outPath))
+            .RootElement.GetProperty("trulicVersion").GetString();
+        Assert.Equal(TrulicVersion.Current, reported);
+        Assert.NotEqual(TrulicVersion.ProofCacheKey, reported);
+    }
+
     [Fact]
     public void ExportSidecar_EmptyCache_WritesEmptyClaims()
     {

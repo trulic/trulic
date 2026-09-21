@@ -79,8 +79,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
     /// </param>
     /// <param name="cacheRoot">
     /// Optional proof-cache directory (#207). When non-null,
-    /// proof/conjecture discharge hits the cache identified by
-    /// <c>{transitive Logic Hash, trulicVersion}</c>; when null, every
+    /// proof/conjecture discharge hits the cache keyed by the transitive
+    /// Logic Hash and <see cref="TrulicVersion.ProofCacheKey"/>; when null, every
     /// discharge runs fresh and nothing is written to disk.
     /// </param>
     /// <param name="collectProofEvidence">

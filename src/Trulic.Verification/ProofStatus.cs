@@ -101,15 +101,24 @@ public static class ProofStatus
     /// Returns the number of claims written.
     /// </summary>
     public static int ExportSidecar(string rootDir, string outputPath) =>
-        ExportSidecar(rootDir, outputPath, TrulicVersion.Current);
+        ExportSidecar(rootDir, outputPath, TrulicVersion.ProofCacheKey, TrulicVersion.Current);
 
-    /// <summary>Overload with an explicit version, for tests.</summary>
-    public static int ExportSidecar(string rootDir, string outputPath, string version)
+    /// <summary>
+    /// Overload with one explicit version used as both the cache-key axis and
+    /// the reported <c>trulicVersion</c>, for tests.
+    /// </summary>
+    public static int ExportSidecar(string rootDir, string outputPath, string version) =>
+        ExportSidecar(rootDir, outputPath, version, version);
+
+    // The sidecar reports the release version, not the cache-key axis: the
+    // toolchain fingerprint identifies a local build, and the committed file
+    // names the release its readers can install.
+    private static int ExportSidecar(string rootDir, string outputPath, string cacheVersion, string trulicVersion)
     {
         ArgumentNullException.ThrowIfNull(rootDir);
         ArgumentNullException.ThrowIfNull(outputPath);
 
-        var entries = ProofCache.LoadAllEntries(rootDir, version);
+        var entries = ProofCache.LoadAllEntries(rootDir, cacheVersion);
 
         var claims = new SortedDictionary<string, SidecarClaim>(StringComparer.Ordinal);
         foreach (var entry in entries)
@@ -131,7 +140,7 @@ public static class ProofStatus
 
         var sidecar = new Sidecar
         {
-            TrulicVersion = version,
+            TrulicVersion = trulicVersion,
             // A proof over a zone reads the bundled release, and two releases
             // can put one payment on different days. Purity closes the
             // ambient-zone hole and not the data-version hole, so a discharged

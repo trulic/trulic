@@ -130,7 +130,7 @@ public class ProofStatusSidecarSchemaTests : IDisposable
     [Fact]
     public void TheSchemaVersion_IsPinned()
     {
-        Assert.Equal("0.3", Document()["schemaVersion"]!.GetValue<string>());
+        Assert.Equal("0.4", Document()["schemaVersion"]!.GetValue<string>());
     }
 
     /// <summary>Every sibling schema carries the bump-and-changelog clause, and
