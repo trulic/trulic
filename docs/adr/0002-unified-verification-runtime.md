@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-05-27
-amended: 2026-09-20
+amended: 2026-09-21
 ---
 
 # Unified verification runtime
@@ -31,7 +31,13 @@ amended: 2026-09-20
 > from assembly MVIDs and cannot be forgotten. The **Cache** section below is
 > rewritten.
 
-The four verification kinds (`verify`, `proof`, `conjecture`, whole-module VCs) share one **verification runtime** — an in-process executor in a new `Trulic.Verification` project (net10.0) — that compiles emitted domain code with Roslyn, loads the resulting assembly, executes assertions, dispatches `proof` / module-VC discharge through a `Trulic-AST→Z3` encoder, and reports results as `TRULIC3xxx` diagnostics under a single four-state model (`verified` / `failed` / `unverified` / `refused`). `trulic compile verify` is the canonical command; `compile run` is removed in the same release. TRX and JUnit XML exporters on `compile verify` cover CI-consumer integrations that previously relied on `dotnet test`. This ADR records the substrate; the specific whole-module VC claim catalog (#201) and language-surface details of `proof`/`conjecture` (#200) remain owned by their issues.
+> **Amendment 2026-09-21 (#716).** The runtime remains the single coordinator,
+> but native SMT checks move to reusable child processes. An external watchdog
+> can terminate a check that does not reach Z3's internal limit checkpoints.
+> The **Project layout**, **CLI surface**, and **SMT discharge bound** sections
+> below replace their in-process-only and rlimit-only claims.
+
+The four verification kinds (`verify`, `proof`, `conjecture`, whole-module VCs) share one **verification runtime** in `Trulic.Verification` (net10.0). It coordinates execution in-process and runs native SMT checks in reusable child processes. It compiles emitted domain code with Roslyn, loads the resulting assembly, executes assertions, dispatches `proof` / module-VC discharge through a `Trulic-AST→Z3` encoder, and reports results as `TRULIC3xxx` diagnostics under a single four-state model (`verified` / `failed` / `unverified` / `refused`). `trulic compile verify` is the canonical command; `compile run` is removed in the same release. TRX and JUnit XML exporters on `compile verify` cover CI-consumer integrations that previously relied on `dotnet test`. This ADR records the substrate; the specific whole-module VC claim catalog (#201) and language-surface details of `proof`/`conjecture` (#200) remain owned by their issues.
 
 ## Scope
 
@@ -49,11 +55,11 @@ xUnit ceases to be part of the Trulic toolchain. The original Branch C kept xUni
 
 ### Project layout — `Trulic.Verification` (net10.0)
 
-A new project hosts the runtime: Roslyn host, the four-state `VerificationResult` record, the Z3 encoder, the cache. Referenced by `Trulic.Cli` (for `compile verify`) and `Trulic.Lsp` (for #276 live verification decorations). A peer test project `Trulic.Verification.Tests` houses the runtime's test suite, including the examples-corpus regression gate (`compile verify` over `examples/` must stay green). The runtime cannot live in `Trulic.Compiler` or `Trulic.SourceGenerator` — both target netstandard2.0 and must remain native-dep-free, but the runtime needs Z3 native bindings and net10.0 to execute emitted user code. The runtime is distinct from `Trulic.Runtime` in purpose: `Trulic.Runtime` is the **ABI** generated code references at the adopter's host; `Trulic.Verification` is **tooling** that compiles, loads, invokes, and discharges that code at build / edit time.
+A new project hosts the runtime: Roslyn host, the four-state `VerificationResult` record, the Z3 encoder, the cache, and the SMT worker entry point. Referenced by `Trulic.Cli` (for `compile verify`) and `Trulic.Lsp` (for #276 live verification decorations). A peer test project `Trulic.Verification.Tests` houses the runtime's test suite, including the examples-corpus regression gate (`compile verify` over `examples/` must stay green). The runtime cannot live in `Trulic.Compiler` or `Trulic.SourceGenerator` — both target netstandard2.0 and must remain native-dep-free, but the runtime needs Z3 native bindings and net10.0 to execute emitted user code. The runtime is distinct from `Trulic.Runtime` in purpose: `Trulic.Runtime` is the **ABI** generated code references at the adopter's host; `Trulic.Verification` is **tooling** that compiles, loads, invokes, and discharges that code at build / edit time.
 
 ### CLI surface
 
-- `compile verify` — the canonical command: codegen-if-stale + execute through the in-process runtime; exits non-zero on `failed` or `unverified`; `refused` is warning-level by default; `trulic.json` overrides the diagnostics, `--fail-on` adds states to the failing set and `--fail-on-only` replaces it (`CONTEXT.md`, `compile verify`).
+- `compile verify` — the canonical command: codegen-if-stale + execute through the verification runtime; exits non-zero on `failed` or `unverified`; `refused` is warning-level by default; `trulic.json` overrides the diagnostics, `--fail-on` adds states to the failing set and `--fail-on-only` replaces it (`CONTEXT.md`, `compile verify`).
 - `compile run` — **removed in the same release.** No alias.
 - `compile check` — unchanged; analyze-only, no execution. Stays fast and Z3-free for editor-on-save and pre-commit use.
 - `compile docs` — unchanged.
@@ -159,7 +165,7 @@ A formal JSON schema in `docs/spec/` from day one (mirroring `doc-artifact.schem
 - **Parallelism model** — recommended approach is parallel execution with results stably sorted by source location (file, line, column) before rendering, for diagnostic stability. Decided in implementation.
 - **Debugger attach point** — `compile verify --debug` is the entry point when specified; specifics deferred until the runtime stabilizes.
 - **Conjecture sampling parameters** — seed is fixed per build, derived from the claim's cache key for reproducibility; default case count and distribution decided in implementation.
-- **SMT discharge bound** — a query that exceeds its bound produces `unverified`. Decided: the bound is Z3's `rlimit`, a count of solver work, not a wall-clock duration. Wall clock makes a verdict depend on how much CPU the machine gave the process, so the same program verified on an idle machine and failed on a loaded one (#649). `Trulic.Verification.Smt.SolverBounds` owns the value for every query in the discharge cluster.
+- **SMT discharge bound** — a query that exceeds its bound produces `unverified`. Z3's `rlimit` remains the deterministic work bound, and its timeout remains a 300-second internal backstop. An external 300-second watchdog terminates a child that does not reach either Z3 checkpoint (#716). A watchdog expiry is `TimeoutInDischarge` and stays out of the proof cache. `Trulic.Verification.Smt.SolverBounds` owns all three bounds for every query in the discharge cluster.
 - **Source-mapping mechanism** — attributes on emitted members vs. sidecar mapping file. Decided in implementation.
 - **Whole-module VC claim catalog (#201)** — what claims the compiler synthesizes (rejection completeness, invariant preservation, forbidden-state unreachability per the issue's stated examples). Decided on #201 before implementation begins.
 

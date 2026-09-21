@@ -8,7 +8,7 @@ namespace Trulic.Verification;
 /// <summary>
 /// Aggregate result of one <see cref="VerifyRunner.Run"/> invocation:
 /// the compiler diagnostics from parse + semantic analysis, plus the
-/// per-entry verification results produced by the in-process executor.
+/// per-entry verification results produced by the verification runtime.
 /// </summary>
 /// <param name="Diagnostics">Parse and semantic-analysis diagnostics.</param>
 /// <param name="Results">One per executed <see cref="Trulic.Runtime.Verification.VerifyEntry"/>.</param>

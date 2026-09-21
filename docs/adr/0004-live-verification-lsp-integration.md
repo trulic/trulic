@@ -1,9 +1,14 @@
 ---
 status: accepted
 date: 2026-05-28
+amended: 2026-09-21
 ---
 
 # Live verification: LSP integration on top of the unified runtime
+
+> **Amendment 2026-09-21 (#716).** `IncrementalDriver` remains the long-lived
+> in-process coordinator. Native SMT checks run in the verification runtime's
+> reusable child-process pool, and cancellation terminates an active worker.
 
 > **Correction (2026-07-17).** Three consequences below name mechanisms the
 > shipped system does not (yet) provide, recorded so the ADR reads honestly
@@ -20,8 +25,8 @@ date: 2026-05-28
 >   `EntryDescriptor` do not ship with analyzer-guarded public-API baselines;
 >   `PublicApiAnalyzers` is referenced only by `Trulic.Runtime`.
 
-ADR-0002 committed `Trulic.Verification` to a single in-process verification
-runtime. ADR-0003 locked the whole-module VC claim catalog and the per-VC
+ADR-0002 committed `Trulic.Verification` to a single verification runtime.
+ADR-0003 locked the whole-module VC claim catalog and the per-VC
 `Tier` metadata channel. This ADR locks the LSP-facing surface (#276) that
 turns those substrates into edit-driven live feedback: a new
 `IncrementalDriver` session API in `Trulic.Verification`, an LSP-side
@@ -183,6 +188,10 @@ separate defaults. `VerifyRunner` reads
 `ModuleVcGenerator`. Cache reads and write-back stay on the coordinating
 thread. The incremental LSP driver keeps degree 1 inside one
 `ExecuteEntries` call so the scheduler pool does not nest.
+
+The runtime reuses child processes across checks to avoid process-start cost.
+A timeout, cancellation, crash, or runtime disposal removes and drains the
+affected worker before another request can use it.
 
 `trulic.json` exposes `"verify": { "maxParallelSmt": <int> }` for adopters
 who want different sizing. The single-pool decision (rather than a

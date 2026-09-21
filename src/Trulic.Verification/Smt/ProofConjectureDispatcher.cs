@@ -123,6 +123,7 @@ public static class ProofConjectureDispatcher
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxParallelSmt, 1);
+        using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
 
         var evidenceLocationFingerprint = collectProofEvidence
             ? EvidenceLocationFingerprint.Compute(modules)

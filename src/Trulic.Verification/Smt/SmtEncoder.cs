@@ -474,7 +474,7 @@ internal sealed class SmtEncoder : IDisposable
         // Unverified, instead of hanging compilation / CI.
         using var solver = SolverBounds.NewSolver(_ctx);
         solver.Assert(_ctx.MkNot(fullGoal));
-        var status = solver.Check();
+        var status = solver.Check(goals.Cast<Expr>().ToArray());
         var primaryQuery = status == Status.UNSATISFIABLE && captureVerifiedQuery is not null
             ? solver.ToString()
             : null;
@@ -760,7 +760,7 @@ internal sealed class SmtEncoder : IDisposable
     // row and attach the structured counter-example so WitnessPrettyPrinter
     // renders it on the LSP / CLI surfaces.
     private static DischargeResult BuildFailure(
-        Model model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
+        RemoteModel model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
     {
         var bindings = ExtractBindings(model);
         var (rowIndex, rowLine) = FindFailingRow(model, goals, proof);
@@ -802,11 +802,11 @@ internal sealed class SmtEncoder : IDisposable
     // model violates evaluates true (vacuous) and is correctly skipped — the
     // reported row is one whose comparison actually fails.
     private static (int Index, int Line) FindFailingRow(
-        Model model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
+        RemoteModel model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
     {
         for (int i = 0; i < goals.Count; i++)
         {
-            if (model.Eval(goals[i], true) is BoolExpr b && b.IsFalse)
+            if (string.Equals(model.Eval(goals[i]), "false", StringComparison.Ordinal))
                 return (i, proof.Assertions[i].Location.Line);
         }
         return (-1, 0);
@@ -1579,29 +1579,14 @@ internal sealed class SmtEncoder : IDisposable
     // Z3-render noise. Sorted by name (Ordinal) so the counter-example renders
     // identically across runs and processes — the same determinism contract
     // WitnessPrettyPrinter holds for the structured witness.
-    private static List<(string Name, string Value)> ExtractBindings(Model model)
+    private static List<(string Name, string Value)> ExtractBindings(RemoteModel model)
     {
         var bindings = new List<(string Name, string Value)>();
-        // Zero-arity decls are plain constants (the forall-bound witnesses).
-        foreach (var c in model.ConstDecls)
+        foreach (var binding in model.Bindings)
         {
-            var name = c.Name.ToString();
+            var name = binding.Name;
             if (IsEncoderInternal(name)) continue;
-            bindings.Add((name, CleanValue(model.ConstInterp(c))));
-        }
-        // Member projections are encoded as uninterpreted functions; their
-        // model is a FunctionInterpretation, so calling ConstInterp on them
-        // throws ("Non-zero arity functions have FunctionInterpretations").
-        // Render the interpretation instead — that's where a witness value
-        // like `Field_Rate(o) = 1/2` actually lives. Z3 can return a null
-        // interpretation for a decl that carries none; guard so a counter-example
-        // degrades to a placeholder rather than throwing on a failed proof.
-        foreach (var f in model.FuncDecls)
-        {
-            var name = f.Name.ToString();
-            if (IsEncoderInternal(name)) continue;
-            var interp = model.FuncInterp(f);
-            bindings.Add((name, interp is null ? "<unknown>" : CleanFuncInterp(interp)));
+            bindings.Add((name, binding.Value));
         }
         bindings.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
         return bindings;
@@ -1615,23 +1600,6 @@ internal sealed class SmtEncoder : IDisposable
     // EncoderTypeContextTests.ACounterExampleOverManyLiterals_NamesEveryInputAndNothingElse.
     private static bool IsEncoderInternal(string name) =>
         name.StartsWith(SmtExprEncoder.TimeLiteralPrefix, StringComparison.Ordinal);
-
-    private static string CleanValue(Expr? value) => value?.ToString() ?? "?";
-
-    private static string CleanFuncInterp(FuncInterp interp)
-    {
-        // A projection over a single witness collapses to the `else` value;
-        // render it bare (dropping the `else` keyword that made the raw output
-        // read as Z3 syntax) since there is nothing to disambiguate it from.
-        if (interp.Entries.Length == 0)
-            return interp.Else?.ToString() ?? "?";
-        // Rare: explicit point entries. Render them, then the fallback value.
-        var parts = interp.Entries
-            .Select(e => $"({string.Join(", ", e.Args.Select(a => a.ToString()))}) -> {e.Value}")
-            .ToList();
-        parts.Add($"else {interp.Else}");
-        return string.Join(" ", parts);
-    }
 
     // Structured counter-example: a Shape whose fields are the (capped) named
     // witnesses, so WitnessPrettyPrinter (the #276 / #204 failure renderer) can

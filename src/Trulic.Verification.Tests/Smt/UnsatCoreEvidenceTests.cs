@@ -178,7 +178,13 @@ public class UnsatCoreEvidenceTests
             .Select(path => Path.GetFileName(path)!)
             .ToArray();
 
-        Assert.Equal(["UnsatCoreAnalyzer.cs"], owners);
+        Assert.Equal(["SmtWorkerProtocol.cs"], owners);
+
+        var trackingCallers = Directory.GetFiles(verificationRoot, "*.cs", SearchOption.AllDirectories)
+            .Where(path => File.ReadAllText(path).Contains("solver.Track(", System.StringComparison.Ordinal))
+            .Select(path => Path.GetFileName(path)!)
+            .ToArray();
+        Assert.Equal(["UnsatCoreAnalyzer.cs"], trackingCallers);
 
         var encoder = File.ReadAllText(Path.Combine(verificationRoot, "Smt", "SmtEncoder.cs"));
         var defectCheck = encoder.IndexOf("DischargeDefectFreedom(assumptions", System.StringComparison.Ordinal);

@@ -40,6 +40,7 @@ namespace Trulic.Verification.Smt;
 /// </summary>
 internal static class SmtTypeMapping
 {
+    private const string OpaqueSortPrefix = "__trulic_sort_";
     /// <summary>
     /// Which sort family a type name gets is dogfooded policy
     /// (<c>SmtEncodingPolicy.SortFamily</c>); this adapter only constructs
@@ -55,7 +56,7 @@ internal static class SmtTypeMapping
             SmtEncodingPolicy.SmtSort.Variants.BoolSort => ctx.BoolSort,
             SmtEncodingPolicy.SmtSort.Variants.RealSort => ctx.RealSort,
             SmtEncodingPolicy.SmtSort.Variants.SeqSort => SequenceSort(ctx),
-            _ => ctx.MkUninterpretedSort(typeName),
+            _ => ctx.MkUninterpretedSort(EncodedSortName(typeName)),
         };
 
     /// <summary>
@@ -77,7 +78,17 @@ internal static class SmtTypeMapping
     /// </para>
     /// </summary>
     private static SeqSort SequenceSort(Context ctx) =>
-        ctx.MkSeqSort(ctx.MkUninterpretedSort("ListElement"));
+        ctx.MkSeqSort(ctx.MkUninterpretedSort(EncodedSortName("ListElement")));
+
+    private static string EncodedSortName(string typeName) => OpaqueSortPrefix + typeName;
+
+    internal static string TypeNameForOpaqueSort(Sort sort)
+    {
+        var name = sort.Name.ToString();
+        return name.StartsWith(OpaqueSortPrefix, StringComparison.Ordinal)
+            ? name[OpaqueSortPrefix.Length..]
+            : name;
+    }
 
     /// <summary>
     /// The coefficient bound a <c>Decimal</c> promises: <c>2⁹⁶ − 1</c>, written

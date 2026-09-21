@@ -151,7 +151,7 @@ public class DocCommentOwnershipTests
     private static string[] DocumentationPaths(string bin, string assemblyName) =>
         Directory.GetFiles(bin, assemblyName + ".dll", SearchOption.AllDirectories)
             .Where(path => !Path.GetRelativePath(bin, path).Split(Path.DirectorySeparatorChar)
-                .Any(part => part is "ref" or "refint"))
+                .Any(part => part is "publish" or "ref" or "refint"))
             .Select(path => Path.ChangeExtension(path, ".xml"))
             .ToArray();
 
@@ -170,6 +170,8 @@ public class DocCommentOwnershipTests
                 var target = Directory.CreateDirectory(Path.Combine(work.FullName, framework));
                 File.WriteAllText(Path.Combine(target.FullName, "Owned.dll"), "");
             }
+            var published = Directory.CreateDirectory(Path.Combine(work.FullName, "net10.0", "publish"));
+            File.WriteAllText(Path.Combine(published.FullName, "Owned.dll"), "");
             var expected = new[] { "net10.0", "netstandard2.0" }
                 .Select(framework => Path.Combine(work.FullName, framework, "Owned.xml"))
                 .Order(StringComparer.Ordinal).ToArray();

@@ -44,7 +44,7 @@ internal static class ProofLogInspector
         var assumptionCount = 0;
         var hasForeignAssumption = false;
         var hasEmptyInference = false;
-        using var solver = SolverBounds.NewSolver(context);
+        using var solver = SolverBounds.NewParsingSolver(context);
         using var callback = new OnClause(solver, (proof, clause) =>
         {
             var proofName = proof.ToString();

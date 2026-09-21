@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Trulic.Verification</RootNamespace>
+    <OutputType>Exe</OutputType>
     <!-- The solver tier does not ship: an adopter takes
          Trulic.Verification.Execution, and this assembly is toolchain-only
          (ADR-0023). -->
