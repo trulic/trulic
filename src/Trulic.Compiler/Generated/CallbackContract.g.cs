@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record CallbackContract
+public abstract record CallbackContract : global::System.IComparable<CallbackContract>
 {
     private CallbackContract() { }
 
@@ -104,6 +104,65 @@ public abstract record CallbackContract
                 return true;
             }
 
+        }
+    }
+
+
+    int global::System.IComparable<CallbackContract>.CompareTo(CallbackContract? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.NoCallback _ => 0,
+            Variants.Element _ => 1,
+            Variants.Fold _ => 2,
+            Variants.Reduce _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.NoCallback _ => 0,
+            Variants.Element _ => 1,
+            Variants.Fold _ => 2,
+            Variants.Reduce _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.NoCallback left, Variants.NoCallback right) => CompareVariant0(left, right),
+            (Variants.Element left, Variants.Element right) => CompareVariant1(left, right),
+            (Variants.Fold left, Variants.Fold right) => CompareVariant2(left, right),
+            (Variants.Reduce left, Variants.Reduce right) => CompareVariant3(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.NoCallback left, Variants.NoCallback right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Element left, Variants.Element right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.Fold left, Variants.Fold right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.SeedIndex, right.SeedIndex);
+            if (comparison0 != 0) return comparison0;
+            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
+            if (comparison1 != 0) return comparison1;
+            return 0;
+        }
+
+        static int CompareVariant3(Variants.Reduce left, Variants.Reduce right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
+            if (comparison0 != 0) return comparison0;
+            return 0;
         }
     }
 

@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record ResultContract
+public abstract record ResultContract : global::System.IComparable<ResultContract>
 {
     private ResultContract() { }
 
@@ -56,6 +56,59 @@ public abstract record ResultContract
         public sealed record ReceiverResult() : ResultContract;
         public sealed record OptionOfElement() : ResultContract;
         public sealed record ListOfNestedElement() : ResultContract;
+    }
+
+
+    int global::System.IComparable<ResultContract>.CompareTo(ResultContract? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Exact _ => 0,
+            Variants.ReceiverResult _ => 1,
+            Variants.OptionOfElement _ => 2,
+            Variants.ListOfNestedElement _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Exact _ => 0,
+            Variants.ReceiverResult _ => 1,
+            Variants.OptionOfElement _ => 2,
+            Variants.ListOfNestedElement _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Exact left, Variants.Exact right) => CompareVariant0(left, right),
+            (Variants.ReceiverResult left, Variants.ReceiverResult right) => CompareVariant1(left, right),
+            (Variants.OptionOfElement left, Variants.OptionOfElement right) => CompareVariant2(left, right),
+            (Variants.ListOfNestedElement left, Variants.ListOfNestedElement right) => CompareVariant3(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Exact left, Variants.Exact right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.TypeName, right.TypeName);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.ReceiverResult left, Variants.ReceiverResult right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.OptionOfElement left, Variants.OptionOfElement right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant3(Variants.ListOfNestedElement left, Variants.ListOfNestedElement right)
+        {
+            return 0;
+        }
     }
 
     public static ResultContract Exact(string typeName) => new Variants.Exact(typeName);

@@ -31,7 +31,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record ScalarClass
+public abstract record ScalarClass : global::System.IComparable<ScalarClass>
 {
     private ScalarClass() { }
 
@@ -48,6 +48,73 @@ public abstract record ScalarClass
         public sealed record Text() : ScalarClass;
         public sealed record Opaque() : ScalarClass;
         public sealed record Unclassified() : ScalarClass;
+    }
+
+
+    int global::System.IComparable<ScalarClass>.CompareTo(ScalarClass? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Bool _ => 0,
+            Variants.Integral _ => 1,
+            Variants.Fractional _ => 2,
+            Variants.Text _ => 3,
+            Variants.Opaque _ => 4,
+            Variants.Unclassified _ => 5,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Bool _ => 0,
+            Variants.Integral _ => 1,
+            Variants.Fractional _ => 2,
+            Variants.Text _ => 3,
+            Variants.Opaque _ => 4,
+            Variants.Unclassified _ => 5,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Bool left, Variants.Bool right) => CompareVariant0(left, right),
+            (Variants.Integral left, Variants.Integral right) => CompareVariant1(left, right),
+            (Variants.Fractional left, Variants.Fractional right) => CompareVariant2(left, right),
+            (Variants.Text left, Variants.Text right) => CompareVariant3(left, right),
+            (Variants.Opaque left, Variants.Opaque right) => CompareVariant4(left, right),
+            (Variants.Unclassified left, Variants.Unclassified right) => CompareVariant5(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Bool left, Variants.Bool right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Integral left, Variants.Integral right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.Fractional left, Variants.Fractional right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant3(Variants.Text left, Variants.Text right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant4(Variants.Opaque left, Variants.Opaque right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant5(Variants.Unclassified left, Variants.Unclassified right)
+        {
+            return 0;
+        }
     }
 
     public static readonly ScalarClass Bool = new Variants.Bool();

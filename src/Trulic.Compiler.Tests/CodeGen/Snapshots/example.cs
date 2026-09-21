@@ -20,7 +20,7 @@ namespace Snapshot.Examples;
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record LineItem(
     string Sku,
-    long Quantity)
+    long Quantity) : global::System.IComparable<LineItem>
 {
     public bool Equals(LineItem? other)
     {
@@ -45,6 +45,16 @@ public sealed record LineItem(
         return true;
     }
 
+
+    int global::System.IComparable<LineItem>.CompareTo(LineItem? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Sku, other.Sku);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Quantity, other.Quantity);
+        if (comparison1 != 0) return comparison1;
+        return 0;
+    }
     /// <summary>Example: Standard</summary>
     public static readonly LineItem Standard = new(
         Sku: "WIDGET-001",

@@ -201,6 +201,15 @@ The doctrine — and the artifacts — that generated docs (XML doc comments, `d
 
 ## Compiler and runtime
 
+**Orderability**:
+The recursive analysis decision that permits a type in a `Map` key or as a
+`sort` selector result. Shapes order fields lexicographically in declaration
+order. Unions order variants in declaration order, then payloads recursively.
+Generated `IComparable<T>` provides the runtime mechanism; analysis decides
+eligibility for each concrete use. Source relational operators remain
+scalar-only. See [ADR-0036](docs/adr/0036-orderable-values-for-maps-and-sort.md).
+_Avoid_: comparability (when the language decision is meant), sortable type.
+
 **Module analysis set**:
 The per-run owner of full semantic analysis after UFCS rewriting. It builds one analysis for each rewritten module against the complete rewritten closure. It keys modules by object identity, so an original tree or a foreign instance cannot borrow an analysis. `ModuleAnalysisSetTests` holds the identity and closure contract.
 

@@ -129,6 +129,8 @@ TRULIC2121	ListLiteralNeedsElementType
 TRULIC2122	IntrinsicMemberReceiver
 TRULIC2123	UndeclaredMember
 TRULIC2124	VariantPatternOverUntypedCallback
+TRULIC2125	UnorderableKey
+TRULIC2126	NonScalarRelationalOperand
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

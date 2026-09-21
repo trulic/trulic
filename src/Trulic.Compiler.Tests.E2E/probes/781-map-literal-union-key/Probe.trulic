@@ -1,17 +1,6 @@
 module Probe.MapLiteralUnionKey
 
-// A map literal recognises ONLY a literal key. The parser commits on the key
-// token, because telling `Map<K, V> { a: 1 }` from `Shape { a: 1 }` needs the
-// constructed type and the parser does not consult it — so a union-variant key
-// falls through to the shape-construction path and emits a C# named argument:
-//
-//     new TrulicMap<Channel, decimal>(Channel.GoogleAds: 1.0m)
-//
-// `Channel.GoogleAds` is not an identifier, so this is a C# SYNTAX cascade.
-// Nothing diagnoses the other reading, so `compile check` passes.
-//
-// The value position is unaffected — it is a full expression on both paths —
-// and `.set(k, v)` with a computed key is the working spelling.
+// An explicit Map constructor makes a union variant before `:` a key expression.
 union Channel { GoogleAds, Meta }
 
 /// A union variant as the key.

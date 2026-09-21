@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record ArgumentContract
+public abstract record ArgumentContract : global::System.IComparable<ArgumentContract>
 {
     private ArgumentContract() { }
 
@@ -52,6 +52,43 @@ public abstract record ArgumentContract
 
         }
         public sealed record MapKey() : ArgumentContract;
+    }
+
+
+    int global::System.IComparable<ArgumentContract>.CompareTo(ArgumentContract? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Exact _ => 0,
+            Variants.MapKey _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Exact _ => 0,
+            Variants.MapKey _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Exact left, Variants.Exact right) => CompareVariant0(left, right),
+            (Variants.MapKey left, Variants.MapKey right) => CompareVariant1(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Exact left, Variants.Exact right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.TypeName, right.TypeName);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.MapKey left, Variants.MapKey right)
+        {
+            return 0;
+        }
     }
 
     public static ArgumentContract Exact(string typeName) => new Variants.Exact(typeName);

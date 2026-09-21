@@ -2344,6 +2344,206 @@
               ]
             }
           ]
+        },
+        {
+          "name": "IsOrderable",
+          "docs": "Whether the runtime type for a built-in scalar implements IComparable.\nBytes stays orderless although its host wrapper could gain unrelated members.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "orderable runtime scalars",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Boolean\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Byte\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Uuid\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DateTime\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Date\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Time\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Bytes\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Locale\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DayOfWeek\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Zone\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"CalendarDuration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Collation\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"ExternFault\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "projections": []

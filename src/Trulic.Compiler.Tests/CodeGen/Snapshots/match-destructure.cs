@@ -26,7 +26,7 @@ namespace Test.MatchDestructure;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Shape
+public abstract record Shape : global::System.IComparable<Shape>
 {
     private Shape() { }
 
@@ -98,6 +98,55 @@ public abstract record Shape
         /// The degenerate shape, no payload.
         /// </summary>
         public sealed record Point() : Shape;
+    }
+
+
+    int global::System.IComparable<Shape>.CompareTo(Shape? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Circle _ => 0,
+            Variants.Rect _ => 1,
+            Variants.Point _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Circle _ => 0,
+            Variants.Rect _ => 1,
+            Variants.Point _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Circle left, Variants.Circle right) => CompareVariant0(left, right),
+            (Variants.Rect left, Variants.Rect right) => CompareVariant1(left, right),
+            (Variants.Point left, Variants.Point right) => CompareVariant2(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Circle left, Variants.Circle right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Radius, right.Radius);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Rect left, Variants.Rect right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Width, right.Width);
+            if (comparison0 != 0) return comparison0;
+            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Height, right.Height);
+            if (comparison1 != 0) return comparison1;
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.Point left, Variants.Point right)
+        {
+            return 0;
+        }
     }
 
     public static Shape Circle(long radius) => new Variants.Circle(radius);
@@ -188,7 +237,7 @@ namespace Test.MatchDestructure;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Blob
+public abstract record Blob : global::System.IComparable<Blob>
 {
     private Blob() { }
 
@@ -230,6 +279,43 @@ public abstract record Blob
         /// Same shape as `Shape.Point`, different owner.
         /// </summary>
         public sealed record Blank() : Blob;
+    }
+
+
+    int global::System.IComparable<Blob>.CompareTo(Blob? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Circle _ => 0,
+            Variants.Blank _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Circle _ => 0,
+            Variants.Blank _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Circle left, Variants.Circle right) => CompareVariant0(left, right),
+            (Variants.Blank left, Variants.Blank right) => CompareVariant1(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Circle left, Variants.Circle right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Radius, right.Radius);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Blank left, Variants.Blank right)
+        {
+            return 0;
+        }
     }
 
     public static Blob Circle(long radius) => new Variants.Circle(radius);
@@ -288,7 +374,7 @@ namespace Test.MatchDestructure;
 /// </summary>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Box(
-    Shape Content)
+    Shape Content) : global::System.IComparable<Box>
 {
     public bool Equals(Box? other)
     {
@@ -310,6 +396,14 @@ public sealed record Box(
         return true;
     }
 
+
+    int global::System.IComparable<Box>.CompareTo(Box? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Content, other.Content);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
 
     public static ParseResult<Box> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Box> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

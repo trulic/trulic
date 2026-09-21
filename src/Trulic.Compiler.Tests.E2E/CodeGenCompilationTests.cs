@@ -98,6 +98,24 @@ public class CodeGenCompilationTests
             """);
     }
 
+    [Fact]
+    public void ShapeFieldNamedCompareTo_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.ShapeCompareTo
+            shape Key { CompareTo: Integer }
+            """);
+    }
+
+    [Fact]
+    public void UnionVariantNamedCompareTo_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.UnionCompareTo
+            union Key { CompareTo, Other(Value: Integer) }
+            """);
+    }
+
     /// <summary>
     /// A user-defined parseable generic instantiated with the new scalar widths
     /// must pass boundary-parser analysis (no TRULIC2052) — the analyzer's scalar

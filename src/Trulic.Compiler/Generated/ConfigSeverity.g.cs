@@ -21,7 +21,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record ConfigSeverity
+public abstract record ConfigSeverity : global::System.IComparable<ConfigSeverity>
 {
     private ConfigSeverity() { }
 
@@ -36,6 +36,57 @@ public abstract record ConfigSeverity
         public sealed record Warning() : ConfigSeverity;
         public sealed record Info() : ConfigSeverity;
         public sealed record Suppressed() : ConfigSeverity;
+    }
+
+
+    int global::System.IComparable<ConfigSeverity>.CompareTo(ConfigSeverity? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Error _ => 0,
+            Variants.Warning _ => 1,
+            Variants.Info _ => 2,
+            Variants.Suppressed _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Error _ => 0,
+            Variants.Warning _ => 1,
+            Variants.Info _ => 2,
+            Variants.Suppressed _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Error left, Variants.Error right) => CompareVariant0(left, right),
+            (Variants.Warning left, Variants.Warning right) => CompareVariant1(left, right),
+            (Variants.Info left, Variants.Info right) => CompareVariant2(left, right),
+            (Variants.Suppressed left, Variants.Suppressed right) => CompareVariant3(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Error left, Variants.Error right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Warning left, Variants.Warning right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.Info left, Variants.Info right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant3(Variants.Suppressed left, Variants.Suppressed right)
+        {
+            return 0;
+        }
     }
 
     public static readonly ConfigSeverity Error = new Variants.Error();

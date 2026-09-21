@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record CollectionReceiverContract
+public abstract record CollectionReceiverContract : global::System.IComparable<CollectionReceiverContract>
 {
     private CollectionReceiverContract() { }
 
@@ -33,6 +33,57 @@ public abstract record CollectionReceiverContract
         public sealed record MapReceiver() : CollectionReceiverContract;
         public sealed record StringReceiver() : CollectionReceiverContract;
         public sealed record ListOrMapReceiver() : CollectionReceiverContract;
+    }
+
+
+    int global::System.IComparable<CollectionReceiverContract>.CompareTo(CollectionReceiverContract? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.ListReceiver _ => 0,
+            Variants.MapReceiver _ => 1,
+            Variants.StringReceiver _ => 2,
+            Variants.ListOrMapReceiver _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.ListReceiver _ => 0,
+            Variants.MapReceiver _ => 1,
+            Variants.StringReceiver _ => 2,
+            Variants.ListOrMapReceiver _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.ListReceiver left, Variants.ListReceiver right) => CompareVariant0(left, right),
+            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareVariant1(left, right),
+            (Variants.StringReceiver left, Variants.StringReceiver right) => CompareVariant2(left, right),
+            (Variants.ListOrMapReceiver left, Variants.ListOrMapReceiver right) => CompareVariant3(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.ListReceiver left, Variants.ListReceiver right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.MapReceiver left, Variants.MapReceiver right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.StringReceiver left, Variants.StringReceiver right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant3(Variants.ListOrMapReceiver left, Variants.ListOrMapReceiver right)
+        {
+            return 0;
+        }
     }
 
     public static readonly CollectionReceiverContract ListReceiver = new Variants.ListReceiver();

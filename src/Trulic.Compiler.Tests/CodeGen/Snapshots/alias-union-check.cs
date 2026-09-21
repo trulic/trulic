@@ -122,7 +122,7 @@ namespace Test.AliasUnionCheck;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Grade
+public abstract record Grade : global::System.IComparable<Grade>
 {
     private Grade() { }
 
@@ -136,6 +136,49 @@ public abstract record Grade
         public sealed record Pass() : Grade;
         public sealed record Merit() : Grade;
         public sealed record Fail() : Grade;
+    }
+
+
+    int global::System.IComparable<Grade>.CompareTo(Grade? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Pass _ => 0,
+            Variants.Merit _ => 1,
+            Variants.Fail _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Pass _ => 0,
+            Variants.Merit _ => 1,
+            Variants.Fail _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Pass left, Variants.Pass right) => CompareVariant0(left, right),
+            (Variants.Merit left, Variants.Merit right) => CompareVariant1(left, right),
+            (Variants.Fail left, Variants.Fail right) => CompareVariant2(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Pass left, Variants.Pass right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Merit left, Variants.Merit right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.Fail left, Variants.Fail right)
+        {
+            return 0;
+        }
     }
 
     public static readonly Grade Pass = new Variants.Pass();
@@ -192,7 +235,7 @@ namespace Test.AliasUnionCheck;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record GradeError
+public abstract record GradeError : global::System.IComparable<GradeError>
 {
     private GradeError() { }
 
@@ -226,6 +269,35 @@ public abstract record GradeError
                 return true;
             }
 
+        }
+    }
+
+
+    int global::System.IComparable<GradeError>.CompareTo(GradeError? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.NotAccepted _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.NotAccepted _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.NotAccepted left, Variants.NotAccepted right) => CompareVariant0(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.NotAccepted left, Variants.NotAccepted right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Reason, right.Reason);
+            if (comparison0 != 0) return comparison0;
+            return 0;
         }
     }
 

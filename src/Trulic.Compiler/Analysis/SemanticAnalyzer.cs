@@ -505,6 +505,10 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 ComparisonOperatorAnalyzer.Analyze(module, analyses.For(module)));
 
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                OrderabilityAnalyzer.Analyze(module, analyses.For(module)));
+
         // Phase 17b: an intrinsic member a `Bytes` receiver does not carry
         // (TRULIC2118). `BytesMembers` owns the table both this rule and the
         // emitter read, so a byte string's refusal and its lowering come from

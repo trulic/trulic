@@ -110,7 +110,7 @@ namespace Test.EntitySnapshot;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OrderStatus
+public abstract record OrderStatus : global::System.IComparable<OrderStatus>
 {
     private OrderStatus() { }
 
@@ -124,6 +124,49 @@ public abstract record OrderStatus
         public sealed record Draft() : OrderStatus;
         public sealed record Confirmed() : OrderStatus;
         public sealed record Paid() : OrderStatus;
+    }
+
+
+    int global::System.IComparable<OrderStatus>.CompareTo(OrderStatus? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Draft _ => 0,
+            Variants.Confirmed _ => 1,
+            Variants.Paid _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Draft _ => 0,
+            Variants.Confirmed _ => 1,
+            Variants.Paid _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Draft left, Variants.Draft right) => CompareVariant0(left, right),
+            (Variants.Confirmed left, Variants.Confirmed right) => CompareVariant1(left, right),
+            (Variants.Paid left, Variants.Paid right) => CompareVariant2(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Draft left, Variants.Draft right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Confirmed left, Variants.Confirmed right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.Paid left, Variants.Paid right)
+        {
+            return 0;
+        }
     }
 
     public static readonly OrderStatus Draft = new Variants.Draft();

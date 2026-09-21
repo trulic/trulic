@@ -35,6 +35,7 @@ public static class ShapeEmitter
 
         // Base types (traits)
         var baseTypes = decl.TraitImpls.Select(t => EmittedTypeNames.ForTrait(t.Name)).ToList();
+        baseTypes.Add($"global::System.IComparable<{name}{typeParamStr}>");
         var baseClause = baseTypes.Count > 0
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
@@ -50,6 +51,7 @@ public static class ShapeEmitter
         var fieldNames = decl.Fields.Select(f => f.Name).ToList();
         CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", fieldNames, derived: false);
         CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false);
+        EmitComparison(sb, name + typeParamStr, decl.Fields);
 
         // Explicit interface implementations for aliased trait fields
         EmitAliasedTraitFields(sb, decl, traits);
@@ -75,6 +77,26 @@ public static class ShapeEmitter
 
         sb.AppendLine("}");
         return sb.ToString();
+    }
+
+    private static void EmitComparison(
+        StringBuilder sb, string typeName, IReadOnlyList<FieldDecl> fields)
+    {
+        sb.AppendLine();
+        sb.AppendLine($"    int global::System.IComparable<{typeName}>.CompareTo({typeName}? other)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        if (other is null) return 1;");
+        for (var i = 0; i < fields.Count; i++)
+        {
+            var field = fields[i];
+            var local = $"comparison{i}";
+            sb.AppendLine(
+                $"        var {local} = "
+                + $"{CommonEmitter.OrderingCall(null, $"this.{field.Name}", $"other.{field.Name}")};");
+            sb.AppendLine($"        if ({local} != 0) return {local};");
+        }
+        sb.AppendLine("        return 0;");
+        sb.AppendLine("    }");
     }
 
     /// <summary>Build the <c>&lt;remarks&gt;</c> sections for a shape:

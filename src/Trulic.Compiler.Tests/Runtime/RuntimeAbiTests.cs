@@ -14,6 +14,20 @@ namespace Trulic.Compiler.Tests.Runtime;
 public class RuntimeAbiTests
 {
     [Fact]
+    public void TrulicSortBy_KeyParameterRequiresSelfComparable()
+    {
+        var method = Assert.Single(typeof(TrulicSort).GetMethods(), candidate =>
+            candidate.Name == nameof(TrulicSort.TrulicSortBy)
+            && candidate.IsGenericMethodDefinition
+            && candidate.GetGenericArguments().Length == 2
+            && candidate.GetParameters().Length == 2);
+        var key = method.GetGenericArguments()[1];
+
+        var constraint = Assert.Single(key.GetGenericParameterConstraints());
+        Assert.Equal(typeof(IComparable<>).MakeGenericType(key), constraint);
+    }
+
+    [Fact]
     public void DefaultOption_IsNone() =>
         Assert.True(default(Option<int>).IsNone);
 

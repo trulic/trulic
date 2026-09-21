@@ -146,6 +146,8 @@
 | TRULIC2122 | IntrinsicMemberReceiver |
 | TRULIC2123 | UndeclaredMember |
 | TRULIC2124 | VariantPatternOverUntypedCallback |
+| TRULIC2125 | UnorderableKey |
+| TRULIC2126 | NonScalarRelationalOperand |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

@@ -90,6 +90,10 @@ public class OrderingSeamConvergenceTests
             "declares the alias wrapper's comparison member; its body is the seam call"),
         ("TypeEmitter", "left.CompareTo(right)",
             "the alias wrapper's four ordering operators, which delegate to the member above"),
+        ("ShapeEmitter", ">.CompareTo(",
+            "declares the shape comparison member; each field uses CommonEmitter.OrderingCall"),
+        ("UnionEmitter", ">.CompareTo(",
+            "declares the union comparison member; each payload uses CommonEmitter.OrderingCall"),
         ("ParserEmitter", "System.Linq.Enumerable.OrderBy(",
             "the parsed map's key order, which is given CommonEmitter.OrderingComparer two "
             + "fragments later — one statement, and an interpolation splits it"),

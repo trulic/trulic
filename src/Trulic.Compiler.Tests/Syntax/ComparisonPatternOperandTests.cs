@@ -360,14 +360,11 @@ public class ComparisonPatternOperandTests
     }
 
     /// <summary>
-    /// A map entry's key is the other caller of <c>ParsePrimaryAtom</c>, and its
-    /// narrower read is deliberate (#729): the key stops at the atom so an
-    /// operator cannot swallow the <c>:</c>. That narrowing is LOUD where the
-    /// comparison operand's was silent — the entry boundary goes missing and the
-    /// clause that expects it says so.
+    /// A map entry accepts an expression key. The colon remains the entry
+    /// boundary after the expression parser consumes the member access (#781).
     /// </summary>
     [Fact]
-    public void AMapKey_StopsAtTheAtom_AndSaysSo()
+    public void AMapKey_AcceptsAMemberAccessExpression()
     {
         var (module, diagnostics) = TrulicParser.TryParse("""
             module Test.Operand
@@ -376,13 +373,12 @@ public class ComparisonPatternOperandTests
               return Map<String, Integer> { "a".length: 1 };
             }
             """);
-        Assert.Null(module);
-
-        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-        var offending = Assert.Single(errors);
-        Assert.Equal(DiagnosticCodes.UnexpectedToken, offending.Code);
-        Assert.Contains("`;`", offending.Message, StringComparison.Ordinal);
-        Assert.True(offending.Location.Line > 0 && offending.Location.Column > 0);
+        Assert.NotNull(module);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var function = Assert.IsType<FunctionDecl>(Assert.Single(module.Declarations));
+        var construct = Assert.IsType<ConstructExpr>(Assert.IsType<ReturnStatement>(
+            Assert.Single(function.Body!.Statements)).Value);
+        Assert.IsType<MemberAccessExpr>(Assert.Single(construct.Assignments).Key);
     }
 
     // -------------------------------------------------------------------------

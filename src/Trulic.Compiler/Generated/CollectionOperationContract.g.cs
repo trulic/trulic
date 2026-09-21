@@ -14,7 +14,7 @@ public sealed record CollectionOperationContract(
     long Arity,
     CallbackContract Callback,
     CollectionResultContract Returns,
-    bool AllowsProperty)
+    bool AllowsProperty) : global::System.IComparable<CollectionOperationContract>
 {
     public bool Equals(CollectionOperationContract? other)
     {
@@ -48,6 +48,22 @@ public sealed record CollectionOperationContract(
         return true;
     }
 
+
+    int global::System.IComparable<CollectionOperationContract>.CompareTo(CollectionOperationContract? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Receiver, other.Receiver);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Arity, other.Arity);
+        if (comparison1 != 0) return comparison1;
+        var comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Callback, other.Callback);
+        if (comparison2 != 0) return comparison2;
+        var comparison3 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Returns, other.Returns);
+        if (comparison3 != 0) return comparison3;
+        var comparison4 = global::Trulic.Runtime.TrulicOrdering.Compare(this.AllowsProperty, other.AllowsProperty);
+        if (comparison4 != 0) return comparison4;
+        return 0;
+    }
 
     public static ParseResult<CollectionOperationContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<CollectionOperationContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

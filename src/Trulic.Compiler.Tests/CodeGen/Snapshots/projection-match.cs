@@ -22,7 +22,7 @@ namespace Test.ProjectionMatch;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Grade
+public abstract record Grade : global::System.IComparable<Grade>
 {
     private Grade() { }
 
@@ -35,6 +35,41 @@ public abstract record Grade
     {
         public sealed record Pass() : Grade;
         public sealed record Fail() : Grade;
+    }
+
+
+    int global::System.IComparable<Grade>.CompareTo(Grade? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Pass _ => 0,
+            Variants.Fail _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Pass _ => 0,
+            Variants.Fail _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Pass left, Variants.Pass right) => CompareVariant0(left, right),
+            (Variants.Fail left, Variants.Fail right) => CompareVariant1(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Pass left, Variants.Pass right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Fail left, Variants.Fail right)
+        {
+            return 0;
+        }
     }
 
     public static readonly Grade Pass = new Variants.Pass();
@@ -93,7 +128,7 @@ namespace Test.ProjectionMatch;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Phase
+public abstract record Phase : global::System.IComparable<Phase>
 {
     private Phase() { }
 
@@ -106,6 +141,41 @@ public abstract record Phase
     {
         public sealed record Open() : Phase;
         public sealed record Closed() : Phase;
+    }
+
+
+    int global::System.IComparable<Phase>.CompareTo(Phase? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Open _ => 0,
+            Variants.Closed _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Open _ => 0,
+            Variants.Closed _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Open left, Variants.Open right) => CompareVariant0(left, right),
+            (Variants.Closed left, Variants.Closed right) => CompareVariant1(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Open left, Variants.Open right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Closed left, Variants.Closed right)
+        {
+            return 0;
+        }
     }
 
     public static readonly Phase Open = new Variants.Open();
@@ -164,7 +234,7 @@ namespace Test.ProjectionMatch;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record ReviewEvent
+public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
 {
     private ReviewEvent() { }
 
@@ -277,6 +347,75 @@ public abstract record ReviewEvent
         public sealed record Closed() : ReviewEvent;
     }
 
+
+    int global::System.IComparable<ReviewEvent>.CompareTo(ReviewEvent? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Scored _ => 0,
+            Variants.Weighted _ => 1,
+            Variants.Tabled _ => 2,
+            Variants.Bound _ => 3,
+            Variants.Closed _ => 4,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Scored _ => 0,
+            Variants.Weighted _ => 1,
+            Variants.Tabled _ => 2,
+            Variants.Bound _ => 3,
+            Variants.Closed _ => 4,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Scored left, Variants.Scored right) => CompareVariant0(left, right),
+            (Variants.Weighted left, Variants.Weighted right) => CompareVariant1(left, right),
+            (Variants.Tabled left, Variants.Tabled right) => CompareVariant2(left, right),
+            (Variants.Bound left, Variants.Bound right) => CompareVariant3(left, right),
+            (Variants.Closed left, Variants.Closed right) => CompareVariant4(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Scored left, Variants.Scored right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Weighted left, Variants.Weighted right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            if (comparison0 != 0) return comparison0;
+            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Weight, right.Weight);
+            if (comparison1 != 0) return comparison1;
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.Tabled left, Variants.Tabled right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant3(Variants.Bound left, Variants.Bound right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant4(Variants.Closed left, Variants.Closed right)
+        {
+            return 0;
+        }
+    }
+
     public static ReviewEvent Scored(Grade g) => new Variants.Scored(g);
     public static ReviewEvent Weighted(Grade g, long weight) => new Variants.Weighted(g, weight);
     public static ReviewEvent Tabled(Grade g) => new Variants.Tabled(g);
@@ -386,7 +525,7 @@ namespace Test.ProjectionMatch;
 public sealed record Tally(
     long Passed,
     long Failed,
-    Phase Stage)
+    Phase Stage) : global::System.IComparable<Tally>
 {
     public bool Equals(Tally? other)
     {
@@ -414,6 +553,18 @@ public sealed record Tally(
         return true;
     }
 
+
+    int global::System.IComparable<Tally>.CompareTo(Tally? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Passed, other.Passed);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Failed, other.Failed);
+        if (comparison1 != 0) return comparison1;
+        var comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Stage, other.Stage);
+        if (comparison2 != 0) return comparison2;
+        return 0;
+    }
 
     public static ParseResult<Tally> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Tally> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

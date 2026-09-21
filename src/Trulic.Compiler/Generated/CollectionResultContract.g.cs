@@ -22,7 +22,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record CollectionResultContract
+public abstract record CollectionResultContract : global::System.IComparable<CollectionResultContract>
 {
     private CollectionResultContract() { }
 
@@ -87,6 +87,93 @@ public abstract record CollectionResultContract
         }
         public sealed record ReduceElement() : CollectionResultContract;
         public sealed record BooleanResult() : CollectionResultContract;
+    }
+
+
+    int global::System.IComparable<CollectionResultContract>.CompareTo(CollectionResultContract? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.ReceiverResult _ => 0,
+            Variants.LambdaList _ => 1,
+            Variants.StringList _ => 2,
+            Variants.MapKeys _ => 3,
+            Variants.MapValues _ => 4,
+            Variants.FoldSeed _ => 5,
+            Variants.ReduceElement _ => 6,
+            Variants.BooleanResult _ => 7,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.ReceiverResult _ => 0,
+            Variants.LambdaList _ => 1,
+            Variants.StringList _ => 2,
+            Variants.MapKeys _ => 3,
+            Variants.MapValues _ => 4,
+            Variants.FoldSeed _ => 5,
+            Variants.ReduceElement _ => 6,
+            Variants.BooleanResult _ => 7,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.ReceiverResult left, Variants.ReceiverResult right) => CompareVariant0(left, right),
+            (Variants.LambdaList left, Variants.LambdaList right) => CompareVariant1(left, right),
+            (Variants.StringList left, Variants.StringList right) => CompareVariant2(left, right),
+            (Variants.MapKeys left, Variants.MapKeys right) => CompareVariant3(left, right),
+            (Variants.MapValues left, Variants.MapValues right) => CompareVariant4(left, right),
+            (Variants.FoldSeed left, Variants.FoldSeed right) => CompareVariant5(left, right),
+            (Variants.ReduceElement left, Variants.ReduceElement right) => CompareVariant6(left, right),
+            (Variants.BooleanResult left, Variants.BooleanResult right) => CompareVariant7(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.ReceiverResult left, Variants.ReceiverResult right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.LambdaList left, Variants.LambdaList right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.StringList left, Variants.StringList right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant3(Variants.MapKeys left, Variants.MapKeys right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant4(Variants.MapValues left, Variants.MapValues right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant5(Variants.FoldSeed left, Variants.FoldSeed right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant6(Variants.ReduceElement left, Variants.ReduceElement right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant7(Variants.BooleanResult left, Variants.BooleanResult right)
+        {
+            return 0;
+        }
     }
 
     public static readonly CollectionResultContract ReceiverResult = new Variants.ReceiverResult();

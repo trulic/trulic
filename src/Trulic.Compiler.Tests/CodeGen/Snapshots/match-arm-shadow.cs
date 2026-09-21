@@ -119,7 +119,7 @@ namespace Test.MatchArmShadow;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Shape
+public abstract record Shape : global::System.IComparable<Shape>
 {
     private Shape() { }
 
@@ -191,6 +191,55 @@ public abstract record Shape
         /// No payload.
         /// </summary>
         public sealed record Point() : Shape;
+    }
+
+
+    int global::System.IComparable<Shape>.CompareTo(Shape? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Circle _ => 0,
+            Variants.Rect _ => 1,
+            Variants.Point _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Circle _ => 0,
+            Variants.Rect _ => 1,
+            Variants.Point _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Circle left, Variants.Circle right) => CompareVariant0(left, right),
+            (Variants.Rect left, Variants.Rect right) => CompareVariant1(left, right),
+            (Variants.Point left, Variants.Point right) => CompareVariant2(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Circle left, Variants.Circle right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Radius, right.Radius);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Rect left, Variants.Rect right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Width, right.Width);
+            if (comparison0 != 0) return comparison0;
+            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Height, right.Height);
+            if (comparison1 != 0) return comparison1;
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.Point left, Variants.Point right)
+        {
+            return 0;
+        }
     }
 
     public static Shape Circle(long radius) => new Variants.Circle(radius);
@@ -277,7 +326,7 @@ namespace Test.MatchArmShadow;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Pairing
+public abstract record Pairing : global::System.IComparable<Pairing>
 {
     private Pairing() { }
 
@@ -322,6 +371,45 @@ public abstract record Pairing
         /// No payload.
         /// </summary>
         public sealed record Neither() : Pairing;
+    }
+
+
+    int global::System.IComparable<Pairing>.CompareTo(Pairing? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Both _ => 0,
+            Variants.Neither _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Both _ => 0,
+            Variants.Neither _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Both left, Variants.Both right) => CompareVariant0(left, right),
+            (Variants.Neither left, Variants.Neither right) => CompareVariant1(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Both left, Variants.Both right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Left, right.Left);
+            if (comparison0 != 0) return comparison0;
+            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Right, right.Right);
+            if (comparison1 != 0) return comparison1;
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Neither left, Variants.Neither right)
+        {
+            return 0;
+        }
     }
 
     public static Pairing Both(long left, long right) => new Variants.Both(left, right);
@@ -394,7 +482,7 @@ namespace Test.MatchArmShadow;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Cell
+public abstract record Cell : global::System.IComparable<Cell>
 {
     private Cell() { }
 
@@ -436,6 +524,43 @@ public abstract record Cell
         /// No payload.
         /// </summary>
         public sealed record Empty() : Cell;
+    }
+
+
+    int global::System.IComparable<Cell>.CompareTo(Cell? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.One _ => 0,
+            Variants.Empty _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.One _ => 0,
+            Variants.Empty _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.One left, Variants.One right) => CompareVariant0(left, right),
+            (Variants.Empty left, Variants.Empty right) => CompareVariant1(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.One left, Variants.One right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Value, right.Value);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Empty left, Variants.Empty right)
+        {
+            return 0;
+        }
     }
 
     public static Cell One(long value) => new Variants.One(value);
@@ -500,7 +625,7 @@ namespace Test.MatchArmShadow;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Wrapper
+public abstract record Wrapper : global::System.IComparable<Wrapper>
 {
     private Wrapper() { }
 
@@ -542,6 +667,43 @@ public abstract record Wrapper
         /// No payload.
         /// </summary>
         public sealed record Nothing() : Wrapper;
+    }
+
+
+    int global::System.IComparable<Wrapper>.CompareTo(Wrapper? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Holds _ => 0,
+            Variants.Nothing _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Holds _ => 0,
+            Variants.Nothing _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Holds left, Variants.Holds right) => CompareVariant0(left, right),
+            (Variants.Nothing left, Variants.Nothing right) => CompareVariant1(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Holds left, Variants.Holds right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Slot, right.Slot);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Nothing left, Variants.Nothing right)
+        {
+            return 0;
+        }
     }
 
     public static Wrapper Holds(Cell slot) => new Variants.Holds(slot);
@@ -610,7 +772,7 @@ namespace Test.MatchArmShadow;
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Box(
-    Shape Content)
+    Shape Content) : global::System.IComparable<Box>
 {
     public bool Equals(Box? other)
     {
@@ -632,6 +794,14 @@ public sealed record Box(
         return true;
     }
 
+
+    int global::System.IComparable<Box>.CompareTo(Box? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Content, other.Content);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();

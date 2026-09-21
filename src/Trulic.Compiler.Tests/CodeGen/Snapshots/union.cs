@@ -20,7 +20,7 @@ namespace Snapshot.Unions;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record PaymentMethod
+public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
 {
     private PaymentMethod() { }
 
@@ -82,6 +82,55 @@ public abstract record PaymentMethod
                 return true;
             }
 
+        }
+    }
+
+
+    int global::System.IComparable<PaymentMethod>.CompareTo(PaymentMethod? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Cash _ => 0,
+            Variants.Card _ => 1,
+            Variants.BankTransfer _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Cash _ => 0,
+            Variants.Card _ => 1,
+            Variants.BankTransfer _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Cash left, Variants.Cash right) => CompareVariant0(left, right),
+            (Variants.Card left, Variants.Card right) => CompareVariant1(left, right),
+            (Variants.BankTransfer left, Variants.BankTransfer right) => CompareVariant2(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Cash left, Variants.Cash right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Card left, Variants.Card right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Last4, right.Last4);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.BankTransfer left, Variants.BankTransfer right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Iban, right.Iban);
+            if (comparison0 != 0) return comparison0;
+            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Reference, right.Reference);
+            if (comparison1 != 0) return comparison1;
+            return 0;
         }
     }
 

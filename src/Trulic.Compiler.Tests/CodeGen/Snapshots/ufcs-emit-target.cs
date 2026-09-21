@@ -97,7 +97,7 @@ namespace Test.UfcsEmitTarget;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Phase
+public abstract record Phase : global::System.IComparable<Phase>
 {
     private Phase() { }
 
@@ -110,6 +110,41 @@ public abstract record Phase
     {
         public sealed record Open() : Phase;
         public sealed record Closed() : Phase;
+    }
+
+
+    int global::System.IComparable<Phase>.CompareTo(Phase? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Open _ => 0,
+            Variants.Closed _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Open _ => 0,
+            Variants.Closed _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Open left, Variants.Open right) => CompareVariant0(left, right),
+            (Variants.Closed left, Variants.Closed right) => CompareVariant1(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Open left, Variants.Open right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Closed left, Variants.Closed right)
+        {
+            return 0;
+        }
     }
 
     public static readonly Phase Open = new Variants.Open();
@@ -161,7 +196,7 @@ namespace Test.UfcsEmitTarget;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Ev
+public abstract record Ev : global::System.IComparable<Ev>
 {
     private Ev() { }
 
@@ -195,6 +230,35 @@ public abstract record Ev
                 return true;
             }
 
+        }
+    }
+
+
+    int global::System.IComparable<Ev>.CompareTo(Ev? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Tick _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Tick _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Tick left, Variants.Tick right) => CompareVariant0(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Tick left, Variants.Tick right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            if (comparison0 != 0) return comparison0;
+            return 0;
         }
     }
 
@@ -252,7 +316,7 @@ namespace Test.UfcsEmitTarget;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record CrateError
+public abstract record CrateError : global::System.IComparable<CrateError>
 {
     private CrateError() { }
 
@@ -290,6 +354,43 @@ public abstract record CrateError
         public sealed record InvalidState() : CrateError;
     }
 
+
+    int global::System.IComparable<CrateError>.CompareTo(CrateError? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Invalid _ => 0,
+            Variants.InvalidState _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Invalid _ => 0,
+            Variants.InvalidState _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Invalid left, Variants.Invalid right) => CompareVariant0(left, right),
+            (Variants.InvalidState left, Variants.InvalidState right) => CompareVariant1(left, right),
+            _ => 0
+        };
+
+        static int CompareVariant0(Variants.Invalid left, Variants.Invalid right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Reason, right.Reason);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.InvalidState left, Variants.InvalidState right)
+        {
+            return 0;
+        }
+    }
+
     public static CrateError Invalid(string reason) => new Variants.Invalid(reason);
     public static readonly CrateError InvalidState = new Variants.InvalidState();
 }
@@ -317,7 +418,7 @@ namespace Test.UfcsEmitTarget;
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Point(
     long X,
-    long Y)
+    long Y) : global::System.IComparable<Point>
 {
     public bool Equals(Point? other)
     {
@@ -342,6 +443,16 @@ public sealed record Point(
         return true;
     }
 
+
+    int global::System.IComparable<Point>.CompareTo(Point? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.X, other.X);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Y, other.Y);
+        if (comparison1 != 0) return comparison1;
+        return 0;
+    }
     /// <summary>Example: Origin</summary>
     public static readonly Point Origin = new(
         X: 0,
@@ -416,7 +527,7 @@ namespace Test.UfcsEmitTarget;
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Amount(
-    long V)
+    long V) : global::System.IComparable<Amount>
 {
     public bool Equals(Amount? other)
     {
@@ -438,6 +549,14 @@ public sealed record Amount(
         return true;
     }
 
+
+    int global::System.IComparable<Amount>.CompareTo(Amount? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.V, other.V);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();
@@ -503,7 +622,7 @@ namespace Test.UfcsEmitTarget;
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Crate(
     Phase Stage,
-    long V)
+    long V) : global::System.IComparable<Crate>
 {
     public bool Equals(Crate? other)
     {
@@ -528,6 +647,16 @@ public sealed record Crate(
         return true;
     }
 
+
+    int global::System.IComparable<Crate>.CompareTo(Crate? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Stage, other.Stage);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.V, other.V);
+        if (comparison1 != 0) return comparison1;
+        return 0;
+    }
     /// <summary>Example: Big</summary>
     public static readonly Crate Big = new(
         Stage: Phase.Open,
@@ -615,7 +744,7 @@ namespace Test.UfcsEmitTarget;
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Counter(
-    long Total)
+    long Total) : global::System.IComparable<Counter>
 {
     public bool Equals(Counter? other)
     {
@@ -637,6 +766,14 @@ public sealed record Counter(
         return true;
     }
 
+
+    int global::System.IComparable<Counter>.CompareTo(Counter? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Total, other.Total);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
     /// <summary>Example: Zero</summary>
     public static readonly Counter Zero = new(
         Total: 0

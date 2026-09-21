@@ -47,3 +47,32 @@ The C# type a Trulic scalar type name emits as.
   - `"Bytes"` == "TrulicBytes"
   - `"Invoice"` == "Invoice"
 
+### `pure IsOrderable(name: String): Boolean`
+
+Whether the runtime type for a built-in scalar implements IComparable.
+Bytes stays orderless although its host wrapper could gain unrelated members.
+
+**Verified behaviors:**
+
+- **orderable runtime scalars** _[verified]_
+  - `"Integer"` == true
+  - `"Int64"` == true
+  - `"Int32"` == true
+  - `"Decimal"` == true
+  - `"String"` == true
+  - `"Boolean"` == true
+  - `"Byte"` == true
+  - `"Uuid"` == true
+  - `"Instant"` == true
+  - `"DateTime"` == true
+  - `"Date"` == true
+  - `"Time"` == true
+  - `"Duration"` == true
+  - `"Bytes"` == false
+  - `"Locale"` == false
+  - `"DayOfWeek"` == false
+  - `"Zone"` == false
+  - `"CalendarDuration"` == false
+  - `"Collation"` == false
+  - `"ExternFault"` == false
+
