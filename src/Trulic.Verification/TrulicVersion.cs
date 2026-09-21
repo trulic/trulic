@@ -51,7 +51,7 @@ public static class TrulicVersion
         var byName = new SortedDictionary<string, Assembly>(StringComparer.Ordinal);
         var pending = new Stack<Assembly>();
         var root = typeof(TrulicVersion).Assembly;
-        byName.Add(root.GetName().Name!, root);
+        byName.TryAdd(root.GetName().Name!, root);
         pending.Push(root);
         while (pending.Count > 0)
         {
@@ -59,7 +59,7 @@ public static class TrulicVersion
             {
                 if (!IsToolchainAssembly(reference.Name) || byName.ContainsKey(reference.Name!)) continue;
                 var loaded = Assembly.Load(reference);
-                byName.Add(reference.Name!, loaded);
+                byName.TryAdd(reference.Name!, loaded);
                 pending.Push(loaded);
             }
         }
