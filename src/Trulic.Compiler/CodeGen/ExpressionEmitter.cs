@@ -2381,7 +2381,7 @@ public static class ExpressionEmitter
                 case MemberLoweringRoute.Case:
                     return $"TrulicCase.{lowering.HostMember}((string)({obj}), {args})";
                 case MemberLoweringRoute.Split:
-                    return $"((string)({obj})).Split({args})";
+                    return $"TrulicList.From(((string)({obj})).Split({args}))";
                 case MemberLoweringRoute.Slice:
                     return $"TrulicString.Slice((string)({obj}), {args})";
                 case MemberLoweringRoute.StartsWith:
