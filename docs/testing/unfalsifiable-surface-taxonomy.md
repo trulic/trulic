@@ -207,6 +207,15 @@ was that its taint rule treated a construction and did not treat a `with`
 update. A rule that reaches a node kind and decides the wrong thing about it is
 outside this axis altogether.
 
+**An analyzer that CONSTRUCTS the partner kind emits no type test.** This is the
+mirror of the name-keyed dispatch above, arriving from the analyzer side, and it
+produced a row in the shipped baseline. Measured: `ComparisonOperatorAnalyzer`
+reaches `BinaryExpr` by BUILDING one and handing it to the owner that judges it,
+so no `isinst BinaryExpr` is emitted and the crossing reads the analyzer as
+blind to a kind it in fact decides. A delegation through a constructed node is
+invisible to an `isinst` read in the same way a lowering chosen by member name
+is.
+
 **"Reaches" excludes what the binder decided on the analyzer's behalf.**
 `Binding.ExpressionTypes` types an expression for its callers and type-tests 16
 node kinds doing it, and more than half the `*Analyzer` files call into it.
@@ -225,6 +234,17 @@ a POSITION, which
 computes and this gate does not; no `CodeGen` method type-tests
 `TransitionArrow` at all, so that position is outside this gate's population by
 construction.
+
+The exclusion is ONE-SIDED, and that is a decision rather than an oversight. A
+shared traversal is kept out of an ANALYZER's reach because it answers for every
+kind; it is NOT kept out of the WITNESS side, so a binder helper may witness a
+class — `ExpressionTypes.ArmBoundNames` is the sole witness of one of the five.
+The two sides ask different questions. On the analyzer side the question is what
+THIS analyzer classifies, and a traversal answers it for nobody. On the witness
+side the question is whether ONE dispatch method sends two kinds to one
+treatment, and a shared helper can be exactly that treatment. Applying the
+exclusion symmetrically would drop that class and 5 of the 42 crossings, for a
+reason about the helper's owner rather than about what the case does.
 
 A jump table IS followed: `Il.ControlFlow` decodes every `switch` case target
 into a leader and a successor, so a case body is neither folded into the

@@ -313,6 +313,21 @@ public class CoLoweredKindConvergenceTests
     /// that keeps a helper reached from two DIFFERENT dispatch methods out,
     /// applied inside one.
     /// </para>
+    /// <para>
+    /// <b>The rule is ONE-SIDED, deliberately.</b>
+    /// <see cref="SharedTraversalOwners"/> keeps a shared traversal out of an
+    /// ANALYZER's reach, because riding one cannot stand for classifying a kind.
+    /// It is not applied here, so a binder helper may witness a class:
+    /// <c>ExpressionTypes.ArmBoundNames</c> is the sole witness of
+    /// <c>SiblingCallQualifier.Rewrite | MatchExpr TableExpr</c>. The two sides
+    /// answer different questions. On the analyzer side the traversal answers
+    /// for EVERY kind, so reading it in says nothing about this analyzer. On
+    /// this side the question is whether ONE dispatch method sends two kinds to
+    /// one treatment, and it does: both arms extend a shadow scope with the
+    /// names the arms bind. Applying the exclusion symmetrically would drop that
+    /// class and 5 of the 42 crossings, and it would drop them for a reason that
+    /// is about the helper's OWNER rather than about what the case does.
+    /// </para>
     /// </summary>
     private static bool TakesAnAstNode(MethodBase method)
     {
@@ -356,12 +371,19 @@ public class CoLoweredKindConvergenceTests
             {
                 if (!seen.Add(method.MetadataToken)) return;
                 frontier.Enqueue(method);
-                // A lambda body and an iterator's switch live in a
-                // compiler-generated nested type that nothing CALLS — the stub
-                // only constructs it — so reaching one reaches its siblings.
-                if (method.DeclaringType?.IsNested != true) return;
-                foreach (var sibling in Il.DeclaredMethodsDeep(method.DeclaringType))
-                    if (seen.Add(sibling.MetadataToken)) frontier.Enqueue(sibling);
+
+                // An iterator's switch lives in a compiler-generated state
+                // machine whose `MoveNext` nothing CALLS — the stub only
+                // CONSTRUCTS the machine — so a reached constructor activates
+                // its own MoveNext and nothing else. A lambda body needs no
+                // help: `Callees` reads `ldftn`, so a lambda the analyzer still
+                // USES is reached and one it has stopped using is not.
+                if (!method.IsConstructor) return;
+                if (StateMachineMoveNext(method.DeclaringType) is { } moveNext
+                    && seen.Add(moveNext.MetadataToken))
+                {
+                    frontier.Enqueue(moveNext);
+                }
             }
 
             // From the ENTRY POINTS, not from every declared method. A private
@@ -388,6 +410,22 @@ public class CoLoweredKindConvergenceTests
             reach[analyzer.Name] = kinds;
         }
         return reach;
+    }
+
+    /// <summary>
+    /// The <c>MoveNext</c> of a compiler-generated state machine, or null for
+    /// any other type. Named by the compiler's own convention — a nested type
+    /// whose name carries <c>&lt;</c> — so a hand-written nested class does not
+    /// hand its methods over for free.
+    /// </summary>
+    private static MethodInfo? StateMachineMoveNext(Type? nested)
+    {
+        if (nested is not { IsNested: true }) return null;
+        if (!nested.Name.Contains('<', StringComparison.Ordinal)) return null;
+        return nested.GetMethod(
+            "MoveNext",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+            | BindingFlags.DeclaredOnly);
     }
 
     private static bool IsAnalyzer(Type type) =>
@@ -443,10 +481,16 @@ public class CoLoweredKindConvergenceTests
             rendered.AppendLine($"{analyzer} — {status}");
 
         GoldenFile.AssertMatches(ClassesGolden, rendered.ToString(),
-            "The node kinds the emitters treat as one case have moved. An emitter gained a case, "
-            + "or a lowering helper stopped being shared. Read the diff before regenerating: a class "
-            + "that GREW is a node kind every analyzer reaching its siblings must now reach, and "
-            + "a class that VANISHED means the gate stopped watching a merge it used to see.");
+            "This file carries TWO populations and either one can move it.\n"
+            + "THE CLASSES — an emitter gained a case, or a witness stopped being shared. A class "
+            + "that GREW is a node kind every analyzer reaching its siblings must now reach; a class "
+            + "that VANISHED means the gate stopped watching a merge it used to see.\n"
+            + "THE REACH CENSUS and the per-analyzer status — an analyzer gained or LOST a class it "
+            + "reaches, and no emitter need have moved. A name leaving a `reached by` line is an "
+            + "analyzer that lost its LAST member of that class: coverage got worse, and the "
+            + "crossing cannot see it because a row needs one member reached and one not. That is "
+            + "the only red that case produces.\n"
+            + "Read the diff before regenerating.");
 
         // Non-vacuity. The golden alone cannot hold this: a derivation that
         // collapsed to nothing would regenerate to an empty file and pass. Both
@@ -464,12 +508,6 @@ public class CoLoweredKindConvergenceTests
             && c.Kinds.SequenceEqual(["MemberAccessExpr", "QualifiedIdentifierExpr"])
             && c.Witnesses.Contains("ExpressionEmitter.IntrinsicOperationOf"));
 
-        // The nested-test rule, held where it bites. `IsSameTypeRejectingCall`
-        // reads `value is CallExpr { Target: MemberAccessExpr }`, so a read that
-        // treats a constraint on a CHILD as a second case reports a node beside
-        // its own child. It must not be a class.
-        Assert.DoesNotContain(classes, c =>
-            c.Dispatch == "ExpressionEmitter.IsSameTypeRejectingCall");
     }
 
     /// <summary>
@@ -584,10 +622,109 @@ public class CoLoweredKindConvergenceTests
         new(StringComparer.Ordinal) { [analyzer] = kinds };
 
     /// <summary>
+    /// Every class's kinds are ALTERNATIVES, stated as a rule over all of them
+    /// rather than as one method's name.
+    /// <para>
+    /// <c>value is CallExpr { Target: MemberAccessExpr }</c> compiles to two
+    /// type tests, and the inner one is dominated by the outer: that is one case
+    /// constrained on a CHILD, not two cases. A read that keeps both reports a
+    /// node beside its own child, which is what
+    /// <c>ExpressionEmitter.IsSameTypeRejectingCall</c> did before the dominance
+    /// filter in <see cref="CaseReach"/>. Pinning that one method pins the
+    /// instance; the rule is that for every class and every two of its kinds,
+    /// the dispatch method tests them somewhere as SIBLINGS — neither test's
+    /// success dominating the other's.
+    /// </para>
+    /// <para>
+    /// The CFG is read again here from each dispatch method's own IL, so a
+    /// filter that was deleted or weakened fails by the rule and on whichever
+    /// method breaks it, rather than on a name this test remembered.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryClassPairsKindsTestedAsSiblings_NeverANodeAndItsChild()
+    {
+        var offenders = new List<string>();
+
+        foreach (var derived in Classes.Value)
+        {
+            var tests = TypeTestsOf(DispatchMethod(derived.Dispatch));
+            foreach (var kind in derived.Kinds)
+            foreach (var other in derived.Kinds)
+            {
+                if (string.Equals(kind, other, StringComparison.Ordinal)) continue;
+                var siblings = tests
+                    .Where(a => string.Equals(a.Kind, kind, StringComparison.Ordinal))
+                    .Any(a => tests
+                        .Where(b => string.Equals(b.Kind, other, StringComparison.Ordinal))
+                        .Any(b => !a.Dominated.Contains(b.TrueBlock)
+                                  && !b.Dominated.Contains(a.TrueBlock)));
+
+                if (!siblings)
+                    offenders.Add($"{derived.Dispatch} | {kind} and {other}");
+            }
+        }
+
+        // Non-vacuity: a run that found no test at all would report nothing.
+        Assert.NotEmpty(Classes.Value);
+        Assert.All(Classes.Value, derived =>
+            Assert.NotEmpty(TypeTestsOf(DispatchMethod(derived.Dispatch))));
+
+        Assert.True(offenders.Count == 0,
+            "These classes pair a node kind with one the dispatch method only tests INSIDE the "
+            + "other's case — a constraint on a child read as a second case, so the class says two "
+            + "spellings are lowered alike when one is part of the other:\n  "
+            + string.Join("\n  ", offenders.Distinct(StringComparer.Ordinal)));
+    }
+
+    private static MethodBase DispatchMethod(string dispatch)
+    {
+        var dot = dispatch.LastIndexOf('.');
+        var owner = CompilerAssembly.GetTypes().Single(t =>
+            !t.IsNested
+            && string.Equals(t.Namespace, CodeGenNamespace, StringComparison.Ordinal)
+            && string.Equals(t.Name, dispatch[..dot], StringComparison.Ordinal));
+        var name = dispatch[(dot + 1)..];
+
+        return Il.DeclaredMethodsDeep(owner).First(m =>
+            string.Equals(m.Name, name, StringComparison.Ordinal) && TypeTestsOf(m).Count > 0);
+    }
+
+    /// <summary>
+    /// Each AST type test in a method, with the block its success reaches and
+    /// every block that block dominates.
+    /// </summary>
+    private static List<(string Kind, int TrueBlock, HashSet<int> Dominated)> TypeTestsOf(
+        MethodBase method)
+    {
+        var found = new List<(string, int, HashSet<int>)>();
+        var il = Il.BodyOf(method);
+        if (il.Length == 0) return found;
+        var instructions = Il.Walk(il).ToList();
+        if (instructions.Count == 0) return found;
+
+        var flow = Il.ControlFlow.Of(instructions);
+        var (typeArgs, methodArgs) = Il.ResolutionContext(method);
+        for (var i = 0; i < instructions.Count; i++)
+        {
+            if (instructions[i].Op != OpCodes.Isinst) continue;
+            Type? tested;
+            try { tested = method.Module.ResolveType(instructions[i].Token, typeArgs, methodArgs); }
+            catch (ArgumentException) { continue; }
+            if (tested is null || tested.IsAbstract || !typeof(AstNode).IsAssignableFrom(tested)) continue;
+
+            var trueBlock = TrueSuccessor(instructions, i, flow);
+            if (trueBlock >= 0) found.Add((tested.Name, trueBlock, [.. flow.DominatedBy(trueBlock)]));
+        }
+        return found;
+    }
+
+    /// <summary>
     /// The dominance read must attribute a call to its OWN arm. A span-of-offsets
-    /// read stops at the first branch an arm takes, which silently loses every
-    /// arm that carries a <c>when</c> clause — measured: it attributed 3 helpers
-    /// where the dominance read attributes 49.
+    /// read ends at the first branch an arm takes, which is its first
+    /// <c>when</c> clause, so every sub-case below one is lost along with each
+    /// class behind it. The assertions below are what hold that; no count of
+    /// helpers is restated here, because nothing re-takes one.
     /// </summary>
     [Fact]
     public void TheCaseRead_GivesEachArmItsOwnHelpers()
@@ -812,10 +949,6 @@ public class CoLoweredKindConvergenceTests
             .ToList();
     }
 
-    /// <summary>The class half of a row, with the analyzer dropped.</summary>
-    private static string ClassOf(string row) =>
-        row[(row.IndexOf(" | ", StringComparison.Ordinal) + 3)..];
-
 
     private static Dictionary<string, string> ReadBaseline()
     {
@@ -846,19 +979,15 @@ public class CoLoweredKindConvergenceTests
         rendered.AppendLine("# so a fix must delete its rows. Regenerate with UPDATE_GOLDENS=1; issue");
         rendered.AppendLine("# links are kept by row and a new row gets #TODO for a human to fill in.");
         rendered.AppendLine("# Format: analyzer | dispatch method | class | reaches <members> | #issue");
-        // A class is one defect shape and every analyzer half-reaching it is an
-        // instance, so a row arriving for a class already owned inherits that
-        // owner rather than landing as #TODO. The row still shows up in this
-        // file's diff, which is where a reader meets it.
-        var byClass = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (row, issue) in existing)
-            byClass.TryAdd(ClassOf(row), issue);
-
+        // A NEW row gets #TODO and nothing else. Copying the issue from another
+        // row of the same class would record an ownership nobody read: a second
+        // analyzer half-reaching one class can be a different defect, and the
+        // class is a shape rather than a cause. #TODO then fails
+        // EveryBaselineRow_CitesAnIssue until a person writes the number, which
+        // is the triage this file exists to force.
         foreach (var row in found.Keys.OrderBy(k => k, StringComparer.Ordinal))
         {
-            var issue = existing.TryGetValue(row, out var known) ? known
-                : byClass.TryGetValue(ClassOf(row), out var owner) ? owner
-                : "#TODO";
+            var issue = existing.TryGetValue(row, out var known) ? known : "#TODO";
             rendered.AppendLine($"{row} | reaches {found[row]} | {issue}");
         }
         Directory.CreateDirectory(GoldenDirectory);
