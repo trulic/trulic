@@ -24,8 +24,8 @@ public static class CapabilityDefaults
 
     /// <summary>
     /// Default seed for stochastic operations. The conjecture sampler
-    /// overrides this per block by deriving from <c>{logicHash, trulicVersion}</c>
-    /// (#207); this constant is the fallback when no per-block seed applies.
+    /// overrides this per block by deriving from the claim's cache key
+    /// (#207, ADR-0002); this constant is the fallback when no per-block seed applies.
     /// </summary>
     public const ulong Seed = Canonical.Seed;
 }

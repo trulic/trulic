@@ -24,7 +24,7 @@ namespace Trulic.Runtime.Verification;
 /// <param name="Column">Source column of the verify assertion.</param>
 /// <param name="Block">The verify block's title (the string after the <c>verify</c> keyword).</param>
 /// <param name="LogicHash">
-/// Per-entry hash for <c>{logicHash, trulicVersion}</c> cache keys
+/// Per-entry hash: the logic-hash axis of the proof-cache key
 /// (ADR-0002). The source generator emits the real per-entry logic
 /// hash when the module context is available; <c>0UL</c> is only the
 /// fallback for an entry whose target could not be resolved.

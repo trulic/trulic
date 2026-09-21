@@ -27,8 +27,8 @@ public static class ProofConjectureDispatcher
 {
     /// <summary>
     /// Derive a seed for the conjecture sampler that is stable across runs
-    /// of the same source. ADR-0002 calls for <c>{logicHash, trulicVersion}</c>;
-    /// until <c>logicHash</c> ships (a follow-up tracked alongside #207),
+    /// of the same source. ADR-0002 calls for a seed derived from the
+    /// claim's cache key; until <c>logicHash</c> ships (a follow-up tracked alongside #207),
     /// we hash the module + function + block name with FNV-1a, which gives
     /// us reproducibility per source location.
     /// </summary>
@@ -66,7 +66,7 @@ public static class ProofConjectureDispatcher
     /// each claim's cache key combines the function's Logic Hash, the
     /// declarations the claim references, and the block content hash; the
     /// conjecture sampler seeds from that full key so sampling is reproducible
-    /// per <c>{logicHash, trulicVersion}</c> (ADR-0002). When a non-null
+    /// per claim key (ADR-0002). When a non-null
     /// <paramref name="cache"/> is also supplied, a key hit returns the cached
     /// outcome and skips re-discharge; a miss discharges and stores.
     /// </para>

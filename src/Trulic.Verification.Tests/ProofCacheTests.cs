@@ -55,7 +55,11 @@ public sealed class ProofCacheTests : IDisposable
     /// <summary>
     /// #786: the cache-key axis is the release version plus the fingerprint of
     /// the assemblies that decide a claim, and the current build reads what it
-    /// wrote under that key.
+    /// wrote under that key. This pins the key's shape only; the population is
+    /// pinned by <see cref="ToolchainAssemblies_AreTheProverClosure"/>, the hash
+    /// properties by <see cref="ToolchainFingerprint_IgnoresOrder_AndTracksEveryMember"/>,
+    /// and that two prover builds produce two fingerprints is a hand check
+    /// (two builds cannot share one test process).
     /// </summary>
     [Fact]
     public void ProofCacheKey_IsReleaseVersionPlusToolchainFingerprint()

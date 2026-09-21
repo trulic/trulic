@@ -62,8 +62,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// diagnostics. Null in tests that only assert on the decoration channel.
     /// </param>
     /// <param name="cacheRoot">
-    /// Workspace root for the <c>{logicHash, trulicVersion}</c> proof-discharge
-    /// cache (#207). Passed straight to the driver, which writes
+    /// Workspace root for the proof-discharge cache (#207, ADR-0002).
+    /// Passed straight to the driver, which writes
     /// <c>&lt;root&gt;/.trulic/proof-cache/</c> — the same location
     /// <c>compile verify</c> uses, so live and CLI runs share cache hits.
     /// Null disables the cache (every discharge runs fresh).

@@ -3,7 +3,7 @@
   "$id": "https://trulic.dev/spec/proof-status.schema.json",
   "title": "Trulic Proof Status Sidecar",
   "description": "Schema for `proof-status.json`, the committable sidecar `compile proof export-cache` writes from the discharge cache (#207, ADR-0016). It carries claim identity, logic hash, four-state status, optional proof evidence, and the two versions a discharge depends on. Property names are camelCase. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`proof-status.CHANGELOG.md`).",
-  "schemaVersion": "0.3",
+  "schemaVersion": "0.4",
   "type": "object",
   "required": [
     "trulicVersion",
@@ -14,7 +14,7 @@
   "properties": {
     "trulicVersion": {
       "type": "string",
-      "description": "The toolchain version that discharged these claims."
+      "description": "The Trulic release version that discharged these claims, without the toolchain fingerprint the local proof cache keys on (ADR-0002)."
     },
     "zoneDataVersion": {
       "type": "string",
