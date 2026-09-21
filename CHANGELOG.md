@@ -162,7 +162,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **A convergence gate over the analyzers, derived from emitter IL
-  (`EmitterPairConvergenceTests`, PR_NUMBER).** The gate reads the shipped
+  (`EmitterPairConvergenceTests`, #1045).** The gate reads the shipped
   assembly and derives the AST node kinds one emitter case lowers through one
   helper — a member access beside a dotted name, a call beside its parenless
   spelling, a `match` beside the `ExprStatement` a parser wraps an arm body in.
