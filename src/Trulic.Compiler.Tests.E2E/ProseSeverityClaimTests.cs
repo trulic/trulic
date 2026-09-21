@@ -294,7 +294,9 @@ public class ProseSeverityClaimTests
         // 86 until §3.9.6 gained the sentence refusing a variant pattern over a
         // `Map` callback parameter. The 87th claim is TRULIC2124's severity, and
         // the severity test below reads it against the declaration.
-        Assert.Equal(87, harvest.Claims.Count());
+        // 87 until §4.8.4 stated that the SMT proof tier refuses decorated
+        // division. The 88th claim is TRULIC2076's severity.
+        Assert.Equal(88, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
