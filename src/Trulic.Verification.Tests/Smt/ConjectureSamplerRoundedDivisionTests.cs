@@ -179,6 +179,63 @@ public class ConjectureSamplerRoundedDivisionTests
     }
 
     [Fact]
+    public void AnOutOfRangeInt32RoundedResult_IsAnArithmeticDefect()
+    {
+        var result = Sample("""
+            module Test.RoundedDivisionInt32Result
+            error RangeError { Outside }
+            type AboveInt32: Decimal
+              check value >= 2147483648.0 && value <= 2147483648.0 rejects RangeError.Outside
+            pure Rounded(a: Decimal): Int32
+              verify "known result" { (0.0) == 0 }
+              conjecture "bounded" forall (a: AboveInt32) { (a) >= 0 }
+            { return a / 1.0 rounded Floor to 0; }
+            """, caseCount: 50);
+
+        Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
+        Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("Int32 range", result.Detail, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NestedInt32ArithmeticInRoundedDivision_UsesItsOperandWidth()
+    {
+        var result = Sample("""
+            module Test.RoundedDivisionInt32Operand
+            pure Rounded(n: Int32): Int32
+              verify "known result" { (0) == 1 }
+              conjecture "non-negative" forall (n) where n >= 0 { (n) >= 0 }
+            { return (n + 1) / 1 rounded Floor to 0; }
+            """, caseCount: 50);
+
+        Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
+        Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("Int32 range", result.Detail, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAnnotatedInt32Local_SetsTheRoundedResultWidth()
+    {
+        var result = Sample("""
+            module Test.RoundedDivisionInt32Local
+            error RangeError { Outside }
+            type AboveInt32: Decimal
+              check value >= 2147483648.0 && value <= 2147483648.0 rejects RangeError.Outside
+            pure Rounded(a: Decimal): Integer
+              verify "known result" { (0.0) == 0 }
+              conjecture "bounded" forall (a: AboveInt32) { (a) >= 0 }
+            {
+              let whole: Int32 = a / 1.0 rounded Floor to 0;
+              return whole;
+            }
+            """, caseCount: 50);
+
+        Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
+        Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("Int32 range", result.Detail, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheIssueReproducer_IsSampled()
     {
         var result = Sample("""
