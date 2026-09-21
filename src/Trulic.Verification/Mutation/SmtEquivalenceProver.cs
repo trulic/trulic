@@ -67,6 +67,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
 
         try
         {
+            using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
             return CheckCore(originalModule, allModules, variant);
         }
         catch (OperationCanceledException)

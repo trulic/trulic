@@ -183,6 +183,28 @@ public class CliPackageLayoutTests : IClassFixture<CliPackageLayoutTests.Fixture
             entry.EndsWith("trulic.dll", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void The_Tool_Package_Ships_The_Smt_Worker_Host()
+    {
+        Assert.True(_fixture.PackSucceeded, _fixture.PackLog);
+
+        var workerFiles = _fixture.Entries
+            .Where(entry => entry.EndsWith("Trulic.Verification.dll", StringComparison.Ordinal)
+                || entry.EndsWith("Trulic.Verification.deps.json", StringComparison.Ordinal)
+                || entry.EndsWith("Trulic.Verification.runtimeconfig.json", StringComparison.Ordinal))
+            .Select(entry => Path.GetFileName(entry)!)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(
+            [
+                "Trulic.Verification.deps.json",
+                "Trulic.Verification.dll",
+                "Trulic.Verification.runtimeconfig.json"
+            ],
+            workerFiles);
+    }
+
     public sealed class Fixture : IDisposable
     {
         private readonly string _output = Path.Combine(

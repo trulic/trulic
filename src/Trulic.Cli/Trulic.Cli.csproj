@@ -17,6 +17,10 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.nuget.md" Pack="true" PackagePath="\" />
+    <None Include="$(OutputPath)Trulic.Verification.deps.json"
+          Pack="true"
+          PackagePath="tools/$(TargetFramework)/any/"
+          Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Spectre.Console" />

@@ -298,7 +298,12 @@ internal static class MatchExhaustivenessGenerator
                 solver.Assert(axiom);
             }
             solver.Assert(ctx.MkNot(coverage));
-            var status = solver.Check();
+            var recognisers = subjectVariants is null
+                ? Array.Empty<Expr>()
+                : subjectVariants.Select(variant =>
+                    (Expr)ctx.MkApp(encoder.RecogniserFor(subjectConst, subjectType, variant.Name), subjectConst))
+                    .ToArray();
+            var status = solver.Check(recognisers);
 
             switch (status)
             {

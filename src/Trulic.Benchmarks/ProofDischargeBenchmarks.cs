@@ -110,8 +110,7 @@ public class ProofDischargeBenchmarks : IDisposable
         AssertOutcome(DischargeBare(_falseProof), ProofDischargeEngine.Outcome.Failed);
         AssertOutcome(DischargeWithSimplifier(_falseProof), ProofDischargeEngine.Outcome.Failed);
         AssertOutcome(
-            DischargeWithInitialValues(_falseProof, (solver, ctx) =>
-                SetInitialValue(solver, ctx.MkIntConst("n"), ctx.MkInt(0))),
+            DischargeWithInitialValues(_falseProof, new SmtInitialValue("n", "0")),
             ProofDischargeEngine.Outcome.Failed);
 
         // Warm cache: discharge once through the dispatcher so every claim
@@ -145,8 +144,7 @@ public class ProofDischargeBenchmarks : IDisposable
 
     [Benchmark(Description = "Z3 discharge: integer proof, initial n=0")]
     public ProofDischargeEngine.Result Smt_IntegerLinearProof_InitialValues() =>
-        DischargeWithInitialValues(_integerProof, (solver, ctx) =>
-            SetInitialValue(solver, ctx.MkIntConst("n"), ctx.MkInt(0)));
+        DischargeWithInitialValues(_integerProof, new SmtInitialValue("n", "0"));
 
     /// <summary>Decimal-as-Real encoding (#268): exact decimal arithmetic via Z3 Reals.</summary>
     [Benchmark(Description = "Z3 discharge: decimal proof, bare solver (#268)")]
@@ -158,11 +156,10 @@ public class ProofDischargeBenchmarks : IDisposable
 
     [Benchmark(Description = "Z3 discharge: decimal proof, initial a=0, b=0 (#268)")]
     public ProofDischargeEngine.Result Smt_DecimalRealProof_InitialValues() =>
-        DischargeWithInitialValues(_decimalProof, (solver, ctx) =>
-        {
-            SetInitialValue(solver, ctx.MkRealConst("a"), ctx.MkReal(0));
-            SetInitialValue(solver, ctx.MkRealConst("b"), ctx.MkReal(0));
-        });
+        DischargeWithInitialValues(
+            _decimalProof,
+            new SmtInitialValue("a", "0"),
+            new SmtInitialValue("b", "0"));
 
     /// <summary>
     /// The #268 refusal predicate: a proof over <c>rounded</c> division must be
@@ -275,28 +272,16 @@ public class ProofDischargeBenchmarks : IDisposable
     private ProofDischargeEngine.Result DischargeWithSimplifier(
         (ProofBlock Proof, FunctionDecl Function) claim)
     {
-        using var experiment = SolverBounds.UseSolverSetupForExperiment((ctx, target) =>
-        {
-            using var simplifier = ctx.MkSimplifier(IncrementalSimplifierName);
-            target.Replace(ctx.MkSolver(target.Solver, simplifier));
-        });
+        using var experiment = SolverBounds.UseSimplifierForExperiment(IncrementalSimplifierName);
         return DischargeBare(claim);
     }
 
     private ProofDischargeEngine.Result DischargeWithInitialValues(
         (ProofBlock Proof, FunctionDecl Function) claim,
-        Action<Solver, Context> setValues)
+        params SmtInitialValue[] initialValues)
     {
-        using var experiment = SolverBounds.UseSolverSetupForExperiment((ctx, target) =>
-            setValues(target.Solver, ctx));
+        using var experiment = SolverBounds.UseInitialValuesForExperiment(initialValues);
         return DischargeBare(claim);
-    }
-
-    private static void SetInitialValue(Solver solver, Expr variable, Expr value)
-    {
-        using (variable)
-        using (value)
-            solver.SetInitialValue(variable, value);
     }
 
     private void RequireExportedQuery(string key)

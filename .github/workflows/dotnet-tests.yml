@@ -410,15 +410,10 @@ jobs:
         # glance from a superseded run (#604). It sits far above a healthy shard,
         # so it never decides an ordinary run.
         #
-        # Z3 is NOT excluded by it. SolverBounds bounds the metered search by
-        # rlimit, deterministically, and its wall-clock backstop covers phases
-        # rlimit cannot meter — but Z3 tests both at the same checkpoints, so a
-        # phase that reaches no checkpoint escapes both and the query never
-        # returns (#716). One such query alone reaches this cap. It is the only
-        # thing that ends the run, which is why the cap exists (#604). Read the
-        # crash dumps when it fires; do not lower the backstop, because it does
-        # not fire on that family and a lower value returns verdicts to the wall
-        # clock (#649).
+        # SolverBounds keeps the deterministic rlimit and runs each native SMT
+        # check behind an external watchdog. The watchdog ends a wedged query;
+        # this cap still bounds a crash or stall in the whole test process
+        # (#604, #716).
         timeout-minutes: 15
         run: |
           dotnet-coverage collect -f cobertura -o "coverage/verification-${{ matrix.name }}.xml" \

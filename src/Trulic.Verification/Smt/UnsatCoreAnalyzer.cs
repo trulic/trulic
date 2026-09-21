@@ -39,7 +39,7 @@ internal static class UnsatCoreAnalyzer
             foreach (var assumption in tracked)
             {
                 var literal = (BoolExpr)context.MkFreshConst("core_assumption", context.BoolSort);
-                solver.AssertAndTrack(assumption.Expression, literal);
+                solver.Track(assumption.Expression, literal);
                 literals.Add((literal, assumption));
             }
 
@@ -50,17 +50,17 @@ internal static class UnsatCoreAnalyzer
             if (!isVacuous)
             {
                 var goalLiteral = (BoolExpr)context.MkFreshConst("core_negated_goal", context.BoolSort);
-                solver.AssertAndTrack(context.MkNot(obligation.Comparison), goalLiteral);
+                solver.Track(context.MkNot(obligation.Comparison), goalLiteral);
                 if (solver.Check() != Status.UNSATISFIABLE) return null;
             }
 
-            var coreIds = solver.UnsatCore.Select(c => c.Id).ToHashSet();
+            var coreNames = solver.UnsatCore.ToHashSet(StringComparer.Ordinal);
             var core = literals
-                .Where(x => coreIds.Contains(x.Literal.Id))
+                .Where(x => coreNames.Contains(x.Literal.ToString()))
                 .Select(x => x.Assumption.Source)
                 .ToList();
             var unused = literals
-                .Where(x => !coreIds.Contains(x.Literal.Id))
+                .Where(x => !coreNames.Contains(x.Literal.ToString()))
                 .Select(x => x.Assumption.Source)
                 .ToList();
             evidence.Add(new ProofObligationEvidence(

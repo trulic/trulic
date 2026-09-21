@@ -53,7 +53,7 @@ public class SmtTypeMappingTests : IClassFixture<SmtTypeMappingTests.ContextFixt
     {
         var sort = SmtTypeMapping.SortFor(_ctx, "OrderShape");
         Assert.IsAssignableFrom<UninterpretedSort>(sort);
-        Assert.Equal("OrderShape", sort.Name.ToString());
+        Assert.Equal("__trulic_sort_OrderShape", sort.Name.ToString());
     }
 
     [Fact]
@@ -62,6 +62,21 @@ public class SmtTypeMappingTests : IClassFixture<SmtTypeMappingTests.ContextFixt
         var a = SmtTypeMapping.SortFor(_ctx, "Order");
         var b = SmtTypeMapping.SortFor(_ctx, "Invoice");
         Assert.NotEqual(a, b);
+    }
+
+    [Fact]
+    public void SortFor_String_UsesARoundTrippableOpaqueName()
+    {
+        using var source = new Context();
+        using var solver = source.MkSolver();
+        var value = source.MkConst("value", SmtTypeMapping.SortFor(source, "String"));
+        solver.Assert(source.MkEq(value, value));
+
+        using var destination = new Context();
+        using var parsed = destination.MkSolver();
+        parsed.FromString(solver.ToString());
+
+        Assert.Equal(Status.SATISFIABLE, parsed.Check());
     }
 
     [Fact]

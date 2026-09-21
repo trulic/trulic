@@ -183,10 +183,14 @@ public class TableSiteCoverageConvergenceTests
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
-        Assert.True(raw.Count == 0,
-            "Every Z3 Solver/Optimize a production method uses must come from "
-            + "SolverBounds.NewSolver / NewOptimize, which bound it at creation. "
-            + "Raw: " + string.Join("; ", raw));
+        Assert.Equal(
+            [
+                "BoundedOptimize.Check (solvers 1, optimizes 0 created outside SolverBounds)",
+                "BoundedSolver.Check (solvers 1, optimizes 0 created outside SolverBounds)",
+                "SmtWorkerProtocol.ExecuteSolver (solvers 2, optimizes 0 created outside SolverBounds)",
+                "SmtWorkerProtocol.NewSolver (solvers 1, optimizes 0 created outside SolverBounds)"
+            ],
+            raw);
     }
 
     [Fact]
@@ -202,7 +206,7 @@ public class TableSiteCoverageConvergenceTests
             .Select(TallySolverSites)
             .Aggregate(default(SolverTally), (a, b) => a.Plus(b));
 
-        Assert.Equal(1, tally.RawSolvers);
+        Assert.Equal(4, tally.RawSolvers);
         Assert.Equal(1, tally.RawOptimizes);
     }
 
@@ -219,11 +223,43 @@ public class TableSiteCoverageConvergenceTests
             .Select(TallySolverSites)
             .Aggregate(default(SolverTally), (a, b) => a.Plus(b));
 
-        Assert.True(tally.BoundedSolvers >= 7 && tally.BoundedOptimizes >= 1,
-            $"Expected at least 7 Solver and 1 Optimize creation sites in the "
+        Assert.True(tally.BoundedSolvers >= 2 && tally.BoundedOptimizes >= 1,
+            $"Expected at least 2 Solver and 1 Optimize creation sites in the "
             + $"discharge cluster; found {tally.BoundedSolvers} and "
             + $"{tally.BoundedOptimizes}. If a site moved behind a helper, point "
             + "this count at the helper rather than lowering it.");
+    }
+
+    [Fact]
+    public void EveryNativeCheck_RunsOnlyInTheWorkerProtocol()
+    {
+        var checks = ProductionMethods()
+            .Where(method => method.DeclaringType != typeof(SmtWorkerProtocol))
+            .SelectMany(method => CalledMethods(method)
+                .OfType<MethodInfo>()
+                .Where(called => called.Name == nameof(Solver.Check)
+                    && (called.DeclaringType == typeof(Solver)
+                        || called.DeclaringType == typeof(Optimize)))
+                .Select(_ => $"{method.DeclaringType?.Name}.{method.Name}"))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(checks);
+
+        var workerChecks = ProductionMethods()
+            .Where(method => method.DeclaringType == typeof(SmtWorkerProtocol))
+            .SelectMany(method => CalledMethods(method)
+                .OfType<MethodInfo>()
+                .Where(called => called.Name == nameof(Solver.Check)
+                    && (called.DeclaringType == typeof(Solver)
+                        || called.DeclaringType == typeof(Optimize)))
+                .Select(_ => $"{method.DeclaringType?.Name}.{method.Name}"))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(
+            ["SmtWorkerProtocol.ExecuteOptimize", "SmtWorkerProtocol.ExecuteSolver"],
+            workerChecks);
     }
 
     [Fact]

@@ -27,7 +27,8 @@ internal static class InternalProofWorker
     {
         Global.SetParameter("solver.proof.check", "true");
         using var context = Z3ContextGate.Create([]);
-        using var solver = SolverBounds.NewSolver(context);
+        using var solver = SolverBounds.NewNativeWorkerSolver(
+            context, SolverBounds.EffectiveRlimit(), SolverBounds.BackstopTimeoutMs);
         solver.FromFile(arguments[1]);
         File.WriteAllText(arguments[2], arguments[3], new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         return 0;
@@ -43,7 +44,8 @@ internal static class InternalProofWorker
 
         Status status;
         using (var context = Z3ContextGate.Create([]))
-        using (var solver = SolverBounds.NewSolver(context))
+        using (var solver = SolverBounds.NewNativeWorkerSolver(
+            context, SolverBounds.EffectiveRlimit(), SolverBounds.BackstopTimeoutMs))
         {
             solver.FromFile(arguments[1]);
             status = solver.Check();

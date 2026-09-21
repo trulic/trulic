@@ -899,7 +899,7 @@ internal sealed class SmtExprEncoder
         // Where nobody knows it, the value is a literal or an arithmetic
         // result. `=` over Int / Real / Bool IS the declared equality there.
         var typeName = declaredTypeName
-            ?? (IsOpaque(left.Sort) ? left.Sort.Name.ToString() : null);
+            ?? (IsOpaque(left.Sort) ? SmtTypeMapping.TypeNameForOpaqueSort(left.Sort) : null);
         if (typeName is null || left.Sort != right.Sort)
         {
             return Leaf(left, right, path, ref budget);
@@ -1403,7 +1403,7 @@ internal sealed class SmtExprEncoder
                 + $"says what a `{memberName}` off it would range over (ADR-0029)",
                 VerificationFailureReason.RefusedOperator);
         }
-        receiverBase ??= obj.Sort.Name.ToString();
+        receiverBase ??= SmtTypeMapping.TypeNameForOpaqueSort(obj.Sort);
 
         if (ProjectionRefusal(receiverBase, memberName) is { } reason)
             throw new EncoderRefusalException($"`{memberName}` is refused: {reason}", VerificationFailureReason.RefusedOperator);
@@ -1891,7 +1891,7 @@ internal sealed class SmtExprEncoder
     /// defect.
     /// </remarks>
     internal string? VariantInModel(
-        Model model, Expr subject, string union, IReadOnlyList<EffectiveVariant> variants)
+        RemoteModel model, Expr subject, string union, IReadOnlyList<EffectiveVariant> variants)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(variants);
@@ -1899,7 +1899,7 @@ internal sealed class SmtExprEncoder
         foreach (var variant in variants)
         {
             var recogniser = _ctx.MkApp(RecogniserFor(subject, union, variant.Name), subject);
-            if (model.Eval(recogniser, true) is BoolExpr { IsTrue: true }) return variant.Name;
+            if (string.Equals(model.Eval(recogniser), "true", StringComparison.Ordinal)) return variant.Name;
         }
         return null;
     }
@@ -2107,7 +2107,7 @@ internal sealed class SmtExprEncoder
             _variants.PayloadAliasChecks(union, variant, field));
     }
 
-    private FuncDecl RecogniserFor(Expr subject, string union, string variant)
+    internal FuncDecl RecogniserFor(Expr subject, string union, string variant)
     {
         var key = (subject.Sort.Id, union, variant);
         if (_recognisers.TryGetValue(key, out var existing)) return existing;

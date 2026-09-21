@@ -13,7 +13,7 @@ namespace Trulic.Verification.Smt;
 /// <see cref="VerificationFailureReason.TimeoutInDischarge"/>.
 /// </summary>
 /// <remarks>
-/// The bound is <c>rlimit</c>, a count of solver work, and not the wall-clock
+/// The primary bound is <c>rlimit</c>, a count of solver work, and not the wall-clock
 /// <c>timeout</c> parameter. Wall clock makes a verdict a function of how much
 /// CPU the machine happened to give the process, so a contended runner reports
 /// <c>Unverified</c> where an idle one reports <c>Verified</c> (#649). rlimit is
@@ -21,9 +21,8 @@ namespace Trulic.Verification.Smt;
 /// <see cref="BackstopTimeoutMs"/> stays as a second bound because rlimit does
 /// not meter every phase Z3 can spend time in; it must never be the bound that
 /// decides, because a verdict the wall clock settles is load-dependent again.
-/// Neither bound is a guarantee: Z3 enforces both at the same checkpoints, so a
-/// phase that does not checkpoint escapes both, and the query does not return at
-/// all (#716).
+/// Z3 enforces both internal bounds at the same checkpoints. The worker-process
+/// watchdog terminates a phase that escapes both (#716).
 /// <para>
 /// Creation and bounding are one operation on purpose. While they were two, a
 /// gate could only count bounding CALLS against creations, and two calls on one
@@ -37,7 +36,10 @@ namespace Trulic.Verification.Smt;
 /// </remarks>
 internal static class SolverBounds
 {
-    private static readonly AsyncLocal<Action<Context, SolverExperimentTarget>?> ExperimentSetup = new();
+    private static readonly AsyncLocal<SolverExperiment?> Experiment = new();
+    private static readonly AsyncLocal<CancellationToken> ExecutionCancellation = new();
+    private static readonly AsyncLocal<TimeSpan?> WatchdogOverride = new();
+    private static readonly AsyncLocal<int> WorkerDelayOverride = new();
 
     /// <summary>
     /// Work units a single query may consume — a budget, not a conversion from
@@ -59,13 +61,10 @@ internal static class SolverBounds
     /// <c>SolverBoundsTests.TheBackstop_StaysClearOfWhatAFullRlimitCosts</c>
     /// re-measures that separation on one query shape.
     /// <para>
-    /// It is NOT a cap on how long a query can take. Z3 tests this parameter at
-    /// the same checkpoints as rlimit, so a phase that reaches no checkpoint
-    /// escapes it, and the query runs without end — a high-degree polynomial
-    /// does exactly that (#716). Bounding that needs a watchdog outside the
-    /// process, not a solver parameter. Do not lower this constant to chase it:
-    /// the backstop never fires on that family, and a lower value only returns
-    /// verdicts to the wall clock (#649).
+    /// Z3 tests this parameter at the same checkpoints as rlimit. The parent
+    /// process also uses this value as a watchdog deadline, so an uncooperative
+    /// native check cannot outlive it (#716). Do not lower this constant: a
+    /// shorter wall-clock bound makes verdicts depend on machine load (#649).
     /// </para>
     /// </summary>
     public const uint BackstopTimeoutMs = 300_000;
@@ -103,54 +102,92 @@ internal static class SolverBounds
     }
 
     /// <summary>A <see cref="Solver"/> that is bounded before any caller sees it.</summary>
-    public static Solver NewSolver(Context ctx, uint rlimitOverride = 0)
+    public static BoundedSolver NewSolver(Context ctx, uint rlimitOverride = 0)
     {
         ArgumentNullException.ThrowIfNull(ctx);
 
-        var solver = ctx.MkSolver();
-        if (ExperimentSetup.Value is { } setup)
-        {
-            var target = new SolverExperimentTarget(solver);
-            setup(ctx, target);
-            solver = target.Solver;
-        }
-        using var p = Bounds(ctx, rlimitOverride);
-        solver.Parameters = p;
-        return solver;
+        return new BoundedSolver(
+            ctx, ctx.MkSolver(), EffectiveRlimit(rlimitOverride), Experiment.Value);
     }
 
     /// <summary>Replaces solver construction within one benchmark or test scope.</summary>
-    internal static IDisposable UseSolverSetupForExperiment(
-        Action<Context, SolverExperimentTarget> setup)
+    internal static IDisposable UseSimplifierForExperiment(string simplifier)
     {
-        ArgumentNullException.ThrowIfNull(setup);
-
-        var previous = ExperimentSetup.Value;
-        ExperimentSetup.Value = setup;
+        ArgumentException.ThrowIfNullOrWhiteSpace(simplifier);
+        var previous = Experiment.Value;
+        Experiment.Value = new SolverExperiment(simplifier, []);
         return new ExperimentScope(previous);
     }
 
-    internal sealed class SolverExperimentTarget(Solver solver)
+    internal static IDisposable UseInitialValuesForExperiment(
+        params SmtInitialValue[] initialValues)
     {
-        internal Solver Solver = solver;
-
-        public void Replace(Solver replacement)
-        {
-            ArgumentNullException.ThrowIfNull(replacement);
-            Solver.Dispose();
-            Solver = replacement;
-        }
+        ArgumentNullException.ThrowIfNull(initialValues);
+        var previous = Experiment.Value;
+        Experiment.Value = new SolverExperiment(null, initialValues);
+        return new ExperimentScope(previous);
     }
 
     /// <summary>An <see cref="Optimize"/> that is bounded before any caller sees it.</summary>
-    public static Optimize NewOptimize(Context ctx, uint rlimitOverride = 0)
+    public static BoundedOptimize NewOptimize(Context ctx, uint rlimitOverride = 0)
     {
         ArgumentNullException.ThrowIfNull(ctx);
 
+        return new BoundedOptimize(ctx, ctx.MkSolver(), EffectiveRlimit(rlimitOverride));
+    }
+
+    internal static CancellationToken CancellationToken => ExecutionCancellation.Value;
+
+    internal static TimeSpan WatchdogTimeout =>
+        WatchdogOverride.Value ?? TimeSpan.FromMilliseconds(BackstopTimeoutMs);
+
+    internal static int WorkerDelayForTests => WorkerDelayOverride.Value;
+
+    internal static IDisposable UseExecutionCancellation(CancellationToken cancellationToken)
+    {
+        var previous = ExecutionCancellation.Value;
+        ExecutionCancellation.Value = cancellationToken;
+        return new CallbackScope(() => ExecutionCancellation.Value = previous);
+    }
+
+    internal static IDisposable UseWatchdogTimeoutForTests(TimeSpan timeout)
+    {
+        var previous = WatchdogOverride.Value;
+        WatchdogOverride.Value = timeout;
+        return new CallbackScope(() => WatchdogOverride.Value = previous);
+    }
+
+    internal static IDisposable UseWorkerDelayForTests(TimeSpan delay)
+    {
+        var previous = WorkerDelayOverride.Value;
+        WorkerDelayOverride.Value = checked((int)delay.TotalMilliseconds);
+        return new CallbackScope(() => WorkerDelayOverride.Value = previous);
+    }
+
+    internal static Solver NewNativeWorkerSolver(Context ctx, uint rlimit, uint timeoutMs)
+    {
+        var solver = ctx.MkSolver();
+        using var parameters = WorkerBounds(ctx, rlimit, timeoutMs);
+        solver.Parameters = parameters;
+        return solver;
+    }
+
+    internal static Optimize NewNativeWorkerOptimize(Context ctx, uint rlimit, uint timeoutMs)
+    {
         var optimize = ctx.MkOptimize();
-        using var p = Bounds(ctx, rlimitOverride);
-        optimize.Parameters = p;
+        using var parameters = WorkerBounds(ctx, rlimit, timeoutMs);
+        optimize.Parameters = parameters;
         return optimize;
+    }
+
+    internal static Solver NewParsingSolver(Context ctx) => ctx.MkSolver();
+
+    private static Params WorkerBounds(Context ctx, uint rlimit, uint timeoutMs)
+    {
+        var parameters = ctx.MkParams();
+        parameters.Add("rlimit", rlimit);
+        parameters.Add("timeout", timeoutMs);
+        return parameters;
     }
 
     /// <summary>
@@ -167,16 +204,33 @@ internal static class SolverBounds
         return p;
     }
 
-    private sealed class ExperimentScope(
-        Action<Context, SolverExperimentTarget>? previous) : IDisposable
+    private sealed class ExperimentScope(SolverExperiment? previous) : IDisposable
     {
         private bool _disposed;
 
         public void Dispose()
         {
             if (_disposed) return;
-            ExperimentSetup.Value = previous;
+            Experiment.Value = previous;
+            _disposed = true;
+        }
+    }
+
+    private sealed class CallbackScope(Action onDispose) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            onDispose();
             _disposed = true;
         }
     }
 }
+
+internal sealed record SolverExperiment(
+    string? Simplifier,
+    IReadOnlyList<SmtInitialValue> InitialValues);
+
+internal sealed record SmtInitialValue(string Expression, string Value);

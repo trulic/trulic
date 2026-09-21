@@ -280,7 +280,7 @@ internal static class DecisionTableGenerator
             if (boolCount == columns.Count)
             {
                 solver.Assert(ctx.MkNot(coverage));
-                return solver.Check() switch
+                return solver.Check(columns.Select(c => c.Const!).ToArray()) switch
                 {
                     Status.UNSATISFIABLE => Verified(subject, ModuleVcClaim.DecisionTableCoverage),
                     Status.SATISFIABLE => BooleanGap(subject, Encoding.WitnessFrom(solver.Model, columns), context),
@@ -291,7 +291,7 @@ internal static class DecisionTableGenerator
 
             var negCoverage = ctx.MkNot(coverage);
             solver.Assert(negCoverage);
-            switch (solver.Check())
+            switch (solver.Check(columns.Select(c => c.Const!).ToArray()))
             {
                 case Status.UNSATISFIABLE:
                     return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
@@ -394,9 +394,9 @@ internal static class DecisionTableGenerator
     // letters can't be misread — while still catching every negated / compound
     // infinity form, keeping the classifier conservative toward Open/Refused and
     // never a false bounded Failed.
-    private static bool IsInfinite(Expr bound)
+    private static bool IsInfinite(string bound)
     {
-        var s = bound.ToString();
+        var s = bound;
         for (var i = s.IndexOf("oo", System.StringComparison.Ordinal); i >= 0;
              i = s.IndexOf("oo", i + 1, System.StringComparison.Ordinal))
         {
@@ -1513,13 +1513,13 @@ internal static class DecisionTableGenerator
         }
 
         public static (WitnessModel Model, string Rendered) WitnessFrom(
-            Model model, IReadOnlyList<Column> columns)
+            RemoteModel model, IReadOnlyList<Column> columns)
         {
             var fields = new Dictionary<string, WitnessModel>(System.StringComparer.Ordinal);
             var parts = new List<string>(columns.Count);
             foreach (var c in columns)
             {
-                var raw = model.Eval(c.Const!, true);
+                var raw = model.Eval(c.Const!);
                 var rendered = RenderValue(c, raw);
                 // Two columns can share a label (`table (x, x)` parses), so
                 // disambiguate the structured key — first occurrence stays bare,
@@ -1536,27 +1536,11 @@ internal static class DecisionTableGenerator
             return (witness, string.Join(", ", parts));
         }
 
-        private static string RenderValue(Column col, Expr value)
+        private static string RenderValue(Column col, string value)
         {
             if (col.Kind == ColKind.StringHybrid)
                 return RenderStringHybridValue(col.StringById, value);
-            return value switch
-            {
-                IntNum i => i.BigInteger.ToString(CultureInfo.InvariantCulture),
-                RatNum r => RenderRational(r),
-                _ => value.ToString(),
-            };
-        }
-
-        private static string RenderRational(RatNum r)
-        {
-            if (r.Denominator.BigInteger.IsOne)
-                return r.Numerator.BigInteger.ToString(CultureInfo.InvariantCulture);
-            // A readable decimal rendering; witnesses are diagnostic, not exact.
-            var text = r.ToDecimalString(6);
-            if (text.Contains('.'))
-                text = text.TrimEnd('0').TrimEnd('.');
-            return text;
+            return value;
         }
     }
 
@@ -1574,14 +1558,18 @@ internal static class DecisionTableGenerator
     /// string the encoding never chose.</para>
     /// </summary>
     internal static string RenderStringHybridValue(
-        IReadOnlyDictionary<int, string> byId, Expr value)
+        IReadOnlyDictionary<int, string> byId, string value)
     {
-        if (value is IntNum n
-            && n.BigInteger >= 0 && n.BigInteger <= int.MaxValue
-            && byId.TryGetValue((int)n.BigInteger, out var s))
+        if (System.Numerics.BigInteger.TryParse(value, CultureInfo.InvariantCulture, out var number)
+            && number >= 0 && number <= int.MaxValue
+            && byId.TryGetValue((int)number, out var s))
             return $"\"{EscapeStringLiteral(s)}\"";
         return "<a string other than the listed literals>";
     }
+
+    internal static string RenderStringHybridValue(
+        IReadOnlyDictionary<int, string> byId, Expr value) =>
+        RenderStringHybridValue(byId, value.ToString());
 
     // Escape a witness string's quotes / backslashes / control characters so the
     // rendered counterexample stays an unambiguous, pasteable literal.
@@ -1670,7 +1658,7 @@ internal static class DecisionTableGenerator
             Tier: VcTier.Fast);
 
     private static VerificationResult SolverUnknownResult(
-        ModuleVcSubject subject, ModuleVcClaim claim, Solver solver, string what) =>
+        ModuleVcSubject subject, ModuleVcClaim claim, BoundedSolver solver, string what) =>
         new(
             EntryName: subject.EntryName,
             SourceFile: subject.SourceFile,

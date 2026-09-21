@@ -214,7 +214,7 @@ The pinned public surface of `Trulic.Runtime` (`Option<T>`, `Result<T, E>`, `Tru
 _Avoid_: runtime API, public API (qualify as Runtime ABI).
 
 **Verification runtime**:
-The in-process executor that runs every verification kind (`verify`, `proof`, `conjecture`, whole-module VCs) against the emitted domain code and reports results as `TRULIC3xxx` diagnostics. Singular and definite — there is one, and it is the only execution surface: no xUnit is emitted, and `dotnet build` never runs it (ADR-0016). It reaches users through three **verification surfaces**. See [ADR-0002](docs/adr/0002-unified-verification-runtime.md).
+The executor that runs every verification kind (`verify`, `proof`, `conjecture`, whole-module VCs) against the emitted domain code and reports results as `TRULIC3xxx` diagnostics. It coordinates verification in-process and runs native SMT checks in reusable child processes with an external watchdog. Singular and definite — there is one, and it is the only execution surface: no xUnit is emitted, and `dotnet build` never runs it (ADR-0016). It reaches users through three **verification surfaces**. See [ADR-0002](docs/adr/0002-unified-verification-runtime.md).
 _Avoid_: verification runner, test runner, spec runner.
 
 **Verification surface**:
@@ -245,7 +245,7 @@ The dotted identifier prepended to a module name to form its emit namespace — 
 _Avoid_: namespace override, namespace replacement (it never replaces).
 
 **Incremental driver**:
-The long-lived in-process session API in `Trulic.Verification` (`IncrementalDriver`) that keeps a warm collectible `AssemblyLoadContext` and reuses the loaded assembly across edits that don't touch it. It accepts pre-parsed `ModuleDecl` edit deltas from the LSP workspace (which mark the warm state stale), re-emits and recompiles the workspace in-memory (`CSharpCompilation.Create`) into a fresh ALC on the next execution, runs only the requested manifest entries, and publishes each entry's `Tier` as metadata for downstream scheduling. The substrate that makes the #276 P50 latency budget reachable without re-running the cold `VerifyRunner` pipeline on every keystroke. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+The long-lived session API in `Trulic.Verification` (`IncrementalDriver`) that keeps a warm collectible `AssemblyLoadContext` and reuses the loaded assembly across edits that don't touch it. It accepts pre-parsed `ModuleDecl` edit deltas from the LSP workspace (which mark the warm state stale), re-emits and recompiles the workspace in-memory (`CSharpCompilation.Create`) into a fresh ALC on the next execution, runs only the requested manifest entries, and publishes each entry's `Tier` as metadata for downstream scheduling. Native SMT checks use the verification runtime's child-process pool. The substrate that makes the #276 P50 latency budget reachable without re-running the cold `VerifyRunner` pipeline on every keystroke. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
 _Avoid_: live verification engine, incremental compiler.
 
 **Verification scheduler**:
@@ -264,7 +264,7 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"Module"** — Trulic's `module` keyword (a logical domain unit declared in a `.trulic` file) is unrelated to .NET assemblies, DDD bounded contexts, or the `extern module` distinction. A module's **identity is its full dotted name** — optionally derived from folder structure (`module_names` in `trulic.json`, ADR-0014) — and nothing else. The *emit namespace* the generated C# lands in is a separate, config-only rendering concern (`trulic.json` `namespace_prefix`); it never participates in identity. When ambiguous, qualify: *Trulic module*, *extern module*, *.NET project*, *emit namespace*.
 
-**"Verification"** — overloaded between (a) the *act* of asserting behavior, (b) the syntactic *verify block*, (c) the *verification obligation* (the rule), and (d) the *verification runtime* (the in-process executor). Always pick the precise term.
+**"Verification"** — overloaded between (a) the *act* of asserting behavior, (b) the syntactic *verify block*, (c) the *verification obligation* (the rule), and (d) the *verification runtime* (the executor). Always pick the precise term.
 
 **"Validation"** — overloaded between (a) the in-language `check` predicate (rejects on first failure), and (b) the host-side boundary parser (which may accumulate errors). The first lives inside the domain core; the second never does.
 

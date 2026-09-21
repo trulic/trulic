@@ -197,6 +197,7 @@ public static class ModuleVcGenerator
     {
         ArgumentNullException.ThrowIfNull(subjects);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxParallelSmt, 1);
+        using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
 
         var proofs = verifiedProofs ?? EmptyVerifiedProofs;
         var witnesses = witnessedVariants ?? EmptyWitnesses;

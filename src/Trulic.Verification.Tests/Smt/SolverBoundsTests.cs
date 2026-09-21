@@ -20,32 +20,27 @@ public class SolverBoundsTests
     private const int ContentionMargin = 10;
 
     [Fact]
-    public void AnExperimentSetup_AppliesOnlyInsideItsScope()
+    public void AnExperimentSetup_ReachesTheWorker_OnlyInsideItsScope()
     {
         using var ctx = new Context();
-        var calls = 0;
 
-        using (SolverBounds.UseSolverSetupForExperiment((_, _) =>
-               {
-                   calls++;
-               }))
+        using (SolverBounds.UseSimplifierForExperiment("not-a-z3-simplifier"))
         {
             using var experimental = SolverBounds.NewSolver(ctx);
-            Assert.Equal(Status.SATISFIABLE, experimental.Check());
+            Assert.Throws<InvalidOperationException>(() => experimental.Check());
         }
 
         using var ordinary = SolverBounds.NewSolver(ctx);
         Assert.Equal(Status.SATISFIABLE, ordinary.Check());
-        Assert.Equal(1, calls);
     }
 
     // A query heavier than anything the corpus discharges: an unsatisfiable
     // pigeonhole instance, whose cost grows superexponentially in the number of
     // pigeons. Sized so it decides comfortably inside the bound.
-    private static void AssertPigeonhole(Solver solver, Context ctx, int pigeons) =>
+    private static void AssertPigeonhole(BoundedSolver solver, Context ctx, int pigeons) =>
         AssertPigeonhole(solver.Assert, ctx, pigeons);
 
-    private static void AssertPigeonhole(Optimize optimize, Context ctx, int pigeons) =>
+    private static void AssertPigeonhole(BoundedOptimize optimize, Context ctx, int pigeons) =>
         AssertPigeonhole(optimize.Assert, ctx, pigeons);
 
     private static void AssertPigeonhole(Action<BoolExpr[]> assert, Context ctx, int pigeons)
@@ -219,6 +214,95 @@ public class SolverBoundsTests
             $"Z3 reported '{solver.ReasonUnknown}' on a resource-bounded abort; "
             + "SolverUnknown.IsTransient must recognise it, or a bounded-out query "
             + "is recorded as SolverIncomplete and never retried.");
+    }
+
+    [Fact]
+    public void NewOptimize_ReportsAnUnboundedObjective()
+    {
+        using var context = new Context();
+        var value = context.MkIntConst("value");
+        using var optimize = SolverBounds.NewOptimize(context);
+        optimize.Assert(context.MkGt(value, context.MkInt(0)));
+        var objective = optimize.MkMaximize(value);
+
+        Assert.Equal(Status.SATISFIABLE, optimize.Check());
+        Assert.Contains("oo", objective.Upper, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnExternalWatchdogExpiry_IsTransient_AndTheNextQueryStillRuns()
+    {
+        using var delay = SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(2));
+        using var deadline = SolverBounds.UseWatchdogTimeoutForTests(TimeSpan.FromMilliseconds(25));
+        using var context = new Context();
+        using var expired = SolverBounds.NewSolver(context);
+
+        Assert.Equal(Status.UNKNOWN, expired.Check());
+        Assert.Equal(SmtWorkerProtocol.TimeoutReason, expired.ReasonUnknown);
+        Assert.Equal(
+            VerificationFailureReason.TimeoutInDischarge,
+            SolverUnknown.Classify(expired.ReasonUnknown));
+
+        delay.Dispose();
+        deadline.Dispose();
+        using var recovered = SolverBounds.NewSolver(context);
+        Assert.Equal(Status.SATISFIABLE, recovered.Check());
+    }
+
+    [Fact]
+    public async Task Cancellation_KillsTheActiveWorker_AndTheNextQueryStillRuns()
+    {
+        using var started = new ManualResetEventSlim();
+        using var delay = SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
+        using var cancellation = new CancellationTokenSource();
+        using var execution = SolverBounds.UseExecutionCancellation(cancellation.Token);
+        using var context = new Context();
+        using var solver = SolverBounds.NewSolver(context);
+        void OnStarted() => started.Set();
+        SmtWorkerProtocol.__WorkerStartedForTests += OnStarted;
+        try
+        {
+            var check = Task.Run(() => solver.Check());
+            Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await check);
+        }
+        finally
+        {
+            SmtWorkerProtocol.__WorkerStartedForTests -= OnStarted;
+        }
+
+        delay.Dispose();
+        execution.Dispose();
+        using var recovered = SolverBounds.NewSolver(context);
+        Assert.Equal(Status.SATISFIABLE, recovered.Check());
+    }
+
+    [Fact]
+    public async Task Dispose_KillsTheActiveWorker_AndAnotherSolverStillRuns()
+    {
+        using var started = new ManualResetEventSlim();
+        using var delay = SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
+        using var context = new Context();
+        var solver = SolverBounds.NewSolver(context);
+        void OnStarted() => started.Set();
+        SmtWorkerProtocol.__WorkerStartedForTests += OnStarted;
+        try
+        {
+            var check = Task.Run(() => solver.Check());
+            Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+            solver.Dispose();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await check);
+        }
+        finally
+        {
+            SmtWorkerProtocol.__WorkerStartedForTests -= OnStarted;
+            solver.Dispose();
+        }
+
+        delay.Dispose();
+        using var recovered = SolverBounds.NewSolver(context);
+        Assert.Equal(Status.SATISFIABLE, recovered.Check());
     }
 
     [Theory]
