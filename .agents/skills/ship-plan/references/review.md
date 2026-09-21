@@ -17,8 +17,9 @@ another architecture exercise or review round.
 Each finding names the changed line or causal path, observable consequence,
 severity, and reproduction or missing evidence. Separate blocking correctness
 or requirement failures from nonblocking preferences. A clean result is valid.
-Return a file with findings and a brief verdict to the builder; report counts,
-head, and blockers to the coordinator. Do not launch nested review agents.
+Return a file with findings and a brief verdict to the builder; use the main
+skill's completion-message format for the coordinator. Link shared validation
+records instead of repeating their results. Do not launch nested review agents.
 
 Use the repository's severity vocabulary. A required standard can block even
 when it does not change runtime behavior. Classify a finding by its consequence,
@@ -55,27 +56,31 @@ For each relevant bot response, read new threads, the review body, and suppresse
 findings. Track review/comment IDs and reviewed SHAs so subsequent reads retrieve
 new material. Empty threads alone do not establish a clean bot result.
 
-Collect every expected source for the current phase and head before a batch of
-review fixes, including automatic sources that need no request. Publication does
-not wait for the published-phase list.
+Collect required sources and available optional feedback for the current phase
+and head before a batch of review fixes, including automatic sources that need
+no request. Apply the unavailable-source rule below. Publication does not wait
+for the published-phase list.
 
-If a source cannot start because CI or another prerequisite fails, repair that
-diagnosed prerequisite first within the existing scope and review allowance.
+If a required source cannot start because CI or another prerequisite fails,
+repair that diagnosed prerequisite within the existing scope and review allowance.
 Validate the fix, independently review its delta, and refresh affected evidence.
 Then collect the expected sources on the resulting head. Their obligations
 remain required before merge; prerequisite repairs do not reset the allowance.
 
-A stalled source gets one status check at its expected completion deadline,
-then becomes a named blocker. Preserve required approvals; an optional
-unavailable source needs an authorized substitution or waiver recorded in the
-registry. Apply the main skill's monitoring fallback.
+A stalled source gets one status check at its expected completion deadline.
+A required source then becomes a named blocker; preserve required approvals.
+Record an unavailable optional source and proceed without a waiver. User-
+required completion makes a source mandatory even if its default is optional.
+Triage findings already received regardless of source availability. Apply the
+main skill's monitoring fallback to required sources.
 
 ## One repair batch and focused recheck
 
 The builder triages each distinct finding against the code. Combine duplicates.
-Fix linked defects and unmet requirements; decline false positives with evidence;
-record unrelated findings under the main skill's scope rule. A reviewer preference
-does not become a new feature. A small nonblocking change still needs validation.
+Apply [Keep scope stable](../SKILL.md#keep-scope-stable) to confirmed bugs,
+including pre-existing bugs outside the original issue. Decline false positives
+with evidence. A reviewer preference does not become a new feature. A small
+nonblocking change still needs validation.
 
 Write each disposition once. Reply and resolve external threads when authorized;
 otherwise prepare the replies and identify the pending external action. Keep
@@ -98,9 +103,11 @@ The coordinator verifies the evidence without repeating the code review:
 
 - Every requirement is satisfied; any reduced scope has the owner's decision.
 - The independent review covers the final head through the original diff plus
-  reviewed deltas. No unresolved correctness or requirement finding remains.
-- Every draft-phase expected source completed its obligation for the head,
+  reviewed deltas. No unresolved correctness or requirement finding blocks this
+  PR; independent bugs have dispositions under the main skill's scope rule.
+- Every required draft-phase source completed its obligation for the head,
   with any authorized substitution or waiver recorded in the registry.
+  Optional sources have a recorded result or unavailability disposition.
 - Required tests, documentation, generated artifacts, extension changes, and
   mutation obligations have local evidence appropriate to the changed behavior.
 - PR title, body, and closing references describe the final change and scope.
@@ -113,8 +120,10 @@ conditions of the next gate.
 ## Before merge
 
 Verify that requirements, validation, review coverage, and finding dispositions
-still hold on the current head. Every published-phase expected source must have
+still hold on the current head. Every required published-phase source must have
 completed its obligation or have an authorized substitution or waiver recorded.
+Optional sources follow the unavailable-source rule; all received findings have
+dispositions. Unfixed bugs follow the main skill's scope and tracking rules.
 Required CI, mandatory approvals, branch rules, and mergeability must hold on
 the actual current head and current base.
 

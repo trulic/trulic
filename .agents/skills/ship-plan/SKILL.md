@@ -1,6 +1,6 @@
 ---
 name: ship-plan
-description: Deliver an issue plan or existing PRs through implementation, bounded review, CI, and merge. Use when the user wants a plan shipped with controlled token spending, fewer review rounds, and limited scope growth.
+description: Deliver an issue plan or existing PRs through implementation, bounded review, CI, and merge. Use when the user wants a plan shipped with controlled spending and scope growth for confirmed bugs.
 ---
 
 # Ship a plan
@@ -49,16 +49,43 @@ Complete necessary integration, regression tests, documentation, and required
 toolchain changes in the same PR. Prefer a small shared fix to repeated patches.
 Required work stays required even when it crosses another file or project.
 
-Every extra finding needs a concrete causal link to the change or an unmet
-requirement. Fix linked defects within the agreed behavior. Record unrelated
-defects once in `deferred.md` with evidence and a reason; they do not enter the
-current build or create an issue without authorization.
+Fix confirmed bugs found during the work, including pre-existing bugs outside
+the original issue, when the expected behavior is established, the cause and
+repair are understood, and regression coverage is practical. A confirmed bug
+has a reproducible violation of a requirement, documented contract, or existing
+design invariant. A preference, speculative risk, or new behavior is not a bug.
+Honor explicit exclusions and narrower user scope.
 
-A new behavior, public contract, subsystem redesign, or materially larger
-validation burden triggers a checkpoint before implementation. State what the
-requirement cannot satisfy, the smallest complete proposal, and its added work.
-Ask the owner only for a real scope or semantics decision. Never describe an
-unmet requirement or a regression introduced by this PR as optional cleanup.
+Add each admitted bug to the requirements in `state.md`, with its evidence,
+expected behavior, affected owner, and validation plan. Announce the scope change
+and proceed without a new permission question when the repair is localized and
+fits the remaining budget and review allowance. Fix at the owner and audit
+consumers of the same wrong assumption. A small diff alone does not establish
+small risk. Keep necessary fixes in the same PR; use a separate planned PR for
+an independent fix when that makes review clearer, without resetting allowances.
+
+New features, public-contract changes, uncertain intended behavior, subsystem
+redesign, materially larger risk or validation work, or an exhausted budget or
+repair allowance requires a checkpoint.
+Present the reproduction, consequence, smallest complete repair, and added work;
+recommend a bounded scope extension. Do not silently defer a confirmed bug
+because it predates the change or lies outside the original file list.
+
+Every unfixed confirmed bug stays visible in `state.md` with its disposition:
+a pending scope decision, a planned fix with an owner and acceptance criteria,
+or an owner-approved deferral with a reason and durable tracking. Keep admitted
+fixes in the active plan until completed or explicitly moved to follow-up.
+Use a GitHub issue of type `Bug`, with reproducible evidence and source SHA,
+under the repository's defect
+and issue-tracker rules. Reuse an existing issue when appropriate. Issue creation
+still requires existing authorization; otherwise prepare the issue body and
+surface filing as a pending action. `deferred.md` is an index of these decisions
+and links, not closure. Suspicions need bounded investigation or an explicit
+unconfirmed status. Preferences do not become required fixes.
+
+A bug that blocks a requested requirement or invalidates this PR's validation
+blocks completion; filing it does not satisfy the requirement. Independent bugs
+may move to an explicit follow-up without blocking an otherwise valid PR.
 
 ## Choose the smallest complete fix
 
@@ -108,14 +135,16 @@ session model or create another coordinator to imitate a model switch.
 Spawn with `fork_turns: "none"` and a brief pointing to the relevant files.
 Reuse the builder and reviewer on follow-up work. Workers finish their assigned
 phase, report, and become idle; they do not monitor CI or spawn review panels.
-Reports name the head SHA, requirement coverage, validation evidence, blocker,
-and next action. Keep detailed findings with the builder and reviewer.
+Completion messages contain only the head SHA, requirement coverage, validation
+record links, blockers, and next action. Keep detailed findings in the worker's
+report; do not copy logs or the work narrative into coordinator messages.
 
 Follow repository testing requirements, including demonstrated failing
 regressions. Validate the affected behavior and its failure cases before the
-first review. Reuse successful evidence for unchanged code; after a change,
-rerun affected checks and every required final gate. Reviewers inspect existing
-evidence and run additional tests only to resolve a concrete concern.
+first review. Read [Validation and command output](references/validation.md)
+before running checks. It defines compact results, the shared evidence record,
+and when changes invalidate earlier checks. Reviewers use that record and run
+additional tests only to resolve a concrete concern.
 
 For Trulic changes, use AGENTS.md for required documentation, schema, extension,
 dogfooding, and mutation coverage. Determine those obligations from the planned
@@ -144,14 +173,16 @@ and validation before editing, then have the same reviewer check the delta.
 This allowance also covers an eligible CI fix; it is shared across all phases
 and is consumed once, even if its verification fails.
 
-Further repairs, uncertain causes that require renewed investigation, or design
-expansion trigger a checkpoint. Stop that PR's repair loop and give the cause
-or precise uncertainty, remaining requirements, and a bounded repair or split
-proposal. Use at most one specialist for an unresolved question, not another
-panel. Get the owner's decision on additional work before restarting; unaffected
-items can proceed. Splitting, replacing an agent, or starting a fresh session
-preserves spent review passes, the correction allowance, and any user budget.
-Record an explicit extension with its limit.
+After that allowance, distinguish a known localized correction from a failed
+repair, an uncertain cause, or design expansion. Stop that PR's repair loop and
+present the exact remaining defect, evidence, spent allowance, and smallest
+repair plus validation and review needed. Recommend a bounded extension for a
+known fix; propose investigation for an uncertain cause. Do not stop with only
+"review budget exhausted" or defer the defect to a report. Use at most one
+specialist for an unresolved question. Get the owner's decision on additional
+work before restarting; unaffected items can proceed. Splitting, replacing an
+agent, or starting a fresh session preserves spent review passes, the correction
+allowance, and any user budget. Record an explicit extension with its limit.
 
 The cap is a checkpoint, not permission to waive review or merge defects.
 Do not chase successive clean verdicts from every source after every push.
@@ -188,9 +219,11 @@ manual resumption. Never promise an automatic wakeup the host cannot deliver.
 
 Keep `state.md` to current requirements, item stages, SHAs, worker IDs, expected
 review sources by phase, spent passes and correction allowance, evidence links,
-blockers, and the next event. Move completed detail to
-`history.md`; read it only for a named question. A summary must retain every
-unresolved requirement and finding, but need not repeat their full text.
+blockers, and the next event. Link validation records instead of duplicating
+results. Move completed detail to `history.md`. On resumption, read current state
+and changed evidence first; open history only for a named unresolved question.
+A summary must retain every unresolved requirement and finding, but need not
+repeat their full text.
 
 At build completion, review completion, and handoff, record available usage
 across the coordinator and workers. Use per-response deltas, distinguish cached
