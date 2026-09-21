@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Tests;
 /// Two gates ask the shipped assembly what it does rather than what a list says
 /// it does — <see cref="Analysis.BindingWalkConvergenceTests"/> over the binder
 /// traversals and the emitters' AST edges, and
-/// <see cref="Analysis.EmitterPairConvergenceTests"/> over the node kinds an
+/// <see cref="Analysis.CoLoweredKindConvergenceTests"/> over the node kinds an
 /// emitter case merges. Both need the same three things: a sound instruction
 /// walk, the methods a type declares including the compiler-generated ones, and
 /// the outermost type a method belongs to. They live here once, so a fix to the
@@ -23,11 +23,13 @@ internal static class Il
 {
     /// <summary>
     /// One decoded instruction. <paramref name="Next"/> is the offset the
-    /// instruction after it starts at, and <paramref name="BranchTarget"/> is
-    /// the offset a branch goes to, or -1 for an instruction that does not
-    /// branch.
+    /// instruction after it starts at, <paramref name="BranchTarget"/> is the
+    /// offset a branch goes to, or -1 for an instruction that does not branch,
+    /// and <paramref name="SwitchTargets"/> holds a jump table's case offsets.
     /// </summary>
-    internal sealed record Instruction(int Offset, OpCode Op, int Next, int Token, int BranchTarget);
+    internal sealed record Instruction(
+        int Offset, OpCode Op, int Next, int Token, int BranchTarget,
+        IReadOnlyList<int> SwitchTargets);
 
     /// <summary>
     /// Every instruction of <paramref name="il"/>. Each instruction's operand is
@@ -55,11 +57,24 @@ internal static class Il
             var size = OperandSize(op.OperandType, il, pos);
             var token = 0;
             var branchTarget = -1;
+            IReadOnlyList<int> switchTargets = [];
             if (size == 4 && Emits4ByteToken(op.OperandType)) token = BitConverter.ToInt32(il, pos);
             if (op.OperandType == OperandType.ShortInlineBrTarget) branchTarget = pos + 1 + (sbyte)il[pos];
             if (op.OperandType == OperandType.InlineBrTarget) branchTarget = pos + 4 + BitConverter.ToInt32(il, pos);
+            if (op.OperandType == OperandType.InlineSwitch)
+            {
+                // A jump table's cases are offsets RELATIVE to the instruction
+                // after the whole table, so the end has to be computed before
+                // any of them can be read.
+                var count = BitConverter.ToInt32(il, pos);
+                var afterTable = pos + size;
+                var targets = new int[count];
+                for (var i = 0; i < count; i++)
+                    targets[i] = afterTable + BitConverter.ToInt32(il, pos + 4 + (4 * i));
+                switchTargets = targets;
+            }
             pos += size;
-            yield return new Instruction(offset, op, pos, token, branchTarget);
+            yield return new Instruction(offset, op, pos, token, branchTarget, switchTargets);
         }
     }
 
@@ -195,7 +210,11 @@ internal static class Il
             {
                 if (ins.BranchTarget >= 0) { leaders.Add(ins.BranchTarget); leaders.Add(ins.Next); }
                 else if (ins.Op.FlowControl is FlowControl.Return or FlowControl.Throw) leaders.Add(ins.Next);
-                else if (ins.Op == OpCodes.Switch) leaders.Add(ins.Next);
+                else if (ins.SwitchTargets.Count > 0)
+                {
+                    leaders.Add(ins.Next);
+                    foreach (var target in ins.SwitchTargets) leaders.Add(target);
+                }
             }
             var starts = leaders.Where(o => o < last).ToList();
             var flow = new ControlFlow(starts, [.. starts.Select(_ => new List<int>())]);
@@ -222,9 +241,14 @@ internal static class Il
                     }
                     continue;
                 }
-                // A `switch` leaves its cases unfollowed: every case target is a
-                // leader, so nothing it reaches is claimed as dominated. That
-                // withholds attribution rather than inventing it.
+                if (tail.SwitchTargets.Count > 0)
+                {
+                    foreach (var target in tail.SwitchTargets)
+                    {
+                        var arm = flow.BlockAt(target);
+                        if (arm >= 0) succs[b].Add(arm);
+                    }
+                }
                 if (tail.Next >= last) continue;
                 var next = flow.BlockAt(tail.Next);
                 if (next >= 0) succs[b].Add(next);

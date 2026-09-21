@@ -21,21 +21,23 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// a member spelling and a dotted name both become a temporal projection, a
 /// <c>match</c> and the <c>ExprStatement</c> the parser wraps an
 /// expression-shaped arm body in both reach the arm reader. An analyzer that
-/// classifies one of the pair and not the other accepts a program the emitter
+/// classifies one of the two and not the other accepts a program the emitter
 /// then lowers into C# the host refuses. That is the audit's largest bucket and
 /// the tracker's largest family.
 /// </para>
 /// <para>
-/// <b>The gate.</b> The pairs are read out of the emitters' own IL rather than
+/// <b>The gate.</b> The classes are read out of the emitters' own IL rather than
 /// listed, so a node kind joins a class the day an emitter case lowers it and
 /// no hand-written list stands between a new case and a red build. The
 /// derivation is in <see cref="DeriveClasses"/>; the crossing against what each
 /// analyzer type-tests is
-/// <see cref="EveryAnalyzer_ReachesAWholeDerivedClass_OrTheBaselineNamesIt"/>.
+/// <see cref="EveryAnalyzer_ReachesAWholeCoLoweredKindClass_OrTheBaselineNamesIt"/>.
 /// </para>
 /// <para>
 /// <b>What it is not.</b> This gate does not say an analyzer is RIGHT about a
-/// node kind, only that it has an opinion about it. The limits of what IL can
+/// node kind, only that it has an opinion about it. It names no program: a
+/// half-reached class is a NECESSARY condition on coverage, never a sufficient
+/// one, and the five Phase 2 defects measured against it were red on none. The limits of what IL can
 /// see — a name-keyed emitter dispatch above all — are recorded in
 /// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c> § "Cannot generate the
 /// input", which also records that five Phase 2 defects were measured against
@@ -43,14 +45,14 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// condition on an analyzer's coverage, never a sufficient one.
 /// </para>
 /// </summary>
-public class EmitterPairConvergenceTests
+public class CoLoweredKindConvergenceTests
 {
     private const string CodeGenNamespace = "Trulic.Compiler.CodeGen";
     private const string AnalysisNamespace = "Trulic.Compiler.Analysis";
     private const string BinderNamespace = "Trulic.Compiler.Analysis.Binding";
 
     private static readonly string GoldenDirectory =
-        Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Analysis", "EmitterPairs");
+        Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Analysis", "CoLoweredKinds");
 
     private static readonly string ClassesGolden = Path.Combine(GoldenDirectory, "derived-classes.txt");
     private static readonly string BaselinePath = Path.Combine(GoldenDirectory, "half-reached-baseline.txt");
@@ -70,16 +72,16 @@ public class EmitterPairConvergenceTests
     private static readonly string[] SharedTraversalOwners =
     [
         "AstWalk", "BoundNames", "BoundSites", "CodeRootEnumerator", "ExpressionRootEnumerator",
-        "MatchBindingShadowRenamer", "SelfFieldNormalizer",
+        "ExpressionTypes", "MatchBindingShadowRenamer", "SelfFieldNormalizer",
     ];
 
     // ---- P1. The classes, derived from emitter IL ----------------------------
 
-    /// <summary>One derived class: the node kinds one emitter case treats alike.</summary>
+    /// <summary>One co-lowered kind class: the node kinds one emitter case treats alike.</summary>
     /// <param name="Dispatch">The method whose type test decided the kind.</param>
     /// <param name="Kinds">The node kinds that reach the witnesses from that method.</param>
     /// <param name="Witnesses">The lowering helpers every kind in the class reaches.</param>
-    internal sealed record DerivedClass(
+    internal sealed record CoLoweredKindClass(
         string Dispatch, IReadOnlyList<string> Kinds, IReadOnlyList<string> Witnesses);
 
     /// <summary>
@@ -100,20 +102,21 @@ public class EmitterPairConvergenceTests
     ///   accessors or lambda stubs — the tail where the kind no longer
     ///   matters.</item>
     ///   <item>Two kinds reaching one helper FROM ONE dispatch method are a
-    ///   pair. Classes are per (dispatch method, helper) and they OVERLAP
-    ///   rather than partition: the transitive closure of the pair relation
+    ///   one class. Classes are per (dispatch method, witness) and they OVERLAP
+    ///   rather than partition: the transitive closure of the relation
     ///   collapses to a single class over almost every expression kind, which
     ///   says nothing. Helpers of one dispatch method carrying the same kind
     ///   set are one class with several witnesses.</item>
     /// </list>
     /// <para>
-    /// The same helper reached from two DIFFERENT dispatch methods is not a
-    /// pair. Two switches that both escape a C# identifier share a utility, not
-    /// a case; measured, that reading alone carried 66 of 211 crossings before
-    /// the classes were keyed on the dispatch method.
+    /// The same helper reached from two DIFFERENT dispatch methods is not one
+    /// class, and neither is a helper the node cannot reach. Two switches that
+    /// both escape a C# identifier share a utility, not a case — which is what
+    /// the witness rule in <see cref="TakesAnAstNode"/> holds inside one
+    /// dispatch method and this keying holds across two.
     /// </para>
     /// </summary>
-    private static List<DerivedClass> DeriveClasses()
+    private static List<CoLoweredKindClass> DeriveClasses()
     {
         var byKindSet = new Dictionary<string, (string Dispatch, List<string> Kinds, SortedSet<string> Witnesses)>(
             StringComparer.Ordinal);
@@ -148,7 +151,7 @@ public class EmitterPairConvergenceTests
         }
 
         return byKindSet.Values
-            .Select(e => new DerivedClass(e.Dispatch, e.Kinds, [.. e.Witnesses]))
+            .Select(e => new CoLoweredKindClass(e.Dispatch, e.Kinds, [.. e.Witnesses]))
             .OrderBy(c => c.Dispatch, StringComparer.Ordinal)
             .ThenBy(c => string.Join(" ", c.Kinds), StringComparer.Ordinal)
             .ToList();
@@ -167,7 +170,8 @@ public class EmitterPairConvergenceTests
         var (typeArgs, methodArgs) = Il.ResolutionContext(method);
         var module = method.Module;
 
-        var guardedBy = new Dictionary<int, HashSet<string>>();
+        // Each type test, with the block its success reaches.
+        var tests = new List<(string Kind, int TrueBlock)>();
         for (var i = 0; i < instructions.Count; i++)
         {
             if (instructions[i].Op != OpCodes.Isinst) continue;
@@ -177,21 +181,43 @@ public class EmitterPairConvergenceTests
             if (tested is null || tested.IsAbstract || !typeof(AstNode).IsAssignableFrom(tested)) continue;
 
             var trueBlock = TrueSuccessor(instructions, i, flow);
-            if (trueBlock < 0) continue;
-            foreach (var block in flow.DominatedBy(trueBlock))
-            {
-                if (!guardedBy.TryGetValue(block, out var kinds))
-                    guardedBy[block] = kinds = new HashSet<string>(StringComparer.Ordinal);
-                kinds.Add(tested.Name);
-            }
+            if (trueBlock >= 0) tests.Add((tested.Name, trueBlock));
         }
+        if (tests.Count == 0) return result;
+
+        var dominated = new Dictionary<int, HashSet<int>>();
+        foreach (var (_, trueBlock) in tests)
+            dominated.TryAdd(trueBlock, [.. flow.DominatedBy(trueBlock)]);
+
+        var guardedBy = new Dictionary<int, List<(string Kind, int TrueBlock)>>();
+        foreach (var test in tests)
+            foreach (var block in dominated[test.TrueBlock])
+            {
+                if (!guardedBy.TryGetValue(block, out var here)) guardedBy[block] = here = [];
+                here.Add(test);
+            }
         if (guardedBy.Count == 0) return result;
 
         foreach (var instruction in instructions)
         {
             if (!IsCall(instruction.Op)) continue;
             var block = flow.BlockAt(instruction.Offset);
-            if (block < 0 || !guardedBy.TryGetValue(block, out var kinds)) continue;
+            if (block < 0 || !guardedBy.TryGetValue(block, out var here)) continue;
+
+            // `value is CallExpr { Target: MemberAccessExpr }` compiles to two
+            // tests, and the inner one is dominated by the outer. That is ONE
+            // case constrained on a CHILD, not two cases: keeping both would
+            // report a node and its own child as kinds an emitter treats alike.
+            // Only the tests no other test here dominates are alternatives.
+            var kinds = here
+                .Where(test => !here.Any(other =>
+                    other.TrueBlock != test.TrueBlock
+                    && dominated[other.TrueBlock].Contains(test.TrueBlock)))
+                .Select(test => test.Kind)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (kinds.Count == 0) continue;
+
             MethodBase? target;
             try { target = module.ResolveMethod(instruction.Token, typeArgs, methodArgs); }
             catch (ArgumentException) { continue; }
@@ -271,7 +297,29 @@ public class EmitterPairConvergenceTests
         if (owner.Name.StartsWith('<')) return null;
         if (method is MethodInfo info && info.IsSpecialName) return null;
         if (method.Name.Contains("b__", StringComparison.Ordinal)) return null;
+        if (!TakesAnAstNode(method)) return null;
         return owner.Name + "." + method.Name;
+    }
+
+    /// <summary>
+    /// A helper is a WITNESS only when the node itself can reach it — one of its
+    /// parameters is assignable to <see cref="AstNode"/>.
+    /// <para>
+    /// A collection of nodes does not count. <c>RewriteAll(IReadOnlyList&lt;AstNode&gt;)</c>
+    /// is a loop that hands each child back to the dispatch method, which is
+    /// descent; <c>MapType(string)</c>, <c>EscapeCSharpIdentifier(string)</c> and
+    /// <c>ResetLineMapping(string indent)</c> never see a node at all. Two kinds
+    /// calling one such utility share a utility, not a case — the same principle
+    /// that keeps a helper reached from two DIFFERENT dispatch methods out,
+    /// applied inside one.
+    /// </para>
+    /// </summary>
+    private static bool TakesAnAstNode(MethodBase method)
+    {
+        foreach (var parameter in method.GetParameters())
+            if (typeof(AstNode).IsAssignableFrom(parameter.ParameterType))
+                return true;
+        return false;
     }
 
     // ---- P2. What each analyzer type-tests -----------------------------------
@@ -289,7 +337,7 @@ public class EmitterPairConvergenceTests
     /// </summary>
     private static Dictionary<string, IReadOnlySet<string>> DeriveAnalyzerReach()
     {
-        var analysisTypes = TypesIn(AnalysisNamespace).Concat(TypesIn(BinderNamespace)).ToList();
+        var analysisTypes = AnalysisTypes().ToList();
         var inScope = new Dictionary<int, MethodBase>();
         foreach (var type in analysisTypes)
         {
@@ -303,16 +351,39 @@ public class EmitterPairConvergenceTests
             var kinds = new SortedSet<string>(StringComparer.Ordinal);
             var seen = new HashSet<int>();
             var frontier = new Queue<MethodBase>();
-            foreach (var method in Il.DeclaredMethodsDeep(analyzer))
-                if (seen.Add(method.MetadataToken)) frontier.Enqueue(method);
+
+            void Reach(MethodBase method)
+            {
+                if (!seen.Add(method.MetadataToken)) return;
+                frontier.Enqueue(method);
+                // A lambda body and an iterator's switch live in a
+                // compiler-generated nested type that nothing CALLS — the stub
+                // only constructs it — so reaching one reaches its siblings.
+                if (method.DeclaringType?.IsNested != true) return;
+                foreach (var sibling in Il.DeclaredMethodsDeep(method.DeclaringType))
+                    if (seen.Add(sibling.MetadataToken)) frontier.Enqueue(sibling);
+            }
+
+            // From the ENTRY POINTS, not from every declared method. A private
+            // helper the analyzer stopped calling would otherwise keep answering
+            // for the node kind it used to classify, which is the exact
+            // regression this gate exists to see.
+            foreach (var entry in analyzer.GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static
+                | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                // Not private: an analyzer's entry point is `internal static
+                // Analyze(...)` as often as it is public. A private member is
+                // reached only by being called, which is the point.
+                if (!entry.IsPrivate) Reach(entry);
+            }
 
             while (frontier.Count > 0)
             {
                 var current = frontier.Dequeue();
                 kinds.UnionWith(TypeTests(current));
                 foreach (var token in Callees(current))
-                    if (inScope.TryGetValue(token, out var callee) && seen.Add(token))
-                        frontier.Enqueue(callee);
+                    if (inScope.TryGetValue(token, out var callee)) Reach(callee);
             }
             reach[analyzer.Name] = kinds;
         }
@@ -322,60 +393,92 @@ public class EmitterPairConvergenceTests
     private static bool IsAnalyzer(Type type) =>
         !type.IsNested && type.Name.EndsWith("Analyzer", StringComparison.Ordinal);
 
+    /// <summary>
+    /// Every type under the analysis namespace TREE, not only its two topmost
+    /// namespaces. An analyzer added under a subnamespace — <c>Analysis.Mutation</c>
+    /// already exists — would otherwise be outside both the closure and the
+    /// population census, and both would stay green without it.
+    /// </summary>
+    private static IEnumerable<Type> AnalysisTypes() =>
+        CompilerAssembly.GetTypes().Where(t =>
+            !t.IsNested
+            && t.Namespace is { } ns
+            && (string.Equals(ns, AnalysisNamespace, StringComparison.Ordinal)
+                || ns.StartsWith(AnalysisNamespace + ".", StringComparison.Ordinal)));
+
     // ---- The gates -----------------------------------------------------------
 
     /// <summary>
-    /// The derived classes, as a golden. The set moves when an emitter gains a
+    /// The co-lowered kind classes, as a golden. The set moves when an emitter gains a
     /// case, merges two, or stops merging two — which is the point: nothing
     /// here lists a node kind, so the day an emitter lowers a new kind through
     /// an existing helper the class grows and this file says so.
     /// </summary>
     [Fact]
-    public void TheDerivedClasses_AreWhatTheEmittersTreatAsOneCase()
+    public void TheCoLoweredKindClasses_AreWhatTheEmittersTreatAsOneCase()
     {
         var classes = Classes.Value;
 
-        // Non-vacuity. The golden alone cannot hold this: a derivation that
-        // collapsed to nothing would regenerate to an empty file and pass. These
-        // three classes are the measured evidence the gate exists for — an
-        // expression-shaped arm body beside the `match` that holds it (#594), a
-        // member access beside the dotted name that spells the same receiver,
-        // and a call beside its parenless spelling (#834) — so the read is
-        // reaching the emitters when they are present.
-        Assert.Contains(classes, c =>
-            c.Dispatch == "ExpressionEmitter.AlwaysExits"
-            && c.Kinds.SequenceEqual(["ExprStatement", "MatchExpr"]));
-        Assert.Contains(classes, c =>
-            c.Dispatch == "ExpressionEmitter.Emit"
-            && c.Kinds.SequenceEqual(["MemberAccessExpr", "QualifiedIdentifierExpr"]));
-        Assert.Contains(classes, c =>
-            c.Dispatch == "ExpressionEmitter.IsSameTypeRejectingCall"
-            && c.Kinds.SequenceEqual(["CallExpr", "MemberAccessExpr"]));
-
         var rendered = new StringBuilder();
-        rendered.AppendLine("# Emitter-derived pair classes (#689, #690). Each block is one DISPATCH");
+        rendered.AppendLine("# Co-lowered kind classes (#689, #690). Each block is one DISPATCH");
         rendered.AppendLine("# method, the node KINDS its cases lower through one helper, and the");
         rendered.AppendLine("# helpers that witness it. Derived from the shipped assembly's IL by");
-        rendered.AppendLine("# EmitterPairConvergenceTests.DeriveClasses; regenerate with UPDATE_GOLDENS=1.");
+        rendered.AppendLine("# CoLoweredKindConvergenceTests.DeriveClasses; regenerate with UPDATE_GOLDENS=1.");
         foreach (var derived in classes)
         {
             rendered.AppendLine();
             rendered.AppendLine(derived.Dispatch);
             rendered.AppendLine("    " + string.Join(" ", derived.Kinds));
             foreach (var witness in derived.Witnesses) rendered.AppendLine("      via " + witness);
+            rendered.AppendLine("      reached by " + string.Join(" ", ReachersOf(derived)));
         }
+
+        rendered.AppendLine();
+        rendered.AppendLine("# Every analyzer, and what it does with the classes above.");
+        rendered.AppendLine("# converged  — reaches every class it touches whole");
+        rendered.AppendLine("# rows: N    — N rows in half-reached-baseline.txt");
+        rendered.AppendLine("# outside    — reaches no member of any class; the reason is in");
+        rendered.AppendLine("#              AnalyzersOutsideEveryClass");
+        foreach (var (analyzer, status) in AnalyzerStatus())
+            rendered.AppendLine($"{analyzer} — {status}");
 
         GoldenFile.AssertMatches(ClassesGolden, rendered.ToString(),
             "The node kinds the emitters treat as one case have moved. An emitter gained a case, "
             + "or a lowering helper stopped being shared. Read the diff before regenerating: a class "
             + "that GREW is a node kind every analyzer reaching its siblings must now reach, and "
             + "a class that VANISHED means the gate stopped watching a merge it used to see.");
+
+        // Non-vacuity. The golden alone cannot hold this: a derivation that
+        // collapsed to nothing would regenerate to an empty file and pass. Both
+        // classes are measured evidence the read reaches the emitters — an
+        // expression-shaped arm body beside the `match` that holds it (#594),
+        // and a member access beside the dotted name that spells the same
+        // receiver (#1036). Each names a witness too, so a class that survived
+        // with only a utility behind it would fail here.
+        Assert.Contains(classes, c =>
+            c.Dispatch == "ExpressionEmitter.AlwaysExits"
+            && c.Kinds.SequenceEqual(["ExprStatement", "MatchExpr"])
+            && c.Witnesses.Contains("MatchArmSubsumption.LiveArms"));
+        Assert.Contains(classes, c =>
+            c.Dispatch == "ExpressionEmitter.Emit"
+            && c.Kinds.SequenceEqual(["MemberAccessExpr", "QualifiedIdentifierExpr"])
+            && c.Witnesses.Contains("ExpressionEmitter.IntrinsicOperationOf"));
+
+        // The nested-test rule, held where it bites. `IsSameTypeRejectingCall`
+        // reads `value is CallExpr { Target: MemberAccessExpr }`, so a read that
+        // treats a constraint on a CHILD as a second case reports a node beside
+        // its own child. It must not be a class.
+        Assert.DoesNotContain(classes, c =>
+            c.Dispatch == "ExpressionEmitter.IsSameTypeRejectingCall");
     }
 
     /// <summary>
-    /// THE GATE. An analyzer that classifies one member of a derived class and
-    /// not another accepts a program the emitter lowers through the same case,
-    /// so the host compiler is the first thing to object.
+    /// THE GATE, and it is a NECESSARY condition rather than a sufficient one.
+    /// An analyzer that classifies one member of a co-lowered kind class and not
+    /// another has an opinion about one spelling of a thing the emitter lowers
+    /// one way. That is where this family of defects has come from; it is not a
+    /// proof that a program exists, and #1000 is the measured case where an
+    /// analyzer reached both members and the rule was still wrong.
     /// <para>
     /// Both directions, as
     /// <c>ConstructMatrix/matrix-baseline.txt</c> does: a crossing missing from
@@ -385,7 +488,7 @@ public class EmitterPairConvergenceTests
     /// </para>
     /// </summary>
     [Fact]
-    public void EveryAnalyzer_ReachesAWholeDerivedClass_OrTheBaselineNamesIt()
+    public void EveryAnalyzer_ReachesAWholeCoLoweredKindClass_OrTheBaselineNamesIt()
     {
         var found = HalfReached();
 
@@ -396,9 +499,9 @@ public class EmitterPairConvergenceTests
         Assert.Contains("MemberAccessExpr", AnalyzerReach.Value["UndefinedReferenceAnalyzer"]);
         Assert.Contains("MatchExpr", AnalyzerReach.Value["TaintAnalyzer"]);
         Assert.Equal(
-            AstBlindAnalyzers.Keys.OrderBy(name => name, StringComparer.Ordinal).ToArray(),
-            AnalyzerReach.Value.Where(entry => entry.Value.Count == 0)
-                .Select(entry => entry.Key).OrderBy(name => name, StringComparer.Ordinal).ToArray());
+            AnalyzersOutsideEveryClass.Keys.OrderBy(name => name, StringComparer.Ordinal).ToArray(),
+            AnalyzerStatus().Where(entry => entry.Status == "outside")
+                .Select(entry => entry.Analyzer).ToArray());
 
         var baseline = ReadBaseline();
 
@@ -427,29 +530,58 @@ public class EmitterPairConvergenceTests
     [Fact]
     public void TheCrossing_ReportsAClass_WhenAnAnalyzerLosesOneMember()
     {
-        var whole = Classes.Value
-            .Select(c => (Class: c, Analyzer: AnalyzerReach.Value
-                .FirstOrDefault(a => c.Kinds.All(a.Value.Contains))))
-            .FirstOrDefault(pair => pair.Analyzer.Key is not null);
+        var (derived, analyzer) = AnAnalyzerReachingAWholeClass();
 
-        Assert.NotNull(whole.Analyzer.Key);
+        var complete = Cross(Classes.Value, One(analyzer.Key, analyzer.Value));
+        Assert.DoesNotContain(complete.Keys, row => row.Contains(ClassId(derived), StringComparison.Ordinal));
 
-        var complete = Cross(Classes.Value, new Dictionary<string, IReadOnlySet<string>>
-        {
-            [whole.Analyzer.Key] = whole.Analyzer.Value,
-        });
-        var rowsForClass = complete.Keys.Count(row => row.Contains(ClassId(whole.Class), StringComparison.Ordinal));
-        Assert.Equal(0, rowsForClass);
+        var blinded = new SortedSet<string>(analyzer.Value, StringComparer.Ordinal);
+        blinded.Remove(derived.Kinds[0]);
+        var partial = Cross(Classes.Value, One(analyzer.Key, blinded));
 
-        var blinded = new SortedSet<string>(whole.Analyzer.Value, StringComparer.Ordinal);
-        blinded.Remove(whole.Class.Kinds[0]);
-        var partial = Cross(Classes.Value, new Dictionary<string, IReadOnlySet<string>>
-        {
-            [whole.Analyzer.Key] = blinded,
-        });
-
-        Assert.Contains(partial.Keys, row => row.Contains(ClassId(whole.Class), StringComparison.Ordinal));
+        Assert.Contains(partial.Keys, row => row.Contains(ClassId(derived), StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// The OTHER direction of the same control, and the one the crossing alone
+    /// cannot see: an analyzer that loses its LAST member of a class stops
+    /// producing a row, so coverage gets strictly worse and the baseline gets
+    /// SHORTER — which reads as a fix. The class's reach census is what carries
+    /// it, and this requires the census to lose the name.
+    /// </summary>
+    [Fact]
+    public void TheReachCensus_LosesAnAnalyzer_WhenItLosesEveryMember()
+    {
+        var (derived, analyzer) = AnAnalyzerReachingAWholeClass();
+
+        Assert.Contains(analyzer.Key, ReachersOf(derived));
+
+        var blind = new SortedSet<string>(analyzer.Value, StringComparer.Ordinal);
+        foreach (var kind in derived.Kinds) blind.Remove(kind);
+
+        // Blinded to every member, the analyzer produces NO row — which is why
+        // the crossing cannot hold this direction on its own.
+        var rows = Cross(Classes.Value, One(analyzer.Key, blind));
+        Assert.DoesNotContain(rows.Keys, row => row.Contains(ClassId(derived), StringComparison.Ordinal));
+
+        Assert.DoesNotContain(analyzer.Key, ReachersOf(derived, One(analyzer.Key, blind)));
+    }
+
+    private static (CoLoweredKindClass Class, KeyValuePair<string, IReadOnlySet<string>> Analyzer)
+        AnAnalyzerReachingAWholeClass()
+    {
+        foreach (var derived in Classes.Value)
+            foreach (var analyzer in AnalyzerReach.Value)
+                if (derived.Kinds.All(analyzer.Value.Contains))
+                    return (derived, analyzer);
+
+        throw new InvalidOperationException(
+            "No analyzer reaches a whole class, so neither falsifiability control has an input. "
+            + "That is itself a finding: read the golden's per-analyzer section.");
+    }
+
+    private static Dictionary<string, IReadOnlySet<string>> One(string analyzer, IReadOnlySet<string> kinds) =>
+        new(StringComparer.Ordinal) { [analyzer] = kinds };
 
     /// <summary>
     /// The dominance read must attribute a call to its OWN arm. A span-of-offsets
@@ -473,8 +605,16 @@ public class EmitterPairConvergenceTests
         // The `when`-guarded temporal arms sit BEHIND a branch inside the
         // MemberAccessExpr arm, so a read that stopped at the first branch
         // would miss them.
-        Assert.Contains("ExpressionEmitter.FormatTemporal", reach["MemberAccessExpr"]);
+        Assert.Contains("ExpressionEmitter.TemporalShapeOf", reach["MemberAccessExpr"]);
         Assert.Contains("ExpressionEmitter.EmitZeroArgumentIntrinsic", reach["MemberAccessExpr"]);
+
+        // The arm's LAST sub-cases, not only its first. A span-of-offsets read
+        // ends at the first branch the arm takes, which is the first `when`
+        // guard, so everything below is lost and every class behind it with it.
+        Assert.True(reach["MemberAccessExpr"].Count >= 5,
+            $"The MemberAccessExpr arm reaches {reach["MemberAccessExpr"].Count} witnesses. "
+            + "It has several `when`-guarded sub-cases and each contributes one, so a count "
+            + "this low means the read has stopped following the arm past its first branch.");
     }
 
     /// <summary>
@@ -506,7 +646,8 @@ public class EmitterPairConvergenceTests
     [Fact]
     public void TheAnalyzerPopulation_IsEveryAnalyzerTheRepositoryDeclares()
     {
-        var onDisk = TypesDeclaredUnder(Path.Combine("src", "Trulic.Compiler", "Analysis"), "*Analyzer.cs")
+        var onDisk = TypesDeclaredUnder(
+                Path.Combine("src", "Trulic.Compiler", "Analysis"), "*Analyzer.cs", recursive: true)
             .Where(name => name.EndsWith("Analyzer", StringComparison.Ordinal))
             .ToList();
         Assert.NotEmpty(onDisk);
@@ -527,36 +668,55 @@ public class EmitterPairConvergenceTests
     [Fact]
     public void EveryBaselineRow_CitesAnIssue()
     {
+        // An issue reference and nothing else. `#TODO` is the regeneration
+        // sentinel and is refused by name; without the shape test `#TODO: soon`,
+        // `#bogus` and `#0` all read as owned.
+        var issueReference = new Regex(@"^#[1-9][0-9]*$");
         var unfiled = ReadBaseline()
-            .Where(entry => !entry.Value.StartsWith('#')
-                || entry.Value.Equals("#TODO", StringComparison.Ordinal))
-            .Select(entry => entry.Key)
+            .Where(entry => !issueReference.IsMatch(entry.Value))
+            .Select(entry => $"{entry.Key}  (cites `{entry.Value}`)")
             .OrderBy(row => row, StringComparer.Ordinal)
             .ToList();
 
         Assert.True(unfiled.Count == 0,
             "Baseline rows carry no issue. Each half-reached class is a defect somebody owns; file it "
-            + "or cite the issue that already does:\n  " + string.Join("\n  ", unfiled));
+            + "or cite the issue that already does. A row must cite `#<number>` and nothing else:\n  "
+            + string.Join("\n  ", unfiled));
     }
 
     /// <summary>
-    /// The analyzers that type-test no AST node kind at all, each against the
-    /// reason. They read a DECLARATION list the AST already types — a module's
-    /// imports, a module's name — so there is no node kind for them to
-    /// classify and no class for them to half-reach.
+    /// Every analyzer that reaches NO member of any co-lowered kind class, each
+    /// against the reason.
     /// <para>
-    /// Named rather than skipped: an analyzer that stops seeing node kinds
-    /// leaves every class it used to cross, and its crossings would vanish from
-    /// the baseline as a fix rather than as the regression it is. A third name
-    /// here fails
-    /// <see cref="EveryAnalyzer_ReachesAWholeDerivedClass_OrTheBaselineNamesIt"/>.
+    /// A missing row must not be ambiguous. An analyzer with no row has either
+    /// CONVERGED — it reaches every class it touches whole — or it has no
+    /// business in any class, and those are different facts about coverage. The
+    /// golden's per-analyzer section says which; this table is where the second
+    /// answer carries its reason, and
+    /// <see cref="EveryAnalyzer_ReachesAWholeCoLoweredKindClass_OrTheBaselineNamesIt"/>
+    /// crosses it both ways, so an analyzer that FALLS out of every class —
+    /// coverage getting worse — arrives here rather than going quiet.
     /// </para>
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, string> AstBlindAnalyzers =
+    private static readonly IReadOnlyDictionary<string, string> AnalyzersOutsideEveryClass =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["ExamplesImportAnalyzer"] = "reads ImportDecl.ModuleName off the import list; no expression reaches it",
-            ["ImportGraphAnalyzer"] = "builds a graph over ModuleDecl.Name; no expression reaches it",
+            ["CheckLabelAnalyzer"] =
+                "judges a check clause's LABEL, which is a string beside the condition (#210)",
+            ["EmitNamespaceCollisionAnalyzer"] =
+                "crosses emitted type names across modules (#306); no expression reaches it",
+            ["ExamplesImportAnalyzer"] =
+                "reads an import's module name off the import list (ADR-0017)",
+            ["ExternModuleAnalyzer"] =
+                "judges which DECLARATIONS an extern module may hold (ADR-0001)",
+            ["ImportGraphAnalyzer"] =
+                "builds a graph over module names and looks for a cycle (#401)",
+            ["PropertyVerificationAnalyzer"] =
+                "judges a proof or conjecture BINDING against the enclosing signature (#200)",
+            ["ReservedVariantNameAnalyzer"] =
+                "reserves one variant name against the emitted holder class (#402)",
+            ["SubjectKeywordAnalyzer"] =
+                "judges WHERE the subject keyword may appear, by row position (ADR-0012)",
         };
 
     /// <summary>
@@ -566,7 +726,8 @@ public class EmitterPairConvergenceTests
     /// <c>BranchTable</c>), so a census keyed on the file name reports a
     /// population the directory does not have.
     /// </summary>
-    private static List<string> TypesDeclaredUnder(string relativeDirectory, string pattern)
+    private static List<string> TypesDeclaredUnder(
+        string relativeDirectory, string pattern, bool recursive = false)
     {
         var declaration = new Regex(
             @"^(?:public |internal |file )?(?:static |sealed |abstract |partial |readonly |ref )*"
@@ -575,7 +736,8 @@ public class EmitterPairConvergenceTests
 
         var names = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var file in Directory.GetFiles(
-            Path.Combine(GoldenFile.RepoRoot(), relativeDirectory), pattern))
+            Path.Combine(GoldenFile.RepoRoot(), relativeDirectory), pattern,
+            recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly))
         {
             foreach (var line in File.ReadAllLines(file))
             {
@@ -589,12 +751,12 @@ public class EmitterPairConvergenceTests
 
     // ---- Crossing and baseline ------------------------------------------------
 
-    private static string ClassId(DerivedClass derived) =>
+    private static string ClassId(CoLoweredKindClass derived) =>
         derived.Dispatch + " | " + string.Join(" ", derived.Kinds);
 
     /// <summary>row → the members the analyzer does reach.</summary>
     private static Dictionary<string, string> Cross(
-        List<DerivedClass> classes,
+        List<CoLoweredKindClass> classes,
         IReadOnlyDictionary<string, IReadOnlySet<string>> analyzers)
     {
         var rows = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -609,6 +771,46 @@ public class EmitterPairConvergenceTests
     }
 
     private static Dictionary<string, string> HalfReached() => Cross(Classes.Value, AnalyzerReach.Value);
+
+    /// <summary>
+    /// The analyzers that reach AT LEAST ONE member of a class.
+    /// <para>
+    /// This is what closes the gate's monotonicity hole. A crossing row exists
+    /// only when an analyzer reaches SOME members and not the rest, so an
+    /// analyzer that drops its LAST member of a class loses its row — coverage
+    /// gets strictly worse and the baseline gets shorter, which reads as a fix.
+    /// Recorded here, the same edit takes a name out of this list and the golden
+    /// moves. An analyzer absent from a class's line reaches no member of it.
+    /// </para>
+    /// </summary>
+    private static List<string> ReachersOf(
+        CoLoweredKindClass derived, IReadOnlyDictionary<string, IReadOnlySet<string>>? over = null) =>
+        (over ?? AnalyzerReach.Value)
+            .Where(entry => derived.Kinds.Any(entry.Value.Contains))
+            .Select(entry => entry.Key)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>
+    /// Every analyzer against what it does with the classes, so a missing row
+    /// is never ambiguous: an analyzer with no row either converged or has no
+    /// business here, and those are different facts.
+    /// </summary>
+    private static List<(string Analyzer, string Status)> AnalyzerStatus()
+    {
+        var rows = HalfReached();
+        return AnalyzerReach.Value
+            .Select(entry =>
+            {
+                var touched = Classes.Value.Count(c => c.Kinds.Any(entry.Value.Contains));
+                if (touched == 0) return (entry.Key, "outside");
+                var count = rows.Keys.Count(row =>
+                    row.StartsWith(entry.Key + " | ", StringComparison.Ordinal));
+                return (entry.Key, count == 0 ? "converged" : $"rows: {count}");
+            })
+            .OrderBy(entry => entry.Item1, StringComparer.Ordinal)
+            .ToList();
+    }
 
     /// <summary>The class half of a row, with the analyzer dropped.</summary>
     private static string ClassOf(string row) =>
@@ -636,11 +838,11 @@ public class EmitterPairConvergenceTests
         Dictionary<string, string> found, Dictionary<string, string> existing)
     {
         var rendered = new StringBuilder();
-        rendered.AppendLine("# Half-reached emitter pair classes (#689, #690): every analyzer that");
+        rendered.AppendLine("# Half-reached co-lowered kind classes (#689, #690): every analyzer that");
         rendered.AppendLine("# classifies SOME member of a class the emitters lower through one case");
         rendered.AppendLine("# and not the rest, against the issue that owns it. Asserted in both");
         rendered.AppendLine("# directions by");
-        rendered.AppendLine("# EmitterPairConvergenceTests.EveryAnalyzer_ReachesAWholeDerivedClass_OrTheBaselineNamesIt,");
+        rendered.AppendLine("# CoLoweredKindConvergenceTests.EveryAnalyzer_ReachesAWholeCoLoweredKindClass_OrTheBaselineNamesIt,");
         rendered.AppendLine("# so a fix must delete its rows. Regenerate with UPDATE_GOLDENS=1; issue");
         rendered.AppendLine("# links are kept by row and a new row gets #TODO for a human to fill in.");
         rendered.AppendLine("# Format: analyzer | dispatch method | class | reaches <members> | #issue");
@@ -670,10 +872,12 @@ public class EmitterPairConvergenceTests
         if (unlisted.Count > 0)
         {
             report.AppendLine(
-                "An analyzer now classifies part of a class the emitters lower through one case. The "
-                + "member it does not classify is a program `compile check` accepts and the host "
-                + "compiler refuses. Teach the analyzer the missing member, or file the defect and "
-                + "add the row with its issue:");
+                "An analyzer now classifies part of a class the emitters lower through one case, and "
+                + "not the rest. That is a NECESSARY condition on the analyzer's coverage and not a "
+                + "sufficient one: it does not prove a program exists, and an analyzer can reach "
+                + "every member and still decide the wrong thing. Read the class, decide whether the "
+                + "missing member is one this analyzer must judge, then teach it the member or add "
+                + "the row against the issue that owns the gap:");
             foreach (var row in unlisted) report.AppendLine("  + " + row);
         }
         if (stale.Count > 0)
@@ -693,7 +897,7 @@ public class EmitterPairConvergenceTests
     private static readonly Assembly CompilerAssembly = typeof(AstNode).Assembly;
     private static readonly Module CompilerModule = CompilerAssembly.ManifestModule;
 
-    private static readonly Lazy<List<DerivedClass>> Classes =
+    private static readonly Lazy<List<CoLoweredKindClass>> Classes =
         new(DeriveClasses, LazyThreadSafetyMode.ExecutionAndPublication);
 
     private static readonly Lazy<Dictionary<string, IReadOnlySet<string>>> AnalyzerReach =

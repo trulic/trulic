@@ -185,12 +185,12 @@ completed with a string and `containsKey(1)` — CS1503, and no Trulic rule — 
 cell no gate here holds.
 
 A fourth shape reads the implementation's COMPILED DECISIONS as its axis.
-`EmitterPairConvergenceTests` derives the node kinds an emitter case treats
-alike out of `Trulic.Compiler.dll`'s IL, and crosses them against the node kinds
-each analyzer type-tests. Nothing lists a node kind, so a kind joins a class the
-day an emitter lowers it. What the read cannot see is stated here, because a
-gate over compiled decisions is silent about every decision the compiler does
-not compile into a type test.
+`CoLoweredKindConvergenceTests` derives the node kinds one emitter case
+co-lowers out of `Trulic.Compiler.dll`'s IL, and crosses them against the node
+kinds each analyzer type-tests. Nothing lists a node kind, so a kind joins a
+class the day an emitter lowers it. What the read cannot see is stated here,
+because a gate over compiled decisions is silent about every decision the
+compiler does not compile into a type test.
 
 **A dispatch by NAME is invisible.** The intrinsic tier keys its table by member
 name and the emitter writes every other member access verbatim, which #1036
@@ -201,22 +201,41 @@ of handlers and any `dynamic` dispatch. The derivation reads `isinst`,
 `castclass` and a generic call's type arguments, and that is the whole of it.
 
 **A type test says the analyzer MENTIONS the kind, not that the rule HANDLES
-it.** Measured at `50aadce`: `TaintAnalyzer` carried three `case WithExpr with:`
+it.** Measured at `50aadce`: `TaintAnalyzer` carried two `case WithExpr with:`
 arms, so the crossing read it as reaching `WithExpr`, and the defect #1000 fixed
 was that its taint rule treated a construction and did not treat a `with`
 update. A rule that reaches a node kind and decides the wrong thing about it is
 outside this axis altogether.
 
-**The gate measures the analyzers that exist.** #993's defect was that NO rule
-refused a capability the caller lacks. There is no half-reached class for a rule
-nobody wrote.
+**"Reaches" excludes what the binder decided on the analyzer's behalf.**
+`Binding.ExpressionTypes` types an expression for its callers and type-tests 16
+node kinds doing it, and more than half the `*Analyzer` files call into it.
+Counting those tests as the analyzer's own made the number mean "the binder
+typed it for me", which is weaker than the limit above rather than stronger, so
+the typer joins the shared traversals the closure stops at. Measured at the
+looser definition, reading it in carried 51 crossings that no analyzer had an
+opinion behind.
 
-The decision is an **accepted limit** for the first and third, and the second is
-what keeps the gate honest about its own strength: it is a necessary condition
-on an analyzer's coverage, never a sufficient one. The class's own summary says
-so where a reader meets it, and the gate's acceptance measurement — five Phase 2
-defects, none of them red before its fix — is in the pull request that added it
-rather than restated here.
+**The gate measures the analyzers that exist, and the POSITIONS are a different
+axis.** #993's defect was that no rule refused a capability the caller lacks,
+and there is no half-reached class for a rule nobody wrote. #994's was a walk
+that read an arrow's guard and its `with` update and never its target payload —
+a POSITION, which
+`BindingWalkConvergenceTests.EveryAstEdgeAnEmitterLowers_IsReachableFromTheBinderRoots`
+computes and this gate does not; no `CodeGen` method type-tests
+`TransitionArrow` at all, so that position is outside this gate's population by
+construction.
+
+A jump table IS followed: `Il.ControlFlow` decodes every `switch` case target
+into a leader and a successor, so a case body is neither folded into the
+fall-through block nor attributed to the wrong arm.
+
+The decision is an **accepted limit** for each of these, and the second is what
+keeps the gate honest about its own strength: it is a necessary condition on an
+analyzer's coverage, never a sufficient one. The class's own summary and its
+failure message both say so where a reader meets them, and the gate's acceptance
+measurement — five Phase 2 defects, none of them red before its fix — is in the
+pull request that added it rather than restated here.
 
 ### No executable counterpart
 
