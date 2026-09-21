@@ -49,12 +49,16 @@ Request each at its recorded trigger,
 once on the validated head. Re-request only when a mandatory rule requires it
 or an unresolved finding needs that source's follow-up. Local review can verify
 a bot finding's fix unless the repository requires that bot's approval on the
-final head. The standing Copilot authorization does not authorize other external
-messages.
+final head. Authorization for Copilot requests and local-review summaries does
+not cover other external messages.
 
 A completed local review report satisfies that source's obligation when it
-covers the required diff and findings. Record its evidence and advance the phase;
-do not wait for a GitHub review badge or request another bot round to make the
+covers the required diff and findings. After each local review or recheck,
+the coordinator posts a PR comment of two or three sentences with the reviewed
+SHA, verdict, key findings, and fix status. Distinguish verified fixes from
+pending fixes; state when there are no findings. Keep the detailed report local.
+Record the report and comment URL in `state.md`, then advance the phase.
+Do not wait for a GitHub review badge or request another bot round to make the
 local review visible. Separate mandatory external approvals remain required.
 
 For each relevant bot response, read new threads, the review body, and suppressed

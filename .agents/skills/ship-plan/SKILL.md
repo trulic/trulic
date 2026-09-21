@@ -17,8 +17,10 @@ and proceed; ask only about a missing decision that blocks the work.
 A request to ship and merge covers the necessary branch pushes, PR creation,
 publication, and merge. An implementation-only request ends at local completion
 unless external work is also authorized. Respect any narrower user instruction.
-Review requests and comments follow the existing messaging authorization;
-prepare their concrete content before asking for any missing permission.
+Explicit invocation authorizes the brief local-review PR summaries required
+by the [review procedure](references/review.md). Other review requests and
+comments follow the existing messaging authorization; prepare their concrete
+content before asking for any missing permission.
 
 - One active builder, one combined independent reviewer, and no automatic
   specialist panel. Parallelize a second build only when its files and
