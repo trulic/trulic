@@ -1,11 +1,6 @@
 module Probe.MapLiteralParamKey
 
-// The same fall-through as 781-map-literal-union-key, reached by a parameter
-// key rather than a union variant. `k` IS a valid C# identifier, so this one
-// parses as a named argument and fails in binding rather than in syntax — the
-// same defect with a different Roslyn fingerprint, which is why both are
-// pinned: a fix must move BOTH, and a partial fix that only handles the
-// dotted case would leave this cell standing.
+// An explicit Map constructor makes a parameter before `:` a key expression.
 pure ParamKey(k: String): Map<String, Decimal>
   verify "the given key" { ("a") == Map<String, Decimal> { "a": 1.0 } }
 {

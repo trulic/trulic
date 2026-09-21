@@ -400,7 +400,7 @@ namespace P.Hop.B;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Status
+public abstract record Status : IComparable<Status>
 {
     private Status() { }
 
@@ -436,6 +436,43 @@ public abstract record Status
             }
 
         }
+    }
+
+
+    public int CompareTo(Status? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Draft _ => 0,
+            Variants.Active _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Draft _ => 0,
+            Variants.Active _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Draft left, Variants.Draft right) => CompareDraft(left, right),
+            (Variants.Active left, Variants.Active right) => CompareActive(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareDraft(Variants.Draft left, Variants.Draft right)
+    {
+        return 0;
+    }
+
+    private static int CompareActive(Variants.Active left, Variants.Active right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Level, right.Level);
+        if (comparison0 != 0) return comparison0;
+        return 0;
     }
 
     public static readonly Status Draft = new Variants.Draft();
@@ -491,7 +528,7 @@ namespace P.Hop.B;
 
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Extra(
-    long N)
+    long N) : IComparable<Extra>
 {
     public bool Equals(Extra? other)
     {
@@ -513,6 +550,14 @@ public sealed record Extra(
         return true;
     }
 
+
+    public int CompareTo(Extra? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.N, other.N);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
 
     public static ParseResult<Extra> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Extra> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -942,7 +987,7 @@ namespace P.Hop.C;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Status
+public abstract record Status : IComparable<Status>
 {
     private Status() { }
 
@@ -955,6 +1000,41 @@ public abstract record Status
     {
         public sealed record Red() : Status;
         public sealed record Green() : Status;
+    }
+
+
+    public int CompareTo(Status? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Red _ => 0,
+            Variants.Green _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Red _ => 0,
+            Variants.Green _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Red left, Variants.Red right) => CompareRed(left, right),
+            (Variants.Green left, Variants.Green right) => CompareGreen(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareRed(Variants.Red left, Variants.Red right)
+    {
+        return 0;
+    }
+
+    private static int CompareGreen(Variants.Green left, Variants.Green right)
+    {
+        return 0;
     }
 
     public static readonly Status Red = new Variants.Red();

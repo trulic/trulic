@@ -118,4 +118,98 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
             result.EntryName == "vc.check.Money"
             && result.Claim == ModuleVcClaim.CheckSatisfiability);
     }
+
+    [Fact]
+    public void ShapeKeys_OrderLexicographicallyByDeclarationOrder()
+    {
+        WriteSource("shape-key.trulic", """
+            module Test.ShapeKey
+
+            shape Key { Major: Integer, Minor: Integer }
+
+            pure First(xs: List<Key>): Integer
+              verify "field order decides" {
+                ([Key { Major: 2, Minor: 0 }, Key { Major: 1, Minor: 9 }]) == 1
+              }
+            {
+              return xs.fold(Map<Key, Integer> { }, acc => k => acc.set(k, k.Major)).keys[0].Major;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Verified, run.Results[0].State);
+    }
+
+    [Fact]
+    public void UnionKeys_OrderByVariantThenPayloadAndCollapseEqualKeys()
+    {
+        WriteSource("union-key.trulic", """
+            module Test.UnionKey
+
+            union Key { Alpha(Value: Integer), Beta }
+
+            pure Summary(xs: List<Key>): Boolean
+              verify "variant order and key identity" {
+                ([Key.Beta, Key.Alpha(2), Key.Alpha(1), Key.Alpha(1)]) == true
+              }
+            {
+              let map = xs.fold(Map<Key, Integer> { }, acc => k => acc.set(k, 1));
+              return map.keys[0] == Key.Alpha(1) && map.keys[1] == Key.Alpha(2) && map.keys[2] == Key.Beta && map.length == 3;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Verified, run.Results[0].State);
+    }
+
+    [Fact]
+    public void ComputedUnionKey_MapLiteralExecutes()
+    {
+        WriteSource("literal-key.trulic", """
+            module Test.LiteralKey
+
+            union Channel { Alpha, Beta }
+
+            pure One(key: Channel): Boolean
+              verify "computed key" { (Channel.Beta) == true }
+            {
+              return Map<Channel, Integer> { key: 1 }.containsKey(key);
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Verified, run.Results[0].State);
+    }
+
+    [Fact]
+    public void InstantiatedGenericShape_OrdersByItsConcreteArgument()
+    {
+        WriteSource("generic-key.trulic", """
+            module Test.GenericKey
+
+            shape Box<T> { Value: T }
+
+            pure First(): Integer
+              verify "concrete argument supplies ordering" { () == 1 }
+            {
+              let map = Map<Box<Integer>, Integer> { Box<Integer> { Value: 2 }: 2, Box<Integer> { Value: 1 }: 1 };
+              return map.keys[0].Value;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Verified, run.Results[0].State);
+    }
 }

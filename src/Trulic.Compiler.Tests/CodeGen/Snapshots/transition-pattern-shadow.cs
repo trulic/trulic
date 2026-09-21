@@ -19,7 +19,7 @@ namespace Test.TransitionPatternShadow;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Phase
+public abstract record Phase : IComparable<Phase>
 {
     private Phase() { }
 
@@ -32,6 +32,41 @@ public abstract record Phase
     {
         public sealed record Open() : Phase;
         public sealed record Closed() : Phase;
+    }
+
+
+    public int CompareTo(Phase? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Open _ => 0,
+            Variants.Closed _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Open _ => 0,
+            Variants.Closed _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Open left, Variants.Open right) => CompareOpen(left, right),
+            (Variants.Closed left, Variants.Closed right) => CompareClosed(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareOpen(Variants.Open left, Variants.Open right)
+    {
+        return 0;
+    }
+
+    private static int CompareClosed(Variants.Closed left, Variants.Closed right)
+    {
+        return 0;
     }
 
     public static readonly Phase Open = new Variants.Open();
@@ -84,7 +119,7 @@ namespace Test.TransitionPatternShadow;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Payload
+public abstract record Payload : IComparable<Payload>
 {
     private Payload() { }
 
@@ -120,6 +155,43 @@ public abstract record Payload
 
         }
         public sealed record Empty() : Payload;
+    }
+
+
+    public int CompareTo(Payload? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Wrapped _ => 0,
+            Variants.Empty _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Wrapped _ => 0,
+            Variants.Empty _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Wrapped left, Variants.Wrapped right) => CompareWrapped(left, right),
+            (Variants.Empty left, Variants.Empty right) => CompareEmpty(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareWrapped(Variants.Wrapped left, Variants.Wrapped right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.V, right.V);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
+
+    private static int CompareEmpty(Variants.Empty left, Variants.Empty right)
+    {
+        return 0;
     }
 
     public static Payload Wrapped(long v) => new Variants.Wrapped(v);
@@ -181,7 +253,7 @@ namespace Test.TransitionPatternShadow;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record ShadowError
+public abstract record ShadowError : IComparable<ShadowError>
 {
     private ShadowError() { }
 
@@ -219,6 +291,43 @@ public abstract record ShadowError
         public sealed record InvalidState() : ShadowError;
     }
 
+
+    public int CompareTo(ShadowError? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.TooSmall _ => 0,
+            Variants.InvalidState _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.TooSmall _ => 0,
+            Variants.InvalidState _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.TooSmall left, Variants.TooSmall right) => CompareTooSmall(left, right),
+            (Variants.InvalidState left, Variants.InvalidState right) => CompareInvalidState(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareTooSmall(Variants.TooSmall left, Variants.TooSmall right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Reason, right.Reason);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
+
+    private static int CompareInvalidState(Variants.InvalidState left, Variants.InvalidState right)
+    {
+        return 0;
+    }
+
     public static ShadowError TooSmall(string reason) => new Variants.TooSmall(reason);
     public static readonly ShadowError InvalidState = new Variants.InvalidState();
 }
@@ -247,7 +356,7 @@ namespace Test.TransitionPatternShadow;
 public sealed record Box(
     Phase Stage,
     long V,
-    Payload Body)
+    Payload Body) : IComparable<Box>
 {
     public bool Equals(Box? other)
     {
@@ -275,6 +384,18 @@ public sealed record Box(
         return true;
     }
 
+
+    public int CompareTo(Box? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Stage, other.Stage);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.V, other.V);
+        if (comparison1 != 0) return comparison1;
+        var comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Body, other.Body);
+        if (comparison2 != 0) return comparison2;
+        return 0;
+    }
     /// <summary>Example: BigPayloadSmallField</summary>
     public static readonly Box BigPayloadSmallField = new(
         Stage: Phase.Open,

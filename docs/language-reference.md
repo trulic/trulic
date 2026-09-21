@@ -2737,6 +2737,17 @@ alone would have to say whether it means the key or the entry, and
 `containsKey` says which. Write `containsKey` for a key; `contains` takes an
 entry, which a map lambda is where you get one.
 
+Every map key must be orderable. Built-in runtime scalars are orderable except
+`Bytes`; `Locale`, `DayOfWeek`, `Zone`, `CalendarDuration`, `Collation`, and
+`ExternFault` are also orderless. A shape orders its fields lexicographically
+in declaration order. A union orders its variants in declaration order, then
+its payload fields recursively. Every nested field must be orderable. Entities,
+traits, `List`, `Option`, `Map`, and `Result` are not orderable. Analysis reports
+TRULIC2125 at the key type and names the first unsupported leaf. A generic type
+is judged with its concrete arguments; a bare type parameter has no ordering
+constraint and is refused. A map literal accepts a key expression because the
+explicit `Map<K, V>` constructor resolves it as a key, not a shape field.
+
 ```trulic ignore
 // `inventory` is a Map<Sku, Integer> parameter supplied by the host
 let widgetStock = inventory.get("WIDGET-001")        // Returns Option<Integer>
@@ -5303,7 +5314,14 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 
 The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify`, `proof` or `conjecture` ROW states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is. A mismatched equality reports **TRULIC2116**. An ordering reports **TRULIC2117** over a governed scalar pair or **TRULIC2107** over a temporal one. Proof and conjecture comparands use the scope rules in §6.9.1 and §6.10. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
 
-The rules divide by who owns the answer, in three cases and not two. Where the language REFUSES the ordering — a `Boolean`, a `Uuid` and a `Bytes` among them, every other governed scalar the scalar table leaves unordered, and a `CalendarDuration`, which the temporal table leaves unordered because a month is no count of ticks — it answers, and the answer is an error. Where the language GRANTS the ordering and the tier cannot state it — a `String`, an alias over one, a `DateTime` — the program is legal and the refusal is the tier's alone. Where the language settles nothing — a shape, an entity, a list, a map — no rule fires, and the tier's refusal is again the only report the author gets. Only the first case fails the build.
+The rules divide by who owns the answer. The language refuses an ordering over
+an orderless scalar with TRULIC2117 or TRULIC2107. It refuses a relational
+operator over an aggregate or container with TRULIC2126. The language grants
+ordering to `String`, aliases over orderable scalars, and temporal scalars such
+as `DateTime`, although this tier can still refuse to encode them. Shapes and
+unions have an internal order for map keys and sort selectors, but source
+relational operators do not expose it. Entities, traits, and containers have
+no language order.
 
 ### 6.9.3 Four-state outcome
 

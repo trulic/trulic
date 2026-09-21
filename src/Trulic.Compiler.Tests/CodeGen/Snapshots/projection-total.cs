@@ -19,7 +19,7 @@ namespace Snapshot.Projections;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record CounterEvent
+public abstract record CounterEvent : IComparable<CounterEvent>
 {
     private CounterEvent() { }
 
@@ -55,6 +55,43 @@ public abstract record CounterEvent
 
         }
         public sealed record Reset() : CounterEvent;
+    }
+
+
+    public int CompareTo(CounterEvent? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Incremented _ => 0,
+            Variants.Reset _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Incremented _ => 0,
+            Variants.Reset _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Incremented left, Variants.Incremented right) => CompareIncremented(left, right),
+            (Variants.Reset left, Variants.Reset right) => CompareReset(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareIncremented(Variants.Incremented left, Variants.Incremented right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.By, right.By);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
+
+    private static int CompareReset(Variants.Reset left, Variants.Reset right)
+    {
+        return 0;
     }
 
     public static CounterEvent Incremented(long by) => new Variants.Incremented(by);
@@ -110,7 +147,7 @@ namespace Snapshot.Projections;
 
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Counter(
-    long Total)
+    long Total) : IComparable<Counter>
 {
     public bool Equals(Counter? other)
     {
@@ -132,6 +169,14 @@ public sealed record Counter(
         return true;
     }
 
+
+    public int CompareTo(Counter? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Total, other.Total);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
 
     public static ParseResult<Counter> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Counter> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

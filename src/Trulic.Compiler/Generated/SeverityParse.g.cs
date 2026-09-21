@@ -20,7 +20,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record SeverityParse
+public abstract record SeverityParse : IComparable<SeverityParse>
 {
     private SeverityParse() { }
 
@@ -56,6 +56,43 @@ public abstract record SeverityParse
 
         }
         public sealed record Unrecognized() : SeverityParse;
+    }
+
+
+    public int CompareTo(SeverityParse? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Recognized _ => 0,
+            Variants.Unrecognized _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Recognized _ => 0,
+            Variants.Unrecognized _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Recognized left, Variants.Recognized right) => CompareRecognized(left, right),
+            (Variants.Unrecognized left, Variants.Unrecognized right) => CompareUnrecognized(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareRecognized(Variants.Recognized left, Variants.Recognized right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Value, right.Value);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
+
+    private static int CompareUnrecognized(Variants.Unrecognized left, Variants.Unrecognized right)
+    {
+        return 0;
     }
 
     public static SeverityParse Recognized(ConfigSeverity value) => new Variants.Recognized(value);

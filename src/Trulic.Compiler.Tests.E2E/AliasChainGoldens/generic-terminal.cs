@@ -415,7 +415,7 @@ namespace P.Gen.B;
 
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Foo(
-    long N)
+    long N) : IComparable<Foo>
 {
     public bool Equals(Foo? other)
     {
@@ -437,6 +437,14 @@ public sealed record Foo(
         return true;
     }
 
+
+    public int CompareTo(Foo? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.N, other.N);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
 
     public static ParseResult<Foo> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Foo> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

@@ -15,13 +15,9 @@ namespace Trulic.Verification.Tests.Smt;
 /// Which tier answers an ordering over a written type, and with which verdict
 /// (#908).
 /// <para>
-/// Two tiers refuse an ordering and they refuse different types. The LANGUAGE
-/// rule owns the governed scalars it leaves unordered, and its answer is an
-/// error before any obligation exists: <c>ScalarArithmeticAnalyzer</c> reads an
-/// ordering written as an expression and <c>ComparisonOperatorAnalyzer</c> reads
-/// one written as a row, both from one table. The proof tier owns the types it
-/// cannot ENCODE an ordering for, and its verdict is <c>Refused</c> — a warning,
-/// because the program can be correct and only the tier is narrow.
+/// Analysis rejects language-level orderless operands before any obligation
+/// exists. The proof tier refuses only orderings the language grants but the
+/// tier cannot encode.
 /// </para>
 /// <para>
 /// A <c>String</c> is the case that separates them. §3.1.2 gives a
@@ -55,9 +51,8 @@ public class UnorderableSortRefusalTests : IDisposable
         RefusedByTheTier,
 
         /// <summary>
-        /// The language defines no ordering over the type, so TRULIC2117
-        /// rejects the program and no obligation is ever built. An error, and
-        /// the same one on either route.
+        /// The language defines no relational ordering over the type, so an
+        /// analysis diagnostic rejects the program before an obligation exists.
         /// </summary>
         RejectedByAnalysis,
     }
@@ -123,13 +118,13 @@ public class UnorderableSortRefusalTests : IDisposable
         // before it was stated as a property; it keeps its answer.
         new("DateTime", "\"2026-01-01T09:30\"", "", "DateTime", Answer.RefusedByTheTier),
 
-        // An aggregate reaches one uninterpreted sort per name. The language
-        // rule governs scalars only, so no analyzer answers for these and the
-        // tier is the only tier that says anything.
-        new("Box", "Box { N: 1 }", "shape Box { N: Integer }", "Box", Answer.RefusedByTheTier),
-        new("Cust", "Cust { Id: 1 }", "entity Cust(Id) { Id: Integer }", "Cust", Answer.RefusedByTheTier),
-        new("List<Integer>", "[1]", "", "List", Answer.RefusedByTheTier),
-        new("Map<String, Integer>", "Map<String, Integer> { \"a\": 1 }", "", "Map", Answer.RefusedByTheTier),
+        // Aggregate and container order is internal to maps and sort. Source
+        // relational operators reject these before an obligation exists (#791).
+        new("Box", "Box { N: 1 }", "shape Box { N: Integer }", "Box", Answer.RejectedByAnalysis),
+        new("Choice", "Choice.A", "union Choice { A\n  B(Value: Integer) }", "Choice", Answer.RejectedByAnalysis),
+        new("Cust", "Cust { Id: 1 }", "entity Cust(Id) { Id: Integer }", "Cust", Answer.RejectedByAnalysis),
+        new("List<Integer>", "[1]", "", "List", Answer.RejectedByAnalysis),
+        new("Map<String, Integer>", "Map<String, Integer> { \"a\": 1 }", "", "Map", Answer.RejectedByAnalysis),
 
         // The language gives an identifier and a truth value no order, and it
         // says so on BOTH routes. Before #908 the row route reached the tier.
@@ -146,9 +141,9 @@ public class UnorderableSortRefusalTests : IDisposable
     public void TheInventoryCoversEachAnswerAtTheStatedSize()
     {
         Assert.Equal(6, Inventory.Count(r => r.Answer == Answer.Discharges));
-        Assert.Equal(7, Inventory.Count(r => r.Answer == Answer.RefusedByTheTier));
-        Assert.Equal(2, Inventory.Count(r => r.Answer == Answer.RejectedByAnalysis));
-        Assert.Equal(15, Inventory.Count);
+        Assert.Equal(3, Inventory.Count(r => r.Answer == Answer.RefusedByTheTier));
+        Assert.Equal(7, Inventory.Count(r => r.Answer == Answer.RejectedByAnalysis));
+        Assert.Equal(16, Inventory.Count);
     }
 
     public static TheoryData<Row, Route> Grid()
@@ -175,10 +170,13 @@ public class UnorderableSortRefusalTests : IDisposable
             // the comparison it states, so both routes reach the rule that owns
             // the pair. A route-keyed expectation is what the row having a code
             // of its own used to need.
+            var expectedCode = row.Type is "Uuid" or "Boolean"
+                ? DiagnosticCodes.UndefinedScalarArithmetic
+                : DiagnosticCodes.NonScalarRelationalOperand;
             Assert.Contains(
                 run.Diagnostics,
                 d => d.Severity == DiagnosticSeverity.Error
-                    && d.Code == DiagnosticCodes.UndefinedScalarArithmetic);
+                    && d.Code == expectedCode);
             Assert.Empty(run.Results);
             return;
         }
@@ -234,20 +232,11 @@ public class UnorderableSortRefusalTests : IDisposable
     }
 
     /// <summary>
-    /// An ordering across two sorts that do not meet names BOTH types rather
-    /// than picking one side and calling it unorderable. Handing Z3 the pair
-    /// would show the author a solver error instead of a reason.
-    /// <para>
-    /// The subject is a SHAPE against an integer, not a `String` against one.
-    /// The language governs neither side of `Box >= 5`, so no rule answers and
-    /// the tier is the only tier that can — which is the case this exit exists
-    /// for. `String >= 5` is a pair the language REFUSES, and it is now
-    /// TRULIC2117 before any obligation is built, so it can no longer reach
-    /// here (`ComparisonOperatorAnalyzerTests`).
-    /// </para>
+    /// The former mismatched-sort exit is now unreachable from source. The
+    /// aggregate operand is rejected before an obligation reaches Z3 (#791).
     /// </summary>
     [Fact]
-    public void AnOrderingAcrossTwoSortsThatDoNotMeet_NamesBothTypes()
+    public void AnOrderingAcrossTwoSortsThatDoNotMeet_IsRejectedByAnalysis()
     {
         var run = Run("""
             module Test.Ordering
@@ -266,13 +255,11 @@ public class UnorderableSortRefusalTests : IDisposable
             }
             """);
 
-        AssertAnalysisClean(run);
-
-        var result = Single(run, "ordering");
-        Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
-        Assert.Contains("`Box`", result.Message!, StringComparison.Ordinal);
-        Assert.Contains("`Integer`", result.Message!, StringComparison.Ordinal);
+        var diagnostic = Assert.Single(run.Diagnostics,
+            d => d.Code == DiagnosticCodes.NonScalarRelationalOperand);
+        Assert.Contains("`Box`", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("`Integer`", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Empty(run.Results);
     }
 
     /// <summary>
@@ -288,10 +275,10 @@ public class UnorderableSortRefusalTests : IDisposable
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("an unorderable sort", "String", "\"a\"", "", "(v) >= v")]
-    [InlineData("sorts that do not meet", "Box", "Box { N: 1 }", "shape Box { N: Integer }", "(v) >= 5")]
-    public void EveryOrderingRefusal_CarriesTheOrderingReason(
-        string exit, string type, string literal, string extra, string row)
+    [InlineData("an unorderable sort", "String", "\"a\"", "", "(v) >= v", false)]
+    [InlineData("sorts that do not meet", "Box", "Box { N: 1 }", "shape Box { N: Integer }", "(v) >= 5", true)]
+    public void EveryFormerOrderingExit_IsAnsweredByItsCurrentOwner(
+        string exit, string type, string literal, string extra, string row, bool rejectedByAnalysis)
     {
         Assert.NotEmpty(exit);
         var run = Run($$"""
@@ -311,8 +298,15 @@ public class UnorderableSortRefusalTests : IDisposable
             }
             """);
 
-        AssertAnalysisClean(run);
+        if (rejectedByAnalysis)
+        {
+            Assert.Contains(run.Diagnostics,
+                d => d.Code == DiagnosticCodes.NonScalarRelationalOperand);
+            Assert.Empty(run.Results);
+            return;
+        }
 
+        AssertAnalysisClean(run);
         var result = Single(run, "ordering");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);

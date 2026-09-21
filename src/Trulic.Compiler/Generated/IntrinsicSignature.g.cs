@@ -15,7 +15,7 @@ public sealed record IntrinsicSignature(
     ResultContract Returns,
     bool AllowsProperty,
     bool RequiresDeclaredEquality,
-    MutationContract Mutation)
+    MutationContract Mutation) : IComparable<IntrinsicSignature>
 {
     public bool Equals(IntrinsicSignature? other)
     {
@@ -52,6 +52,24 @@ public sealed record IntrinsicSignature(
         return true;
     }
 
+
+    public int CompareTo(IntrinsicSignature? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Receiver, other.Receiver);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Arguments, other.Arguments);
+        if (comparison1 != 0) return comparison1;
+        var comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Returns, other.Returns);
+        if (comparison2 != 0) return comparison2;
+        var comparison3 = global::Trulic.Runtime.TrulicOrdering.Compare(this.AllowsProperty, other.AllowsProperty);
+        if (comparison3 != 0) return comparison3;
+        var comparison4 = global::Trulic.Runtime.TrulicOrdering.Compare(this.RequiresDeclaredEquality, other.RequiresDeclaredEquality);
+        if (comparison4 != 0) return comparison4;
+        var comparison5 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Mutation, other.Mutation);
+        if (comparison5 != 0) return comparison5;
+        return 0;
+    }
 
     public static ParseResult<IntrinsicSignature> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<IntrinsicSignature> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

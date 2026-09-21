@@ -22,7 +22,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record CollectionResultContract
+public abstract record CollectionResultContract : IComparable<CollectionResultContract>
 {
     private CollectionResultContract() { }
 
@@ -87,6 +87,93 @@ public abstract record CollectionResultContract
         }
         public sealed record ReduceElement() : CollectionResultContract;
         public sealed record BooleanResult() : CollectionResultContract;
+    }
+
+
+    public int CompareTo(CollectionResultContract? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.ReceiverResult _ => 0,
+            Variants.LambdaList _ => 1,
+            Variants.StringList _ => 2,
+            Variants.MapKeys _ => 3,
+            Variants.MapValues _ => 4,
+            Variants.FoldSeed _ => 5,
+            Variants.ReduceElement _ => 6,
+            Variants.BooleanResult _ => 7,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.ReceiverResult _ => 0,
+            Variants.LambdaList _ => 1,
+            Variants.StringList _ => 2,
+            Variants.MapKeys _ => 3,
+            Variants.MapValues _ => 4,
+            Variants.FoldSeed _ => 5,
+            Variants.ReduceElement _ => 6,
+            Variants.BooleanResult _ => 7,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.ReceiverResult left, Variants.ReceiverResult right) => CompareReceiverResult(left, right),
+            (Variants.LambdaList left, Variants.LambdaList right) => CompareLambdaList(left, right),
+            (Variants.StringList left, Variants.StringList right) => CompareStringList(left, right),
+            (Variants.MapKeys left, Variants.MapKeys right) => CompareMapKeys(left, right),
+            (Variants.MapValues left, Variants.MapValues right) => CompareMapValues(left, right),
+            (Variants.FoldSeed left, Variants.FoldSeed right) => CompareFoldSeed(left, right),
+            (Variants.ReduceElement left, Variants.ReduceElement right) => CompareReduceElement(left, right),
+            (Variants.BooleanResult left, Variants.BooleanResult right) => CompareBooleanResult(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareReceiverResult(Variants.ReceiverResult left, Variants.ReceiverResult right)
+    {
+        return 0;
+    }
+
+    private static int CompareLambdaList(Variants.LambdaList left, Variants.LambdaList right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
+
+    private static int CompareStringList(Variants.StringList left, Variants.StringList right)
+    {
+        return 0;
+    }
+
+    private static int CompareMapKeys(Variants.MapKeys left, Variants.MapKeys right)
+    {
+        return 0;
+    }
+
+    private static int CompareMapValues(Variants.MapValues left, Variants.MapValues right)
+    {
+        return 0;
+    }
+
+    private static int CompareFoldSeed(Variants.FoldSeed left, Variants.FoldSeed right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
+
+    private static int CompareReduceElement(Variants.ReduceElement left, Variants.ReduceElement right)
+    {
+        return 0;
+    }
+
+    private static int CompareBooleanResult(Variants.BooleanResult left, Variants.BooleanResult right)
+    {
+        return 0;
     }
 
     public static readonly CollectionResultContract ReceiverResult = new Variants.ReceiverResult();

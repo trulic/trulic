@@ -91,7 +91,7 @@ namespace Snapshot.Parsers;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Method
+public abstract record Method : IComparable<Method>
 {
     private Method() { }
 
@@ -127,6 +127,43 @@ public abstract record Method
             }
 
         }
+    }
+
+
+    public int CompareTo(Method? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Cash _ => 0,
+            Variants.Card _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Cash _ => 0,
+            Variants.Card _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Cash left, Variants.Cash right) => CompareCash(left, right),
+            (Variants.Card left, Variants.Card right) => CompareCard(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareCash(Variants.Cash left, Variants.Cash right)
+    {
+        return 0;
+    }
+
+    private static int CompareCard(Variants.Card left, Variants.Card right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Last4, right.Last4);
+        if (comparison0 != 0) return comparison0;
+        return 0;
     }
 
     public static readonly Method Cash = new Variants.Cash();
@@ -183,7 +220,7 @@ namespace Snapshot.Parsers;
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Line(
     Code Code,
-    long Qty)
+    long Qty) : IComparable<Line>
 {
     public bool Equals(Line? other)
     {
@@ -208,6 +245,16 @@ public sealed record Line(
         return true;
     }
 
+
+    public int CompareTo(Line? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Code, other.Code);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Qty, other.Qty);
+        if (comparison1 != 0) return comparison1;
+        return 0;
+    }
 
     public static ParseResult<Line> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Line> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -272,7 +319,7 @@ public sealed record Basket(
     Method Pay,
     DateTimeOffset PlacedAt,
     long Count,
-    long Capacity)
+    long Capacity) : IComparable<Basket>
 {
     private readonly DateTimeOffset __utc_PlacedAt = PlacedAt.ToUniversalTime();
     public DateTimeOffset PlacedAt { get => __utc_PlacedAt; init => __utc_PlacedAt = value.ToUniversalTime(); }
@@ -318,6 +365,28 @@ public sealed record Basket(
         return true;
     }
 
+
+    public int CompareTo(Basket? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Owner, other.Owner);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Lines, other.Lines);
+        if (comparison1 != 0) return comparison1;
+        var comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Labels, other.Labels);
+        if (comparison2 != 0) return comparison2;
+        var comparison3 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Note, other.Note);
+        if (comparison3 != 0) return comparison3;
+        var comparison4 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Pay, other.Pay);
+        if (comparison4 != 0) return comparison4;
+        var comparison5 = global::Trulic.Runtime.TrulicOrdering.Compare(this.PlacedAt, other.PlacedAt);
+        if (comparison5 != 0) return comparison5;
+        var comparison6 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Count, other.Count);
+        if (comparison6 != 0) return comparison6;
+        var comparison7 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Capacity, other.Capacity);
+        if (comparison7 != 0) return comparison7;
+        return 0;
+    }
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();

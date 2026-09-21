@@ -18,7 +18,7 @@ namespace Snapshot.Events;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OrderEvent : IDomainEvent
+public abstract record OrderEvent : IDomainEvent, IComparable<OrderEvent>
 {
     private OrderEvent() { }
 
@@ -53,6 +53,35 @@ public abstract record OrderEvent : IDomainEvent
             }
 
         }
+    }
+
+
+    public int CompareTo(OrderEvent? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.OrderConfirmed _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.OrderConfirmed _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.OrderConfirmed left, Variants.OrderConfirmed right) => CompareOrderConfirmed(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareOrderConfirmed(Variants.OrderConfirmed left, Variants.OrderConfirmed right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.OrderId, right.OrderId);
+        if (comparison0 != 0) return comparison0;
+        return 0;
     }
 
     public static OrderEvent OrderConfirmed(string orderId) => new Variants.OrderConfirmed(orderId);
@@ -108,7 +137,7 @@ namespace Snapshot.Events;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OrderError
+public abstract record OrderError : IComparable<OrderError>
 {
     private OrderError() { }
 
@@ -120,6 +149,33 @@ public abstract record OrderError
     public static class Variants
     {
         public sealed record AlreadyConfirmed() : OrderError;
+    }
+
+
+    public int CompareTo(OrderError? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.AlreadyConfirmed _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.AlreadyConfirmed _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.AlreadyConfirmed left, Variants.AlreadyConfirmed right) => CompareAlreadyConfirmed(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareAlreadyConfirmed(Variants.AlreadyConfirmed left, Variants.AlreadyConfirmed right)
+    {
+        return 0;
     }
 
     public static readonly OrderError AlreadyConfirmed = new Variants.AlreadyConfirmed();

@@ -557,12 +557,13 @@ public sealed partial class Parser
         // `A < B, C > x` and `Max2(Total < Cap, Reserve > D)` parsing as
         // comparisons instead of being misread as generics (#512).
         IReadOnlyList<TypeRef> typeArgs = Array.Empty<TypeRef>();
+        var isMapConstructor = parts.Count == 1 && parts[0] == "Map";
         if (Kind == TokenKind.LessThan)
         {
             var speculated = Speculate(() =>
             {
                 var args = ParseGenericArgList();
-                if (!LooksLikeConstructorBlock())
+                if (!LooksLikeConstructorBlock(isMapConstructor))
                     throw ParseFailureException.Instance;
                 return args;
             });
@@ -579,12 +580,14 @@ public sealed partial class Parser
         // generic args were committed above, a constructor block is guaranteed to
         // follow (the speculation required it), so this also handles the
         // generic-constructor case `Type<Arg> { ... }`.
-        if (LooksLikeConstructorBlock())
+        var isMapLiteral = isMapConstructor && typeArgs.Count > 0;
+        if (LooksLikeConstructorBlock(isMapLiteral))
         {
             SkipNewlines();
             Advance(); // {
             SkipNewlines();
-            var fields = ParseConstructFields(out var trailingComma);
+            var fields = ParseConstructFields(
+                isMapLiteral, out var trailingComma);
             SkipNewlines();
             ExpectMemberListClose(TokenKind.RBrace, "to close the constructor", "constructor fields");
             return Spanned(new ConstructExpr(
@@ -609,10 +612,13 @@ public sealed partial class Parser
         return MakeQualifiedOrIdent(parts, loc) with { End = nameEnd };
     }
 
-    private List<FieldAssignment> ParseConstructFields(out bool trailingComma)
+    private List<FieldAssignment> ParseConstructFields(bool isMap, out bool trailingComma)
     {
         var fields = ParseCommaSepTrailing(
-            () => ParseFieldAssignmentInternal(allowMapEntry: true), TokenKind.RBrace, out trailingComma);
+            () => isMap
+                ? ParseMapEntry()
+                : ParseFieldAssignmentInternal(allowMapEntry: true),
+            TokenKind.RBrace, out trailingComma);
 
         // A block is a map literal or a constructor, never both. Mixing them
         // has no meaning — a map has no field named `B`, and a shape has no
@@ -637,6 +643,15 @@ public sealed partial class Parser
         }
 
         return fields;
+    }
+
+    private FieldAssignment ParseMapEntry()
+    {
+        var loc = Loc;
+        var key = ParseExpr();
+        Expect(TokenKind.Colon, "between the map key and its value");
+        var value = ParseExpr();
+        return Spanned(new FieldAssignment([], value, loc) { Key = key });
     }
 
     /// <summary>
@@ -666,7 +681,7 @@ public sealed partial class Parser
     /// constructor block: the brace must be followed by <c>}</c> (empty
     /// constructor) or a dotted field path ending in <c>:</c>.
     /// </summary>
-    private bool LooksLikeConstructorBlock()
+    private bool LooksLikeConstructorBlock(bool isMapConstructor = false)
     {
         var i = _pos;
         while (TokenAt(i).Kind == TokenKind.Newline) i++;
@@ -677,6 +692,9 @@ public sealed partial class Parser
 
         if (TokenAt(i).Kind == TokenKind.RBrace)
             return true; // empty constructor
+
+        if (isMapConstructor)
+            return true;
 
         // Map entry: <literal> : — the map-literal spelling (#729). A literal
         // cannot start a block statement, so committing here costs no other

@@ -198,6 +198,10 @@ public class AliasWalkConvergenceTests
         AllowedDomainWalkers =
         new(StringComparer.Ordinal)
         {
+            ["src/Trulic.Compiler/Analysis/OrderabilityAnalyzer.cs"] =
+                (1, 2, "the alias BaseType occurrence enumerates declared Map type positions, while "
+                    + "the two domain lookups read effective union/error payloads; alias resolution "
+                    + "itself delegates to ModuleAnalysis.ResolveBaseType"),
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
                 (3, 6, "the owner itself"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =

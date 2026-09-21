@@ -91,7 +91,7 @@ namespace Snapshot.EmitOutcomes;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OrderEvent : IDomainEvent
+public abstract record OrderEvent : IDomainEvent, IComparable<OrderEvent>
 {
     private OrderEvent() { }
 
@@ -153,6 +153,47 @@ public abstract record OrderEvent : IDomainEvent
             }
 
         }
+    }
+
+
+    public int CompareTo(OrderEvent? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Submitted _ => 0,
+            Variants.Reserved _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Submitted _ => 0,
+            Variants.Reserved _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Submitted left, Variants.Submitted right) => CompareSubmitted(left, right),
+            (Variants.Reserved left, Variants.Reserved right) => CompareReserved(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareSubmitted(Variants.Submitted left, Variants.Submitted right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.OrderId, right.OrderId);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Total, right.Total);
+        if (comparison1 != 0) return comparison1;
+        return 0;
+    }
+
+    private static int CompareReserved(Variants.Reserved left, Variants.Reserved right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.OrderId, right.OrderId);
+        if (comparison0 != 0) return comparison0;
+        return 0;
     }
 
     public static OrderEvent Submitted(string orderId, long total) => new Variants.Submitted(orderId, total);
@@ -230,7 +271,7 @@ namespace Snapshot.EmitOutcomes;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OrderError
+public abstract record OrderError : IComparable<OrderError>
 {
     private OrderError() { }
 
@@ -242,6 +283,33 @@ public abstract record OrderError
     public static class Variants
     {
         public sealed record NotDraft() : OrderError;
+    }
+
+
+    public int CompareTo(OrderError? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.NotDraft _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.NotDraft _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.NotDraft left, Variants.NotDraft right) => CompareNotDraft(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareNotDraft(Variants.NotDraft left, Variants.NotDraft right)
+    {
+        return 0;
     }
 
     public static readonly OrderError NotDraft = new Variants.NotDraft();
@@ -263,7 +331,7 @@ namespace Snapshot.EmitOutcomes;
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Receipt(
     string OrderId,
-    long Total)
+    long Total) : IComparable<Receipt>
 {
     public bool Equals(Receipt? other)
     {
@@ -288,6 +356,16 @@ public sealed record Receipt(
         return true;
     }
 
+
+    public int CompareTo(Receipt? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.OrderId, other.OrderId);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Total, other.Total);
+        if (comparison1 != 0) return comparison1;
+        return 0;
+    }
 
     public static ParseResult<Receipt> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Receipt> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

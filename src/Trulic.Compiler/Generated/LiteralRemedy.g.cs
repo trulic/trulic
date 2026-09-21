@@ -27,7 +27,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record LiteralRemedy
+public abstract record LiteralRemedy : IComparable<LiteralRemedy>
 {
     private LiteralRemedy() { }
 
@@ -41,6 +41,49 @@ public abstract record LiteralRemedy
         public sealed record LiteralOrComparison() : LiteralRemedy;
         public sealed record LiteralOnly() : LiteralRemedy;
         public sealed record NoLiteral() : LiteralRemedy;
+    }
+
+
+    public int CompareTo(LiteralRemedy? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.LiteralOrComparison _ => 0,
+            Variants.LiteralOnly _ => 1,
+            Variants.NoLiteral _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.LiteralOrComparison _ => 0,
+            Variants.LiteralOnly _ => 1,
+            Variants.NoLiteral _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.LiteralOrComparison left, Variants.LiteralOrComparison right) => CompareLiteralOrComparison(left, right),
+            (Variants.LiteralOnly left, Variants.LiteralOnly right) => CompareLiteralOnly(left, right),
+            (Variants.NoLiteral left, Variants.NoLiteral right) => CompareNoLiteral(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareLiteralOrComparison(Variants.LiteralOrComparison left, Variants.LiteralOrComparison right)
+    {
+        return 0;
+    }
+
+    private static int CompareLiteralOnly(Variants.LiteralOnly left, Variants.LiteralOnly right)
+    {
+        return 0;
+    }
+
+    private static int CompareNoLiteral(Variants.NoLiteral left, Variants.NoLiteral right)
+    {
+        return 0;
     }
 
     public static readonly LiteralRemedy LiteralOrComparison = new Variants.LiteralOrComparison();

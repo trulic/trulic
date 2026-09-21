@@ -588,6 +588,606 @@ internal static class __TrulicVerificationManifest
                 }
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case1",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 72,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Integer");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case2",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 73,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Int64");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case3",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 74,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Int32");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case4",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 75,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Decimal");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case5",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 76,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("String");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case6",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 77,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Boolean");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case7",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 78,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Byte");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case8",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 79,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Uuid");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case9",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 80,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Instant");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case10",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 81,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("DateTime");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case11",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 82,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Date");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case12",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 83,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Time");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case13",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 84,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Duration");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case14",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 85,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Bytes");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case15",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 86,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Locale");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case16",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 87,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("DayOfWeek");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case17",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 88,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Zone");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case18",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 89,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("CalendarDuration");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case19",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 90,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("Collation");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
+        new VerifyEntry(
+            Name: "IsOrderable_orderable_runtime_scalars_Case20",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 91,
+            Column: 5,
+            Block: "orderable runtime scalars",
+            LogicHash: 14895097330088131490UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = TypeMappingPolicyFunctions.IsOrderable("ExternFault");
+                    var __actual = __result;
+                    var __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
     };
 
     public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]

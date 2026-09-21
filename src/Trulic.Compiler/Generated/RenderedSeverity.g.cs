@@ -20,7 +20,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record RenderedSeverity
+public abstract record RenderedSeverity : IComparable<RenderedSeverity>
 {
     private RenderedSeverity() { }
 
@@ -34,6 +34,49 @@ public abstract record RenderedSeverity
         public sealed record Error() : RenderedSeverity;
         public sealed record Warning() : RenderedSeverity;
         public sealed record Info() : RenderedSeverity;
+    }
+
+
+    public int CompareTo(RenderedSeverity? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Error _ => 0,
+            Variants.Warning _ => 1,
+            Variants.Info _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Error _ => 0,
+            Variants.Warning _ => 1,
+            Variants.Info _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Error left, Variants.Error right) => CompareError(left, right),
+            (Variants.Warning left, Variants.Warning right) => CompareWarning(left, right),
+            (Variants.Info left, Variants.Info right) => CompareInfo(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareError(Variants.Error left, Variants.Error right)
+    {
+        return 0;
+    }
+
+    private static int CompareWarning(Variants.Warning left, Variants.Warning right)
+    {
+        return 0;
+    }
+
+    private static int CompareInfo(Variants.Info left, Variants.Info right)
+    {
+        return 0;
     }
 
     public static readonly RenderedSeverity Error = new Variants.Error();

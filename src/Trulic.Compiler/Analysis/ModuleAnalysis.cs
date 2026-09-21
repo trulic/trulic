@@ -1405,6 +1405,9 @@ internal sealed class ModuleAnalysis
                 declaration.Module.Name, declaration.Declaration, injectionScope);
     }
 
+    internal VariantDomains.InjectionScope VariantInjectionScope() =>
+        VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
+
     public BoundType? MemberTypeOf(BoundType type, string memberName)
     {
         var resolved = ResolveBaseType(type);

@@ -25,12 +25,12 @@ namespace Trulic.Compiler.Analysis;
 /// a literal-only reading of the comparand — each a copy of the question, each
 /// wrong one coordinate away from where it was last corrected. This rule now
 /// answers nothing itself. It builds the <c>BinaryExpr</c> the row's `where`
-/// twin would be and calls both owners, so the two spellings of one claim
-/// cannot disagree, and a widening of either table reaches a row for free.</para>
+/// twin would be and calls the semantic owners, so the two spellings of one
+/// claim cannot disagree, and a widening of any table reaches a row for free.</para>
 ///
 /// <para>The diagnostic is therefore the owner's: TRULIC2117 for a governed
-/// scalar pair, TRULIC2107 for a temporal one. A row no longer has a code of its
-/// own.</para>
+/// scalar pair, TRULIC2107 for a temporal one, or TRULIC2126 for a nonscalar
+/// pair. A row no longer has a code of its own.</para>
 /// </summary>
 public static class ComparisonOperatorAnalyzer
 {
@@ -86,6 +86,7 @@ public static class ComparisonOperatorAnalyzer
 
             TemporalArithmeticAnalyzer.CheckBinary(comparison, scope, analysis, diagnostics);
             ScalarArithmeticAnalyzer.CheckBinary(comparison, scope, analysis, diagnostics);
+            OrderabilityAnalyzer.CheckRelation(comparison, scope, analysis, diagnostics);
         }
     }
 

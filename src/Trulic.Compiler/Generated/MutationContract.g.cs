@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record MutationContract
+public abstract record MutationContract : IComparable<MutationContract>
 {
     private MutationContract() { }
 
@@ -56,6 +56,59 @@ public abstract record MutationContract
         public sealed record ReplaceWithReceiver() : MutationContract;
         public sealed record ReplaceWithHead() : MutationContract;
         public sealed record ReverseResult() : MutationContract;
+    }
+
+
+    public int CompareTo(MutationContract? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.ReplaceMember _ => 0,
+            Variants.ReplaceWithReceiver _ => 1,
+            Variants.ReplaceWithHead _ => 2,
+            Variants.ReverseResult _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.ReplaceMember _ => 0,
+            Variants.ReplaceWithReceiver _ => 1,
+            Variants.ReplaceWithHead _ => 2,
+            Variants.ReverseResult _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.ReplaceMember left, Variants.ReplaceMember right) => CompareReplaceMember(left, right),
+            (Variants.ReplaceWithReceiver left, Variants.ReplaceWithReceiver right) => CompareReplaceWithReceiver(left, right),
+            (Variants.ReplaceWithHead left, Variants.ReplaceWithHead right) => CompareReplaceWithHead(left, right),
+            (Variants.ReverseResult left, Variants.ReverseResult right) => CompareReverseResult(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareReplaceMember(Variants.ReplaceMember left, Variants.ReplaceMember right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Name, right.Name);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
+
+    private static int CompareReplaceWithReceiver(Variants.ReplaceWithReceiver left, Variants.ReplaceWithReceiver right)
+    {
+        return 0;
+    }
+
+    private static int CompareReplaceWithHead(Variants.ReplaceWithHead left, Variants.ReplaceWithHead right)
+    {
+        return 0;
+    }
+
+    private static int CompareReverseResult(Variants.ReverseResult left, Variants.ReverseResult right)
+    {
+        return 0;
     }
 
     public static MutationContract ReplaceMember(string name) => new Variants.ReplaceMember(name);

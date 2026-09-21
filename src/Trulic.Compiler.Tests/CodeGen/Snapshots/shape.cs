@@ -17,7 +17,7 @@ public sealed record Product(
     decimal Price,
     Option<decimal> Discount,
     TrulicList<string> Tags,
-    TrulicMap<string, string> Attributes)
+    TrulicMap<string, string> Attributes) : IComparable<Product>
 {
     public bool Equals(Product? other)
     {
@@ -51,6 +51,22 @@ public sealed record Product(
         return true;
     }
 
+
+    public int CompareTo(Product? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Name, other.Name);
+        if (comparison0 != 0) return comparison0;
+        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Price, other.Price);
+        if (comparison1 != 0) return comparison1;
+        var comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Discount, other.Discount);
+        if (comparison2 != 0) return comparison2;
+        var comparison3 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Tags, other.Tags);
+        if (comparison3 != 0) return comparison3;
+        var comparison4 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Attributes, other.Attributes);
+        if (comparison4 != 0) return comparison4;
+        return 0;
+    }
 
     public static ParseResult<Product> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Product> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

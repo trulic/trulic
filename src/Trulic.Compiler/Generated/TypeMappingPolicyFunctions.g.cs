@@ -69,4 +69,59 @@ public static class TypeMappingPolicyFunctions
         #line default
     }
 
+    /// <summary>
+    /// Whether the runtime type for a built-in scalar implements IComparable.
+    /// Bytes stays orderless although its host wrapper could gain unrelated members.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>orderable runtime scalars: &quot;Integer&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Int64&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Int32&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Decimal&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;String&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Boolean&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Byte&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Uuid&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Instant&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;DateTime&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Date&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Time&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Duration&quot; == true</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Bytes&quot; == false</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Locale&quot; == false</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;DayOfWeek&quot; == false</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Zone&quot; == false</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;CalendarDuration&quot; == false</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;Collation&quot; == false</description></item>
+    ///   <item><description>orderable runtime scalars: &quot;ExternFault&quot; == false</description></item>
+    /// </list>
+    /// </remarks>
+    public static bool IsOrderable(string name)
+    {
+        #line default
+        #line default
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
+        #line 94 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        return name switch
+        {
+            "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 0, true),
+            "Int64" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 1, true),
+            "Int32" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 2, true),
+            "Decimal" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 3, true),
+            "String" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 4, true),
+            "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 5, true),
+            "Byte" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 6, true),
+            "Uuid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 7, true),
+            "Instant" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 8, true),
+            "DateTime" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 9, true),
+            "Date" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 10, true),
+            "Time" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 11, true),
+            "Duration" => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 12, true),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 13, false),
+        };
+        #line default
+    }
+
 }

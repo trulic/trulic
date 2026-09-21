@@ -1649,6 +1649,12 @@ public static class DiagnosticCodes
     /// </summary>
     public const string VariantPatternOverUntypedCallback = "TRULIC2124";
 
+    /// <summary>A map or sort key type has no total deterministic ordering.</summary>
+    public const string UnorderableKey = "TRULIC2125";
+
+    /// <summary>A relational operator has an aggregate or container operand.</summary>
+    public const string NonScalarRelationalOperand = "TRULIC2126";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

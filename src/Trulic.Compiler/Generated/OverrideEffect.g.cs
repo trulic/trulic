@@ -20,7 +20,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OverrideEffect
+public abstract record OverrideEffect : IComparable<OverrideEffect>
 {
     private OverrideEffect() { }
 
@@ -56,6 +56,43 @@ public abstract record OverrideEffect
             }
 
         }
+    }
+
+
+    public int CompareTo(OverrideEffect? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Dropped _ => 0,
+            Variants.Adjusted _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Dropped _ => 0,
+            Variants.Adjusted _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Dropped left, Variants.Dropped right) => CompareDropped(left, right),
+            (Variants.Adjusted left, Variants.Adjusted right) => CompareAdjusted(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareDropped(Variants.Dropped left, Variants.Dropped right)
+    {
+        return 0;
+    }
+
+    private static int CompareAdjusted(Variants.Adjusted left, Variants.Adjusted right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Severity, right.Severity);
+        if (comparison0 != 0) return comparison0;
+        return 0;
     }
 
     public static readonly OverrideEffect Dropped = new Variants.Dropped();

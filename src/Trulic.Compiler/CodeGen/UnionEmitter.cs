@@ -35,7 +35,10 @@ public static class UnionEmitter
             : "";
 
         sb.Append(CommonEmitter.EmitXmlDocWithRemarks(doc, BuildRemarks(variants)));
-        var baseList = isDomainEvent ? " : IDomainEvent" : "";
+        var baseTypes = new List<string>();
+        if (isDomainEvent) baseTypes.Add("IDomainEvent");
+        baseTypes.Add($"IComparable<{name}{typeParamStr}>");
+        var baseList = $" : {string.Join(", ", baseTypes)}";
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public abstract record {name}{typeParamStr}{baseList}");
         sb.AppendLine("{");
@@ -83,8 +86,12 @@ public static class UnionEmitter
                 sb.AppendLine($"        public sealed record {variant.Name}() : {name}{typeParamStr};");
             }
         }
+
         sb.AppendLine("    }");
 
+        sb.AppendLine();
+
+        EmitComparison(sb, name + typeParamStr, variants);
         sb.AppendLine();
 
         // Emit static factory members — these keep the declared variant name and
@@ -114,6 +121,48 @@ public static class UnionEmitter
 
         sb.AppendLine("}");
         return sb.ToString();
+    }
+
+    private static void EmitComparison(
+        StringBuilder sb, string typeName, IReadOnlyList<UnionVariant> variants)
+    {
+        sb.AppendLine();
+        sb.AppendLine($"    public int CompareTo({typeName}? other)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        if (other is null) return 1;");
+        sb.AppendLine("        var leftRank = this switch");
+        sb.AppendLine("        {");
+        for (var i = 0; i < variants.Count; i++)
+            sb.AppendLine($"            Variants.{variants[i].Name} _ => {i},");
+        sb.AppendLine("            _ => throw new InvalidOperationException()\n        };");
+        sb.AppendLine("        var rightRank = other switch");
+        sb.AppendLine("        {");
+        for (var i = 0; i < variants.Count; i++)
+            sb.AppendLine($"            Variants.{variants[i].Name} _ => {i},");
+        sb.AppendLine("            _ => throw new InvalidOperationException()\n        };");
+        sb.AppendLine("        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;");
+        sb.AppendLine("        return (this, other) switch");
+        sb.AppendLine("        {");
+        foreach (var variant in variants)
+            sb.AppendLine($"            (Variants.{variant.Name} left, Variants.{variant.Name} right) => Compare{variant.Name}(left, right),");
+        sb.AppendLine("            _ => 0\n        };");
+        sb.AppendLine("    }");
+
+        foreach (var variant in variants)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"    private static int Compare{variant.Name}(Variants.{variant.Name} left, Variants.{variant.Name} right)");
+            sb.AppendLine("    {");
+            for (var i = 0; i < variant.Fields.Count; i++)
+            {
+                var field = variant.Fields[i];
+                var local = $"comparison{i}";
+                sb.AppendLine($"        var {local} = {CommonEmitter.OrderingCall(null, $"left.{field.Name}", $"right.{field.Name}")};");
+                sb.AppendLine($"        if ({local} != 0) return {local};");
+            }
+            sb.AppendLine("        return 0;");
+            sb.AppendLine("    }");
+        }
     }
 
     /// <summary>Build the parent type's <c>&lt;remarks&gt;</c> Variants

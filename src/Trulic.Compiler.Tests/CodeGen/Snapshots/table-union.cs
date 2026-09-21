@@ -20,7 +20,7 @@ namespace Snapshot.TableUnion;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Signal
+public abstract record Signal : IComparable<Signal>
 {
     private Signal() { }
 
@@ -34,6 +34,49 @@ public abstract record Signal
         public sealed record Green() : Signal;
         public sealed record Amber() : Signal;
         public sealed record Red() : Signal;
+    }
+
+
+    public int CompareTo(Signal? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Green _ => 0,
+            Variants.Amber _ => 1,
+            Variants.Red _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Green _ => 0,
+            Variants.Amber _ => 1,
+            Variants.Red _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Green left, Variants.Green right) => CompareGreen(left, right),
+            (Variants.Amber left, Variants.Amber right) => CompareAmber(left, right),
+            (Variants.Red left, Variants.Red right) => CompareRed(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareGreen(Variants.Green left, Variants.Green right)
+    {
+        return 0;
+    }
+
+    private static int CompareAmber(Variants.Amber left, Variants.Amber right)
+    {
+        return 0;
+    }
+
+    private static int CompareRed(Variants.Red left, Variants.Red right)
+    {
+        return 0;
     }
 
     public static readonly Signal Green = new Variants.Green();

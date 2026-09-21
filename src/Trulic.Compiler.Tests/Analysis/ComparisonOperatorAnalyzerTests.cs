@@ -13,11 +13,11 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// proof / conjecture ROW over a type the language leaves unordered.
 /// <para>
 /// The rule raises no code of its own. It lowers the row to the comparison it
-/// states and hands that to the two rules that own the operator tables, so the
+/// states and hands that to the rules that own the operator tables, so the
 /// row reports what its `where` twin reports — TRULIC2117 for a governed scalar
-/// pair, TRULIC2107 for a temporal one — and the emitter's defensive
-/// <c>InvalidOperationException</c> on a <c>Bytes</c> ordering stays
-/// unreachable.
+/// pair, TRULIC2107 for a temporal one, or TRULIC2126 for a nonscalar pair —
+/// and the emitter's defensive <c>InvalidOperationException</c> on a
+/// <c>Bytes</c> ordering stays unreachable.
 /// </para>
 /// </summary>
 public class ComparisonOperatorAnalyzerTests
@@ -449,9 +449,8 @@ public class ComparisonOperatorAnalyzerTests
     /// <para>
     /// A `String` orders by §3.1.2. A `DateTime` and the timeline names are
     /// <c>TemporalArithmeticAnalyzer</c>'s, and the table declines them so one
-    /// fault keeps one cause. A shape is not a governed scalar and no rule
-    /// answers for it yet, so the proof tier refuses it with a reason
-    /// (<c>UnorderableSortRefusalTests</c>).
+    /// fault keeps one cause. Aggregate operands belong to
+    /// <see cref="OrderabilityAnalyzerTests"/>.
     /// </para>
     /// </summary>
     [Theory]
@@ -463,7 +462,6 @@ public class ComparisonOperatorAnalyzerTests
     [InlineData("Date", "\"2026-01-01\"", "")]
     [InlineData("Time", "\"09:30\"", "")]
     [InlineData("Duration", "\"PT1H\"", "")]
-    [InlineData("Box", "Box { N: 1 }", "shape Box { N: Integer }")]
     public void Allows_OrderingOperator_WhereThisRuleIsNotTheOwner(
         string type, string literal, string extra)
     {

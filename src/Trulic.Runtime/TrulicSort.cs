@@ -19,6 +19,7 @@ public static class TrulicSort
     /// </summary>
     public static IEnumerable<TSource> TrulicSortBy<TSource, TKey>(
         this IEnumerable<TSource> source, Func<TSource, TKey> keySelector)
+        where TKey : IComparable<TKey>
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
         if (keySelector is null) throw new ArgumentNullException(nameof(keySelector));

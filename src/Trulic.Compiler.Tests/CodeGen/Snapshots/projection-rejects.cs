@@ -19,7 +19,7 @@ namespace Snapshot.RejectingProjections;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record LedgerEvent
+public abstract record LedgerEvent : IComparable<LedgerEvent>
 {
     private LedgerEvent() { }
 
@@ -78,6 +78,45 @@ public abstract record LedgerEvent
             }
 
         }
+    }
+
+
+    public int CompareTo(LedgerEvent? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Deposited _ => 0,
+            Variants.Withdrawn _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Deposited _ => 0,
+            Variants.Withdrawn _ => 1,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Deposited left, Variants.Deposited right) => CompareDeposited(left, right),
+            (Variants.Withdrawn left, Variants.Withdrawn right) => CompareWithdrawn(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareDeposited(Variants.Deposited left, Variants.Deposited right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Amount, right.Amount);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
+
+    private static int CompareWithdrawn(Variants.Withdrawn left, Variants.Withdrawn right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Amount, right.Amount);
+        if (comparison0 != 0) return comparison0;
+        return 0;
     }
 
     public static LedgerEvent Deposited(long amount) => new Variants.Deposited(amount);
@@ -147,7 +186,7 @@ namespace Snapshot.RejectingProjections;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record LedgerError
+public abstract record LedgerError : IComparable<LedgerError>
 {
     private LedgerError() { }
 
@@ -184,6 +223,35 @@ public abstract record LedgerError
         }
     }
 
+
+    public int CompareTo(LedgerError? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Overdrawn _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Overdrawn _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Overdrawn left, Variants.Overdrawn right) => CompareOverdrawn(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareOverdrawn(Variants.Overdrawn left, Variants.Overdrawn right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Attempted, right.Attempted);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
+
     public static LedgerError Overdrawn(long attempted) => new Variants.Overdrawn(attempted);
 }
 
@@ -202,7 +270,7 @@ namespace Snapshot.RejectingProjections;
 
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Ledger(
-    long Balance)
+    long Balance) : IComparable<Ledger>
 {
     public bool Equals(Ledger? other)
     {
@@ -224,6 +292,14 @@ public sealed record Ledger(
         return true;
     }
 
+
+    public int CompareTo(Ledger? other)
+    {
+        if (other is null) return 1;
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Balance, other.Balance);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
 
     public static ParseResult<Ledger> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Ledger> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

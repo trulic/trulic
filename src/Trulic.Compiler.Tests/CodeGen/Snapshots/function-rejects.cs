@@ -18,7 +18,7 @@ namespace Snapshot.Functions;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record DivisionError
+public abstract record DivisionError : IComparable<DivisionError>
 {
     private DivisionError() { }
 
@@ -53,6 +53,35 @@ public abstract record DivisionError
             }
 
         }
+    }
+
+
+    public int CompareTo(DivisionError? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.DivideByZero _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.DivideByZero _ => 0,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.DivideByZero left, Variants.DivideByZero right) => CompareDivideByZero(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareDivideByZero(Variants.DivideByZero left, Variants.DivideByZero right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Attempted, right.Attempted);
+        if (comparison0 != 0) return comparison0;
+        return 0;
     }
 
     public static DivisionError DivideByZero(long attempted) => new Variants.DivideByZero(attempted);

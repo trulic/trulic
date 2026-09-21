@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record ReceiverContract
+public abstract record ReceiverContract : IComparable<ReceiverContract>
 {
     private ReceiverContract() { }
 
@@ -56,6 +56,59 @@ public abstract record ReceiverContract
         public sealed record ListReceiver() : ReceiverContract;
         public sealed record NestedListReceiver() : ReceiverContract;
         public sealed record MapReceiver() : ReceiverContract;
+    }
+
+
+    public int CompareTo(ReceiverContract? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Exact _ => 0,
+            Variants.ListReceiver _ => 1,
+            Variants.NestedListReceiver _ => 2,
+            Variants.MapReceiver _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Exact _ => 0,
+            Variants.ListReceiver _ => 1,
+            Variants.NestedListReceiver _ => 2,
+            Variants.MapReceiver _ => 3,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Exact left, Variants.Exact right) => CompareExact(left, right),
+            (Variants.ListReceiver left, Variants.ListReceiver right) => CompareListReceiver(left, right),
+            (Variants.NestedListReceiver left, Variants.NestedListReceiver right) => CompareNestedListReceiver(left, right),
+            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareMapReceiver(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareExact(Variants.Exact left, Variants.Exact right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.TypeName, right.TypeName);
+        if (comparison0 != 0) return comparison0;
+        return 0;
+    }
+
+    private static int CompareListReceiver(Variants.ListReceiver left, Variants.ListReceiver right)
+    {
+        return 0;
+    }
+
+    private static int CompareNestedListReceiver(Variants.NestedListReceiver left, Variants.NestedListReceiver right)
+    {
+        return 0;
+    }
+
+    private static int CompareMapReceiver(Variants.MapReceiver left, Variants.MapReceiver right)
+    {
+        return 0;
     }
 
     public static ReceiverContract Exact(string typeName) => new Variants.Exact(typeName);

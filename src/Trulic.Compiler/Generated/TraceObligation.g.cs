@@ -21,7 +21,7 @@ namespace Trulic.Compiler.Analysis.ObligationPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record TraceObligation
+public abstract record TraceObligation : IComparable<TraceObligation>
 {
     private TraceObligation() { }
 
@@ -58,6 +58,51 @@ public abstract record TraceObligation
             }
 
         }
+    }
+
+
+    public int CompareTo(TraceObligation? other)
+    {
+        if (other is null) return 1;
+        var leftRank = this switch
+        {
+            Variants.Satisfied _ => 0,
+            Variants.MissingHappyPath _ => 1,
+            Variants.InsufficientTraces _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        var rightRank = other switch
+        {
+            Variants.Satisfied _ => 0,
+            Variants.MissingHappyPath _ => 1,
+            Variants.InsufficientTraces _ => 2,
+            _ => throw new InvalidOperationException()
+        };
+        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
+        return (this, other) switch
+        {
+            (Variants.Satisfied left, Variants.Satisfied right) => CompareSatisfied(left, right),
+            (Variants.MissingHappyPath left, Variants.MissingHappyPath right) => CompareMissingHappyPath(left, right),
+            (Variants.InsufficientTraces left, Variants.InsufficientTraces right) => CompareInsufficientTraces(left, right),
+            _ => 0
+        };
+    }
+
+    private static int CompareSatisfied(Variants.Satisfied left, Variants.Satisfied right)
+    {
+        return 0;
+    }
+
+    private static int CompareMissingHappyPath(Variants.MissingHappyPath left, Variants.MissingHappyPath right)
+    {
+        return 0;
+    }
+
+    private static int CompareInsufficientTraces(Variants.InsufficientTraces left, Variants.InsufficientTraces right)
+    {
+        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Required, right.Required);
+        if (comparison0 != 0) return comparison0;
+        return 0;
     }
 
     public static readonly TraceObligation Satisfied = new Variants.Satisfied();
