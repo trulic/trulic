@@ -40,12 +40,17 @@ with obligations in both phases appears in both lists with those obligations.
 Keep merge-only approvals in the published phase even when early feedback is
 available. Record CI and branch requirements separately from review sources.
 
-The default is the combined local review. Add manual bot requests only when
-requested or required and authorized. Request each at its recorded trigger,
+Include the mandatory Copilot review required and authorized by
+[AGENTS.md](../../../../AGENTS.md#pull-requests), alongside the combined local
+review. Request Copilot on the first validated draft head and collect its review
+before the repair batch. Record the request and reviewed SHA in `state.md`.
+Add other manual bot requests only when requested or required and authorized.
+Request each at its recorded trigger,
 once on the validated head. Re-request only when a mandatory rule requires it
 or an unresolved finding needs that source's follow-up. Local review can verify
 a bot finding's fix unless the repository requires that bot's approval on the
-final head. Skill invocation alone does not authorize external messages.
+final head. The standing Copilot authorization does not authorize other external
+messages.
 
 A completed local review report satisfies that source's obligation when it
 covers the required diff and findings. Record its evidence and advance the phase;

@@ -24,6 +24,8 @@ Trulic is in early development. **Breaking changes are allowed and expected.** P
 
 ## Pull requests
 
+Request GitHub Copilot review at least once for every PR, on a validated head before merge. This is standing authorization for that review request. Wait for the review and resolve its findings; a local agent review does not replace it. If Copilot is unavailable, report the blocker instead of silently skipping it.
+
 Write the body of a pull request in ASD-STE100 Simplified Technical English. Give the **Problem** first and the **Solution** second. `.github/PULL_REQUEST_TEMPLATE.md` has the two sections in that order.
 
 These STE100 rules change the most text:
