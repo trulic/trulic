@@ -82,6 +82,89 @@ public sealed class StringSemanticsE2ETests
     }
 
     [Fact]
+    public void SplitResults_AreListsAcrossEveryLoweredPosition()
+    {
+        var assembly = LoadAssembly("""
+            module Test.SplitLists
+
+            error PartsError {
+              Unequal
+            }
+
+            pure LetEquals(s: String): Boolean
+              verify "split in a let compares by value" { ("a,b") == true }
+            {
+              let parts = s.split(",");
+              return parts == ["a", "b"];
+            }
+
+            pure Parts(s: String): List<String>
+              verify "split return compares by value" { ("a,b") == ["a", "b"] }
+            {
+              return s.split(",");
+            }
+
+            pure Expected(): List<String>
+              verify "split is a verification expectation" { () == ("a,b").split(",") }
+            {
+              return ["a", "b"];
+            }
+
+            pure Checked(s: String): List<String>
+              rejects PartsError
+              verify "split check accepts and rejects by value" {
+                ("a,b") == ["a", "b"]
+                ("a,c") rejects PartsError.Unequal
+              }
+              check s.split(",") == ["a", "b"] rejects PartsError.Unequal
+            {
+              return s.split(",");
+            }
+            """, withManifest: true);
+        var functions = assembly.GetType("Test.SplitLists.SplitListsFunctions")!;
+
+        var letEquals = functions.GetMethod("LetEquals")!;
+        Assert.True((bool)letEquals.Invoke(null, ["a,b"])!);
+        Assert.False((bool)letEquals.Invoke(null, ["a,c"])!);
+
+        var parts = functions.GetMethod("Parts")!;
+        var returned = parts.Invoke(null, ["a,b"]);
+        Assert.IsType<TrulicList<string>>(returned);
+        Assert.Equal(TrulicList.Of("a", "b"), returned);
+
+        var checkedParts = functions.GetMethod("Checked")!;
+        var accepted = checkedParts.Invoke(null, ["a,b"])!;
+        Assert.True((bool)accepted.GetType().GetProperty("IsOk")!.GetValue(accepted)!);
+        Assert.Equal(
+            TrulicList.Of("a", "b"),
+            accepted.GetType().GetProperty("Value")!.GetValue(accepted));
+
+        var rejected = checkedParts.Invoke(null, ["a,c"])!;
+        Assert.False((bool)rejected.GetType().GetProperty("IsOk")!.GetValue(rejected)!);
+        Assert.Equal(
+            "Unequal { }",
+            rejected.GetType().GetProperty("Error")!.GetValue(rejected)!.ToString());
+
+        var entries = EmittedManifest.EntriesIn(assembly);
+        Assert.Equal(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["split check accepts and rejects by value"] = 2,
+                ["split in a let compares by value"] = 1,
+                ["split is a verification expectation"] = 1,
+                ["split return compares by value"] = 1,
+            },
+            entries.GroupBy(entry => entry.Block).ToDictionary(group => group.Key, group => group.Count()));
+        Assert.Equal(5, entries.Count);
+        foreach (var entry in entries)
+        {
+            var context = new RecordingRunContext();
+            entry.Run(context);
+            Assert.Equal(VerifyOutcome.Pass, context.Outcome);
+        }
+    }
+
+    [Fact]
     public void StringAlias_OrderingOperators_AreOrdinal_NotCultureSensitive()
     {
         // Ordinal: 'B' (66) < 'a' (97). Every linguistic comparer (including
@@ -522,7 +605,7 @@ public sealed class StringSemanticsE2ETests
         return method!;
     }
 
-    private static Assembly LoadAssembly(string source)
+    private static Assembly LoadAssembly(string source, bool withManifest = false)
     {
         var module = TrulicParser.Parse(source);
         var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -533,6 +616,8 @@ public sealed class StringSemanticsE2ETests
                 Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
 
         var emitted = CSharpEmitter.Emit(module).ToList();
+        if (withManifest)
+            emitted.AddRange(ManifestEmitter.Emit(module));
         Assert.NotEmpty(emitted);
 
         var compilation = CSharpCompilation.Create(
