@@ -33,6 +33,9 @@ eligibility at each instantiated ordering position. Thus `Box<List<Integer>>`
 is refused even though its generated class carries the interface. A bare type
 parameter is refused because Trulic has no generic constraint system.
 
+The generated implementation is explicit and uses the qualified host
+interface, so a source field or union variant named `CompareTo` remains valid.
+
 Relational source operators remain scalar-only. TRULIC2126 refuses a shape,
 union, entity, trait, or container operand. Generated shapes and unions expose
 no relational operators. This boundary keeps aggregate order out of the SMT

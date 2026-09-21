@@ -20,7 +20,7 @@ namespace Snapshot.TableUnion;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Signal : IComparable<Signal>
+public abstract record Signal : global::System.IComparable<Signal>
 {
     private Signal() { }
 
@@ -37,7 +37,7 @@ public abstract record Signal : IComparable<Signal>
     }
 
 
-    public int CompareTo(Signal? other)
+    int global::System.IComparable<Signal>.CompareTo(Signal? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -57,26 +57,26 @@ public abstract record Signal : IComparable<Signal>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Green left, Variants.Green right) => CompareGreen(left, right),
-            (Variants.Amber left, Variants.Amber right) => CompareAmber(left, right),
-            (Variants.Red left, Variants.Red right) => CompareRed(left, right),
+            (Variants.Green left, Variants.Green right) => CompareVariant0(left, right),
+            (Variants.Amber left, Variants.Amber right) => CompareVariant1(left, right),
+            (Variants.Red left, Variants.Red right) => CompareVariant2(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareGreen(Variants.Green left, Variants.Green right)
-    {
-        return 0;
-    }
+        static int CompareVariant0(Variants.Green left, Variants.Green right)
+        {
+            return 0;
+        }
 
-    private static int CompareAmber(Variants.Amber left, Variants.Amber right)
-    {
-        return 0;
-    }
+        static int CompareVariant1(Variants.Amber left, Variants.Amber right)
+        {
+            return 0;
+        }
 
-    private static int CompareRed(Variants.Red left, Variants.Red right)
-    {
-        return 0;
+        static int CompareVariant2(Variants.Red left, Variants.Red right)
+        {
+            return 0;
+        }
     }
 
     public static readonly Signal Green = new Variants.Green();

@@ -15,7 +15,7 @@ public sealed record IntrinsicSignature(
     ResultContract Returns,
     bool AllowsProperty,
     bool RequiresDeclaredEquality,
-    MutationContract Mutation) : IComparable<IntrinsicSignature>
+    MutationContract Mutation) : global::System.IComparable<IntrinsicSignature>
 {
     public bool Equals(IntrinsicSignature? other)
     {
@@ -53,7 +53,7 @@ public sealed record IntrinsicSignature(
     }
 
 
-    public int CompareTo(IntrinsicSignature? other)
+    int global::System.IComparable<IntrinsicSignature>.CompareTo(IntrinsicSignature? other)
     {
         if (other is null) return 1;
         var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Receiver, other.Receiver);

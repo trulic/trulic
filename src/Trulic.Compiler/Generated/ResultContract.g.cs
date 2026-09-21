@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record ResultContract : IComparable<ResultContract>
+public abstract record ResultContract : global::System.IComparable<ResultContract>
 {
     private ResultContract() { }
 
@@ -59,7 +59,7 @@ public abstract record ResultContract : IComparable<ResultContract>
     }
 
 
-    public int CompareTo(ResultContract? other)
+    int global::System.IComparable<ResultContract>.CompareTo(ResultContract? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -81,34 +81,34 @@ public abstract record ResultContract : IComparable<ResultContract>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Exact left, Variants.Exact right) => CompareExact(left, right),
-            (Variants.ReceiverResult left, Variants.ReceiverResult right) => CompareReceiverResult(left, right),
-            (Variants.OptionOfElement left, Variants.OptionOfElement right) => CompareOptionOfElement(left, right),
-            (Variants.ListOfNestedElement left, Variants.ListOfNestedElement right) => CompareListOfNestedElement(left, right),
+            (Variants.Exact left, Variants.Exact right) => CompareVariant0(left, right),
+            (Variants.ReceiverResult left, Variants.ReceiverResult right) => CompareVariant1(left, right),
+            (Variants.OptionOfElement left, Variants.OptionOfElement right) => CompareVariant2(left, right),
+            (Variants.ListOfNestedElement left, Variants.ListOfNestedElement right) => CompareVariant3(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareExact(Variants.Exact left, Variants.Exact right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.TypeName, right.TypeName);
-        if (comparison0 != 0) return comparison0;
-        return 0;
-    }
+        static int CompareVariant0(Variants.Exact left, Variants.Exact right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.TypeName, right.TypeName);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
 
-    private static int CompareReceiverResult(Variants.ReceiverResult left, Variants.ReceiverResult right)
-    {
-        return 0;
-    }
+        static int CompareVariant1(Variants.ReceiverResult left, Variants.ReceiverResult right)
+        {
+            return 0;
+        }
 
-    private static int CompareOptionOfElement(Variants.OptionOfElement left, Variants.OptionOfElement right)
-    {
-        return 0;
-    }
+        static int CompareVariant2(Variants.OptionOfElement left, Variants.OptionOfElement right)
+        {
+            return 0;
+        }
 
-    private static int CompareListOfNestedElement(Variants.ListOfNestedElement left, Variants.ListOfNestedElement right)
-    {
-        return 0;
+        static int CompareVariant3(Variants.ListOfNestedElement left, Variants.ListOfNestedElement right)
+        {
+            return 0;
+        }
     }
 
     public static ResultContract Exact(string typeName) => new Variants.Exact(typeName);

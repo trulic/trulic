@@ -91,7 +91,7 @@ namespace Snapshot.Parsers;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Method : IComparable<Method>
+public abstract record Method : global::System.IComparable<Method>
 {
     private Method() { }
 
@@ -130,7 +130,7 @@ public abstract record Method : IComparable<Method>
     }
 
 
-    public int CompareTo(Method? other)
+    int global::System.IComparable<Method>.CompareTo(Method? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -148,22 +148,22 @@ public abstract record Method : IComparable<Method>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Cash left, Variants.Cash right) => CompareCash(left, right),
-            (Variants.Card left, Variants.Card right) => CompareCard(left, right),
+            (Variants.Cash left, Variants.Cash right) => CompareVariant0(left, right),
+            (Variants.Card left, Variants.Card right) => CompareVariant1(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareCash(Variants.Cash left, Variants.Cash right)
-    {
-        return 0;
-    }
+        static int CompareVariant0(Variants.Cash left, Variants.Cash right)
+        {
+            return 0;
+        }
 
-    private static int CompareCard(Variants.Card left, Variants.Card right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Last4, right.Last4);
-        if (comparison0 != 0) return comparison0;
-        return 0;
+        static int CompareVariant1(Variants.Card left, Variants.Card right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Last4, right.Last4);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
     }
 
     public static readonly Method Cash = new Variants.Cash();
@@ -220,7 +220,7 @@ namespace Snapshot.Parsers;
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Line(
     Code Code,
-    long Qty) : IComparable<Line>
+    long Qty) : global::System.IComparable<Line>
 {
     public bool Equals(Line? other)
     {
@@ -246,7 +246,7 @@ public sealed record Line(
     }
 
 
-    public int CompareTo(Line? other)
+    int global::System.IComparable<Line>.CompareTo(Line? other)
     {
         if (other is null) return 1;
         var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Code, other.Code);
@@ -319,7 +319,7 @@ public sealed record Basket(
     Method Pay,
     DateTimeOffset PlacedAt,
     long Count,
-    long Capacity) : IComparable<Basket>
+    long Capacity) : global::System.IComparable<Basket>
 {
     private readonly DateTimeOffset __utc_PlacedAt = PlacedAt.ToUniversalTime();
     public DateTimeOffset PlacedAt { get => __utc_PlacedAt; init => __utc_PlacedAt = value.ToUniversalTime(); }
@@ -366,7 +366,7 @@ public sealed record Basket(
     }
 
 
-    public int CompareTo(Basket? other)
+    int global::System.IComparable<Basket>.CompareTo(Basket? other)
     {
         if (other is null) return 1;
         var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Owner, other.Owner);

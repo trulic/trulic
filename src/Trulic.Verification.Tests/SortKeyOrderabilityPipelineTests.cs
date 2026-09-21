@@ -27,18 +27,20 @@ public sealed class SortKeyOrderabilityPipelineTests : IDisposable
             module Test.SortKey
 
             shape Pair { A: Integer, B: Integer }
-            union Choice { First(Value: Pair), Last }
+            union Choice { First(A: Integer, B: Integer), Last }
 
-            pure ShapeOrder(): Integer
-              verify "shape fields" { () == 1 }
+            pure ShapeOrder(): Boolean
+              verify "later shape field" { () == true }
             {
-              return [Pair { A: 2, B: 0 }, Pair { A: 1, B: 9 }].sort(x => x)[0].A;
+              let sorted = [Pair { A: 1, B: 2 }, Pair { A: 1, B: 1 }].sort(x => x);
+              return sorted[0] == Pair { A: 1, B: 1 } && sorted[1] == Pair { A: 1, B: 2 };
             }
 
             pure UnionOrder(): Boolean
-              verify "variant then payload" { () == true }
+              verify "variant then later payload" { () == true }
             {
-              return [Choice.Last, Choice.First(Pair { A: 1, B: 9 })].sort(x => x)[0] == Choice.First(Pair { A: 1, B: 9 });
+              let sorted = [Choice.Last, Choice.First { A: 1, B: 2 }, Choice.First { A: 1, B: 1 }].sort(x => x);
+              return sorted[0] == Choice.First { A: 1, B: 1 } && sorted[1] == Choice.First { A: 1, B: 2 } && sorted[2] == Choice.Last;
             }
             """);
 

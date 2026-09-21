@@ -20,7 +20,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OverrideEffect : IComparable<OverrideEffect>
+public abstract record OverrideEffect : global::System.IComparable<OverrideEffect>
 {
     private OverrideEffect() { }
 
@@ -59,7 +59,7 @@ public abstract record OverrideEffect : IComparable<OverrideEffect>
     }
 
 
-    public int CompareTo(OverrideEffect? other)
+    int global::System.IComparable<OverrideEffect>.CompareTo(OverrideEffect? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -77,22 +77,22 @@ public abstract record OverrideEffect : IComparable<OverrideEffect>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Dropped left, Variants.Dropped right) => CompareDropped(left, right),
-            (Variants.Adjusted left, Variants.Adjusted right) => CompareAdjusted(left, right),
+            (Variants.Dropped left, Variants.Dropped right) => CompareVariant0(left, right),
+            (Variants.Adjusted left, Variants.Adjusted right) => CompareVariant1(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareDropped(Variants.Dropped left, Variants.Dropped right)
-    {
-        return 0;
-    }
+        static int CompareVariant0(Variants.Dropped left, Variants.Dropped right)
+        {
+            return 0;
+        }
 
-    private static int CompareAdjusted(Variants.Adjusted left, Variants.Adjusted right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Severity, right.Severity);
-        if (comparison0 != 0) return comparison0;
-        return 0;
+        static int CompareVariant1(Variants.Adjusted left, Variants.Adjusted right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Severity, right.Severity);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
     }
 
     public static readonly OverrideEffect Dropped = new Variants.Dropped();

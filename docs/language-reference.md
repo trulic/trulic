@@ -2737,16 +2737,18 @@ alone would have to say whether it means the key or the entry, and
 `containsKey` says which. Write `containsKey` for a key; `contains` takes an
 entry, which a map lambda is where you get one.
 
-Every map key must be orderable. Built-in runtime scalars are orderable except
+Every map key and every one-argument `sort` selector result must be orderable.
+Built-in runtime scalars are orderable except
 `Bytes`; `Locale`, `DayOfWeek`, `Zone`, `CalendarDuration`, `Collation`, and
 `ExternFault` are also orderless. A shape orders its fields lexicographically
 in declaration order. A union orders its variants in declaration order, then
 its payload fields recursively. Every nested field must be orderable. Entities,
 traits, `List`, `Option`, `Map`, and `Result` are not orderable. Analysis reports
-TRULIC2125 at the key type and names the first unsupported leaf. A generic type
-is judged with its concrete arguments; a bare type parameter has no ordering
-constraint and is refused. A map literal accepts a key expression because the
-explicit `Map<K, V>` constructor resolves it as a key, not a shape field.
+TRULIC2125 at the map key or sort selector and names the first unsupported
+leaf. A generic type is judged with its concrete arguments; a bare type
+parameter has no ordering constraint and is refused. A map literal accepts a
+key expression because the explicit `Map<K, V>` constructor resolves it as a
+key, not a shape field.
 
 ```trulic ignore
 // `inventory` is a Map<Sku, Integer> parameter supplied by the host
@@ -2855,6 +2857,11 @@ type. `slice` accepts numeric values that fill an `Integer` slot. `remove`
 accepts values that fill the map's declared key slot and keeps sibling aliases
 nominally distinct. `distinct` refuses an element type for which §3.7.5 does
 not declare equality.
+
+The one-argument `sort(key)` selector result follows the recursive orderability
+rule in §3.9.6. Analysis reports TRULIC2125 at an unsupported selector. The
+`sort(key, Collation)` overload instead requires a `String` selector and uses
+the supplied linguistic order.
 
 A `Zone` written as a `Zone.` path is the one receiver this table does not
 describe. `text` renders a zone. Every other member here is `TRULIC2110` on
@@ -5310,7 +5317,7 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 
 `==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`. A position with no expandable declared equality — a collection, envelope, union, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element.
 
-`<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. An operand of any other sort — a `String`, a `DateTime`, a shape, an entity, a list or a map — carries no ordering here. The claim is then **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types.
+`<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. A legal scalar or temporal ordering over another sort, such as `String` or `DateTime`, is **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types. An aggregate or container operand never reaches this tier: analysis reports TRULIC2126 before it creates an obligation.
 
 The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify`, `proof` or `conjecture` ROW states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is. A mismatched equality reports **TRULIC2116**. An ordering reports **TRULIC2117** over a governed scalar pair or **TRULIC2107** over a temporal one. Proof and conjecture comparands use the scope rules in §6.9.1 and §6.10. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
 

@@ -415,7 +415,7 @@ namespace P.Gen.B;
 
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Foo(
-    long N) : IComparable<Foo>
+    long N) : global::System.IComparable<Foo>
 {
     public bool Equals(Foo? other)
     {
@@ -438,7 +438,7 @@ public sealed record Foo(
     }
 
 
-    public int CompareTo(Foo? other)
+    int global::System.IComparable<Foo>.CompareTo(Foo? other)
     {
         if (other is null) return 1;
         var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.N, other.N);

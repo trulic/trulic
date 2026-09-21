@@ -17,7 +17,7 @@ public sealed record Product(
     decimal Price,
     Option<decimal> Discount,
     TrulicList<string> Tags,
-    TrulicMap<string, string> Attributes) : IComparable<Product>
+    TrulicMap<string, string> Attributes) : global::System.IComparable<Product>
 {
     public bool Equals(Product? other)
     {
@@ -52,7 +52,7 @@ public sealed record Product(
     }
 
 
-    public int CompareTo(Product? other)
+    int global::System.IComparable<Product>.CompareTo(Product? other)
     {
         if (other is null) return 1;
         var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Name, other.Name);

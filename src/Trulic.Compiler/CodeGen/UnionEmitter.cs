@@ -37,7 +37,7 @@ public static class UnionEmitter
         sb.Append(CommonEmitter.EmitXmlDocWithRemarks(doc, BuildRemarks(variants)));
         var baseTypes = new List<string>();
         if (isDomainEvent) baseTypes.Add("IDomainEvent");
-        baseTypes.Add($"IComparable<{name}{typeParamStr}>");
+        baseTypes.Add($"global::System.IComparable<{name}{typeParamStr}>");
         var baseList = $" : {string.Join(", ", baseTypes)}";
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public abstract record {name}{typeParamStr}{baseList}");
@@ -127,7 +127,7 @@ public static class UnionEmitter
         StringBuilder sb, string typeName, IReadOnlyList<UnionVariant> variants)
     {
         sb.AppendLine();
-        sb.AppendLine($"    public int CompareTo({typeName}? other)");
+        sb.AppendLine($"    int global::System.IComparable<{typeName}>.CompareTo({typeName}? other)");
         sb.AppendLine("    {");
         sb.AppendLine("        if (other is null) return 1;");
         sb.AppendLine("        var leftRank = this switch");
@@ -143,26 +143,30 @@ public static class UnionEmitter
         sb.AppendLine("        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;");
         sb.AppendLine("        return (this, other) switch");
         sb.AppendLine("        {");
-        foreach (var variant in variants)
-            sb.AppendLine($"            (Variants.{variant.Name} left, Variants.{variant.Name} right) => Compare{variant.Name}(left, right),");
-        sb.AppendLine("            _ => 0\n        };");
-        sb.AppendLine("    }");
-
-        foreach (var variant in variants)
+        for (var i = 0; i < variants.Count; i++)
         {
+            var variant = variants[i];
+            sb.AppendLine($"            (Variants.{variant.Name} left, Variants.{variant.Name} right) => CompareVariant{i}(left, right),");
+        }
+        sb.AppendLine("            _ => 0\n        };");
+
+        for (var variantIndex = 0; variantIndex < variants.Count; variantIndex++)
+        {
+            var variant = variants[variantIndex];
             sb.AppendLine();
-            sb.AppendLine($"    private static int Compare{variant.Name}(Variants.{variant.Name} left, Variants.{variant.Name} right)");
-            sb.AppendLine("    {");
+            sb.AppendLine($"        static int CompareVariant{variantIndex}(Variants.{variant.Name} left, Variants.{variant.Name} right)");
+            sb.AppendLine("        {");
             for (var i = 0; i < variant.Fields.Count; i++)
             {
                 var field = variant.Fields[i];
                 var local = $"comparison{i}";
-                sb.AppendLine($"        var {local} = {CommonEmitter.OrderingCall(null, $"left.{field.Name}", $"right.{field.Name}")};");
-                sb.AppendLine($"        if ({local} != 0) return {local};");
+                sb.AppendLine($"            var {local} = {CommonEmitter.OrderingCall(null, $"left.{field.Name}", $"right.{field.Name}")};");
+                sb.AppendLine($"            if ({local} != 0) return {local};");
             }
-            sb.AppendLine("        return 0;");
-            sb.AppendLine("    }");
+            sb.AppendLine("            return 0;");
+            sb.AppendLine("        }");
         }
+        sb.AppendLine("    }");
     }
 
     /// <summary>Build the parent type's <c>&lt;remarks&gt;</c> Variants

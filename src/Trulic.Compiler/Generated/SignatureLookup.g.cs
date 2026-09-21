@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record SignatureLookup : IComparable<SignatureLookup>
+public abstract record SignatureLookup : global::System.IComparable<SignatureLookup>
 {
     private SignatureLookup() { }
 
@@ -55,7 +55,7 @@ public abstract record SignatureLookup : IComparable<SignatureLookup>
     }
 
 
-    public int CompareTo(SignatureLookup? other)
+    int global::System.IComparable<SignatureLookup>.CompareTo(SignatureLookup? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -73,22 +73,22 @@ public abstract record SignatureLookup : IComparable<SignatureLookup>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Found left, Variants.Found right) => CompareFound(left, right),
-            (Variants.Unknown left, Variants.Unknown right) => CompareUnknown(left, right),
+            (Variants.Found left, Variants.Found right) => CompareVariant0(left, right),
+            (Variants.Unknown left, Variants.Unknown right) => CompareVariant1(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareFound(Variants.Found left, Variants.Found right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Value, right.Value);
-        if (comparison0 != 0) return comparison0;
-        return 0;
-    }
+        static int CompareVariant0(Variants.Found left, Variants.Found right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Value, right.Value);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
 
-    private static int CompareUnknown(Variants.Unknown left, Variants.Unknown right)
-    {
-        return 0;
+        static int CompareVariant1(Variants.Unknown left, Variants.Unknown right)
+        {
+            return 0;
+        }
     }
 
     public static SignatureLookup Found(IntrinsicSignature value) => new Variants.Found(value);

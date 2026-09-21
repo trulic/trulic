@@ -21,7 +21,7 @@ namespace Trulic.Compiler.Analysis.ObligationPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record TraceObligation : IComparable<TraceObligation>
+public abstract record TraceObligation : global::System.IComparable<TraceObligation>
 {
     private TraceObligation() { }
 
@@ -61,7 +61,7 @@ public abstract record TraceObligation : IComparable<TraceObligation>
     }
 
 
-    public int CompareTo(TraceObligation? other)
+    int global::System.IComparable<TraceObligation>.CompareTo(TraceObligation? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -81,28 +81,28 @@ public abstract record TraceObligation : IComparable<TraceObligation>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Satisfied left, Variants.Satisfied right) => CompareSatisfied(left, right),
-            (Variants.MissingHappyPath left, Variants.MissingHappyPath right) => CompareMissingHappyPath(left, right),
-            (Variants.InsufficientTraces left, Variants.InsufficientTraces right) => CompareInsufficientTraces(left, right),
+            (Variants.Satisfied left, Variants.Satisfied right) => CompareVariant0(left, right),
+            (Variants.MissingHappyPath left, Variants.MissingHappyPath right) => CompareVariant1(left, right),
+            (Variants.InsufficientTraces left, Variants.InsufficientTraces right) => CompareVariant2(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareSatisfied(Variants.Satisfied left, Variants.Satisfied right)
-    {
-        return 0;
-    }
+        static int CompareVariant0(Variants.Satisfied left, Variants.Satisfied right)
+        {
+            return 0;
+        }
 
-    private static int CompareMissingHappyPath(Variants.MissingHappyPath left, Variants.MissingHappyPath right)
-    {
-        return 0;
-    }
+        static int CompareVariant1(Variants.MissingHappyPath left, Variants.MissingHappyPath right)
+        {
+            return 0;
+        }
 
-    private static int CompareInsufficientTraces(Variants.InsufficientTraces left, Variants.InsufficientTraces right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Required, right.Required);
-        if (comparison0 != 0) return comparison0;
-        return 0;
+        static int CompareVariant2(Variants.InsufficientTraces left, Variants.InsufficientTraces right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Required, right.Required);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
     }
 
     public static readonly TraceObligation Satisfied = new Variants.Satisfied();

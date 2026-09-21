@@ -35,7 +35,7 @@ public static class ShapeEmitter
 
         // Base types (traits)
         var baseTypes = decl.TraitImpls.Select(t => EmittedTypeNames.ForTrait(t.Name)).ToList();
-        baseTypes.Add($"IComparable<{name}{typeParamStr}>");
+        baseTypes.Add($"global::System.IComparable<{name}{typeParamStr}>");
         var baseClause = baseTypes.Count > 0
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
@@ -83,7 +83,7 @@ public static class ShapeEmitter
         StringBuilder sb, string typeName, IReadOnlyList<FieldDecl> fields)
     {
         sb.AppendLine();
-        sb.AppendLine($"    public int CompareTo({typeName}? other)");
+        sb.AppendLine($"    int global::System.IComparable<{typeName}>.CompareTo({typeName}? other)");
         sb.AppendLine("    {");
         sb.AppendLine("        if (other is null) return 1;");
         for (var i = 0; i < fields.Count; i++)

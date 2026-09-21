@@ -18,7 +18,7 @@ namespace Snapshot.Events;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OrderEvent : IDomainEvent, IComparable<OrderEvent>
+public abstract record OrderEvent : IDomainEvent, global::System.IComparable<OrderEvent>
 {
     private OrderEvent() { }
 
@@ -59,7 +59,7 @@ public abstract record OrderEvent : IDomainEvent, IComparable<OrderEvent>
     }
 
 
-    public int CompareTo(OrderEvent? other)
+    int global::System.IComparable<OrderEvent>.CompareTo(OrderEvent? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -75,18 +75,18 @@ public abstract record OrderEvent : IDomainEvent, IComparable<OrderEvent>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.ItemAdded left, Variants.ItemAdded right) => CompareItemAdded(left, right),
+            (Variants.ItemAdded left, Variants.ItemAdded right) => CompareVariant0(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareItemAdded(Variants.ItemAdded left, Variants.ItemAdded right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Sku, right.Sku);
-        if (comparison0 != 0) return comparison0;
-        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Quantity, right.Quantity);
-        if (comparison1 != 0) return comparison1;
-        return 0;
+        static int CompareVariant0(Variants.ItemAdded left, Variants.ItemAdded right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Sku, right.Sku);
+            if (comparison0 != 0) return comparison0;
+            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Quantity, right.Quantity);
+            if (comparison1 != 0) return comparison1;
+            return 0;
+        }
     }
 
     public static OrderEvent ItemAdded(string sku, long quantity) => new Variants.ItemAdded(sku, quantity);

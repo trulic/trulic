@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record ReceiverContract : IComparable<ReceiverContract>
+public abstract record ReceiverContract : global::System.IComparable<ReceiverContract>
 {
     private ReceiverContract() { }
 
@@ -59,7 +59,7 @@ public abstract record ReceiverContract : IComparable<ReceiverContract>
     }
 
 
-    public int CompareTo(ReceiverContract? other)
+    int global::System.IComparable<ReceiverContract>.CompareTo(ReceiverContract? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -81,34 +81,34 @@ public abstract record ReceiverContract : IComparable<ReceiverContract>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Exact left, Variants.Exact right) => CompareExact(left, right),
-            (Variants.ListReceiver left, Variants.ListReceiver right) => CompareListReceiver(left, right),
-            (Variants.NestedListReceiver left, Variants.NestedListReceiver right) => CompareNestedListReceiver(left, right),
-            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareMapReceiver(left, right),
+            (Variants.Exact left, Variants.Exact right) => CompareVariant0(left, right),
+            (Variants.ListReceiver left, Variants.ListReceiver right) => CompareVariant1(left, right),
+            (Variants.NestedListReceiver left, Variants.NestedListReceiver right) => CompareVariant2(left, right),
+            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareVariant3(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareExact(Variants.Exact left, Variants.Exact right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.TypeName, right.TypeName);
-        if (comparison0 != 0) return comparison0;
-        return 0;
-    }
+        static int CompareVariant0(Variants.Exact left, Variants.Exact right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.TypeName, right.TypeName);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
 
-    private static int CompareListReceiver(Variants.ListReceiver left, Variants.ListReceiver right)
-    {
-        return 0;
-    }
+        static int CompareVariant1(Variants.ListReceiver left, Variants.ListReceiver right)
+        {
+            return 0;
+        }
 
-    private static int CompareNestedListReceiver(Variants.NestedListReceiver left, Variants.NestedListReceiver right)
-    {
-        return 0;
-    }
+        static int CompareVariant2(Variants.NestedListReceiver left, Variants.NestedListReceiver right)
+        {
+            return 0;
+        }
 
-    private static int CompareMapReceiver(Variants.MapReceiver left, Variants.MapReceiver right)
-    {
-        return 0;
+        static int CompareVariant3(Variants.MapReceiver left, Variants.MapReceiver right)
+        {
+            return 0;
+        }
     }
 
     public static ReceiverContract Exact(string typeName) => new Variants.Exact(typeName);

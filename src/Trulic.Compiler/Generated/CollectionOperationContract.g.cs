@@ -14,7 +14,7 @@ public sealed record CollectionOperationContract(
     long Arity,
     CallbackContract Callback,
     CollectionResultContract Returns,
-    bool AllowsProperty) : IComparable<CollectionOperationContract>
+    bool AllowsProperty) : global::System.IComparable<CollectionOperationContract>
 {
     public bool Equals(CollectionOperationContract? other)
     {
@@ -49,7 +49,7 @@ public sealed record CollectionOperationContract(
     }
 
 
-    public int CompareTo(CollectionOperationContract? other)
+    int global::System.IComparable<CollectionOperationContract>.CompareTo(CollectionOperationContract? other)
     {
         if (other is null) return 1;
         var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Receiver, other.Receiver);

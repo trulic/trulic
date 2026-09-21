@@ -19,7 +19,7 @@ namespace Snapshot.Projections;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record CounterEvent : IComparable<CounterEvent>
+public abstract record CounterEvent : global::System.IComparable<CounterEvent>
 {
     private CounterEvent() { }
 
@@ -58,7 +58,7 @@ public abstract record CounterEvent : IComparable<CounterEvent>
     }
 
 
-    public int CompareTo(CounterEvent? other)
+    int global::System.IComparable<CounterEvent>.CompareTo(CounterEvent? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -76,22 +76,22 @@ public abstract record CounterEvent : IComparable<CounterEvent>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Incremented left, Variants.Incremented right) => CompareIncremented(left, right),
-            (Variants.Reset left, Variants.Reset right) => CompareReset(left, right),
+            (Variants.Incremented left, Variants.Incremented right) => CompareVariant0(left, right),
+            (Variants.Reset left, Variants.Reset right) => CompareVariant1(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareIncremented(Variants.Incremented left, Variants.Incremented right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.By, right.By);
-        if (comparison0 != 0) return comparison0;
-        return 0;
-    }
+        static int CompareVariant0(Variants.Incremented left, Variants.Incremented right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.By, right.By);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
 
-    private static int CompareReset(Variants.Reset left, Variants.Reset right)
-    {
-        return 0;
+        static int CompareVariant1(Variants.Reset left, Variants.Reset right)
+        {
+            return 0;
+        }
     }
 
     public static CounterEvent Incremented(long by) => new Variants.Incremented(by);
@@ -147,7 +147,7 @@ namespace Snapshot.Projections;
 
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Counter(
-    long Total) : IComparable<Counter>
+    long Total) : global::System.IComparable<Counter>
 {
     public bool Equals(Counter? other)
     {
@@ -170,7 +170,7 @@ public sealed record Counter(
     }
 
 
-    public int CompareTo(Counter? other)
+    int global::System.IComparable<Counter>.CompareTo(Counter? other)
     {
         if (other is null) return 1;
         var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Total, other.Total);

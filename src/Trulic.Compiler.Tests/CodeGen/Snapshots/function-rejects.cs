@@ -18,7 +18,7 @@ namespace Snapshot.Functions;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record DivisionError : IComparable<DivisionError>
+public abstract record DivisionError : global::System.IComparable<DivisionError>
 {
     private DivisionError() { }
 
@@ -56,7 +56,7 @@ public abstract record DivisionError : IComparable<DivisionError>
     }
 
 
-    public int CompareTo(DivisionError? other)
+    int global::System.IComparable<DivisionError>.CompareTo(DivisionError? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -72,16 +72,16 @@ public abstract record DivisionError : IComparable<DivisionError>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.DivideByZero left, Variants.DivideByZero right) => CompareDivideByZero(left, right),
+            (Variants.DivideByZero left, Variants.DivideByZero right) => CompareVariant0(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareDivideByZero(Variants.DivideByZero left, Variants.DivideByZero right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Attempted, right.Attempted);
-        if (comparison0 != 0) return comparison0;
-        return 0;
+        static int CompareVariant0(Variants.DivideByZero left, Variants.DivideByZero right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Attempted, right.Attempted);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
     }
 
     public static DivisionError DivideByZero(long attempted) => new Variants.DivideByZero(attempted);

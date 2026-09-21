@@ -20,7 +20,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record RenderedSeverity : IComparable<RenderedSeverity>
+public abstract record RenderedSeverity : global::System.IComparable<RenderedSeverity>
 {
     private RenderedSeverity() { }
 
@@ -37,7 +37,7 @@ public abstract record RenderedSeverity : IComparable<RenderedSeverity>
     }
 
 
-    public int CompareTo(RenderedSeverity? other)
+    int global::System.IComparable<RenderedSeverity>.CompareTo(RenderedSeverity? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -57,26 +57,26 @@ public abstract record RenderedSeverity : IComparable<RenderedSeverity>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Error left, Variants.Error right) => CompareError(left, right),
-            (Variants.Warning left, Variants.Warning right) => CompareWarning(left, right),
-            (Variants.Info left, Variants.Info right) => CompareInfo(left, right),
+            (Variants.Error left, Variants.Error right) => CompareVariant0(left, right),
+            (Variants.Warning left, Variants.Warning right) => CompareVariant1(left, right),
+            (Variants.Info left, Variants.Info right) => CompareVariant2(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareError(Variants.Error left, Variants.Error right)
-    {
-        return 0;
-    }
+        static int CompareVariant0(Variants.Error left, Variants.Error right)
+        {
+            return 0;
+        }
 
-    private static int CompareWarning(Variants.Warning left, Variants.Warning right)
-    {
-        return 0;
-    }
+        static int CompareVariant1(Variants.Warning left, Variants.Warning right)
+        {
+            return 0;
+        }
 
-    private static int CompareInfo(Variants.Info left, Variants.Info right)
-    {
-        return 0;
+        static int CompareVariant2(Variants.Info left, Variants.Info right)
+        {
+            return 0;
+        }
     }
 
     public static readonly RenderedSeverity Error = new Variants.Error();

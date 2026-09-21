@@ -13,13 +13,15 @@ internal sealed record OrderabilityResult(bool IsOrderable, string? Reason)
 internal static class Orderability
 {
     public static OrderabilityResult Of(BoundType type, ModuleAnalysis analysis) =>
-        Of(type, analysis, analysis.VariantInjectionScope(), new HashSet<string>(StringComparer.Ordinal));
+        Of(type, analysis, analysis.VariantInjectionScope(),
+            new HashSet<string>(StringComparer.Ordinal), classifyArguments: false);
 
     private static OrderabilityResult Of(
         BoundType type,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope,
-        HashSet<string> visiting)
+        HashSet<string> visiting,
+        bool classifyArguments)
     {
         if (type.Identity is BoundTypeIdentity.TypeParameter unresolvedParameter)
             return new(false, $"type parameter `{unresolvedParameter.Name}` has no ordering constraint");
@@ -35,7 +37,7 @@ internal static class Orderability
                 : new(false, $"`{builtIn.Name}` is not orderable");
         }
 
-        var visitKey = VisitKey(resolved);
+        var visitKey = VisitKey(resolved, analysis, injectionScope, classifyArguments);
         if (!visiting.Add(visitKey))
             return OrderabilityResult.Orderable;
 
@@ -49,7 +51,7 @@ internal static class Orderability
             case ShapeDecl shape:
                 result = Fields(
                     shape.Fields, shape.TypeParams, "field", resolved,
-                    analysis, injectionScope, visiting);
+                    analysis, injectionScope, visiting, classifyArguments);
                 break;
             case UnionDecl:
             case ErrorDecl:
@@ -58,7 +60,7 @@ internal static class Orderability
                     ? new(false, $"`{resolved.Type.Format()}` has no variant domain")
                     : Variants(
                         domain.EffectiveVariants, domain.TypeParameters,
-                        resolved, analysis, injectionScope, visiting);
+                        resolved, analysis, injectionScope, visiting, classifyArguments);
                 break;
             case EntityDecl:
                 result = new(false, $"entity `{resolved.Type.Format()}` is not orderable");
@@ -75,8 +77,24 @@ internal static class Orderability
         return result;
     }
 
-    private static string VisitKey(BoundType type) =>
-        $"{type.Identity}|{string.Join(",", type.TypeArguments.Select(argument => argument.Identity))}";
+    private static string VisitKey(
+        BoundType type,
+        ModuleAnalysis analysis,
+        VariantDomains.InjectionScope injectionScope,
+        bool classifyArguments)
+    {
+        // Recursive generic spellings can grow forever, while orderability only
+        // changes when an argument's eligibility changes. The identity guard
+        // bounds the subsidiary classification that computes those states.
+        var arguments = classifyArguments
+            ? type.TypeArguments.Select(argument => argument.Identity.ToString())
+            : type.TypeArguments.Select(argument =>
+                Of(argument, analysis, injectionScope,
+                    new HashSet<string>(StringComparer.Ordinal), classifyArguments: true).IsOrderable
+                    ? "orderable"
+                    : "unorderable");
+        return $"{type.Identity}|{string.Join(",", arguments)}";
+    }
 
     private static OrderabilityResult Variants(
         IReadOnlyList<UnionVariant> variants,
@@ -84,13 +102,14 @@ internal static class Orderability
         BoundType owner,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope,
-        HashSet<string> visiting)
+        HashSet<string> visiting,
+        bool classifyArguments)
     {
         foreach (var variant in variants)
         {
             var result = Fields(
                 variant.Fields, typeParameters, $"variant `{variant.Name}` field", owner,
-                analysis, injectionScope, visiting);
+                analysis, injectionScope, visiting, classifyArguments);
             if (!result.IsOrderable) return result;
         }
         return OrderabilityResult.Orderable;
@@ -103,7 +122,8 @@ internal static class Orderability
         BoundType owner,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope,
-        HashSet<string> visiting)
+        HashSet<string> visiting,
+        bool classifyArguments)
     {
         var substitutions = typeParameters
             .Select((name, index) => (name, type: index < owner.TypeArguments.Count
@@ -116,7 +136,7 @@ internal static class Orderability
             if (bound is null)
                 return new(false, $"{label} `{field.Name}` has unresolved type `{field.Type.Format()}`");
             bound = Substitute(bound, substitutions);
-            var result = Of(bound, analysis, injectionScope, visiting);
+            var result = Of(bound, analysis, injectionScope, visiting, classifyArguments);
             if (!result.IsOrderable)
                 return new(false, $"{label} `{field.Name}` has type `{bound.Type.Format()}`, and {result.Reason}");
         }

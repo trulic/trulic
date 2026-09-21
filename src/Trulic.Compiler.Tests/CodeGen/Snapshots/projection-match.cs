@@ -22,7 +22,7 @@ namespace Test.ProjectionMatch;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Grade : IComparable<Grade>
+public abstract record Grade : global::System.IComparable<Grade>
 {
     private Grade() { }
 
@@ -38,7 +38,7 @@ public abstract record Grade : IComparable<Grade>
     }
 
 
-    public int CompareTo(Grade? other)
+    int global::System.IComparable<Grade>.CompareTo(Grade? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -56,20 +56,20 @@ public abstract record Grade : IComparable<Grade>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Pass left, Variants.Pass right) => ComparePass(left, right),
-            (Variants.Fail left, Variants.Fail right) => CompareFail(left, right),
+            (Variants.Pass left, Variants.Pass right) => CompareVariant0(left, right),
+            (Variants.Fail left, Variants.Fail right) => CompareVariant1(left, right),
             _ => 0
         };
-    }
 
-    private static int ComparePass(Variants.Pass left, Variants.Pass right)
-    {
-        return 0;
-    }
+        static int CompareVariant0(Variants.Pass left, Variants.Pass right)
+        {
+            return 0;
+        }
 
-    private static int CompareFail(Variants.Fail left, Variants.Fail right)
-    {
-        return 0;
+        static int CompareVariant1(Variants.Fail left, Variants.Fail right)
+        {
+            return 0;
+        }
     }
 
     public static readonly Grade Pass = new Variants.Pass();
@@ -128,7 +128,7 @@ namespace Test.ProjectionMatch;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Phase : IComparable<Phase>
+public abstract record Phase : global::System.IComparable<Phase>
 {
     private Phase() { }
 
@@ -144,7 +144,7 @@ public abstract record Phase : IComparable<Phase>
     }
 
 
-    public int CompareTo(Phase? other)
+    int global::System.IComparable<Phase>.CompareTo(Phase? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -162,20 +162,20 @@ public abstract record Phase : IComparable<Phase>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Open left, Variants.Open right) => CompareOpen(left, right),
-            (Variants.Closed left, Variants.Closed right) => CompareClosed(left, right),
+            (Variants.Open left, Variants.Open right) => CompareVariant0(left, right),
+            (Variants.Closed left, Variants.Closed right) => CompareVariant1(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareOpen(Variants.Open left, Variants.Open right)
-    {
-        return 0;
-    }
+        static int CompareVariant0(Variants.Open left, Variants.Open right)
+        {
+            return 0;
+        }
 
-    private static int CompareClosed(Variants.Closed left, Variants.Closed right)
-    {
-        return 0;
+        static int CompareVariant1(Variants.Closed left, Variants.Closed right)
+        {
+            return 0;
+        }
     }
 
     public static readonly Phase Open = new Variants.Open();
@@ -234,7 +234,7 @@ namespace Test.ProjectionMatch;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record ReviewEvent : IComparable<ReviewEvent>
+public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
 {
     private ReviewEvent() { }
 
@@ -348,7 +348,7 @@ public abstract record ReviewEvent : IComparable<ReviewEvent>
     }
 
 
-    public int CompareTo(ReviewEvent? other)
+    int global::System.IComparable<ReviewEvent>.CompareTo(ReviewEvent? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -372,48 +372,48 @@ public abstract record ReviewEvent : IComparable<ReviewEvent>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Scored left, Variants.Scored right) => CompareScored(left, right),
-            (Variants.Weighted left, Variants.Weighted right) => CompareWeighted(left, right),
-            (Variants.Tabled left, Variants.Tabled right) => CompareTabled(left, right),
-            (Variants.Bound left, Variants.Bound right) => CompareBound(left, right),
-            (Variants.Closed left, Variants.Closed right) => CompareClosed(left, right),
+            (Variants.Scored left, Variants.Scored right) => CompareVariant0(left, right),
+            (Variants.Weighted left, Variants.Weighted right) => CompareVariant1(left, right),
+            (Variants.Tabled left, Variants.Tabled right) => CompareVariant2(left, right),
+            (Variants.Bound left, Variants.Bound right) => CompareVariant3(left, right),
+            (Variants.Closed left, Variants.Closed right) => CompareVariant4(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareScored(Variants.Scored left, Variants.Scored right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
-        if (comparison0 != 0) return comparison0;
-        return 0;
-    }
+        static int CompareVariant0(Variants.Scored left, Variants.Scored right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
 
-    private static int CompareWeighted(Variants.Weighted left, Variants.Weighted right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
-        if (comparison0 != 0) return comparison0;
-        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Weight, right.Weight);
-        if (comparison1 != 0) return comparison1;
-        return 0;
-    }
+        static int CompareVariant1(Variants.Weighted left, Variants.Weighted right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            if (comparison0 != 0) return comparison0;
+            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Weight, right.Weight);
+            if (comparison1 != 0) return comparison1;
+            return 0;
+        }
 
-    private static int CompareTabled(Variants.Tabled left, Variants.Tabled right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
-        if (comparison0 != 0) return comparison0;
-        return 0;
-    }
+        static int CompareVariant2(Variants.Tabled left, Variants.Tabled right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
 
-    private static int CompareBound(Variants.Bound left, Variants.Bound right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
-        if (comparison0 != 0) return comparison0;
-        return 0;
-    }
+        static int CompareVariant3(Variants.Bound left, Variants.Bound right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
 
-    private static int CompareClosed(Variants.Closed left, Variants.Closed right)
-    {
-        return 0;
+        static int CompareVariant4(Variants.Closed left, Variants.Closed right)
+        {
+            return 0;
+        }
     }
 
     public static ReviewEvent Scored(Grade g) => new Variants.Scored(g);
@@ -525,7 +525,7 @@ namespace Test.ProjectionMatch;
 public sealed record Tally(
     long Passed,
     long Failed,
-    Phase Stage) : IComparable<Tally>
+    Phase Stage) : global::System.IComparable<Tally>
 {
     public bool Equals(Tally? other)
     {
@@ -554,7 +554,7 @@ public sealed record Tally(
     }
 
 
-    public int CompareTo(Tally? other)
+    int global::System.IComparable<Tally>.CompareTo(Tally? other)
     {
         if (other is null) return 1;
         var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Passed, other.Passed);

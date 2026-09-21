@@ -18,7 +18,7 @@ namespace Snapshot.Events;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OrderEvent : IDomainEvent, IComparable<OrderEvent>
+public abstract record OrderEvent : IDomainEvent, global::System.IComparable<OrderEvent>
 {
     private OrderEvent() { }
 
@@ -56,7 +56,7 @@ public abstract record OrderEvent : IDomainEvent, IComparable<OrderEvent>
     }
 
 
-    public int CompareTo(OrderEvent? other)
+    int global::System.IComparable<OrderEvent>.CompareTo(OrderEvent? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -72,16 +72,16 @@ public abstract record OrderEvent : IDomainEvent, IComparable<OrderEvent>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.OrderConfirmed left, Variants.OrderConfirmed right) => CompareOrderConfirmed(left, right),
+            (Variants.OrderConfirmed left, Variants.OrderConfirmed right) => CompareVariant0(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareOrderConfirmed(Variants.OrderConfirmed left, Variants.OrderConfirmed right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.OrderId, right.OrderId);
-        if (comparison0 != 0) return comparison0;
-        return 0;
+        static int CompareVariant0(Variants.OrderConfirmed left, Variants.OrderConfirmed right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.OrderId, right.OrderId);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
     }
 
     public static OrderEvent OrderConfirmed(string orderId) => new Variants.OrderConfirmed(orderId);
@@ -137,7 +137,7 @@ namespace Snapshot.Events;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OrderError : IComparable<OrderError>
+public abstract record OrderError : global::System.IComparable<OrderError>
 {
     private OrderError() { }
 
@@ -152,7 +152,7 @@ public abstract record OrderError : IComparable<OrderError>
     }
 
 
-    public int CompareTo(OrderError? other)
+    int global::System.IComparable<OrderError>.CompareTo(OrderError? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -168,14 +168,14 @@ public abstract record OrderError : IComparable<OrderError>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.AlreadyConfirmed left, Variants.AlreadyConfirmed right) => CompareAlreadyConfirmed(left, right),
+            (Variants.AlreadyConfirmed left, Variants.AlreadyConfirmed right) => CompareVariant0(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareAlreadyConfirmed(Variants.AlreadyConfirmed left, Variants.AlreadyConfirmed right)
-    {
-        return 0;
+        static int CompareVariant0(Variants.AlreadyConfirmed left, Variants.AlreadyConfirmed right)
+        {
+            return 0;
+        }
     }
 
     public static readonly OrderError AlreadyConfirmed = new Variants.AlreadyConfirmed();

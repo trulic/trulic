@@ -19,7 +19,7 @@ namespace Snapshot.RejectingProjections;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record LedgerEvent : IComparable<LedgerEvent>
+public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
 {
     private LedgerEvent() { }
 
@@ -81,7 +81,7 @@ public abstract record LedgerEvent : IComparable<LedgerEvent>
     }
 
 
-    public int CompareTo(LedgerEvent? other)
+    int global::System.IComparable<LedgerEvent>.CompareTo(LedgerEvent? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -99,24 +99,24 @@ public abstract record LedgerEvent : IComparable<LedgerEvent>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Deposited left, Variants.Deposited right) => CompareDeposited(left, right),
-            (Variants.Withdrawn left, Variants.Withdrawn right) => CompareWithdrawn(left, right),
+            (Variants.Deposited left, Variants.Deposited right) => CompareVariant0(left, right),
+            (Variants.Withdrawn left, Variants.Withdrawn right) => CompareVariant1(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareDeposited(Variants.Deposited left, Variants.Deposited right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Amount, right.Amount);
-        if (comparison0 != 0) return comparison0;
-        return 0;
-    }
+        static int CompareVariant0(Variants.Deposited left, Variants.Deposited right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Amount, right.Amount);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
 
-    private static int CompareWithdrawn(Variants.Withdrawn left, Variants.Withdrawn right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Amount, right.Amount);
-        if (comparison0 != 0) return comparison0;
-        return 0;
+        static int CompareVariant1(Variants.Withdrawn left, Variants.Withdrawn right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Amount, right.Amount);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
     }
 
     public static LedgerEvent Deposited(long amount) => new Variants.Deposited(amount);
@@ -186,7 +186,7 @@ namespace Snapshot.RejectingProjections;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record LedgerError : IComparable<LedgerError>
+public abstract record LedgerError : global::System.IComparable<LedgerError>
 {
     private LedgerError() { }
 
@@ -224,7 +224,7 @@ public abstract record LedgerError : IComparable<LedgerError>
     }
 
 
-    public int CompareTo(LedgerError? other)
+    int global::System.IComparable<LedgerError>.CompareTo(LedgerError? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -240,16 +240,16 @@ public abstract record LedgerError : IComparable<LedgerError>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Overdrawn left, Variants.Overdrawn right) => CompareOverdrawn(left, right),
+            (Variants.Overdrawn left, Variants.Overdrawn right) => CompareVariant0(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareOverdrawn(Variants.Overdrawn left, Variants.Overdrawn right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Attempted, right.Attempted);
-        if (comparison0 != 0) return comparison0;
-        return 0;
+        static int CompareVariant0(Variants.Overdrawn left, Variants.Overdrawn right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Attempted, right.Attempted);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
     }
 
     public static LedgerError Overdrawn(long attempted) => new Variants.Overdrawn(attempted);
@@ -270,7 +270,7 @@ namespace Snapshot.RejectingProjections;
 
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Ledger(
-    long Balance) : IComparable<Ledger>
+    long Balance) : global::System.IComparable<Ledger>
 {
     public bool Equals(Ledger? other)
     {
@@ -293,7 +293,7 @@ public sealed record Ledger(
     }
 
 
-    public int CompareTo(Ledger? other)
+    int global::System.IComparable<Ledger>.CompareTo(Ledger? other)
     {
         if (other is null) return 1;
         var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Balance, other.Balance);

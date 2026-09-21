@@ -20,7 +20,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record LiteralPatternFit : IComparable<LiteralPatternFit>
+public abstract record LiteralPatternFit : global::System.IComparable<LiteralPatternFit>
 {
     private LiteralPatternFit() { }
 
@@ -37,7 +37,7 @@ public abstract record LiteralPatternFit : IComparable<LiteralPatternFit>
     }
 
 
-    public int CompareTo(LiteralPatternFit? other)
+    int global::System.IComparable<LiteralPatternFit>.CompareTo(LiteralPatternFit? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -57,26 +57,26 @@ public abstract record LiteralPatternFit : IComparable<LiteralPatternFit>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Compatible left, Variants.Compatible right) => CompareCompatible(left, right),
-            (Variants.Incompatible left, Variants.Incompatible right) => CompareIncompatible(left, right),
-            (Variants.Undetermined left, Variants.Undetermined right) => CompareUndetermined(left, right),
+            (Variants.Compatible left, Variants.Compatible right) => CompareVariant0(left, right),
+            (Variants.Incompatible left, Variants.Incompatible right) => CompareVariant1(left, right),
+            (Variants.Undetermined left, Variants.Undetermined right) => CompareVariant2(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareCompatible(Variants.Compatible left, Variants.Compatible right)
-    {
-        return 0;
-    }
+        static int CompareVariant0(Variants.Compatible left, Variants.Compatible right)
+        {
+            return 0;
+        }
 
-    private static int CompareIncompatible(Variants.Incompatible left, Variants.Incompatible right)
-    {
-        return 0;
-    }
+        static int CompareVariant1(Variants.Incompatible left, Variants.Incompatible right)
+        {
+            return 0;
+        }
 
-    private static int CompareUndetermined(Variants.Undetermined left, Variants.Undetermined right)
-    {
-        return 0;
+        static int CompareVariant2(Variants.Undetermined left, Variants.Undetermined right)
+        {
+            return 0;
+        }
     }
 
     public static readonly LiteralPatternFit Compatible = new Variants.Compatible();

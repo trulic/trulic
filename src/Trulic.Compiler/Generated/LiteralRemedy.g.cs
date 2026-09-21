@@ -27,7 +27,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record LiteralRemedy : IComparable<LiteralRemedy>
+public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
 {
     private LiteralRemedy() { }
 
@@ -44,7 +44,7 @@ public abstract record LiteralRemedy : IComparable<LiteralRemedy>
     }
 
 
-    public int CompareTo(LiteralRemedy? other)
+    int global::System.IComparable<LiteralRemedy>.CompareTo(LiteralRemedy? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -64,26 +64,26 @@ public abstract record LiteralRemedy : IComparable<LiteralRemedy>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.LiteralOrComparison left, Variants.LiteralOrComparison right) => CompareLiteralOrComparison(left, right),
-            (Variants.LiteralOnly left, Variants.LiteralOnly right) => CompareLiteralOnly(left, right),
-            (Variants.NoLiteral left, Variants.NoLiteral right) => CompareNoLiteral(left, right),
+            (Variants.LiteralOrComparison left, Variants.LiteralOrComparison right) => CompareVariant0(left, right),
+            (Variants.LiteralOnly left, Variants.LiteralOnly right) => CompareVariant1(left, right),
+            (Variants.NoLiteral left, Variants.NoLiteral right) => CompareVariant2(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareLiteralOrComparison(Variants.LiteralOrComparison left, Variants.LiteralOrComparison right)
-    {
-        return 0;
-    }
+        static int CompareVariant0(Variants.LiteralOrComparison left, Variants.LiteralOrComparison right)
+        {
+            return 0;
+        }
 
-    private static int CompareLiteralOnly(Variants.LiteralOnly left, Variants.LiteralOnly right)
-    {
-        return 0;
-    }
+        static int CompareVariant1(Variants.LiteralOnly left, Variants.LiteralOnly right)
+        {
+            return 0;
+        }
 
-    private static int CompareNoLiteral(Variants.NoLiteral left, Variants.NoLiteral right)
-    {
-        return 0;
+        static int CompareVariant2(Variants.NoLiteral left, Variants.NoLiteral right)
+        {
+            return 0;
+        }
     }
 
     public static readonly LiteralRemedy LiteralOrComparison = new Variants.LiteralOrComparison();

@@ -90,6 +90,59 @@ public sealed class OrderabilityAnalyzerTests
         Assert.Contains("`List` is not orderable", diagnostic.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void PhantomRecursiveGenericGrowth_TerminatesWithoutInspectingUnusedArguments()
+    {
+        var diagnostics = Analyze("""
+            module Test.PhantomGrowth
+            union Nest<T> { End, More(Next: Nest<Option<T>>) }
+            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.length; }
+            """);
+
+        Assert.DoesNotContain(diagnostics, diagnostic =>
+            diagnostic.Code == DiagnosticCodes.UnorderableKey);
+    }
+
+    [Fact]
+    public void RecursiveGenericGrowth_RejectsAnUnsupportedObservedArgument()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Test.ObservedGrowth
+            union Nest<T> { End, More(Value: T, Next: Nest<Option<T>>) }
+            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.length; }
+            """), candidate => candidate.Code == DiagnosticCodes.UnorderableKey);
+
+        Assert.Contains("Option<Integer>", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RecursiveGenericPermutation_InspectsEveryObservedPosition()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Test.Permutation
+            union Nest<T, U> { End, More(Value: T, Next: Nest<U, T>) }
+            pure F(value: Map<Nest<Integer, List<Integer>>, Integer>): Integer { return value.length; }
+            """), candidate => candidate.Code == DiagnosticCodes.UnorderableKey);
+
+        Assert.Contains("List<Integer>", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RecursiveGenericGrowth_DoesNotCollapseChangedArgumentEligibility()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Test.EligibilityGrowth
+            shape Box<T> { Value: T }
+            union Nest<A, B> {
+              End
+              More(Value: A, Next: Nest<Box<B>, Option<A>>)
+            }
+            trait Contract { Values: Map<Nest<Integer, Integer>, Integer> }
+            """), candidate => candidate.Code == DiagnosticCodes.UnorderableKey);
+
+        Assert.Contains("Option<Integer>", diagnostic.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("Option<Integer>")]
     [InlineData("List<Integer>")]

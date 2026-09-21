@@ -91,7 +91,7 @@ namespace Snapshot.EmitOutcomes;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OrderEvent : IDomainEvent, IComparable<OrderEvent>
+public abstract record OrderEvent : IDomainEvent, global::System.IComparable<OrderEvent>
 {
     private OrderEvent() { }
 
@@ -156,7 +156,7 @@ public abstract record OrderEvent : IDomainEvent, IComparable<OrderEvent>
     }
 
 
-    public int CompareTo(OrderEvent? other)
+    int global::System.IComparable<OrderEvent>.CompareTo(OrderEvent? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -174,26 +174,26 @@ public abstract record OrderEvent : IDomainEvent, IComparable<OrderEvent>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Submitted left, Variants.Submitted right) => CompareSubmitted(left, right),
-            (Variants.Reserved left, Variants.Reserved right) => CompareReserved(left, right),
+            (Variants.Submitted left, Variants.Submitted right) => CompareVariant0(left, right),
+            (Variants.Reserved left, Variants.Reserved right) => CompareVariant1(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareSubmitted(Variants.Submitted left, Variants.Submitted right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.OrderId, right.OrderId);
-        if (comparison0 != 0) return comparison0;
-        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Total, right.Total);
-        if (comparison1 != 0) return comparison1;
-        return 0;
-    }
+        static int CompareVariant0(Variants.Submitted left, Variants.Submitted right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.OrderId, right.OrderId);
+            if (comparison0 != 0) return comparison0;
+            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Total, right.Total);
+            if (comparison1 != 0) return comparison1;
+            return 0;
+        }
 
-    private static int CompareReserved(Variants.Reserved left, Variants.Reserved right)
-    {
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.OrderId, right.OrderId);
-        if (comparison0 != 0) return comparison0;
-        return 0;
+        static int CompareVariant1(Variants.Reserved left, Variants.Reserved right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.OrderId, right.OrderId);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
     }
 
     public static OrderEvent Submitted(string orderId, long total) => new Variants.Submitted(orderId, total);
@@ -271,7 +271,7 @@ namespace Snapshot.EmitOutcomes;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OrderError : IComparable<OrderError>
+public abstract record OrderError : global::System.IComparable<OrderError>
 {
     private OrderError() { }
 
@@ -286,7 +286,7 @@ public abstract record OrderError : IComparable<OrderError>
     }
 
 
-    public int CompareTo(OrderError? other)
+    int global::System.IComparable<OrderError>.CompareTo(OrderError? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -302,14 +302,14 @@ public abstract record OrderError : IComparable<OrderError>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.NotDraft left, Variants.NotDraft right) => CompareNotDraft(left, right),
+            (Variants.NotDraft left, Variants.NotDraft right) => CompareVariant0(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareNotDraft(Variants.NotDraft left, Variants.NotDraft right)
-    {
-        return 0;
+        static int CompareVariant0(Variants.NotDraft left, Variants.NotDraft right)
+        {
+            return 0;
+        }
     }
 
     public static readonly OrderError NotDraft = new Variants.NotDraft();
@@ -331,7 +331,7 @@ namespace Snapshot.EmitOutcomes;
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Receipt(
     string OrderId,
-    long Total) : IComparable<Receipt>
+    long Total) : global::System.IComparable<Receipt>
 {
     public bool Equals(Receipt? other)
     {
@@ -357,7 +357,7 @@ public sealed record Receipt(
     }
 
 
-    public int CompareTo(Receipt? other)
+    int global::System.IComparable<Receipt>.CompareTo(Receipt? other)
     {
         if (other is null) return 1;
         var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.OrderId, other.OrderId);

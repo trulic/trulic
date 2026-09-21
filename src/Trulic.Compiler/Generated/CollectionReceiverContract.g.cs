@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record CollectionReceiverContract : IComparable<CollectionReceiverContract>
+public abstract record CollectionReceiverContract : global::System.IComparable<CollectionReceiverContract>
 {
     private CollectionReceiverContract() { }
 
@@ -36,7 +36,7 @@ public abstract record CollectionReceiverContract : IComparable<CollectionReceiv
     }
 
 
-    public int CompareTo(CollectionReceiverContract? other)
+    int global::System.IComparable<CollectionReceiverContract>.CompareTo(CollectionReceiverContract? other)
     {
         if (other is null) return 1;
         var leftRank = this switch
@@ -58,32 +58,32 @@ public abstract record CollectionReceiverContract : IComparable<CollectionReceiv
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.ListReceiver left, Variants.ListReceiver right) => CompareListReceiver(left, right),
-            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareMapReceiver(left, right),
-            (Variants.StringReceiver left, Variants.StringReceiver right) => CompareStringReceiver(left, right),
-            (Variants.ListOrMapReceiver left, Variants.ListOrMapReceiver right) => CompareListOrMapReceiver(left, right),
+            (Variants.ListReceiver left, Variants.ListReceiver right) => CompareVariant0(left, right),
+            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareVariant1(left, right),
+            (Variants.StringReceiver left, Variants.StringReceiver right) => CompareVariant2(left, right),
+            (Variants.ListOrMapReceiver left, Variants.ListOrMapReceiver right) => CompareVariant3(left, right),
             _ => 0
         };
-    }
 
-    private static int CompareListReceiver(Variants.ListReceiver left, Variants.ListReceiver right)
-    {
-        return 0;
-    }
+        static int CompareVariant0(Variants.ListReceiver left, Variants.ListReceiver right)
+        {
+            return 0;
+        }
 
-    private static int CompareMapReceiver(Variants.MapReceiver left, Variants.MapReceiver right)
-    {
-        return 0;
-    }
+        static int CompareVariant1(Variants.MapReceiver left, Variants.MapReceiver right)
+        {
+            return 0;
+        }
 
-    private static int CompareStringReceiver(Variants.StringReceiver left, Variants.StringReceiver right)
-    {
-        return 0;
-    }
+        static int CompareVariant2(Variants.StringReceiver left, Variants.StringReceiver right)
+        {
+            return 0;
+        }
 
-    private static int CompareListOrMapReceiver(Variants.ListOrMapReceiver left, Variants.ListOrMapReceiver right)
-    {
-        return 0;
+        static int CompareVariant3(Variants.ListOrMapReceiver left, Variants.ListOrMapReceiver right)
+        {
+            return 0;
+        }
     }
 
     public static readonly CollectionReceiverContract ListReceiver = new Variants.ListReceiver();

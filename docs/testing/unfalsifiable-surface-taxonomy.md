@@ -34,6 +34,12 @@ surface" has no owner to ask. What no gate re-takes is the row's own claim: that
 its stated strategy is the strategy its named test uses. The inventory's
 § "What holds this file" states both halves.
 
+The runtime `PublicAPI` baseline has a narrower accepted limit: its analyzer
+format records generic parameters but omits their constraints. A constraint
+can therefore disappear while the baseline stays green. The binary reflection
+test `RuntimeAbiTests.TrulicSortBy_KeyParameterRequiresSelfComparable` pins the
+constraint that makes an emitted one-argument `sort` call host-type-safe.
+
 ### Wrong altitude
 
 The decision is an **audit table**, and its population is derived rather than
