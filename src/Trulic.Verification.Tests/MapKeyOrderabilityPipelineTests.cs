@@ -6,30 +6,6 @@ using Xunit;
 
 namespace Trulic.Verification.Tests;
 
-/// <summary>
-/// A <c>Map</c> key must be orderable. A built-in scalar key works
-/// (<see cref="AStringKeyedMap_FoldsAndCounts"/>), and so does an alias over
-/// one (<see cref="AnAliasKeyedMap_FoldsAndCounts"/>). A user-declared
-/// <c>shape</c> or <c>union</c> key does not: it throws when the row runs
-/// (#791).
-/// <para>
-/// <c>TrulicMap</c> is a sorted store (<c>keys</c> is documented as ascending key
-/// order), so its key type must implement <c>IComparable</c>. A generated
-/// <c>shape</c> or <c>union</c> record carries equality and not ordering, so a
-/// user-declared key ANALYSES clean, EMITS C# Roslyn accepts, and throws when the
-/// row runs — "At least one object must implement IComparable."
-/// </para>
-/// <para>
-/// This tier is the only one that can see it. The <c>probes/</c> corpus classifies
-/// on analysis plus emit-compiles, so it scores such a program <c>clean</c>; the
-/// construct matrix does the same. Only parse → analyze → emit → Roslyn → execute
-/// reaches the throw.
-/// </para>
-/// <para>
-/// The two controls below are the side that works, and they hold the fold and
-/// this harness green. #791 carries the union and shape rows.
-/// </para>
-/// </summary>
 public class MapKeyOrderabilityPipelineTests : IDisposable
 {
     private readonly string _tempDir;
