@@ -71,6 +71,23 @@ public sealed class CompileMutateCommandTests : IDisposable
         }
         """;
 
+    private const string EquivalenceRefusalSource = """
+        module Probe.EquivalenceRefusal
+
+        error DomainError { Outside }
+
+        pure IsPositive(n: Integer): Boolean
+          rejects DomainError
+          check n >= 0 rejects DomainError.Outside
+          verify "positive" {
+            (1) == true
+            (-1) rejects DomainError.Outside
+          }
+        {
+          return true;
+        }
+        """;
+
     /// <summary>Repo root located by the stage-0 snapshot marker, for tests
     /// that run against the committed examples/ fixtures.</summary>
     private static string RepoRoot()
@@ -142,6 +159,46 @@ public sealed class CompileMutateCommandTests : IDisposable
     }
 
     [Fact]
+    public void Mutate_RefusedEquivalence_NamesTheCauseWithoutPrescribingARow()
+    {
+        WriteFixture("EquivalenceRefusal.trulic", EquivalenceRefusalSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir);
+        var normalized = string.Join(" ", output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            "[equivalence check refused: TRULIC3006",
+            normalized,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "The equivalence check refused: TRULIC3006",
+            normalized,
+            StringComparison.Ordinal);
+        Assert.Contains("the target function has a check clause", normalized, StringComparison.Ordinal);
+        Assert.Contains("equivalence is outside the supported fragment", normalized, StringComparison.Ordinal);
+        Assert.DoesNotContain("add a verify row", normalized, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_NoProveEquivalence_ReportsThatNoRowIsPrescribed()
+    {
+        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--no-prove-equivalence");
+        var normalized = string.Join(" ", output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            "The equivalence check did not run, so no distinguishing verify row is prescribed.",
+            normalized,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("add a verify row", normalized, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Mutate_RedBaseline_RefusesNamingTheRow_ExitsTwo()
     {
         WriteFixture("Red.trulic", """
@@ -193,7 +250,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // carries only the artifact.
         Assert.Equal(out1, out2);
         using var doc = JsonDocument.Parse(out1);
-        Assert.Equal("0.5", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.6", doc.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(1, doc.RootElement.GetProperty("IndistinguishableCount").GetInt32());
         Assert.Equal(0, doc.RootElement.GetProperty("DistinguishedCount").GetInt32());
         var variant = doc.RootElement.GetProperty("Declarations").EnumerateArray().Single()
@@ -891,7 +948,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // zero bytes is not an artifact: exit 0 beside an unparseable stdout
         // would leave the two disagreeing about whether a run happened.
         using var doc = JsonDocument.Parse(stdout);
-        Assert.Equal("0.5", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.6", doc.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(0, doc.RootElement.GetProperty("DenominatorSize").GetInt32());
         Assert.Empty(doc.RootElement.GetProperty("Declarations").EnumerateArray());
     }

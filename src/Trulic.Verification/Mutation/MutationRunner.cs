@@ -21,9 +21,10 @@ namespace Trulic.Verification.Mutation;
 /// coverage pre-filter), execute only the covering rows through the shared
 /// <see cref="ExecutionStage"/> seam, and classify with the dogfooded
 /// <c>MutationPolicy.trulic</c> fold. The per-variant pipeline is
-/// analyze → (emit → compile → load → execute); SMT tiers and the proof
-/// cache never run per variant by default — the stage seam has no cache
-/// parameter, so <c>cacheRoot: null</c> holds by construction.
+/// analyze → (emit → compile → load → execute); the equivalence check runs
+/// for indistinguishable variants by default. The proof tier and proof cache
+/// do not — the stage seam has no cache parameter, so <c>cacheRoot: null</c>
+/// holds by construction.
 /// <para>
 /// Concurrency: variants run in parallel (bounded by
 /// <see cref="MutationRunOptions.MaxDegreeOfParallelism"/>) into
@@ -207,7 +208,7 @@ internal sealed class MutationRunner : IMutationRunner
             return Finish(
                 variant, MutationOutcomePolicy.Classify(true, oracleEmpty: false, MutationOutcomePolicy.AgreesSignal),
                 qualified.Count, disqualifiedCount, executedRowCount: 0, siteReached: false,
-                equivalenceUnassessed: false);
+                equivalenceAssessment: null);
         }
 
         // Every candidate judge entangled → the mirroring tautology made
@@ -217,7 +218,7 @@ internal sealed class MutationRunner : IMutationRunner
             return Finish(
                 variant, MutationOutcomePolicy.Classify(false, oracleEmpty: true, MutationOutcomePolicy.AgreesSignal),
                 oracleRowCount: 0, disqualifiedCount, executedRowCount: 0, siteReached: false,
-                equivalenceUnassessed: false);
+                equivalenceAssessment: null);
         }
 
         // Coverage pre-filter: select only the oracle rows whose baseline
@@ -233,7 +234,7 @@ internal sealed class MutationRunner : IMutationRunner
             return Finish(
                 variant, MutationOutcomePolicy.Classify(false, oracleEmpty: false, MutationOutcomePolicy.AgreesSignal),
                 qualified.Count, disqualifiedCount, executedRowCount: 0, siteReached: false,
-                equivalenceUnassessed: false);
+                equivalenceAssessment: null);
         }
 
         // Execute the covering rows against the substituted module set. The
@@ -291,7 +292,7 @@ internal sealed class MutationRunner : IMutationRunner
                 MutationOutcomePolicy.Classify(
                     false, oracleEmpty: false, MutationOutcomePolicy.InfrastructureLossSignal),
                 qualified.Count, disqualifiedCount, executedRowCount: 0, siteReached: true,
-                equivalenceUnassessed: false);
+                equivalenceAssessment: null);
         }
         var fragment = timedFragment;
 
@@ -308,23 +309,21 @@ internal sealed class MutationRunner : IMutationRunner
                 outcome, ProofTierDistinguishes(baseline, substituted, moduleIndex, variant, cancellationToken));
         }
 
-        var equivalenceUnassessed = false;
+        EquivalenceAssessment? equivalenceAssessment = null;
         if (options.CheckEquivalence && outcome is Policy.MutationOutcome.Variants.Indistinguishable)
         {
-            EquivalenceVerdict verdict;
             lock (_smtGate)
             {
-                verdict = _equivalenceProver.Check(
+                equivalenceAssessment = _equivalenceProver.Check(
                     baseline.Modules[moduleIndex], baseline.Modules, variant, cancellationToken);
             }
-            equivalenceUnassessed = verdict == EquivalenceVerdict.Refused;
-            outcome = MutationOutcomePolicy.ApplyEquivalence(outcome, verdict);
+            outcome = MutationOutcomePolicy.ApplyEquivalence(outcome, equivalenceAssessment.Verdict);
         }
 
         return Finish(
             variant, outcome, qualified.Count, disqualifiedCount,
             executedRowCount: infrastructureLoss ? 0 : fragment.Results.Count,
-            siteReached: true, equivalenceUnassessed);
+            siteReached: true, equivalenceAssessment);
     }
 
     /// <summary>
@@ -411,7 +410,7 @@ internal sealed class MutationRunner : IMutationRunner
         int disqualifiedCount,
         int executedRowCount,
         bool siteReached,
-        bool equivalenceUnassessed) =>
+        EquivalenceAssessment? equivalenceAssessment) =>
         new(variant,
             MutationOutcomePolicy.FromPolicy(outcome),
             oracleRowCount,
@@ -419,7 +418,7 @@ internal sealed class MutationRunner : IMutationRunner
             executedRowCount,
             siteReached,
             MutationOutcomePolicy.CountsInDenominator(outcome),
-            equivalenceUnassessed);
+            equivalenceAssessment);
 
     /// <summary>
     /// The config variant re-analysis runs under: identical to the baseline's,

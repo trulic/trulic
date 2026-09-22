@@ -161,8 +161,8 @@ jobs:
         #   directory; module identity is the declared dotted name (ADR-0014),
         #   so the keys are the same ones the single file held. Two of the
         #   three carry exactly one genuinely equivalent variant no verify row
-        #   can ever distinguish, and the SMT equivalence check refuses both
-        #   (out-of-fragment: a union-typed helper call, a rounded division):
+        #   can ever distinguish. The default SMT equivalence check refuses
+        #   both with their causes (a union-typed helper call and a rounded division):
         #   - VerificationPolicy.trulic WorstOf, `>=` -> `>`:
         #     differs only when SeverityRank(a) == SeverityRank(b); ranks are
         #     injective over the four states, so a == b and both branches

@@ -90,14 +90,13 @@ printed as context; it is never a gate.
 are lazily submitted to the encoder to prove variant ≡ original over the
 declared input domain *including defect-freedom side-condition deltas* —
 ℤ-equivalence alone is unsound under bounded runtime integers (ADR-0008/0009).
-Proved-equivalent variants are excluded with a certificate; encoder refusal
-leaves the variant **indistinguishable** with its equivalence marked
-unassessed — never silently `Equivalent`, and never softened to the
-unassessed outcome: most equivalence checks refuse (the fragment is narrow),
-so reclassifying refusals would let every indistinguishable variant escape
-the gate through the encoder's boundary. Constrained aliases make this
-matter: tight `check` bounds manufacture equivalent variants precisely on
-well-typed code.
+Proved-equivalent variants are excluded with a certificate. A refusal leaves
+the variant **indistinguishable** and records its diagnostic code and cause.
+It never becomes `Equivalent` or the unassessed outcome. Reclassifying a
+refusal would let a variant escape through the encoder's boundary. Constrained
+aliases make this matter: tight `check` bounds manufacture equivalent variants
+precisely on well-typed code. The check runs by default because a proof can
+only remove a false finding. `--no-prove-equivalence` skips its SMT cost.
 
 **Command: `compile mutate`.** A separate command in the `compile X` family —
 mutation answers a different question (specification strength, not code
