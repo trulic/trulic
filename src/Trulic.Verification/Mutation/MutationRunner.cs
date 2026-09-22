@@ -231,10 +231,14 @@ internal sealed class MutationRunner : IMutationRunner
             .ToList();
         if (covering.Count == 0)
         {
+            var uncoveredOutcome = MutationOutcomePolicy.Classify(
+                false, oracleEmpty: false, MutationOutcomePolicy.AgreesSignal);
+            var uncoveredAssessment = ApplyEquivalence(
+                baseline, moduleIndex, variant, options, ref uncoveredOutcome, cancellationToken);
             return Finish(
-                variant, MutationOutcomePolicy.Classify(false, oracleEmpty: false, MutationOutcomePolicy.AgreesSignal),
+                variant, uncoveredOutcome,
                 qualified.Count, disqualifiedCount, executedRowCount: 0, siteReached: false,
-                equivalenceAssessment: null);
+                uncoveredAssessment);
         }
 
         // Execute the covering rows against the substituted module set. The
@@ -309,21 +313,37 @@ internal sealed class MutationRunner : IMutationRunner
                 outcome, ProofTierDistinguishes(baseline, substituted, moduleIndex, variant, cancellationToken));
         }
 
-        EquivalenceAssessment? equivalenceAssessment = null;
-        if (options.CheckEquivalence && outcome is Policy.MutationOutcome.Variants.Indistinguishable)
-        {
-            lock (_smtGate)
-            {
-                equivalenceAssessment = _equivalenceProver.Check(
-                    baseline.Modules[moduleIndex], baseline.Modules, variant, cancellationToken);
-            }
-            outcome = MutationOutcomePolicy.ApplyEquivalence(outcome, equivalenceAssessment.Verdict);
-        }
+        var equivalenceAssessment = ApplyEquivalence(
+            baseline, moduleIndex, variant, options, ref outcome, cancellationToken);
 
         return Finish(
             variant, outcome, qualified.Count, disqualifiedCount,
             executedRowCount: infrastructureLoss ? 0 : fragment.Results.Count,
             siteReached: true, equivalenceAssessment);
+    }
+
+    private EquivalenceAssessment? ApplyEquivalence(
+        MutationBaseline baseline,
+        int moduleIndex,
+        MutationVariant variant,
+        MutationRunOptions options,
+        ref Policy.MutationOutcome outcome,
+        CancellationToken cancellationToken)
+    {
+        if (!options.CheckEquivalence
+            || outcome is not Policy.MutationOutcome.Variants.Indistinguishable)
+        {
+            return null;
+        }
+
+        EquivalenceAssessment assessment;
+        lock (_smtGate)
+        {
+            assessment = _equivalenceProver.Check(
+                baseline.Modules[moduleIndex], baseline.Modules, variant, cancellationToken);
+        }
+        outcome = MutationOutcomePolicy.ApplyEquivalence(outcome, assessment.Verdict);
+        return assessment;
     }
 
     /// <summary>

@@ -165,20 +165,25 @@ public sealed class CompileMutateCommandTests : IDisposable
 
         var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
             "mutate", "--input", _dir);
-        var normalized = string.Join(" ", output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
         Assert.Equal(0, exit);
-        Assert.Contains(
-            "[equivalence check refused: TRULIC3006",
-            normalized,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "The equivalence check refused: TRULIC3006",
-            normalized,
-            StringComparison.Ordinal);
-        Assert.Contains("the target function has a check clause", normalized, StringComparison.Ordinal);
-        Assert.Contains("equivalence is outside the supported fragment", normalized, StringComparison.Ordinal);
-        Assert.DoesNotContain("add a verify row", normalized, StringComparison.Ordinal);
+        var expected = string.Join("\n", new[]
+        {
+            "╭─────────────────────────────────────┬──────────┬───────────────┬───────────────────┬───────────┬────────────┬────────────╮",
+            "│ Declaration                         │ Variants │ Distinguished │ Indistinguishable │ No oracle │ Unassessed │ Equivalent │",
+            "├─────────────────────────────────────┼──────────┼───────────────┼───────────────────┼───────────┼────────────┼────────────┤",
+            "│ Probe.EquivalenceRefusal.IsPositive │        1 │ 0             │                 1 │         0 │          0 │          0 │",
+            "╰─────────────────────────────────────┴──────────┴───────────────┴───────────────────┴───────────┴────────────┴────────────╯",
+            "Indistinguishable variants:",
+            "  Probe.EquivalenceRefusal.IsPositive (7,9-7,15): `>=` -> `>` — 2 oracle row(s) ran and passed [equivalence check refused: TRULIC3006 — the target function has a check clause; constrained subject ",
+            "equivalence is outside the supported fragment]",
+            "  WRN TRULIC3017 EquivalenceRefusal.trulic(7,9): Indistinguishable mutation variant of 'Probe.EquivalenceRefusal.IsPositive': `>=` -> `>` — 2 oracle row(s) ran and passed. The equivalence check ",
+            "refused: TRULIC3006 — the target function has a check clause; constrained subject equivalence is outside the supported fragment.",
+            "Effective oracle: 2 verified verify row(s).",
+            "Tiers not assessed: Proofs, Conjectures, ModuleVerificationConditions (opt in to proofs with --with-proofs).",
+            "Context: 0/1 denominator variant(s) distinguished (analysis-rejected, no-oracle, unassessed, and equivalent variants excluded) — a ratio, never a gate.",
+            "",
+        });
+        Assert.Equal(expected, output);
     }
 
     [Fact]
@@ -188,14 +193,24 @@ public sealed class CompileMutateCommandTests : IDisposable
 
         var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
             "mutate", "--input", _dir, "--no-prove-equivalence");
-        var normalized = string.Join(" ", output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
         Assert.Equal(0, exit);
-        Assert.Contains(
-            "The equivalence check did not run, so no distinguishing verify row is prescribed.",
-            normalized,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("add a verify row", normalized, StringComparison.Ordinal);
+        var expected = string.Join("\n", new[]
+        {
+            "╭─────────────────────────────────────────────┬──────────┬───────────────┬───────────────────┬───────────┬────────────┬────────────╮",
+            "│ Declaration                                 │ Variants │ Distinguished │ Indistinguishable │ No oracle │ Unassessed │ Equivalent │",
+            "├─────────────────────────────────────────────┼──────────┼───────────────┼───────────────────┼───────────┼────────────┼────────────┤",
+            "│ Examples.MutationUnderConstrained.ParcelFee │        1 │ 0             │                 1 │         0 │          0 │          0 │",
+            "╰─────────────────────────────────────────────┴──────────┴───────────────┴───────────────────┴───────────┴────────────┴────────────╯",
+            "Indistinguishable variants:",
+            "  Examples.MutationUnderConstrained.ParcelFee (10,14-10,27): `>` -> `>=` — 2 oracle row(s) ran and passed",
+            "  WRN TRULIC3017 MutationUnderConstrained.trulic(10,14): Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. The ",
+            "equivalence check did not run, so no distinguishing verify row is prescribed.",
+            "Effective oracle: 2 verified verify row(s).",
+            "Tiers not assessed: Proofs, Conjectures, ModuleVerificationConditions (opt in to proofs with --with-proofs).",
+            "Context: 0/1 denominator variant(s) distinguished (analysis-rejected, no-oracle, unassessed, and equivalent variants excluded) — a ratio, never a gate.",
+            "",
+        });
+        Assert.Equal(expected, output);
     }
 
     [Fact]

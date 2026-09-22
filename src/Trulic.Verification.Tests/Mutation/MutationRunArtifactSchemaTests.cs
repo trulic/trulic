@@ -286,6 +286,44 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
     }
 
     [Fact]
+    public void ProvedEquivalence_SerializesTheVerdictWithoutRefusalMetadata()
+    {
+        var path = Path.Combine(_tempDir, "MutationEquivalent.trulic");
+        File.WriteAllText(path, """
+            module Examples.MutationEquivalent
+
+            pure Both(a: Boolean): Boolean
+              verify "both" {
+                (true) == true
+                (false) == false
+              }
+            {
+              return a && a;
+            }
+            """);
+        var baselineResult = MutationBaseline.Run(new[] { path });
+        Assert.True(baselineResult.IsOk, baselineResult.IsError ? baselineResult.Error.ToString() : "");
+        var baseline = baselineResult.Value;
+
+        using var runner = new MutationRunner();
+        var artifact = MutationRunExporter.ToArtifact(
+            baseline, runner.Run(baseline), withProofs: false, MutationPolicy.MutationLoss.NoLoss);
+        var json = MutationRunExporter.ToJson(artifact);
+
+        var evaluation = ParsedSchema.Value.Evaluate(
+            JsonDocument.Parse(json).RootElement,
+            new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(evaluation.IsValid, string.Join("; ",
+            evaluation.Details.Where(d => d.HasErrors).SelectMany(d => d.Errors!.Values)));
+
+        var assessment = Assert.Single(Assert.Single(artifact.Declarations).Variants).EquivalenceAssessment;
+        Assert.NotNull(assessment);
+        Assert.Equal(EquivalenceVerdict.Proved, assessment.Verdict);
+        Assert.Null(assessment.DiagnosticCode);
+        Assert.Null(assessment.Cause);
+    }
+
+    [Fact]
     public void Artifact_IsDeterministic_TwoRunsSerializeByteIdentically()
     {
         RunWeakFixture(out var first);

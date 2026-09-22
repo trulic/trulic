@@ -92,7 +92,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
 #pragma warning restore CA1031
         {
             return EquivalenceAssessment.Refused(
-                DiagnosticCodes.ProofUndischarged,
+                DiagnosticCodes.EncoderInternalFailure,
                 $"the equivalence discharge stopped after an internal error: {ex.Message}");
         }
     }
@@ -178,8 +178,11 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             Fulfills: Array.Empty<string>(),
             Location: location);
 
-        var analysis = ModuleAnalysis.Build(rewritten, Substitute(allModules, originalModule, rewritten));
-        var result = ProofDischargeEngine.Discharge(proof, enclosing, rewritten, analysis);
+        var dischargeModules = Substitute(allModules, originalModule, rewritten);
+        var analysis = ModuleAnalysis.Build(rewritten, dischargeModules);
+        var externTaint = ExternTaintAnalyzer.Analyze(dischargeModules);
+        var result = ProofDischargeEngine.Discharge(
+            proof, enclosing, rewritten, analysis, externTaint);
 
         return result.Outcome switch
         {

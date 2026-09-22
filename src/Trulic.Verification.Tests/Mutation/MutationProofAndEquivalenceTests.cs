@@ -12,7 +12,7 @@ namespace Trulic.Verification.Tests.Mutation;
 /// baseline-Verified proofs of the mutated declaration and upgrading an
 /// otherwise-indistinguishable variant on a Verified→Failed/Refused flip —
 /// and the lazy equivalence slot, whose refusals leave the variant
-/// Indistinguishable and MARKED unassessed, never silently Equivalent.
+/// Indistinguishable with a diagnostic code and cause, never silently Equivalent.
 /// </summary>
 public sealed class MutationProofAndEquivalenceTests : IDisposable
 {
@@ -31,11 +31,15 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         catch (UnauthorizedAccessException) { /* best-effort */ }
     }
 
-    private MutationBaseline Baseline(string source)
+    private MutationBaseline Baseline(params string[] sources)
     {
-        var path = Path.Combine(_tempDir, Guid.NewGuid().ToString("N") + ".trulic");
-        File.WriteAllText(path, source);
-        var result = MutationBaseline.Run(new[] { path });
+        var paths = sources.Select(source =>
+        {
+            var path = Path.Combine(_tempDir, Guid.NewGuid().ToString("N") + ".trulic");
+            File.WriteAllText(path, source);
+            return path;
+        }).ToList();
+        var result = MutationBaseline.Run(paths);
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
         return result.Value;
     }
@@ -197,7 +201,37 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
-    public void Equivalence_Refusal_MarksTheVariantUnassessed_NeverEquivalent()
+    public void Equivalence_ZeroCoverageVariant_StillRunsTheDefaultCheck()
+    {
+        var baseline = Baseline("""
+            module Probe.MutationUncoveredEquivalent
+
+            pure Normalize(n: Integer): Integer
+              verify "zero" {
+                (0) == 0
+              }
+            {
+              if (n > 0) {
+                return n + 0;
+              }
+              return 0;
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var variant = Assert.Single(
+            runner.Run(baseline).Variants,
+            v => v.Variant.Op == MutationOp.ArithmeticSwap);
+
+        Assert.False(variant.SiteReached);
+        Assert.Equal(0, variant.ExecutedRowCount);
+        Assert.Equal(MutationVariantOutcome.EquivalentProved, variant.Outcome);
+        Assert.Equal(EquivalenceVerdict.Proved, variant.EquivalenceAssessment?.Verdict);
+        Assert.False(variant.CountsInDenominator);
+    }
+
+    [Fact]
+    public void Equivalence_Refusal_CarriesTheCause_NeverEquivalent()
     {
         // The subject carries a `check`/`rejects` contract, which the v1
         // fragment refuses positively (the synthetic proof does not model the
@@ -268,6 +302,62 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(
             EquivalenceVerdict.Refused,
             prover.Check(module, baseline.Modules, phantom, default).Verdict);
+    }
+
+    [Fact]
+    public void EquivalenceProver_ExternTaintCarriesTRULIC3013()
+    {
+        var library = Trulic.Compiler.Syntax.TrulicParser.Parse("""
+            extern module Lib.Math impl "Math.impl.cs"
+            public extern Magic(n: Integer): Integer
+            """);
+        var original = Trulic.Compiler.Syntax.TrulicParser.Parse("""
+            module Probe.ExternEquivalence
+            import Lib.Math
+
+            pure Adjust(n: Integer): Integer {
+              if (n > 0) { return Magic(n); }
+              return 0;
+            }
+            """);
+        var mutated = Trulic.Compiler.Syntax.TrulicParser.Parse("""
+            module Probe.ExternEquivalence
+            import Lib.Math
+
+            pure Adjust(n: Integer): Integer {
+              if (n >= 0) { return Magic(n); }
+              return 0;
+            }
+            """);
+        var variant = new MutationVariant(
+            mutated, "Probe.ExternEquivalence.Adjust", MutationOp.RelationalSwap,
+            new Trulic.Compiler.Ast.SourceLocation(5, 9), null, ">", ">=");
+
+        var assessment = new SmtEquivalenceProver().Check(
+            original, [library, original], variant, default);
+
+        Assert.Equal(EquivalenceVerdict.Refused, assessment.Verdict);
+        Assert.Equal("TRULIC3013", assessment.DiagnosticCode);
+        Assert.Contains("Magic", assessment.Cause, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EquivalenceProver_InternalFailureCarriesTRULIC8001()
+    {
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse("""
+            module Probe.InternalEquivalence
+            pure Id(n: Integer): Integer { return n; }
+            """);
+        var malformed = new MutationVariant(
+            null!, "Probe.InternalEquivalence.Id", MutationOp.RelationalSwap,
+            new Trulic.Compiler.Ast.SourceLocation(2, 1), null, ">", ">=");
+
+        var assessment = new SmtEquivalenceProver().Check(
+            module, [module], malformed, default);
+
+        Assert.Equal(EquivalenceVerdict.Refused, assessment.Verdict);
+        Assert.Equal("TRULIC8001", assessment.DiagnosticCode);
+        Assert.Contains("internal error", assessment.Cause, StringComparison.Ordinal);
     }
 
     [Fact]
