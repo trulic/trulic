@@ -2,6 +2,18 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Mutation;
 
+/// <summary>The declaration kind that owns a mutation site. Together with the
+/// target FQN this distinguishes legal cross-kind name collisions.</summary>
+internal enum MutationSubjectKind
+{
+    Unknown,
+    Function,
+    TypeAlias,
+    Shape,
+    Entity,
+    Projection,
+}
+
 /// <summary>
 /// One derived variant (CONTEXT.md): the module rewritten by a single
 /// deliberate semantic edit at an executable code root, with everything a
@@ -30,4 +42,5 @@ internal sealed record MutationVariant(
     SourceLocation Location,
     SourceLocation? End,
     string Original,
-    string Replacement);
+    string Replacement,
+    MutationSubjectKind SubjectKind = MutationSubjectKind.Unknown);

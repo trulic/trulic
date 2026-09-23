@@ -392,6 +392,7 @@ public static class LogicHasher
         // Own (non-transitive) content hash per top-level declaration, plus an
         // index from simple name to the qualified declarations that bear it.
         var ownHash = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        var collidingOwnHashes = new Dictionary<string, List<ulong>>(StringComparer.Ordinal);
         var bySimpleName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var decls = new List<(string Qualified, AstNode Node)>();
 
@@ -417,7 +418,12 @@ public static class LogicHasher
                 // longer injects them (the host supplies capabilities).
                 h = Combine(h, importFingerprint);
 
-                ownHash[qualified] = h;
+                if (!collidingOwnHashes.TryGetValue(qualified, out var ownHashes))
+                {
+                    ownHashes = new List<ulong>();
+                    collidingOwnHashes[qualified] = ownHashes;
+                }
+                ownHashes.Add(h);
                 if (!bySimpleName.TryGetValue(name, out var list))
                 {
                     list = new List<string>();
@@ -426,6 +432,16 @@ public static class LogicHasher
                 list.Add(qualified);
                 decls.Add((qualified, decl));
             }
+        }
+
+        foreach (var pair in collidingOwnHashes)
+        {
+            var qualified = pair.Key;
+            var hashes = pair.Value;
+            hashes.Sort();
+            var folded = hashes[0];
+            for (var i = 1; i < hashes.Count; i++) folded = Combine(folded, hashes[i]);
+            ownHash[qualified] = folded;
         }
 
         // Reference edges: a declaration depends on every other declaration
@@ -441,7 +457,8 @@ public static class LogicHasher
                     foreach (var t in targets)
                         if (!string.Equals(t, qualified, StringComparison.Ordinal))
                             edges.Add(t);
-            refs[qualified] = edges;
+            if (refs.TryGetValue(qualified, out var existing)) existing.UnionWith(edges);
+            else refs[qualified] = edges;
         }
 
         return (ownHash, refs);

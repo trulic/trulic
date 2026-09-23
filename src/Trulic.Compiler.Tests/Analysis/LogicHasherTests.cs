@@ -283,6 +283,35 @@ public class LogicHasherTests
     }
 
     [Fact]
+    public void ComputeTargetHashes_FoldsSameNamedKindsAndInvalidatesTheirDependents()
+    {
+        static IReadOnlyDictionary<string, ulong> Hashes(string check, string body) =>
+            LogicHasher.ComputeTargetHashes(Parse($$"""
+                module Test.KindCollision
+
+                type Pick: Integer
+                  check {{check}} rejects BadPick
+
+                pure Pick(n: Integer): Integer {
+                  {{body}}
+                }
+
+                pure Use(p: Pick): Integer {
+                  return p;
+                }
+                """));
+
+        var original = Hashes("value >= 0", "return n;");
+        var aliasEdited = Hashes("value > 0", "return n;");
+        var functionEdited = Hashes("value >= 0", "return n + 0;");
+
+        Assert.NotEqual(original["Test.KindCollision.Pick"], aliasEdited["Test.KindCollision.Pick"]);
+        Assert.NotEqual(original["Test.KindCollision.Use"], aliasEdited["Test.KindCollision.Use"]);
+        Assert.NotEqual(original["Test.KindCollision.Pick"], functionEdited["Test.KindCollision.Pick"]);
+        Assert.NotEqual(original["Test.KindCollision.Use"], functionEdited["Test.KindCollision.Use"]);
+    }
+
+    [Fact]
     public void ComputeTargetHashes_ContextualFunction_FoldsCapabilityFingerprint()
     {
         // Two otherwise-identical signatures: one pure, one contextual. The

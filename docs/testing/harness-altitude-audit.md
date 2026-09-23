@@ -84,6 +84,7 @@ remediation guidance below is where it is named.
 | `CrossModuleAliasDischargeTests` | 1 | none | medium | Cross-module resolution is analysis work |
 | `ExternTaintDischargeTests` | 1 | none | medium | Same, over extern taint |
 | `MutationRunnerTests` | 1 | none | medium | Asserts distinguishability outcomes and the analysis-rejection gate's counter over baselines built from an ungated fixture |
+| `MutationProofAndEquivalenceTests` | 4 | named | medium | Baseline fixtures run through `MutationBaseline.Run`, and the internal-error fixture is analysis-clean; the direct extern-taint fixture isolates a component state the gate prevents because an extern caller must reject `ExternFault` while the prover fragment excludes rejecting functions |
 | `ProofConjectureDispatcherCancellationTests` | 1 | none | medium | Asserts that a non-cancelled run discharges every claim, on a fixture gated for parse errors only |
 | `ProofConjectureDispatcherParallelTests` | 1 | named | high | Gates its fixture with `SemanticAnalyzer`, then asserts degree 4 matches degree 1 on claim order, verdicts, and cache write-back |
 | `ProjectionDomainAxiomTests` | 2 | none | low | Pure-component contracts over the parsed shape |

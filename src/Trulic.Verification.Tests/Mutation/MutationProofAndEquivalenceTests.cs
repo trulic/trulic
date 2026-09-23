@@ -44,6 +44,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         return result.Value;
     }
 
+    private static void AssertAnalysisClean(params Trulic.Compiler.Ast.ModuleDecl[] modules)
+    {
+        var analysis = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze(modules);
+        Assert.DoesNotContain(analysis.Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+    }
+
     // ---- Opt-in proof tier ----------------------------------------------------
 
     // The rows never probe the boundary, so the swap is row-indistinguishable;
@@ -305,6 +312,110 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
+    public void Equivalence_DoesNotBorrowASameNamedFunctionForAnAliasSubject()
+    {
+        var baseline = Baseline("""
+            module Probe.MutationKindCollision
+
+            type Pick: Integer
+              check value > 0 rejects BadPick
+
+            pure Pick(n: Integer): Integer
+              verify "Identity" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        var variant = Assert.Single(report.Variants);
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, variant.Outcome);
+        Assert.Equal(0, variant.OracleRowCount);
+        Assert.Equal(0, variant.DisqualifiedRowCount);
+        Assert.Equal(0, variant.ExecutedRowCount);
+        Assert.False(variant.SiteReached);
+        Assert.Equal(EquivalenceVerdict.Refused, variant.EquivalenceAssessment?.Verdict);
+        Assert.Equal("TRULIC3006", variant.EquivalenceAssessment?.DiagnosticCode);
+        Assert.Equal(
+            "the target does not resolve to a function in both the original and variant modules",
+            variant.EquivalenceAssessment?.Cause);
+        Assert.Equal(1, report.DenominatorSize);
+        Assert.Equal(1, report.IndistinguishableCount);
+    }
+
+    [Fact]
+    public void SameNamedFunctionIsExcludedButARealAliasCallerRemainsAnOracle()
+    {
+        var baseline = Baseline("""
+            module Probe.MutationKindCollisionIndirect
+
+            type Pick: Integer
+              check value >= 0 rejects BadPick
+
+            pure Pick(n: Integer): Integer
+              verify "Identity" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+
+            pure Use(p: Pick): Integer
+              verify "Zero enters the alias boundary" {
+                (0) == 0
+              }
+            {
+              return p;
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        var variant = Assert.Single(report.Variants);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByDefect, variant.Outcome);
+        Assert.Equal(1, variant.OracleRowCount);
+        Assert.Equal(0, variant.DisqualifiedRowCount);
+        Assert.Equal(1, variant.ExecutedRowCount);
+        Assert.True(variant.SiteReached);
+        Assert.Null(variant.EquivalenceAssessment);
+        Assert.Equal(1, report.DenominatorSize);
+        Assert.Equal(1, report.DistinguishedCount);
+    }
+
+    [Fact]
+    public void NonFunctionSubject_DoesNotBorrowASameNamedFunctionBranchTable()
+    {
+        var baseline = Baseline("""
+            module Probe.MutationBranchKindCollision
+
+            pure Pick(n: Integer): Integer
+              verify "positive" {
+                (1) == 1
+              }
+            {
+              if (n > 0) { return 1; }
+              return 0;
+            }
+            """);
+        var site = Assert.Single(baseline.BranchTables["Probe.MutationBranchKindCollision.Pick"]);
+        var location = site.Outcomes[0].Location;
+        var module = baseline.Modules[0];
+        var functionVariant = new MutationVariant(
+            module, "Probe.MutationBranchKindCollision.Pick", MutationOp.RelationalSwap,
+            location, null, ">", ">=", MutationSubjectKind.Function);
+        var shapeVariant = functionVariant with { SubjectKind = MutationSubjectKind.Shape };
+        var oracle = new MutationOracleIndex(baseline);
+
+        Assert.NotEmpty(oracle.RequiredSteps(functionVariant));
+        Assert.Empty(oracle.RequiredSteps(shapeVariant));
+    }
+
+    [Fact]
     public void EquivalenceProver_ExternTaintCarriesTRULIC3013()
     {
         var library = Trulic.Compiler.Syntax.TrulicParser.Parse("""
@@ -331,7 +442,8 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             """);
         var variant = new MutationVariant(
             mutated, "Probe.ExternEquivalence.Adjust", MutationOp.RelationalSwap,
-            new Trulic.Compiler.Ast.SourceLocation(5, 9), null, ">", ">=");
+            new Trulic.Compiler.Ast.SourceLocation(5, 9), null, ">", ">=",
+            MutationSubjectKind.Function);
 
         var assessment = new SmtEquivalenceProver().Check(
             original, [library, original], variant, default);
@@ -346,11 +458,19 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     {
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse("""
             module Probe.InternalEquivalence
-            pure Id(n: Integer): Integer { return n; }
+            pure Id(n: Integer): Integer
+              verify "identity" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
             """);
+        AssertAnalysisClean(module);
         var malformed = new MutationVariant(
             null!, "Probe.InternalEquivalence.Id", MutationOp.RelationalSwap,
-            new Trulic.Compiler.Ast.SourceLocation(2, 1), null, ">", ">=");
+            new Trulic.Compiler.Ast.SourceLocation(2, 1), null, ">", ">=",
+            MutationSubjectKind.Function);
 
         var assessment = new SmtEquivalenceProver().Check(
             module, [module], malformed, default);

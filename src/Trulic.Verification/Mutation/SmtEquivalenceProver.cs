@@ -100,6 +100,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     private static EquivalenceAssessment CheckCore(
         ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules, MutationVariant variant)
     {
+        if (variant.SubjectKind != MutationSubjectKind.Function)
+            return Refused("the target does not resolve to a function in both the original and variant modules");
         var targetName = SimpleName(variant.TargetFqn);
         var original = FunctionNamed(originalModule, targetName);
         var mutated = FunctionNamed(variant.Module, targetName);

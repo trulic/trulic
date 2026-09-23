@@ -32,6 +32,7 @@ internal sealed class MutationOracleIndex
     private readonly Dictionary<string, HashSet<string>> _refs;
     private readonly Dictionary<string, HashSet<string>> _subjectClosure = new(StringComparer.Ordinal);
     private readonly Dictionary<RowKey, HashSet<string>?> _rowClosure = new();
+    private readonly Dictionary<RowKey, MutationSubjectKind> _rowKinds = new();
     private readonly IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> _branchTables;
 
     private readonly record struct RowKey(string Target, int Line, int Column);
@@ -55,22 +56,28 @@ internal sealed class MutationOracleIndex
             // A row whose assertion cannot be located cannot have its
             // independence positively determined — record the decline (null)
             // so the runner disqualifies it rather than letting it judge.
-            _rowClosure[key] = assertions.TryGetValue(key, out var assertion)
-                ? ClosureOf(TokensOf(assertion))
+            _rowClosure[key] = assertions.TryGetValue(key, out var indexed)
+                ? ClosureOf(TokensOf(indexed.Assertion))
                 : null;
+            if (indexed is not null) _rowKinds[key] = indexed.SubjectKind;
         }
     }
 
     /// <summary>
-    /// Whether executing <paramref name="subjectFqn"/> can reach
-    /// <paramref name="targetFqn"/> — the subject IS the target, or the
-    /// target sits in the subject's transitive name-reference closure.
+    /// Whether executing the subject of <paramref name="row"/> can reach
+    /// <paramref name="variant"/> — the subject has the same declaration
+    /// identity, or the target sits in the subject's transitive name-reference closure.
     /// Over-approximate: a false positive only selects an extra row.
     /// </summary>
-    public bool SubjectReaches(string subjectFqn, string targetFqn)
+    public bool SubjectReaches(VerificationResult row, MutationVariant variant)
     {
-        if (string.Equals(subjectFqn, targetFqn, StringComparison.Ordinal)) return true;
-        return _subjectClosure.TryGetValue(subjectFqn, out var closure) && closure.Contains(targetFqn);
+        if (string.Equals(row.TargetFunction, variant.TargetFqn, StringComparison.Ordinal))
+        {
+            return _rowKinds.TryGetValue(new RowKey(row.TargetFunction, row.Line, row.Column), out var kind)
+                && kind == variant.SubjectKind;
+        }
+        return _subjectClosure.TryGetValue(row.TargetFunction, out var closure)
+            && closure.Contains(variant.TargetFqn);
     }
 
     /// <summary>
@@ -80,13 +87,17 @@ internal sealed class MutationOracleIndex
     /// itself — or the row's expressions could not be located at all (a
     /// decline must return nothing, so an unlocatable row never judges).
     /// </summary>
-    public bool RowEntangled(VerificationResult row, string targetFqn)
+    public bool RowEntangled(VerificationResult row, MutationVariant variant)
     {
-        if (string.Equals(row.TargetFunction, targetFqn, StringComparison.Ordinal)) return false;
-        var closure = _rowClosure.TryGetValue(new RowKey(row.TargetFunction, row.Line, row.Column), out var c)
+        var key = new RowKey(row.TargetFunction, row.Line, row.Column);
+        if (string.Equals(row.TargetFunction, variant.TargetFqn, StringComparison.Ordinal)
+            && _rowKinds.TryGetValue(key, out var kind)
+            && kind == variant.SubjectKind)
+            return false;
+        var closure = _rowClosure.TryGetValue(key, out var c)
             ? c
             : null;
-        return closure is null || closure.Contains(targetFqn);
+        return closure is null || closure.Contains(variant.TargetFqn);
     }
 
     /// <summary>
@@ -102,6 +113,8 @@ internal sealed class MutationOracleIndex
     /// </summary>
     public IReadOnlyList<(int BranchId, int OutcomeId)> RequiredSteps(MutationVariant variant)
     {
+        if (variant.SubjectKind != MutationSubjectKind.Function)
+            return Array.Empty<(int, int)>();
         if (!_branchTables.TryGetValue(variant.TargetFqn, out var sites))
             return Array.Empty<(int, int)>();
 
@@ -135,10 +148,10 @@ internal sealed class MutationOracleIndex
     public bool RowCoversSite(
         VerificationResult row,
         IReadOnlyList<(int BranchId, int OutcomeId)> requiredSteps,
-        string targetFqn)
+        MutationVariant variant)
     {
         if (requiredSteps.Count == 0)
-            return SubjectReaches(row.TargetFunction, targetFqn);
+            return SubjectReaches(row, variant);
 
         if (row.BranchPath is not { Count: > 0 } path) return false;
         foreach (var (branchId, outcomeId) in requiredSteps)
@@ -232,9 +245,11 @@ internal sealed class MutationOracleIndex
     /// <c>ManifestEmitter</c> emits rows for: function blocks, shape/entity
     /// transition blocks, and projection blocks.
     /// </summary>
-    private static Dictionary<RowKey, VerifyAssertion> IndexAssertions(IReadOnlyList<ModuleDecl> modules)
+    private sealed record IndexedAssertion(VerifyAssertion Assertion, MutationSubjectKind SubjectKind);
+
+    private static Dictionary<RowKey, IndexedAssertion> IndexAssertions(IReadOnlyList<ModuleDecl> modules)
     {
-        var index = new Dictionary<RowKey, VerifyAssertion>();
+        var index = new Dictionary<RowKey, IndexedAssertion>();
         foreach (var module in modules)
         {
             foreach (var decl in module.Declarations)
@@ -242,16 +257,16 @@ internal sealed class MutationOracleIndex
                 switch (decl)
                 {
                     case FunctionDecl fn:
-                        Add(index, $"{module.Name}.{fn.Name}", fn.VerifyBlocks);
+                        Add(index, $"{module.Name}.{fn.Name}", fn.VerifyBlocks, MutationSubjectKind.Function);
                         break;
                     case ShapeDecl shape when shape.Transitions is not null:
-                        Add(index, $"{module.Name}.{shape.Name}", shape.Transitions.VerifyBlocks);
+                        Add(index, $"{module.Name}.{shape.Name}", shape.Transitions.VerifyBlocks, MutationSubjectKind.Shape);
                         break;
                     case EntityDecl entity when entity.Transitions is not null:
-                        Add(index, $"{module.Name}.{entity.Name}", entity.Transitions.VerifyBlocks);
+                        Add(index, $"{module.Name}.{entity.Name}", entity.Transitions.VerifyBlocks, MutationSubjectKind.Entity);
                         break;
                     case ProjectionDecl projection:
-                        Add(index, $"{module.Name}.{projection.Name}", projection.VerifyBlocks);
+                        Add(index, $"{module.Name}.{projection.Name}", projection.VerifyBlocks, MutationSubjectKind.Projection);
                         break;
                 }
             }
@@ -260,10 +275,12 @@ internal sealed class MutationOracleIndex
     }
 
     private static void Add(
-        Dictionary<RowKey, VerifyAssertion> index, string target, IReadOnlyList<VerifyBlock> blocks)
+        Dictionary<RowKey, IndexedAssertion> index, string target, IReadOnlyList<VerifyBlock> blocks,
+        MutationSubjectKind subjectKind)
     {
         foreach (var block in blocks)
             foreach (var assertion in block.Assertions)
-                index[new RowKey(target, assertion.Location.Line, assertion.Location.Column)] = assertion;
+                index[new RowKey(target, assertion.Location.Line, assertion.Location.Column)] =
+                    new IndexedAssertion(assertion, subjectKind);
     }
 }

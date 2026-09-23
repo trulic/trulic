@@ -185,13 +185,13 @@ internal sealed class MutationRunner : IMutationRunner
         // input/expected expression closure contains the declaration — and
         // whose subject is not the declaration itself — is disqualified.
         var relevant = baseline.OracleRows
-            .Where(r => oracle.SubjectReaches(r.TargetFunction, target))
+            .Where(r => oracle.SubjectReaches(r, variant))
             .ToList();
         var qualified = new List<VerificationResult>(relevant.Count);
         var disqualifiedCount = 0;
         foreach (var row in relevant)
         {
-            if (oracle.RowEntangled(row, target)) disqualifiedCount++;
+            if (oracle.RowEntangled(row, variant)) disqualifiedCount++;
             else qualified.Add(row);
         }
 
@@ -227,7 +227,7 @@ internal sealed class MutationRunner : IMutationRunner
         // identity); baseline determinism makes the shortcut sound.
         var requiredSteps = oracle.RequiredSteps(variant);
         var covering = qualified
-            .Where(r => oracle.RowCoversSite(r, requiredSteps, target))
+            .Where(r => oracle.RowCoversSite(r, requiredSteps, variant))
             .ToList();
         if (covering.Count == 0)
         {
@@ -362,6 +362,7 @@ internal sealed class MutationRunner : IMutationRunner
         MutationVariant variant,
         CancellationToken cancellationToken)
     {
+        if (variant.SubjectKind != MutationSubjectKind.Function) return false;
         var targetName = SimpleName(variant.TargetFqn);
         var baselineProofs = baseline.Results
             .Where(r => r.State == VerificationState.Verified
