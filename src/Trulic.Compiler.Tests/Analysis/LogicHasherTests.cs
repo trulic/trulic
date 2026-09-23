@@ -312,6 +312,35 @@ public class LogicHasherTests
     }
 
     [Fact]
+    public void BuildReferenceGraph_SameFqnEdgesRequireANestedReference()
+    {
+        static HashSet<string> PickEdges(string parameter, string body)
+        {
+            var modules = Parse($$"""
+                module Test.KindCollisionRefs
+
+                type Pick: Integer
+                  check value >= 0 rejects BadPick
+
+                pure Pick({{parameter}}): Integer {
+                  {{body}}
+                }
+                """);
+            var (_, refs) = LogicHasher.BuildReferenceGraph(modules);
+            return refs["Test.KindCollisionRefs.Pick"];
+        }
+
+        Assert.Empty(PickEdges("n: Integer", "return n;"));
+        Assert.Equal(
+            ["Test.KindCollisionRefs.Pick"],
+            PickEdges("p: Pick", "return p;").OrderBy(x => x, StringComparer.Ordinal));
+        Assert.Equal(
+            ["Test.KindCollisionRefs.Pick"],
+            PickEdges("n: Integer", "let p: Pick = n; return p;")
+                .OrderBy(x => x, StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void ComputeTargetHashes_ContextualFunction_FoldsCapabilityFingerprint()
     {
         // Two otherwise-identical signatures: one pure, one contextual. The

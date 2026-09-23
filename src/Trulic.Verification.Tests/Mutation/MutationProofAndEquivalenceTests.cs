@@ -388,8 +388,79 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
-    public void NonFunctionSubject_DoesNotBorrowASameNamedFunctionBranchTable()
+    public void SameNamedFunctionThatConsumesTheAlias_RemainsARealOracle()
     {
+        var baseline = Baseline("""
+            module Probe.MutationKindCollisionDirectReference
+
+            type Pick: Integer
+              check value >= 0 rejects BadPick
+
+            pure Pick(p: Pick): Integer
+              verify "Zero enters the alias boundary" {
+                (0) == 0
+              }
+            {
+              return p;
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        var variant = Assert.Single(report.Variants);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByDefect, variant.Outcome);
+        Assert.Equal(1, variant.OracleRowCount);
+        Assert.Equal(0, variant.DisqualifiedRowCount);
+        Assert.Equal(1, variant.ExecutedRowCount);
+        Assert.True(variant.SiteReached);
+        Assert.Null(variant.EquivalenceAssessment);
+        Assert.Equal(1, report.DenominatorSize);
+        Assert.Equal(1, report.DistinguishedCount);
+    }
+
+    [Fact]
+    public void SameNamedFunctionWithALocalAliasReference_RemainsARealOracle()
+    {
+        var baseline = Baseline("""
+            module Probe.MutationKindCollisionLocalReference
+
+            type Pick: Integer
+              check value >= 0 rejects BadPick
+
+            pure Pick(n: Integer): Integer
+              verify "Zero enters the alias boundary" {
+                (0) == 0
+              }
+            {
+              let p: Pick = n;
+              return p;
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        var variant = Assert.Single(report.Variants);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByDefect, variant.Outcome);
+        Assert.Equal(1, variant.OracleRowCount);
+        Assert.Equal(0, variant.DisqualifiedRowCount);
+        Assert.Equal(1, variant.ExecutedRowCount);
+        Assert.True(variant.SiteReached);
+        Assert.Null(variant.EquivalenceAssessment);
+        Assert.Equal(1, report.DenominatorSize);
+        Assert.Equal(1, report.DistinguishedCount);
+    }
+
+    [Theory]
+    [InlineData(nameof(MutationSubjectKind.TypeAlias))]
+    [InlineData(nameof(MutationSubjectKind.Shape))]
+    [InlineData(nameof(MutationSubjectKind.Entity))]
+    [InlineData(nameof(MutationSubjectKind.Projection))]
+    public void NonFunctionSubject_DoesNotBorrowASameNamedFunctionBranchTable(
+        string subjectKindName)
+    {
+        var subjectKind = Enum.Parse<MutationSubjectKind>(subjectKindName);
         var baseline = Baseline("""
             module Probe.MutationBranchKindCollision
 
@@ -408,11 +479,11 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var functionVariant = new MutationVariant(
             module, "Probe.MutationBranchKindCollision.Pick", MutationOp.RelationalSwap,
             location, null, ">", ">=", MutationSubjectKind.Function);
-        var shapeVariant = functionVariant with { SubjectKind = MutationSubjectKind.Shape };
+        var nonFunctionVariant = functionVariant with { SubjectKind = subjectKind };
         var oracle = new MutationOracleIndex(baseline);
 
         Assert.NotEmpty(oracle.RequiredSteps(functionVariant));
-        Assert.Empty(oracle.RequiredSteps(shapeVariant));
+        Assert.Empty(oracle.RequiredSteps(nonFunctionVariant));
     }
 
     [Fact]

@@ -103,6 +103,23 @@ public class FacadeEmitterTests
     }
 
     [Fact]
+    public void Emit_WithNamespace_QualifiesAliasValidation()
+    {
+        var check = new CheckClause(
+            Label: null,
+            new LiteralExpr(LiteralKind.Boolean, "true", Loc),
+            new LiteralExpr(LiteralKind.String, "invalid", Loc),
+            null,
+            Loc);
+        var result = FacadeEmitter.Emit(
+            [MakeFunction(name: "Money")],
+            [MakeAlias(checks: [check])],
+            emittedNamespace: "Configured.Domain");
+
+        Assert.Contains("global::Configured.Domain.Money.Validate(amount)", result);
+    }
+
+    [Fact]
     public void Emit_WithFunctionsClassName_Null_UsesDefaultFacadeName()
     {
         var func = MakeFunction();

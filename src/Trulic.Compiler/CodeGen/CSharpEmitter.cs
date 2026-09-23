@@ -392,7 +392,8 @@ public static class CSharpEmitter
             // Emit input binding facade if any functions have typed-alias parameters.
             // Pass the inferred-emits map so facades over emitting functions carry the
             // DomainOutcome<T> success shape those functions actually return (#501).
-            var facadeBody = FacadeEmitter.Emit(functions, types, className, emitContext, inferredEmits);
+            var facadeBody = FacadeEmitter.Emit(
+                functions, types, className, emitContext, inferredEmits, emittedNamespace: ns);
             if (facadeBody is not null)
                 yield return ($"{EmittedTypeNames.FacadeClass(className)}.g.cs", Wrap(facadeBody));
         }

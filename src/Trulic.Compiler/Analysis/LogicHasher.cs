@@ -451,17 +451,36 @@ public static class LogicHasher
         {
             var edges = new HashSet<string>(StringComparer.Ordinal);
             var tokens = new HashSet<string>(StringComparer.Ordinal);
+            var hasQualifiedCollision = collidingOwnHashes[qualified].Count > 1;
             CollectNameTokens(node, tokens);
             foreach (var token in tokens)
                 if (bySimpleName.TryGetValue(token, out var targets))
                     foreach (var t in targets)
                         if (!string.Equals(t, qualified, StringComparison.Ordinal))
                             edges.Add(t);
+            if (hasQualifiedCollision)
+            {
+                // A shared string key normally suppresses self-edges. Retain
+                // one only when nested source mentions the shared name; omit
+                // the declaration's own Name so a collision alone adds none.
+                var nestedTokens = new HashSet<string>(StringComparer.Ordinal);
+                CollectDeclarationReferenceTokens(node, nestedTokens);
+                if (nestedTokens.Contains(SimpleName(qualified))) edges.Add(qualified);
+            }
             if (refs.TryGetValue(qualified, out var existing)) existing.UnionWith(edges);
             else refs[qualified] = edges;
         }
 
         return (ownHash, refs);
+    }
+
+    private static void CollectDeclarationReferenceTokens(AstNode declaration, HashSet<string> tokens)
+    {
+        foreach (var property in PropertiesOf(declaration.GetType()))
+        {
+            if (string.Equals(property.Name, "Name", StringComparison.Ordinal)) continue;
+            CollectNameTokens(property.GetValue(declaration), tokens);
+        }
     }
 
     /// <summary>

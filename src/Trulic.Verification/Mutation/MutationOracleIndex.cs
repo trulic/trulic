@@ -73,8 +73,12 @@ internal sealed class MutationOracleIndex
     {
         if (string.Equals(row.TargetFunction, variant.TargetFqn, StringComparison.Ordinal))
         {
-            return _rowKinds.TryGetValue(new RowKey(row.TargetFunction, row.Line, row.Column), out var kind)
-                && kind == variant.SubjectKind;
+            if (!_rowKinds.TryGetValue(
+                    new RowKey(row.TargetFunction, row.Line, row.Column), out var kind))
+                return false;
+            if (kind == variant.SubjectKind) return true;
+            return _subjectClosure.TryGetValue(row.TargetFunction, out var exactClosure)
+                && exactClosure.Contains(variant.TargetFqn);
         }
         return _subjectClosure.TryGetValue(row.TargetFunction, out var closure)
             && closure.Contains(variant.TargetFqn);
