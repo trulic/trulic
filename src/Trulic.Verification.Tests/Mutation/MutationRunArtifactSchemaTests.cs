@@ -61,6 +61,7 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
     [InlineData(typeof(MutationRunArtifact), null)]
     [InlineData(typeof(MutationDeclarationArtifact), "declaration")]
     [InlineData(typeof(MutationVariantArtifact), "variant")]
+    [InlineData(typeof(EquivalenceAssessment), "equivalenceAssessment")]
     public void SchemaProperties_AreABijectionWithTheRecord(Type record, string? defName)
     {
         using var doc = JsonDocument.Parse(SchemaText.Value);
@@ -82,6 +83,7 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
     [Theory]
     [InlineData(typeof(MutationOp), "mutationOp")]
     [InlineData(typeof(MutationVariantOutcome), "variantOutcome")]
+    [InlineData(typeof(EquivalenceVerdict), "equivalenceVerdict")]
     public void SchemaEnums_AreABijectionWithTheCSharpEnum(Type enumType, string defName)
     {
         using var doc = JsonDocument.Parse(SchemaText.Value);
@@ -145,6 +147,23 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
           }
         {
           return if (weightKg > 20) { 12 } else { 5 };
+        }
+        """;
+
+    private const string RefusalSource = """
+        module Examples.MutationEquivalenceRefusal
+
+        error DomainError { Outside }
+
+        pure IsPositive(n: Integer): Boolean
+          rejects DomainError
+          check n >= 0 rejects DomainError.Outside
+          verify "positive" {
+            (1) == true
+            (-1) rejects DomainError.Outside
+          }
+        {
+          return true;
         }
         """;
 
@@ -233,7 +252,75 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
         Assert.Equal(2, variant.ExecutedRowCount);
         Assert.True(variant.SiteReached);
         Assert.True(variant.CountsInDenominator);
-        Assert.False(variant.EquivalenceUnassessed);
+        Assert.Equal(EquivalenceVerdict.Disproved, variant.EquivalenceAssessment?.Verdict);
+    }
+
+    [Fact]
+    public void RefusedEquivalence_SerializesItsDiagnosticCodeAndCause()
+    {
+        var path = Path.Combine(_tempDir, "MutationEquivalenceRefusal.trulic");
+        File.WriteAllText(path, RefusalSource);
+        var baselineResult = MutationBaseline.Run(new[] { path });
+        Assert.True(baselineResult.IsOk, baselineResult.IsError ? baselineResult.Error.ToString() : "");
+        var baseline = baselineResult.Value;
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+        var artifact = MutationRunExporter.ToArtifact(
+            baseline, report, withProofs: false, MutationPolicy.MutationLoss.NoLoss);
+        var json = MutationRunExporter.ToJson(artifact);
+
+        var evaluation = ParsedSchema.Value.Evaluate(
+            JsonDocument.Parse(json).RootElement,
+            new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(evaluation.IsValid, string.Join("; ",
+            evaluation.Details.Where(d => d.HasErrors).SelectMany(d => d.Errors!.Values)));
+
+        var variant = Assert.Single(Assert.Single(artifact.Declarations).Variants);
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, variant.Outcome);
+        Assert.Equal(EquivalenceVerdict.Refused, variant.EquivalenceAssessment?.Verdict);
+        Assert.Equal("TRULIC3006", variant.EquivalenceAssessment?.DiagnosticCode);
+        Assert.Equal(
+            "the target function has a check clause; constrained subject equivalence is outside the supported fragment",
+            variant.EquivalenceAssessment?.Cause);
+    }
+
+    [Fact]
+    public void ProvedEquivalence_SerializesTheVerdictWithoutRefusalMetadata()
+    {
+        var path = Path.Combine(_tempDir, "MutationEquivalent.trulic");
+        File.WriteAllText(path, """
+            module Examples.MutationEquivalent
+
+            pure Both(a: Boolean): Boolean
+              verify "both" {
+                (true) == true
+                (false) == false
+              }
+            {
+              return a && a;
+            }
+            """);
+        var baselineResult = MutationBaseline.Run(new[] { path });
+        Assert.True(baselineResult.IsOk, baselineResult.IsError ? baselineResult.Error.ToString() : "");
+        var baseline = baselineResult.Value;
+
+        using var runner = new MutationRunner();
+        var artifact = MutationRunExporter.ToArtifact(
+            baseline, runner.Run(baseline), withProofs: false, MutationPolicy.MutationLoss.NoLoss);
+        var json = MutationRunExporter.ToJson(artifact);
+
+        var evaluation = ParsedSchema.Value.Evaluate(
+            JsonDocument.Parse(json).RootElement,
+            new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(evaluation.IsValid, string.Join("; ",
+            evaluation.Details.Where(d => d.HasErrors).SelectMany(d => d.Errors!.Values)));
+
+        var assessment = Assert.Single(Assert.Single(artifact.Declarations).Variants).EquivalenceAssessment;
+        Assert.NotNull(assessment);
+        Assert.Equal(EquivalenceVerdict.Proved, assessment.Verdict);
+        Assert.Null(assessment.DiagnosticCode);
+        Assert.Null(assessment.Cause);
     }
 
     [Fact]

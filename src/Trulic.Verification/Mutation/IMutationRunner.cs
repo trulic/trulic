@@ -25,12 +25,12 @@ internal sealed record MutationRunOptions
     public bool IncludeProofTier { get; init; }
 
     /// <summary>
-    /// Lazy equivalence slot (ADR-0019, off by default): submit
+    /// Lazy equivalence slot (ADR-0019, on by default): submit
     /// indistinguishable candidates to the SMT equivalence check. A refusal
-    /// leaves the variant Indistinguishable, marked equivalence-unassessed —
+    /// leaves the variant Indistinguishable and records its code and cause —
     /// never silently Equivalent.
     /// </summary>
-    public bool CheckEquivalence { get; init; }
+    public bool CheckEquivalence { get; init; } = true;
 
     /// <summary>
     /// The defensive wall clock per variant execution (ADR-0019). Trulic
@@ -72,9 +72,9 @@ internal sealed record MutationRunOptions
 /// <param name="CountsInDenominator">Whether this outcome enters the
 /// distinguishing-power denominator (policy-decided: analysis-rejected,
 /// no-oracle, unassessed, and proved-equivalent variants do not).</param>
-/// <param name="EquivalenceUnassessed">True when the variant was submitted
-/// to the equivalence check and the check refused — the variant stays
-/// Indistinguishable but the refusal is recorded, never silently absorbed.</param>
+/// <param name="EquivalenceAssessment">The equivalence check's answer, or
+/// null when the check did not run. A refusal carries its diagnostic code and
+/// cause; the variant stays Indistinguishable, never silently Equivalent.</param>
 internal sealed record MutationVariantResult(
     MutationVariant Variant,
     MutationVariantOutcome Outcome,
@@ -83,7 +83,7 @@ internal sealed record MutationVariantResult(
     int ExecutedRowCount,
     bool SiteReached,
     bool CountsInDenominator,
-    bool EquivalenceUnassessed);
+    EquivalenceAssessment? EquivalenceAssessment);
 
 /// <summary>
 /// Aggregate result of one mutation run, in deterministic order (module

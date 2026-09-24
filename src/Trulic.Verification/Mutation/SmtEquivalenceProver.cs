@@ -5,6 +5,7 @@ using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Smt;
 
 namespace Trulic.Verification.Mutation;
@@ -13,16 +14,28 @@ namespace Trulic.Verification.Mutation;
 /// The equivalence slot's prover seam: decide whether an indistinguishable
 /// candidate computes the same function as the original over the declared
 /// input domain — or refuse. A refusal is a first-class verdict: the
-/// variant stays Indistinguishable and is marked equivalence-unassessed,
+/// variant stays Indistinguishable and carries the refusal code and cause,
 /// never silently Equivalent (ADR-0019).
 /// </summary>
 internal interface IEquivalenceProver
 {
-    EquivalenceVerdict Check(
+    EquivalenceAssessment Check(
         ModuleDecl originalModule,
         IReadOnlyList<ModuleDecl> allModules,
         MutationVariant variant,
         CancellationToken cancellationToken);
+}
+
+internal sealed record EquivalenceAssessment(
+    EquivalenceVerdict Verdict,
+    string? DiagnosticCode = null,
+    string? Cause = null)
+{
+    public static EquivalenceAssessment Proved() => new(EquivalenceVerdict.Proved);
+    public static EquivalenceAssessment Disproved() => new(EquivalenceVerdict.Disproved);
+
+    public static EquivalenceAssessment Refused(string diagnosticCode, string cause) =>
+        new(EquivalenceVerdict.Refused, diagnosticCode, cause);
 }
 
 /// <summary>
@@ -54,7 +67,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     /// collide with another tool-injected name.</summary>
     internal const string CandidateName = "__TrulicEquivalenceCandidate";
 
-    public EquivalenceVerdict Check(
+    public EquivalenceAssessment Check(
         ModuleDecl originalModule,
         IReadOnlyList<ModuleDecl> allModules,
         MutationVariant variant,
@@ -75,31 +88,33 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             throw;
         }
 #pragma warning disable CA1031 // A prover crash must classify as an honest refusal, never poison the run.
-        catch (Exception)
+        catch (Exception ex)
 #pragma warning restore CA1031
         {
-            return EquivalenceVerdict.Refused;
+            return EquivalenceAssessment.Refused(
+                DiagnosticCodes.EncoderInternalFailure,
+                $"the equivalence discharge stopped after an internal error: {ex.Message}");
         }
     }
 
-    private static EquivalenceVerdict CheckCore(
+    private static EquivalenceAssessment CheckCore(
         ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules, MutationVariant variant)
     {
+        if (variant.SubjectKind != MutationSubjectKind.Function)
+            return Refused("the target does not resolve to a function in both the original and variant modules");
         var targetName = SimpleName(variant.TargetFqn);
         var original = FunctionNamed(originalModule, targetName);
         var mutated = FunctionNamed(variant.Module, targetName);
-        if (original is null || mutated is null) return EquivalenceVerdict.Refused;
+        if (original is null || mutated is null)
+            return Refused("the target does not resolve to a function in both the original and variant modules");
 
         // The attempted fragment: pure, bodied, non-rejecting, check-free,
         // at least one parameter. Everything else refuses positively.
-        if (original.Kind != FunctionKind.Pure
-            || original.Body is null || mutated.Body is null
-            || original.Rejects is not null
-            || original.Checks.Count > 0
-            || original.Params.Count == 0)
-        {
-            return EquivalenceVerdict.Refused;
-        }
+        if (original.Kind != FunctionKind.Pure) return Refused("the target function is not pure");
+        if (original.Body is null || mutated.Body is null) return Refused("the target function has no body");
+        if (original.Checks.Count > 0) return Refused("the target function has a check clause; constrained subject equivalence is outside the supported fragment");
+        if (original.Rejects is not null) return Refused("the target function declares rejection behavior");
+        if (original.Params.Count == 0) return Refused("the target function has no parameter to quantify");
 
         var location = original.Location;
         var candidate = mutated with
@@ -138,7 +153,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             // narrowed (ProjectWideWorkPlacementTests).
             calleeEmits: UfcsRewriter.BuildCalleeEmits(rewriteScope));
         var enclosing = FunctionNamed(rewritten, targetName);
-        if (enclosing is null) return EquivalenceVerdict.Refused;
+        if (enclosing is null) return Refused("the rewritten target function cannot be resolved");
 
         var bindings = original.Params
             .Select(p => (ForallBinding)new ForallBinding(p.Name, p.Type, location))
@@ -165,16 +180,35 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             Fulfills: Array.Empty<string>(),
             Location: location);
 
-        var analysis = ModuleAnalysis.Build(rewritten, Substitute(allModules, originalModule, rewritten));
-        var result = ProofDischargeEngine.Discharge(proof, enclosing, rewritten, analysis);
+        var dischargeModules = Substitute(allModules, originalModule, rewritten);
+        var analysis = ModuleAnalysis.Build(rewritten, dischargeModules);
+        var externTaint = ExternTaintAnalyzer.Analyze(dischargeModules);
+        var result = ProofDischargeEngine.Discharge(
+            proof, enclosing, rewritten, analysis, externTaint);
 
         return result.Outcome switch
         {
-            ProofDischargeEngine.Outcome.Verified => EquivalenceVerdict.Proved,
-            ProofDischargeEngine.Outcome.Failed => EquivalenceVerdict.Disproved,
-            _ => EquivalenceVerdict.Refused,
+            ProofDischargeEngine.Outcome.Verified => EquivalenceAssessment.Proved(),
+            ProofDischargeEngine.Outcome.Failed => EquivalenceAssessment.Disproved(),
+            ProofDischargeEngine.Outcome.Refused => EquivalenceAssessment.Refused(
+                result.Reason == VerificationFailureReason.DefectFreedomUnproven
+                    ? DiagnosticCodes.ProofRefusedDefectReachable
+                    : DiagnosticCodes.ProofRefusedNonExactOperation,
+                result.Detail ?? "the SMT encoder refused the equivalence assertion"),
+            ProofDischargeEngine.Outcome.ExternTainted => EquivalenceAssessment.Refused(
+                DiagnosticCodes.ProofTaintedByExtern,
+                result.Detail ?? "the target reaches an extern function"),
+            ProofDischargeEngine.Outcome.Unverified => EquivalenceAssessment.Refused(
+                result.Reason == VerificationFailureReason.TimeoutInDischarge
+                    ? DiagnosticCodes.ProofDischargeTimedOut
+                    : DiagnosticCodes.ProofUndischarged,
+                result.Detail ?? "the SMT solver did not decide the equivalence assertion"),
+            _ => throw new InvalidOperationException($"Unmapped equivalence outcome: {result.Outcome}"),
         };
     }
+
+    private static EquivalenceAssessment Refused(string cause) =>
+        EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation, cause);
 
     private static List<ModuleDecl> Substitute(
         IReadOnlyList<ModuleDecl> allModules, ModuleDecl original, ModuleDecl replacement)

@@ -154,7 +154,7 @@ OPTIONS:
         --config <PATH>             Path to trulic.json project config (default: auto-discovered from --input)
         --target <DECLARATION>      Scope the run to one declaration (module-qualified, e.g. Billing.Invoice.TotalDue)
         --with-proofs               Opt-in proof tier: re-discharge baseline-verified proofs against otherwise-indistinguishable variants (full SMT cost)
-        --prove-equivalence         Submit indistinguishable variants to the SMT equivalence check; a proved-equivalent variant leaves the denominator with a certificate
+        --no-prove-equivalence      Skip the default SMT equivalence check for indistinguishable variants
         --format <FORMAT>           Output format: 'table' (default) or 'json' (the schema-pinned run artifact on stdout)
         --fail-on <OUTCOMES>        Comma-separated outcomes that fail the build. Valid: indistinguishable (default: none — the run is informational)
         --fail-on-new <BASELINE>    Logic-Hash ratchet: fail only on indistinguishable variants whose declaration's Logic Hash changed against the stored baseline file (the intended CI gate)

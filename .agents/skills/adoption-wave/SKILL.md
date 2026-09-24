@@ -81,7 +81,7 @@ Triage every survivor into one of three buckets:
 | Bucket | Action |
 | --- | --- |
 | **Real gap** — a row can distinguish it | Write the row. |
-| **Equivalent** — no row can, because the edit does not change behaviour | Reason the equivalence out by hand and record it *with its argument*. Do not wait for the tool to confirm it. |
+| **Equivalent** — the SMT check proves the edit does not change behaviour | Keep the tool's certificate. If the check refuses, record its code and cause with any manual argument. |
 | **Not addressable by a row** — the edited construct is one the verification surface cannot reach | Record it with the reason, and re-check next pull. This bucket shrinks as the verification surface grows, so a survivor parked here is a standing question, not a closed one. |
 
 Compute a pinning row's expected value **from the rule**, never by running the code and copying the output — a row fitted to the implementation is the tautology mutation analysis exists to catch. Two shapes recur: a rounding tie, where two rounding modes differ only at an exact `.5`; and a boundary, where a strict and a non-strict comparison differ only at equality.

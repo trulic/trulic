@@ -204,7 +204,8 @@ union EquivalenceVerdict {
   Disproved
   /// The encoder declined (unencodable types, defect-freedom unprovable,
   /// out-of-fragment construct). The variant stays indistinguishable and
-  /// is marked equivalence-unassessed — never silently equivalent.
+  /// the runner records the diagnostic code and cause — never silently
+  /// equivalent.
   RefusedCheck
 }
 

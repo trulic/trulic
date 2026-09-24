@@ -5515,11 +5515,11 @@ The claim is deliberately modest: a machine-checked, **empirical lower bound on 
 | Indistinguishable | No valid oracle row separated the variant — the under-constraint finding | yes |
 | No independent oracle | Every candidate row was entangled with the edited declaration | no |
 | Unassessed | The run was lost to infrastructure (compile failure, wall-clock expiry) | no |
-| Equivalent | SMT proved variant ≡ original over the declared domain (defect-freedom deltas included), excluded with a certificate. A **refused** equivalence check does not soften anything: the variant stays indistinguishable — in the denominator and gateable — with only its equivalence marked unassessed | no |
+| Equivalent | SMT proved variant ≡ original over the declared domain (defect-freedom deltas included), excluded with a certificate. A **refused** equivalence check does not soften anything: the variant stays indistinguishable and records the refusal code and cause | no |
 
-The **denominator** column is the distinguishing-power population; a ratio over it may print as context, but it is never a gate. An **indistinguishable variant on a public declaration** additionally surfaces as `TRULIC3017` (warning band, overridable in `trulic.json`), rendered as a source-level diff with its span, the edit (before → after), and the count of oracle rows that ran and passed.
+The **denominator** column is the distinguishing-power population; a ratio over it may print as context, but it is never a gate. An **indistinguishable variant on a public declaration** additionally surfaces as `TRULIC3017` (warning band, overridable in `trulic.json`), rendered as a source-level diff with its span, the edit (before → after), and the count of oracle rows that ran and passed. A disproved equivalence check recommends a verify row that pins the edited behavior. A refused or skipped check reports its status and does not prescribe a row.
 
-**Tiers.** By default only verify rows run per variant; proofs, conjectures, and module VCs do not, and the report names the excluded tiers — a result against a partial oracle is a different claim. `--with-proofs` opts into re-discharging the mutated declaration's baseline-verified proofs (full SMT cost) against otherwise-indistinguishable variants.
+**Tiers.** Verify rows and the equivalence check run by default. Proofs, conjectures, and module VCs do not, and the report names the excluded tiers — a result against a partial oracle is a different claim. `--with-proofs` opts into re-discharging the mutated declaration's baseline-verified proofs (full SMT cost) against otherwise-indistinguishable variants. `--no-prove-equivalence` skips the default equivalence check for a faster local loop.
 
 **Usage.**
 
@@ -5531,6 +5531,7 @@ trulic compile mutate --input ./domain --fail-on indistinguishable   # strict ga
 trulic compile mutate --input ./domain --write-baseline mutation-baseline.json
 trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json   # the intended CI gate
 trulic compile mutate --input ./domain --max-parallel 2   # bound concurrent variants; result order does not change
+trulic compile mutate --input ./domain --no-prove-equivalence   # skip the default SMT equivalence check
 ```
 
 **Every run says what it lost.** `MutationPolicy.trulic` folds the run's counts into one `MutationLoss` value, and every output reads it: the console line, the `--format json` artifact's `Loss` field, the `--write-baseline` decision and the exit code. Four shapes. `VariantsLost` — the harness dropped a variant, so nothing judged it, which is what a codegen regression that breaks every variant's manifest looks like. `NothingAssessed` — the assessed denominator is empty with at least one **no independent oracle** variant in it, so entanglement emptied the rows entitled to judge. Reading the assessed denominator rather than the derived count is what stops one variant leaving by another door from hiding the emptiness. `NothingDerived` — the catalog derived no variant, so the run measured its own reach rather than the verify surface. `NoLoss` — everything the run derived reached a verdict, which includes a denominator emptied only by analysis-rejected or proved-equivalent variants, because those carry evidence rather than silence.

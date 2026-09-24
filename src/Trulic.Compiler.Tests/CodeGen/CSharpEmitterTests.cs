@@ -873,6 +873,27 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void ConfigNamespacePrefix_QualifiesFacadeAliasValidation()
+    {
+        var module = TrulicParser.Parse("""
+            module Rules
+
+            type Pick: Integer
+              check value >= 0 rejects BadPick
+
+            pure Pick(value: Pick): Integer {
+              return value;
+            }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(module, config: ConfigWithPrefix("Acme.Domain"))
+                .Select(o => o.SourceText));
+
+        Assert.Contains("global::Acme.Domain.Rules.Pick.Validate(value)", output);
+    }
+
+    [Fact]
     public void ImportedModuleWithConfigPrefix_UsingAndQualifiersUseResolvedNamespace()
     {
         var shared = TrulicParser.Parse("""

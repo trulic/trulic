@@ -23,9 +23,12 @@ public static class FacadeEmitter
     /// <c>T</c>. When null (single-emitter tests) every function is treated as
     /// non-emitting.
     /// </param>
+    /// <param name="emittedNamespace">The resolved namespace that owns local
+    /// alias types. Production emission supplies it so facade methods cannot
+    /// shadow static alias members.</param>
     public static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
         string? functionsClassName = null, EmitContext? context = null,
-        IReadOnlyDictionary<string, string>? inferredEmits = null)
+        IReadOnlyDictionary<string, string>? inferredEmits = null, string? emittedNamespace = null)
     {
         // Build lookup of type alias → base type
         var aliasMap = new Dictionary<string, TypeAliasDecl>();
@@ -65,7 +68,8 @@ public static class FacadeEmitter
             }
 
             var emits = inferredEmits is not null && inferredEmits.ContainsKey(func.Name);
-            EmitFacadeMethod(sb, func, aliasParams, aliasMap, functionsClassName, context, emits);
+            EmitFacadeMethod(sb, func, aliasParams, aliasMap, functionsClassName, context, emits,
+                emittedNamespace);
         }
 
         if (hasContent)
@@ -81,7 +85,8 @@ public static class FacadeEmitter
         Dictionary<string, TypeAliasDecl> aliasMap,
         string? functionsClassName,
         EmitContext? context,
-        bool emits)
+        bool emits,
+        string? emittedNamespace)
     {
         // Build parameter list — replace alias types with their base types.
         // #417: the facade is the public boundary surface hosts reflect over, so
@@ -139,10 +144,13 @@ public static class FacadeEmitter
         {
             var varName = CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(param.Name));
             var typeName = alias.Name;
+            var staticTypeName = emittedNamespace is null
+                ? typeName
+                : $"global::{emittedNamespace}.{typeName}";
 
             if (alias.Checks.Count > 0)
             {
-                sb.AppendLine($"        if (!{typeName}.Validate({varName}))");
+                sb.AppendLine($"        if (!{staticTypeName}.Validate({varName}))");
                 sb.AppendLine($"            return Result.Error<{successType}, {errorType}>(\"Invalid {typeName} for parameter '{varName}'\");");
             }
         }

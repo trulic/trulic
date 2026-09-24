@@ -3,7 +3,7 @@
   "$id": "https://trulic.dev/spec/mutation-run.schema.json",
   "title": "Trulic Mutation Run",
   "description": "Schema for the `compile mutate --format json` run artifact (ADR-0019). One document per run: the effective-oracle honesty figures, the tiers the run excluded, the denominator summary, and every assessed variant grouped by its target declaration in the run's deterministic order. Property names and enum values mirror the C# records verbatim (PascalCase property names, string-valued enums). Deliberately timestamp-free: the artifact is a deterministic function of the sources and options. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`mutation-run.CHANGELOG.md`).",
-  "schemaVersion": "0.5",
+  "schemaVersion": "0.6",
   "type": "object",
   "required": [
     "SchemaVersion",
@@ -21,7 +21,7 @@
   "additionalProperties": false,
   "properties": {
     "SchemaVersion": {
-      "const": "0.5",
+      "const": "0.6",
       "description": "Version of this artifact schema."
     },
     "EffectiveOracleSize": {
@@ -119,7 +119,7 @@
         "ExecutedRowCount",
         "SiteReached",
         "CountsInDenominator",
-        "EquivalenceUnassessed"
+        "EquivalenceAssessment"
       ],
       "additionalProperties": false,
       "properties": {
@@ -178,11 +178,52 @@
           "type": "boolean",
           "description": "Whether this outcome enters the distinguishing-power denominator (policy-decided)."
         },
-        "EquivalenceUnassessed": {
-          "type": "boolean",
-          "description": "True when the variant was submitted to the SMT equivalence check and the encoder refused — recorded, never silently absorbed."
+        "EquivalenceAssessment": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/equivalenceAssessment" }
+          ],
+          "description": "The equivalence check answer, or null when the check did not run. A refusal carries the diagnostic code and cause rather than hiding behind a Boolean."
         }
       }
+    },
+    "equivalenceAssessment": {
+      "type": "object",
+      "required": ["Verdict", "DiagnosticCode", "Cause"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "Verdict": { "const": "Refused" } } },
+          "then": {
+            "properties": {
+              "DiagnosticCode": { "type": "string", "pattern": "^TRULIC[0-9]{4}$" },
+              "Cause": { "type": "string", "minLength": 1 }
+            }
+          },
+          "else": {
+            "properties": {
+              "DiagnosticCode": { "type": "null" },
+              "Cause": { "type": "null" }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "Verdict": {
+          "$ref": "#/$defs/equivalenceVerdict"
+        },
+        "DiagnosticCode": {
+          "type": ["string", "null"],
+          "pattern": "^TRULIC[0-9]{4}$"
+        },
+        "Cause": {
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    },
+    "equivalenceVerdict": {
+      "enum": ["Proved", "Disproved", "Refused"]
     },
     "mutationOp": {
       "enum": [

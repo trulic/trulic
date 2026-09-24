@@ -51,25 +51,27 @@ internal static class MutationVariantGenerator
             BoundNames.OfModule(module),
             VisibleFunctionNames(module, allModules));
 
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        foreach (var declaration in module.Declarations)
         {
-            // A rejection payload's TOP node is the rejection-kind position;
-            // its interior (payload arguments) is ordinary executable code and
-            // falls through to the site walk below.
-            if (root.Kind == CodeRootKind.RejectionPayload)
-                AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
-
-            var sites = BoundSites.CollectMemberOperations(root, ctx.Analysis, IsCandidate);
-            if (sites.Count == 0) continue;
-            // BoundSites RECONSTRUCTS the tree for a root that mentions `self`
-            // (SelfFieldNormalizer) — its sites then live in a parallel graph
-            // that identity-based module rewriting can never find. Decline the
-            // whole root rather than mutate a stale copy.
-            if (!ReferenceEquals(sites[0].Root, root.Node)) continue;
-
-            foreach (var site in sites)
+            ctx.SubjectKind = SubjectKindOf(declaration);
+            foreach (var root in CodeRootEnumerator.Enumerate(module, declaration))
             {
-                AddSiteVariants(ctx, site, root.TargetFqn);
+                // A rejection payload's TOP node is the rejection-kind position;
+                // its interior (payload arguments) is ordinary executable code and
+                // falls through to the site walk below.
+                if (root.Kind == CodeRootKind.RejectionPayload)
+                    AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
+
+                var sites = BoundSites.CollectMemberOperations(root, ctx.Analysis, IsCandidate);
+                if (sites.Count == 0) continue;
+                // BoundSites RECONSTRUCTS the tree for a root that mentions `self`
+                // (SelfFieldNormalizer) — its sites then live in a parallel graph
+                // that identity-based module rewriting can never find. Decline the
+                // whole root rather than mutate a stale copy.
+                if (!ReferenceEquals(sites[0].Root, root.Node)) continue;
+
+                foreach (var site in sites)
+                    AddSiteVariants(ctx, site, root.TargetFqn);
             }
         }
 
@@ -663,8 +665,19 @@ internal static class MutationVariantGenerator
         var rewritten = MutationRewriter.ReplaceInModule(ctx.Module, target, replacement);
         if (rewritten is null) return; // not in an executable position — decline
         ctx.Results.Add(new MutationVariant(
-            rewritten, targetFqn, op, target.Location, target.End, original, replacementText));
+            rewritten, targetFqn, op, target.Location, target.End, original, replacementText,
+            ctx.SubjectKind));
     }
+
+    private static MutationSubjectKind SubjectKindOf(AstNode declaration) => declaration switch
+    {
+        FunctionDecl => MutationSubjectKind.Function,
+        TypeAliasDecl => MutationSubjectKind.TypeAlias,
+        ShapeDecl => MutationSubjectKind.Shape,
+        EntityDecl => MutationSubjectKind.Entity,
+        ProjectionDecl => MutationSubjectKind.Projection,
+        _ => MutationSubjectKind.Unknown,
+    };
 
     private static HashSet<string> VisibleFunctionNames(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
@@ -687,6 +700,8 @@ internal static class MutationVariantGenerator
 
     private sealed class Context
     {
+        public MutationSubjectKind SubjectKind { get; set; }
+
         public Context(
             ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis,
             VariantDomainIndex domains, ISet<string> boundNames, HashSet<string> visibleFunctionNames)

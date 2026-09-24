@@ -47,9 +47,9 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         [Description("Opt-in proof tier: re-discharge baseline-verified proofs against otherwise-indistinguishable variants (full SMT cost)")]
         public bool WithProofs { get; init; }
 
-        [CommandOption("--prove-equivalence")]
-        [Description("Submit indistinguishable variants to the SMT equivalence check; a proved-equivalent variant leaves the denominator with a certificate")]
-        public bool ProveEquivalence { get; init; }
+        [CommandOption("--no-prove-equivalence")]
+        [Description("Skip the default SMT equivalence check for indistinguishable variants")]
+        public bool NoProveEquivalence { get; init; }
 
         [CommandOption("--format <FORMAT>")]
         [Description("Output format: 'table' (default) or 'json' (the schema-pinned run artifact on stdout)")]
@@ -272,7 +272,7 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
                 new MutationRunOptions
                 {
                     IncludeProofTier = settings.WithProofs,
-                    CheckEquivalence = settings.ProveEquivalence,
+                    CheckEquivalence = !settings.NoProveEquivalence,
                     TargetFqn = settings.Target,
                     MaxDegreeOfParallelism = settings.MaxParallel ?? Environment.ProcessorCount,
                 },
@@ -421,10 +421,14 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
             {
                 continue;
             }
+            var guidance = v.EquivalenceAssessment?.Verdict == EquivalenceVerdict.Disproved
+                ? " The verification surface under-constrains this logic; add a verify row that pins the edited behavior."
+                : v.EquivalenceAssessment is { Verdict: EquivalenceVerdict.Refused } refusal
+                    ? $" The equivalence check refused: {refusal.DiagnosticCode} — {refusal.Cause}."
+                    : " The equivalence check did not run, so no distinguishing verify row is prescribed.";
             var diagnostic = new Diagnostic(
                 DiagnosticCodes.IndistinguishableMutationVariant,
-                $"Indistinguishable mutation variant of '{v.Variant.TargetFqn}': {EditText(v)} — {OracleText(v)}. " +
-                "The verification surface under-constrains this logic; add a verify row that pins the edited behavior.",
+                $"Indistinguishable mutation variant of '{v.Variant.TargetFqn}': {EditText(v)} — {OracleText(v)}.{guidance}",
                 DiagnosticSeverity.Warning,
                 v.Variant.Location);
             if (config is null)
@@ -481,7 +485,9 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
 
     private static string DiffLine(MutationVariantResult v) =>
         $"{v.Variant.TargetFqn} {SpanText(v)}: {EditText(v)} — {OracleText(v)}"
-        + (v.EquivalenceUnassessed ? " [equivalence check refused]" : "");
+        + (v.EquivalenceAssessment is { Verdict: EquivalenceVerdict.Refused } refusal
+            ? $" [equivalence check refused: {refusal.DiagnosticCode} — {refusal.Cause}]"
+            : "");
 
     private static string SpanText(MutationVariantResult v) =>
         v.Variant.End is { } end

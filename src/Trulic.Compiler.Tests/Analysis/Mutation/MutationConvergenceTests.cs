@@ -100,9 +100,16 @@ public class MutationConvergenceTests
             .SelectMany(DispatchedTypes)
             .Where(IsDeclarationKind)
             .ToHashSet();
-        Assert.Contains(typeof(FunctionDecl), rooted);
-        Assert.Contains(typeof(ProjectionDecl), rooted);
-        Assert.True(rooted.Count >= 5, "enumerator dispatch read looks vacuous");
+        Assert.Equal(
+            new[]
+            {
+                typeof(EntityDecl),
+                typeof(FunctionDecl),
+                typeof(ProjectionDecl),
+                typeof(ShapeDecl),
+                typeof(TypeAliasDecl),
+            },
+            rooted.OrderBy(type => type.Name, StringComparer.Ordinal).ToArray());
 
         // Side 2: the declaration kinds MutationRewriter.ReplaceInDeclaration
         // can rebuild — read from ITS IL, an independent subject.

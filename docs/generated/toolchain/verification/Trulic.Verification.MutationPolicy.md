@@ -76,7 +76,7 @@ candidate.
 
 - **`Proved`** — Variant ≡ original over the declared domain, defect-freedom deltas included.
 - **`Disproved`** — The prover found a separating input — the variant is distinguishable in principle, just not by the current rows.
-- **`RefusedCheck`** — The encoder declined (unencodable types, defect-freedom unprovable, out-of-fragment construct). The variant stays indistinguishable and is marked equivalence-unassessed — never silently equivalent.
+- **`RefusedCheck`** — The encoder declined (unencodable types, defect-freedom unprovable, out-of-fragment construct). The variant stays indistinguishable and the runner records the diagnostic code and cause — never silently equivalent.
 
 ### `MutationLoss`
 

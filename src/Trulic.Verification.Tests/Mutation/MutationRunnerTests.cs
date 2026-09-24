@@ -539,7 +539,7 @@ public sealed class MutationRunnerTests : IDisposable
 
         var injected = new MutationVariant(
             broken!, "Probe.MutationWeak.Grade", MutationOp.RelationalSwap,
-            new SourceLocation(9, 7), null, "10", "ghost");
+            new SourceLocation(9, 7), null, "10", "ghost", MutationSubjectKind.Function);
         var stage = new CountingStage();
         using var runner = new MutationRunner(stage, new FixedVariantSource(injected));
 

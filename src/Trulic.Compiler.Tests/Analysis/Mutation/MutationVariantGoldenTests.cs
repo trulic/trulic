@@ -300,6 +300,76 @@ public class MutationVariantGoldenTests
         }
     }
 
+    [Fact]
+    public void EveryCodeRootOwner_MapsToTheCompleteMutationSubjectKindPopulation()
+    {
+        var module = ParseAnalysisClean("""
+            module Probe.MutationSubjectKinds
+
+            error KindError { Invalid }
+
+            type Positive: Integer
+              check value > 0 rejects KindError.Invalid
+
+            shape CheckedShape {
+              Count: Integer
+              check Count > 0 rejects KindError.Invalid
+            }
+
+            entity CheckedEntity {
+              Id: String
+              Count: Integer
+              check Count > 0 rejects KindError.Invalid
+            }
+
+            pure IsPositive(value: Integer): Boolean
+              verify "positive" { (1) == true }
+            {
+              return value > 0;
+            }
+
+            union KindEvent { Seen }
+
+            shape KindProjection { Active: Boolean }
+
+            projection KindProjection handles KindEvent {
+              init { Active: 1 > 0 }
+              when Seen(evt) { return state; }
+            }
+            """);
+        Assert.Equal(
+            new[]
+            {
+                MutationSubjectKind.Unknown,
+                MutationSubjectKind.Function,
+                MutationSubjectKind.TypeAlias,
+                MutationSubjectKind.Shape,
+                MutationSubjectKind.Entity,
+                MutationSubjectKind.Projection,
+            },
+            Enum.GetValues<MutationSubjectKind>());
+
+        var byTarget = MutationVariantGenerator.Generate(module)
+            .GroupBy(variant => variant.TargetFqn)
+            .Select(group => (
+                TargetFqn: group.Key,
+                Kind: Assert.Single(group.Select(variant => variant.SubjectKind).Distinct()),
+                Count: group.Count()))
+            .OrderBy(entry => entry.TargetFqn, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(
+            new (string TargetFqn, MutationSubjectKind Kind, int Count)[]
+            {
+                ("Probe.MutationSubjectKinds.CheckedEntity", MutationSubjectKind.Entity, 1),
+                ("Probe.MutationSubjectKinds.CheckedShape", MutationSubjectKind.Shape, 1),
+                ("Probe.MutationSubjectKinds.IsPositive", MutationSubjectKind.Function, 1),
+                ("Probe.MutationSubjectKinds.KindProjection", MutationSubjectKind.Projection, 1),
+                ("Probe.MutationSubjectKinds.Positive", MutationSubjectKind.TypeAlias, 1),
+            },
+            byTarget);
+    }
+
     // ---- Harness --------------------------------------------------------------
 
     internal static ModuleDecl ParseAnalysisClean(string source)

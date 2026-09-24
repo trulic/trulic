@@ -83,12 +83,12 @@ internal sealed record MutationVariantArtifact(
     int ExecutedRowCount,
     bool SiteReached,
     bool CountsInDenominator,
-    bool EquivalenceUnassessed);
+    EquivalenceAssessment? EquivalenceAssessment);
 
 /// <summary>Builds and serializes the `compile mutate` run artifact.</summary>
 internal static class MutationRunExporter
 {
-    public const string SchemaVersion = "0.5";
+    public const string SchemaVersion = "0.6";
 
     /// <summary>The tier names a run reports as excluded. Conjectures and
     /// module verification conditions never run per variant (ADR-0019);
@@ -208,5 +208,5 @@ internal static class MutationRunExporter
             result.ExecutedRowCount,
             result.SiteReached,
             result.CountsInDenominator,
-            result.EquivalenceUnassessed);
+            result.EquivalenceAssessment);
 }

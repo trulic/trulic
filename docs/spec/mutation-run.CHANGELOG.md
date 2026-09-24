@@ -1,5 +1,10 @@
 # mutation-run schema changelog
 
+## 0.6
+
+Replaces the `EquivalenceUnassessed` Boolean with `EquivalenceAssessment`.
+Refused checks now carry the diagnostic code and the precise refusal cause.
+
 ## 0.5
 
 Adds `MatchArmResultStep` to the mutation-operation vocabulary. The operation
