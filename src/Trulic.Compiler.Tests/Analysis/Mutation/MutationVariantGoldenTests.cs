@@ -349,17 +349,25 @@ public class MutationVariantGoldenTests
             },
             Enum.GetValues<MutationSubjectKind>());
 
-        var byKind = MutationVariantGenerator.Generate(module)
-            .GroupBy(variant => variant.SubjectKind)
-            .ToDictionary(group => group.Key, group => group.Count());
+        var byTarget = MutationVariantGenerator.Generate(module)
+            .GroupBy(variant => variant.TargetFqn)
+            .Select(group => (
+                TargetFqn: group.Key,
+                Kind: Assert.Single(group.Select(variant => variant.SubjectKind).Distinct()),
+                Count: group.Count()))
+            .OrderBy(entry => entry.TargetFqn, StringComparer.Ordinal)
+            .ToArray();
 
-        Assert.Equal(5, byKind.Count);
-        Assert.Equal(1, byKind[MutationSubjectKind.Function]);
-        Assert.Equal(1, byKind[MutationSubjectKind.TypeAlias]);
-        Assert.Equal(1, byKind[MutationSubjectKind.Shape]);
-        Assert.Equal(1, byKind[MutationSubjectKind.Entity]);
-        Assert.Equal(1, byKind[MutationSubjectKind.Projection]);
-        Assert.False(byKind.ContainsKey(MutationSubjectKind.Unknown));
+        Assert.Equal(
+            new (string TargetFqn, MutationSubjectKind Kind, int Count)[]
+            {
+                ("Probe.MutationSubjectKinds.CheckedEntity", MutationSubjectKind.Entity, 1),
+                ("Probe.MutationSubjectKinds.CheckedShape", MutationSubjectKind.Shape, 1),
+                ("Probe.MutationSubjectKinds.IsPositive", MutationSubjectKind.Function, 1),
+                ("Probe.MutationSubjectKinds.KindProjection", MutationSubjectKind.Projection, 1),
+                ("Probe.MutationSubjectKinds.Positive", MutationSubjectKind.TypeAlias, 1),
+            },
+            byTarget);
     }
 
     // ---- Harness --------------------------------------------------------------
