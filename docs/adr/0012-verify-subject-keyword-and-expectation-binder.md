@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-07-15
+amended: 2026-09-24
 ---
 
 # Verification rows: `it` subject keyword with tuple sugar; colon is the `is { }` field binder
@@ -26,8 +27,11 @@ mixed three assertion grammars with no rule for which applies (#383).
 - Explicit `it` is needed only where the sugar cannot express the claim:
   multiple applications (`(a, b) == it(b, a)`, `it(it(x, 0, 10), 0, 10) ==
   it(x, 0, 10)`) — the algebraic-property ceiling is removed.
-- Transition and projection verify blocks use the same rule; the subject model
-  is uniform across constructs.
+- Transition and projection verify blocks use the same application rule.
+- Alias construction verification uses the restricted row form in
+  [language reference §6.1.4](../language-reference.md#614-alias-construction-verification).
+  It exercises the existing factory without adding callable-alias syntax, so
+  the uniform application rule is limited to functions, transitions, and projections.
 - Non-breaking: the corpus parses unchanged. Known accepted residual: moving a
   verify block between same-signature declarations retargets `it` silently —
   the price of not repeating the subject name, judged acceptable.

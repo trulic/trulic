@@ -336,7 +336,7 @@ pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
 - Error variants
 - Named `example` blocks
 - Named transition entries
-- Named `verify` blocks on functions, transitions, and projections
+- Named `verify` blocks on functions, aliases, transitions, and projections
 
 **Host Mapping (Illustrative):**
 
@@ -911,9 +911,10 @@ row declines — over-fire is expensive for an error nothing can suppress. Two
 sibling aliases keep `TRULIC2093`, which already says the sharper thing about
 them.
 
-A `verify`, `proof` or `conjecture` row states its expectation with the same
+A function's `verify`, `proof` or `conjecture` row states its expectation with the same
 `==`, against the function's success type, and the rule reads it there too — a
 row is the one equality site that is not written as an expression.
+Alias verification compares the direct base type instead (§6.1.4).
 
 **A literal names a value of the type it is written for.** A text that names no
 such value is refused wherever it is written — as a spelling, as a bare literal
@@ -1671,6 +1672,19 @@ Aliases impart semantic meaning to primitives and enforce validation logic. All 
 type ZipCode: String
   check value.length == 5 rejects InvalidFormat("Zip must be 5 chars")
 ```
+
+An alias can specify its construction boundary with attached `verify` blocks
+([§6.1.4](#614-alias-construction-verification)). Generated C# exposes
+`Create(baseValue)` and a validating implicit conversion from the base type.
+Both use the same fail-fast construction path.
+
+The first failed check throws `Trulic.Runtime.AliasValidationException`, an
+`ArgumentException` subtype. Its `Error` holds the `ValidationError` path, code,
+and message; `RejectionKind` holds the authored rejection name, and `CheckLabel`
+holds the optional check label. The rejection name and validation code are
+distinct: several authored names can map to the same boundary code.
+`Parse` and `ParseDraft` retain their accumulating boundary-parser behavior.
+This construction rejection does not declare a function-style error channel.
 
 ### 3.3.1 Coercion Lattice (Nominal Isolation)
 
@@ -4602,13 +4616,17 @@ In such cases, prefer explicit helper functions with clear names that encapsulat
 
 ## 6. Verification & Attached Verification Blocks
 
-Trulic uses **Attached Verification Blocks** bound to functions either inline on the signature or immediately after the function body. This enforces "Verification by Definition" - the specification travels with the logic.
+Trulic attaches verification blocks to the declaration whose behavior they specify. Functions, aliases, transitions, and projections can carry `verify` blocks.
 
-**Key Rule**: Verification blocks are executed by a verification runner that translates them into host-language tests (for example, xUnit in C#). If a verification fails during execution, the build fails.
+The unified verification runtime executes their generated manifest entries.
+`compile verify` enforces the result; `dotnet build` emits code without running
+verifications. See [ADR-0002](adr/0002-unified-verification-runtime.md).
 
 ## 6.1 The `verify` Block
 
-The `verify` block is attached to functions and proves the function fulfills its contract (both success and failure cases).
+The `verify` block states concrete success and rejection cases. The following
+function forms use the function's return and rejection contract; alias
+construction follows [§6.1.4](#614-alias-construction-verification).
 
 - **Default Behavior**: Implicitly asserts `Ok(Value)` and unwraps the value
 - **`rejects` Operator**: Asserts `Error(E)` with the member the row names, and the payload the row writes (§6.1.3)
@@ -4635,7 +4653,7 @@ pure Transfer(
 
 ### 6.1.1 Comparison Expectations
 
-Verify rows accept `!=` and the four ordering operators `<`, `<=`, `>`, `>=` in addition to `==`. A row orders its two values through one implementation — for two `String` values, the one §3.1.2 names — so a row like `(2) <= 5` passes when the actual value is `≤ 5`, a row over text gives the same verdict on every machine, and the failure message includes the operator so a mismatch is unambiguous.
+Function verify rows accept `!=` and the four ordering operators `<`, `<=`, `>`, `>=` in addition to `==`. A row orders its two values through one implementation — for two `String` values, the one §3.1.2 names — so a row like `(2) <= 5` passes when the actual value is `≤ 5`, a row over text gives the same verdict on every machine, and the failure message includes the operator so a mismatch is unambiguous.
 
 Each comparison row states one outer comparison. The row operator separates the
 subject call from one full expression on its right. Thus `(n) >= 0 || (n) <= 0` means
@@ -4674,6 +4692,9 @@ row-leading parenthesized argument list is sugar: `(args)` desugars to
 an application, never grouping. Parentheses inside the comparand group an
 expression and do not apply the subject (§6.1.1).
 
+Alias construction rows have the separate, restricted form in
+[§6.1.4](#614-alias-construction-verification); `it` is not in scope there.
+
 Explicit `it` is needed only where the sugar cannot express the claim — most
 often an **algebraic property** that applies the subject more than once:
 
@@ -4693,8 +4714,9 @@ resolves to the subject for LSP hover, references, and signature help.
 
 ### 6.1.3 Rejection Expectations
 
-A `rejects` row asserts two things: the call rejects, and it rejects with the
+A function, transition, or projection `rejects` row asserts two things: the call rejects, and it rejects with the
 member the row names. Four spellings name a member, and each one is compared.
+Alias construction rejections follow [§6.1.4](#614-alias-construction-verification).
 
 | Spelling | Example | What the row asserts |
 | --- | --- | --- |
@@ -4813,9 +4835,47 @@ pure Clamp(n: Integer): Integer
 }
 ```
 
+### 6.1.4 Alias Construction Verification
+
+Attach a `verify` block after an alias's checks to exercise its real `Create`
+operation. Each row has one input, typed as the alias's direct base type.
+
+```trulic emit
+module Docs.AliasVerification
+
+type RadiusKm: Integer
+  check value > 0 rejects NotARadius("a radius must be positive")
+  verify "boundary" {
+    (0) rejects NotARadius
+    (1) == 1
+  }
+```
+
+An equality row compares the constructed alias's `Value` with the expected
+base-typed value. A rejection row matches the authored rejection name from the
+first failed check. Checks run in declaration order. For an alias derived from
+another alias, input conversion constructs the direct base first; a base check
+can therefore reject before a derived check runs.
+
+Alias rows accept only `==` and `rejects`. They do not support rejection payload
+assertions, patterns, ordering comparisons, `emits`, tags, or explicit `it`
+applications. Alias blocks do not carry `fulfills`, `proof`, or `conjecture`.
+An alias rejection name does not become a declared `error` type or a function's
+`rejects` channel. In particular, a function with no rejection channel still
+cannot carry a rejection row merely because a parameter has an alias type.
+
+Correct equality and rejection rows are `Verified`. An unexpected construction
+success, a wrong value, or a different authored rejection is `Failed`. An
+unexpected exception is `Unverified`. The rows run through the same manifest
+used by the CLI, live verification, and the test adapter.
+
+Each block needs at least one assertion. An alias has no per-check row-count
+obligation; mutation analysis measures whether its rows distinguish changes to
+its checks. Specification rows do not change the alias's production Logic Hash.
+
 ## 6.2 Implicit Unwrapping
 
-Success cases implicitly unwrap `Ok(Value)`, eliminating strict `Result` handling in tests:
+Function success rows implicitly unwrap `Ok(Value)`, eliminating explicit `Result` handling:
 
 ```trulic
 // Before (verbose): (input) is Ok(5)
@@ -5170,6 +5230,8 @@ The `fulfills` keyword links a `verify` block, `pure` function, or `transitions`
 ### Syntax
 
 `fulfills` accepts one or more string literals as reference IDs. It attaches directly to the `verify` block header, a function signature, or a transition declaration:
+
+Alias construction blocks do not accept this clause (§6.1.4).
 
 ```trulic ignore
 // Attached to a verify block
@@ -5688,7 +5750,7 @@ pure AddMultipleItems(
 
 ## 7.5 Verification Syntax
 
-The `verify` block is updated with an `emits` operator to assert on these side-outputs.
+Function `verify` blocks use the `emits` operator to assert on these side-outputs.
 
 **Event Matching Strategies:**
 

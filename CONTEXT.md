@@ -51,7 +51,7 @@ A read-only data contract — a named subset of fields a shape/entity must posse
 _Avoid_: interface, mixin, protocol.
 
 **Constrained alias** (also: **type alias**, **alias**):
-A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`.
+A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`. Its construction boundary can carry verification rows; see [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
 _Avoid_: newtype, branded type, refinement type.
 
 **Union**:
@@ -101,7 +101,7 @@ _Avoid_: blocked transition, denied transition.
 ### Verification
 
 **Verify block**:
-The `verify "Name" { ... }` construct attached to a function or transition that lists assertions (`(inputs) == value`, `(inputs) is { ... }`, `(inputs) rejects X`). These are executable specifications, not optional unit tests.
+The `verify "Name" { ... }` construct attached to a function, alias, transition, or projection that lists executable assertions. The subject determines which row forms apply; see [§6.1](docs/language-reference.md#61-the-verify-block).
 _Avoid_: test, spec, unit test.
 
 **Verification obligation**:
@@ -123,7 +123,7 @@ A maintained, copyable `.trulic` module (e.g. Money) scaffolded into a project v
 _Avoid_: stdlib module, library, snippet.
 
 **Subject** (of a verification block):
-The declaration a `verify` / `proof` / `conjecture` block is attached to (function, transition, projection). Referenced inside rows with the keyword **`it`**; a row-leading parenthesized argument list is sugar for `it(args)`. Explicit `it` is needed only for claims applying the subject more than once (commutativity, idempotence, round-trips).
+The declaration a verification block is attached to. Functions, transitions, and projections expose the **`it`** application described in [§6.1.2](docs/language-reference.md#612-the-it-subject-adr-0012). An alias verification exercises construction under [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
 _Avoid_: target, receiver, function under test.
 
 **Witness**:
@@ -166,11 +166,11 @@ The precise set of symbols (and verified proofs) a single discharged verificatio
 _Avoid_: dependency list, import set.
 
 **`fulfills`**:
-A clause linking a `verify`, `pure` function, or `transitions` declaration to one or more external specification references (issue IDs, URLs). Creates a traceable chain from requirement to verified behavior.
+A clause linking a supported verification block, function, or transition to external specification references (issue IDs, URLs). Its owner restrictions are defined in [§6.8](docs/language-reference.md#68-the-fulfills-keyword-requirement-traceability).
 _Avoid_: traces, references, satisfies.
 
 **Affected-verify targeting**:
-The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, shape, entity, or projection the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the trace fingerprint (#42), which serves the coverage-distinctness analyzer (TRULIC3005), not the targeting decision. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, alias, shape, entity, or projection the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the trace fingerprint (#42), which serves the coverage-distinctness analyzer (TRULIC3005), not the targeting decision. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
 _Avoid_: incremental verification, dirty-set tracking.
 
 ### Events, projections, and governance
@@ -258,7 +258,7 @@ The long-lived session API in `Trulic.Verification` (`IncrementalDriver`) that k
 _Avoid_: live verification engine, incremental compiler.
 
 **Verification scheduler**:
-The LSP-side policy seat in `Trulic.Lsp` that batches `EntryDescriptor` lists by `Tier`, runs instant-tier work synchronously, dispatches fast/background-tier work to a bounded worker pool, and cancels in-flight discharges whose target function's transitive Logic Hash changed on the next edit. The driver publishes tier as metadata; the scheduler is the only component that acts on it (per ADR-0003 §Tier classification).
+The LSP-side policy seat in `Trulic.Lsp` that batches `EntryDescriptor` lists by `Tier`, runs instant-tier work synchronously, dispatches fast/background-tier work to a bounded worker pool, and cancels in-flight discharges whose target declaration's transitive Logic Hash changed on the next edit. The driver publishes tier as metadata; the scheduler is the only component that acts on it (per ADR-0003 §Tier classification).
 _Avoid_: dispatcher, runner pool, verification orchestrator.
 
 **Driver pool** (and **import closure**):
