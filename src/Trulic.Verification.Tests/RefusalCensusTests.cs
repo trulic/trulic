@@ -694,7 +694,7 @@ public class RefusalCensusTests
                 // wherever the syntactic tier walks, and a lambda is the one
                 // position it does not — so until the emitter could lower one,
                 // the widened tier had nothing to answer.
-                ("Verified", 106),
+                ("Verified", 107),
                 ("Refused", 3),
                 ("Failed", 2),
                 ("Unverified", 0),

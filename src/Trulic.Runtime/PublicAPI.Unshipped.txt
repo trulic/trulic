@@ -1,4 +1,9 @@
 #nullable enable
+Trulic.Runtime.AliasValidationException
+Trulic.Runtime.AliasValidationException.AliasValidationException(Trulic.Runtime.ValidationError! error, string! rejectionKind, string? checkLabel, string? paramName = null, string? message = null) -> void
+Trulic.Runtime.AliasValidationException.CheckLabel.get -> string?
+Trulic.Runtime.AliasValidationException.Error.get -> Trulic.Runtime.ValidationError!
+Trulic.Runtime.AliasValidationException.RejectionKind.get -> string!
 Trulic.Runtime.DomainOutcome<T>.Equals(Trulic.Runtime.DomainOutcome<T>? other) -> bool
 override Trulic.Runtime.DomainOutcome<T>.GetHashCode() -> int
 Trulic.Runtime.Option<T>.Filter(System.Func<T, bool>! predicate) -> Trulic.Runtime.Option<T>

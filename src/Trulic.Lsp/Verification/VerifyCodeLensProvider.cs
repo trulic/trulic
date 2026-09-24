@@ -6,12 +6,12 @@ using Trulic.Verification;
 namespace Trulic.Lsp.Verification;
 
 /// <summary>
-/// One CodeLens row for a function's verification obligation summary.
+/// One CodeLens row for a declaration's verification obligation summary.
 /// <see cref="Title"/> follows ADR-0004's short state-word form:
 /// <c>verified</c>, <c>1 failed</c>, <c>running…</c>,
 /// <c>verified · 1 proof refused</c>, etc.
 /// </summary>
-/// <param name="FunctionName">Name of the function the CodeLens sits above.</param>
+/// <param name="FunctionName">Name of the declaration the CodeLens sits above.</param>
 /// <param name="Line">1-based line of the function declaration.</param>
 /// <param name="Column">1-based column of the function declaration.</param>
 /// <param name="Title">Short state-word summary rendered to the user.</param>
@@ -36,8 +36,8 @@ public sealed record VerifyCodeLens(
 public static class VerifyCodeLensProvider
 {
     /// <summary>
-    /// Produce the CodeLens entries for every function in <paramref name="module"/>
-    /// that has at least one verify / proof / conjecture block. Functions
+    /// Produce the CodeLens entries for every declaration in <paramref name="module"/>
+    /// that has at least one verify / proof / conjecture block. Declarations
     /// with no obligations get no CodeLens — the user has nothing to glance at.
     /// </summary>
     public static IReadOnlyList<VerifyCodeLens> GetCodeLenses(
@@ -52,16 +52,34 @@ public static class VerifyCodeLensProvider
         var lenses = new List<VerifyCodeLens>();
         foreach (var decl in module.Declarations)
         {
-            if (decl is not FunctionDecl fn) continue;
-            if (fn.VerifyBlocks.Count == 0 &&
-                fn.ProofBlocks.Count == 0 &&
-                fn.ConjectureBlocks.Count == 0)
-                continue;
-
-            var title = BuildTitle(fn, sourceFile, store);
-            lenses.Add(new VerifyCodeLens(fn.Name, fn.Location.Line, fn.Location.Column, title));
+            switch (decl)
+            {
+                case FunctionDecl fn when fn.VerifyBlocks.Count > 0
+                    || fn.ProofBlocks.Count > 0 || fn.ConjectureBlocks.Count > 0:
+                    lenses.Add(new VerifyCodeLens(
+                        fn.Name, fn.Location.Line, fn.Location.Column,
+                        BuildTitle(fn, sourceFile, store)));
+                    break;
+                case TypeAliasDecl alias when alias.VerifyBlocks.Count > 0:
+                    lenses.Add(new VerifyCodeLens(
+                        alias.Name, alias.Location.Line, alias.Location.Column,
+                        BuildTitle(alias, sourceFile, store)));
+                    break;
+            }
         }
         return lenses;
+    }
+
+    private static string BuildTitle(
+        TypeAliasDecl alias, string sourceFile, VerificationStateStore store)
+    {
+        var all = alias.VerifyBlocks
+            .SelectMany(v => Enumerable.Range(0, v.Assertions.Count)
+                .Select(i => store.TryGet(
+                    sourceFile, VerifyEntryNaming.AliasEntryName(
+                        alias.Name, v.Name, i, v.Assertions.Count))))
+            .ToList();
+        return BuildTitle(all);
     }
 
     private static string BuildTitle(
@@ -85,6 +103,11 @@ public static class VerifyCodeLensProvider
             .ToList();
 
         var all = verifyResults.Concat(proofResults).Concat(conjectureResults).ToList();
+        return BuildTitle(all);
+    }
+
+    private static string BuildTitle(IReadOnlyList<VerificationResult?> all)
+    {
         if (all.Any(r => r is null))
             return "running…";
 

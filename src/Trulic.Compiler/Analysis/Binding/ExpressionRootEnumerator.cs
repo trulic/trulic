@@ -261,6 +261,13 @@ internal static class ExpressionRootEnumerator
     {
         switch (decl)
         {
+            case TypeAliasDecl alias:
+                foreach (var block in alias.VerifyBlocks)
+                    foreach (var root in AssertionRoots(
+                        block.Assertions, EmptyScope, filter, transitionRows: false))
+                        yield return root;
+                break;
+
             case FunctionDecl fn:
                 foreach (var block in fn.VerifyBlocks)
                     foreach (var root in AssertionRoots(

@@ -52,6 +52,7 @@ public static class TraitEqualityAnalyzer
                         ["value"] = alias.BaseType.Name,
                     };
                     WalkChecks(alias.Checks, aliasScope, table, diagnostics);
+                    CheckVerifyRowEquality(alias.BaseType.Name, alias.VerifyBlocks, table, diagnostics);
                     break;
                 case ShapeDecl shape:
                     var shapeScope = FieldScope(shape.Fields);
@@ -395,6 +396,32 @@ public static class TraitEqualityAnalyzer
         foreach (var block in func.ProofBlocks)
             CheckRows(block.Assertions);
         foreach (var block in func.ConjectureBlocks)
+            CheckRows(block.Assertions);
+    }
+
+    private static void CheckVerifyRowEquality(
+        string successType, IReadOnlyList<VerifyBlock> blocks,
+        SymbolTable table, List<Diagnostic> diagnostics)
+    {
+        if (table.ResolveType(successType)?.Declaration is not TraitDecl)
+            return;
+
+        void CheckRows(IReadOnlyList<VerifyAssertion> assertions)
+        {
+            foreach (var assertion in assertions)
+            {
+                var expected = assertion.Expected;
+                if (expected.EqualityValue is null || !EqualityOperators.Contains(expected.ComparisonOp))
+                    continue;
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.TraitOperandEquality,
+                    Message(expected.ComparisonOp, successType),
+                    DiagnosticSeverity.Error,
+                    assertion.Location));
+            }
+        }
+
+        foreach (var block in blocks)
             CheckRows(block.Assertions);
     }
 

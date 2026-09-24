@@ -1235,7 +1235,10 @@ internal static class UfcsRewriter
         var checks = alias.Checks
             .Select(c => RewriteCheckClause(c, scope, functionsByName, typeFieldsByName))
             .ToList();
-        return alias with { Checks = checks };
+        var verifyBlocks = alias.VerifyBlocks
+            .Select(v => RewriteVerifyBlock(v, NewScope(), functionsByName, typeFieldsByName))
+            .ToList();
+        return alias with { Checks = checks, VerifyBlocks = verifyBlocks };
     }
 
     private static Block RewriteBlock(

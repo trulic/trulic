@@ -34,7 +34,10 @@ public readonly record struct Rating(
             Shape.Variants.Circle { Radius: var __arm0_errors } => (__arm0_errors >= 0),
             _ => true,
         }))
-            throw new ArgumentException("Validation failed for Rating");
+            throw new global::Trulic.Runtime.AliasValidationException(
+                new global::Trulic.Runtime.ValidationError("value", "Custom:Unknown", null),
+                "Unknown", null, nameof(value),
+                $"Value '{value}' is not a valid Rating");
         return new Rating(value);
     }
 
@@ -49,13 +52,7 @@ public readonly record struct Rating(
     }
 
     public static implicit operator Shape(Rating self) => self.Value;
-    public static implicit operator Rating(Shape value)
-    {
-        if (!Validate(value))
-            throw new ArgumentException(
-                $"Value '{value}' is not a valid Rating", nameof(value));
-        return new Rating(value);
-    }
+    public static implicit operator Rating(Shape value) => Create(value);
 
     public bool Equals(Rating other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 

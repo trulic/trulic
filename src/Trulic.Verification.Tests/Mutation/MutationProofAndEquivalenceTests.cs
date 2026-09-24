@@ -489,6 +489,39 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(0, outcomes[MutationSubjectKind.Projection]);
     }
 
+    [Theory]
+    [InlineData("value > 0", "(0) rejects BoundaryError.Invalid\n    (1) == 1", ">", ">=", "DistinguishedByRowFailure")]
+    [InlineData("value >= 0", "(0) == 0\n    (-1) rejects BoundaryError.Invalid", ">=", ">", "DistinguishedByDefect")]
+    [InlineData("value > 0 && value < 10", "(0) rejects BoundaryError.Invalid\n    (5) == 5", "&&", "||", "DistinguishedByRowFailure")]
+    public void TypeAliasMutation_IsJudgedByItsOwnDirectRows(
+        string condition, string rows, string original, string replacement,
+        string expectedOutcome)
+    {
+        var baseline = Baseline($$"""
+            module Probe.AliasMutationOracle
+
+            error BoundaryError { Invalid }
+            type Positive: Integer
+              check {{condition}} rejects BoundaryError.Invalid
+              verify "boundary" {
+                {{rows}}
+              }
+            """);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        var variant = Assert.Single(
+            report.Variants,
+            v => v.Variant.Original == original && v.Variant.Replacement == replacement);
+        Assert.Equal(MutationSubjectKind.TypeAlias, variant.Variant.SubjectKind);
+        Assert.Equal(expectedOutcome, variant.Outcome.ToString());
+        Assert.Equal(2, variant.OracleRowCount);
+        Assert.Equal(0, variant.DisqualifiedRowCount);
+        Assert.Equal(2, variant.ExecutedRowCount);
+        Assert.True(variant.SiteReached);
+    }
+
     [Fact]
     public void EquivalenceProver_ExternTaintCarriesTRULIC3013()
     {

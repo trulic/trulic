@@ -314,7 +314,7 @@ public static class DocumentationMarkdownEmitter
 
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
         if (types.Count > 0)
-            WriteTypesSection(sb, types, config);
+            WriteTypesSection(sb, module.Name, types, config, verificationStatus);
 
         var traits = module.Declarations.OfType<TraitDecl>().ToList();
         if (traits.Count > 0)
@@ -372,7 +372,9 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    private static void WriteTypesSection(StringBuilder sb, List<TypeAliasDecl> types, TrulicProjectConfig config)
+    private static void WriteTypesSection(
+        StringBuilder sb, string moduleName, List<TypeAliasDecl> types,
+        TrulicProjectConfig config, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         sb.Append("## Types\n\n");
         foreach (var t in types)
@@ -387,6 +389,23 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("**Constraints:**\n\n");
                 for (var i = 0; i < t.Checks.Count; i++)
                     WriteCheckClauseBullet(sb, t.Checks[i], config, "/types/" + t.Name, i);
+                sb.Append('\n');
+            }
+            if (t.VerifyBlocks.Count > 0)
+            {
+                sb.Append("**Verified construction:**\n\n");
+                foreach (var v in t.VerifyBlocks)
+                {
+                    sb.Append("- **").Append(v.Name).Append("**");
+                    if (v.Doc is not null)
+                        sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
+                    AppendStatus(
+                        sb, verificationStatus, TargetOf(moduleName, t.Name),
+                        DocVerificationStatus.Verify, v.Location);
+                    sb.Append('\n');
+                    foreach (var assertion in v.Assertions)
+                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, [])).Append('\n');
+                }
                 sb.Append('\n');
             }
         }

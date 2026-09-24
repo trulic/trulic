@@ -263,6 +263,9 @@ internal sealed class MutationOracleIndex
                     case FunctionDecl fn:
                         Add(index, $"{module.Name}.{fn.Name}", fn.VerifyBlocks, MutationSubjectKind.Function);
                         break;
+                    case TypeAliasDecl alias:
+                        Add(index, $"{module.Name}.{alias.Name}", alias.VerifyBlocks, MutationSubjectKind.TypeAlias);
+                        break;
                     case ShapeDecl shape when shape.Transitions is not null:
                         Add(index, $"{module.Name}.{shape.Name}", shape.Transitions.VerifyBlocks, MutationSubjectKind.Shape);
                         break;

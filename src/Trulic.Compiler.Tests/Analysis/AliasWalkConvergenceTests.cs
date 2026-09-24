@@ -205,7 +205,9 @@ public class AliasWalkConvergenceTests
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
                 (3, 6, "the owner itself"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
-                (4, 3, "routes both variant-domain walks through the owner; its own remaining "
+                (5, 3, "routes both variant-domain walks through the owner; the added alias mention "
+                    + "pairs a direct verify-row value with the alias declaration's BaseType through "
+                    + "ModuleAnalysis, and its own remaining "
                     + "loops are ResolveContainerShape, whose destination is a type carrying TYPE "
                     + "ARGUMENTS, and its scalar sibling ResolveScalarBaseName, whose destination "
                     + "is a PRIMITIVE NAME — the `DateTime` position the instant-literal rule "
@@ -274,10 +276,12 @@ public class AliasWalkConvergenceTests
                     + "simply not found, and the refusal declines — the conservative answer here, "
                     + "because a refusal of a SHARED channel would reject a program that compiles"),
             ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
-                (1, 2, "two SEPARATE questions in one file, and neither walks a chain to a "
+                (4, 2, "two SEPARATE questions in one file, and neither walks a chain to a "
                     + "domain: the alias mention reads the BASE of each alias "
                     + "`VisibleDeclarations` yields, building the one-hop index the expectation "
-                    + "lift consults for its outermost NAME only, and the two domain lookups "
+                    + "lift consults for its outermost NAME only. The other alias mentions enumerate "
+                    + "direct alias verification and target-type its input and expectation against "
+                    + "the declaration's direct BaseType. The two domain lookups "
                     + "are each a single first-wins DomainOf over a name the emitter already "
                     + "holds — the union whose variant a payload field belongs to, and whether "
                     + "that slot's declared type declares the bare head a payload value writes "

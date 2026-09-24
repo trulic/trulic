@@ -98,11 +98,14 @@ internal sealed partial class DocBuilder
     private Doc BuildTypeAlias(TypeAliasDecl t)
     {
         var header = T("type " + t.Name + ": " + TypeRefText(t.BaseType));
-        var body = t.Checks.Count == 0
+        var specs = t.Checks.Select(BuildCheckClause)
+            .Concat(t.VerifyBlocks.Select(v => BuildVerifyBlock(v, VerifyInputStyle.Function)))
+            .ToList();
+        var body = specs.Count == 0
             ? header
             : Doc.Concat(header, Doc.Indent(Doc.Concat(
                 Doc.Hardline,
-                Doc.Join(Doc.Hardline, t.Checks.Select(BuildCheckClause).ToList()))));
+                Doc.Join(Doc.Hardline, specs))));
         return WithDocAndTags(t.Doc, Array.Empty<TagApplication>(), body);
     }
 

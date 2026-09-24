@@ -69,6 +69,31 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
+    public void ListEntries_DistinguishesAliasAndFunctionWithTheSameTarget()
+    {
+        var module = Parse("""
+            module Test.SharedOwner
+
+            error Bad { Invalid }
+            type Pick: Integer
+              check value > 0 rejects Bad.Invalid
+              verify "boundary" { (1) == 1 }
+
+            pure Pick(value: Integer): Integer
+              verify "boundary" { (1) == 1 }
+            { return value; }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("shared.trulic", module) });
+        var entries = driver.ListEntries().Where(e => e.Kind == EntryKind.Verify).ToList();
+
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(["Pick_boundary", "type_Pick_boundary"],
+            entries.Select(e => e.Name).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+        Assert.All(entries, e => Assert.Equal("Test.SharedOwner.Pick", e.TargetFunction));
+    }
+
+    [Fact]
     public void ListEntries_EnumeratesAllThreeKinds_OnFunctionWithProofAndConjecture()
     {
         var module = Parse("""

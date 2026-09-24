@@ -455,6 +455,10 @@ public sealed class IncrementalDriver : IIncrementalDriver
                         AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, fn, targetHashes,
                             evidenceLocationFingerprint);
                         break;
+                    case TypeAliasDecl alias when alias.VerifyBlocks.Count > 0:
+                        AddAliasVerifyEntries(
+                            entries, snapshot.FilePath, module.Name, alias, targetHashes);
+                        break;
 
                     // Transition verifies group under the declaring shape /
                     // entity (TargetFunction = Module.Decl), and projection
@@ -620,6 +624,33 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     // are outside the target's Logic Hash, so editing one would
                     // otherwise leave this descriptor unchanged and keep serving
                     // a stale result.
+                    LogicHash: LogicHasher.Combine(
+                        LogicHasher.FoldReferencedDependencies(hash, assertion, fqn, targetHashes),
+                        LogicHasher.NodeHash(assertion))));
+            }
+        }
+    }
+
+    private static void AddAliasVerifyEntries(
+        List<EntryDescriptor> entries, string file, string moduleName,
+        TypeAliasDecl alias, IReadOnlyDictionary<string, ulong> targetHashes)
+    {
+        var fqn = $"{moduleName}.{alias.Name}";
+        targetHashes.TryGetValue(fqn, out var hash);
+        foreach (var block in alias.VerifyBlocks)
+        {
+            for (var i = 0; i < block.Assertions.Count; i++)
+            {
+                var assertion = block.Assertions[i];
+                entries.Add(new EntryDescriptor(
+                    Name: VerifyEntryNaming.AliasEntryName(
+                        alias.Name, block.Name, i, block.Assertions.Count),
+                    SourceFile: file,
+                    Line: assertion.Location.Line,
+                    Column: assertion.Location.Column,
+                    TargetFunction: fqn,
+                    Kind: EntryKind.Verify,
+                    Tier: VcTier.Instant,
                     LogicHash: LogicHasher.Combine(
                         LogicHasher.FoldReferencedDependencies(hash, assertion, fqn, targetHashes),
                         LogicHasher.NodeHash(assertion))));

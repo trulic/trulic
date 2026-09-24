@@ -270,7 +270,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.16", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.17", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -796,7 +796,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.16", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.17", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -830,6 +830,29 @@ public class DocumentationJsonEmitterTests
         var check = checks[0];
         Assert.Equal("value >= 0.0", check.GetProperty("condition").GetString());
         Assert.Contains("InvalidMoney", check.GetProperty("rejects").GetString());
+    }
+
+    [Fact]
+    public void TypeAlias_VerificationsEmitCompleteAssertions()
+    {
+        var json = EmitJson("""
+            module Test.AliasDocs
+            error Bad { Invalid }
+            type Positive: Integer
+              check value > 0 rejects Bad.Invalid
+              verify "boundary" {
+                (0) rejects Bad.Invalid
+                (1) == 1
+              }
+            """);
+        var type = ParseJson(json).RootElement
+            .GetProperty("modules")[0].GetProperty("types")[0];
+        var verification = Assert.Single(type.GetProperty("verifications").EnumerateArray());
+        Assert.Equal("boundary", verification.GetProperty("name").GetString());
+        var assertions = verification.GetProperty("assertions");
+        Assert.Equal(2, assertions.GetArrayLength());
+        Assert.Equal("rejects", assertions[0].GetProperty("expected").GetProperty("kind").GetString());
+        Assert.Equal("equality", assertions[1].GetProperty("expected").GetProperty("kind").GetString());
     }
 
     // =========================================================================

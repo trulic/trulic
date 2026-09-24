@@ -1,5 +1,5 @@
 {
-  "version": "0.16",
+  "version": "0.17",
   "modules": [
     {
       "name": "Test.Degenerate",
@@ -16,7 +16,8 @@
               "condition": "value.length > 0",
               "rejects": "EmptyCode"
             }
-          ]
+          ],
+          "verifications": []
         }
       ],
       "traits": [],

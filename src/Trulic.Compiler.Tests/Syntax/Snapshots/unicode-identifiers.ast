@@ -28,6 +28,7 @@ ModuleDecl @1:1-38:3
       RejectsType: <null>
       Doc: DocComment @8:1-8:72
         Text: "A price in a currency whose name is spelled two ways in this file."
+      VerifyBlocks: []
     [1] ShapeDecl @12:1-14:2
       Name: "Order"
       TypeParams: []

@@ -649,6 +649,25 @@ public class SymbolGraphTests
         Assert.Contains(fieldRefs, r => r.Usage == UsageKind.InVerify && r.Span.Line == 20);
     }
 
+    [Fact]
+    public void References_InsideAliasVerifyBlock_AreIndexed()
+    {
+        var graph = BuildGraph(("file:///alias.trulic", """
+            module Refs.Alias
+
+            error BoundaryError { TooSmall }
+            type Bounded: Integer
+              check value > 0 rejects BoundaryError.TooSmall
+              verify "boundary" { (0) rejects BoundaryError.TooSmall }
+            """));
+
+        var refs = graph.GetReferences(
+            new SymbolKey(SymbolKind.Variant, "Refs.Alias", "BoundaryError", "TooSmall"));
+
+        Assert.Equal(2, refs.Count);
+        Assert.Contains(refs, r => r.Usage == UsageKind.InVerify && r.Span.Line == 6);
+    }
+
     // -------------------------------------------------------------------------
     // Position lookup: FindSymbolAt
     // -------------------------------------------------------------------------

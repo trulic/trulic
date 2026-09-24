@@ -69,6 +69,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// projection state, so those cells have no program to write.
 /// </para>
 /// <para>
+/// Alias rows accept whole-value <c>==</c> and <c>rejects</c> expectations.
+/// They cannot express the predicate-pattern forms or predicate-node fixtures
+/// this grid crosses. <see cref="AliasVerifyContext_RefusesEveryPredicateForm"/>
+/// pins that omitted sub-cube at the analysis boundary.
+/// </para>
+/// <para>
 /// Every emitted expression-node kind is crossed with the six expressible
 /// context/subject fixtures. <c>ItExpr</c> is lowered before expression emission,
 /// so its separate row executes the function spelling that can contain it.
@@ -117,6 +123,7 @@ public class VerifyPredicateEmitGridTests
     public enum VerifyContext
     {
         Function,
+        Alias,
         Transition,
         Projection,
     }
@@ -137,6 +144,7 @@ public class VerifyPredicateEmitGridTests
         new Dictionary<string, VerifyContext>(StringComparer.Ordinal)
         {
             ["FunctionDecl"] = VerifyContext.Function,
+            ["TypeAliasDecl"] = VerifyContext.Alias,
             ["ShapeDecl"] = VerifyContext.Transition,
             ["EntityDecl"] = VerifyContext.Transition,
             ["ProjectionDecl"] = VerifyContext.Projection,
@@ -224,8 +232,11 @@ public class VerifyPredicateEmitGridTests
     {
         var data = new TheoryData<VerifyContext, PredicateForm>();
         foreach (var context in Enum.GetValues<VerifyContext>())
+        {
+            if (context == VerifyContext.Alias) continue;
             foreach (var form in Enum.GetValues<PredicateForm>())
                 data.Add(context, form);
+        }
         return data;
     }
 
@@ -235,6 +246,20 @@ public class VerifyPredicateEmitGridTests
         VerifyContext context, PredicateForm form)
     {
         AssertPredicateDecides(FixtureFor(context), form);
+    }
+
+    [Theory]
+    [MemberData(nameof(Forms))]
+    public void AliasVerifyContext_RefusesEveryPredicateForm(PredicateForm form)
+    {
+        var module = TrulicParser.Parse(AliasModule(Holding(form)));
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+
+        Assert.Contains(errors, d => d.Message.Contains(
+            "supports only `==` and `rejects`", StringComparison.Ordinal));
     }
 
     public static TheoryData<SubjectKind, PredicateForm> SubjectByForm()
@@ -361,7 +386,10 @@ public class VerifyPredicateEmitGridTests
         var data = new TheoryData<string, VerifyContext>();
         foreach (var kind in NodeKindPredicates.Keys.OrderBy(k => k, StringComparer.Ordinal))
             foreach (var context in Enum.GetValues<VerifyContext>())
+            {
+                if (context == VerifyContext.Alias) continue;
                 data.Add(kind, context);
+            }
         return data;
     }
 
@@ -482,6 +510,7 @@ public class VerifyPredicateEmitGridTests
     private static Func<string, string> FixtureFor(VerifyContext context) => context switch
     {
         VerifyContext.Function => FunctionModule,
+        VerifyContext.Alias => AliasModule,
         VerifyContext.Transition => TransitionModule,
         VerifyContext.Projection => ProjectionModule,
         _ => throw new ArgumentOutOfRangeException(nameof(context)),
@@ -689,6 +718,29 @@ public class VerifyPredicateEmitGridTests
         {
           return t;
         }
+        """;
+
+    private static string AliasModule(string predicate) => $$"""
+        module Vpg.Alias
+
+        {{CommonNodeDeclarations}}
+
+        shape Thing {
+          Total: Integer
+          Lines: List<Integer>
+
+          example Ex {
+            Total: 5
+            Lines: [1, 2]
+          }
+        }
+
+        type CheckedThing: Thing
+          verify "alias predicates are outside the supported sub-cube" {
+            (Thing.Ex) is {
+              {{predicate}}
+            }
+          }
         """;
 
     // The transition MOVES what the predicate reads. `Ready` carries neither

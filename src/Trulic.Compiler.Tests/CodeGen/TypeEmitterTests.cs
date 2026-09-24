@@ -37,7 +37,8 @@ public class TypeEmitterTests
 
         Assert.Contains("Create", code);
         Assert.Contains("if (!", code);
-        Assert.Contains("ArgumentException", code);
+        Assert.Contains("AliasValidationException", code);
+        Assert.Contains("new global::Trulic.Runtime.ValidationError", code);
     }
 
     [Fact]
@@ -168,25 +169,22 @@ public class TypeEmitterTests
               check value >= 0.0 rejects InvalidMoney("negative")
             """);
 
-        // The from-base conversion is not a bare `new`; it guards on
-        // Validate and throws on violation.
+        // The from-base conversion reaches the same first-failure path as an
+        // explicit Create call.
         Assert.DoesNotContain("implicit operator Money(decimal value) => new Money(value);", code);
-        Assert.Contains("public static implicit operator Money(decimal value)", code);
-        Assert.Contains("if (!Validate(value))", code);
-        Assert.Contains("throw new ArgumentException(", code);
+        Assert.Contains("public static implicit operator Money(decimal value) => Create(value);", code);
     }
 
     [Fact]
-    public void UncheckedAlias_ImplicitConversion_StaysAllocationOnly()
+    public void UncheckedAlias_ImplicitConversion_RoutesThroughCreate()
     {
-        // No checks → no guard; the conversion is the original allocation-only
-        // form so the common case pays nothing.
+        // One construction path keeps checked and unchecked aliases aligned.
         var code = EmitType("""
             module Test.T
             type Money: Decimal
             """);
 
-        Assert.Contains("implicit operator Money(decimal value) => new Money(value);", code);
+        Assert.Contains("implicit operator Money(decimal value) => Create(value);", code);
     }
 
     [Fact]

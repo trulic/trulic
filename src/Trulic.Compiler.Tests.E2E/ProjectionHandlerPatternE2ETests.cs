@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
 using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -219,7 +220,7 @@ public class ProjectionHandlerPatternE2ETests
 
         var fail = grade.GetField("Fail", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
         var thrown = Assert.Throws<TargetInvocationException>(() => create.Invoke(null, [fail]));
-        Assert.IsType<ArgumentException>(thrown.InnerException);
+        Assert.IsType<AliasValidationException>(thrown.InnerException);
     }
 
     // -----------------------------------------------------------------------

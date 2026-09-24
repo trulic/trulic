@@ -40,7 +40,11 @@ public static class RejectionRowAnalyzer
     /// <summary>One rejection expectation: the value the row wrote, the error
     /// channel its subject returns (null when the subject rejects nothing), and
     /// the subject named in a message.</summary>
-    private readonly record struct Row(AstNode Value, string? Channel, string Subject);
+    private readonly record struct Row(
+        AstNode Value,
+        string? Channel,
+        string Subject,
+        HashSet<string>? AliasKinds = null);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -56,7 +60,7 @@ public static class RejectionRowAnalyzer
         var names = RejectionScope.For(module, scopeModules);
         var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, scopeModules);
 
-        foreach (var row in Rows(module))
+        foreach (var row in Rows(module, scopeModules))
         {
             // A spelling that LOOKS like a member application and is neither
             // of the two the language defines states a payload nothing reads.
@@ -70,6 +74,25 @@ public static class RejectionRowAnalyzer
                     + $"{TrulicExpressionFormatter.Format(row.Value)} is neither.",
                     DiagnosticSeverity.Error,
                     row.Value.Location);
+                continue;
+            }
+
+            if (row.AliasKinds is { } aliasKinds)
+            {
+                var kind = CommonEmitter.ResolveVariantName(row.Value);
+                if (!aliasKinds.Contains(kind))
+                {
+                    yield return new Diagnostic(
+                        DiagnosticCodes.ClosedRejectionSetViolation,
+                        $"Rejection '{kind}' is not declared by a check on {row.Subject}.",
+                        DiagnosticSeverity.Error,
+                        row.Value.Location)
+                    {
+                        Help = aliasKinds.Count == 0
+                            ? "The alias declares no rejected check outcomes."
+                            : "Declared check outcomes: " + string.Join(", ", aliasKinds.OrderBy(x => x, StringComparer.Ordinal)) + ".",
+                    };
+                }
                 continue;
             }
 
@@ -343,7 +366,8 @@ public static class RejectionRowAnalyzer
     /// it finds, over all three block kinds.
     /// </para>
     /// </summary>
-    private static IEnumerable<Row> Rows(ModuleDecl module)
+    private static IEnumerable<Row> Rows(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules)
     {
         foreach (var decl in module.Declarations)
         {
@@ -356,6 +380,16 @@ public static class RejectionRowAnalyzer
                     foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
                         if (assertion.Expected.RejectsValue is { } value)
                             yield return new Row(value, channel, subject);
+                    break;
+                }
+
+                case TypeAliasDecl alias:
+                {
+                    var kinds = AliasKinds(alias, module, scopeModules);
+                    foreach (var block in alias.VerifyBlocks)
+                        foreach (var assertion in block.Assertions)
+                            if (assertion.Expected.RejectsValue is { } value)
+                                yield return new Row(value, null, $"type alias '{alias.Name}'", kinds);
                     break;
                 }
 
@@ -380,6 +414,28 @@ public static class RejectionRowAnalyzer
                     break;
             }
         }
+    }
+
+    private static HashSet<string> AliasKinds(
+        TypeAliasDecl alias, ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules)
+    {
+        var kinds = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<TypeAliasDecl>();
+        TypeAliasDecl? current = alias;
+        while (current is not null && seen.Add(current))
+        {
+            foreach (var check in current.Checks)
+                kinds.Add(CommonEmitter.ResolveVariantName(check.RejectsExpr));
+
+            var baseName = current.BaseType.Name;
+            current = module.Declarations.OfType<TypeAliasDecl>()
+                .FirstOrDefault(a => a.Name == baseName)
+                ?? scopeModules
+                    .Where(m => module.Imports.Any(i => i.ModulePath == m.Name))
+                    .SelectMany(m => m.Declarations.OfType<TypeAliasDecl>())
+                    .FirstOrDefault(a => a.Name == baseName);
+        }
+        return kinds;
     }
 
     private static IEnumerable<Row> TransitionRows(TransitionsBlock block, string ownerName) =>

@@ -72,7 +72,8 @@ public sealed partial class TypeChecker
             d is ProjectionDecl
             || (d is ShapeDecl s && (s.Examples.Count > 0 || s.Transitions is not null))
             || (d is EntityDecl e && (e.Examples.Count > 0 || e.Transitions is not null))
-            || (d is FunctionDecl f && f.VerifyBlocks.Count > 0));
+            || (d is FunctionDecl f && f.VerifyBlocks.Count > 0)
+            || (d is TypeAliasDecl a && a.VerifyBlocks.Count > 0));
         if (roots.Count == 0 && !hasDeclarationSurface)
             return;
 
@@ -196,6 +197,9 @@ public sealed partial class TypeChecker
                     break;
                 case FunctionDecl fn:
                     CheckVerifyRowInputs(fn, analysis, moduleFunctions);
+                    break;
+                case TypeAliasDecl alias:
+                    CheckAliasVerifyInputs(alias, analysis, moduleFunctions);
                     break;
                 case ProjectionDecl proj:
                     CheckProjectionInit(proj, analysis);
@@ -422,6 +426,32 @@ public sealed partial class TypeChecker
                         CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
                 }
             }
+        }
+    }
+
+    private void CheckAliasVerifyInputs(
+        TypeAliasDecl alias,
+        ModuleAnalysis analysis,
+        Dictionary<string, FunctionDecl> moduleFunctions)
+    {
+        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var assertion in alias.VerifyBlocks.SelectMany(b => b.Assertions))
+        {
+            foreach (var slot in RowInputSlots.Of(assertion, alias))
+                CheckValueAgainst(
+                    slot.Input, slot.Type,
+                    $"input of type alias '{alias.Name}'", emptyScope);
+
+            if (assertion.Expected.EqualityValue is { } expected)
+                CheckValueFlow(
+                    expected, alias.BaseType,
+                    $"the expected value of a verify row on type alias '{alias.Name}'",
+                    emptyScope, boundNames: null, origin: null, unionRule: false);
+
+            foreach (var input in assertion.Inputs)
+                foreach (var site in BoundSites.Collect(
+                    input, emptyScope, analysis, [], IsValuePositionSite))
+                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
         }
     }
 

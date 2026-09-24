@@ -24,7 +24,10 @@ public readonly record struct Money(
     public static Money Create(decimal value)
     {
         if (!((value >= 0.0m)))
-            throw new ArgumentException("Validation failed for Money");
+            throw new global::Trulic.Runtime.AliasValidationException(
+                new global::Trulic.Runtime.ValidationError("value", "InvalidMoney", "must be non-negative"),
+                "InvalidMoney", null, nameof(value),
+                $"Value '{value}' is not a valid Money");
         return new Money(value);
     }
 
@@ -35,13 +38,7 @@ public readonly record struct Money(
     }
 
     public static implicit operator decimal(Money self) => self.Value;
-    public static implicit operator Money(decimal value)
-    {
-        if (!Validate(value))
-            throw new ArgumentException(
-                $"Value '{value}' is not a valid Money", nameof(value));
-        return new Money(value);
-    }
+    public static implicit operator Money(decimal value) => Create(value);
 
     public bool Equals(Money other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 

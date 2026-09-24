@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// <summary>
 /// The parse-code vocabulary is a stable contract with a host
 /// (<c>docs/parse-codes.md</c>), and until now nothing held the document
-/// against the emitter. <c>ParserEmitter.StandardCodes</c> decides which
+/// against the emitter. <c>CheckFailureDescriptor.StandardCodes</c> decides which
 /// rejection kind an author writes is a STANDARD code rather than a
 /// <c>Custom:</c> one, and the document's table is what a host reads to learn
 /// the set. #737 added <c>MissingTimeZone</c> to both by hand; the next code
@@ -24,7 +24,7 @@ public class ParseCodeVocabularyTests
     /// <summary>
     /// The rows of the "Standard vocabulary" table, minus the
     /// <c>Invalid&lt;TypeName&gt;</c> row. That row names a FAMILY, not a
-    /// code — <c>ParserEmitter</c> forms it per alias
+    /// code — <c>CheckFailureDescriptor</c> forms it per alias
     /// (<c>Email</c> → <c>InvalidEmail</c>) and cannot hold it in a set — so it
     /// is excluded by the shape of its name rather than by being listed.
     /// </summary>
@@ -51,10 +51,10 @@ public class ParseCodeVocabularyTests
 
     private static IReadOnlyList<string> EmitterCodes()
     {
-        var field = typeof(ParserEmitter).GetField(
+        var field = typeof(CheckFailureDescriptor).GetField(
             "StandardCodes", BindingFlags.NonPublic | BindingFlags.Static)
             ?? throw new InvalidOperationException(
-                "ParserEmitter.StandardCodes not found — it was renamed or removed, and this "
+                "CheckFailureDescriptor.StandardCodes not found — it was renamed or removed, and this "
                 + "test can no longer read the compiler's side of the contract.");
 
         var codes = (IEnumerable<string>)field.GetValue(null)!;
@@ -67,7 +67,7 @@ public class ParseCodeVocabularyTests
         var undocumented = EmitterCodes().Except(DocumentedCodes(), StringComparer.Ordinal).ToList();
 
         Assert.True(undocumented.Count == 0,
-            "ParserEmitter recognizes these standard parse codes, and "
+            "CheckFailureDescriptor recognizes these standard parse codes, and "
             + "docs/parse-codes.md's vocabulary table does not list them — a host reading the "
             + "document would treat them as unknown: " + string.Join(", ", undocumented));
     }
@@ -78,7 +78,7 @@ public class ParseCodeVocabularyTests
         var unrecognized = DocumentedCodes().Except(EmitterCodes(), StringComparer.Ordinal).ToList();
 
         Assert.True(unrecognized.Count == 0,
-            "docs/parse-codes.md promises these standard parse codes, and ParserEmitter does not "
+            "docs/parse-codes.md promises these standard parse codes, and CheckFailureDescriptor does not "
             + "recognize them — an author naming a rejection kind after one would get "
             + "'Custom:' + the name instead: " + string.Join(", ", unrecognized));
     }

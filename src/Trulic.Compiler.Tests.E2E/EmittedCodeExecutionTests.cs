@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -133,7 +134,7 @@ public class EmittedCodeExecutionTests
         // path — it throws rather than constructing an invalid Money.
         var ex = Assert.Throws<TargetInvocationException>(
             () => fromDecimal.Invoke(null, new object[] { -100m }));
-        Assert.IsType<ArgumentException>(ex.InnerException);
+        Assert.IsType<AliasValidationException>(ex.InnerException);
     }
 
     [Fact]

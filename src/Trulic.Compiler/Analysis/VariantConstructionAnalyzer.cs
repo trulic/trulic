@@ -411,6 +411,7 @@ public static class VariantConstructionAnalyzer
                     break;
                 case TypeAliasDecl alias:
                     foreach (var c in alias.Checks) { yield return c.Condition; yield return c.RejectsExpr; }
+                    foreach (var n in alias.VerifyBlocks.SelectMany(AssertionRoots)) yield return n;
                     break;
             }
         }

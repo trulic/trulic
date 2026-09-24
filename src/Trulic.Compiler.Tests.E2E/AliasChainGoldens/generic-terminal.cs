@@ -27,7 +27,7 @@ public readonly record struct Mid(
     }
 
     public static implicit operator TrulicList<Foo>(Mid self) => self.Value;
-    public static implicit operator Mid(TrulicList<Foo> value) => new Mid(value);
+    public static implicit operator Mid(TrulicList<Foo> value) => Create(value);
 
     public bool Equals(Mid other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 
@@ -819,7 +819,7 @@ public readonly record struct Public(
     }
 
     public static implicit operator Mid(Public self) => self.Value;
-    public static implicit operator Public(Mid value) => new Public(value);
+    public static implicit operator Public(Mid value) => Create(value);
     public static implicit operator Public(TrulicList<global::P.Gen.B.Foo> value) => (Public)(Mid)value;
 
     public bool Equals(Public other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);

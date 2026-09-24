@@ -177,6 +177,7 @@ public static class EmitNamespaceCollisionAnalyzer
             var hasVerify = decl switch
             {
                 FunctionDecl f => f.VerifyBlocks.Count > 0,
+                TypeAliasDecl a => a.VerifyBlocks.Count > 0,
                 ShapeDecl s => s.Transitions is { VerifyBlocks.Count: > 0 },
                 EntityDecl e => e.Transitions is { VerifyBlocks.Count: > 0 },
                 ProjectionDecl p => p.VerifyBlocks.Count > 0,

@@ -1,0 +1,20 @@
+ 1 | module Examples.AliasVerification
+   | "module"→keyword.declaration.module.trulic  "Examples.AliasVerification"→entity.name.namespace.trulic
+ 3 | error RadiusError {
+   | "error"→storage.type.error.trulic  "RadiusError"→entity.name.enum.trulic  "{"→punctuation.section.block.begin.trulic
+ 4 |   NotPositive
+   | "NotPositive"→variable.other.variant.trulic
+ 5 | }
+   | "}"→punctuation.section.block.end.trulic
+ 7 | type RadiusKm: Integer
+   | "type"→storage.type.definition.trulic  "RadiusKm"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
+ 8 |   check "positive-radius" value > 0 rejects RadiusError.NotPositive because "a radius must be positive"
+   | "check"→keyword.control.trulic  "\""→punctuation.definition.string.begin.trulic  "positive-radius"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  " value "→meta.type.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "RadiusError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "NotPositive"→variable.other.member.trulic  "because"→keyword.control.trulic  "\""→punctuation.definition.string.begin.trulic  "a radius must be positive"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+ 9 |   verify "boundary" {
+   | "verify"→keyword.declaration.verify.trulic  "\"boundary\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+10 |     (0) rejects RadiusError.NotPositive
+   | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "RadiusError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "NotPositive"→variable.other.member.trulic
+11 |     (1) == 1
+   | "    ("→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "1"→constant.numeric.decimal.trulic
+12 |   }
+   | "}"→punctuation.section.block.end.trulic

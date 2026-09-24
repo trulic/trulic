@@ -645,7 +645,24 @@ public sealed partial class Parser
             SkipNewlines();
         }
 
-        return Spanned(new TypeAliasDecl(name.Value, baseType, checks, null, doc, loc));
+        var verifies = new List<VerifyBlock>();
+        while (Kind is TokenKind.Verify or TokenKind.DocComment)
+        {
+            var beforeDoc = _pos;
+            var verifyDoc = ParseDocComments();
+            if (Kind != TokenKind.Verify)
+            {
+                _pos = beforeDoc;
+                break;
+            }
+            verifies.Add(ParseFunctionVerifyBlock(verifyDoc));
+            SkipNewlines();
+        }
+
+        return Spanned(new TypeAliasDecl(name.Value, baseType, checks, null, doc, loc)
+        {
+            VerifyBlocks = verifies,
+        });
     }
 
     private CheckClause ParseCheckClause()

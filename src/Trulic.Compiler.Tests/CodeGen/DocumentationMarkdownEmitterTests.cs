@@ -308,6 +308,25 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void TypeAliasVerifications_RenderRows()
+    {
+        var md = EmitMarkdown("""
+            module Test.AliasDocs
+            error Bad { Invalid }
+            type Positive: Integer
+              check value > 0 rejects Bad.Invalid
+              verify "boundary" {
+                (0) rejects Bad.Invalid
+                (1) == 1
+              }
+            """);
+        Assert.Contains("**Verified construction:**", md);
+        Assert.Contains("- **boundary**", md);
+        Assert.Contains("  - `0` rejects Bad.Invalid", md);
+        Assert.Contains("  - `1` == 1", md);
+    }
+
+    [Fact]
     public void ExampleBlock_RendersFieldAssignmentsAsFencedBlock()
     {
         var md = EmitMarkdown("""

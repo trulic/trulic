@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.16; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.17; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.16",
-      "description": "Artifact schema version. Pinned to `0.16` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.17",
+      "description": "Artifact schema version. Pinned to `0.17` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -90,14 +90,28 @@
     },
     "typeAlias": {
       "type": "object",
-      "required": ["name", "baseType"],
+      "required": ["name", "baseType", "verifications"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
         "docs": { "type": "string" },
         "baseType": { "type": "string", "description": "Rendered base type including generic arguments (e.g. `Option<Instant>`)." },
         "rejects": { "type": "string", "description": "Top-level rejection target when `type X: Y rejects Z` is declared." },
-        "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } }
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
+        "verifications": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "assertions"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "docs": { "type": "string" },
+              "status": { "$ref": "#/$defs/verificationStatus" },
+              "assertions": { "type": "array", "items": { "$ref": "#/$defs/verifyAssertion" } }
+            }
+          }
+        }
       }
     },
     "trait": {

@@ -292,7 +292,7 @@ public sealed class StringSemanticsE2ETests
         // Two code points are not.
         var ex = Assert.Throws<TargetInvocationException>(
             () => fromString.Invoke(null, new object[] { "ab" }));
-        Assert.IsType<ArgumentException>(ex.InnerException);
+        Assert.IsType<AliasValidationException>(ex.InnerException);
     }
 
     [Fact]

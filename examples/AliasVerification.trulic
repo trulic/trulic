@@ -1,0 +1,12 @@
+module Examples.AliasVerification
+
+error RadiusError {
+  NotPositive
+}
+
+type RadiusKm: Integer
+  check "positive-radius" value > 0 rejects RadiusError.NotPositive because "a radius must be positive"
+  verify "boundary" {
+    (0) rejects RadiusError.NotPositive
+    (1) == 1
+  }

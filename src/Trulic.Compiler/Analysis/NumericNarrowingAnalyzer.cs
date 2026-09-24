@@ -174,6 +174,17 @@ public static class NumericNarrowingAnalyzer
                     CheckRowInputs(func, ctx);
                     break;
 
+                case TypeAliasDecl alias:
+                    foreach (var assertion in alias.VerifyBlocks.SelectMany(b => b.Assertions))
+                    {
+                        foreach (var slot in RowInputSlots.Of(assertion, alias))
+                            CheckValue(slot.Input, slot.Type, ctx, $"input of type alias '{alias.Name}'");
+                        if (assertion.Expected.EqualityValue is { } expected)
+                            CheckValue(expected, alias.BaseType, ctx,
+                                $"expected value of type alias '{alias.Name}'");
+                    }
+                    break;
+
                 case ShapeDecl s:
                     WalkStructureMembers(s.Fields, s.Examples, s.Transitions, ctx);
                     break;

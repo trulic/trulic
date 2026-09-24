@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.16";
+    internal const string ArtifactVersion = "0.17";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -262,7 +262,7 @@ public static class DocumentationJsonEmitter
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
         w.WriteStartArray("types");
         foreach (var t in types)
-            WriteTypeAlias(w, t);
+            WriteTypeAlias(w, t, module.Name, verificationStatus);
         w.WriteEndArray();
 
         // Traits
@@ -369,7 +369,9 @@ public static class DocumentationJsonEmitter
     /// target. Each check is serialized as <c>{ condition, rejects, because? }</c>
     /// so renderers can show the real constraint instead of a bare count.
     /// </summary>
-    private static void WriteTypeAlias(Utf8JsonWriter w, TypeAliasDecl t)
+    private static void WriteTypeAlias(
+        Utf8JsonWriter w, TypeAliasDecl t, string moduleName,
+        IReadOnlyDictionary<string, string>? verificationStatus)
     {
         w.WriteStartObject();
         w.WriteString("name", t.Name);
@@ -379,6 +381,22 @@ public static class DocumentationJsonEmitter
             w.WriteString("rejects", t.RejectsType.Format());
         if (t.Checks.Count > 0)
             WriteChecksArray(w, t.Checks, "/types/" + t.Name);
+        w.WriteStartArray("verifications");
+        foreach (var v in t.VerifyBlocks)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", v.Name);
+            WriteDoc(w, v.Doc);
+            WriteStatus(
+                w, verificationStatus, moduleName + "." + t.Name,
+                DocVerificationStatus.Verify, v.Location);
+            w.WriteStartArray("assertions");
+            foreach (var assertion in v.Assertions)
+                WriteVerifyAssertion(w, assertion);
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
         w.WriteEndObject();
     }
 

@@ -72,6 +72,9 @@ public static class VerifyExpectationAnalyzer
                 case FunctionDecl fn:
                     foreach (var b in fn.VerifyBlocks) yield return b;
                     break;
+                case TypeAliasDecl a:
+                    foreach (var b in a.VerifyBlocks) yield return b;
+                    break;
                 case ShapeDecl s when s.Transitions is not null:
                     foreach (var b in s.Transitions.VerifyBlocks) yield return b;
                     break;

@@ -71,8 +71,35 @@ public class CodeGenExecutionTests
         Assert.Equal(1L, GetFunction(asm, "Test.ListValidation", "Valid").Invoke(null, null));
         var invalid = Assert.Throws<TargetInvocationException>(() =>
             GetFunction(asm, "Test.ListValidation", "Invalid").Invoke(null, null));
-        var validation = Assert.IsType<ArgumentException>(invalid.InnerException);
-        Assert.Equal("Value '0' is not a valid Positive (Parameter 'value')", validation.Message);
+        var validation = Assert.IsType<AliasValidationException>(invalid.InnerException);
+        Assert.Equal("NotPositive", validation.RejectionKind);
+        Assert.Equal("value", validation.Error.Path);
+    }
+
+    [Fact]
+    public void RefinedAlias_CreateReportsTheFirstFailedCheckAsStructuredData()
+    {
+        var asm = CompileToAssembly("""
+            module Test.AliasBoundary
+
+            error BoundaryError { TooSmall, TooLarge }
+            type Bounded: Integer
+              check "minimum" value >= 1 rejects BoundaryError.TooSmall because "must be positive"
+              check "maximum" value <= 10 rejects BoundaryError.TooLarge because "must be at most ten"
+            """);
+
+        var alias = asm.GetType("Test.AliasBoundary.Bounded");
+        Assert.NotNull(alias);
+        var create = alias.GetMethod("Create", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(create);
+        var invocation = Assert.Throws<TargetInvocationException>(() => { create.Invoke(null, [0L]); });
+        var failure = Assert.IsType<AliasValidationException>(invocation.InnerException);
+
+        Assert.Equal("TooSmall", failure.RejectionKind);
+        Assert.Equal("minimum", failure.CheckLabel);
+        Assert.Equal("value", failure.ParamName);
+        Assert.Equal(new ValidationError("value", "OutOfRange", "must be positive"), failure.Error);
+        Assert.Equal("Value '0' is not a valid Bounded (Parameter 'value')", failure.Message);
     }
 
     [Fact]

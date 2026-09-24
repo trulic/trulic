@@ -21,6 +21,23 @@ public class FormatterTests
         Formatter.FormatOrThrow(src, new FormattingOptions(width, style));
 
     [Fact]
+    public void TypeAliasVerify_RoundTripsAsAttachedBlocks()
+    {
+        Assert.Equal(
+            "module M\n\nerror Bad {\n  Invalid\n}\n\ntype Positive: Integer\n  check value > 0 rejects Bad.Invalid\n  verify \"boundary\" {\n    (0) rejects Bad.Invalid\n    (1) == 1\n  }\n",
+            Fmt("""
+                module M
+                error Bad { Invalid }
+                type Positive: Integer
+                check value>0 rejects Bad.Invalid
+                verify "boundary"{
+                (0) rejects Bad.Invalid
+                (1)==1
+                }
+                """));
+    }
+
+    [Fact]
     public void Imports_AreSortedByModulePath_AndTypeListsAlphabetized()
     {
         var src = "module M\nimport B.Two { Zeta, Alpha }\nimport A.One\n";

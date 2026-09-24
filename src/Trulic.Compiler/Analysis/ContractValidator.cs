@@ -73,6 +73,9 @@ public sealed class ContractValidator
                     ValidateFunction(func);
                     ValidateFulfills(func);
                     break;
+                case TypeAliasDecl alias:
+                    ValidateAliasVerify(alias, analysis);
+                    break;
                 case ShapeDecl shape when shape.Transitions is not null:
                     ValidateTransitions(shape.Name, shape.Transitions);
                     break;
@@ -87,6 +90,72 @@ public sealed class ContractValidator
 
         return _diagnostics;
     }
+
+    private void ValidateAliasVerify(TypeAliasDecl alias, ModuleAnalysis analysis)
+    {
+        foreach (var block in alias.VerifyBlocks)
+        {
+            if (block.Assertions.Count == 0)
+                AddAliasVerifyError(
+                    $"Verify block '{block.Name}' on type alias '{alias.Name}' must contain an assertion.",
+                    block.Location);
+            if (block.Fulfills.Count > 0)
+                AddAliasVerifyError(
+                    $"Type-alias verify block '{block.Name}' cannot declare `fulfills` targets.",
+                    block.Location);
+
+            foreach (var assertion in block.Assertions)
+            {
+                if (assertion.Inputs.Count != 1 || assertion.Inputs[0] is FieldAssignment)
+                    AddAliasVerifyError(
+                        $"A verify row on type alias '{alias.Name}' requires exactly one positional input of type '{alias.BaseType.Name}'.",
+                        assertion.Location);
+                else
+                    ValidateAliasRowValue(
+                        assertion.Inputs[0], alias, analysis, "input");
+
+                var expected = assertion.Expected;
+                var equality = expected.EqualityValue is not null
+                    && expected.ComparisonOp == "=="
+                    && expected.PatternItems is null
+                    && expected.RejectsValue is null
+                    && expected.EmitsValues is null
+                    && expected.TaggedWith is null;
+                var rejection = expected.RejectsValue is not null
+                    && expected.EqualityValue is null
+                    && expected.PatternItems is null
+                    && expected.EmitsValues is null
+                    && expected.TaggedWith is null;
+                if (!equality && !rejection)
+                    AddAliasVerifyError(
+                        $"A verify row on type alias '{alias.Name}' supports only `==` and `rejects` expectations.",
+                        expected.Location);
+                else if (equality)
+                    ValidateAliasRowValue(
+                        expected.EqualityValue!, alias, analysis, "expected value");
+            }
+        }
+    }
+
+    private void ValidateAliasRowValue(
+        AstNode value, TypeAliasDecl alias, ModuleAnalysis analysis, string position)
+    {
+        var emptyNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var emptyTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        var actual = Binding.ExpressionTypes.ResolveBoundType(
+            value, emptyNames, emptyTypes, boundTypes: null, analysis);
+        var required = analysis.BindType(alias.BaseType);
+        if (actual is null || required is null || analysis.ValueFitsSlot(actual, required))
+            return;
+        AddAliasVerifyError(
+            $"The {position} of a verify row on type alias '{alias.Name}' has type "
+            + $"'{actual.Type.Name}', but the alias requires its direct base type '{alias.BaseType.Name}'.",
+            value.Location);
+    }
+
+    private void AddAliasVerifyError(string message, SourceLocation location) =>
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.TypeMismatch, message, DiagnosticSeverity.Error, location));
 
     /// <summary>
     /// Per-entry verify obligation for transitions. An entry is "non-trivial"

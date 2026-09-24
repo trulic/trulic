@@ -14,7 +14,11 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.16 — 2026-09 (current)
+## 0.17 — 2026-09 (current)
+
+Type aliases gain a required `verifications` array with their direct construction rows (#753).
+
+## 0.16 — 2026-09
 
 Examples, named transitions, and verify blocks gain optional `docs` fields.
 The fields preserve documentation from nested `///` comments (#742, #754).
