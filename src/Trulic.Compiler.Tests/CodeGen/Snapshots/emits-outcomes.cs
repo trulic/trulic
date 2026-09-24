@@ -544,7 +544,7 @@ public static class EmitOutcomesFunctionsFacade
 {
     public static Result<DomainOutcome<string>, string> Reserve(string orderId, long qty)
     {
-        if (!Quantity.Validate(qty))
+        if (!global::Snapshot.EmitOutcomes.Quantity.Validate(qty))
             return Result.Error<DomainOutcome<string>, string>("Invalid Quantity for parameter 'qty'");
         return Result.Ok<DomainOutcome<string>, string>(EmitOutcomesFunctions.Reserve(orderId, new Quantity(qty)));
     }

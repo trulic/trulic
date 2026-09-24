@@ -452,15 +452,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(1, report.DistinguishedCount);
     }
 
-    [Theory]
-    [InlineData(nameof(MutationSubjectKind.TypeAlias))]
-    [InlineData(nameof(MutationSubjectKind.Shape))]
-    [InlineData(nameof(MutationSubjectKind.Entity))]
-    [InlineData(nameof(MutationSubjectKind.Projection))]
-    public void NonFunctionSubject_DoesNotBorrowASameNamedFunctionBranchTable(
-        string subjectKindName)
+    [Fact]
+    public void EverySubjectKind_HasAPinnedBranchTableOutcome()
     {
-        var subjectKind = Enum.Parse<MutationSubjectKind>(subjectKindName);
         var baseline = Baseline("""
             module Probe.MutationBranchKindCollision
 
@@ -479,11 +473,20 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var functionVariant = new MutationVariant(
             module, "Probe.MutationBranchKindCollision.Pick", MutationOp.RelationalSwap,
             location, null, ">", ">=", MutationSubjectKind.Function);
-        var nonFunctionVariant = functionVariant with { SubjectKind = subjectKind };
         var oracle = new MutationOracleIndex(baseline);
 
-        Assert.NotEmpty(oracle.RequiredSteps(functionVariant));
-        Assert.Empty(oracle.RequiredSteps(nonFunctionVariant));
+        var outcomes = Enum.GetValues<MutationSubjectKind>()
+            .ToDictionary(
+                subjectKind => subjectKind,
+                subjectKind => oracle.RequiredSteps(functionVariant with { SubjectKind = subjectKind }).Count);
+
+        Assert.Equal(6, outcomes.Count);
+        Assert.Equal(1, outcomes[MutationSubjectKind.Function]);
+        Assert.Equal(0, outcomes[MutationSubjectKind.Unknown]);
+        Assert.Equal(0, outcomes[MutationSubjectKind.TypeAlias]);
+        Assert.Equal(0, outcomes[MutationSubjectKind.Shape]);
+        Assert.Equal(0, outcomes[MutationSubjectKind.Entity]);
+        Assert.Equal(0, outcomes[MutationSubjectKind.Projection]);
     }
 
     [Fact]

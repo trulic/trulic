@@ -300,6 +300,68 @@ public class MutationVariantGoldenTests
         }
     }
 
+    [Fact]
+    public void EveryCodeRootOwner_MapsToTheCompleteMutationSubjectKindPopulation()
+    {
+        var module = ParseAnalysisClean("""
+            module Probe.MutationSubjectKinds
+
+            error KindError { Invalid }
+
+            type Positive: Integer
+              check value > 0 rejects KindError.Invalid
+
+            shape CheckedShape {
+              Count: Integer
+              check Count > 0 rejects KindError.Invalid
+            }
+
+            entity CheckedEntity {
+              Id: String
+              Count: Integer
+              check Count > 0 rejects KindError.Invalid
+            }
+
+            pure IsPositive(value: Integer): Boolean
+              verify "positive" { (1) == true }
+            {
+              return value > 0;
+            }
+
+            union KindEvent { Seen }
+
+            shape KindProjection { Active: Boolean }
+
+            projection KindProjection handles KindEvent {
+              init { Active: 1 > 0 }
+              when Seen(evt) { return state; }
+            }
+            """);
+        Assert.Equal(
+            new[]
+            {
+                MutationSubjectKind.Unknown,
+                MutationSubjectKind.Function,
+                MutationSubjectKind.TypeAlias,
+                MutationSubjectKind.Shape,
+                MutationSubjectKind.Entity,
+                MutationSubjectKind.Projection,
+            },
+            Enum.GetValues<MutationSubjectKind>());
+
+        var byKind = MutationVariantGenerator.Generate(module)
+            .GroupBy(variant => variant.SubjectKind)
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        Assert.Equal(5, byKind.Count);
+        Assert.Equal(1, byKind[MutationSubjectKind.Function]);
+        Assert.Equal(1, byKind[MutationSubjectKind.TypeAlias]);
+        Assert.Equal(1, byKind[MutationSubjectKind.Shape]);
+        Assert.Equal(1, byKind[MutationSubjectKind.Entity]);
+        Assert.Equal(1, byKind[MutationSubjectKind.Projection]);
+        Assert.False(byKind.ContainsKey(MutationSubjectKind.Unknown));
+    }
+
     // ---- Harness --------------------------------------------------------------
 
     internal static ModuleDecl ParseAnalysisClean(string source)
