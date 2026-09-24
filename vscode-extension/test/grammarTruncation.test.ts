@@ -52,6 +52,17 @@ const BLOCKS = [
 // Each one is cut at every character, so every body in it — and every body
 // nested in that body — is swept in every unfinished state it has.
 const DECLARATIONS = [
+  [
+    "an alias with verification",
+    [
+      "type RadiusKm: Integer",
+      '  check value > 0 rejects NotARadius("a radius must be positive")',
+      '  verify "boundary" {',
+      "    (0) rejects NotARadius",
+      "    (1) == 1",
+      "  }",
+    ],
+  ],
   ["a shape", ["shape Order {", "  Total: Money", "  check Total >= 0.0 rejects Bad", "}"]],
   ["an entity", ["entity Account(Id) {", "  Id: Uuid", "  Balance: Money", "}"]],
   ["a union", ["union OrderStatus {", "  Draft", "  Cancelled(Reason: String)", "}"]],
@@ -239,10 +250,10 @@ describe("the truncation invariant", () => {
     // any surface that cites the number goes stale with it. The cut count
     // stays a floor, since it follows the length of the text each source
     // holds, and an empty source list is what it reports.
-    expect(DECLARATIONS.length).toBe(13);
+    expect(DECLARATIONS.length).toBe(14);
     expect(HEADERS.length).toBe(14);
     expect(BLOCKS.length).toBe(4);
-    expect(ALL_SOURCES.length).toBe(31);
+    expect(ALL_SOURCES.length).toBe(32);
     const count = ALL_SOURCES.reduce((n, s) => n + prefixes(s).length, 0);
     expect(count).toBeGreaterThan(2000);
   });

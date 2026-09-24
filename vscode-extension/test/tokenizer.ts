@@ -81,7 +81,7 @@ export async function loadTrulicGrammar(): Promise<textmate.IGrammar> {
 /** Tokenize lines, threading the rule stack so multi-line contexts work. */
 export function tokenizeWith(grammar: textmate.IGrammar, source: string): Token[][] {
   let ruleStack = textmate.INITIAL;
-  return source.split("\n").map((line) => {
+  return source.split(/\r?\n/).map((line) => {
     const result = grammar.tokenizeLine(line, ruleStack);
     ruleStack = result.ruleStack;
     return result.tokens.map((t) => ({

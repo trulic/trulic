@@ -171,7 +171,7 @@
 104 | type UserId: String
     | "type"→storage.type.definition.trulic  "UserId"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
 105 |   check value.length > 0 rejects InvalidUserId("User ID cannot be empty")
-    | "check"→keyword.control.trulic  " value"→-  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidUserId"→entity.name.type.custom.trulic  "("→-  "\""→punctuation.definition.string.begin.trulic  "User ID cannot be empty"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→-
+    | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidUserId"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "User ID cannot be empty"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
 107 | contextual CreateAuditStamp(userId: UserId): String
     | "contextual"→storage.type.function.trulic  "CreateAuditStamp"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "userId"→variable.parameter.trulic  ": "→meta.function.contextual.trulic  "UserId"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
 108 |   using [Moment, CauseId]

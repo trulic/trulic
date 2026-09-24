@@ -1026,6 +1026,7 @@
       ]
     },
     "typeDefs": {
+      "comment": "Checks and verify blocks are indented under the alias header. The next declaration in column 0 ends the alias scope.",
       "name": "meta.type.trulic",
       "begin": "\\b(type)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)",
       "beginCaptures": {
@@ -1036,8 +1037,42 @@
           "name": "entity.name.type.trulic"
         }
       },
-      "end": "\\{?",
-      "patterns": []
+      "end": "(?=^(?:@|///|(?:module|import|rationale|type|trait|union|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
+      "patterns": [
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#verifyAttached"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#annotations"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#identTypes"
+        }
+      ]
     },
     "shapeDefs": {
       "comment": "A shape body scopes the members the formatter writes: fields, `check` clauses, `example`, `implement`, `transitions` and `verify`, each indented under the declaration. It takes `#block`'s column-0 exit, which those members can never match.",

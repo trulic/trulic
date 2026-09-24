@@ -105,7 +105,7 @@
  59 | type Amount: Decimal
     | "type"→storage.type.definition.trulic  "Amount"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
  60 |   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
-    | "check"→keyword.control.trulic  " value "→-  ">="→keyword.operator.comparison.trulic  "-"→keyword.operator.arithmetic.trulic  "1000000.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " value "→-  "<="→keyword.operator.comparison.trulic  "1000000.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "AmountError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "OutOfRange"→variable.other.member.trulic
+    | "check"→keyword.control.trulic  " value "→meta.type.trulic  ">="→keyword.operator.comparison.trulic  "-"→keyword.operator.arithmetic.trulic  "1000000.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " value "→meta.type.trulic  "<="→keyword.operator.comparison.trulic  "1000000.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "AmountError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "OutOfRange"→variable.other.member.trulic
  62 | /// Decimal addition is commutative. Neither proof carries a `where`
     | "/// Decimal addition is commutative. Neither proof carries a `where`"→comment.line.documentation.trulic
  63 | /// bound, and it is the `Amount` type that pays for the first one:
