@@ -1906,9 +1906,10 @@ shape Order {
 
 **Tooling Behavior:**
 
+- **Transition Coverage**: `TRULIC2011` is reserved but not emitted while [#936](https://github.com/trulic/trulic/issues/936) leaves terminal-state syntax undecided. Missing outgoing arrows alone cannot distinguish an intended terminal state from a forgotten transition. `TransitionAnalyzerTests.MissingOutgoingArrows_DoNotWarnWithoutTerminalSyntax` and `ReadmeExampleTests` guard this behavior.
 - **Graph Verification**: Tooling analyzes the transition graph to detect:
-  - **Unreachable States** (`TRULIC2021`): Variants in the Union that are never entered.
-  - **Dead Ends** (`TRULIC2022`): Non-terminal states with no outgoing transitions.
+  - **Unreachable States** (`TRULIC2021`): Variants that appear as neither a source nor a target of an allowed arrow.
+  - **Dead Ends** (`TRULIC2022`): A heuristic reports entered states without outgoing arrows when more than one remains after excluding sources named in `forbidden` clauses. This does not establish which states are terminal.
   - **Forbidden Violations** (`TRULIC2020`): A `forbidden` path that is directly allowed by an existing transition.
   - **Transitive Forbidden Paths** (`TRULIC2026`): A path reachable through intermediate allowed transitions that violates a `forbidden` constraint.
   - **Direct State Writes** (`TRULIC2092`): A `with` update that assigns the governed state field outside the transitions block, bypassing the graph.

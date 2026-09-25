@@ -47,7 +47,7 @@ public class DiagnosticCodeContractTests
     /// Keep in sync with emission; retire (never reuse) the number if dropped.
     /// </summary>
     private static readonly HashSet<string> ReservedCodes =
-        ["TRULIC2016"];
+        [DiagnosticCodes.TransitionNotExhaustive, "TRULIC2016"];
 
     /// <summary>
     /// Codes that were assigned, shipped, and later retired with the feature that

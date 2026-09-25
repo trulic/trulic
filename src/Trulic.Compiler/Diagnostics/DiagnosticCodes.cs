@@ -240,7 +240,7 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ProofAssumptionEvidence = "TRULIC3018";
 
-    // Transition warnings (TRULIC2xxx)
+    // Reserved but not emitted pending the terminal-state decision (#936).
     public const string TransitionNotExhaustive = "TRULIC2011";
 
     // v0.3 — Decision table exhaustiveness

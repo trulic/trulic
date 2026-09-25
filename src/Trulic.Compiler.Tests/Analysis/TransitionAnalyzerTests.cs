@@ -110,17 +110,19 @@ public class TransitionAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionNotExhaustive);
     }
 
-    [Fact]
-    public void MissingVariant_ProducesWarning()
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("entity")]
+    public void MissingOutgoingArrows_DoNotWarnWithoutTerminalSyntax(string declarationKind)
     {
-        var (shape, symbols) = ParseShapeWithUnion("""
+        var module = TrulicParser.Parse($$"""
             module Test.Trans
             union Status {
               Draft
               Active
               Archived
             }
-            shape Order {
+            {{declarationKind}} Order {
               Status: Status
               transitions on Status {
                 Activate() {
@@ -129,10 +131,15 @@ public class TransitionAnalyzerTests
               }
             }
             """);
-        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
-        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.TransitionNotExhaustive);
-        Assert.NotNull(warning);
-        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var diags = module.Declarations[^1] switch
+        {
+            ShapeDecl shape => TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
+            EntityDecl entity => TransitionAnalyzer.CheckExhaustiveness(entity, symbols),
+            _ => throw new InvalidOperationException()
+        };
+        Assert.Empty(diags);
     }
 
     [Fact]
