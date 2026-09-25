@@ -55,6 +55,7 @@ public static class ManifestEmitter
     /// </summary>
     internal static bool HasVerifyRows(ModuleDecl module) =>
         module.Declarations.OfType<FunctionDecl>().Any(f => f.VerifyBlocks.Count > 0)
+        || module.Declarations.OfType<TypeAliasDecl>().Any(a => a.VerifyBlocks.Count > 0)
         || TransitionDeclsWithVerify(module).Any()
         || module.Declarations.OfType<ProjectionDecl>().Any(p => p.VerifyBlocks.Count > 0);
 
@@ -281,6 +282,9 @@ public static class ManifestEmitter
         var functions = module.Declarations.OfType<FunctionDecl>()
             .Where(f => f.VerifyBlocks.Count > 0).ToList();
 
+        var aliases = module.Declarations.OfType<TypeAliasDecl>()
+            .Where(a => a.VerifyBlocks.Count > 0).ToList();
+
         var transitionsWithVerify = TransitionDeclsWithVerify(module).ToList();
 
         var projectionsWithVerify = module.Declarations.OfType<ProjectionDecl>()
@@ -293,7 +297,7 @@ public static class ManifestEmitter
         // instead of one whose proof tier it must decline.
         var claimBearingFunctions = ClaimBearingFunctions(module).ToList();
 
-        if (functions.Count == 0 && transitionsWithVerify.Count == 0
+        if (functions.Count == 0 && aliases.Count == 0 && transitionsWithVerify.Count == 0
             && projectionsWithVerify.Count == 0 && claimBearingFunctions.Count == 0)
             yield break;
 
@@ -331,6 +335,11 @@ public static class ManifestEmitter
         foreach (var func in functions)
         {
             EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, inferredEmits, siblingCalls);
+        }
+
+        foreach (var alias in aliases)
+        {
+            EmitAliasEntries(sb, alias, module, sourceFile, targetHashes, siblingCalls);
         }
 
         foreach (var (declName, transitions) in transitionsWithVerify)
@@ -506,6 +515,59 @@ public static class ManifestEmitter
                     () => EmitTransitionRunBody(sb, declName, transitions, assertion, module, importedModules));
             }
         }
+    }
+
+    private static void EmitAliasEntries(
+        StringBuilder sb, TypeAliasDecl alias, ModuleDecl module,
+        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
+        SiblingCallQualifier.Context siblingCalls)
+    {
+        var target = $"{module.Name}.{alias.Name}";
+        var logicHash = HashFor(targetHashes, target);
+        foreach (var block in alias.VerifyBlocks)
+        {
+            for (int i = 0; i < block.Assertions.Count; i++)
+            {
+                var assertion = SiblingCallQualifier.RewriteRow(block.Assertions[i], siblingCalls);
+                var entryName = VerifyEntryNaming.AliasEntryName(
+                    alias.Name, block.Name, i, block.Assertions.Count);
+                EmitVerifyEntry(
+                    sb, entryName, block.Name, sourceFile,
+                    assertion.Location.Line, assertion.Location.Column,
+                    target, logicHash,
+                    () => EmitAliasRunBody(sb, alias, assertion));
+            }
+        }
+    }
+
+    private static void EmitAliasRunBody(
+        StringBuilder sb, TypeAliasDecl alias, VerifyAssertion assertion)
+    {
+        var input = ExpressionEmitter.EmitCoerced(assertion.Inputs[0], alias.BaseType);
+        var call = $"{alias.Name}.Create({input})";
+        if (assertion.Expected.RejectsValue is { } rejection)
+        {
+            var kind = CommonEmitter.ResolveVariantName(rejection);
+            var identity = RejectionForms.IdentityOf(rejection, Names()) ?? kind;
+            sb.AppendLine("                    try");
+            sb.AppendLine("                    {");
+            sb.AppendLine($"                        _ = {call};");
+            sb.AppendLine($"                        ctx.Fail(\"<value>\", \"rejects {Escape(kind)}\");");
+            sb.AppendLine("                    }");
+            sb.AppendLine("                    catch (Trulic.Runtime.AliasValidationException __rejection)");
+            sb.AppendLine("                    {");
+            sb.AppendLine($"                        if (__rejection.RejectionKind == \"{Escape(identity)}\") ctx.Pass();");
+            sb.AppendLine($"                        else ctx.Fail(\"rejects \" + __rejection.RejectionKind, \"rejects {Escape(identity)}\");");
+            sb.AppendLine("                    }");
+            return;
+        }
+
+        var expected = assertion.Expected.EqualityValue!;
+        sb.AppendLine($"                    var __actual = {call}.Value;");
+        sb.AppendLine($"                    var __expected = {ExpressionEmitter.EmitCoerced(expected, alias.BaseType)};");
+        var castType = LiteralCastType(expected, alias.BaseType);
+        EmitComparisonOrEqualityCheck(
+            sb, "==", castType, "__actual", "__expected", alias.BaseType);
     }
 
     private static void EmitVerifyEntry(

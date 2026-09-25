@@ -39,8 +39,6 @@ OrderabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr Qual
 OrderabilityAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #791
 RecursionAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 RejectionRowAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches ExprStatement | #690
-RejectionRowAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches BinaryExpr QualifiedIdentifierExpr | #1036
-RejectionRowAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
 TemporalMemberAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 TraitEqualityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
 TraitEqualityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690

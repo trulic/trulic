@@ -562,6 +562,26 @@ type Quantity: Integer
         Assert.NotEmpty(decl.Checks);
     }
 
+    [Fact]
+    public void TypeAlias_WithVerify_Parses()
+    {
+        var module = Parse("""
+            module Test.Types
+
+            type Quantity: Integer
+              check value > 0 rejects InvalidQuantity
+              verify "boundary" {
+                (0) rejects InvalidQuantity
+                (1) == 1
+              }
+            """);
+
+        var decl = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var verify = Assert.Single(decl.VerifyBlocks);
+        Assert.Equal("boundary", verify.Name);
+        Assert.Equal(2, verify.Assertions.Count);
+    }
+
     // -----------------------------------------------------------------------
     // Union
     // -----------------------------------------------------------------------

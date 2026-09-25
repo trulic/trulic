@@ -3,7 +3,7 @@
  3 | type Money: Decimal
    | "type"→storage.type.definition.trulic  "Money"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
  4 |   check value >= 0.0 rejects InvalidMoney
-   | "check"→keyword.control.trulic  " value "→-  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidMoney"→entity.name.type.custom.trulic
+   | "check"→keyword.control.trulic  " value "→meta.type.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidMoney"→entity.name.type.custom.trulic
  6 | union OrderStatus {
    | "union"→storage.type.union.trulic  "OrderStatus"→entity.name.union.trulic  "{"→punctuation.section.block.begin.trulic
  7 |   Draft

@@ -29,7 +29,7 @@ beforeAll(async () => {
  * paints, so a reader compares colours rather than scope arrays.
  */
 function report(source: string): string {
-  const sourceLines = source.split("\n");
+  const sourceLines = source.split(/\r?\n/);
   const lines = tokenizeWith(grammar, source);
   const width = String(lines.length).length;
   const out: string[] = [];

@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
 using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -159,7 +160,7 @@ public class UfcsEmitTargetE2ETests
 
         var thrown = Assert.Throws<TargetInvocationException>(
             () => create.Invoke(null, [Example("Point", "Origin")]));
-        Assert.IsType<ArgumentException>(thrown.InnerException);
+        Assert.IsType<AliasValidationException>(thrown.InnerException);
     }
 
     [Theory]

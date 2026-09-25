@@ -24,7 +24,10 @@ public readonly record struct Quantity(
     public static Quantity Create(long value)
     {
         if (!((value > 0)))
-            throw new ArgumentException("Validation failed for Quantity");
+            throw new global::Trulic.Runtime.AliasValidationException(
+                new global::Trulic.Runtime.ValidationError("value", "InvalidQuantity", "must be positive"),
+                "InvalidQuantity", null, nameof(value),
+                $"Value '{value}' is not a valid Quantity");
         return new Quantity(value);
     }
 
@@ -35,13 +38,7 @@ public readonly record struct Quantity(
     }
 
     public static implicit operator long(Quantity self) => self.Value;
-    public static implicit operator Quantity(long value)
-    {
-        if (!Validate(value))
-            throw new ArgumentException(
-                $"Value '{value}' is not a valid Quantity", nameof(value));
-        return new Quantity(value);
-    }
+    public static implicit operator Quantity(long value) => Create(value);
 
     public bool Equals(Quantity other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 

@@ -1,5 +1,5 @@
 {
-  "version": "0.16",
+  "version": "0.17",
   "modules": [
     {
       "name": "Test.FullCoverage",
@@ -48,7 +48,8 @@
               "rejects": "InvalidMoney(\"must be non-negative\")",
               "because": "orders can't be negative"
             }
-          ]
+          ],
+          "verifications": []
         },
         {
           "name": "Quantity",
@@ -60,7 +61,8 @@
               "condition": "value > 0",
               "rejects": "InvalidQuantity(\"must be positive\")"
             }
-          ]
+          ],
+          "verifications": []
         }
       ],
       "traits": [

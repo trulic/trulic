@@ -90,6 +90,53 @@ function recoveryBoundary(end: string): boolean {
   return end.includes("(?=^(?:@|///|") || end.includes("(?=^[ \\t]*@)");
 }
 
+describe("alias declarations with verification", () => {
+  const ALIAS = [
+    "type RadiusKm: Integer",
+    '  check value > 0 rejects NotARadius("a radius must be positive")',
+    '  verify "boundary" {',
+    "    (0) rejects NotARadius",
+    "    (1) == 1",
+    "  }",
+    '  verify "another radius" {',
+    "    (2) == 2",
+    "  }",
+  ];
+
+  it("keeps the complete header, checks and verify blocks inside the alias", () => {
+    const lines = tokenizeWith(grammar, ALIAS.join("\n"));
+    expect(lines.map((line) => line.map((token) => token.text).join(""))).toEqual(ALIAS);
+    expect(lines.map((line) => line.every((token) => token.scopes.includes("meta.type.trulic"))))
+      .toEqual(ALIAS.map(() => true));
+    expect(lines.slice(2).map((line) => line.filter((token) => token.text.trim())
+      .every((token) => token.scopes.includes("meta.verify.attached.trulic"))))
+      .toEqual([true, true, true, true, true, true, true]);
+  });
+
+  it("paints the alias boundary operators and both verification headers", () => {
+    const all = tokens(ALIAS.join("\n"));
+    expect(scopeOf(all, "RadiusKm")).toBe("entity.name.type.trulic");
+    expect(scopeOf(all, "Integer")).toBe("support.type.primitive.trulic");
+    expect(scopeOf(all, ">")).toBe("keyword.operator.comparison.trulic");
+    expect(scopesOf(all, "==")).toEqual(Array(2).fill("keyword.operator.comparison.trulic"));
+    expect(scopesOf(all, "verify")).toEqual(Array(2).fill("keyword.declaration.verify.trulic"));
+    expect(scopesOf(all, "rejects")).toEqual(Array(2).fill("keyword.control.trulic"));
+  });
+
+  it("tokenizes CRLF and LF alias declarations identically", () => {
+    expect(tokenizeWith(grammar, ALIAS.join("\r\n"))).toEqual(tokenizeWith(grammar, ALIAS.join("\n")));
+  });
+
+  it.each(["", "\n", "/// The next function.\n", "@Audited\n"])(
+    "releases the next declaration after %j",
+    (separator) => {
+      const next = "pure After(x: Integer): Integer\n{ return x; }";
+      const actual = tokenizeWith(grammar, `${ALIAS.join("\n")}\n${separator}${next}`).slice(-2);
+      expect(actual).toEqual(tokenizeWith(grammar, next));
+    },
+  );
+});
+
 describe("P1 — field types in shape and entity bodies", () => {
   const SHAPE = [
     "shape Order {",
@@ -1243,6 +1290,7 @@ describe("P15 — the recovery exit every declaration body takes", () => {
       "traitDefs",
       "transitionFunctions",
       "transitions",
+      "typeDefs",
       "unionDefs",
       "using",
       "verify",

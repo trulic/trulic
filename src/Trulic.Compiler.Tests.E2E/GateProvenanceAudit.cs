@@ -454,6 +454,9 @@ internal static class GateProvenanceAudit
                 + "refuse, the two spellings "
                 + "the fallback does not reach, and a row that throws outside the guarded "
                 + "statement. Each cell runs the emitted row and reads its verdict"),
+            ["AliasVerificationE2ETests"] = new(
+                NoClaim, "",
+                "direct execution pins for alias row outcomes, same-target identity, and inherited construction"),
             ["AliasChainForeignHopE2ETests"] = new(
                 NoClaim, "",
                 "two named fixtures for one defect, each asserting its own emitted text"),

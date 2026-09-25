@@ -137,6 +137,33 @@ public class DocClaimStatusMapTests
         Assert.Equal("failed", map[key]);
     }
 
+    [Fact]
+    public void Verify_IncludesAliasOwnedBlocks()
+    {
+        var module = ParseAnalyzed("""
+            module T
+            error Bad { Invalid }
+            type Pick: Integer
+              check value > 0 rejects Bad.Invalid
+              verify "boundary" { (1) == 1 }
+            """);
+        var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var block = alias.VerifyBlocks.Single();
+        var assertion = block.Assertions.Single();
+        var rows = new[]
+        {
+            new VerificationResult("type_Pick_boundary", "T.trulic",
+                assertion.Location.Line, assertion.Location.Column,
+                VerificationState.Verified, TargetFunction: "T.Pick"),
+        };
+
+        var map = DocClaimStatusMap.Build(new[] { module }, rows);
+
+        var key = DocVerificationStatus.KeyFor("T.Pick", DocVerificationStatus.Verify,
+            block.Location.Line, block.Location.Column);
+        Assert.Equal("verified", map[key]);
+    }
+
     // =========================================================================
     // #787 — BuildModuleRollup: the same rows folded to one badge per module
     // =========================================================================
@@ -397,8 +424,8 @@ public class DocClaimStatusMapTests
         // Derived from the AST, not listed against it: a fifth claim owner
         // added there grows this set and fails here, instead of having its
         // rows silently dropped and a module read `verified` while one of its
-        // claims failed. The walk covers FunctionDecl, the TransitionsBlock
-        // reached through ShapeDecl / EntityDecl, and ProjectionDecl.
+        // claims failed. The walk covers FunctionDecl, TypeAliasDecl, the
+        // TransitionsBlock reached through ShapeDecl / EntityDecl, and ProjectionDecl.
         var carriers = typeof(ModuleDecl).Assembly.GetTypes()
             .Where(t => t.GetProperties().Any(pr =>
                 pr.PropertyType == typeof(IReadOnlyList<VerifyBlock>)))
@@ -406,7 +433,9 @@ public class DocClaimStatusMapTests
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(new[] { "FunctionDecl", "ProjectionDecl", "TransitionsBlock" }, carriers);
+        Assert.Equal(
+            new[] { "FunctionDecl", "ProjectionDecl", "TransitionsBlock", "TypeAliasDecl" },
+            carriers);
     }
 
     [Fact]

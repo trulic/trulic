@@ -30,7 +30,8 @@ public static class TypeEmitter
         TypeAliasDecl decl,
         ParserEmitter.Registry? parserRegistry = null,
         IReadOnlyList<CheckClause>? docChecks = null,
-        IReadOnlyList<string>? chainConversionTypes = null)
+        IReadOnlyList<string>? chainConversionTypes = null,
+        Func<AstNode, string?>? rejectionIdentity = null)
     {
         var sb = new StringBuilder();
         var baseType = CommonEmitter.ResolveType(decl.BaseType);
@@ -42,15 +43,15 @@ public static class TypeEmitter
         sb.AppendLine($"    {baseType} Value) : IComparable<{name}>");
         sb.AppendLine("{");
 
-        // The alias's single member is its ingress: `Create`, the from-base
-        // conversion, and the constructor all route through it, so normalizing
-        // it here covers every public path into the wrapper.
+        // The alias's single member is its ingress. Ordinary aliases route
+        // conversion through Create; the result-bearing AST shape validates
+        // separately because its Create method returns Result<Alias, Error>.
         CommonEmitter.EmitInstantNormalization(
             sb,
             [new FieldDecl("Value", decl.BaseType, [], null, null, decl.Location)]);
 
         // Create factory method
-        EmitCreateMethod(sb, decl, name, baseType);
+        EmitCreateMethod(sb, decl, name, baseType, rejectionIdentity);
 
         // Validate method
         EmitValidateMethod(sb, decl, name, baseType);
@@ -65,7 +66,11 @@ public static class TypeEmitter
         // untrusted input enters (#371). When the alias has no checks,
         // Validate is a constant `true`, so the guard is free.
         sb.AppendLine($"    public static implicit operator {baseType}({name} self) => self.Value;");
-        if (decl.Checks.Count == 0)
+        if (decl.RejectsType is null)
+        {
+            sb.AppendLine($"    public static implicit operator {name}({baseType} value) => Create(value);");
+        }
+        else if (decl.Checks.Count == 0)
         {
             sb.AppendLine($"    public static implicit operator {name}({baseType} value) => new {name}(value);");
         }
@@ -74,7 +79,7 @@ public static class TypeEmitter
             sb.AppendLine($"    public static implicit operator {name}({baseType} value)");
             sb.AppendLine("    {");
             sb.AppendLine("        if (!Validate(value))");
-            sb.AppendLine($"            throw new ArgumentException(");
+            sb.AppendLine("            throw new ArgumentException(");
             sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}\", nameof(value));");
             sb.AppendLine($"        return new {name}(value);");
             sb.AppendLine("    }");
@@ -151,7 +156,12 @@ public static class TypeEmitter
             [.. (docChecks ?? decl.Checks).Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]),
     ];
 
-    private static void EmitCreateMethod(StringBuilder sb, TypeAliasDecl decl, string name, string baseType)
+    private static void EmitCreateMethod(
+        StringBuilder sb,
+        TypeAliasDecl decl,
+        string name,
+        string baseType,
+        Func<AstNode, string?>? rejectionIdentity)
     {
         if (decl.RejectsType is not null)
         {
@@ -175,8 +185,19 @@ public static class TypeEmitter
             foreach (var check in decl.Checks)
             {
                 var condition = ExpressionEmitter.Emit(check.Condition);
+                var failure = CheckFailureDescriptor.Of(
+                    check, name, decl.BaseType, allowInference: true, rejectionIdentity);
+                var message = failure.Message is null
+                    ? "null"
+                    : $"\"{CommonEmitter.EscapeStringLiteral(failure.Message)}\"";
+                var label = failure.Label is null
+                    ? "null"
+                    : $"\"{CommonEmitter.EscapeStringLiteral(failure.Label)}\"";
                 sb.AppendLine($"        if (!({condition}))");
-                sb.AppendLine($"            throw new ArgumentException(\"{CommonEmitter.EscapeStringLiteral(check.Because ?? $"Validation failed for {name}")}\");");
+                sb.AppendLine("            throw new global::Trulic.Runtime.AliasValidationException(");
+                sb.AppendLine($"                new global::Trulic.Runtime.ValidationError(\"value\", \"{CommonEmitter.EscapeStringLiteral(failure.Code)}\", {message}),");
+                sb.AppendLine($"                \"{CommonEmitter.EscapeStringLiteral(failure.RejectionKind)}\", {label}, nameof(value),");
+                sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}\");");
             }
             sb.AppendLine($"        return new {name}(value);");
             sb.AppendLine("    }");

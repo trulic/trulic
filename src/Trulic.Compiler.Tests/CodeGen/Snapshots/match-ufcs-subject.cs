@@ -26,7 +26,7 @@ public readonly record struct Flag(
     }
 
     public static implicit operator bool(Flag self) => self.Value;
-    public static implicit operator Flag(bool value) => new Flag(value);
+    public static implicit operator Flag(bool value) => Create(value);
 
     public bool Equals(Flag other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 

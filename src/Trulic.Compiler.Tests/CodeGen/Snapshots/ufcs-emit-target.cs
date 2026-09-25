@@ -28,7 +28,10 @@ public readonly record struct PositivePoint(
     public static PositivePoint Create(Point value)
     {
         if (!(UfcsEmitTargetFunctions.Validate(value)))
-            throw new ArgumentException("Validation failed for PositivePoint");
+            throw new global::Trulic.Runtime.AliasValidationException(
+                new global::Trulic.Runtime.ValidationError("value", "Custom:Invalid", "not in the positive quadrant"),
+                "Test.UfcsEmitTarget.CrateError.Invalid", null, nameof(value),
+                $"Value '{value}' is not a valid PositivePoint");
         return new PositivePoint(value);
     }
 
@@ -39,13 +42,7 @@ public readonly record struct PositivePoint(
     }
 
     public static implicit operator Point(PositivePoint self) => self.Value;
-    public static implicit operator PositivePoint(Point value)
-    {
-        if (!Validate(value))
-            throw new ArgumentException(
-                $"Value '{value}' is not a valid PositivePoint", nameof(value));
-        return new PositivePoint(value);
-    }
+    public static implicit operator PositivePoint(Point value) => Create(value);
 
     public bool Equals(PositivePoint other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 

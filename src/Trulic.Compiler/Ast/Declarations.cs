@@ -51,7 +51,10 @@ public record TypeAliasDecl(
     TypeRef? RejectsType,
     DocComment? Doc,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    public IReadOnlyList<VerifyBlock> VerifyBlocks { get; init; } = Array.Empty<VerifyBlock>();
+}
 
 // ---------------------------------------------------------------------------
 // Shape

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-05-28
-amended: 2026-09-21
+amended: 2026-09-24
 ---
 
 # Live verification: LSP integration on top of the unified runtime
@@ -110,8 +110,8 @@ here: #207's transitive Logic Hash is the targeting primitive.
 ### Cancel-by-Logic-Hash-diff on new edits
 
 On `ApplyEdit`, the scheduler cancels only in-flight discharges whose
-target function's transitive Logic Hash changed in the edit. Discharges
-for unaffected functions continue to completion, populate the proof-cache,
+target declaration's transitive Logic Hash changed in the edit. Discharges
+for unaffected declarations continue to completion, populate the proof-cache,
 and the next round reads them as cache hits. This generalises the issue
 body's "cancel-and-restart" recommendation — it reduces to that on broad
 edits, and is strictly better when typing affects a narrow closure.
@@ -127,7 +127,7 @@ The issue's "no protocol extensions" stance is relaxed for a single
 purpose-specific notification. The standard LSP primitives carry the
 structured state:
 
-- **CodeLens above each function** — short state-word form: `verified`,
+- **CodeLens above each verification owner** — short state-word form: `verified`,
   `1 failed`, `running…`, `verified · 1 proof refused`, etc. Clicking
   drives `#204 trulic why`.
 - **Hover on function name / assertion** — full obligation table on the

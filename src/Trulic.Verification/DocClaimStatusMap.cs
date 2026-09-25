@@ -161,6 +161,12 @@ public static class DocClaimStatusMap
                             yield return claim;
                         break;
 
+                    case TypeAliasDecl alias:
+                        foreach (var claim in VerifyClaims(
+                            module, byTarget, alias.Name, alias.VerifyBlocks))
+                            yield return claim;
+                        break;
+
                     case ShapeDecl s when s.Transitions is { } st:
                         foreach (var claim in VerifyClaims(module, byTarget, s.Name, st.VerifyBlocks))
                             yield return claim;

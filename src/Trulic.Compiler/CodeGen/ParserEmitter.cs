@@ -30,13 +30,6 @@ public static class ParserEmitter
     /// <summary>The discriminator key for internally-tagged unions (collision-proof: not a legal Trulic identifier).</summary>
     private const string UnionTag = "$type";
 
-    /// <summary>Standard error codes that are not the <c>Invalid&lt;TypeName&gt;</c> family.</summary>
-    private static readonly HashSet<string> StandardCodes = new(StringComparer.Ordinal)
-    {
-        "MissingRequired", "InvalidFormat", "OutOfRange", "InvalidLength",
-        "EmptyList", "UnknownUnionTag", "MissingTimeZone",
-    };
-
     /// <summary>
     /// The one coercion that reports two structural codes: a value carrying no
     /// zone is <c>MissingTimeZone</c>, not <c>InvalidFormat</c> (#724). Its
@@ -160,9 +153,9 @@ public static class ParserEmitter
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);
-            var code = ResolveCheckCode(check, aliasName: name, subjectType: decl.BaseType, allowInference: true);
-            var message = CheckMessageLiteral(check);
-            sb.AppendLine($"        if (!({condition})) errors.Add(new ParseError(path, {Quote(code)}{message}));");
+            var failure = CheckFailureDescriptor.Of(check, name, decl.BaseType, allowInference: true);
+            var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
+            sb.AppendLine($"        if (!({condition})) errors.Add(new ParseError(path, {Quote(failure.Code)}{message}));");
         }
 
         sb.AppendLine($"        return errors.Count == 0 ? ParseResult.Success(new {name}(value)) : ParseResult.Failure<{name}>(errors);");
@@ -224,9 +217,9 @@ public static class ParserEmitter
                 foreach (var check in fchecks)
                 {
                     var condition = ExpressionEmitter.Emit(check.Condition);
-                    var code = ResolveCheckCode(check, aliasName: null, subjectType: fieldTypes[field.Name], allowInference: true);
-                    var message = CheckMessageLiteral(check);
-                    sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new ParseError({CombineExpr("path", field.Name)}, {Quote(code)}{message}));");
+                    var failure = CheckFailureDescriptor.Of(check, null, fieldTypes[field.Name], allowInference: true);
+                    var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
+                    sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new ParseError({CombineExpr("path", field.Name)}, {Quote(failure.Code)}{message}));");
                 }
         }
 
@@ -238,9 +231,9 @@ public static class ParserEmitter
             var refs = ReferencedFields(check.Condition, fieldNames);
             var gate = refs.Count == 0 ? "true" : string.Join(" && ", refs.OrderBy(r => r, StringComparer.Ordinal).Select(OkVar));
             var condition = ExpressionEmitter.Emit(check.Condition);
-            var code = ResolveCheckCode(check, aliasName: null, subjectType: null, allowInference: false);
-            var message = CheckMessageLiteral(check);
-            sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new ParseError(path, {Quote(code)}{message}));");
+            var failure = CheckFailureDescriptor.Of(check, null, null, allowInference: false);
+            var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
+            sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new ParseError(path, {Quote(failure.Code)}{message}));");
         }
 
         var ctorArgs = string.Join(", ", fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
@@ -638,73 +631,6 @@ public static class ParserEmitter
             : SupportClassBody + SupportClassTail;
 
     // -------------------------------------------------------------------------
-    // Check-code resolution (hybrid: explicit name first, then rescue-inference)
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Maps a <c>check</c> rejection kind to a parse code. An explicit signal
-    /// wins: a recognized standard name, or the <c>Invalid&lt;AliasName&gt;</c>
-    /// family for an alias. Otherwise — only when <paramref name="allowInference"/>
-    /// is set (a single-subject check, never a cross-field one) — the predicate
-    /// shape is inspected to rescue a would-be <c>Custom:</c> to a standard code.
-    /// Falls back to <c>Custom:&lt;Kind&gt;</c>.
-    /// </summary>
-    private static string ResolveCheckCode(CheckClause check, string? aliasName, TypeRef? subjectType, bool allowInference)
-    {
-        var kind = CommonEmitter.ResolveVariantName(check.RejectsExpr);
-        if (StandardCodes.Contains(kind))
-            return kind;
-        if (aliasName is not null && string.Equals(kind, "Invalid" + aliasName, StringComparison.Ordinal))
-            return kind;
-        if (allowInference && InferCode(check.Condition, subjectType) is { } inferred)
-            return inferred;
-        return "Custom:" + kind;
-    }
-
-    /// <summary>Rescue-inference: a recognized, unambiguous predicate shape → a standard code, else null.</summary>
-    private static string? InferCode(AstNode condition, TypeRef? subjectType)
-    {
-        if (IsLengthCheck(condition, out var nonEmpty))
-            return nonEmpty && subjectType is { Name: "List" } ? "EmptyList" : "InvalidLength";
-        if (IsRangeComparison(condition))
-            return "OutOfRange";
-        return null;
-    }
-
-    /// <summary>A numeric range comparison (or an &amp;&amp; of them) — not a length check.</summary>
-    private static bool IsRangeComparison(AstNode node) => node switch
-    {
-        BinaryExpr { Operator: ">=" or "<=" or ">" or "<" } b => !ReferencesLength(b),
-        BinaryExpr { Operator: "&&" or "and" } b => IsRangeComparison(b.Left) && IsRangeComparison(b.Right),
-        _ => false,
-    };
-
-    /// <summary>A comparison whose subject is a <c>.length</c> access; <paramref name="nonEmpty"/> when it asserts a non-empty collection.</summary>
-    private static bool IsLengthCheck(AstNode node, out bool nonEmpty)
-    {
-        nonEmpty = false;
-        if (node is not BinaryExpr { Operator: ">=" or "<=" or ">" or "<" or "==" } b)
-            return false;
-        if (!IsLengthAccess(b.Left))
-            return false;
-        // `length > 0` or `length >= 1` asserts a non-empty collection.
-        nonEmpty = (b.Operator == ">" && IsZero(b.Right)) || (b.Operator == ">=" && IsOne(b.Right));
-        return true;
-    }
-
-    private static bool ReferencesLength(AstNode node) => node switch
-    {
-        BinaryExpr b => ReferencesLength(b.Left) || ReferencesLength(b.Right),
-        _ => IsLengthAccess(node),
-    };
-
-    private static bool IsLengthAccess(AstNode node) =>
-        node is MemberAccessExpr { MemberName: "length" };
-
-    private static bool IsZero(AstNode node) => node is LiteralExpr { RawValue: "0" };
-    private static bool IsOne(AstNode node) => node is LiteralExpr { RawValue: "1" };
-
-    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
@@ -782,17 +708,6 @@ public static class ParserEmitter
         heads.IntersectWith(fieldNames);
         return heads;
     }
-
-    private static string CheckMessageLiteral(CheckClause check)
-    {
-        var text = check.Because ?? FirstStringArg(check.RejectsExpr);
-        return text is null ? "" : $", {Quote(text)}";
-    }
-
-    private static string? FirstStringArg(AstNode rejects) =>
-        rejects is CallExpr { Arguments: { Count: > 0 } args } && args[0] is LiteralExpr { Kind: LiteralKind.String } lit
-            ? lit.RawValue
-            : null;
 
     /// <summary>
     /// Coerces an alias's boundary input to its base type. <paramref name="onFail"/>

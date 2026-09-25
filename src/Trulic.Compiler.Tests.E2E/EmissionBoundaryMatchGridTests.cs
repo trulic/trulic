@@ -85,6 +85,7 @@ public class EmissionBoundaryMatchGridTests
     {
         FunctionBody,
         FunctionVerifyRow,
+        AliasVerifyRow,
         TransitionVerifyRow,
         ProjectionVerifyRow,
         ExampleValue,
@@ -179,6 +180,13 @@ public class EmissionBoundaryMatchGridTests
                 {
                   return 1;
                 }
+                """,
+            LoweredPosition.AliasVerifyRow => $$"""
+                /// A checked number.
+                type Picked: Integer
+                  verify "the row carries the match" {
+                    (0) == {{match}}
+                  }
                 """,
             LoweredPosition.TransitionVerifyRow => $$"""
                 /// The state of a job.
@@ -409,6 +417,7 @@ public class EmissionBoundaryMatchGridTests
             ["AssertionRoots"] =
             [
                 LoweredPosition.FunctionVerifyRow,
+                LoweredPosition.AliasVerifyRow,
                 LoweredPosition.TransitionVerifyRow,
                 LoweredPosition.ProjectionVerifyRow,
             ],
@@ -528,6 +537,7 @@ public class EmissionBoundaryMatchGridTests
         new(StringComparer.Ordinal)
         {
             ["FunctionDecl"] = LoweredPosition.FunctionVerifyRow,
+            ["TypeAliasDecl"] = LoweredPosition.AliasVerifyRow,
             ["ShapeDecl"] = LoweredPosition.TransitionVerifyRow,
             ["EntityDecl"] = LoweredPosition.TransitionVerifyRow,
             ["ProjectionDecl"] = LoweredPosition.ProjectionVerifyRow,

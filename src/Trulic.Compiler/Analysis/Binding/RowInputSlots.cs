@@ -55,6 +55,13 @@ internal readonly record struct RowSlot(
 /// </summary>
 internal static class RowInputSlots
 {
+    public static IEnumerable<RowInputSlot> Of(VerifyAssertion assertion, TypeAliasDecl alias)
+    {
+        if (assertion.Inputs.Count == 1 && assertion.Inputs[0] is not FieldAssignment)
+            yield return new RowInputSlot(
+                assertion.Inputs[0], alias.BaseType, "value", RowInputSlotKind.Parameter);
+    }
+
     /// <summary>
     /// Every input of <paramref name="assertion"/> that binds into a slot whose
     /// declared type is knowable: the positional inputs against the declared

@@ -48,6 +48,27 @@ public class VerifyCodeLensProviderTests
     }
 
     [Fact]
+    public void GetCodeLenses_ForAlias_UsesTheAliasEntryIdentity()
+    {
+        var module = Parse("""
+            module CL.Alias
+
+            error Bad { Invalid }
+            type Pick: Integer
+              check value > 0 rejects Bad.Invalid
+              verify "boundary" { (1) == 1 }
+            """);
+        var store = new VerificationStateStore();
+        store.Update(new VerificationResult(
+            "type_Pick_boundary", "src.trulic", 6, 3, VerificationState.Verified));
+
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+
+        Assert.Equal("Pick", lens.FunctionName);
+        Assert.Equal("verified", lens.Title);
+    }
+
+    [Fact]
     public void GetCodeLenses_WhenAllVerified_RendersVerified()
     {
         var module = Parse("""

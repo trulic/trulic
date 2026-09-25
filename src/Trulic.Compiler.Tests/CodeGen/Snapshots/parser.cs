@@ -24,7 +24,10 @@ public readonly record struct Code(
     public static Code Create(string value)
     {
         if (!((global::Trulic.Runtime.TrulicEquality.AreEqual(TrulicString.Length(value), 3))))
-            throw new ArgumentException("Validation failed for Code");
+            throw new global::Trulic.Runtime.AliasValidationException(
+                new global::Trulic.Runtime.ValidationError("value", "InvalidCode", "Code must be 3 characters"),
+                "InvalidCode", null, nameof(value),
+                $"Value '{value}' is not a valid Code");
         return new Code(value);
     }
 
@@ -35,13 +38,7 @@ public readonly record struct Code(
     }
 
     public static implicit operator string(Code self) => self.Value;
-    public static implicit operator Code(string value)
-    {
-        if (!Validate(value))
-            throw new ArgumentException(
-                $"Value '{value}' is not a valid Code", nameof(value));
-        return new Code(value);
-    }
+    public static implicit operator Code(string value) => Create(value);
 
     public bool Equals(Code other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 

@@ -247,6 +247,8 @@ internal sealed class DocumentSymbolWalker
             foreach (var check in alias.Checks)
                 WalkCheck(check);
         });
+        foreach (var verify in alias.VerifyBlocks)
+            WalkVerify(verify, alias.BaseType.Name);
     }
 
     private void WalkShapeLike(

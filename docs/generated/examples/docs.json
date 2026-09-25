@@ -1,5 +1,5 @@
 {
-  "version": "0.16",
+  "version": "0.17",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -21,7 +21,8 @@
               "condition": "value.length > 0",
               "rejects": "InvalidUserId(\"User ID cannot be empty\")"
             }
-          ]
+          ],
+          "verifications": []
         }
       ],
       "traits": [],
@@ -328,6 +329,69 @@
           ]
         }
       ],
+      "projections": []
+    },
+    {
+      "name": "Examples.AliasVerification",
+      "isExtern": false,
+      "imports": [],
+      "tags": [],
+      "types": [
+        {
+          "name": "RadiusKm",
+          "baseType": "Integer",
+          "checks": [
+            {
+              "label": "positive-radius",
+              "anchor": "#/types/RadiusKm/check/positive-radius",
+              "condition": "value > 0",
+              "rejects": "RadiusError.NotPositive",
+              "because": "a radius must be positive"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "boundary",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "RadiusError.NotPositive"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "traits": [],
+      "unions": [],
+      "errors": [
+        {
+          "name": "RadiusError",
+          "variants": [
+            {
+              "name": "NotPositive"
+            }
+          ]
+        }
+      ],
+      "shapes": [],
+      "entities": [],
+      "functions": [],
       "projections": []
     },
     {
@@ -2953,7 +3017,8 @@
               "condition": "value >= 0.0",
               "rejects": "InvalidMoney"
             }
-          ]
+          ],
+          "verifications": []
         }
       ],
       "traits": [],
@@ -3281,7 +3346,8 @@
               "condition": "value >= -1000000.0 && value <= 1000000.0",
               "rejects": "AmountError.OutOfRange"
             }
-          ]
+          ],
+          "verifications": []
         }
       ],
       "traits": [],
@@ -3589,7 +3655,8 @@
               "condition": "value >= 0.0",
               "rejects": "InvalidMoney(\"Money cannot be negative\")"
             }
-          ]
+          ],
+          "verifications": []
         },
         {
           "name": "Quantity",
@@ -3600,7 +3667,8 @@
               "condition": "value > 0",
               "rejects": "InvalidQuantity(\"Quantity must be positive\")"
             }
-          ]
+          ],
+          "verifications": []
         },
         {
           "name": "Sku",
@@ -3611,7 +3679,8 @@
               "condition": "value.length > 0",
               "rejects": "InvalidSku(\"SKU cannot be empty\")"
             }
-          ]
+          ],
+          "verifications": []
         },
         {
           "name": "Email",
@@ -3622,7 +3691,8 @@
               "condition": "value.contains(\"@\")",
               "rejects": "InvalidEmail(\"Invalid email format\")"
             }
-          ]
+          ],
+          "verifications": []
         },
         {
           "name": "ZipCode",
@@ -3633,7 +3703,8 @@
               "condition": "value.length == 5",
               "rejects": "InvalidZipCode(\"ZipCode must be 5 characters\")"
             }
-          ]
+          ],
+          "verifications": []
         },
         {
           "name": "Rate",
@@ -3644,7 +3715,8 @@
               "condition": "value >= 0.0 && value <= 1.0",
               "rejects": "InvalidRate(\"Rate must be between 0.0 and 1.0\")"
             }
-          ]
+          ],
+          "verifications": []
         }
       ],
       "traits": [],

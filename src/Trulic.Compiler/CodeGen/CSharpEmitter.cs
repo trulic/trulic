@@ -233,6 +233,7 @@ public static class CSharpEmitter
         // (measured CS0246).
         var aliasChainLookup = lookupForNamespaces
             ?? BuildModuleLookup([module]);
+        var rejectionScope = RejectionScope.For(module, traitSource);
         foreach (var decl in types)
         {
             var chainTypes = VariantDomains.AliasBaseChain(decl.Name, module, aliasChainLookup)
@@ -250,7 +251,11 @@ public static class CSharpEmitter
                 }))
                 .ToList();
             var body = TypeEmitter.Emit(
-                decl, parserRegistry, DocChecks(sourceChecks, decl.Name), chainTypes);
+                decl,
+                parserRegistry,
+                DocChecks(sourceChecks, decl.Name),
+                chainTypes,
+                rejection => RejectionForms.IdentityOf(rejection, rejectionScope));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 

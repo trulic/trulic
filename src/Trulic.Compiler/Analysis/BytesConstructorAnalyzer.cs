@@ -45,6 +45,8 @@ public static class BytesConstructorAnalyzer
                     break;
                 case TypeAliasDecl alias:
                     foreach (var check in alias.Checks) WalkCheck(check, diagnostics);
+                    foreach (var v in alias.VerifyBlocks)
+                        WalkAssertions(v.Assertions, diagnostics);
                     break;
                 case ShapeDecl shape:
                     WalkTypeMembers(shape.Fields, shape.Checks, shape.Transitions, shape.Examples, diagnostics);

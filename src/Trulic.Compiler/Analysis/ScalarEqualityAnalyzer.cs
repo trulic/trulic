@@ -81,6 +81,16 @@ public static class ScalarEqualityAnalyzer
                     analysis, diagnostics);
         }
 
+        foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+        {
+            var scope = new Dictionary<string, string>(System.StringComparer.Ordinal)
+            {
+                ["it!"] = alias.BaseType.Name,
+            };
+            foreach (var block in alias.VerifyBlocks)
+                CheckAssertions(block.Assertions, scope, null, analysis, diagnostics);
+        }
+
         return diagnostics;
     }
 

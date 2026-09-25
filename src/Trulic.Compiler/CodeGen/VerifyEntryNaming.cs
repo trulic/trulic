@@ -29,6 +29,12 @@ public static class VerifyEntryNaming
         return $"{ownerName}_{Sanitize(blockName)}{caseSuffix}";
     }
 
+    /// <summary>Entry name for a type-alias construction row. The prefix keeps
+    /// it distinct from a same-named function row under the same target FQN.</summary>
+    public static string AliasEntryName(
+        string ownerName, string blockName, int assertionIndex, int assertionCount) =>
+        "type_" + EntryName(ownerName, blockName, assertionIndex, assertionCount);
+
     /// <summary>
     /// Entry name for one <c>proof</c> / <c>conjecture</c> claim block on
     /// <paramref name="ownerName"/>. The claim kind prefixes the name so a

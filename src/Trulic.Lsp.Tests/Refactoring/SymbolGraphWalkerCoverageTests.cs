@@ -37,7 +37,7 @@ public class SymbolGraphWalkerCoverageTests
         var graph = workspace.GetSymbolGraph();
 
         var modules = workspace.GetAllModules();
-        Assert.Equal(13, modules.Count);
+        Assert.Equal(14, modules.Count);
 
         foreach (var module in modules)
         {

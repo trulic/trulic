@@ -46,6 +46,7 @@ public static class SubjectKeywordAnalyzer
                     break;
                 case TypeAliasDecl alias:
                     foreach (var c in alias.Checks) { Flag(c.Condition, false, diagnostics); Flag(c.RejectsExpr, false, diagnostics); }
+                    foreach (var a in alias.VerifyBlocks.SelectMany(b => b.Assertions)) FlagAssertion(a, false, diagnostics);
                     break;
                 case ExampleBlock ex:
                     foreach (var a in ex.Assignments) Flag(a, false, diagnostics);
@@ -79,6 +80,14 @@ public static class SubjectKeywordAnalyzer
 
     private static void FlagAssertion(VerifyAssertion assertion, bool allowed, List<Diagnostic> diagnostics)
     {
+        if (assertion.SubjectExplicit && !allowed)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.SubjectKeywordOutsideVerify,
+                "The subject keyword 'it' is only valid inside a verify / proof / conjecture row of the function it is attached to; it has no meaning here.",
+                DiagnosticSeverity.Error,
+                assertion.Location));
+        }
         foreach (var input in assertion.Inputs) Flag(input, allowed, diagnostics);
         var e = assertion.Expected;
         Flag(e.EqualityValue, allowed, diagnostics);

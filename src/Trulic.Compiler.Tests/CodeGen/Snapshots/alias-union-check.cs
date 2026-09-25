@@ -37,7 +37,10 @@ public readonly record struct Accepted(
             Grade.Variants.Fail => false,
             _ => throw new InvalidOperationException("Non-exhaustive match")
         }))
-            throw new ArgumentException("Validation failed for Accepted");
+            throw new global::Trulic.Runtime.AliasValidationException(
+                new global::Trulic.Runtime.ValidationError("value", "Custom:NotAccepted", "a failing grade is not accepted"),
+                "NotAccepted", null, nameof(value),
+                $"Value '{value}' is not a valid Accepted");
         return new Accepted(value);
     }
 
@@ -54,13 +57,7 @@ public readonly record struct Accepted(
     }
 
     public static implicit operator Grade(Accepted self) => self.Value;
-    public static implicit operator Accepted(Grade value)
-    {
-        if (!Validate(value))
-            throw new ArgumentException(
-                $"Value '{value}' is not a valid Accepted", nameof(value));
-        return new Accepted(value);
-    }
+    public static implicit operator Accepted(Grade value) => Create(value);
 
     public bool Equals(Accepted other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 

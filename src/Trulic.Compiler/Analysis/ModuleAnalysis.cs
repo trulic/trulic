@@ -1383,6 +1383,22 @@ internal sealed class ModuleAnalysis
             ? DeclarationOf(baseType)
             : null;
 
+    /// <summary>The alias declarations on a type's bound path, in construction order.</summary>
+    public IReadOnlyList<BoundTypeDeclaration> AliasDeclarationsOf(TypeRef type)
+    {
+        var bound = BindType(type);
+        var resolved = bound is null ? null : ResolveBaseType(bound);
+        if (resolved is null) return Array.Empty<BoundTypeDeclaration>();
+
+        var aliases = new List<BoundTypeDeclaration>();
+        foreach (var hop in resolved.AliasPath)
+        {
+            if (DeclarationOf(hop) is { Declaration: TypeAliasDecl } declaration)
+                aliases.Add(declaration);
+        }
+        return aliases;
+    }
+
     public VariantDomain? VariantDomainOf(
         BoundType type, VariantDomains.InjectionScope injectionScope)
     {
