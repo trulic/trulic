@@ -158,8 +158,9 @@ public static class ScalarLiteralTextRules
             return null;
 
         var explanation = verdict == HostInstantFormats.Verdict.Zoned
-            ? "it carries a zone, and a `DateTime` holds none — remove the 'Z' or the offset, " +
-              "or write an `Instant`"
+            ? "it carries a zone, and a `DateTime` holds none — write an `Instant` if this is " +
+              "a point in time, or remove the 'Z' or the offset if it is a zoneless label " +
+              "(a `DateTime` field then accepts a host value with no offset, which an `Instant` refuses)"
             : "it is outside the accepted ISO 8601 zoneless formats — write a date and a time " +
               "with no zone, as in '2026-01-01T09:30:00'";
 

@@ -987,7 +987,9 @@ so it must carry its own offset too. `"2026-01-01T00:00:00Z"` and
 `"2026-01-01T02:00:00+02:00"` compile; `"2026-01-01T00:00:00"` and
 `"2026-01-01"` are `TRULIC2105`, and so is any text outside the accepted instant
 formats above. A `DateTime` literal is the mirror. A text that states a zone is
-`TRULIC2109`. Remove the zone, or write an `Instant`.
+`TRULIC2109`. Write an `Instant` if this is a point in time. Remove the zone only
+if it is a zoneless label; the field then accepts the host `Kind.Unspecified`
+value described above.
 The compiler matches the same closed format set the boundary parser matches, so
 a text a host may pass in is a text an author may write down.
 The refusal is a soundness floor: a literal in a `verify` row that took its
