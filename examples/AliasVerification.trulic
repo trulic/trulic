@@ -5,7 +5,8 @@ error RadiusError {
 }
 
 type RadiusKm: Integer
-  check "positive-radius" value > 0 rejects RadiusError.NotPositive because "a radius must be positive"
+  check "positive-radius" value > 0 rejects RadiusError.NotPositive
+    because "a radius must be positive"
   verify "boundary" {
     (0) rejects RadiusError.NotPositive
     (1) == 1
