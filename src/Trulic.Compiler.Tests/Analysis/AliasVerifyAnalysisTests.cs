@@ -55,6 +55,74 @@ public class AliasVerifyAnalysisTests
     }
 
     [Fact]
+    public void RejectionOwner_IsPartOfTheDeclaredAliasOutcome()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.AliasVerifyIdentity
+
+            error Left { Invalid }
+            error Right { Invalid }
+            type Positive: Integer
+              check value > 0 rejects Left.Invalid
+              verify "wrong owner" { (0) rejects Right.Invalid }
+            """);
+
+        Assert.Contains(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.ClosedRejectionSetViolation
+                && d.Message.Contains("Right.Invalid", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("BoundaryError.NotPositive(\"different\")")]
+    [InlineData("BoundaryError.NotPositive { Message: \"different\" }")]
+    public void RejectionPayload_IsRefusedAtItsExpectation(string rejection)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.AliasVerifyPayload
+
+            error BoundaryError { NotPositive(Message: String) }
+            type Positive: Integer
+              check value > 0 rejects BoundaryError.NotPositive("must be positive")
+              verify "payload" { (0) rejects {{rejection}} }
+            """);
+        var expectedLocation = module.Declarations.OfType<Trulic.Compiler.Ast.TypeAliasDecl>()
+            .Single().VerifyBlocks.Single().Assertions.Single().Expected.RejectsValue!.Location;
+
+        Assert.Contains(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.TypeMismatch
+                && d.Location == expectedLocation
+                && d.Message.Contains("does not support rejection payload assertions", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ResultBearingAstAlias_CannotAttachConstructionRows()
+    {
+        var parsed = TrulicParser.Parse("""
+            module Test.ResultAliasVerify
+
+            error BoundaryError { NotPositive }
+            type Positive: Integer
+              check value > 0 rejects BoundaryError.NotPositive
+              verify "boundary" { (1) == 1 }
+            """);
+        var alias = parsed.Declarations.OfType<Trulic.Compiler.Ast.TypeAliasDecl>().Single()
+            with { RejectsType = Trulic.Compiler.Ast.TypeRef.Simple("BoundaryError") };
+        var module = parsed with
+        {
+            Declarations = parsed.Declarations
+                .Select(declaration => declaration is Trulic.Compiler.Ast.TypeAliasDecl ? alias : declaration)
+                .ToList(),
+        };
+
+        Assert.Contains(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.TypeMismatch
+                && d.Message.Contains("cannot declare construction verify blocks", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void EmptyAliasVerifyBlock_IsRefusedAtAnalysis()
     {
         var module = TrulicParser.Parse("""

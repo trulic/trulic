@@ -44,7 +44,7 @@ public static class RejectionRowAnalyzer
         AstNode Value,
         string? Channel,
         string Subject,
-        HashSet<string>? AliasKinds = null);
+        HashSet<string>? AliasRejections = null);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -60,7 +60,7 @@ public static class RejectionRowAnalyzer
         var names = RejectionScope.For(module, scopeModules);
         var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, scopeModules);
 
-        foreach (var row in Rows(module, scopeModules))
+        foreach (var row in Rows(module, scopeModules, names))
         {
             // A spelling that LOOKS like a member application and is neither
             // of the two the language defines states a payload nothing reads.
@@ -77,20 +77,21 @@ public static class RejectionRowAnalyzer
                 continue;
             }
 
-            if (row.AliasKinds is { } aliasKinds)
+            if (row.AliasRejections is { } aliasRejections)
             {
-                var kind = CommonEmitter.ResolveVariantName(row.Value);
-                if (!aliasKinds.Contains(kind))
+                var identity = RejectionForms.IdentityOf(row.Value, names)
+                    ?? CommonEmitter.ResolveVariantName(row.Value);
+                if (!aliasRejections.Contains(identity))
                 {
                     yield return new Diagnostic(
                         DiagnosticCodes.ClosedRejectionSetViolation,
-                        $"Rejection '{kind}' is not declared by a check on {row.Subject}.",
+                        $"Rejection '{identity}' is not declared by a check on {row.Subject}.",
                         DiagnosticSeverity.Error,
                         row.Value.Location)
                     {
-                        Help = aliasKinds.Count == 0
+                        Help = aliasRejections.Count == 0
                             ? "The alias declares no rejected check outcomes."
-                            : "Declared check outcomes: " + string.Join(", ", aliasKinds.OrderBy(x => x, StringComparer.Ordinal)) + ".",
+                            : "Declared check outcomes: " + string.Join(", ", aliasRejections.OrderBy(x => x, StringComparer.Ordinal)) + ".",
                     };
                 }
                 continue;
@@ -367,7 +368,9 @@ public static class RejectionRowAnalyzer
     /// </para>
     /// </summary>
     private static IEnumerable<Row> Rows(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules)
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl> scopeModules,
+        RejectionScope names)
     {
         foreach (var decl in module.Declarations)
         {
@@ -385,7 +388,7 @@ public static class RejectionRowAnalyzer
 
                 case TypeAliasDecl alias:
                 {
-                    var kinds = AliasKinds(alias, module, scopeModules);
+                    var kinds = AliasKinds(alias, module, scopeModules, names);
                     foreach (var block in alias.VerifyBlocks)
                         foreach (var assertion in block.Assertions)
                             if (assertion.Expected.RejectsValue is { } value)
@@ -417,23 +420,26 @@ public static class RejectionRowAnalyzer
     }
 
     private static HashSet<string> AliasKinds(
-        TypeAliasDecl alias, ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules)
+        TypeAliasDecl alias,
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl> scopeModules,
+        RejectionScope names)
     {
         var kinds = new HashSet<string>(StringComparer.Ordinal);
-        var seen = new HashSet<TypeAliasDecl>();
-        TypeAliasDecl? current = alias;
-        while (current is not null && seen.Add(current))
+        var analysis = ModuleAnalysis.Build(module, scopeModules);
+        IEnumerable<BoundTypeDeclaration> aliases = new[]
         {
+            new BoundTypeDeclaration(module, alias, 0),
+        }.Concat(analysis.AliasDeclarationsOf(alias.BaseType));
+        foreach (var declaration in aliases)
+        {
+            var current = (TypeAliasDecl)declaration.Declaration;
+            var ownerScope = ReferenceEquals(declaration.Module, module)
+                ? names
+                : RejectionScope.For(declaration.Module, scopeModules);
             foreach (var check in current.Checks)
-                kinds.Add(CommonEmitter.ResolveVariantName(check.RejectsExpr));
-
-            var baseName = current.BaseType.Name;
-            current = module.Declarations.OfType<TypeAliasDecl>()
-                .FirstOrDefault(a => a.Name == baseName)
-                ?? scopeModules
-                    .Where(m => module.Imports.Any(i => i.ModulePath == m.Name))
-                    .SelectMany(m => m.Declarations.OfType<TypeAliasDecl>())
-                    .FirstOrDefault(a => a.Name == baseName);
+                kinds.Add(RejectionForms.IdentityOf(check.RejectsExpr, ownerScope)
+                    ?? CommonEmitter.ResolveVariantName(check.RejectsExpr));
         }
         return kinds;
     }

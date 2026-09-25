@@ -84,6 +84,57 @@ public class AliasVerificationE2ETests
         Assert.All(entries, entry => Assert.Equal(VerifyOutcome.Pass, Run(entry)));
     }
 
+    [Fact]
+    public void RejectionOwnerCollision_FailsTheEmittedRowWhenAnalysisIsBypassed()
+    {
+        var entries = CompileManifestUnchecked("""
+            module Test.AliasRejectionIdentity
+
+            error Left { Invalid }
+            error Right { Invalid }
+            type Positive: Integer
+              check value > 0 rejects Left.Invalid
+              verify "wrong owner" { (0) rejects Right.Invalid }
+            """);
+
+        var entry = Assert.Single(entries);
+        var context = new RecordingRunContext();
+        entry.Run(context);
+        Assert.Equal(VerifyOutcome.Fail, context.Outcome);
+        Assert.Contains("Left.Invalid", context.Actual, StringComparison.Ordinal);
+        Assert.Contains("Right.Invalid", context.Expected, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImportAliasedMultiHopBase_ReusesItsBoundAliasPathAndRejectionIdentity()
+    {
+        var entries = CompileManifest(
+            """
+            module Lib.PositiveBase
+
+            type Positive: Integer
+              check value > 0 rejects NotPositive
+            """,
+            """
+            module Lib.PositiveMiddle
+
+            import Lib.PositiveBase as Base { Positive }
+
+            type Middle: Positive
+            """,
+            """
+            module Test.QualifiedAlias
+
+            import Lib.PositiveMiddle as Mid { Middle }
+
+            type SmallPositive: Middle
+              verify "base" { (-1) rejects NotPositive }
+            """);
+
+        var entry = Assert.Single(entries);
+        Assert.Equal(VerifyOutcome.Pass, Run(entry));
+    }
+
     private static VerifyOutcome Run(VerifyEntry entry)
     {
         var context = new RecordingRunContext();
@@ -91,17 +142,26 @@ public class AliasVerificationE2ETests
         return context.Outcome;
     }
 
-    private static IReadOnlyList<VerifyEntry> CompileManifest(string source)
+    private static IReadOnlyList<VerifyEntry> CompileManifest(params string[] sources)
     {
-        var module = TrulicParser.Parse(source);
-        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
             .ToList();
         Assert.True(errors.Count == 0,
             "Semantic analysis reported errors:\n" + string.Join(
                 Environment.NewLine, errors.Select(d => $"  {d.Code}: {d.Message}")));
+        return CompileManifestUnchecked(modules);
+    }
 
-        var emitted = CSharpEmitter.Emit(module).Concat(ManifestEmitter.Emit(module)).ToList();
+    private static IReadOnlyList<VerifyEntry> CompileManifestUnchecked(params string[] sources) =>
+        CompileManifestUnchecked(sources.Select(TrulicParser.Parse).ToList());
+
+    private static IReadOnlyList<VerifyEntry> CompileManifestUnchecked(
+        IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules)
+    {
+        var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
+        emitted.AddRange(ManifestEmitter.Emit(modules[^1], modules));
         var compilation = CSharpCompilation.Create(
             "AliasVerify_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),

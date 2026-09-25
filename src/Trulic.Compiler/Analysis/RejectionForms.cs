@@ -224,6 +224,23 @@ internal static class RejectionForms
     public static string? VariantOf(AstNode node) => Resolve(node)?.Variant;
 
     /// <summary>
+    /// The stable identity of an authored rejection in this scope. A qualified
+    /// owner resolves to its declaration; a bare shorthand remains the member
+    /// name because it intentionally declares no error channel.
+    /// </summary>
+    public static string? IdentityOf(AstNode node, RejectionScope scope)
+    {
+        if (Resolve(node) is not { } form)
+            return null;
+        if (form.Owner is null)
+            return form.Variant;
+        var owner = WrittenOwner(form, scope);
+        return owner is null
+            ? form.Spelling
+            : $"{owner.DeclaringModule}.{owner.Name}.{form.Variant}";
+    }
+
+    /// <summary>
     /// The member name a spelling that CARRIES ITS OWNER names: a qualified
     /// name, a call over one, or a braced construction. A BARE spelling —
     /// <c>A</c>, <c>A(1)</c> — answers null.

@@ -93,6 +93,14 @@ public sealed class ContractValidator
 
     private void ValidateAliasVerify(TypeAliasDecl alias, ModuleAnalysis analysis)
     {
+        if (alias.RejectsType is not null && alias.VerifyBlocks.Count > 0)
+        {
+            AddAliasVerifyError(
+                $"Result-bearing type alias '{alias.Name}' cannot declare construction verify blocks.",
+                alias.VerifyBlocks[0].Location);
+            return;
+        }
+
         foreach (var block in alias.VerifyBlocks)
         {
             if (block.Assertions.Count == 0)
@@ -126,6 +134,14 @@ public sealed class ContractValidator
                     && expected.PatternItems is null
                     && expected.EmitsValues is null
                     && expected.TaggedWith is null;
+                if (expected.RejectsValue is { } rejects
+                    && RejectionForms.Resolve(rejects) is { HasPayload: true })
+                {
+                    AddAliasVerifyError(
+                        $"A verify row on type alias '{alias.Name}' does not support rejection payload assertions.",
+                        rejects.Location);
+                    continue;
+                }
                 if (!equality && !rejection)
                     AddAliasVerifyError(
                         $"A verify row on type alias '{alias.Name}' supports only `==` and `rejects` expectations.",

@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -18,7 +19,8 @@ internal sealed record CheckFailureDescriptor(
         CheckClause check,
         string? aliasName,
         TypeRef? subjectType,
-        bool allowInference)
+        bool allowInference,
+        Func<AstNode, string?>? rejectionIdentity = null)
     {
         var kind = CommonEmitter.ResolveVariantName(check.RejectsExpr);
         var code = StandardCodes.Contains(kind)
@@ -30,7 +32,9 @@ internal sealed record CheckFailureDescriptor(
                     : "Custom:" + kind;
         return new CheckFailureDescriptor(
             code,
-            kind,
+            rejectionIdentity?.Invoke(check.RejectsExpr)
+                ?? RejectionForms.Resolve(check.RejectsExpr)?.Spelling
+                ?? kind,
             check.Because ?? FirstStringArg(check.RejectsExpr),
             check.Label);
     }

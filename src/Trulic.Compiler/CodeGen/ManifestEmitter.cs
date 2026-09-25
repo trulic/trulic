@@ -548,6 +548,7 @@ public static class ManifestEmitter
         if (assertion.Expected.RejectsValue is { } rejection)
         {
             var kind = CommonEmitter.ResolveVariantName(rejection);
+            var identity = RejectionForms.IdentityOf(rejection, Names()) ?? kind;
             sb.AppendLine("                    try");
             sb.AppendLine("                    {");
             sb.AppendLine($"                        _ = {call};");
@@ -555,8 +556,8 @@ public static class ManifestEmitter
             sb.AppendLine("                    }");
             sb.AppendLine("                    catch (Trulic.Runtime.AliasValidationException __rejection)");
             sb.AppendLine("                    {");
-            sb.AppendLine($"                        if (__rejection.RejectionKind == \"{Escape(kind)}\") ctx.Pass();");
-            sb.AppendLine($"                        else ctx.Fail(\"rejects \" + __rejection.RejectionKind, \"rejects {Escape(kind)}\");");
+            sb.AppendLine($"                        if (__rejection.RejectionKind == \"{Escape(identity)}\") ctx.Pass();");
+            sb.AppendLine($"                        else ctx.Fail(\"rejects \" + __rejection.RejectionKind, \"rejects {Escape(identity)}\");");
             sb.AppendLine("                    }");
             return;
         }

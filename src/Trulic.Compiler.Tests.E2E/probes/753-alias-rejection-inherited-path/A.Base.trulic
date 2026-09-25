@@ -1,0 +1,4 @@
+module Probe.AliasBase
+
+type Positive: Integer
+  check value > 0 rejects NotPositive

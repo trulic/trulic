@@ -30,7 +30,7 @@ public readonly record struct PositivePoint(
         if (!(UfcsEmitTargetFunctions.Validate(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:Invalid", "not in the positive quadrant"),
-                "Invalid", null, nameof(value),
+                "Test.UfcsEmitTarget.CrateError.Invalid", null, nameof(value),
                 $"Value '{value}' is not a valid PositivePoint");
         return new PositivePoint(value);
     }

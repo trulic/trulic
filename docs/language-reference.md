@@ -1680,9 +1680,11 @@ Both use the same fail-fast construction path.
 
 The first failed check throws `Trulic.Runtime.AliasValidationException`, an
 `ArgumentException` subtype. Its `Error` holds the `ValidationError` path, code,
-and message; `RejectionKind` holds the authored rejection name, and `CheckLabel`
-holds the optional check label. The rejection name and validation code are
-distinct: several authored names can map to the same boundary code.
+and message; `RejectionKind` holds the rejection identity, and `CheckLabel`
+holds the optional check label. An opaque shorthand keeps its authored name.
+A declared error member includes its declaring module and error type. The
+rejection identity and validation code are distinct: several rejection
+identities can map to the same boundary code.
 `Parse` and `ParseDraft` retain their accumulating boundary-parser behavior.
 This construction rejection does not declare a function-style error channel.
 
@@ -4852,8 +4854,10 @@ type RadiusKm: Integer
 ```
 
 An equality row compares the constructed alias's `Value` with the expected
-base-typed value. A rejection row matches the authored rejection name from the
-first failed check. Checks run in declaration order. For an alias derived from
+base-typed value. A rejection row matches the rejection identity from the
+first failed check. A declared error member's identity includes its declaring
+module and error type; an opaque shorthand keeps its name. Checks run in
+declaration order. For an alias derived from
 another alias, input conversion constructs the direct base first; a base check
 can therefore reject before a derived check runs.
 
@@ -4865,7 +4869,7 @@ An alias rejection name does not become a declared `error` type or a function's
 cannot carry a rejection row merely because a parameter has an alias type.
 
 Correct equality and rejection rows are `Verified`. An unexpected construction
-success, a wrong value, or a different authored rejection is `Failed`. An
+success, a wrong value, or a different rejection identity is `Failed`. An
 unexpected exception is `Unverified`. The rows run through the same manifest
 used by the CLI, live verification, and the test adapter.
 
