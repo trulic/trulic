@@ -1022,12 +1022,10 @@ public static class ExpressionEmitter
     /// index, so an unimported namesake cannot win by module order.
     /// </summary>
     internal static Analysis.VariantDomainIndex SetVariantScope(
-        Ast.ModuleDecl module,
-        IReadOnlyList<Ast.ModuleDecl> allModules,
-        IReadOnlyDictionary<string, Ast.ModuleDecl>? moduleLookup,
+        Analysis.VariantDomainIndex index,
+        Analysis.VariantDomainIndex projectIndex,
         IReadOnlyList<Ast.ModuleDecl> callScope)
     {
-        var index = Analysis.VariantDomains.BuildIndex(module, allModules, moduleLookup);
         var factories = new Dictionary<string, VariantFactory>(StringComparer.Ordinal);
         foreach (var entry in BuildVariantFactories(index))
             factories[entry.Key] = entry.Value;
@@ -1035,7 +1033,6 @@ public static class ExpressionEmitter
         // import surface. Register those project declarations only by their
         // fully-qualified identity; bare lookups remain limited to the import-
         // filtered index above.
-        var projectIndex = Analysis.VariantDomains.BuildIndex(allModules);
         foreach (var domain in projectIndex.Domains)
         {
             if (domain.DeclaringModule is not { } declaringModule)

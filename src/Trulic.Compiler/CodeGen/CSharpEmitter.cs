@@ -187,10 +187,10 @@ public static class CSharpEmitter
                 if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
                     && !ReferenceEquals(imported, module))
                     variantScopeModules.Add(imported);
+        var variantModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var variantIndex = ExpressionEmitter.SetVariantScope(
-            module,
-            allModules ?? [module],
-            lookupForNamespaces,
+            Analysis.VariantDomains.BuildIndex(module, variantModules, lookupForNamespaces),
+            Analysis.VariantDomains.BuildIndex(variantModules),
             variantScopeModules);
         ExpressionEmitter.SetVariantOwnerCSharpNames(
             ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));

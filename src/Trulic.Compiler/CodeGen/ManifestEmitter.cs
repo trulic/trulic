@@ -291,9 +291,8 @@ public static class ManifestEmitter
         // variant-domain owner (#613), so an error's effective variants (extern
         // faults, the injected InvalidState) resolve like declared ones.
         var variantIndex = ExpressionEmitter.SetVariantScope(
-            module,
-            rewriteScope ?? [module],
-            importLookup,
+            VariantDomains.BuildIndex(module, rewriteScope ?? [module], importLookup),
+            VariantDomains.BuildIndex(rewriteScope ?? [module]),
             [module, .. emissionImports]);
         ExpressionEmitter.SetVariantOwnerCSharpNames(
             ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
