@@ -41,7 +41,9 @@ public static class TransitionEmitter
 
         // Derive the union type from the status field's declared type
         var statusFieldType = fields
-            .FirstOrDefault(f => f.Name == statusField)?.Type.Name ?? statusField;
+            .FirstOrDefault(f => f.Name == statusField)?.Type is { } statusType
+                ? CommonEmitter.ResolveType(statusType)
+                : statusField;
 
         // #415: the typed error channel — the block's single rejected domain
         // union (with an InvalidState variant injected), or the runtime
@@ -49,7 +51,7 @@ public static class TransitionEmitter
         var declaredErrorTypes = TransitionRejections.BlockErrorUnions(trans);
         var errorType = declaredErrorTypes.Count == 0
             ? EmittedTypeNames.InvalidStateError
-            : declaredErrorTypes[0];
+            : CommonEmitter.ResolveTypeName(declaredErrorTypes[0]);
 
         foreach (var entry in trans.Entries)
         {

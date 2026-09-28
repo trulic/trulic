@@ -34,7 +34,7 @@ public static class EntityEmitter
             }));
 
         // Base types (traits)
-        var baseTypes = decl.TraitImpls.Select(t => EmittedTypeNames.ForTrait(t.Name)).ToList();
+        var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t)).ToList();
         var baseClause = baseTypes.Count > 0
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
@@ -189,7 +189,12 @@ public static class EntityEmitter
 
                 var csharpType = CommonEmitter.ResolveType(fieldType);
                 var sourcePath = string.Join(".", mapping.SourcePath);
-                sb.AppendLine($"    {csharpType} I{impl.TraitName}.{mapping.TraitField} => {sourcePath};");
+                var traitType = decl.TraitImpls.FirstOrDefault(t =>
+                    string.Equals(t.Name, impl.TraitName, StringComparison.Ordinal));
+                var traitName = traitType is null
+                    ? EmittedTypeNames.ForTrait(impl.TraitName)
+                    : CommonEmitter.ResolveType(traitType);
+                sb.AppendLine($"    {csharpType} {traitName}.{mapping.TraitField} => {sourcePath};");
             }
         }
     }

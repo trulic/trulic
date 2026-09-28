@@ -64,7 +64,10 @@ public static class ProjectionEmitter
         // leave it untouched rather than silently widening the no-contract path.
         var needsSuccessReturnType = errorType is not null;
         if (needsSuccessReturnType)
+        {
             ExpressionEmitter.SetSuccessReturnType(TypeRef.Simple(stateType));
+            ExpressionEmitter.SetRejectsSourceName(decl.Rejects!.Name);
+        }
         try
         {
             foreach (var handler in decl.Handlers)
@@ -82,7 +85,10 @@ public static class ProjectionEmitter
         finally
         {
             if (needsSuccessReturnType)
+            {
                 ExpressionEmitter.SetSuccessReturnType(null);
+                ExpressionEmitter.SetRejectsSourceName(null);
+            }
         }
 
         sb.AppendLine("            default:");

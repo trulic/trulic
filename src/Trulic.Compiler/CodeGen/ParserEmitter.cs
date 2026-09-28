@@ -1,4 +1,4 @@
-using System.Text;
+using global::System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
@@ -129,7 +129,7 @@ public static class ParserEmitter
         sb.AppendLine();
         sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{name}> ParseAt(object? input, string path, bool draft)");
         sb.AppendLine("    {");
-        sb.AppendLine($"        var errors = new List<{EmittedTypeNames.ParseError}>();");
+        sb.AppendLine($"        var errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
         sb.AppendLine($"        if (input is null) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors); }}");
 
         EmitScalarCoercion(sb, "        ", "input", "value", decl.BaseType, registry, name,
@@ -174,14 +174,14 @@ public static class ParserEmitter
         var delegateArgs = string.Concat(typeParams.Select(tp => $", {DelegateName(tp)}"));
 
         var sb = new StringBuilder();
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> ParseDraft(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> ParseDraft({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
         sb.AppendLine();
         sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
         sb.AppendLine("    {");
-        sb.AppendLine($"        var errors = new List<{EmittedTypeNames.ParseError}>();");
-        sb.AppendLine("        IReadOnlyDictionary<string, object?> map;");
-        sb.AppendLine("        if (input is null) map = ImmutableDictionary<string, object?>.Empty;");
+        sb.AppendLine($"        var errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> map;");
+        sb.AppendLine($"        if (input is null) map = {EmittedFrameworkTypeNames.ImmutableDictionary}<string, object?>.Empty;");
         sb.AppendLine($"        else if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out map)) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
 
         // A field's ok-flag is read only by check gating and Option wrapping;
@@ -401,7 +401,7 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.AsList({rawExpr}, out var __list{t})) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"InvalidFormat\"));");
         sb.AppendLine($"{ind}else");
         sb.AppendLine($"{ind}{{");
-        sb.AppendLine($"{ind}    var __acc{t} = new List<{elemCs}>();");
+        sb.AppendLine($"{ind}    var __acc{t} = new {EmittedFrameworkTypeNames.List}<{elemCs}>();");
         sb.AppendLine($"{ind}    bool __listOk{t} = true;");
         sb.AppendLine($"{ind}    for (int __i{t} = 0; __i{t} < __list{t}.Count; __i{t}++)");
         sb.AppendLine($"{ind}    {{");
@@ -431,9 +431,9 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.AsMap({rawExpr}, out var __srcMap{t})) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"InvalidFormat\"));");
         sb.AppendLine($"{ind}else");
         sb.AppendLine($"{ind}{{");
-        sb.AppendLine($"{ind}    var __pairs{t} = new List<KeyValuePair<{keyCs}, {valCs}>>();");
+        sb.AppendLine($"{ind}    var __pairs{t} = new {EmittedFrameworkTypeNames.List}<{EmittedFrameworkTypeNames.KeyValuePair}<{keyCs}, {valCs}>>();");
         sb.AppendLine($"{ind}    bool __mapOk{t} = true;");
-        sb.AppendLine($"{ind}    foreach (var __k{t} in System.Linq.Enumerable.OrderBy(__srcMap{t}.Keys, __kk{t} => __kk{t}, {CommonEmitter.OrderingComparer("string")}))");
+        sb.AppendLine($"{ind}    foreach (var __k{t} in {EmittedFrameworkTypeNames.LinqEnumerable}.OrderBy(__srcMap{t}.Keys, __kk{t} => __kk{t}, {CommonEmitter.OrderingComparer("string")}))");
         sb.AppendLine($"{ind}    {{");
         sb.AppendLine($"{ind}        var __entryPath{t} = {EmittedTypeNames.ParseSupportClass}.Key({pathExpr}, __k{t});");
         sb.AppendLine($"{ind}        {keyCs} __key{t} = default!;");
@@ -529,15 +529,15 @@ public static class ParserEmitter
         var available = string.Join(", ", decl.Variants.Select(v => v.Name));
 
         var sb = new StringBuilder();
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> ParseDraft(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> ParseDraft({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
         sb.AppendLine();
         sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
         sb.AppendLine("    {");
-        sb.AppendLine($"        var errors = new List<{EmittedTypeNames.ParseError}>();");
+        sb.AppendLine($"        var errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
         sb.AppendLine($"        if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out var map)) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
         sb.AppendLine($"        if (!map.TryGetValue({Quote(UnionTag)}, out var __tagObj) || __tagObj is not string __tag)");
-        sb.AppendLine($"        {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownUnionTag\", null, new Dictionary<string, string> {{ [\"availableTags\"] = {Quote(available)} }})); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
+        sb.AppendLine($"        {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownUnionTag\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableTags\"] = {Quote(available)} }})); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
         sb.AppendLine("        switch (__tag)");
         sb.AppendLine("        {");
         foreach (var variant in decl.Variants)
@@ -592,7 +592,7 @@ public static class ParserEmitter
             sb.AppendLine("            }");
         }
         sb.AppendLine("            default:");
-        sb.AppendLine($"                errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownUnionTag\", null, new Dictionary<string, string> {{ [\"availableTags\"] = {Quote(available)} }}));");
+        sb.AppendLine($"                errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownUnionTag\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableTags\"] = {Quote(available)} }}));");
         sb.AppendLine($"                return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
@@ -765,12 +765,12 @@ public static class ParserEmitter
             "Decimal" => ("TryDecimal", "decimal"),
             "String" => ("TryString", "string"),
             "Boolean" => ("TryBool", "bool"),
-            "Uuid" => ("TryGuid", "System.Guid"),
-            "Instant" => ("TryDateTimeOffset", "System.DateTimeOffset"),
-            "DateTime" => ("TryDateTime", "System.DateTime"),
-            "Date" => ("TryDateOnly", "System.DateOnly"),
-            "Time" => ("TryTimeOnly", "System.TimeOnly"),
-            "Duration" => ("TryDuration", "System.TimeSpan"),
+            "Uuid" => ("TryGuid", EmittedFrameworkTypeNames.Guid),
+            "Instant" => ("TryDateTimeOffset", EmittedFrameworkTypeNames.DateTimeOffset),
+            "DateTime" => ("TryDateTime", EmittedFrameworkTypeNames.DateTime),
+            "Date" => ("TryDateOnly", EmittedFrameworkTypeNames.DateOnly),
+            "Time" => ("TryTimeOnly", EmittedFrameworkTypeNames.TimeOnly),
+            "Duration" => ("TryDuration", EmittedFrameworkTypeNames.TimeSpan),
             "Bytes" => ("TryBytes", EmittedTypeNames.TrulicBytes),
             _ => ("", ""),
         };
@@ -811,66 +811,66 @@ public static class ParserEmitter
     // written out here: the compile-time `DateTime`-literal rule matches the
     // same table, so a text the boundary refuses cannot compile as a literal.
     private static readonly string SupportClassBody = $$"""
-        [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        [{{EmittedFrameworkTypeNames.ExcludeFromCodeCoverageAttribute}}]
         internal static class __TrulicParseSupport
         {
             internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;
-            internal static string Index(string path, int i) => path + "[" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
+            internal static string Index(string path, int i) => path + "[" + i.ToString({{EmittedFrameworkTypeNames.InvariantCulture}}) + "]";
             internal static string Key(string path, string key) => path + "[\"" + key.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]";
 
             internal static {{EmittedTypeNames.ParseError}} Redact({{EmittedTypeNames.ParseError}} e) => new {{EmittedTypeNames.ParseError}}(e.Path, e.Code);
 
-            internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
-                new System.Collections.Generic.Dictionary<string, string>
+            internal static {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, string> MetaActual(object? raw) =>
+                new {{EmittedFrameworkTypeNames.Dictionary}}<string, string>
                 {
                     // Convert.ToString returns "" (not null) for a null input, so guard it explicitly.
-                    ["actual"] = raw is null ? "null" : (System.Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture) ?? "null"),
+                    ["actual"] = raw is null ? "null" : ({{EmittedFrameworkTypeNames.Convert}}.ToString(raw, {{EmittedFrameworkTypeNames.InvariantCulture}}) ?? "null"),
                 };
 
-            internal static bool AsMap(object? raw, out System.Collections.Generic.IReadOnlyDictionary<string, object?> map)
+            internal static bool AsMap(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, object?> map)
             {
-                if (raw is System.Collections.Generic.IReadOnlyDictionary<string, object?> ro) { map = ro; return true; }
-                if (raw is System.Collections.Generic.IDictionary<string, object?> d)
+                if (raw is {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, object?> ro) { map = ro; return true; }
+                if (raw is {{EmittedFrameworkTypeNames.IDictionary}}<string, object?> d)
                 {
-                    var copy = new System.Collections.Generic.Dictionary<string, object?>();
+                    var copy = new {{EmittedFrameworkTypeNames.Dictionary}}<string, object?>();
                     foreach (var kv in d) copy[kv.Key] = kv.Value;
                     map = copy; return true;
                 }
                 // Value-type dictionaries (e.g. Dictionary<string, int>, Hashtable,
                 // form collections) satisfy neither generic interface above because
                 // IReadOnlyDictionary<,> is covariant only over reference types.
-                if (raw is System.Collections.IDictionary ng)
+                if (raw is {{EmittedFrameworkTypeNames.NonGenericIDictionary}} ng)
                 {
-                    var copy = new System.Collections.Generic.Dictionary<string, object?>();
-                    foreach (System.Collections.DictionaryEntry kv in ng)
+                    var copy = new {{EmittedFrameworkTypeNames.Dictionary}}<string, object?>();
+                    foreach ({{EmittedFrameworkTypeNames.DictionaryEntry}} kv in ng)
                         if (kv.Key is string sk) copy[sk] = kv.Value;
                     map = copy; return true;
                 }
-                // System.Text.Json object: project its properties into a boxed map.
-                if (raw is System.Text.Json.JsonElement jo && jo.ValueKind == System.Text.Json.JsonValueKind.Object)
+                // global::System.Text.Json object: project its properties into a boxed map.
+                if (raw is {{EmittedFrameworkTypeNames.JsonElement}} jo && jo.ValueKind == {{EmittedFrameworkTypeNames.JsonValueKind}}.Object)
                 {
-                    var copy = new System.Collections.Generic.Dictionary<string, object?>();
+                    var copy = new {{EmittedFrameworkTypeNames.Dictionary}}<string, object?>();
                     foreach (var prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
                     map = copy; return true;
                 }
-                map = System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty; return false;
+                map = {{EmittedFrameworkTypeNames.ImmutableDictionary}}<string, object?>.Empty; return false;
             }
 
-            // Normalizes a System.Text.Json scalar to a boxed CLR primitive (or
+            // Normalizes a global::System.Text.Json scalar to a boxed CLR primitive (or
             // null), so the Try* coercions and null checks see the same shapes a
             // Newtonsoft/form/CSV host produces. Objects and arrays pass through
             // as JsonElement for AsMap/AsList to recurse into.
             internal static object? Unwrap(object? raw)
             {
-                if (raw is not System.Text.Json.JsonElement je) return raw;
+                if (raw is not {{EmittedFrameworkTypeNames.JsonElement}} je) return raw;
                 switch (je.ValueKind)
                 {
-                    case System.Text.Json.JsonValueKind.String: return je.GetString();
-                    case System.Text.Json.JsonValueKind.True: return true;
-                    case System.Text.Json.JsonValueKind.False: return false;
-                    case System.Text.Json.JsonValueKind.Null:
-                    case System.Text.Json.JsonValueKind.Undefined: return null;
-                    case System.Text.Json.JsonValueKind.Number:
+                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.String: return je.GetString();
+                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.True: return true;
+                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.False: return false;
+                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.Null:
+                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.Undefined: return null;
+                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.Number:
                         if (je.TryGetInt64(out var __l)) return __l;
                         if (je.TryGetDecimal(out var __m)) return __m;
                         return je.GetDouble();
@@ -878,27 +878,27 @@ public static class ParserEmitter
                 }
             }
 
-            internal static bool AsList(object? raw, out System.Collections.Generic.IReadOnlyList<object?> list)
+            internal static bool AsList(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyList}}<object?> list)
             {
-                if (raw is System.Collections.Generic.IReadOnlyList<object?> rl) { list = rl; return true; }
-                // System.Text.Json array: project its elements (scalars boxed).
-                if (raw is System.Text.Json.JsonElement je)
+                if (raw is {{EmittedFrameworkTypeNames.IReadOnlyList}}<object?> rl) { list = rl; return true; }
+                // global::System.Text.Json array: project its elements (scalars boxed).
+                if (raw is {{EmittedFrameworkTypeNames.JsonElement}} je)
                 {
-                    if (je.ValueKind != System.Text.Json.JsonValueKind.Array) { list = System.Array.Empty<object?>(); return false; }
-                    var jl = new System.Collections.Generic.List<object?>();
+                    if (je.ValueKind != {{EmittedFrameworkTypeNames.JsonValueKind}}.Array) { list = {{EmittedFrameworkTypeNames.Array}}.Empty<object?>(); return false; }
+                    var jl = new {{EmittedFrameworkTypeNames.List}}<object?>();
                     foreach (var __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
                     list = jl; return true;
                 }
                 // A string is IEnumerable<char>, a dictionary is IEnumerable of
                 // entries, and byte[] is IEnumerable<byte>; none of these is a list.
-                if (raw is string || raw is System.Collections.IDictionary || raw is byte[]) { list = System.Array.Empty<object?>(); return false; }
-                if (raw is System.Collections.IEnumerable e)
+                if (raw is string || raw is {{EmittedFrameworkTypeNames.NonGenericIDictionary}} || raw is byte[]) { list = {{EmittedFrameworkTypeNames.Array}}.Empty<object?>(); return false; }
+                if (raw is {{EmittedFrameworkTypeNames.NonGenericIEnumerable}} e)
                 {
-                    var tmp = new System.Collections.Generic.List<object?>();
+                    var tmp = new {{EmittedFrameworkTypeNames.List}}<object?>();
                     foreach (var x in e) tmp.Add(x);
                     list = tmp; return true;
                 }
-                list = System.Array.Empty<object?>(); return false;
+                list = {{EmittedFrameworkTypeNames.Array}}.Empty<object?>(); return false;
             }
 
             // NFC-normalize at the ingest boundary (#375): one visual string,
@@ -928,9 +928,9 @@ public static class ParserEmitter
                     // hosts: accept only when integral and within Int32 range —
                     // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
                     case decimal d when d >= int.MinValue && d <= int.MaxValue && decimal.Truncate(d) == d: value = (int)d; return true;
-                    case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= int.MinValue && db <= int.MaxValue && System.Math.Floor(db) == db: value = (int)db; return true;
+                    case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= int.MinValue && db <= int.MaxValue && {{EmittedFrameworkTypeNames.Math}}.Floor(db) == db: value = (int)db; return true;
                 }
-                if (raw is string s && int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+                if (raw is string s && int.TryParse(s, {{EmittedFrameworkTypeNames.NumberStyles}}.Integer, {{EmittedFrameworkTypeNames.InvariantCulture}}, out var p)) { value = p; return true; }
                 value = 0; return false;
             }
 
@@ -961,9 +961,9 @@ public static class ParserEmitter
                     // long/decimal (handled above) and bind exactly, while a double
                     // past the safe range is unfaithful input and falls through to
                     // InvalidFormat rather than truncating.
-                    case double db when !double.IsNaN(db) && !double.IsInfinity(db) && System.Math.Abs(db) <= 9007199254740991.0 && System.Math.Floor(db) == db: value = (long)db; return true;
+                    case double db when !double.IsNaN(db) && !double.IsInfinity(db) && {{EmittedFrameworkTypeNames.Math}}.Abs(db) <= 9007199254740991.0 && {{EmittedFrameworkTypeNames.Math}}.Floor(db) == db: value = (long)db; return true;
                 }
-                if (raw is string s && long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+                if (raw is string s && long.TryParse(s, {{EmittedFrameworkTypeNames.NumberStyles}}.Integer, {{EmittedFrameworkTypeNames.InvariantCulture}}, out var p)) { value = p; return true; }
                 value = 0; return false;
             }
 
@@ -984,7 +984,7 @@ public static class ParserEmitter
                     case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db > (double)decimal.MinValue && db < (double)decimal.MaxValue: value = (decimal)db; return true;
                     case float f when !float.IsNaN(f) && !float.IsInfinity(f) && f > (float)decimal.MinValue && f < (float)decimal.MaxValue: value = (decimal)f; return true;
                 }
-                if (raw is string s && decimal.TryParse(s, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+                if (raw is string s && decimal.TryParse(s, {{EmittedFrameworkTypeNames.NumberStyles}}.Number, {{EmittedFrameworkTypeNames.InvariantCulture}}, out var p)) { value = p; return true; }
                 value = 0m; return false;
             }
 
@@ -996,42 +996,42 @@ public static class ParserEmitter
                 value = false; return false;
             }
 
-            // System.TimeSpan exists on netstandard2.0, unlike DateOnly and
+            // {{EmittedFrameworkTypeNames.TimeSpan}} exists on netstandard2.0, unlike DateOnly and
             // TimeOnly, so this helper needs no conditional splice. The accepted
             // texts come from Trulic.Runtime, not from a set rendered here. The
             // compiler's literal rule calls the same method, so a text this
             // refuses cannot compile as a literal.
-            internal static bool TryDuration(object? raw, out System.TimeSpan value)
+            internal static bool TryDuration(object? raw, out {{EmittedFrameworkTypeNames.TimeSpan}} value)
             {
                 raw = Unwrap(raw);
-                if (raw is System.TimeSpan t) { value = t; return true; }
+                if (raw is {{EmittedFrameworkTypeNames.TimeSpan}} t) { value = t; return true; }
                 if (raw is string s) return {{EmittedTypeNames.TrulicDuration}}.TryParse(s, out value);
                 value = default; return false;
             }
 
-            internal static bool TryGuid(object? raw, out System.Guid value)
+            internal static bool TryGuid(object? raw, out {{EmittedFrameworkTypeNames.Guid}} value)
             {
                 raw = Unwrap(raw);
-                if (raw is System.Guid g) { value = g; return true; }
-                if (raw is string s && System.Guid.TryParse(s, out var p)) { value = p; return true; }
+                if (raw is {{EmittedFrameworkTypeNames.Guid}} g) { value = g; return true; }
+                if (raw is string s && {{EmittedFrameworkTypeNames.Guid}}.TryParse(s, out var p)) { value = p; return true; }
                 value = default; return false;
             }
 
             // The offset comes from the value, never from the machine (#724).
             // A value that carries no zone denotes no instant, so it is refused
             // as MissingTimeZone rather than stamped with the local offset.
-            internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value, out string code)
+            internal static bool TryDateTimeOffset(object? raw, out {{EmittedFrameworkTypeNames.DateTimeOffset}} value, out string code)
             {
                 raw = Unwrap(raw);
                 code = "InvalidFormat";
-                if (raw is System.DateTimeOffset d) { value = d.ToUniversalTime(); return true; }
+                if (raw is {{EmittedFrameworkTypeNames.DateTimeOffset}} d) { value = d.ToUniversalTime(); return true; }
                 // JSON deserializers and DB drivers commonly hand back a DateTime
                 // with Kind.Unspecified, which names no instant. TimeSpan.Zero is
                 // explicit because the one-argument constructor, like the implicit
                 // conversion, takes the offset from the machine.
-                if (raw is System.DateTime dt)
+                if (raw is {{EmittedFrameworkTypeNames.DateTime}} dt)
                 {
-                    if (dt.Kind == System.DateTimeKind.Utc) { value = new System.DateTimeOffset(dt, System.TimeSpan.Zero); return true; }
+                    if (dt.Kind == {{EmittedFrameworkTypeNames.DateTime}}Kind.Utc) { value = new {{EmittedFrameworkTypeNames.DateTimeOffset}}(dt, {{EmittedFrameworkTypeNames.TimeSpan}}.Zero); return true; }
                     value = default; code = "MissingTimeZone"; return false;
                 }
                 if (raw is string s)
@@ -1041,11 +1041,11 @@ public static class ParserEmitter
                     // text supplied its own offset; AssumeUniversal |
                     // AdjustToUniversal then reads that offset from the text and
                     // never from the machine.
-                    if (System.DateTimeOffset.TryParseExact(s, ZonedInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out var p)) { value = p; return true; }
+                    if ({{EmittedFrameworkTypeNames.DateTimeOffset}}.TryParseExact(s, ZonedInstantFormats, {{EmittedFrameworkTypeNames.InvariantCulture}}, InstantStyles, out var p)) { value = p; return true; }
                     // The same shapes without a designator. A match here says the
                     // zone is the one part the text is missing, which is the case
                     // a host can act on.
-                    if (System.DateTimeOffset.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out _)) code = "MissingTimeZone";
+                    if ({{EmittedFrameworkTypeNames.DateTimeOffset}}.TryParseExact(s, ZonelessInstantFormats, {{EmittedFrameworkTypeNames.InvariantCulture}}, InstantStyles, out _)) code = "MissingTimeZone";
                     value = default; return false;
                 }
                 value = default; return false;
@@ -1053,19 +1053,19 @@ public static class ParserEmitter
 
             // A `DateTime` names a `Date` and a `Time`, and no zone (ADR-0029).
             // So Kind.Unspecified is the shape it takes, and a stated zone is refused.
-            internal static bool TryDateTime(object? raw, out System.DateTime value)
+            internal static bool TryDateTime(object? raw, out {{EmittedFrameworkTypeNames.DateTime}} value)
             {
                 raw = Unwrap(raw);
-                if (raw is System.DateTime dt) { value = System.DateTime.SpecifyKind(dt, System.DateTimeKind.Unspecified); return true; }
+                if (raw is {{EmittedFrameworkTypeNames.DateTime}} dt) { value = {{EmittedFrameworkTypeNames.DateTime}}.SpecifyKind(dt, {{EmittedFrameworkTypeNames.DateTime}}Kind.Unspecified); return true; }
                 if (raw is string s
-                    && System.DateTime.TryParseExact(s, ZonelessInstantFormats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p))
+                    && {{EmittedFrameworkTypeNames.DateTime}}.TryParseExact(s, ZonelessInstantFormats, {{EmittedFrameworkTypeNames.InvariantCulture}}, {{EmittedFrameworkTypeNames.DateTimeStyles}}.None, out var p))
                 {
-                    value = System.DateTime.SpecifyKind(p, System.DateTimeKind.Unspecified); return true;
+                    value = {{EmittedFrameworkTypeNames.DateTime}}.SpecifyKind(p, {{EmittedFrameworkTypeNames.DateTime}}Kind.Unspecified); return true;
                 }
                 value = default; return false;
             }
 
-            private const System.Globalization.DateTimeStyles InstantStyles =
+            private const {{EmittedFrameworkTypeNames.DateTimeStyles}} InstantStyles =
                 {{Analysis.HostInstantFormats.RenderCSharpStyles()}};
 
             // A text names an instant only when it gives a date, a time of day,
@@ -1095,23 +1095,23 @@ public static class ParserEmitter
     // every other module's generated code stays consumable by netstandard2.0
     // hosts — including the bootstrapped compiler itself (ADR-0018).
     private const string DateTimeOnlySupport = """
-            internal static bool TryDateOnly(object? raw, out System.DateOnly value)
+            internal static bool TryDateOnly(object? raw, out {{EmittedFrameworkTypeNames.DateOnly}} value)
             {
                 raw = Unwrap(raw);
-                if (raw is System.DateOnly d) { value = d; return true; }
-                if (raw is System.DateTime dt) { value = System.DateOnly.FromDateTime(dt); return true; }
-                if (raw is System.DateTimeOffset dto) { value = System.DateOnly.FromDateTime(dto.UtcDateTime); return true; }
-                if (raw is string s && System.DateOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+                if (raw is {{EmittedFrameworkTypeNames.DateOnly}} d) { value = d; return true; }
+                if (raw is {{EmittedFrameworkTypeNames.DateTime}} dt) { value = {{EmittedFrameworkTypeNames.DateOnly}}.FromDateTime(dt); return true; }
+                if (raw is {{EmittedFrameworkTypeNames.DateTimeOffset}} dto) { value = {{EmittedFrameworkTypeNames.DateOnly}}.FromDateTime(dto.UtcDateTime); return true; }
+                if (raw is string s && {{EmittedFrameworkTypeNames.DateOnly}}.TryParse(s, {{EmittedFrameworkTypeNames.InvariantCulture}}, {{EmittedFrameworkTypeNames.DateTimeStyles}}.None, out var p)) { value = p; return true; }
                 value = default; return false;
             }
 
-            internal static bool TryTimeOnly(object? raw, out System.TimeOnly value)
+            internal static bool TryTimeOnly(object? raw, out {{EmittedFrameworkTypeNames.TimeOnly}} value)
             {
                 raw = Unwrap(raw);
-                if (raw is System.TimeOnly t) { value = t; return true; }
-                if (raw is System.DateTime dt) { value = System.TimeOnly.FromDateTime(dt); return true; }
-                if (raw is System.DateTimeOffset dto) { value = System.TimeOnly.FromDateTime(dto.UtcDateTime); return true; }
-                if (raw is string s && System.TimeOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+                if (raw is {{EmittedFrameworkTypeNames.TimeOnly}} t) { value = t; return true; }
+                if (raw is {{EmittedFrameworkTypeNames.DateTime}} dt) { value = {{EmittedFrameworkTypeNames.TimeOnly}}.FromDateTime(dt); return true; }
+                if (raw is {{EmittedFrameworkTypeNames.DateTimeOffset}} dto) { value = {{EmittedFrameworkTypeNames.TimeOnly}}.FromDateTime(dto.UtcDateTime); return true; }
+                if (raw is string s && {{EmittedFrameworkTypeNames.TimeOnly}}.TryParse(s, {{EmittedFrameworkTypeNames.InvariantCulture}}, {{EmittedFrameworkTypeNames.DateTimeStyles}}.None, out var p)) { value = p; return true; }
                 value = default; return false;
             }
 
@@ -1125,8 +1125,8 @@ public static class ParserEmitter
                 if (raw is byte[] b) { value = {{EmittedTypeNames.TrulicBytes}}.From(b); return true; }
                 if (raw is string s)
                 {
-                    try { value = {{EmittedTypeNames.TrulicBytes}}.From(System.Convert.FromBase64String(s)); return true; }
-                    catch (System.FormatException) { }
+                    try { value = {{EmittedTypeNames.TrulicBytes}}.From({{EmittedFrameworkTypeNames.Convert}}.FromBase64String(s)); return true; }
+                    catch ({{EmittedFrameworkTypeNames.FormatException}}) { }
                 }
                 value = {{EmittedTypeNames.TrulicBytes}}.Empty; return false;
             }

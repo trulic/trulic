@@ -143,6 +143,30 @@ public static class CSharpEmitter
         // local declaration is guaranteed to be what that spelling denotes
         // there.
         ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
+        var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
+                module, allModules, lookupForNamespaces)
+            .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl or TraitDecl)
+            .GroupBy(entry => entry.Decl switch
+            {
+                TypeAliasDecl alias => alias.Name,
+                ShapeDecl shape => shape.Name,
+                EntityDecl entity => entity.Name,
+                TraitDecl trait => trait.Name,
+                _ => string.Empty,
+            }, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => CommonEmitter.ResolveTypeName(group.Key),
+                StringComparer.Ordinal);
+        ExpressionEmitter.SetDeclaredTypeNames(visibleDeclaredTypes);
+        ExpressionEmitter.SetAliasConstructorNames(
+            UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces)
+                .Where(entry => entry.Decl is TypeAliasDecl)
+                .GroupBy(entry => ((TypeAliasDecl)entry.Decl).Name, StringComparer.Ordinal)
+                .ToDictionary(
+                    group => group.Key,
+                    group => CommonEmitter.ResolveTypeName(group.Key),
+                    StringComparer.Ordinal));
         // ADR-0013: register every union/error variant VISIBLE to this module —
         // itself plus its imports, not the whole project. Two modules can
         // legitimately declare a same-named union with a different payload order;
@@ -155,8 +179,14 @@ public static class CSharpEmitter
                 if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
                     && !ReferenceEquals(imported, module))
                     variantScopeModules.Add(imported);
-        ExpressionEmitter.SetVariantScope(
-            variantScopeModules, boundTypeNamespaces, module.Name);
+        var variantIndex = ExpressionEmitter.SetVariantScope(variantScopeModules);
+        ExpressionEmitter.SetVariantOwnerCSharpNames(
+            variantIndex.Domains.Select(domain => domain.Name)
+                .Distinct(StringComparer.Ordinal)
+                .ToDictionary(
+                    name => name,
+                    CommonEmitter.ResolveTypeName,
+                    StringComparer.Ordinal));
         // #593: an import qualifier (alias / module short name / full module
         // path) names a Trulic module, which has no C# counterpart — register
         // what each spelling brings into scope so a qualified reference lowers
@@ -195,6 +225,20 @@ public static class CSharpEmitter
         var traitSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var traits = traitSource.SelectMany(m => m.Declarations.OfType<TraitDecl>()).ToList();
         var emitContext = EmitContext.Build(traitSource);
+        var tagTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([module]);
+        foreach (var tagName in emitContext.TagDecls.Keys)
+        {
+            var declaring = VariantDomains.TypeDeclaringModule(module, tagName, moduleLookupForTags);
+            if (declaring is null)
+                continue;
+            var emittedTag = EmittedTypeNames.ForTag(tagName);
+            var declaringNamespace = EmitNamespaceResolver.Resolve(declaring, config);
+            tagTypeNames[tagName] = string.Equals(declaring.Name, module.Name, StringComparison.Ordinal)
+                ? emittedTag
+                : $"global::{declaringNamespace}.{emittedTag}";
+        }
+        CommonEmitter.SetTagTypeNames(tagTypeNames);
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         // Registry of all visible parseable types so a field whose type is
         // imported still resolves to the right parser (#269/#270).

@@ -156,17 +156,20 @@ public static class ManifestEmitter
         // construct-field registry that coerces verify-input construct fields to
         // their declared types (#502).
         ExpressionEmitter.ResetSeqCounter();
+        var emissionImports = importedModules
+            .Where(candidate => !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))
+            .ToList();
         // One variant-domain index per module, which is the granularity
         // `VariantDomains` states for a name-keyed build. Every position that
         // resolves a union or error member here reads it: an emitted event's
         // field types, a rejection's member, a rejection payload's field types.
-        _names = RejectionScope.For(module, importedModules);
+        _names = RejectionScope.For(module, emissionImports);
         // The alias resolver a slot type is read through. It has to reach the
         // IMPORT CLOSURE: an error declared here can carry a field whose alias
         // another module declares, and a chain read from the emitter's own
         // registry stops at the module boundary.
-        _aliases = ModuleAnalysis.Build(module, [module, .. importedModules]);
-        var boundTypeNamespaces = importedModules.Prepend(module)
+        _aliases = ModuleAnalysis.Build(module, [module, .. emissionImports]);
+        var boundTypeNamespaces = emissionImports.Prepend(module)
             .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
@@ -175,7 +178,7 @@ public static class ManifestEmitter
         CommonEmitter.SetTypeAnalysis(
             _aliases, boundTypeNamespaces, qualifyCurrentModuleTypes: true);
         var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
-        foreach (var m in importedModules.Prepend(module))
+        foreach (var m in emissionImports.Prepend(module))
         {
             foreach (var d in m.Declarations)
             {
@@ -194,7 +197,7 @@ public static class ManifestEmitter
         // ExpressionEmitter as a function body. So it needs the same literal
         // spellings and target-typed operands.
         var (rowSpellings, rowOperands, rowTimeComponents, rowTimeRejections, rowBytesMembers, _) =
-            Analysis.ScalarLiteralOperands.EmitMaps(module, [module, .. importedModules]);
+            Analysis.ScalarLiteralOperands.EmitMaps(module, [module, .. emissionImports]);
         ExpressionEmitter.SetScalarLiteralSpellings(rowSpellings);
         ExpressionEmitter.SetScalarLiteralOperandTypes(rowOperands);
         ExpressionEmitter.SetTemporalMemberShapes(rowTimeComponents);
@@ -207,7 +210,7 @@ public static class ManifestEmitter
         // `tag DayOfWeek` as `DayOfWeekAttribute`, so neither owns it (#795).
         var ownedInCSharp =
             Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
-                module, Analysis.UfcsRewriter.BuildModuleLookup([module, .. importedModules]));
+                module, Analysis.UfcsRewriter.BuildModuleLookup([module, .. emissionImports]));
         ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         // #645: the module's own type aliases, for the same reason a verify row
@@ -227,12 +230,32 @@ public static class ManifestEmitter
         // `BytesValueSemanticsE2ETests.AVerifyRowOverAnAliasANonImportedModuleAlsoNames_StillPasses`
         // and reproduced by probes/961-alias-name-collision-lift.
         var visibleAliases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        var aliasConstructorNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var declaredTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (decl, _) in
                  UfcsRewriter.VisibleDeclarations(module, rewriteScope, importLookup))
         {
+            var declaredName = decl switch
+            {
+                TypeAliasDecl typeAlias => typeAlias.Name,
+                ShapeDecl shape => shape.Name,
+                EntityDecl entity => entity.Name,
+                TraitDecl trait => trait.Name,
+                _ => null,
+            };
+            if (declaredName is not null
+                && !declaredTypeNames.ContainsKey(declaredName))
+            {
+                declaredTypeNames[declaredName] = CommonEmitter.ResolveTypeName(declaredName);
+            }
             if (decl is TypeAliasDecl alias && !visibleAliases.ContainsKey(alias.Name))
+            {
                 visibleAliases[alias.Name] = alias.BaseType;
+                aliasConstructorNames[alias.Name] = CommonEmitter.ResolveTypeName(alias.Name);
+            }
         }
+        ExpressionEmitter.SetDeclaredTypeNames(declaredTypeNames);
+        ExpressionEmitter.SetAliasConstructorNames(aliasConstructorNames);
         ExpressionEmitter.SetLiftableAliases(
             new HashSet<string>(
                 visibleAliases
@@ -265,9 +288,14 @@ public static class ManifestEmitter
         // factory call; register every visible union/error variant — via the
         // variant-domain owner (#613), so an error's effective variants (extern
         // faults, the injected InvalidState) resolve like declared ones.
-        var variantIndex = ExpressionEmitter.SetVariantScope(
-            [module, .. importedModules], boundTypeNamespaces, module.Name,
-            qualifyCurrentModule: true);
+        var variantIndex = ExpressionEmitter.SetVariantScope([module, .. emissionImports]);
+        ExpressionEmitter.SetVariantOwnerCSharpNames(
+            variantIndex.Domains.Select(domain => domain.Name)
+                .Distinct(StringComparer.Ordinal)
+                .ToDictionary(
+                    name => name,
+                    CommonEmitter.ResolveTypeName,
+                    StringComparer.Ordinal));
         // #593: the import-qualifier registry, for the same reason — a verify
         // block's `rejects L.OrderError.NotFound` reaches the emitted type test
         // through this entry point, not CSharpEmitter's.
@@ -319,7 +347,7 @@ public static class ManifestEmitter
             "    public const string ZoneDataVersion = \""
             + Runtime.Tzdb.ZoneDatabase.Version + "\";");
         sb.AppendLine();
-        sb.AppendLine($"    public static readonly System.Collections.Generic.IReadOnlyList<{EmittedTypeNames.VerifyEntry}> VerifyEntries = new {EmittedTypeNames.VerifyEntry}[]");
+        sb.AppendLine($"    public static readonly {EmittedFrameworkTypeNames.IReadOnlyList}<{EmittedTypeNames.VerifyEntry}> VerifyEntries = new {EmittedTypeNames.VerifyEntry}[]");
         sb.AppendLine("    {");
 
         // #663: a verify row's input/expected expression can call a SIBLING
@@ -369,7 +397,7 @@ public static class ManifestEmitter
         // consumer that DOES look must be able to tell "this module declares no
         // undischargeable claims" from "this manifest predates the field".
         sb.AppendLine();
-        sb.AppendLine($"    public static readonly System.Collections.Generic.IReadOnlyList<{EmittedTypeNames.ClaimDescriptor}> ClaimDescriptors = new {EmittedTypeNames.ClaimDescriptor}[]");
+        sb.AppendLine($"    public static readonly {EmittedFrameworkTypeNames.IReadOnlyList}<{EmittedTypeNames.ClaimDescriptor}> ClaimDescriptors = new {EmittedTypeNames.ClaimDescriptor}[]");
         sb.AppendLine("    {");
         foreach (var func in claimBearingFunctions)
             EmitClaimDescriptors(sb, func, module, sourceFile);
@@ -536,7 +564,8 @@ public static class ManifestEmitter
         StringBuilder sb, TypeAliasDecl alias, VerifyAssertion assertion)
     {
         var input = ExpressionEmitter.EmitCoerced(assertion.Inputs[0], alias.BaseType);
-        var call = $"{alias.Name}.Create({input})";
+        var aliasType = CommonEmitter.ResolveDeclaredTypeName(_aliases!.Module.Name, alias.Name);
+        var call = $"{aliasType}.Create({input})";
         if (assertion.Expected.RejectsValue is { } rejection)
         {
             var kind = CommonEmitter.ResolveVariantName(rejection);
@@ -587,7 +616,7 @@ public static class ManifestEmitter
         sb.AppendLine("                {");
         emitRunBody();
         sb.AppendLine("                }");
-        sb.AppendLine("                catch (Exception __ex)");
+            sb.AppendLine($"                catch ({EmittedFrameworkTypeNames.Exception} __ex)");
         sb.AppendLine("                {");
         sb.AppendLine("                    ctx.Unverified(__ex.Message);");
         sb.AppendLine("                }");
@@ -768,7 +797,7 @@ public static class ManifestEmitter
         // Materialize the event list before any equality check so both
         // result-equality and event-list checks can share the same data.
         // System.Linq is imported by the manifest header, so OfType works.
-        sb.AppendLine($"                    var __events = new System.Collections.Generic.List<{EmittedTypeNames.IDomainEvent}>(");
+        sb.AppendLine($"                    var __events = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}>(");
         sb.AppendLine($"                        {(returnsResult ? "__outcome.Value.Events" : "__outcome.Events")});");
 
         if (expected.EqualityValue is not null)
@@ -817,13 +846,11 @@ public static class ManifestEmitter
             if (evt is ConstructExpr construct)
             {
                 constructExpr = construct;
-                variantType = VariantRecordType(ExpressionEmitter.StripImportQualifier(
-                    CommonEmitter.ResolveType(construct.Type)));
+                variantType = VariantRecordType(ResolveVariantValueType(construct.Type.Name));
             }
             else if (evt is QualifiedIdentifierExpr qid)
             {
-                variantType = VariantRecordType(string.Join(
-                    ".", ExpressionEmitter.StripImportQualifier(qid.Parts)));
+                variantType = VariantRecordType(ResolveVariantValueType(string.Join(".", qid.Parts)));
             }
 
             if (variantType is null)
@@ -849,7 +876,7 @@ public static class ManifestEmitter
                 // qualifier sits in FRONT of the type, so `Probe.Lib.Ev.Started`
                 // names `Ev`; `QualifiedVariantReferenceE2ETests` holds every
                 // qualifier spelling to one emission.
-                var parts = CommonEmitter.ResolveType(constructExpr.Type).Split('.');
+                var parts = ExpressionEmitter.StripImportQualifier(constructExpr.Type.Name).Split('.');
                 for (var f = 0; f < constructExpr.Assignments.Count; f++)
                 {
                     var field = constructExpr.Assignments[f];
@@ -973,8 +1000,8 @@ public static class ManifestEmitter
         sb.AppendLine("                    {");
         sb.AppendLine($"                        {expectationLocal} = {coerced};");
         sb.AppendLine("                    }");
-        sb.AppendLine("                    catch (System.Exception __refusal) "
-            + "when (__refusal is not System.OperationCanceledException)");
+        sb.AppendLine($"                    catch ({EmittedFrameworkTypeNames.Exception} __refusal) "
+            + $"when (__refusal is not {EmittedFrameworkTypeNames.OperationCanceledException})");
         sb.AppendLine("                    {");
         sb.AppendLine(
             $"                        ctx.Unverified(\"{Escape(label)} states a value the slot "
@@ -1089,7 +1116,9 @@ public static class ManifestEmitter
             if (ctxAccess is null) continue;
             emittedArgs.Add($"{CommonEmitter.ToCamelCase(cap)}: {ctxAccess}");
         }
-        var callExpr = $"{EmittedTypeNames.ForTransitions(declName)}.{transitionName}({string.Join(", ", emittedArgs)})";
+        var transitionsType = CommonEmitter.ResolveDeclaredTypeName(
+            module.Name, EmittedTypeNames.ForTransitions(declName));
+        var callExpr = $"{transitionsType}.{transitionName}({string.Join(", ", emittedArgs)})";
 
         var expected = assertion.Expected;
         if (expected.RejectsValue is not null)
@@ -1185,7 +1214,8 @@ public static class ManifestEmitter
         foreach (var (name, value) in capabilityArgs)
             allArgs.Add($"{CapabilityArgumentName(name)}: {value}");
 
-        return $"{functionsClass}.{func.Name}({string.Join(", ", allArgs)})";
+        var emittedFunctions = CommonEmitter.ResolveDeclaredTypeName(_aliases!.Module.Name, functionsClass);
+        return $"{emittedFunctions}.{func.Name}({string.Join(", ", allArgs)})";
     }
 
     /// <summary>
@@ -1966,8 +1996,8 @@ public static class ManifestEmitter
         sb.AppendLine("                    {");
         sb.AppendLine($"                        {local} = ({expectation.AliasType})({local}Raw);");
         sb.AppendLine("                    }");
-        sb.AppendLine("                    catch (System.Exception __refusal) "
-            + "when (__refusal is not System.OperationCanceledException)");
+        sb.AppendLine($"                    catch ({EmittedFrameworkTypeNames.Exception} __refusal) "
+            + $"when (__refusal is not {EmittedFrameworkTypeNames.OperationCanceledException})");
         sb.AppendLine("                    {");
         sb.AppendLine($"                        {local}Refused = true;");
         sb.AppendLine("                    }");
@@ -2097,8 +2127,9 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var events = ((ListExpr)assertion.Inputs[0]).Elements;
-        var reducer = EmittedTypeNames.ForProjection(projection.Name);
-        var eventType = CommonEmitter.ResolveType(projection.EventUnion);
+        var reducer = CommonEmitter.ResolveDeclaredTypeName(
+            module.Name, EmittedTypeNames.ForProjection(projection.Name));
+        var eventType = ResolveDomainType(projection.EventUnion);
         var emittedEvents = events
             .Select(evt => EmitProjectionEvent(evt, module, importedModules))
             .ToList();
@@ -2113,7 +2144,7 @@ public static class ManifestEmitter
             {
                 EmitRejectsCheck(
                     sb, replay, assertion.Expected.RejectsValue,
-                    CommonEmitter.ResolveType(projection.Rejects),
+                    projection.Rejects.Format(),
                     module, importedModules);
                 return;
             }
@@ -2165,13 +2196,15 @@ public static class ManifestEmitter
         if (evt is not ConstructExpr construct)
             return EmitValue(evt);
 
-        var typeName = CommonEmitter.ResolveType(construct.Type);
-        var parts = typeName.Split('.');
+        var sourceTypeName = ExpressionEmitter.StripImportQualifier(construct.Type.Name);
+        var parts = sourceTypeName.Split('.');
         var variant = parts.Length >= 2
             ? ResolveVariantAcrossModules(module, importedModules, parts[0], parts[^1])
             : null;
         if (variant is null)
             return EmitValue(evt);
+
+        var typeName = $"{ResolveDomainType(TypeRef.Simple(parts[0]))}.{parts[^1]}";
 
         var byName = construct.Assignments
             .Where(a => a.Path.Count == 1)
@@ -2179,6 +2212,34 @@ public static class ManifestEmitter
         var args = variant.Fields.Select(f =>
             byName.TryGetValue(f.Name, out var a) ? CoerceValue(a.Value, f.Type) : "default");
         return $"{typeName}({string.Join(", ", args)})";
+    }
+
+    private static string ResolveDomainType(TypeRef type)
+    {
+        var sourceName = ExpressionEmitter.StripImportQualifier(type.Name);
+        if (_names?.Domains.DomainOf(sourceName) is { DeclaringModule: { } owner } domain)
+            return CommonEmitter.ResolveDeclaredTypeName(owner, domain.Name);
+        return CommonEmitter.ResolveType(type);
+    }
+
+    private static string ResolveVariantValueType(string spelling)
+    {
+        var parts = spelling.Split('.');
+        if (parts.Length < 2 || _names is null)
+            return spelling;
+
+        var ownerName = parts[^2];
+        var memberName = parts[^1];
+        var prefix = parts.Length == 2
+            ? null
+            : string.Join(".", parts.Take(parts.Length - 2));
+        var declaringModule = prefix is null
+            ? _names.Value.Domains.DomainOf(ownerName)?.DeclaringModule
+            : _names.Value.Bindings.Bind(prefix, ownerName);
+        if (declaringModule is null)
+            return ExpressionEmitter.StripImportQualifier(spelling);
+
+        return $"{CommonEmitter.ResolveDeclaredTypeName(declaringModule, ownerName)}.{memberName}";
     }
 
     private static UnionVariant? ResolveVariantAcrossModules(

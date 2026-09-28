@@ -237,7 +237,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
                 && file.SourceText.Contains("it_applied_inside_a_match_subject", StringComparison.Ordinal))
             .SourceText;
         var fallbacks = manifest
-            .Split("_ => throw new InvalidOperationException(\"Non-exhaustive match\")").Length - 1;
+            .Split("_ => throw new global::System.InvalidOperationException(\"Non-exhaustive match\")").Length - 1;
         Assert.True(expected.Fallbacks == fallbacks,
             $"'{cell}' emits {fallbacks} fallback arm(s) for a `{expected.EmittedReturn}` subject, "
             + $"expected {expected.Fallbacks}. A fallback on a `bool` subject that the literal pair "

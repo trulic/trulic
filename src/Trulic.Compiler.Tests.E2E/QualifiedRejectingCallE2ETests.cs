@@ -813,12 +813,12 @@ public class QualifiedRejectingCallE2ETests
                 }
                 """],
             ["Err.trulic", "Noise.trulic", "Lib.trulic", "App.trulic"], true, [],
-            ["CS0104", "CS0104", "CS0104", "CS1503"],
+            [],
             "the import list hides Cx.Noise.E, so both sides still resolve E to Cx.Err.E — "
             + "the caller's channel is imported, so nothing of its own shadows the namesake. "
-            + "The Roslyn ids are #719: the emitted file carries a `using` per imported "
-            + "NAMESPACE and no selective list, so a namesake Trulic hides is still ambiguous "
-            + "in C#. Probe 718-namespace-using-ignores-import-list holds that classification");
+            + "The emitted channel carries the binder-resolved declaration identity, so the "
+            + "hidden namesake cannot capture it in C#. Probe "
+            + "718-namespace-using-ignores-import-list holds that classification");
 
         // The channel neither side declares. Both name Cx.Err.E, so the
         // declaring module is a THIRD one — the shape a caller-scope test
@@ -1034,11 +1034,10 @@ public class QualifiedRejectingCallE2ETests
                 }
                 """],
             ["Err.trulic", "Lib.trulic", "App.trulic"], false,
-            ["TRULIC2028"], ["CS0019", "CS0104", "CS0104"],
+            ["TRULIC2028"], ["CS0019"],
             "the caller's channel is Cx.Err.E and the callee's is Cx.Lib.E; the shared spelling "
-            + "is all the two have in common. The emitted C# imports both namespaces, so the "
-            + "name is ambiguous there too — pinned as measured, and unreachable in production "
-            + "now that analysis refuses the program");
+            + "is all the two have in common. The qualified emitted channels retain the semantic "
+            + "CS0019 without adding namespace ambiguity to the refused program");
 
         // The other host. A projection handler folds through the same emitter
         // and takes the same refusal, and it is the host where the type checker

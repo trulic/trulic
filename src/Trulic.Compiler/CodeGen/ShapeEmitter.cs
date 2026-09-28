@@ -34,8 +34,8 @@ public static class ShapeEmitter
             }));
 
         // Base types (traits)
-        var baseTypes = decl.TraitImpls.Select(t => EmittedTypeNames.ForTrait(t.Name)).ToList();
-        baseTypes.Add($"global::System.IComparable<{name}{typeParamStr}>");
+        var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t)).ToList();
+        baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
         var baseClause = baseTypes.Count > 0
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
@@ -83,7 +83,7 @@ public static class ShapeEmitter
         StringBuilder sb, string typeName, IReadOnlyList<FieldDecl> fields)
     {
         sb.AppendLine();
-        sb.AppendLine($"    int global::System.IComparable<{typeName}>.CompareTo({typeName}? other)");
+        sb.AppendLine($"    int {EmittedFrameworkTypeNames.IComparable}<{typeName}>.CompareTo({typeName}? other)");
         sb.AppendLine("    {");
         sb.AppendLine("        if (other is null) return 1;");
         for (var i = 0; i < fields.Count; i++)
@@ -137,7 +137,12 @@ public static class ShapeEmitter
 
                 var csharpType = CommonEmitter.ResolveType(fieldType);
                 var sourcePath = string.Join(".", mapping.SourcePath);
-                sb.AppendLine($"    {csharpType} I{impl.TraitName}.{mapping.TraitField} => {sourcePath};");
+                var traitType = decl.TraitImpls.FirstOrDefault(t =>
+                    string.Equals(t.Name, impl.TraitName, StringComparison.Ordinal));
+                var traitName = traitType is null
+                    ? EmittedTypeNames.ForTrait(impl.TraitName)
+                    : CommonEmitter.ResolveType(traitType);
+                sb.AppendLine($"    {csharpType} {traitName}.{mapping.TraitField} => {sourcePath};");
             }
         }
     }

@@ -17,6 +17,12 @@ public static class CommonEmitter
     [ThreadStatic]
     private static bool _qualifyCurrentModuleTypes;
 
+    [ThreadStatic]
+    private static IReadOnlyDictionary<string, string>? _tagTypeNames;
+
+    internal static void SetTagTypeNames(IReadOnlyDictionary<string, string>? names) =>
+        _tagTypeNames = names;
+
     /// <summary>Sets the binding owner for type references emitted in the current module.</summary>
     internal static void SetTypeAnalysis(
         Analysis.ModuleAnalysis? analysis,
@@ -37,7 +43,7 @@ public static class CommonEmitter
     /// generated C# lines the host never calls (boundary parsers, manifests).
     /// </summary>
     public const string CoverageExclusionAttribute =
-        "[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]";
+        "[" + EmittedFrameworkTypeNames.ExcludeFromCodeCoverageAttribute + "]";
 
     /// <summary>
     /// Escapes a string for safe embedding in a C# string literal. Beyond the
@@ -1162,7 +1168,10 @@ public static class CommonEmitter
 
             // The tag name is escaped so a tag named after a C# keyword still
             // emits a valid attribute usage.
-            var attrName = EscapeCSharpIdentifier(t.Name);
+            var attrName = _tagTypeNames is not null
+                && _tagTypeNames.TryGetValue(t.Name, out var resolvedTag)
+                    ? resolvedTag
+                    : EscapeCSharpIdentifier(t.Name);
             if (t.Args.Count == 0)
                 parts.Add($"[{target}: {attrName}]");
             else

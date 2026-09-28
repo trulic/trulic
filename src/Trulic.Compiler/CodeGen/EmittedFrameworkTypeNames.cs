@@ -5,22 +5,37 @@ internal static class EmittedFrameworkTypeNames
 {
     internal const string ArgumentException = "global::System.ArgumentException";
     internal const string ArgumentNullException = "global::System.ArgumentNullException";
+    internal const string Array = "global::System.Array";
+    internal const string Convert = "global::System.Convert";
     internal const string DateOnly = "global::System.DateOnly";
     internal const string DateTime = "global::System.DateTime";
     internal const string DateTimeOffset = "global::System.DateTimeOffset";
     internal const string DateTimeStyles = "global::System.Globalization.DateTimeStyles";
     internal const string Dictionary = "global::System.Collections.Generic.Dictionary";
+    internal const string DictionaryEntry = "global::System.Collections.DictionaryEntry";
+    internal const string ExcludeFromCodeCoverageAttribute =
+        "global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage";
     internal const string Exception = "global::System.Exception";
     internal const string Guid = "global::System.Guid";
+    internal const string FormatException = "global::System.FormatException";
     internal const string IComparable = "global::System.IComparable";
     internal const string IReadOnlyDictionary = "global::System.Collections.Generic.IReadOnlyDictionary";
     internal const string IReadOnlyList = "global::System.Collections.Generic.IReadOnlyList";
+    internal const string IDictionary = "global::System.Collections.Generic.IDictionary";
+    internal const string NonGenericIDictionary = "global::System.Collections.IDictionary";
+    internal const string NonGenericIEnumerable = "global::System.Collections.IEnumerable";
     internal const string ImmutableDictionary = "global::System.Collections.Immutable.ImmutableDictionary";
     internal const string InvariantCulture = "global::System.Globalization.CultureInfo.InvariantCulture";
+    internal const string InvalidOperationException = "global::System.InvalidOperationException";
+    internal const string LinqEnumerable = "global::System.Linq.Enumerable";
+    internal const string Math = "global::System.Math";
+    internal const string NumberStyles = "global::System.Globalization.NumberStyles";
     internal const string KeyValuePair = "global::System.Collections.Generic.KeyValuePair";
     internal const string List = "global::System.Collections.Generic.List";
     internal const string OperationCanceledException = "global::System.OperationCanceledException";
     internal const string StringBuilder = "global::System.Text.StringBuilder";
+    internal const string JsonElement = "global::System.Text.Json.JsonElement";
+    internal const string JsonValueKind = "global::System.Text.Json.JsonValueKind";
     internal const string TimeOnly = "global::System.TimeOnly";
     internal const string TimeSpan = "global::System.TimeSpan";
 
@@ -28,22 +43,36 @@ internal static class EmittedFrameworkTypeNames
     [
         ArgumentException,
         ArgumentNullException,
+        Array,
+        Convert,
         DateOnly,
         DateTime,
         DateTimeOffset,
         DateTimeStyles,
         Dictionary,
+        DictionaryEntry,
+        ExcludeFromCodeCoverageAttribute,
         Exception,
+        FormatException,
         Guid,
         IComparable,
         IReadOnlyDictionary,
         IReadOnlyList,
+        IDictionary,
+        NonGenericIDictionary,
+        NonGenericIEnumerable,
         ImmutableDictionary,
         InvariantCulture,
+        InvalidOperationException,
         KeyValuePair,
         List,
+        LinqEnumerable,
+        Math,
+        NumberStyles,
         OperationCanceledException,
         StringBuilder,
+        JsonElement,
+        JsonValueKind,
         TimeOnly,
         TimeSpan,
     ];
