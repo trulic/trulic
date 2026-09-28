@@ -78,14 +78,14 @@ public static class TemporalMembers
         new("Date", "DayOfWeek", "DayOfWeek", 0,
             CodeGen.EmittedTypeNames.TrulicCivil + ".DayOfWeekOf((int)({0}).DayOfWeek)"),
         new("Date", "startOfMonth", "Date", 0,
-            "({0} switch {{ var d => new DateOnly(d.Year, d.Month, 1) }})"),
+            $"({{0}} switch {{{{ var d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}(d.Year, d.Month, 1) }}}})"),
         // #783 measured `nextMonth.AddMonths(1).AddDays(-1)` as the workaround
         // adopters write. Neither of the next two needs a `CalendarDuration`.
         new("Date", "endOfMonth", "Date", 0,
-            "({0} switch {{ var d => new DateOnly("
-            + "d.Year, d.Month, System.DateTime.DaysInMonth(d.Year, d.Month)) }})"),
+            $"({{0}} switch {{{{ var d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}("
+            + $"d.Year, d.Month, {CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(d.Year, d.Month)) }}}})"),
         new("Date", "daysInMonth", "Integer", 0,
-            "({0} switch {{ var d => (long)System.DateTime.DaysInMonth(d.Year, d.Month) }})"),
+            $"({{0}} switch {{{{ var d => (long){CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(d.Year, d.Month) }}}})"),
         // Total and exact. A day number runs from year 1 to year 9999. So the
         // difference of two of them cannot overflow, and the proof tier
         // discharges it (#796).
@@ -98,24 +98,24 @@ public static class TemporalMembers
         // the policy and the order the two counts apply in; the runtime cannot
         // name a `DateOnly` (netstandard2.0), so a `Date` converts at the call.
         new("Date", "plus", "Date", 1,
-            CodeGen.EmittedTypeNames.TrulicCalendar + ".Plus(({0}).ToDateTime(TimeOnly.MinValue), {1})"
-            + ".Map(DateOnly.FromDateTime)",
+            CodeGen.EmittedTypeNames.TrulicCalendar + $".Plus(({{0}}).ToDateTime({CodeGen.EmittedFrameworkTypeNames.TimeOnly}.MinValue), {{1}})"
+            + $".Map({CodeGen.EmittedFrameworkTypeNames.DateOnly}.FromDateTime)",
             "CalendarDuration", "CalendarShiftFault"),
         new("Date", "plusClamping", "Date", 1,
-            "DateOnly.FromDateTime("
-            + CodeGen.EmittedTypeNames.TrulicCalendar + ".Clamp(({0}).ToDateTime(TimeOnly.MinValue), {1}))",
+            CodeGen.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime("
+            + CodeGen.EmittedTypeNames.TrulicCalendar + $".Clamp(({{0}}).ToDateTime({CodeGen.EmittedFrameworkTypeNames.TimeOnly}.MinValue), {{1}}))",
             "CalendarDuration"),
         new("Date", "calendarDurationUntil", "CalendarDuration", 1,
             CodeGen.EmittedTypeNames.TrulicCalendar + ".Between("
-            + "({0}).ToDateTime(TimeOnly.MinValue), ({1}).ToDateTime(TimeOnly.MinValue))",
+            + $"({{0}}).ToDateTime({CodeGen.EmittedFrameworkTypeNames.TimeOnly}.MinValue), ({{1}}).ToDateTime({CodeGen.EmittedFrameworkTypeNames.TimeOnly}.MinValue))",
             "Date"),
 
         new("Time", "Hour", "Integer", 0, "(long)({0}).Hour"),
         new("Time", "Minute", "Integer", 0, "(long)({0}).Minute"),
         new("Time", "Second", "Integer", 0, "(long)({0}).Second"),
 
-        new("DateTime", "Date", "Date", 0, "DateOnly.FromDateTime({0})"),
-        new("DateTime", "Time", "Time", 0, "TimeOnly.FromDateTime({0})"),
+        new("DateTime", "Date", "Date", 0, CodeGen.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime({0})"),
+        new("DateTime", "Time", "Time", 0, CodeGen.EmittedFrameworkTypeNames.TimeOnly + ".FromDateTime({0})"),
         new("DateTime", "startOfDay", "DateTime", 0, "({0}).Date"),
 
         // The conversion UP, and the one member that rejects (#797). A label

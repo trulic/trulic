@@ -59,7 +59,14 @@ public class FrameworkEmissionQualificationTests
     public void CSharpOutputTemplates_DoNotBypassFrameworkNameOwner()
     {
         var codegen = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler", "CodeGen");
-        var violations = Directory.GetFiles(codegen, "*.cs")
+        var analysis = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler", "Analysis");
+        var population = Directory.GetFiles(codegen, "*.cs")
+            .Concat(
+            [
+                Path.Combine(analysis, "HostInstantFormats.cs"),
+                Path.Combine(analysis, "TemporalMembers.cs"),
+            ]);
+        var violations = population
             .SelectMany(path => FindCaptureProneFrameworkText(File.ReadAllText(path))
                 .Select(text => $"{Path.GetFileName(path)}: {text}"))
             .OrderBy(text => text, StringComparer.Ordinal)

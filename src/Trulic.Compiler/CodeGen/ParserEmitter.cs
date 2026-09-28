@@ -1094,7 +1094,7 @@ public static class ParserEmitter
     // spliced in only when the module actually uses `Date`/`Time` fields, so
     // every other module's generated code stays consumable by netstandard2.0
     // hosts — including the bootstrapped compiler itself (ADR-0018).
-    private const string DateTimeOnlySupport = """
+    private static readonly string DateTimeOnlySupport = $$"""
             internal static bool TryDateOnly(object? raw, out {{EmittedFrameworkTypeNames.DateOnly}} value)
             {
                 raw = Unwrap(raw);

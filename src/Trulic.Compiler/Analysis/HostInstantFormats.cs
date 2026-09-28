@@ -134,8 +134,7 @@ public static class HostInstantFormats
     /// sides read this constant.
     /// </para>
     /// </summary>
-    public static string RenderCSharpStyles(
-        string typeName = "System.Globalization.DateTimeStyles") =>
+    public static string RenderCSharpStyles(string typeName) =>
         string.Join(
             " | ",
             Styles.ToString()
