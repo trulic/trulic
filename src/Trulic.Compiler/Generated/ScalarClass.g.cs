@@ -16,8 +16,8 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// and Bytes. They are open domains a match must still close, and domains no
 /// literal pattern can ever hit. Unclassified is the decline: outside the closed
 /// vocabulary this table reasons over — a union, a shape, an entity, a
-/// generic instantiation (Option, Result, List, Map), an error type, a
-/// built-in name with no lowering to read, or any user-declared name.
+/// generic instantiation (Option, Result, List, Map), an error type, or any
+/// user-declared name.
 /// </summary>
 /// <remarks>
 /// <para><strong>Variants:</strong></para>

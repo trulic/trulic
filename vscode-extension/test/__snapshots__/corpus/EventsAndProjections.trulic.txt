@@ -39,7 +39,7 @@
  25 |   Status: OrderStatus
     | "Status: "→variable.other.field.trulic  "OrderStatus"→entity.name.type.custom.trulic
  26 |   Total: Money
-    | "Total: "→variable.other.field.trulic  "Money"→support.type.primitive.trulic
+    | "Total: "→variable.other.field.trulic  "Money"→entity.name.type.custom.trulic
  28 |   example Draft {
     | "example"→keyword.declaration.example.trulic  "Draft"→entity.name.struct.trulic  " {"→meta.example.trulic
  29 |     Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
@@ -71,7 +71,7 @@
  44 | /// Examples.Core), so Core's ApplyDiscount accepts it as-is.
     | "/// Examples.Core), so Core's ApplyDiscount accepts it as-is."→comment.line.documentation.trulic
  45 | pure DiscountedTotal(order: Order, rate: Rate): Money
-    | "pure"→storage.type.function.trulic  "DiscountedTotal"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "order"→variable.parameter.trulic  ": "→meta.function.trulic  "Order"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "rate"→variable.parameter.trulic  ": "→meta.function.trulic  "Rate"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Money"→support.type.primitive.trulic
+    | "pure"→storage.type.function.trulic  "DiscountedTotal"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "order"→variable.parameter.trulic  ": "→meta.function.trulic  "Order"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "rate"→variable.parameter.trulic  ": "→meta.function.trulic  "Rate"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Money"→entity.name.type.custom.trulic
  46 |   verify "10% off a draft order" {
     | "verify"→keyword.declaration.verify.trulic  "\"10% off a draft order\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
  47 |     (Order.Draft, 0.10) == 108.00
@@ -95,9 +95,9 @@
  58 |   OrderSubmitted(OrderId: Uuid, CustomerId: Uuid, At: Instant)
     | "OrderSubmitted"→variable.other.variant.trulic  "("→meta.union.trulic  "OrderId"→variable.other.field.trulic  ": "→meta.union.trulic  "Uuid"→support.type.primitive.trulic  ", "→meta.union.trulic  "CustomerId"→variable.other.field.trulic  ": "→meta.union.trulic  "Uuid"→support.type.primitive.trulic  ", "→meta.union.trulic  "At"→variable.other.field.trulic  ": "→meta.union.trulic  "Instant"→support.type.primitive.trulic  ")"→meta.union.trulic
  59 |   PaymentCaptured(OrderId: Uuid, Amount: Money, At: Instant)
-    | "PaymentCaptured"→variable.other.variant.trulic  "("→meta.union.trulic  "OrderId"→variable.other.field.trulic  ": "→meta.union.trulic  "Uuid"→support.type.primitive.trulic  ", "→meta.union.trulic  "Amount"→variable.other.field.trulic  ": "→meta.union.trulic  "Money"→support.type.primitive.trulic  ", "→meta.union.trulic  "At"→variable.other.field.trulic  ": "→meta.union.trulic  "Instant"→support.type.primitive.trulic  ")"→meta.union.trulic
+    | "PaymentCaptured"→variable.other.variant.trulic  "("→meta.union.trulic  "OrderId"→variable.other.field.trulic  ": "→meta.union.trulic  "Uuid"→support.type.primitive.trulic  ", "→meta.union.trulic  "Amount"→variable.other.field.trulic  ": "→meta.union.trulic  "Money"→entity.name.type.custom.trulic  ", "→meta.union.trulic  "At"→variable.other.field.trulic  ": "→meta.union.trulic  "Instant"→support.type.primitive.trulic  ")"→meta.union.trulic
  60 |   InventoryReserved(Sku: String, Quantity: Quantity)
-    | "InventoryReserved"→variable.other.variant.trulic  "("→meta.union.trulic  "Sku"→variable.other.field.trulic  ": "→meta.union.trulic  "String"→support.type.primitive.trulic  ", "→meta.union.trulic  "Quantity"→variable.other.field.trulic  ": "→meta.union.trulic  "Quantity"→support.type.primitive.trulic  ")"→meta.union.trulic
+    | "InventoryReserved"→variable.other.variant.trulic  "("→meta.union.trulic  "Sku"→variable.other.field.trulic  ": "→meta.union.trulic  "String"→support.type.primitive.trulic  ", "→meta.union.trulic  "Quantity"→variable.other.field.trulic  ": "→meta.union.trulic  "Quantity"→entity.name.type.custom.trulic  ")"→meta.union.trulic
  61 | }
     | "}"→punctuation.section.block.end.trulic
  63 | error OrderError {
@@ -185,7 +185,7 @@
 108 |   OrdersSubmitted: Integer
     | "OrdersSubmitted: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
 109 |   TotalPaid: Money
-    | "TotalPaid: "→variable.other.field.trulic  "Money"→support.type.primitive.trulic
+    | "TotalPaid: "→variable.other.field.trulic  "Money"→entity.name.type.custom.trulic
 110 |   LastActivityAt: Option<Instant>
     | "LastActivityAt: "→variable.other.field.trulic  "Option"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Instant"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
 111 | }
@@ -293,7 +293,7 @@
 170 |   Submitted: Boolean
     | "Submitted: "→variable.other.field.trulic  "Boolean"→support.type.primitive.trulic
 171 |   Received: Money
-    | "Received: "→variable.other.field.trulic  "Money"→support.type.primitive.trulic
+    | "Received: "→variable.other.field.trulic  "Money"→entity.name.type.custom.trulic
 172 | }
     | "}"→punctuation.section.block.end.trulic
 174 | // A projection is a total fold unless it declares `rejects`. With the

@@ -253,21 +253,19 @@ internal static class MutationVariantGenerator
         // `*` ↔ `/` is type-invariant over Decimal operands alone. Trulic's
         // `/` always produces a Decimal (TRULIC2076 makes the narrowing
         // explicit). So swapping an Integer `*` in would CHANGE the
-        // expression's type. Money's unit rules are not claimable from the base
-        // type alone. Anything but Decimal-by-Decimal declines.
+        // expression's type. Anything but Decimal-by-Decimal declines.
         return op is "*" or "/"
             ? left == "Decimal" && right == "Decimal"
             : IsScalarNumeric(left) && IsScalarNumeric(right);
     }
 
     // The base types a `+` ↔ `-` swap accepts: the scalar numerics whose `+`
-    // and `-` type identically. Quantity-flavored built-ins (Weight, Quantity,
-    // …) are deliberately OUT. Their arithmetic is unit-ruled, so a swap's
-    // validity cannot be claimed from the base type alone. The timeline names
+    // and `-` type identically. Domain aliases reach this decision through
+    // their declared base type. The timeline names
     // are not here either. The temporal table above answers for them. That
     // table reads the PAIR rather than each operand on its own.
     private static bool IsScalarNumeric(string? baseType) => baseType
-        is "Integer" or "Int32" or "Int64" or "Byte" or "Decimal" or "Money";
+        is "Integer" or "Int32" or "Int64" or "Byte" or "Decimal";
 
     // ---- Decision-table cell flips --------------------------------------------
 

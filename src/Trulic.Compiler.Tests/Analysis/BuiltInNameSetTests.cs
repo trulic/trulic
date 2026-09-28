@@ -23,6 +23,19 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class BuiltInNameSetTests
 {
+    private static readonly string[] WithdrawnDomainNames =
+        ["Money", "Quantity", "Sku", "Email", "Weight", "Length", "Volume"];
+
+    [Fact]
+    public void DomainNamesRequireDeclarations_WhileDurationRemainsBuiltIn()
+    {
+        var builtIns = SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true).ToHashSet(
+            StringComparer.Ordinal);
+
+        Assert.DoesNotContain(WithdrawnDomainNames, builtIns.Contains);
+        Assert.Contains("Duration", builtIns);
+    }
+
     /// <summary>Every built-in name set on <see cref="SymbolTable"/>, found by
     /// reflection. The axis is derived: a fourth set added to the class is
     /// picked up here without anyone remembering to add it.</summary>

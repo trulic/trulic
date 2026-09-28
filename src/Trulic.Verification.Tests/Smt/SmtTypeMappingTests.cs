@@ -43,9 +43,9 @@ public class SmtTypeMappingTests : IClassFixture<SmtTypeMappingTests.ContextFixt
     }
 
     [Fact]
-    public void SortFor_Money_IsRealSort()
+    public void SortFor_UndeclaredDomainName_IsUninterpretedSort()
     {
-        Assert.Equal(_ctx.RealSort, SmtTypeMapping.SortFor(_ctx, "Money"));
+        Assert.IsAssignableFrom<UninterpretedSort>(SmtTypeMapping.SortFor(_ctx, "Money"));
     }
 
     [Fact]

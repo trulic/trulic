@@ -179,6 +179,8 @@ entity User {
 **Explicit identity** — use a parenthesized clause for non-conventional names or composite keys:
 
 ```trulic
+type Email: String
+
 // Non-conventional name
 entity Customer(Email) {
   Email: Email
@@ -198,6 +200,8 @@ Identity fields must be non-optional and not a collection type. All other syntax
 ## 5. Errors
 
 ```trulic
+type Money: Decimal
+
 error OrderError {
   InvalidStateTransition(From: String, To: String)
   InvalidPayment(Expected: Money, Received: Money)
@@ -647,6 +651,8 @@ tag DataOwner {
 Apply tags to shapes, fields, and function parameters:
 
 ```trulic
+type Email: String
+
 @DataOwner(Team: "Compliance", Contact: "dpo@example.com")
 shape User {
   Id: Uuid
@@ -662,6 +668,8 @@ shape User {
 Verify tag propagation in verification blocks:
 
 ```trulic
+type Email: String
+
 pure ExtractEmailDomain(email: @PII Email): String
   verify "Propagates PII tag" {
     ("alice@example.com") is "example.com" tagged [@PII]
@@ -883,6 +891,11 @@ A `ParseError` carries a structural **`Path`**, a stable **`Code`**, an optional
 Consider:
 
 ```trulic
+type Sku: String
+type Quantity: Integer
+type Email: String
+type Money: Decimal
+
 shape LineItem {
   Sku: Sku
   Quantity: Quantity   // type Quantity: Integer check value > 0 rejects InvalidQuantity

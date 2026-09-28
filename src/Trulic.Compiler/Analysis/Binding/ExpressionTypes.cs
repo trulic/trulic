@@ -575,7 +575,7 @@ internal static class ExpressionTypes
     /// type (<see cref="ModuleAnalysis.CallReturnTypeName"/>); numeric
     /// arithmetic (<c>+ - *</c> and unary <c>-</c>) to its WIDENED base
     /// primitive (never a refined alias — arithmetic doesn't preserve a
-    /// refinement, and Trulic widens to Decimal/Money when either operand does,
+    /// refinement, and Trulic widens to Decimal when either operand does,
     /// mirroring <c>NumericNarrowingAnalyzer</c>); a comparison, a logical
     /// connective, or <c>!</c> to <c>Boolean</c>, which those operators yield
     /// for every operand type; a literal by its kind. Plain and <c>rounded</c>
@@ -930,11 +930,11 @@ internal static class ExpressionTypes
         return t is null ? null : analysis.ResolveBaseTypeName(t);
     }
 
-    // Whether a base primitive is Real-sorted (Decimal / Money — the same set
-    // SmtEncodingPolicy maps to RealSort), so arithmetic widening picks it over
-    // an Integer operand.
+    // Whether a base primitive is Real-sorted, so arithmetic widening picks it
+    // over an Integer operand. A declared Decimal-backed alias reaches this as
+    // Decimal regardless of its own domain name.
     private static bool IsRealBase(string? baseType) =>
-        baseType is "Decimal" or "Money";
+        baseType == "Decimal";
 
     /// <summary>
     /// The bases <see cref="ClassifyTemporalArithmetic"/> ANSWERS for — not the

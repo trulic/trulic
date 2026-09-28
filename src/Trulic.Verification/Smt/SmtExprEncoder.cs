@@ -330,8 +330,8 @@ internal sealed class SmtExprEncoder
     }
 
     /// <summary>The range a <c>Real</c> arithmetic result is checked against
-    /// (#910). One range serves every <c>Real</c>-encoded name: <c>Decimal</c>,
-    /// <c>Money</c> and any alias over them denote one type, whose magnitude
+    /// (#910). One range serves <c>Decimal</c> and every alias collapsed to it,
+    /// whose magnitude
     /// §3.1.4 states as <c>2⁹⁶ − 1</c>.</summary>
     public static RuntimeRange DecimalRange { get; } = BuildDecimalRange();
 
@@ -458,8 +458,8 @@ internal sealed class SmtExprEncoder
     /// Construct with a member-check resolver as well (#946), so a projection
     /// whose declared field type is a refined alias carries the alias chain's
     /// <c>check</c> clauses as domain axioms — the same seam a timeline field's
-    /// host range travels through. Without it <c>order.Total</c> over
-    /// <c>Total: Money</c> ranges over the whole base sort, and the solver
+    /// host range travels through. Without it a refined field ranges over the
+    /// whole base sort, and the solver
     /// answers a true claim with a total the type excludes.
     /// <para>The variant model (#897) says which variants a union has and what a
     /// payload field carries, so a <c>match</c> in an encoded position states
@@ -1578,7 +1578,7 @@ internal sealed class SmtExprEncoder
     {
         // Prefer the declared field type. `declaringType` is the receiver's
         // alias-collapsed Trulic type; SmtTypeMapping maps the field's base
-        // type to the matching Z3 sort (Integer→Int, Decimal/Money→Real, …). A
+        // type to the matching Z3 sort (Integer→Int, Decimal→Real, …). A
         // resolved field carries no domain axiom — a user field named
         // `Count: Integer` is an ordinary integer and may legitimately be
         // negative.

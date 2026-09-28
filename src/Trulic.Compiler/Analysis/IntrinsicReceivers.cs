@@ -233,25 +233,6 @@ public static class IntrinsicReceivers
     /// "determine positively, or decline" requires, and the alternative is a
     /// hard error over a type whose members nobody can name.
     /// <para>
-    /// Seven of them have no host mapping at all. <c>CsType</c> has no row, so
-    /// each emits as its own spelling and every use of one is CS0246 whatever
-    /// member is written — the state <c>BuiltInScalarClassTests</c> records for
-    /// the same seven, crossed against that table by
-    /// <c>IntrinsicReceiverGridTests.TheDeclinedBuiltIns_AreExactlyTheOnesTheHostCannotName</c>
-    /// rather than restated here. What they carry cannot be measured while what
-    /// they ARE is undecided, and refusing a member on a type that does not
-    /// exist is the wrong diagnostic for the fault. Whoever gives the seven a
-    /// mapping decides what they carry.
-    /// </para>
-    /// <para>
-    /// The domain names an author writes are NOT these seven. <c>Email</c> and
-    /// <c>Sku</c> in the reference and in <c>examples/</c> are module-declared
-    /// aliases — <c>type Email: String</c> — so those receivers resolve to
-    /// <c>String</c> and carry what a string carries. The built-in row is
-    /// reached only by a module that names the built-in and declares no alias
-    /// for it.
-    /// </para>
-    /// <para>
     /// The three error names are not value receivers: each is nameable only in
     /// a <c>rejects</c> clause, so no expression has one. <c>Collation</c> is
     /// the same kind of absence: it is a capability
@@ -261,13 +242,6 @@ public static class IntrinsicReceivers
     private static readonly Dictionary<string, string> NotJudged =
         new(StringComparer.Ordinal)
         {
-            ["Email"] = "no CsType row: what it lowers to is undecided",
-            ["Sku"] = "no CsType row: what it lowers to is undecided",
-            ["Money"] = "no CsType row: what it lowers to is undecided",
-            ["Quantity"] = "no CsType row: what it lowers to is undecided",
-            ["Weight"] = "no CsType row: what it lowers to is undecided",
-            ["Length"] = "no CsType row: what it lowers to is undecided",
-            ["Volume"] = "no CsType row: what it lowers to is undecided",
             ["ExternFault"] = "an error name, nameable only in a `rejects` clause",
             ["DaylightSavingFault"] = "an error name, nameable only in a `rejects` clause",
             ["CalendarShiftFault"] = "an error name, nameable only in a `rejects` clause",

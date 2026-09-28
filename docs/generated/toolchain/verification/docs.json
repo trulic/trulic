@@ -1352,7 +1352,7 @@
     {
       "name": "Trulic.Verification.SmtEncodingPolicy",
       "isExtern": false,
-      "rationale": "The #268 proof-encoding contract: which SMT sort family each Trulic\ntype name is discharged under. Integer widths share the unbounded Int\nsort; Decimal and Money encode as Real (Money's currency tag rides on\nthe Trulic type system, so the day-one encoder reasons about the\namount only); List encodes as a sequence, so length and slicing carry\n(#729, ADR-0028); everything else — strings, shapes, traits, maps — is\na per-name uninterpreted sort. Alongside it, the #367 equality\ncontract: which declared equality (§3.7.5) the encoder expands at an\n`==` site, so an entity compares by its identity projection and a\nposition the encoder cannot express refuses instead of discharging.\nA wider sort is not a wider equality: a sequence has a structural `=`\nin Z3 and still answers Inexpressible below.\nThe encoder calls the functions generated from this module; widening\nthe mapping (datatype encodings for unions, an element-typed sequence)\nmeans changing this file.",
+      "rationale": "The #268 proof-encoding contract: which SMT sort family each Trulic\ntype name is discharged under. Integer widths share the unbounded Int\nsort; Decimal encodes as Real; List encodes as a sequence, so length and slicing carry\n(#729, ADR-0028); everything else — strings, shapes, traits, maps — is\na per-name uninterpreted sort. Alongside it, the #367 equality\ncontract: which declared equality (§3.7.5) the encoder expands at an\n`==` site, so an entity compares by its identity projection and a\nposition the encoder cannot express refuses instead of discharging.\nA wider sort is not a wider equality: a sequence has a structural `=`\nin Z3 and still answers Inexpressible below.\nThe encoder calls the functions generated from this module; widening\nthe mapping (datatype encodings for unions, an element-typed sequence)\nmeans changing this file.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -1556,15 +1556,6 @@
                 {
                   "inputs": [
                     "\"Decimal\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "SmtSort.RealSort"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Money\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -1903,60 +1894,6 @@
                 },
                 {
                   "inputs": [
-                    "\"Sku\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EqualityEncoding.ByValue"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Email\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EqualityEncoding.ByValue"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Quantity\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EqualityEncoding.ByValue"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Weight\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EqualityEncoding.ByValue"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Length\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EqualityEncoding.ByValue"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Volume\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EqualityEncoding.ByValue"
-                  }
-                },
-                {
-                  "inputs": [
                     "\"Zone\""
                   ],
                   "expected": {
@@ -2000,15 +1937,6 @@
                 {
                   "inputs": [
                     "\"Boolean\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EqualityEncoding.ByValue"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Money\""
                   ],
                   "expected": {
                     "kind": "equality",

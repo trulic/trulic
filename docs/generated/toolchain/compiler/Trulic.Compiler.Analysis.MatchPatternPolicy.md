@@ -23,8 +23,8 @@ CalendarDuration, Uuid
 and Bytes. They are open domains a match must still close, and domains no
 literal pattern can ever hit. Unclassified is the decline: outside the closed
 vocabulary this table reasons over — a union, a shape, an entity, a
-generic instantiation (Option, Result, List, Map), an error type, a
-built-in name with no lowering to read, or any user-declared name.
+generic instantiation (Option, Result, List, Map), an error type, or any
+user-declared name.
 
 - **`Bool`**
 - **`Integral`**
@@ -74,21 +74,12 @@ Opaque because CsType emits DateOnly, which has no constant-pattern
 spelling. Bytes (TrulicBytes) and Byte (the 8-bit scalar) are one letter
 apart and a different class.
 
-The DECLINES are decisions. Money, Quantity, Sku, Email, Weight,
-Length and Volume have no CsType row. They emit as an undeclared C#
-name (#675), and nothing determines whether a literal could match
-one. ExternFault is an error record, not a scalar, and
+ExternFault is an error record, not a scalar, and
 CalendarShiftFault is a closed error union of rejection kinds.
 Duration left this block when it gained its row. It emits TimeSpan,
 which has no constant-pattern spelling, so it is Opaque with Date and
 Time, and CalendarDuration joins them for the same reason.
 
-The test for the remaining seven is the WILDCARD-ONLY match. A Money
-subject is CS0246 with `match m { _ => 0 }` alone, before any literal.
-Refusing its literal arms would give a false reason for a program
-broken elsewhere. Decimal and Date are the controls — their
-wildcard-only programs compile clean and only their literal arms fail,
-which is why this function classifies both.
 BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.
@@ -116,13 +107,6 @@ through unnoticed.
   - `"List"` == ScalarClass.Unclassified
   - `"Invoice"` == ScalarClass.Unclassified
 - **The declined built-ins, so a decline is a decision** _[verified]_
-  - `"Money"` == ScalarClass.Unclassified
-  - `"Quantity"` == ScalarClass.Unclassified
-  - `"Sku"` == ScalarClass.Unclassified
-  - `"Email"` == ScalarClass.Unclassified
-  - `"Weight"` == ScalarClass.Unclassified
-  - `"Length"` == ScalarClass.Unclassified
-  - `"Volume"` == ScalarClass.Unclassified
   - `"ExternFault"` == ScalarClass.Unclassified
   - `"DaylightSavingFault"` == ScalarClass.Unclassified
   - `"CalendarShiftFault"` == ScalarClass.Unclassified

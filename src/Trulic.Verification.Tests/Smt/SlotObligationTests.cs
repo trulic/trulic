@@ -34,10 +34,16 @@ public class SlotObligationTests
 
     private static ProofDischargeEngine.Result Discharge(string source, bool compileCheckRefuses)
     {
-        var module = TrulicParser.Parse(source);
+        var module = TrulicParser.Parse(DeclareDomainTypes(source));
         AssertCompileCheckVerdict(module, compileCheckRefuses);
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
         return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+    }
+
+    private static string DeclareDomainTypes(string source)
+    {
+        var moduleLineEnd = source.IndexOf('\n', source.IndexOf("module ", StringComparison.Ordinal));
+        return source.Insert(moduleLineEnd + 1, "\ntype Money: Decimal\n");
     }
 
     /// <summary>

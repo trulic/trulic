@@ -23,16 +23,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// hand-written table of function names — would assert a tautology: AGENTS.md,
 /// "derive one side of a comparison, not both".
 /// </para>
-/// <para>
-/// The rule was stated in two places before #621's batch: the predicate
-/// resolved the receiver type WITHOUT an <c>EmitContext</c> while
-/// <c>BuildParameterList</c> — the site that actually writes the modifier —
-/// re-derived it inline WITH one. That is the #658 defect shape reproduced one
-/// level up, and the two statements already disagreed (see
-/// <c>probes/658-trait-shadows-scalar</c>). <c>BuildParameterList</c> now asks
-/// the predicate, so this test compares the emitter against its own owner
-/// rather than against a second opinion.
-/// </para>
+/// <para><c>BuildParameterList</c> asks the predicate, so this test compares
+/// the emitter against its semantic owner.</para>
 /// </summary>
 public class ExtensionReceiverCorrespondenceTests
 {
@@ -133,14 +125,6 @@ public class ExtensionReceiverCorrespondenceTests
     {
         yield return Directory.GetFiles(CorpusDir("examples"), "*.trulic");
         yield return Directory.GetFiles(CorpusDir("stdlib"), "*.trulic");
-        // The receiver whose eligibility DEPENDS on the EmitContext: a trait
-        // whose name shadows a built-in scalar. Without a context the head
-        // resolves through the scalar table to `long` and is refused; with one
-        // it is `IInteger` and eligible. This is the cell that made the two
-        // statements of the rule disagree.
-        yield return Directory.GetFiles(
-            CorpusDir(Path.Combine("src", "Trulic.Compiler.Tests.E2E", "probes", "658-trait-shadows-scalar")),
-            "*.trulic");
         yield return [Path.Combine(AppContext.BaseDirectory, "snapshots", "extension-receiver.trulic")];
         // The cell that separates the KIND guard from the TYPE guard: an
         // extern whose first parameter is a user-declared union. Every stdlib

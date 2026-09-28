@@ -93,15 +93,8 @@ public class DeclaredEqualityGateTests : IDisposable
         // No host ABI mapping — the emitter passes the name through, so these
         // are stdlib or user-space declarations rather than lowered scalars.
         ["Byte"] = "no host mapping",
-        ["Email"] = "no host mapping",
-        ["Length"] = "no host mapping",
         ["DayOfWeek"] = "a closed union, compared by variant rather than as a scalar",
         ["Locale"] = "a closed union, compared by variant rather than as a scalar",
-        ["Money"] = "no host mapping",
-        ["Quantity"] = "no host mapping",
-        ["Sku"] = "no host mapping",
-        ["Volume"] = "no host mapping",
-        ["Weight"] = "no host mapping",
         // A rejection channel, never a parameter type, so `==` over it is not
         // expressible in the shape this gate uses.
         ["ExternFault"] = "an error type, not a value type a parameter can take",

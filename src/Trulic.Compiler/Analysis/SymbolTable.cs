@@ -15,19 +15,14 @@ public sealed class SymbolTable
 {
     /// <summary>
     /// The built-in type names. Internal rather than private because the SMT
-    /// tier's equality policy carries its own copy of the opaque-scalar subset
-    /// (#367): a name only reaches that table when NOTHING in the parsed module
-    /// set declares it, so the two lists must not drift — a name here that the
-    /// policy does not know falls to its sort family, and a name the policy
-    /// knows that is NOT here would be user-declarable, which is exactly the
-    /// name-trust hole the evidence-based classifier closed.
-    /// `SmtEncodingPolicyScalarTableTests` pins the correspondence.
+    /// tier's equality policy classifies the remaining names by semantic
+    /// identity rather than by an independently maintained vocabulary.
     /// </summary>
     internal static readonly HashSet<string> BuiltInTypeNames = new()
     {
         "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Byte",
         "Date", "Time", "Instant", "DateTime", "Uuid", "Duration",
-        "Money", "Quantity", "Sku", "Email", "Bytes", "ExternFault",
+        "Bytes", "ExternFault",
         // The locale a case mapping is taken under (#729, ADR-0026). A built-in
         // union: closed by Unicode, so no module declares it.
         "Locale",
@@ -43,8 +38,7 @@ public sealed class SymbolTable
         // Years, months and days (#798, ADR-0029). A SCALAR, and the half of
         // the duration pair that carries no fixed tick count — so it applies
         // to `Date` and `DateTime` and never to `Instant`.
-        "CalendarDuration",
-        "Weight", "Length", "Volume"
+        "CalendarDuration"
     };
 
     /// <summary>Error types recognised only in rejects clauses, not as general
@@ -556,6 +550,16 @@ public sealed class SymbolTable
 
     private void RegisterType(string name, AstNode decl, string moduleName)
     {
+        if (IsBuiltInTypeName(name, includeErrorTypes: true))
+        {
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DuplicateDeclaration,
+                $"Type declaration '{name}' conflicts with the built-in type '{name}'; "
+                    + "built-in type names are reserved",
+                DiagnosticSeverity.Error,
+                decl.Location));
+        }
+
         if (_types.ContainsKey(name))
         {
             _contestedTypeNames.Add(name);

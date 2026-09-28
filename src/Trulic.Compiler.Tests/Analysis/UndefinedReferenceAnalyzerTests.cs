@@ -71,6 +71,88 @@ public class UndefinedReferenceAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
 
+    [Theory]
+    [InlineData("Integer(\"1\")")]
+    [InlineData("List(1)")]
+    [InlineData("Boolean(true)")]
+    public void BareBuiltInTypeCall_ProducesTRULIC2002(string call)
+    {
+        var diags = Analyze($$"""
+            module Test.Undef
+            pure Use(): Integer {
+              return {{call}};
+            }
+            """);
+
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains(call[..call.IndexOf('(')], error.Message, StringComparison.Ordinal);
+        Assert.Contains("built-in", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(3, error.Location.Line);
+        Assert.True(error.Location.Column > 0);
+    }
+
+    [Fact]
+    public void BuiltInShapedCallInPattern_IsNotAnEvaluatedConstructor()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Choice { Date(Value: Integer), Other }
+            pure Use(value: Choice): Integer {
+              return match value {
+                Date(n) => n
+                Other => 0
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void BareBuiltInCalls_AreFoundAcrossEvaluatedBinderRoutes()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure Lambda(xs: List<Integer>): List<Integer> {
+              return xs.map(x => Integer(x));
+            }
+            pure Match(flag: Boolean): Integer {
+              return match flag {
+                true => Integer(1)
+                false => 0
+              };
+            }
+            pure Table(flag: Boolean): Integer {
+              return table (flag) {
+                (true) => Integer(1)
+                (_) => 0
+              };
+            }
+            """);
+
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.UndefinedSymbol).ToList();
+        Assert.Equal(3, errors.Count);
+        Assert.All(errors, error => Assert.Contains("'Integer'", error.Message, StringComparison.Ordinal));
+        Assert.Equal([3, 7, 13], errors.Select(error => error.Location.Line));
+    }
+
+    [Fact]
+    public void NestedPatternBinderNamedLikeBuiltIn_SuppressesTheCallHeadDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Outer { Wrap(Inner: Inner) }
+            union Inner { Value(Number: Integer) }
+            pure Use(value: Outer): Integer {
+              return match value {
+                Wrap(Value(Integer)) => Integer()
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
     [Fact]
     public void NfdReference_ToNfcDeclaration_Resolves()
     {
@@ -1035,12 +1117,10 @@ public class UndefinedReferenceAnalyzerTests
     [Fact]
     public void QualifiedConstructorCall_NoDiagnostic()
     {
-        // Money.FromString(...)-style qualified calls are extern boundary
-        // constructors, not member calls on a value.
         var diags = Analyze("""
             module Test.Undef
-            pure Use(raw: String): Decimal {
-              return Money.FromString(raw);
+            pure Use(): Zone {
+              return Zone.Of("UTC");
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);

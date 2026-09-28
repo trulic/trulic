@@ -597,7 +597,7 @@ pure SameSpan(x: Window, y: Window): Boolean
 module T
 
 shape Holder {
-  Addr: Email
+  Addr: Zone
   Ref: String
 }
 

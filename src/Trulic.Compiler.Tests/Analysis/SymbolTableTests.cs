@@ -103,6 +103,36 @@ public class SymbolTableTests
         Assert.Contains(table.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
     }
 
+    [Theory]
+    [InlineData("shape Integer { Value: String }")]
+    [InlineData("error DaylightSavingFault { Custom }")]
+    public void RegisterType_WithBuiltInName_ProducesTRULIC2003(string declaration)
+    {
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse($"module Test\n{declaration}");
+        var table = new SymbolTable(module.Name);
+
+        table.Register(module);
+
+        var error = Assert.Single(
+            table.Diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Contains("built-in", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(error.Location.Line > 0);
+        Assert.True(error.Location.Column > 0);
+    }
+
+    [Fact]
+    public void RegisterType_WithGenericBuiltInName_ProducesTRULIC2003()
+    {
+        var declaration = MakeUnion("List", new UnionVariant("One", [], null, Loc));
+        var table = new SymbolTable("Test");
+
+        table.Register(MakeModule("Test", declaration));
+
+        var error = Assert.Single(
+            table.Diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Contains("built-in", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     // =========================================================================
     // Resolution
     // =========================================================================
@@ -122,7 +152,6 @@ public class SymbolTableTests
     [InlineData("Uuid")]
     [InlineData("Instant")]
     [InlineData("DateTime")]
-    [InlineData("Money")]
     [InlineData("Bytes")]
     public void ResolveType_BuiltInTypes_ReturnsNonNull(string typeName)
     {

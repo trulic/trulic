@@ -146,8 +146,8 @@ describe("P1 — field types in shape and entity bodies", () => {
     "}",
   ].join("\n");
 
-  it("scopes a primitive field type", () => {
-    expect(scopeOf(tokens(SHAPE), "Money")).toBe("support.type.primitive.trulic");
+  it("scopes a domain field type", () => {
+    expect(scopeOf(tokens(SHAPE), "Money")).toBe("entity.name.type.custom.trulic");
   });
 
   it("scopes a generic field type and its argument", () => {
@@ -165,7 +165,7 @@ describe("P1 — field types in shape and entity bodies", () => {
       ),
     );
     expect(scopeOf(all, "Uuid")).toBe("support.type.primitive.trulic");
-    expect(scopeOf(all, "Money")).toBe("support.type.primitive.trulic");
+    expect(scopeOf(all, "Money")).toBe("entity.name.type.custom.trulic");
     expect(scopeOf(all, "List")).toBe("support.type.generic.trulic");
     expect(scopeOf(all, "Label")).toBe("entity.name.type.custom.trulic");
   });
@@ -224,8 +224,8 @@ describe("P2 — variant names, field names and types in union and error bodies"
     expect(scopeOf(all, "Expected")).toBe("variable.other.field.trulic");
     expect(scopeOf(all, "Received")).toBe("variable.other.field.trulic");
     expect(scopesOf(all, "Money")).toEqual([
-      "support.type.primitive.trulic",
-      "support.type.primitive.trulic",
+      "entity.name.type.custom.trulic",
+      "entity.name.type.custom.trulic",
     ]);
     expect(scopeOf(all, "List")).toBe("support.type.generic.trulic");
   });
@@ -277,7 +277,7 @@ describe("P3 — a comparison never opens a generic type", () => {
       "support.type.generic.trulic",
     ]);
     expect(scopeOf(all, "Item")).toBe("entity.name.type.custom.trulic");
-    expect(scopeOf(all, "Sku")).toBe("support.type.primitive.trulic");
+    expect(scopeOf(all, "Sku")).toBe("entity.name.type.custom.trulic");
     expect(scopesOf(all, "Integer")).toEqual([
       "support.type.primitive.trulic",
       "support.type.primitive.trulic",

@@ -154,6 +154,40 @@ internal static class BoundSites
         ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
         Collect(root.Node, root.Scope, analysis, Array.Empty<PathGuard>(), select, null, root.Types);
 
+    /// <summary>
+    /// Collects selected sites that occur in evaluated positions. Pattern
+    /// syntax still participates in binding, so arm and row payload names reach
+    /// the sites in their guard and body, but a call-shaped pattern is not
+    /// returned as an evaluated call.
+    /// </summary>
+    public static IReadOnlyList<BoundSite> CollectEvaluated(
+        ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select)
+    {
+        var sites = Collect(root, analysis, select);
+        if (sites.Count == 0) return sites;
+
+        var evaluated = new HashSet<AstNode>(ByReference.Instance);
+        CollectEvaluatedNodes(sites[0].Root, evaluated);
+        return sites.Where(site => evaluated.Contains(site.Node)).ToList();
+    }
+
+    private static void CollectEvaluatedNodes(AstNode node, ISet<AstNode> into)
+    {
+        into.Add(node);
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            CollectEvaluatedNodes(child, into);
+    }
+
+    private sealed class ByReference : IEqualityComparer<AstNode>
+    {
+        public static readonly ByReference Instance = new();
+
+        public bool Equals(AstNode x, AstNode y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(AstNode obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
     public static IReadOnlyList<BoundSite> CollectMemberOperations(
         CodeRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
         WithoutCallTargets(Collect(root, analysis, select));

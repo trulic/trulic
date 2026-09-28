@@ -1532,8 +1532,8 @@ matching, and keying never do.
 A `Decimal` is a value `±c × 10⁻ˢ` with `0 ≤ c < 2⁹⁶` and `0 ≤ s ≤ 28`. That
 sentence is Trulic's own model of the type, not a description of one host's:
 it is what a second host has to reproduce, and .NET's `decimal` is one
-implementation that satisfies it. `Money` is `Decimal`-backed and inherits
-every line below without exception.
+implementation that satisfies it. A declared alias such as `type Money: Decimal`
+inherits every line below without exception.
 
 | Property | Trulic's promise | Guaranteed or inherited |
 | :--- | :--- | :--- |
@@ -2181,6 +2181,8 @@ Use a parenthesized clause after the entity name when:
 - The identity is composite (multiple fields).
 
 ```trulic
+type Email: String
+
 // Non-conventional identity field
 entity Customer(Email) {
   Email: Email
@@ -3648,6 +3650,8 @@ Beyond union variants, `match` arms admit the same non-variant pattern grammar a
 - **Literal Matches**: exact value comparisons
 
 ```trulic
+type Money: Decimal
+
 pure DiscountTier(amount: Money): String {
   return match amount {
     >= 1000.00 => "platinum"
@@ -3869,7 +3873,7 @@ match d {                    // d: Date
 
 The same holds for a `String` or a `Boolean` subject: `_ when s == "x"` compiles where `>= "x"` does not.
 
-Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, and the built-in names with no host mapping in the scalar ABI — `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` have nothing to read a literal spelling from. `Money` is the one name §3.1 above documents a host type for while the ABI table carries no row, so a subject of it fails to compile before any pattern is considered. `Duration` was in that class until it gained its row; it is now an opaque subject like `Date`, and a literal over it is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
+Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, or any user-declared name whose alias chain does not end at a classified scalar. `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` are ordinary domain names and require declarations. A declared alias inherits the class of its terminal base type. `Duration` is a built-in opaque subject like `Date`, so a literal over it is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
 
 A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 
@@ -4020,8 +4024,10 @@ let result = ratio1 * ratio2
 | **Integer** | **Integer** | `Decimal`                  | `5 / 2 == 2.5` — never `2`           |
 | **Integer** | **Decimal** | `Decimal`                  | `5 / 2.0 == 2.5`                     |
 | **Decimal** | **Decimal** | `Decimal`                  | `1.0 / 4.0 == 0.25`                  |
-| **Money**   | **Integer** | `Money` (Decimal-backed)   | splitting an amount evenly           |
-| **Money**   | **Money**   | `Decimal` (unitless ratio) | a progress fraction                  |
+| **Money**¹  | **Integer** | `Money` (Decimal-backed)   | splitting an amount evenly           |
+| **Money**¹  | **Money**¹  | `Decimal` (unitless ratio) | a progress fraction                  |
+
+¹ `Money` is an example of a declared `type Money: Decimal`, not a built-in type.
 
 Because the result is always `Decimal`, a division cannot be used directly where an integer is required — narrow it explicitly (§4.8.4).
 
@@ -4044,6 +4050,8 @@ The author chooses the rejection error, so a divisor guard composes with any dom
 The rule checks every shared expression root. These roots include function bodies, declaration checks, transition arrows, projection blocks, examples, tag arguments, and specification rows. Function and alias checks run in order, so a passed earlier check guards a later root. Shape and entity checks run independently, so one check does not guard another. A proof or conjecture uses the scope of its own verification tier.
 
 ```trulic
+type Money: Decimal
+
 error SplitError {
   DivideByZero
 }
@@ -4212,7 +4220,7 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 
 ### 4.8.8 SMT Discharge Boundary (Decimal in `proof`)
 
-The proof discharge engine (§6.9) encodes `Decimal` and `Money` as Z3 `Real`. Under that encoding most laws over money — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator over a `Decimal`. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a `proof`.
+The proof discharge engine (§6.9) encodes `Decimal` as Z3 `Real`. A declared alias such as `type Money: Decimal` resolves through its declaration and uses the same sort. Under that encoding most laws over decimal-backed domain values — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator over a `Decimal`. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a `proof`.
 
 The `Real` sort is also unbounded, and §3.1.4's range is not. So the tier states the range rather than inheriting the sort's silence: each quantified `Decimal` input is assumed inside it, a `Decimal` field projection carries it as a domain axiom, and every `Real` `+`, `-` and `*` result carries the defect-freedom obligation ADR-0009 gives an integer one. `a * 0.5` over a `Decimal` parameter discharges because halving cannot leave a range the input is already inside; `a + b` over two of them does not, and reports `TRULIC3016` with the bound-the-input hint. §3.1.4 is the surface both halves cite, and it also states what the refusals above and this bound together do NOT buy: the tier reasons over exact rationals, so a discharged claim is exact only where the operands' scales leave room.
 
@@ -4232,7 +4240,7 @@ That identity short-circuit is why the `proof` surface is type-checked for numer
 
 `compile check` does not offer `rounded … to 0` as generic proof advice. The proof tier accepts only the exact whole-number `Floor to 0` shape above, so that advice would send other operands and modes to a second refusal. The diagnostic says to write the declared type, downgrade to a `conjecture`, or use concrete `verify` rows. A `conjecture` never reaches the encoder, and §4.8.4 gives its remedy.
 
-`Money` is mapped to Z3 `Real` for its amount component. Currency tags ride on the Trulic type system: a `MoneyValue` shape carries `Currency: String`, and the existing semantic checks reject cross-currency operations, so the day-one encoder can leave currency out of the SMT theory. A widening to a proper opaque `Currency` uninterpreted sort (parametrising every Money value, so cross-currency comparisons fail by sort distinction inside the solver) is the natural extension when adopters start writing proofs that reason about currency directly. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
+`Money` has no built-in SMT meaning. A declaration such as `type Money: Decimal` gives it decimal behavior through the alias base. A richer money shape can carry `Currency: String` and define its own operations and checks; the encoder does not infer an amount or currency model from the name. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
 
 ## 5. With Expressions & Immutable Updates
 
@@ -5356,7 +5364,7 @@ vacuously true and stays `Verified`. With proof evidence enabled, the toolchain
 also reports the empty domain with **TRULIC3018**. The sampler finds no sample
 and reports `Refused` with **TRULIC3008**.
 
-`Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges. Those refusals are consequences of §3.1.4's precision model, which is the surface they cite.
+`Decimal` encodes as Z3 `Real` (§4.8.8), as does a declared alias whose base resolves to `Decimal`. Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges. Those refusals are consequences of §3.1.4's precision model, which is the surface they cite.
 
 The same section's RANGE reaches the defect-freedom side. A `Real` sort is unbounded and a `Decimal` is not, so every `Real` `+`, `-` and `*` result carries the obligation an integer result carries, checked against §3.1.4's value bound rather than against a width. Each quantified `Decimal` input is assumed inside that range, and so is a `Decimal` field projection — a magnitude outside it is a value no run can hold, which is the same reason a timeline input carries its host domain.
 
@@ -5963,6 +5971,8 @@ An `@Tag` application that names no declared or imported tag is reported as `TRU
 Tags marked `propagates` flow through transformations:
 
 ```trulic
+type Email: String
+
 pure ExtractDomain(email: @PII Email): String {
     return email.split("@")[1];  // Return is @PII String
 }
@@ -6072,6 +6082,7 @@ Use `is ... tagged [@Tag]` in verify blocks to test tag propagation:
 ```trulic
 tag PII propagates
 tag Public
+type Email: String
 
 pure ExtractDomain(email: @PII Email): String
   verify "PII Propagation" {

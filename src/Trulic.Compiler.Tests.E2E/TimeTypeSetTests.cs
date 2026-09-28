@@ -585,7 +585,9 @@ public class TimeTypeSetTests
 
         // A kind whose fixture is a legal program must be wholly clean. The
         // rows above cannot then pass by being broken for another reason.
-        if (CleanKinds.Contains(kind))
+        if (kind == "TypeAliasDecl")
+            Assert.Contains(DiagnosticCodes.DuplicateDeclaration, codes);
+        else if (CleanKinds.Contains(kind))
             Assert.Empty(codes);
     }
 
@@ -604,7 +606,6 @@ public class TimeTypeSetTests
     private static readonly HashSet<string> CleanKinds = new(StringComparer.Ordinal)
     {
         "FunctionDecl", "FunctionDecl.Rejects", "FunctionDecl.Generic",
-        "TypeAliasDecl",
     };
 
     /// <summary>

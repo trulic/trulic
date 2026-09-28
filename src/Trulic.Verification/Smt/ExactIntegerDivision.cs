@@ -114,5 +114,5 @@ internal static class ExactIntegerDivision
     /// <summary>The bases the encoder carries as a Z3 <c>Real</c>, so a refusal
     /// over one of them can name the Decimal→Real encoding truthfully.</summary>
     private static bool IsRealBase(string baseType) =>
-        baseType is "Decimal" or "Money";
+        baseType == "Decimal";
 }

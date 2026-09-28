@@ -939,20 +939,10 @@ public class ValueMatchExhaustivenessTests
     // -----------------------------------------------------------------------
 
     [Theory]
-    // A module may declare any built-in name, and the declaration shadows the
-    // built-in everywhere else. Read by SPELLING, `shape Money` takes the
-    // Real-sorted built-in's class and accepts numeric literal arms, and
-    // `shape Date` is refused with advice about a domain it does not have. Both
-    // rules decline instead, because the resolver says what the name denotes.
-    // The emitted C# is still CS0029 — #661's shadowed-name gap, never this
-    // rule's.
+    // A declared domain name is not classified by its spelling.
     [InlineData("shape Money { X: Integer }", "Money", "1")]
     [InlineData("shape Money { X: Integer }", "Money", "\"a\"")]
-    [InlineData("shape Date { X: Integer }", "Date", "1")]
-    [InlineData("shape String { X: Integer }", "String", "1")]
-    [InlineData("shape Byte { X: Integer }", "Byte", "true")]
-    [InlineData("shape Boolean { X: Integer }", "Boolean", "1")]
-    public void UserDeclarationShadowingABuiltIn_Declines(string decl, string name, string literal)
+    public void DeclaredDomainName_DeclinesAsANonScalar(string decl, string name, string literal)
     {
         Assert.Empty(TypeMismatches($$"""
             module Test.Value
@@ -971,7 +961,7 @@ public class ValueMatchExhaustivenessTests
     // it was reporting "specific values of Money" over a SHAPE.
     [InlineData("1 => 1")]
     [InlineData("x => 1")]
-    public void UserDeclarationShadowingABuiltIn_IsNotAScalarDomain(string arm)
+    public void DeclaredMoneyShape_IsNotAScalarDomain(string arm)
     {
         Assert.Empty(Unclosed($$"""
             module Test.Value
@@ -985,56 +975,9 @@ public class ValueMatchExhaustivenessTests
     }
 
     [Theory]
-    // THE FOREIGN SCOPE, the only place the answer cannot be re-derived: `App`
-    // imports the alias `M` alone, so its own table has never heard of `Money`
-    // and cannot say whether that name is a declaration or the built-in. The
-    // walk continues in `Lib`, where it is one or the other, and reports which.
-    // Every other fixture resolves its terminal at home, so this is the only
-    // one that exercises that branch.
-    // The vehicle is `Decimal` rather than `Money`: this branch is about
-    // PROVENANCE, so it needs a name whose built-in reading is classified —
-    // `Money` has no ABI row and declines either way, which would make both
-    // rows agree for the wrong reason.
-    [InlineData("shape Decimal { X: Integer }", false)]
-    [InlineData("", true)]
-    public void ForeignScopeDecides_WhetherAShadowedNameIsTheBuiltIn(
-        string libDeclaration, bool classified)
-    {
-        var lib = TrulicParser.Parse($$"""
-            module Lib
-            {{libDeclaration}}
-            type M: Decimal
-            """);
-        var app = TrulicParser.Parse("""
-            module App
-            import Lib { M }
-            pure Pick(m: M): Integer {
-              return match m {
-                "a" => 1
-                _ => 0
-              };
-            }
-            """);
-
-        var mismatches = SemanticAnalyzer.Analyze([lib, app]).Diagnostics
-            .Where(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch)
-            .ToList();
-
-        // With the shape, `Decimal` is a DECLARATION in Lib and nothing can be
-        // said about a String literal over it. Without it, the chain really does
-        // end at the built-in and the arm is refused.
-        Assert.Equal(classified ? 1 : 0, mismatches.Count);
-    }
-
-    [Theory]
-    // THE OTHER SHADOWING SHAPE: an ALIAS over a built-in has a chain, walked to
-    // a terminal that really is the built-in. Classifying THAT is correct, so
-    // these must still fire — otherwise the decline above would be a blunt "any
-    // shadowed name is skipped".
+    // A domain alias is classified by its declared terminal.
     [InlineData("type Money: String", "Money", "1")]
-    [InlineData("type Boolean: Integer", "Boolean", "\"a\"")]
-    [InlineData("type Date: Integer", "Date", "true")]
-    public void AliasOverABuiltIn_IsStillTypedByItsTerminal(string decl, string name, string literal)
+    public void DomainAlias_IsTypedByItsTerminal(string decl, string name, string literal)
     {
         Assert.Single(TypeMismatches($$"""
             module Test.Value
@@ -1052,53 +995,6 @@ public class ValueMatchExhaustivenessTests
     // TRULIC2101 — the declines. Each is a documented gap, asserted so it stays
     // a decision.
     // -----------------------------------------------------------------------
-
-    [Theory]
-    // A module may declare a type whose NAME is a built-in's (#661) — nothing
-    // refuses it. Both walks follow `type Boolean: Integer` to its real terminal
-    // and answer against Integer, so the arms are typed by what the subject IS,
-    // not by what the alias is spelled. Measured on BOTH entry points because
-    // they use different walks (`DomainThroughAliases` versus the single-table
-    // alias walk) and only their agreement makes this safe.
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ShadowedBuiltInName_IsTypedByItsTerminal_NotItsSpelling(bool pipeline)
-    {
-        // An Integer literal over a subject whose alias is SPELLED `Boolean`:
-        // silent, because the terminal is Integer. Reading the spelling would
-        // make this a false, non-overridable error.
-        const string legal = """
-            module Test.Value
-            type Boolean: Integer
-            pure Pick(b: Boolean): Integer {
-              return match b {
-                1 => 1
-                _ => 0
-              };
-            }
-            """;
-        Assert.Empty(pipeline
-            ? PipelineOf(legal, DiagnosticCodes.LiteralPatternTypeMismatch)
-            : TypeMismatches(legal));
-
-        // And the totality rule names the terminal it actually reasoned over.
-        // A message naming `Boolean` here would be advice about a domain the
-        // subject does not have.
-        const string unclosed = """
-            module Test.Value
-            type Boolean: Integer
-            pure Pick(b: Boolean): Integer {
-              return match b {
-                1 => 1
-                2 => 0
-              };
-            }
-            """;
-        var diag = Assert.Single(pipeline
-            ? PipelineOf(unclosed, DiagnosticCodes.NonExhaustiveValueMatch)
-            : Unclosed(unclosed));
-        Assert.Contains("values of Integer", diag.Message, StringComparison.Ordinal);
-    }
 
     [Fact]
     public void UnionSubject_Declines()
@@ -1255,60 +1151,6 @@ public class ValueMatchExhaustivenessTests
         Assert.Equal(
             Subjects(nameof(NewlyClassifiedBuiltIn_RefusesTheWrongLiteral)),
             Subjects(nameof(NewlyClassifiedBuiltIn_AdmitsTheRightLiteral)));
-    }
-
-    [Theory]
-    // The DECLINED built-ins, asserted as declines rather than left to chance.
-    // None has a row in the emitter's scalar ABI. Each emits as an undeclared
-    // C# name (#675), so nothing determines whether a literal could match. A
-    // non-overridable error would be spent on invented semantics. `Duration`
-    // left this list when #675 gave it a row.
-    // `BuiltInScalarClassTests` keeps this list and the policy's together.
-    [InlineData("Money")]
-    [InlineData("Quantity")]
-    [InlineData("Sku")]
-    [InlineData("Email")]
-    [InlineData("Weight")]
-    [InlineData("Length")]
-    [InlineData("Volume")]
-    public void DeclinedBuiltIn_SaysNothing_OnEitherRule(string subjectType)
-    {
-        // Two programs, because the two rules decline for the same reason and
-        // a single one would leave the other unexercised. The first carries
-        // literals of the WRONG class for any numeric reading, so a classified
-        // name reports TRULIC2101; the second carries right-class literals and
-        // closes nothing, so a classified name reports TRULIC2102.
-        static string WrongClass(string t) => $$"""
-            module Test.Value
-            pure Pick(v: {{t}}): Integer {
-              return match v {
-                true => 1
-                "a" => 2
-              };
-            }
-            """;
-        static string Unclosed_(string t) => $$"""
-            module Test.Value
-            pure Pick(v: {{t}}): Integer {
-              return match v {
-                1 => 1
-                2 => 2
-              };
-            }
-            """;
-
-        Assert.Empty(TypeMismatches(WrongClass(subjectType)));
-        Assert.Empty(Unclosed(WrongClass(subjectType)));
-        Assert.Empty(TypeMismatches(Unclosed_(subjectType)));
-        Assert.Empty(Unclosed(Unclosed_(subjectType)));
-
-        // The CONTROL, in the same test rather than a distant one: the same two
-        // programs over a name the policy DOES classify must report both codes.
-        // Without it the four assertions above would hold just as well if the
-        // rules had stopped firing altogether, and a decline would be
-        // indistinguishable from a dead analyzer.
-        Assert.NotEmpty(TypeMismatches(WrongClass("Decimal")));
-        Assert.Single(Unclosed(Unclosed_("Decimal")));
     }
 
     [Fact]

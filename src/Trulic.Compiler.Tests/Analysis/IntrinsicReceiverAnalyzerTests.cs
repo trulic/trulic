@@ -297,31 +297,6 @@ public class IntrinsicReceiverAnalyzerTests
     }
 
     /// <summary>
-    /// A built-in with no host mapping is declined: every use of one is CS0246
-    /// whatever member is written, so refusing the MEMBER names the wrong
-    /// fault.
-    /// </summary>
-    [Theory]
-    [InlineData("Email")]
-    [InlineData("Sku")]
-    [InlineData("Money")]
-    [InlineData("Quantity")]
-    [InlineData("Weight")]
-    [InlineData("Length")]
-    [InlineData("Volume")]
-    public void AnUnmappedBuiltInReceiver_IsNotJudged(string declared)
-    {
-        Assert.Empty(Refusals($$"""
-            module Probe.Unmapped
-
-            pure F(r: {{declared}}): Integer {
-              let x = r.containsKey("a");
-              return 0;
-            }
-            """));
-    }
-
-    /// <summary>
     /// <c>Collation</c> is a capability, not domain data
     /// (<see cref="Capabilities.IsCapabilityOnlyType"/>). No expression has
     /// one as a receiver, so this table declines it rather than refusing
