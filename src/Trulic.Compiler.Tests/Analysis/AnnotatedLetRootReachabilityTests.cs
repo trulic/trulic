@@ -114,7 +114,6 @@ public class AnnotatedLetRootReachabilityTests
 
         Assert.Equal(
             [
-                "TRULIC2011@17:3 [Warning]",
                 "TRULIC2050@21:25 [Error]",
                 "TRULIC2099@22:28 [Error]",
                 "TRULIC3001@18:5 [Error]",
@@ -218,7 +217,6 @@ public class AnnotatedLetRootReachabilityTests
 
         Assert.Equal(
             [
-                "TRULIC2011@17:3 [Warning]",
                 "TRULIC3001@18:5 [Error]",
             ],
             Rendered(source));

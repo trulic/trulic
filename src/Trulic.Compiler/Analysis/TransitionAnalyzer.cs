@@ -7,8 +7,7 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Checks that transition blocks cover all variants of the target union type.
-/// Emits warnings for uncovered variants.
+/// Validates transition declarations and checks match and table coverage.
 /// </summary>
 public static class TransitionAnalyzer
 {
@@ -312,17 +311,12 @@ public static class TransitionAnalyzer
                 target.Location));
         }
 
-        // Collect all source variants used in transition arrows
-        var coveredVariants = new HashSet<string>();
         foreach (var transitionEntry in transitions.Entries)
         {
             foreach (var arrow in transitionEntry.Arrows)
             {
                 foreach (var source in arrow.SourceVariants)
-                {
                     CheckVariantDeclared(source, arrow.Location);
-                    coveredVariants.Add(source);
-                }
 
                 var targetName = ExtractPatternVariantName(arrow.TargetVariant);
                 if (targetName is not null)
@@ -340,19 +334,6 @@ public static class TransitionAnalyzer
             foreach (var source in forbidden.SourceVariants)
                 CheckVariantDeclared(source, forbidden.Location);
             CheckVariantDeclared(forbidden.TargetVariant, forbidden.Location);
-        }
-
-        // Warn about uncovered variants
-        foreach (var variant in allVariants)
-        {
-            if (!coveredVariants.Contains(variant))
-            {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.TransitionNotExhaustive,
-                    $"Transition on '{transitions.TargetField}' in {declKind} '{declName}' does not cover variant '{variant}'",
-                    DiagnosticSeverity.Warning,
-                    transitions.Location));
-            }
         }
 
         return diagnostics;

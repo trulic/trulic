@@ -39,7 +39,7 @@
 | TRULIC2008 | InvalidCapability |
 | TRULIC2009 | UnresolvedImport |
 | TRULIC2010 | InvalidFieldAccess |
-| TRULIC2011 | TransitionNotExhaustive |
+| TRULIC2011 | TransitionNotExhaustive _(reserved — no emit site yet)_ |
 | TRULIC2013 | UnreachableTableRow |
 | TRULIC2014 | NonExhaustiveTable |
 | TRULIC2015 | InvalidTraitFieldAlias |

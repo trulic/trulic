@@ -154,7 +154,7 @@ public class ReadmeExampleTests
         Assert.DoesNotContain(parseDiagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         Assert.NotNull(module);
         var analysis = SemanticAnalyzer.Analyze([module!]);
-        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Empty(analysis.Diagnostics);
         return CSharpEmitter.Emit(module!).ToList();
     }
 

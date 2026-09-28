@@ -372,8 +372,6 @@ internal static class OperandTypeGrid
                 with { F: {{value}} }
             }
 
-            // Every state needs an outgoing arrow (TRULIC2011). This one
-            // carries no `with`, so it adds no second landing site.
             Back() {
               B => A
             }
