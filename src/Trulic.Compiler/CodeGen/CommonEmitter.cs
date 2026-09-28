@@ -471,6 +471,12 @@ public static class CommonEmitter
         Func<string, string?> declaringNamespace)
         => RenderBoundType(type, declaringNamespace, qualifyCurrentModule: true, qualifyUserHead: null);
 
+    internal static string ResolveBoundType(
+        Analysis.BoundType type,
+        Func<string, string?> declaringNamespace,
+        Func<string, string?>? substituteTypeParameter)
+        => RenderBoundType(type, declaringNamespace, qualifyCurrentModule: true, substituteTypeParameter);
+
     private static string RenderBoundType(
         Analysis.BoundType type,
         Func<string, string?> declaringNamespace,

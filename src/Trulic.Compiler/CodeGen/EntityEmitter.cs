@@ -18,7 +18,8 @@ public static class EntityEmitter
         IReadOnlyDictionary<string, TagDecl>? tagDecls = null,
         ParserEmitter.Registry? parserRegistry = null,
         IReadOnlyList<CheckClause>? docChecks = null,
-        EmitContext? context = null)
+        EmitContext? context = null,
+        IReadOnlyDictionary<string, string>? genericParameterNames = null)
     {
         context ??= new EmitContext(
             traits is null
@@ -27,16 +28,17 @@ public static class EntityEmitter
             tagDecls ?? new Dictionary<string, TagDecl>());
         var sb = new StringBuilder();
         var name = decl.Name;
-        var typeParamStr = decl.TypeParams.Count > 0
-            ? $"<{string.Join(", ", decl.TypeParams)}>"
-            : "";
+        genericParameterNames ??= GenericParameterEmission.For(decl, parserRegistry is not null);
+        var typeParamStr = GenericParameterEmission.TypeParameterList(decl.TypeParams, genericParameterNames);
+        string? SubstituteTypeParameter(string source) =>
+            GenericParameterEmission.Substitute(genericParameterNames, source);
 
         // Record parameters (positional constructor)
         var paramList = string.Join(",\n    ",
             decl.Fields.Select(f =>
             {
                 var tagAttrs = CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls);
-                return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type)} {f.Name}";
+                return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}";
             }));
 
         // Base types (traits)
@@ -52,7 +54,7 @@ public static class EntityEmitter
         sb.AppendLine("{");
 
         // Explicit interface implementations for aliased trait fields
-        EmitAliasedTraitFields(sb, decl, traits, context);
+        EmitAliasedTraitFields(sb, decl, traits, context, SubstituteTypeParameter);
 
         // Identity-based equality overrides — skipped when identity resolution failed
         // (semantic analysis will have already reported a diagnostic). Falling back to
@@ -78,7 +80,7 @@ public static class EntityEmitter
         }
 
         // Accumulating boundary parsers (#269/#270)
-        if (parserRegistry is not null && ParserEmitter.EmitMembers(decl, parserRegistry) is { } parsers)
+        if (parserRegistry is not null && ParserEmitter.EmitMembers(decl, parserRegistry, genericParameterNames) is { } parsers)
         {
             sb.AppendLine();
             sb.Append(parsers);
@@ -174,7 +176,8 @@ public static class EntityEmitter
     }
 
     private static void EmitAliasedTraitFields(
-        StringBuilder sb, EntityDecl decl, IReadOnlyList<TraitDecl>? traits, EmitContext context)
+        StringBuilder sb, EntityDecl decl, IReadOnlyList<TraitDecl>? traits, EmitContext context,
+        Func<string, string?> substituteTypeParameter)
     {
         if (traits is null || decl.ImplementBlocks.Count == 0)
             return;
@@ -193,7 +196,7 @@ public static class EntityEmitter
                 if (!traitFieldTypes.TryGetValue(mapping.TraitField, out var fieldType))
                     continue;
 
-                var csharpType = CommonEmitter.ResolveType(fieldType);
+                var csharpType = CommonEmitter.ResolveType(fieldType, context, substituteTypeParameter);
                 var sourcePath = string.Join(".", mapping.SourcePath);
                 var traitType = decl.TraitImpls.FirstOrDefault(t =>
                     string.Equals(t.Name, impl.TraitName, StringComparison.Ordinal));

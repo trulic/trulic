@@ -66,6 +66,30 @@ public class GenericParameterFieldCollisionE2ETests
         Assert.Equal(["Integer", "String"], two.Type.TypeArgs.Select(argument => argument.Name));
     }
 
+    [Fact]
+    public void GeneratedParserMember_AlsoClaimsTheDeclarationScope()
+    {
+        var assembly = Compile("""
+            module Test.TypeParamField
+
+            shape Carrier<Parse> {
+              Value: Parse
+            }
+
+            pure ExplicitClosedConstruction(): Boolean
+              verify "explicit closed construction" { () == true }
+            {
+              let carrier = Carrier<Integer> { Value: 17 };
+              return carrier.Value == 17;
+            }
+            """);
+
+        var openType = assembly.GetType("Test.TypeParamField.Carrier`1");
+        Assert.NotNull(openType);
+        Assert.NotEqual("Parse", Assert.Single(openType!.GetGenericArguments()).Name);
+        Assert.NotNull(openType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static));
+    }
+
     [Theory]
     [MemberData(nameof(Cells))]
     public void FieldContractAndGenericSubstitution_CompileAndExecute(
@@ -97,11 +121,62 @@ public class GenericParameterFieldCollisionE2ETests
             Assert.Equal(value, property.GetValue(instance));
         }
 
+        AssertBoundaryParser(closedType, host, scenario, collides);
+
         var rows = EmittedManifest.EntriesIn(assembly);
         var row = Assert.Single(rows);
         var context = new RecordingRunContext();
         row.Run(context);
         Assert.Equal(VerifyOutcome.Pass, context.Outcome);
+    }
+
+    private static void AssertBoundaryParser(
+        Type closedType, string host, string scenario, bool collides)
+    {
+        var input = new Dictionary<string, object?>();
+        if (host == "entity") input["Id"] = "boundary-entity";
+        switch (scenario, collides)
+        {
+            case ("direct", true): input["T"] = 71L; break;
+            case ("direct", false): input["Value"] = 71L; break;
+            case ("nested", true):
+                input["T"] = new object?[] { 7L, 9L };
+                input["Other"] = "boundary";
+                break;
+            case ("nested", false):
+                input["Items"] = new object?[] { 7L, 9L };
+                input["Other"] = "boundary";
+                break;
+            case ("multiple", true):
+                input["T"] = 73L;
+                input["U"] = "boundary";
+                break;
+            case ("multiple", false):
+                input["First"] = 73L;
+                input["Second"] = "boundary";
+                break;
+        }
+
+        Func<object?, string, bool, Trulic.Runtime.ParseResult<long>> parseInteger =
+            (raw, _, _) => Trulic.Runtime.ParseResult.Success((long)raw!);
+        Func<object?, string, bool, Trulic.Runtime.ParseResult<string>> parseString =
+            (raw, _, _) => Trulic.Runtime.ParseResult.Success((string)raw!);
+        var arguments = scenario == "direct"
+            ? new object?[] { input, parseInteger }
+            : [input, parseInteger, parseString];
+        var parse = Assert.Single(closedType.GetMethods(BindingFlags.Public | BindingFlags.Static),
+            method => method.Name == "Parse");
+        var result = parse.Invoke(null, arguments)!;
+        Assert.True((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);
+        var value = result.GetType().GetProperty("Value")!.GetValue(result)!;
+        foreach (var (name, expected) in input)
+        {
+            var actual = closedType.GetProperty(name)!.GetValue(value);
+            if (expected is object?[] elements)
+                Assert.Equal(elements.Cast<long>(), ((IEnumerable<long>)actual!));
+            else
+                Assert.Equal(expected, actual);
+        }
     }
 
     private static string Source(string host, string scenario, bool collides)
