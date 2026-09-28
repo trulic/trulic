@@ -29,7 +29,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// producer added in an unforeseen place fail rather than disappear; a list of
 /// the places to look could never be complete.</para>
 ///
-/// <para><b>Every side of this asks a parser, and none of them reads text.</b>
+/// <para><b>The producer sweep asks syntax trees for declarations and call edges.</b>
 /// "Named by a row" reads the Producer CELL rather than the document — this
 /// class's own prose names <c>CSharpEmitter</c>, and a gate reading the whole
 /// file counted its own explanation as the coverage it requires. Which types a
@@ -45,7 +45,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// strategy its test uses. A row reading "Golden snapshot" whose test asserts
 /// <c>Contains</c> is this inventory's opening sentence inverted, and it reads
 /// exactly like a correct row. The inventory states that limit under its own
-/// § "What holds this file"; existence of the tests it cites belongs to
+/// § "What holds this file"; existence of the C# test types it cites belongs to
 /// <see cref="CitationIntegrityTests.EveryCitedTestTypeExists"/>, which is also
 /// the second half of <see cref="EveryRow_NamesAPinThatResolves"/>.</para>
 /// </summary>
@@ -175,28 +175,63 @@ public class OutputValidationInventoryTests
     /// nothing that can fail — which is this inventory's own subject arriving in
     /// its Pinned-by column.
     ///
-    /// <para>So the cell must name a type whose name says it is a test, and
-    /// <see cref="CitationIntegrityTests.EveryCitedTestTypeExists"/> is what
-    /// then requires that type to exist. The two together are the resolution: a
-    /// row cannot name a pin that is not a test, and cannot name a test that is
-    /// not compiled.</para>
+    /// <para>C# test types resolve through
+    /// <see cref="CitationIntegrityTests.EveryCitedTestTypeExists"/>.
+    /// Extension pins use repository-relative paths to independently discovered
+    /// <c>*.test.ts</c> files under <c>vscode-extension/test</c>; this checks file
+    /// existence, not Vitest declarations or execution.</para>
     /// </summary>
     [Fact]
     public void EveryRow_NamesAPinThatResolves()
     {
+        var extensionTests = Directory
+            .EnumerateFiles(TestingDocuments.PathOf("vscode-extension/test"), "*.test.ts", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(GoldenFile.RepoRoot(), path).Replace('\\', '/'))
+            .ToHashSet(StringComparer.Ordinal);
+
         foreach (var cells in Rows())
         {
-            var pins = TestingDocuments.BacktickToken
-                .Matches(cells[PinColumn])
-                .Select(match => match.Groups[1].Value)
-                .Where(token => Regex.IsMatch(token, @"^[A-Z]\w*Tests\b"))
-                .ToList();
-
             Assert.True(
-                pins.Count > 0,
-                "This row names no test that could fail, so it records a surface as validated by "
-                + "nothing: " + string.Join(" | ", cells));
+                HasResolvablePins(cells[PinColumn], extensionTests),
+                "This row has no supported test pin or cites a missing extension test file: "
+                + string.Join(" | ", cells));
         }
+    }
+
+    [Theory]
+    [InlineData("`OutputValidationInventoryTests`", true)]
+    [InlineData("`vscode-extension/test/present.test.ts`", true)]
+    [InlineData("`vscode-extension/test/nested/present.test.ts`", true)]
+    [InlineData("`vscode-extension/test/missing.test.ts`", false)]
+    [InlineData("`present.test.ts`", false)]
+    [InlineData("`vscode-extension/src/present.test.ts`", false)]
+    [InlineData("`vscode-extension/test/../test/present.test.ts`", false)]
+    [InlineData("`vscode-extension/test/PRESENT.test.ts`", false)]
+    [InlineData("`vscode-extension/test/present.ts`", false)]
+    [InlineData("`TODO`", false)]
+    [InlineData("`OutputValidationInventoryTests`, `vscode-extension/test/missing.test.ts`", false)]
+    [InlineData("`vscode-extension/test/present.test.ts`, `vscode-extension/test/missing.test.ts`", false)]
+    public void PinResolution_RequiresEveryExtensionReferenceToNameAKnownTest(string cell, bool expected)
+    {
+        HashSet<string> extensionTests = new(StringComparer.Ordinal)
+        {
+            "vscode-extension/test/present.test.ts",
+            "vscode-extension/test/nested/present.test.ts",
+        };
+        Assert.Equal(expected, HasResolvablePins(cell, extensionTests));
+    }
+
+    private static bool HasResolvablePins(string cell, HashSet<string> extensionTests)
+    {
+        var tokens = TestingDocuments.BacktickToken.Matches(cell)
+            .Select(match => match.Groups[1].Value)
+            .ToArray();
+        var extensionPins = tokens.Where(token =>
+            token.StartsWith("vscode-extension/", StringComparison.Ordinal)
+            || token.EndsWith(".test.ts", StringComparison.Ordinal)).ToArray();
+
+        return (tokens.Any(token => Regex.IsMatch(token, @"^[A-Z]\w*Tests\b")) || extensionPins.Length > 0)
+            && extensionPins.All(extensionTests.Contains);
     }
 
     [Fact]

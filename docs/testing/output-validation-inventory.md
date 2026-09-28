@@ -32,7 +32,7 @@ beyond the one fragment named — treat it as unpinned.
 
 | Output surface | Producer | Strategy | Pinned by |
 |---|---|---|---|
-| Trulic Markdown preview HTML and editor tokens | `vscode-extension/src/markdown.ts` and the Markdown injection grammar | Whole-output HTML assertions, escaped-source round-trip for the README example, and token assertions against a pinned Markdown host grammar | `vscode-extension/test/markdown.test.ts`, `markdownGrammar.test.ts` |
+| Trulic Markdown preview HTML and editor tokens | `vscode-extension/src/markdown.ts` and the Markdown injection grammar | Whole-output HTML assertions, escaped-source round-trip for the README example, and token assertions against a pinned Markdown host grammar | `vscode-extension/test/markdown.test.ts`, `vscode-extension/test/markdownGrammar.test.ts` |
 | Emitted C# (per language form) | `CSharpEmitter` and member emitters | Golden snapshot | `CodegenSnapshotTests` (`Snapshots/<form>.cs`) |
 | Emitted C# (compiles) | `CSharpEmitter` | Round-trip (compile) | `CodeGenCompilationTests` |
 | Emitted C# (behaves) | `ExpressionEmitter`, `ParserEmitter`, function emitters | Round-trip (execute) | `EmittedCodeExecutionTests`, `CodeGenExecutionTests` |
@@ -162,8 +162,10 @@ Every row has to name at least one pin, so a surface cannot be listed as
 validated by nothing, and no row may be shorter than the header, because every
 cell here is read by position. Every test type named anywhere in this file
 resolves to a type the projects compile
-(`CitationIntegrityTests.EveryCitedTestTypeExists`), so a row citing a renamed
-or deleted test fails.
+(`CitationIntegrityTests.EveryCitedTestTypeExists`). Extension test-file references
+resolve through `OutputValidationInventoryTests.EveryRow_NamesAPinThatResolves`;
+`OutputValidationInventoryTests.PinResolution_RequiresEveryExtensionReferenceToNameAKnownTest`
+checks accepted and rejected reference forms.
 
 **Cited, not gated.** The strategies table and the golden-size rule point at
 [Output validation](../agents/testing.md#output-validation), which owns them.
@@ -178,11 +180,10 @@ the first is the largest.
   assertion's strength from its source, which is the paraphrase problem in a
   second dialect.
 - *The completeness of a row's pin list.* A row must name at least one test
-  type, and `CitationIntegrityTests.EveryCitedTestTypeExists` holds that every
-  type it names compiles. Neither half reaches a METHOD: a `Type.Method`
-  citation resolves no further than its type, and nothing asks whether a row
-  names every test that pins its surface. A row naming half of a class's gates
-  reads exactly like one naming all of them.
+  type or extension test file. C# references resolve to types, not methods;
+  extension references resolve to files, not Vitest declarations or execution.
+  Nothing asks whether a row names every test that pins its surface. A row
+  naming half of a class's gates reads exactly like one naming all of them.
 - *"Output surface" as a population.* That suffix list is the one
   judgement left in the sweep. Nothing anywhere owns the question "which types
   produce output", so the list cannot be derived and a longer one would still be
