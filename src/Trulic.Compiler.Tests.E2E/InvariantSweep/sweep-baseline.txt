@@ -6,7 +6,6 @@
 # What a fix for each issue retires. Counts are derived from the rows below,
 # so this legend cannot claim a coverage the rows do not have.
 #   #629    3 cells  an alias-qualified variant value emits no member
-#   #711    3 cells  a trait-typed position emits an undefined C# type
 #   #810   38 cells  an intrinsic lowers on a receiver that has no such member
 #   #822    5 cells  a tag names no C# type and stands in a type position
 #   #823    3 cells  a zero-arity intrinsic does not lower when the receiver path's root is a declaration name
@@ -103,9 +102,6 @@ position/tag/field | invariant-violation [CS0246] | #822
 position/tag/parameter | invariant-violation [CS0246, CS1503] | #822
 position/tag/return | invariant-violation [CS0246, CS1503] | #822
 position/tag/variant-payload | invariant-violation [CS0246] | #822
-position/trait/container-element | invariant-violation [CS0246] | #711
-position/trait/field | invariant-violation [CS0246] | #711
-position/trait/variant-payload | invariant-violation [CS0246] | #711
 receiver/alias/bound-value | invariant-violation [CS0117, CS8619] | #629
 receiver/alias/call-result | invariant-violation [CS0117] | #629
 receiver/alias/constructor-path | invariant-violation [CS0117] | #629

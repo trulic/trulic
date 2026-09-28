@@ -2431,7 +2431,7 @@ internal static class UfcsRewriter
     {
         if (unionName is null || variants is null)
             return pattern;
-        var emittedUnion = EmittedUnionName(unionName, declaringModule, aliasHops);
+        var emittedUnion = EmittedUnionName(unionName, declaringModule);
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
             return new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location);
         // Only the segment immediately BEFORE the variant names its owner, and
@@ -2441,10 +2441,9 @@ internal static class UfcsRewriter
         // left is an import alias or a module path (`L.Ev.Stopped`,
         // `Alpha.Lib.Ev.Stopped`): Trulic-level names with no C# counterpart,
         // which the emitter spliced verbatim into a type pattern (CS0103). They
-        // are dropped, because the emitted file carries a `using` for the
-        // imported module's namespace — so `Union.Variants.Variant` is the form
-        // that resolves, exactly as it already does for the bare spelling. This
-        // is the owner rule the named-record branch below applies too.
+        // are dropped after the binder confirms the owner. The emitted owner is
+        // then qualified to its resolved namespace. This is the owner rule the
+        // named-record branch below applies too.
         //
         // The prefix must itself name a module this one can SEE — its own name,
         // an imported module path, or an import alias. Accepting any prefix
@@ -2496,10 +2495,9 @@ internal static class UfcsRewriter
     }
 
     private static string EmittedUnionName(
-        string unionName, string? declaringModule, int aliasHops)
+        string unionName, string? declaringModule)
     {
         if (!_csharpEmissionPath
-            || aliasHops > 0
             || declaringModule is null
             || string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal)
             || _declaringNamespaces is null
@@ -2823,7 +2821,9 @@ internal static class UfcsRewriter
             (qid.Parts[0] == unionName
              || qid.Parts[0].EndsWith($".{unionName}", StringComparison.Ordinal))
             && qid.Parts[1] == "Variants",
-        ConstructExpr ctor => ctor.Type.Name.StartsWith($"{unionName}.Variants.", StringComparison.Ordinal),
+        ConstructExpr ctor =>
+            ctor.Type.Name.StartsWith($"{unionName}.Variants.", StringComparison.Ordinal)
+            || ctor.Type.Name.IndexOf($".{unionName}.Variants.", StringComparison.Ordinal) >= 0,
         CallExpr call => NamesVariantOf(call.Target, unionName),
         _ => false,
     };

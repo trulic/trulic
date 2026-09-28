@@ -508,7 +508,53 @@ public static class ExpressionEmitter
     /// <summary>The C# name of a variant owner, declining for a name this
     /// module owns in C#.</summary>
     private static string MapVariantOwner(string ownerName) =>
-        CommonEmitter.MapVariantOwner(ownerName, _namesOwnedInCSharp);
+        _variantOwnerCSharpNames is not null
+        && _variantOwnerCSharpNames.TryGetValue(ownerName, out var resolved)
+            ? resolved
+            : CommonEmitter.MapVariantOwner(ownerName, _namesOwnedInCSharp);
+
+    [System.ThreadStatic]
+    private static Dictionary<string, string>? _variantOwnerCSharpNames;
+
+    internal static void SetVariantOwnerCSharpNames(Dictionary<string, string>? names) =>
+        _variantOwnerCSharpNames = names;
+
+    /// <summary>
+    /// Builds emitted owner spellings from the variant index's declaration
+    /// identities. A visible alias can unfold to a union that its consumer did
+    /// not import by name, so resolving the union again in the consumer scope
+    /// loses the identity the alias walk already established.
+    /// </summary>
+    internal static Dictionary<string, string> BuildVariantOwnerCSharpNames(
+        Analysis.VariantDomainIndex index) =>
+        index.Domains
+            .GroupBy(domain => domain.Name, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.First().DeclaringModule is { } declaringModule
+                    ? CommonEmitter.ResolveEmissionTypeName(declaringModule, group.Key)
+                    : CommonEmitter.ResolveTypeName(group.Key),
+                StringComparer.Ordinal);
+
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, string>? _aliasConstructorNames;
+
+    internal static void SetAliasConstructorNames(IReadOnlyDictionary<string, string>? names) =>
+        _aliasConstructorNames = names;
+
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, string>? _declaredTypeNames;
+
+    internal static void SetDeclaredTypeNames(IReadOnlyDictionary<string, string>? names) =>
+        _declaredTypeNames = names;
+
+    [System.ThreadStatic]
+    private static IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site>?
+        _valueHeadedQualifiedNames;
+
+    internal static void SetValueHeadedQualifiedNames(
+        IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site>? sites) =>
+        _valueHeadedQualifiedNames = sites;
 
     /// <summary>The scalar this call spells a literal of, or null.</summary>
     private static (string TypeName, LiteralExpr Literal)? LiteralSpellingOf(CallExpr call) =>
@@ -676,6 +722,10 @@ public static class ExpressionEmitter
         _emittingDomains = null;
         _calleeParamsFromBuild = null;
         _aliasBases = null;
+        _aliasConstructorNames = null;
+        _declaredTypeNames = null;
+        _variantOwnerCSharpNames = null;
+        _valueHeadedQualifiedNames = null;
         _bytesMembers = null;
         _intrinsicOperations = null;
         _boundTypeNamespaces = null;
@@ -683,7 +733,10 @@ public static class ExpressionEmitter
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
-    internal static bool RegistriesCleared => _constructFieldTypes is null && _variantFactories is null;
+    internal static bool RegistriesCleared =>
+        _constructFieldTypes is null
+        && _variantFactories is null
+        && _variantOwnerCSharpNames is null;
 
     /// <summary>The declared type of <paramref name="fieldName"/> on the
     /// visible shape/entity <paramref name="typeName"/>, or <c>null</c>.</summary>
@@ -976,6 +1029,42 @@ public static class ExpressionEmitter
     }
 
     /// <summary>
+    /// Registers the variant scope with the domain population filtered by the
+    /// current module's import bindings. The call resolver retains its existing
+    /// scope walk; emitted factory identity comes from the filtered domain
+    /// index, so an unimported namesake cannot win by module order.
+    /// </summary>
+    internal static Analysis.VariantDomainIndex SetVariantScope(
+        Analysis.VariantDomainIndex index,
+        Analysis.VariantDomainIndex projectIndex,
+        IReadOnlyList<Ast.ModuleDecl> callScope)
+    {
+        var factories = new Dictionary<string, VariantFactory>(StringComparer.Ordinal);
+        foreach (var entry in BuildVariantFactories(index))
+            factories[entry.Key] = entry.Value;
+        // Alias unfolding may legally reach a declaration outside the direct
+        // import surface. Register those project declarations only by their
+        // fully-qualified identity; bare lookups remain limited to the import-
+        // filtered index above.
+        foreach (var domain in projectIndex.Domains)
+        {
+            if (domain.DeclaringModule is not { } declaringModule)
+                continue;
+            var owner = CommonEmitter.ResolveDeclaredTypeName(declaringModule, domain.Name);
+            foreach (var variant in domain.EffectiveVariants)
+            {
+                var key = $"{owner}.{variant.Name}";
+                if (!factories.ContainsKey(key))
+                    factories[key] = new VariantFactory(
+                        domain.Name, variant.Name, variant.Fields);
+            }
+        }
+        SetVariantFactories(factories);
+        _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(callScope);
+        return index;
+    }
+
+    /// <summary>
     /// Bare variant names declared by MORE than one visible union — the names
     /// the bare-name registry answers on a first-declaration-wins basis and
     /// therefore cannot answer honestly. A pattern lowering that must pick an
@@ -1019,6 +1108,13 @@ public static class ExpressionEmitter
     {
         if (_variantFactories is null) return null;
         if (_variantFactories.TryGetValue(typeName, out var byFull)) return byFull;
+        var emittedHolder = typeName.IndexOf(".Variants.", StringComparison.Ordinal);
+        if (emittedHolder >= 0)
+        {
+            var emittedKey = typeName.Remove(emittedHolder, ".Variants".Length);
+            if (_variantFactories.TryGetValue(emittedKey, out var byEmittedIdentity))
+                return byEmittedIdentity;
+        }
         // Only a qualified name has a distinct bare form worth a second lookup;
         // for a bare name the first lookup already covered it.
         var lastDot = typeName.LastIndexOf('.');
@@ -1102,7 +1198,7 @@ public static class ExpressionEmitter
                 {
                     // Two imports answering to one spelling (an alias that
                     // shadows another import's short name): union the sets —
-                    // either way the reference resolves through a `using`.
+                    // either spelling still names the same imported type set.
                     var merged = new HashSet<string>(existing, StringComparer.Ordinal);
                     merged.UnionWith(names);
                     map[qualifier] = merged;
@@ -1120,10 +1216,9 @@ public static class ExpressionEmitter
     /// <summary>
     /// Strips a leading import qualifier off a dotted name so it lowers to
     /// exactly what the unqualified spelling lowers to (#593). An import
-    /// qualifier names a Trulic module, which has no C# counterpart — the
-    /// imported module's emit namespace is already in scope through the
-    /// <c>using</c> every emitted file carries — so leaking it produced a raw
-    /// <c>CS0103</c> over generated code. The longest qualifier wins, so the
+    /// qualifier names a Trulic module, which has no C# counterpart. The
+    /// declaration renderer supplies the resolved C# owner; leaking the source
+    /// qualifier produced a raw <c>CS0103</c> over generated code. The longest qualifier wins, so the
     /// full module path is preferred over its last segment. Returns
     /// <paramref name="parts"/> unchanged when no prefix names an import whose
     /// next segment is a type it exports, which leaves member paths that merely
@@ -1771,7 +1866,7 @@ public static class ExpressionEmitter
         // Reject/check statements should only appear in functions with a rejects clause,
         // so resultReturnType/resultErrorType should always be set. Emit a throw as a
         // safeguard in case codegen is invoked without the Result context.
-        return $"throw new InvalidOperationException(\"Unexpected rejection: \" + {error})";
+        return $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Unexpected rejection: \" + {error})";
     }
 
     private static string EmitLiteral(LiteralExpr lit) => lit.Kind switch
@@ -1805,9 +1900,8 @@ public static class ExpressionEmitter
 
     /// <summary>
     /// Emits a dotted name. A leading <b>import qualifier</b> is stripped first
-    /// (#593): it names a Trulic module, not a C# one, and the imported
-    /// module's emit namespace is already in scope through the file's
-    /// <c>using</c>. When the head then names a built-in Trulic type it is
+    /// (#593): it names a Trulic module, not a C# one. The bound declaration
+    /// supplies the emitted owner. When the head then names a built-in Trulic type it is
     /// mapped to its C# equivalent so static accesses like <c>Uuid.Empty</c>
     /// emit as <c>Guid.Empty</c>; union names are left untouched because they
     /// are not built-in type names.
@@ -1827,12 +1921,23 @@ public static class ExpressionEmitter
             return EmittedTypeNames.TrulicBytes + ".Empty";
         }
         var parts = StripImportQualifier(qid.Parts);
+        var valueHeaded = _valueHeadedQualifiedNames?.Contains(
+            new Analysis.Binding.ValueHeadedQualifiedNames.Site(
+                qid.Location, qid.End, qid.Parts[0])) == true;
         // The head names a type/value; trailing segments are member accesses, so
         // a trailing `.length` (e.g. `Items.length` in a shape check, where
         // `Items` parses as the head of a qualified name) lowers through the
         // same TrulicString.Length intrinsic as the MemberAccessExpr path —
         // never the invalid verbatim `.length`. Union variants are untouched.
-        var head = CommonEmitter.MapType(parts[0]);
+        var head = valueHeaded
+            ? CommonEmitter.EscapeCSharpIdentifier(parts[0])
+            : parts.Count >= 2
+            && ResolveVariantFactory($"{parts[0]}.{parts[1]}") is not null
+                ? MapVariantOwner(parts[0])
+                : _declaredTypeNames is not null
+                  && _declaredTypeNames.TryGetValue(parts[0], out var declaredType)
+                    ? declaredType
+                    : CommonEmitter.MapType(parts[0]);
         // A dotted name whose head is a VALUE can carry time components —
         // `local.Date.DayOfWeek` (#795, ADR-0029). The parser folds those
         // segments into one node, so each is lowered in turn. Nothing was
@@ -2327,6 +2432,20 @@ public static class ExpressionEmitter
             && Analysis.IntrinsicMemberCalls.ZeroArgument(zeroArity.MemberName)
                 ? $"{Emit(zeroArity.Object)}.{zeroArity.MemberName}"
                 : Emit(call.Target);
+        var constructorName = call.Target switch
+        {
+            IdentifierExpr id => id.Name,
+            QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified => qualified.Parts[^1],
+            _ => null,
+        };
+        if (constructorName is not null
+            && _aliasConstructorNames is not null
+            && _aliasConstructorNames.TryGetValue(constructorName, out var aliasConstructor)
+            && (_calleeParams is null || !_calleeParams.ContainsKey(constructorName))
+            && (_variantCalls is null || !_variantCalls.IsVariantConstruction(call.Target)))
+        {
+            target = aliasConstructor;
+        }
         var args = string.Join(", ", call.Arguments.Select(Emit));
 
         if (TypedIntrinsicName(call.Target) is not null)
@@ -2850,7 +2969,7 @@ public static class ExpressionEmitter
         if (!hasWildcard)
         {
             sb.AppendLine($"{indent}    default:");
-            sb.AppendLine($"{indent}        throw new InvalidOperationException(\"Non-exhaustive match\");");
+            sb.AppendLine($"{indent}        throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
         }
         sb.AppendLine($"{indent}}}");
         return sb.ToString();
@@ -2976,7 +3095,7 @@ public static class ExpressionEmitter
         // syntactic test here.
         if (!Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match))
         {
-            sb.Append("            _ => throw new InvalidOperationException(\"Non-exhaustive match\")\n");
+            sb.Append($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\")\n");
         }
         sb.Append("        }");
         return sb.ToString();
@@ -3083,8 +3202,10 @@ public static class ExpressionEmitter
         if (variant is not { } resolved) return null;
         if (resolved.Fields.Count != call.Arguments.Count) return null;
 
-        var typeName =
-            $"{MapVariantOwner(resolved.OwnerName)}.Variants.{resolved.VariantName}";
+        var emittedOwner = owner?.StartsWith("global::", StringComparison.Ordinal) == true
+            ? owner
+            : MapVariantOwner(resolved.OwnerName);
+        var typeName = $"{emittedOwner}.Variants.{resolved.VariantName}";
         return resolved.Fields.Count == 0
             ? typeName
             : EmitPropertyPattern(
@@ -3107,7 +3228,12 @@ public static class ExpressionEmitter
 
     private static string EmitVariantPropertyPattern(ConstructExpr ctor) =>
         EmitPropertyPattern(
-            CommonEmitter.ResolveType(ctor.Type),
+            ctor.Type.Name.Contains(".Variants.", StringComparison.Ordinal)
+            && ResolveVariantFactory(ctor.Type.Name) is { } variant
+                ? ctor.Type.Name.StartsWith("global::", StringComparison.Ordinal)
+                    ? ctor.Type.Name
+                    : $"{MapVariantOwner(variant.OwnerName)}.Variants.{variant.VariantName}"
+                : CommonEmitter.ResolveType(ctor.Type),
             // Pattern position matches record PROPERTIES, so the segment is a
             // declared field name verbatim — the `.length` intrinsic cannot
             // appear here and no name mapping applies.
@@ -3231,7 +3357,8 @@ public static class ExpressionEmitter
             // list literal against `Bytes`/`List<T>` or a date/uuid string
             // literal compiles instead of failing in Roslyn.
             var fieldType = a.Path.Count == 1
-                ? LookupFieldType(ctor.Type.Name, a.Path[0])
+                ? CommonEmitter.ResolveMemberType(ctor.Type, a.Path[0])
+                    ?? LookupFieldType(ctor.Type.Name, a.Path[0])
                 : null;
             return $"{path}: {EmitCoerced(a.Value, fieldType)}";
         });

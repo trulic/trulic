@@ -134,7 +134,7 @@ public class SubjectApplicationConsumerE2ETests
             .SourceText;
 
         var actual = manifest
-            .Split("_ => throw new InvalidOperationException(\"Non-exhaustive match\")").Length - 1;
+            .Split("_ => throw new global::System.InvalidOperationException(\"Non-exhaustive match\")").Length - 1;
         Assert.True(fallbacks == actual,
             $"the manifest carries {actual} fallback arm(s), expected {fallbacks}. A fallback on a "
             + "switch the arms already close is CS8510; a missing one on a switch they do not "

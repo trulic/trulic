@@ -11,9 +11,44 @@ public static class CommonEmitter
     [ThreadStatic]
     private static Analysis.ModuleAnalysis? _typeAnalysis;
 
+    [ThreadStatic]
+    private static IReadOnlyDictionary<string, string>? _typeNamespaces;
+
+    [ThreadStatic]
+    private static bool _qualifyCurrentModuleTypes;
+
+    [ThreadStatic]
+    private static IReadOnlyDictionary<string, string>? _tagTypeNames;
+
+    internal static void SetTagTypeNames(IReadOnlyDictionary<string, string>? names) =>
+        _tagTypeNames = names;
+
     /// <summary>Sets the binding owner for type references emitted in the current module.</summary>
-    internal static void SetTypeAnalysis(Analysis.ModuleAnalysis? analysis) =>
+    internal static void SetTypeAnalysis(
+        Analysis.ModuleAnalysis? analysis,
+        IReadOnlyDictionary<string, string>? typeNamespaces = null,
+        bool qualifyCurrentModuleTypes = false)
+    {
         _typeAnalysis = analysis;
+        _typeNamespaces = typeNamespaces;
+        _qualifyCurrentModuleTypes = qualifyCurrentModuleTypes;
+    }
+
+    internal static void ClearEmissionContext()
+    {
+        _typeAnalysis = null;
+        _typeNamespaces = null;
+        _qualifyCurrentModuleTypes = false;
+        _tagTypeNames = null;
+        _namesOwnedInCSharp = null;
+    }
+
+    internal static bool EmissionContextCleared =>
+        _typeAnalysis is null &&
+        _typeNamespaces is null &&
+        !_qualifyCurrentModuleTypes &&
+        _tagTypeNames is null &&
+        _namesOwnedInCSharp is null;
 
     /// <summary>
     /// Attribute stamped on every emitted type so IL-level coverage tools
@@ -24,7 +59,7 @@ public static class CommonEmitter
     /// generated C# lines the host never calls (boundary parsers, manifests).
     /// </summary>
     public const string CoverageExclusionAttribute =
-        "[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]";
+        "[" + EmittedFrameworkTypeNames.ExcludeFromCodeCoverageAttribute + "]";
 
     /// <summary>
     /// Escapes a string for safe embedding in a C# string literal. Beyond the
@@ -74,6 +109,8 @@ public static class CommonEmitter
     {
         if (OwnsANameThisTierMapped(trulicType))
             return trulicType;
+        if (string.Equals(trulicType, "Byte", StringComparison.Ordinal))
+            return "byte";
 
         return TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType) switch
         {
@@ -85,6 +122,12 @@ public static class CommonEmitter
             "Trulic.Runtime.Collation" => EmittedTypeNames.Collation,
             "Trulic.Runtime.DayOfWeek" => EmittedTypeNames.DayOfWeek,
             "Trulic.Runtime.Zone" => EmittedTypeNames.Zone,
+            "Guid" or "System.Guid" => EmittedFrameworkTypeNames.Guid,
+            "DateTimeOffset" or "System.DateTimeOffset" => EmittedFrameworkTypeNames.DateTimeOffset,
+            "DateTime" or "System.DateTime" => EmittedFrameworkTypeNames.DateTime,
+            "DateOnly" or "System.DateOnly" => EmittedFrameworkTypeNames.DateOnly,
+            "TimeOnly" or "System.TimeOnly" => EmittedFrameworkTypeNames.TimeOnly,
+            "TimeSpan" or "System.TimeSpan" => EmittedFrameworkTypeNames.TimeSpan,
             var mapped => mapped,
         };
     }
@@ -172,7 +215,7 @@ public static class CommonEmitter
     private static readonly System.Collections.Generic.Dictionary<string, string> StringLiteralScalars =
         new(System.StringComparer.Ordinal)
         {
-            ["Uuid"] = "new Guid({0})",
+            ["Uuid"] = $"new {EmittedFrameworkTypeNames.Guid}({{0}})",
             // The literal has already been refused unless it carries its own
             // offset (TRULIC2105), so `AssumeUniversal` never applies and no
             // zone comes from the machine. `AdjustToUniversal` puts the value at
@@ -185,15 +228,15 @@ public static class CommonEmitter
             // because analysis is the gate: no literal reaches here without
             // matching the zoned set. It must not be read as the accepted-format
             // rule.
-            ["Instant"] = "DateTimeOffset.Parse({0}, " + InvariantCulture + ", {1})",
+            ["Instant"] = EmittedFrameworkTypeNames.DateTimeOffset + ".Parse({0}, " + InvariantCulture + ", {1})",
             // A `DateTime` names a `Date` and a `Time` and no zone, so it
             // parses under `DateTimeStyles.None`. No style flag reads the
             // machine, and the value keeps `DateTimeKind.Unspecified`.
             // TRULIC2109 refuses a literal that carries a zone.
-            ["DateTime"] = "System.DateTime.Parse({0}, " + InvariantCulture
-                + ", System.Globalization.DateTimeStyles.None)",
-            ["Date"] = "DateOnly.Parse({0}, " + InvariantCulture + ")",
-            ["Time"] = "TimeOnly.Parse({0}, " + InvariantCulture + ")",
+            ["DateTime"] = EmittedFrameworkTypeNames.DateTime + ".Parse({0}, " + InvariantCulture
+                + ", " + EmittedFrameworkTypeNames.DateTimeStyles + ".None)",
+            ["Date"] = EmittedFrameworkTypeNames.DateOnly + ".Parse({0}, " + InvariantCulture + ")",
+            ["Time"] = EmittedFrameworkTypeNames.TimeOnly + ".Parse({0}, " + InvariantCulture + ")",
             // The one row whose parse is EXACTLY the accepted set. The literal
             // rule and the boundary parser both call this method. No text
             // reaches a TimeSpan through a looser reading.
@@ -201,7 +244,7 @@ public static class CommonEmitter
             ["Collation"] = EmittedTypeNames.Collation + ".For({0})",
         };
 
-    private const string InvariantCulture = "System.Globalization.CultureInfo.InvariantCulture";
+    private const string InvariantCulture = EmittedFrameworkTypeNames.InvariantCulture;
 
     /// <summary>
     /// The scalars a string literal spells. Published so a gate can DERIVE the
@@ -234,7 +277,7 @@ public static class CommonEmitter
     // Rendered once. The styles come from a `const`, and the render takes no
     // argument, so every call returned the same text.
     private static readonly string InstantStyles =
-        Analysis.HostInstantFormats.RenderCSharpStyles();
+        Analysis.HostInstantFormats.RenderCSharpStyles(EmittedFrameworkTypeNames.DateTimeStyles);
 
     /// <summary>
     /// Whether <paramref name="csType"/> is a host type the scalar ABI
@@ -242,9 +285,10 @@ public static class CommonEmitter
     /// vocabulary rather than restated, so a scalar that gains a row cannot be
     /// missed here.
     /// <para>
-    /// A name with no ABI row maps to itself, so it is not in this image. That
-    /// is what keeps <c>Byte</c> out. It is the difference between "this name
-    /// lowers to a host primitive" and "this name happens to spell one".
+    /// A name with no ABI row is not in this image. <c>Byte</c> remains outside
+    /// because its <c>byte</c> spelling is an emission concern in
+    /// <see cref="MapType"/>, not a scalar-fit policy row. The image distinguishes
+    /// a stated host mapping from a name that only needs a capture-proof C# spelling.
     /// </para>
     /// </summary>
     public static bool IsHostScalarType(string csType) =>
@@ -318,12 +362,18 @@ public static class CommonEmitter
     {
         string Recurse(TypeRef t) => ResolveType(t, context, qualifyUserHead);
 
-        // A type parameter owns its source spelling. Runtime qualification is
-        // a decision about a bound built-in, not a text rewrite over that name.
-        if (_typeAnalysis?.BindType(typeRef)?.Identity
-            is Analysis.BoundTypeIdentity.TypeParameter parameter)
+        // The binder owns identity. Emit that identity before consulting text
+        // mappings so imported declarations and same-spelled built-ins cannot
+        // capture one another.
+        if (_typeAnalysis?.BindType(typeRef) is { } bound)
         {
-            return parameter.Name;
+            return RenderBoundType(bound, moduleName =>
+                _typeNamespaces is not null
+                && _typeNamespaces.TryGetValue(moduleName, out var resolved)
+                    ? resolved
+                    : null,
+                _qualifyCurrentModuleTypes,
+                qualifyUserHead);
         }
 
         if (typeRef.Name == "Option" && typeRef.TypeArgs.Count == 1)
@@ -353,12 +403,82 @@ public static class CommonEmitter
         return baseName;
     }
 
+    /// <summary>Emits a type head resolved in the current module scope.</summary>
+    internal static string ResolveTypeName(string name) => ResolveType(TypeRef.Simple(name));
+
+    internal static TypeRef? ResolveMemberType(TypeRef ownerType, string memberName)
+    {
+        var owner = _typeAnalysis?.BindType(ownerType);
+        return owner is null ? null : _typeAnalysis!.MemberTypeOf(owner, memberName)?.Type;
+    }
+
+    /// <summary>
+    /// Adds every declared type identity reachable through an alias to an
+    /// emitted head-name map. This includes declared generic arguments of the
+    /// terminal type. The binder owns both the alias walk and each component's
+    /// module identity.
+    /// </summary>
+    internal static void AddAliasReachableDeclaredTypeNames(
+        IDictionary<string, string> names, TypeRef aliasType)
+    {
+        if (_typeAnalysis?.BindType(aliasType) is not { } bound)
+            return;
+
+        void Add(Analysis.BoundType type)
+        {
+            if (type.Identity is Analysis.BoundTypeIdentity.Declared declared
+                && !names.ContainsKey(declared.Name))
+            {
+                names[declared.Name] = ResolveDeclaredTypeName(declared.ModuleName, declared.Name);
+            }
+            foreach (var argument in type.TypeArguments)
+                Add(argument);
+        }
+
+        Add(bound);
+        if (_typeAnalysis.ResolveBaseType(bound) is { } resolved)
+        {
+            foreach (var hop in resolved.AliasPath)
+                Add(hop);
+            Add(resolved.Base);
+        }
+    }
+
+    /// <summary>Emits a declaration whose binder-owned module identity is known.</summary>
+    internal static string ResolveDeclaredTypeName(string moduleName, string name)
+    {
+        if (string.Equals(moduleName, Analysis.VariantDomains.BuiltInModule, StringComparison.Ordinal))
+            return MapType(name);
+        var emittedName = name;
+        if (_typeNamespaces is not null && _typeNamespaces.TryGetValue(moduleName, out var resolved))
+            return $"global::{resolved}.{emittedName}";
+        return $"global::{moduleName}.{emittedName}";
+    }
+
+    /// <summary>
+    /// Emits a declaration identity for the active output file. Domain files
+    /// retain local spellings; manifests and foreign declarations use their
+    /// explicit namespace.
+    /// </summary>
+    internal static string ResolveEmissionTypeName(string moduleName, string name) =>
+        !_qualifyCurrentModuleTypes
+        && string.Equals(moduleName, _typeAnalysis?.Module.Name, StringComparison.Ordinal)
+            ? ResolveTypeName(name)
+            : ResolveDeclaredTypeName(moduleName, name);
+
     internal static string ResolveBoundType(
         Analysis.BoundType type,
         Func<string, string?> declaringNamespace)
+        => RenderBoundType(type, declaringNamespace, qualifyCurrentModule: true, qualifyUserHead: null);
+
+    private static string RenderBoundType(
+        Analysis.BoundType type,
+        Func<string, string?> declaringNamespace,
+        bool qualifyCurrentModule,
+        Func<string, string?>? qualifyUserHead)
     {
         string Recurse(Analysis.BoundType argument) =>
-            ResolveBoundType(argument, declaringNamespace);
+            RenderBoundType(argument, declaringNamespace, qualifyCurrentModule, qualifyUserHead);
 
         var arguments = type.TypeArguments.Count == 0
             ? string.Empty
@@ -378,10 +498,31 @@ public static class CommonEmitter
             Analysis.BoundTypeIdentity.BuiltIn builtIn =>
                 MapType(builtIn.Name) + arguments,
             Analysis.BoundTypeIdentity.Declared declared =>
-                $"global::{declaringNamespace(declared.ModuleName) ?? declared.ModuleName}.{declared.Name}{arguments}",
-            Analysis.BoundTypeIdentity.TypeParameter parameter => parameter.Name + arguments,
+                RenderDeclaredType(type, declared, arguments, declaringNamespace, qualifyCurrentModule, qualifyUserHead),
+            Analysis.BoundTypeIdentity.TypeParameter parameter =>
+                (qualifyUserHead?.Invoke(parameter.Name) ?? parameter.Name) + arguments,
             _ => throw new InvalidOperationException("Unknown bound type identity."),
         };
+    }
+
+    private static string RenderDeclaredType(
+        Analysis.BoundType type,
+        Analysis.BoundTypeIdentity.Declared declared,
+        string arguments,
+        Func<string, string?> declaringNamespace,
+        bool qualifyCurrentModule,
+        Func<string, string?>? qualifyUserHead)
+    {
+        var emittedName = _typeAnalysis?.DeclarationOf(type)?.Declaration is TraitDecl
+                ? EmittedTypeNames.ForTrait(declared.Name)
+                : declared.Name;
+        var isCurrentModule = string.Equals(
+            declared.ModuleName, _typeAnalysis?.Module.Name, StringComparison.Ordinal);
+        if (!qualifyCurrentModule && isCurrentModule)
+            return (qualifyUserHead?.Invoke(declared.Name) ?? emittedName) + arguments;
+
+        var targetNamespace = declaringNamespace(declared.ModuleName) ?? declared.ModuleName;
+        return $"global::{targetNamespace}.{emittedName}{arguments}";
     }
 
     /// <summary>
@@ -392,8 +533,8 @@ public static class CommonEmitter
     /// </summary>
     public static string MapCapabilityType(string capability) => capability switch
     {
-        "Moment" => "DateTimeOffset",
-        "CauseId" => "Guid",
+        "Moment" => EmittedFrameworkTypeNames.DateTimeOffset,
+        "CauseId" => EmittedFrameworkTypeNames.Guid,
         "Collation" => EmittedTypeNames.Collation,
         _ => "object"
     };
@@ -539,7 +680,7 @@ public static class CommonEmitter
 
         var body = indent + "    ";
         var modifier = derived ? "protected override" : "private";
-        sb.AppendLine($"{indent}{modifier} bool PrintMembers(System.Text.StringBuilder builder)");
+        sb.AppendLine($"{indent}{modifier} bool PrintMembers({EmittedFrameworkTypeNames.StringBuilder} builder)");
         sb.AppendLine($"{indent}{{");
         for (var i = 0; i < members.Count; i++)
         {
@@ -682,7 +823,7 @@ public static class CommonEmitter
         var sb = new StringBuilder();
         foreach (var capability in capabilities)
         {
-            if (!string.Equals(MapCapabilityType(capability), "DateTimeOffset", StringComparison.Ordinal))
+            if (!string.Equals(MapCapabilityType(capability), EmittedFrameworkTypeNames.DateTimeOffset, StringComparison.Ordinal))
                 continue;
             var name = CapabilityReference(capability);
             sb.AppendLine($"{indent}{name} = {name}.ToUniversalTime();");
@@ -693,32 +834,22 @@ public static class CommonEmitter
     /// <summary>Standard using directives for generated files.</summary>
     public static string EmitUsings() =>
         """
-        using System;
-        using System.Collections.Generic;
-        using System.Collections.Immutable;
         using System.Linq;
         using Trulic.Runtime;
         """;
 
     /// <summary>
-    /// Wraps source in a file-scoped namespace. <paramref name="importedNamespaces"/>
-    /// adds a <c>using</c> directive per imported module so cross-module types
-    /// and the imported <c><![CDATA[<Module>Functions]]></c> classes resolve.
-    /// The <c>&lt;auto-generated/&gt;</c> header marks the file as generated so
-    /// the host compiler suppresses analyzer diagnostics on it (e.g. CS8019 for
-    /// an import <c>using</c> a given file happens not to reference).
+    /// Wraps source in a file-scoped namespace. The
+    /// <c>&lt;auto-generated/&gt;</c> header marks the file as generated so the
+    /// host compiler suppresses analyzer diagnostics on it.
     /// </summary>
-    public static string WrapInNamespace(
-        string ns, string body, IReadOnlyList<string>? importedNamespaces = null)
+    public static string WrapInNamespace(string ns, string body)
     {
-        var imports = importedNamespaces is { Count: > 0 }
-            ? string.Concat(importedNamespaces.Select(n => $"using {n};\n"))
-            : "";
         return $"""
         // <auto-generated/>
         #nullable enable
         {EmitUsings()}
-        {imports}
+
         namespace {ns};
 
         {body}
@@ -1095,7 +1226,10 @@ public static class CommonEmitter
 
             // The tag name is escaped so a tag named after a C# keyword still
             // emits a valid attribute usage.
-            var attrName = EscapeCSharpIdentifier(t.Name);
+            var attrName = _tagTypeNames is not null
+                && _tagTypeNames.TryGetValue(t.Name, out var resolvedTag)
+                    ? resolvedTag
+                    : EscapeCSharpIdentifier(t.Name);
             if (t.Args.Count == 0)
                 parts.Add($"[{target}: {attrName}]");
             else

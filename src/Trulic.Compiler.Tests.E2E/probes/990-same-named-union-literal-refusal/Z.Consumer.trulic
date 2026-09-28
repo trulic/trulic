@@ -6,19 +6,10 @@ import A.Lib { MkOff, SA }
 // literal rule reads THAT one — so `On { V: true }` over a library field
 // declared `Boolean` is refused as an `Integer`.
 //
-// The refusal is wrong about its reason and right about the outcome. The
-// EMITTER renders a variant pattern by the union's SIMPLE NAME, so it binds
-// `Status` in the emitting namespace: with the payload types AGREEING this same
-// shape is check-clean and CS8121 three times, identically at the merge base.
-// Refusing the arms is therefore the only thing keeping this program from
-// reaching Roslyn — an accident of scope, not a rule.
-//
-// #644's own fork decides it: qualify the emitted pattern by its declaring
-// module, or refuse at analysis. #691 is the keystone — both halves through one
-// owner — with #654 for the emitter half and #765 for the emitted static type
-// references. probes/644-hidden-base-same-named-union and
-// HiddenBaseUnionChainE2ETests state the mechanism; the remediation plan sizes
-// it Phase 2, "One binder, every consumer".
+// The refusal is wrong about its reason. Emission now qualifies the library's
+// union by its declaring module, so a consumer declaration cannot capture the
+// pattern owner. Literal typing still reads the payload type from the
+// consumer's same-named union; #691 and #1037 own that remaining analysis work.
 
 union Status {
   On(V: Integer)

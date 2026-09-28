@@ -64,7 +64,10 @@ public static class ProjectionEmitter
         // leave it untouched rather than silently widening the no-contract path.
         var needsSuccessReturnType = errorType is not null;
         if (needsSuccessReturnType)
+        {
             ExpressionEmitter.SetSuccessReturnType(TypeRef.Simple(stateType));
+            ExpressionEmitter.SetRejectsSourceName(decl.Rejects!.Name);
+        }
         try
         {
             foreach (var handler in decl.Handlers)
@@ -82,7 +85,10 @@ public static class ProjectionEmitter
         finally
         {
             if (needsSuccessReturnType)
+            {
                 ExpressionEmitter.SetSuccessReturnType(null);
+                ExpressionEmitter.SetRejectsSourceName(null);
+            }
         }
 
         sb.AppendLine("            default:");
@@ -109,9 +115,9 @@ public static class ProjectionEmitter
     private static void EmitReplay(
         StringBuilder sb, string stateType, string eventType, string? errorType, string stepType)
     {
-        sb.AppendLine($"    public static {stepType} Replay({stateType} state, IEnumerable<{eventType}> events)");
+        sb.AppendLine($"    public static {stepType} Replay({stateType} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events)");
         sb.AppendLine("    {");
-        sb.AppendLine("        if (events is null) throw new ArgumentNullException(nameof(events));");
+        sb.AppendLine($"        if (events is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(events));");
         sb.AppendLine($"        var __state = state;");
         sb.AppendLine($"        foreach (var __event in events)");
         sb.AppendLine("        {");
@@ -131,7 +137,7 @@ public static class ProjectionEmitter
         }
         sb.AppendLine("    }");
         sb.AppendLine();
-        sb.AppendLine($"    public static {stepType} Replay(IEnumerable<{eventType}> events) => Replay(Initial, events);");
+        sb.AppendLine($"    public static {stepType} Replay({EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events) => Replay(Initial, events);");
     }
 
     private static string EmitInitArgs(string stateTypeName, Block initBlock)

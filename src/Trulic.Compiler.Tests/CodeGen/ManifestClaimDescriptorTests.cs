@@ -32,7 +32,7 @@ public class ManifestClaimDescriptorTests
     }
 
     private const string FieldHeader =
-        "    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]";
+        "    public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]";
     private const string ClaimDescriptorConstruction = "new global::Trulic.Runtime.Verification.ClaimDescriptor(";
     private const string VerifyEntryConstruction = "new global::Trulic.Runtime.Verification.VerifyEntry(";
 
@@ -459,7 +459,7 @@ public class ManifestClaimDescriptorTests
 
         Assert.Equal(0, Occurrences(code, VerifyEntryConstruction));
         Assert.Contains(
-            "    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.VerifyEntry> VerifyEntries = new global::Trulic.Runtime.Verification.VerifyEntry[]\n    {\n    };",
+            "    public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.VerifyEntry> VerifyEntries = new global::Trulic.Runtime.Verification.VerifyEntry[]\n    {\n    };",
             code,
             StringComparison.Ordinal);
         Assert.Equal(

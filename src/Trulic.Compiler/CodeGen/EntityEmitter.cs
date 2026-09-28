@@ -17,8 +17,14 @@ public static class EntityEmitter
         IReadOnlyList<TraitDecl>? traits = null,
         IReadOnlyDictionary<string, TagDecl>? tagDecls = null,
         ParserEmitter.Registry? parserRegistry = null,
-        IReadOnlyList<CheckClause>? docChecks = null)
+        IReadOnlyList<CheckClause>? docChecks = null,
+        EmitContext? context = null)
     {
+        context ??= new EmitContext(
+            traits is null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : new HashSet<string>(traits.Select(t => t.Name), StringComparer.Ordinal),
+            tagDecls ?? new Dictionary<string, TagDecl>());
         var sb = new StringBuilder();
         var name = decl.Name;
         var typeParamStr = decl.TypeParams.Count > 0
@@ -34,7 +40,7 @@ public static class EntityEmitter
             }));
 
         // Base types (traits)
-        var baseTypes = decl.TraitImpls.Select(t => EmittedTypeNames.ForTrait(t.Name)).ToList();
+        var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t, context)).ToList();
         var baseClause = baseTypes.Count > 0
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
@@ -46,7 +52,7 @@ public static class EntityEmitter
         sb.AppendLine("{");
 
         // Explicit interface implementations for aliased trait fields
-        EmitAliasedTraitFields(sb, decl, traits);
+        EmitAliasedTraitFields(sb, decl, traits, context);
 
         // Identity-based equality overrides — skipped when identity resolution failed
         // (semantic analysis will have already reported a diagnostic). Falling back to
@@ -168,7 +174,7 @@ public static class EntityEmitter
     }
 
     private static void EmitAliasedTraitFields(
-        StringBuilder sb, EntityDecl decl, IReadOnlyList<TraitDecl>? traits)
+        StringBuilder sb, EntityDecl decl, IReadOnlyList<TraitDecl>? traits, EmitContext context)
     {
         if (traits is null || decl.ImplementBlocks.Count == 0)
             return;
@@ -189,16 +195,21 @@ public static class EntityEmitter
 
                 var csharpType = CommonEmitter.ResolveType(fieldType);
                 var sourcePath = string.Join(".", mapping.SourcePath);
-                sb.AppendLine($"    {csharpType} I{impl.TraitName}.{mapping.TraitField} => {sourcePath};");
+                var traitType = decl.TraitImpls.FirstOrDefault(t =>
+                    string.Equals(t.Name, impl.TraitName, StringComparison.Ordinal));
+                var traitName = traitType is null
+                    ? EmittedTypeNames.ForTrait(impl.TraitName)
+                    : CommonEmitter.ResolveType(traitType, context);
+                sb.AppendLine($"    {csharpType} {traitName}.{mapping.TraitField} => {sourcePath};");
             }
         }
     }
 
     private static void EmitValidateMethod(StringBuilder sb, EntityDecl decl)
     {
-        sb.AppendLine("    public IReadOnlyList<string> Validate()");
+        sb.AppendLine($"    public {EmittedFrameworkTypeNames.IReadOnlyList}<string> Validate()");
         sb.AppendLine("    {");
-        sb.AppendLine("        var errors = new List<string>();");
+        sb.AppendLine($"        var errors = new {EmittedFrameworkTypeNames.List}<string>();");
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);

@@ -181,7 +181,7 @@ public static class FunctionEmitter
             sb.AppendLine($"{indent}{{");
             sb.AppendLine($"{indent}    return {implName}({args});");
             sb.AppendLine($"{indent}}}");
-            sb.AppendLine($"{indent}catch (Exception __ex)");
+            sb.AppendLine($"{indent}catch ({EmittedFrameworkTypeNames.Exception} __ex)");
             sb.AppendLine($"{indent}{{");
             sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Error<{successType}, {resolvedErrorType}>({resolvedErrorType}.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
             sb.AppendLine($"{indent}}}");
@@ -193,7 +193,7 @@ public static class FunctionEmitter
         sb.AppendLine($"{indent}{{");
         sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({implName}({args}));");
         sb.AppendLine($"{indent}}}");
-        sb.AppendLine($"{indent}catch (Exception __ex)");
+        sb.AppendLine($"{indent}catch ({EmittedFrameworkTypeNames.Exception} __ex)");
         sb.AppendLine($"{indent}{{");
         sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Error<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({EmittedTypeNames.ExternFault}.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
         sb.AppendLine($"{indent}}}");
@@ -297,7 +297,7 @@ public static class FunctionEmitter
 
         if (emitsType is not null)
         {
-            sb.AppendLine($"{indent}var __intents = new List<{EmittedTypeNames.IDomainIntent}>();");
+            sb.AppendLine($"{indent}var __intents = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}>();");
         }
 
         string? resultReturnType = null;

@@ -617,10 +617,11 @@ public class PartialPatternCoverageTests
     /// The whole diagnostic set is asserted, not three absences: this program is
     /// REFUSED, because literal typing reads <c>On.V</c> in the consuming scope
     /// and finds the consumer's <c>Integer</c>. That refusal is not this rule's
-    /// and is not corrected here — the emitter renders a variant pattern by the
-    /// union's simple name, so accepting these arms would emit C# that does not
-    /// build (#644, #691). <c>probes/990-same-named-union-literal-refusal</c>
-    /// records it, and §4.7.6's "does not fix" row states the mechanism.
+    /// and is not corrected here. The emitter now qualifies the binder-resolved
+    /// union, while literal typing still lacks the payload declaration's bound
+    /// identity (#691, #1037).
+    /// <c>probes/990-same-named-union-literal-refusal</c> records it, and
+    /// §4.7.6 states the remaining mechanism.
     /// </para>
     /// </summary>
     [Fact]

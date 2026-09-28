@@ -275,12 +275,12 @@ public class ShadowedAliasTerminalE2ETests
     }
 
     /// <summary>
-    /// The reservation gate now rejects this alias as TRULIC2003. The emitter
-    /// residual stays pinned because the invalid declaration remains available
-    /// to later analysis and code generation for stable diagnostics.
+    /// The reservation gate rejects this alias as TRULIC2003. The invalid
+    /// declaration remains available to later analysis and code generation,
+    /// where its bound identity must still emit consistently.
     /// </summary>
     [Fact]
-    public void TheRejectedShadowingFixture_StillPinsTheEmitterResidual()
+    public void TheRejectedShadowingFixture_StillEmitsItsBoundIdentity()
     {
         var modules = new[]
         {
@@ -300,13 +300,7 @@ public class ShadowedAliasTerminalE2ETests
 
         var (assembly, errors) = EmitAndCompile(modules);
 
-        Assert.Null(assembly);
-        // CS0030 joined the set when alias structs gained chain conversions
-        // (#641 round): `Flag`'s direct base is SPELLED `bool` by the emitter
-        // (the built-in mapping ignores the shadowing declaration — the #653
-        // incoherence itself), so the added `long → Flag` conversion casts
-        // `long` to `bool` on the way through. Same defect, one more face; the
-        // fix remains the analyzer refusal #653 tracks.
-        Assert.Equal(["CS0030", "CS1061", "CS1503"], errors);
+        Assert.NotNull(assembly);
+        Assert.Empty(errors);
     }
 }

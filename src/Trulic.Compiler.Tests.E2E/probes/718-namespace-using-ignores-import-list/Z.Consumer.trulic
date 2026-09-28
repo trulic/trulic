@@ -11,9 +11,8 @@
 // The caller's channel is IMPORTED rather than declared, which is what makes
 // the emitted name ambiguous — a locally declared E would win in C# too.
 //
-// The fix is emit-namespace modelling: the emitter must qualify, or emit a
-// `using ... =` alias per admitted name, rather than opening the whole
-// namespace. Tracked as #719; this file holds the classification.
+// The emitter qualifies the admitted declaration from binder identity, so the
+// selectively hidden namesake cannot capture the generated C# type.
 module Z.Consumer
 
 import Probe.Noise { Marker }

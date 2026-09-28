@@ -299,11 +299,11 @@ position/tag/field | invariant-violation [CS0246]
 position/tag/parameter | invariant-violation [CS0246, CS1503]
 position/tag/return | invariant-violation [CS0246, CS1503]
 position/tag/variant-payload | invariant-violation [CS0246]
-position/trait/container-element | invariant-violation [CS0246]
-position/trait/field | invariant-violation [CS0246]
+position/trait/container-element | clean
+position/trait/field | clean
 position/trait/parameter | clean
 position/trait/return | clean
-position/trait/variant-payload | invariant-violation [CS0246]
+position/trait/variant-payload | clean
 position/union/container-element | clean
 position/union/field | clean
 position/union/parameter | clean

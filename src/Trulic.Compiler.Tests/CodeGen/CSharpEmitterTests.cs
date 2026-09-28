@@ -207,7 +207,7 @@ public class CSharpEmitterTests
             type Money: Decimal
             """);
 
-        Assert.Contains("using System;", combined);
+        Assert.DoesNotContain("using System;", combined);
         Assert.Contains("using Trulic.Runtime;", combined);
     }
 
@@ -327,8 +327,8 @@ public class CSharpEmitterTests
               }
             }
             """);
-        Assert.Contains("new Guid(", output);
-        Assert.Contains("DateTimeOffset.Parse(", output);
+        Assert.Contains("new global::System.Guid(", output);
+        Assert.Contains("global::System.DateTimeOffset.Parse(", output);
         Assert.Contains("new byte[]", output);
     }
 
@@ -707,11 +707,11 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void Trait_EmittedOnceInDeclaringModule_AndResolvedViaUsingsByImplementers()
+    public void Trait_EmittedOnceInDeclaringModule_AndQualifiedByImplementers()
     {
         // A trait interface is emitted exactly once — by its declaring module,
         // into that module's namespace. Modules that implement or reference the
-        // trait get it through their import usings, so one trait is one CLR
+        // trait get its qualified declaration identity, so one trait is one CLR
         // type across the whole compilation (#255: the previous per-namespace
         // duplication broke compilation for modules that didn't import the
         // trait's type dependencies, and made cross-module trait polymorphism
@@ -747,7 +747,7 @@ public class CSharpEmitterTests
         var declaringTraitFile = CSharpEmitter.Emit(traitsModule, allModules)
             .Single(o => o.HintName == "IBillable.g.cs").SourceText;
         Assert.Contains("namespace Lib.Traits;", declaringTraitFile);
-        Assert.Contains("using Lib.Types;", declaringTraitFile);
+        Assert.DoesNotContain("using Lib.Types;", declaringTraitFile);
 
         // No other module emits a copy — including modules that implement the
         // trait and modules that never reference it.
@@ -759,8 +759,8 @@ public class CSharpEmitterTests
         // the using that resolves it.
         var invoiceFile = CSharpEmitter.Emit(consumer, allModules)
             .Single(o => o.HintName == "Invoice.g.cs").SourceText;
-        Assert.Contains(": IBillable", invoiceFile);
-        Assert.Contains("using Lib.Traits;", invoiceFile);
+        Assert.Contains(": global::Lib.Traits.IBillable", invoiceFile);
+        Assert.DoesNotContain("using Lib.Traits;", invoiceFile);
     }
 
     [Fact]
@@ -828,7 +828,7 @@ public class CSharpEmitterTests
         var output = string.Join("\n",
             CSharpEmitter.Emit(consumer, [shared, consumer]).Select(o => o.SourceText));
 
-        Assert.Contains("Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
+        Assert.Contains("global::Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
         // Neither the unqualified name nor the import alias may survive.
         Assert.DoesNotContain("Shared.Clamp", output);
         Assert.DoesNotContain("return Clamp(", output);
@@ -894,7 +894,7 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void ImportedModuleWithConfigPrefix_UsingAndQualifiersUseResolvedNamespace()
+    public void ImportedModuleWithConfigPrefix_QualifiersUseResolvedNamespace()
     {
         var shared = TrulicParser.Parse("""
             module Lib.Shared
@@ -920,8 +920,8 @@ public class CSharpEmitterTests
         // The using directive and the qualified Functions reference must both
         // target the imported module's *resolved* emit namespace (the config
         // prefix folded onto the imported module name).
-        Assert.Contains("using Acme.Lib.Shared;", output);
-        Assert.Contains("Acme.Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
+        Assert.DoesNotContain("using Acme.Lib.Shared;", output);
+        Assert.Contains("global::Acme.Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
         Assert.DoesNotContain("using Lib.Shared;", output);
     }
 
@@ -951,8 +951,8 @@ public class CSharpEmitterTests
                 .Select(o => o.SourceText));
 
         Assert.Contains("namespace Acme.App.Consumer;", output);
-        Assert.Contains("using Acme.Lib.Shared;", output);
-        Assert.Contains("Acme.Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
+        Assert.DoesNotContain("using Acme.Lib.Shared;", output);
+        Assert.Contains("global::Acme.Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
     }
 
     [Fact]
@@ -990,11 +990,10 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void ImportedModule_EmitsUsingDirective()
+    public void ImportedModule_EmitsNoNamespaceUsing()
     {
-        // Imported types resolve through a `using` directive for the imported
-        // module's namespace; the same directive makes the imported
-        // `<Module>Functions` classes visible.
+        // Imported declarations resolve through their qualified owner. No
+        // imported module namespace is opened for ambient lookup.
         var consumer = TrulicParser.Parse("""
             module App.Consumer
 
@@ -1006,7 +1005,7 @@ public class CSharpEmitterTests
         var output = string.Join("\n",
             CSharpEmitter.Emit(consumer).Select(o => o.SourceText));
 
-        Assert.Contains("using Lib.Shared;", output);
+        Assert.DoesNotContain("using Lib.Shared;", output);
     }
 
     [Fact]

@@ -318,8 +318,8 @@ public class EntityEmitterTests
             }
             """);
 
-        Assert.Contains("public IReadOnlyList<string> Validate()", code);
-        Assert.Contains("var errors = new List<string>();", code);
+        Assert.Contains("public global::System.Collections.Generic.IReadOnlyList<string> Validate()", code);
+        Assert.Contains("var errors = new global::System.Collections.Generic.List<string>();", code);
         Assert.Contains("Order name must not be empty", code);
         Assert.Contains("Order Id must be set", code);
         Assert.Contains("return errors;", code);

@@ -40,7 +40,7 @@ public static class TypeEmitter
         sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl, docChecks)));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public readonly record struct {name}(");
-        sb.AppendLine($"    {baseType} Value) : IComparable<{name}>");
+        sb.AppendLine($"    {baseType} Value) : {EmittedFrameworkTypeNames.IComparable}<{name}>");
         sb.AppendLine("{");
 
         // The alias's single member is its ingress. Ordinary aliases route
@@ -79,7 +79,7 @@ public static class TypeEmitter
             sb.AppendLine($"    public static implicit operator {name}({baseType} value)");
             sb.AppendLine("    {");
             sb.AppendLine("        if (!Validate(value))");
-            sb.AppendLine("            throw new ArgumentException(");
+            sb.AppendLine($"            throw new {EmittedFrameworkTypeNames.ArgumentException}(");
             sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}\", nameof(value));");
             sb.AppendLine($"        return new {name}(value);");
             sb.AppendLine("    }");

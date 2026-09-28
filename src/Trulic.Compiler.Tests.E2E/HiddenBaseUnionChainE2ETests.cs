@@ -31,18 +31,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>AliasChainDepthAgreementTests</c> pins both directions at the analyzer.
 /// </para>
 /// <para>
-/// WHAT THIS SUITE ADDS, and it is a decline rather than a round-trip: the
-/// shape ANALYSES clean and does not EMIT, for a reason that is not the
-/// same-named union. The consumer cannot spell the hidden union, so
-/// no <c>using</c> for its module is written, and the emitter names a variant
-/// pattern <c>Union.Variants.Variant</c> with no module qualification. The
-/// control below removes <c>P.Other</c> entirely and the emit fails just as
-/// hard, in the other direction — so the same-named union changes WHICH C#
-/// error, never whether there is one. That is the family
-/// <c>ForeignModulePrefixE2ETests</c> and probes <c>592-foreign-module-qualifier</c>
-/// / <c>592-prefix-owner-pair</c> hold, filed as
-/// <c>probes/644-hidden-base-same-named-union</c> rather than absorbed — a
-/// FACE of #644, not a separate issue.
+/// WHAT THIS SUITE ADDS: the shape analyses clean and emits the hidden base
+/// union by its declaring namespace. A visible same-named union cannot capture
+/// that bound identity.
 /// </para>
 /// <para>
 /// STATED SO NOBODY RELIES ON IT WRONGLY: reverting the fallback's scope
@@ -51,8 +42,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// fallback, and the pin for the fix itself is
 /// <c>AliasChainDepthAgreementTests</c>, which calls each entry point
 /// directly. Measured by reverting, not assumed. What this suite pins is the
-/// pipeline's verdict on the same program, the emit residual behind it, and
-/// the executing twin below.
+/// pipeline's verdict on the same program and the executing twin below.
 /// </para>
 /// <para>
 /// So the divergence is a <c>compile check</c> defect over programs that do
@@ -183,28 +173,17 @@ public class HiddenBaseUnionChainE2ETests
     }
 
     /// <summary>
-    /// The residual, pinned by its WHOLE id set in both configurations so it
-    /// cannot drift silently, and so the two rows read as one statement: the
-    /// same-named union changes which C# error the missing module qualification
-    /// produces, not whether it produces one.
-    /// <list type="table">
-    ///   <item><term>same-named union present</term><description><c>CS8121</c> —
-    ///   the bare <c>Status</c> in the emitted arm binds to <c>P.Other</c>'s
-    ///   union via its <c>using</c>, and the unwrapped subject is
-    ///   <c>P.Base</c>'s</description></item>
-    ///   <item><term>absent (control)</term><description><c>CS0103</c> +
-    ///   <c>CS0246</c> — no <c>using</c> writes <c>Status</c> into scope at
-    ///   all</description></item>
-    /// </list>
+    /// Both configurations emit the hidden base by identity. The same-named
+    /// visible union and the no-collision control therefore compile alike.
     /// </summary>
     [Fact]
-    public void TheEmitResidual_IsTheMissingModuleQualification_NotTheSameNamedUnion()
+    public void TheHiddenBaseUnion_EmitsByDeclaringIdentity()
     {
         var (withUnion, withUnionPaths) = Fixture(withSameNamedUnion: true);
         var (control, controlPaths) = Fixture(withSameNamedUnion: false);
 
-        Assert.Equal(["CS8121"], RoslynErrorIds(withUnion, withUnionPaths));
-        Assert.Equal(["CS0103", "CS0246"], RoslynErrorIds(control, controlPaths));
+        Assert.Empty(RoslynErrorIds(withUnion, withUnionPaths));
+        Assert.Empty(RoslynErrorIds(control, controlPaths));
     }
 
     /// <summary>

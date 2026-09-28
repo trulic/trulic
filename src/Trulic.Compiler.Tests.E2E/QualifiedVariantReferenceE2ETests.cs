@@ -216,7 +216,7 @@ public class QualifiedVariantReferenceE2ETests
     /// </summary>
     [Theory]
     [MemberData(nameof(Qualifiers))]
-    public void QualifierNeverSurvivesIntoEmittedCode(
+    public void QualifiedReferencesUseTheDeclaringNamespace(
         string label, string importClause, string qualifier)
     {
         if (qualifier.Length == 0) return;
@@ -224,10 +224,15 @@ public class QualifiedVariantReferenceE2ETests
         foreach (var file in EmitAll(ParseAndAnalyze(importClause, qualifier)))
         {
             var code = CodeOnly([file]);
-            Assert.False(code.Contains(qualifier + "SharedError", StringComparison.Ordinal),
-                $"The '{label}' qualifier survived into {file.HintName}:\n{code}");
-            Assert.False(code.Contains(qualifier + "Ev.", StringComparison.Ordinal),
-                $"The '{label}' qualifier survived into {file.HintName}:\n{code}");
+            if (!code.Contains("namespace Probe.App", StringComparison.Ordinal))
+                continue;
+            if (code.Contains("SharedError", StringComparison.Ordinal))
+                Assert.True(code.Contains("global::Probe.Lib.SharedError", StringComparison.Ordinal),
+                    $"The '{label}' spelling did not resolve SharedError to its declaring namespace in {file.HintName}.");
+            if (code.Contains("Ev.", StringComparison.Ordinal))
+                Assert.Contains("global::Probe.Lib.Ev.", code, StringComparison.Ordinal);
+            if (qualifier == "L.")
+                Assert.DoesNotContain("L.", code, StringComparison.Ordinal);
         }
     }
 
@@ -248,7 +253,7 @@ public class QualifiedVariantReferenceE2ETests
         var manifest = string.Join(
             "\n", modules.SelectMany(m => ManifestEmitter.Emit(m, modules)).Select(o => o.SourceText));
 
-        Assert.Contains("__result.Error is not SharedError.Variants.Boom", manifest, StringComparison.Ordinal);
+        Assert.Contains("__result.Error is not global::Probe.Lib.SharedError.Variants.Boom", manifest, StringComparison.Ordinal);
         Assert.DoesNotContain("L.SharedError", manifest, StringComparison.Ordinal);
     }
 
@@ -288,6 +293,101 @@ public class QualifiedVariantReferenceE2ETests
         Assert.Equal("Boom", error.GetType().Name);
     }
 
+    /// <summary>
+    /// The review subcube crosses three binder scopes (parameter, collection
+    /// lambda, match payload) with the value-headed reading and retains one
+    /// declaration-headed control. The declaration arrives through a selective
+    /// import and a configured emit namespace, so the wrong branch has an
+    /// observable <c>global::Acme.Probe.Lib.Entry</c> spelling. The qualifier
+    /// spelling axis remains covered by <see cref="Qualifiers"/>; unfiltered
+    /// import parity remains covered by the five-cell import-order fixture.
+    /// </summary>
+    [Fact]
+    public void ValueHeadSharingADeclaredTypeName_RemainsAValuePath()
+    {
+        var lib = TrulicParser.Parse("""
+            module Probe.Lib
+            shape Entry {
+              Value: Integer
+              example Sample { Value: 11 }
+            }
+            """);
+        var app = TrulicParser.Parse("""
+            module Probe.App
+            import Probe.Lib { Entry }
+
+            union Holder { One(Value: Entry) }
+
+            pure Read(Entry: Entry): Integer
+              verify "parameter value path" { (Entry { Value: 7 }) is 7 }
+            {
+              return Entry.Value;
+            }
+
+            pure ReadLambda(entries: List<Entry>): List<Integer>
+              verify "lambda value path" { ([Entry { Value: 7 }]) is [7] }
+            {
+              return entries.map(Entry => Entry.Value);
+            }
+
+            pure ReadPattern(holder: Holder): Integer
+              verify "pattern value path" { (Holder.One(Entry { Value: 7 })) is 7 }
+            {
+              return match holder {
+                One(Entry) => Entry.Value
+              };
+            }
+
+            pure ReadStatic(): Integer
+              verify "static declaration path" { () is 11 }
+            {
+              return Entry.Sample.Value;
+            }
+            """);
+        IReadOnlyList<ModuleDecl> modules = [lib, app];
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.Empty(errors);
+
+        var config = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            NamespacePrefix = "Acme",
+        };
+        var emitted = EmitAll(modules, config);
+        var appCode = string.Join("\n", emitted
+            .Where(file => file.SourceText.Contains("namespace Acme.Probe.App", StringComparison.Ordinal))
+            .Select(file => file.SourceText));
+        var appFunctions = Assert.Single(emitted, file =>
+            file.HintName == "AppFunctions.g.cs"
+            && file.SourceText.Contains("namespace Acme.Probe.App;", StringComparison.Ordinal));
+        Assert.Contains("return Entry.Value;", appCode, StringComparison.Ordinal);
+        Assert.Contains("Entry => Entry.Value", appCode, StringComparison.Ordinal);
+        Assert.Contains("return global::Acme.Probe.Lib.Entry.Sample.Value;", appCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("global::Acme.Probe.Lib.Entry.Value", appCode, StringComparison.Ordinal);
+        Assert.Equal(3, appFunctions.SourceText.Split(
+            ["Entry.Value"], StringSplitOptions.None).Length - 1);
+        Assert.Equal(1, appFunctions.SourceText.Split(
+            ["global::Acme.Probe.Lib.Entry.Sample.Value"], StringSplitOptions.None).Length - 1);
+
+        var compilation = CSharpCompilation.Create(
+            "ValueHead_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            RoslynReferences.NrtStrictOptions);
+        using var stream = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(
+            compilation, stream, emitted, "value-headed declared-name collision");
+        stream.Position = 0;
+        var entries = EmittedManifest.EntriesIn(Assembly.Load(stream.ToArray()));
+        Assert.Equal(4, entries.Count);
+        foreach (var entry in entries)
+        {
+            var context = new RecordingRunContext();
+            entry.Run(context);
+            Assert.Equal(VerifyOutcome.Pass, context.Outcome);
+        }
+    }
+
     // -----------------------------------------------------------------------
 
     private static IReadOnlyList<ModuleDecl> ParseAndAnalyze(string importClause, string qualifier)
@@ -306,13 +406,15 @@ public class QualifiedVariantReferenceE2ETests
         return modules;
     }
 
-    private static List<(string HintName, string SourceText)> EmitAll(IReadOnlyList<ModuleDecl> modules)
+    private static List<(string HintName, string SourceText)> EmitAll(
+        IReadOnlyList<ModuleDecl> modules,
+        Trulic.Compiler.Config.TrulicProjectConfig? config = null)
     {
         var emitted = new List<(string HintName, string SourceText)>();
         foreach (var module in modules)
         {
-            emitted.AddRange(CSharpEmitter.Emit(module, modules));
-            emitted.AddRange(ManifestEmitter.Emit(module, modules));
+            emitted.AddRange(CSharpEmitter.Emit(module, modules, config: config));
+            emitted.AddRange(ManifestEmitter.Emit(module, modules, config: config));
         }
         Assert.NotEmpty(emitted);
         return emitted;

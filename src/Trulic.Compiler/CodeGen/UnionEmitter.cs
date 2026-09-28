@@ -37,7 +37,7 @@ public static class UnionEmitter
         sb.Append(CommonEmitter.EmitXmlDocWithRemarks(doc, BuildRemarks(variants)));
         var baseTypes = new List<string>();
         if (isDomainEvent) baseTypes.Add(EmittedTypeNames.IDomainEvent);
-        baseTypes.Add($"global::System.IComparable<{name}{typeParamStr}>");
+        baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
         var baseList = $" : {string.Join(", ", baseTypes)}";
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public abstract record {name}{typeParamStr}{baseList}");
@@ -127,19 +127,19 @@ public static class UnionEmitter
         StringBuilder sb, string typeName, IReadOnlyList<UnionVariant> variants)
     {
         sb.AppendLine();
-        sb.AppendLine($"    int global::System.IComparable<{typeName}>.CompareTo({typeName}? other)");
+        sb.AppendLine($"    int {EmittedFrameworkTypeNames.IComparable}<{typeName}>.CompareTo({typeName}? other)");
         sb.AppendLine("    {");
         sb.AppendLine("        if (other is null) return 1;");
         sb.AppendLine("        var leftRank = this switch");
         sb.AppendLine("        {");
         for (var i = 0; i < variants.Count; i++)
             sb.AppendLine($"            Variants.{variants[i].Name} _ => {i},");
-        sb.AppendLine("            _ => throw new InvalidOperationException()\n        };");
+        sb.AppendLine($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}()\n        }};");
         sb.AppendLine("        var rightRank = other switch");
         sb.AppendLine("        {");
         for (var i = 0; i < variants.Count; i++)
             sb.AppendLine($"            Variants.{variants[i].Name} _ => {i},");
-        sb.AppendLine("            _ => throw new InvalidOperationException()\n        };");
+        sb.AppendLine($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}()\n        }};");
         sb.AppendLine("        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;");
         sb.AppendLine("        return (this, other) switch");
         sb.AppendLine("        {");

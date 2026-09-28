@@ -87,6 +87,13 @@ public static class CSharpEmitter
         // emission only. Applied here (never on the analysis / verification /
         // docs ASTs) so only the emitted C# sees the decorated names.
         module = Analysis.Binding.MatchBindingShadowRenamer.RewriteModule(module);
+        var emissionScope = (allModules ?? [module])
+            .Where(candidate => !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))
+            .Prepend(module)
+            .ToList();
+        var emissionAnalysis = Analysis.ModuleAnalysis.Build(module, emissionScope);
+        ExpressionEmitter.SetValueHeadedQualifiedNames(
+            Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, emissionAnalysis));
         // #502: register every visible shape/entity's fields so construct
         // expressions coerce field values to their declared types (first
         // declaration wins on a cross-module name collision, matching the tag
@@ -131,13 +138,45 @@ public static class CSharpEmitter
                 module, Analysis.UfcsRewriter.BuildModuleLookup(allModules ?? [module]));
         ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
-        CommonEmitter.SetTypeAnalysis(sourceAnalysis);
+        CommonEmitter.SetTypeAnalysis(emissionAnalysis, boundTypeNamespaces);
         // #645: register the module's OWN type aliases, so a value entering a
         // multi-hop chain gets each hop's conversion spelled out. Local only —
         // an intermediate hop is written into this module's file, and only a
         // local declaration is guaranteed to be what that spelling denotes
         // there.
         ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
+        var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
+                module, allModules, lookupForNamespaces)
+            .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)
+            .GroupBy(entry => entry.Decl switch
+            {
+                TypeAliasDecl alias => alias.Name,
+                ShapeDecl shape => shape.Name,
+                EntityDecl entity => entity.Name,
+                _ => string.Empty,
+            }, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => CommonEmitter.ResolveTypeName(group.Key),
+                StringComparer.Ordinal);
+        foreach (var aliasName in UfcsRewriter.VisibleDeclarations(
+                     module, allModules, lookupForNamespaces)
+                 .Where(entry => entry.Decl is TypeAliasDecl)
+                 .Select(entry => ((TypeAliasDecl)entry.Decl).Name)
+                 .Distinct(StringComparer.Ordinal))
+        {
+            CommonEmitter.AddAliasReachableDeclaredTypeNames(
+                visibleDeclaredTypes, TypeRef.Simple(aliasName));
+        }
+        ExpressionEmitter.SetDeclaredTypeNames(visibleDeclaredTypes);
+        ExpressionEmitter.SetAliasConstructorNames(
+            UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces)
+                .Where(entry => entry.Decl is TypeAliasDecl)
+                .GroupBy(entry => ((TypeAliasDecl)entry.Decl).Name, StringComparer.Ordinal)
+                .ToDictionary(
+                    group => group.Key,
+                    group => CommonEmitter.ResolveTypeName(group.Key),
+                    StringComparer.Ordinal));
         // ADR-0013: register every union/error variant VISIBLE to this module —
         // itself plus its imports, not the whole project. Two modules can
         // legitimately declare a same-named union with a different payload order;
@@ -150,7 +189,13 @@ public static class CSharpEmitter
                 if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
                     && !ReferenceEquals(imported, module))
                     variantScopeModules.Add(imported);
-        ExpressionEmitter.SetVariantScope(variantScopeModules);
+        var variantModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        var variantIndex = ExpressionEmitter.SetVariantScope(
+            Analysis.VariantDomains.BuildIndex(module, variantModules, lookupForNamespaces),
+            Analysis.VariantDomains.BuildIndex(variantModules),
+            variantScopeModules);
+        ExpressionEmitter.SetVariantOwnerCSharpNames(
+            ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
         // #593: an import qualifier (alias / module short name / full module
         // path) names a Trulic module, which has no C# counterpart — register
         // what each spelling brings into scope so a qualified reference lowers
@@ -177,24 +222,8 @@ public static class CSharpEmitter
         // else trulic.json namespace_prefix, else the module name unchanged.
         var ns = EmitNamespaceResolver.Resolve(module, config);
 
-        // Imported modules become C# namespaces; emit a `using` for each so
-        // imported types (and the `<Module>Functions` classes that imported
-        // functions resolve through) are visible in this module's files.
-        // Each directive targets the imported module's *resolved* emit
-        // namespace; an import whose module isn't in the compilation falls
-        // back to the module path (today's behavior for unresolved imports).
-        // An import that co-locates into this module's own emit namespace
-        // needs no using at all.
-        var importNamespaces = module.Imports
-            .Select(i => i.ModulePath)
-            .Where(p => !string.Equals(p, module.Name, StringComparison.Ordinal))
-            .Select(p => ResolveImportedNamespace(p, lookupForNamespaces, config))
-            .Where(resolved => !string.Equals(resolved, ns, StringComparison.Ordinal))
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-
         string Wrap(string body) =>
-            CommonEmitter.WrapInNamespace(ns, body, importNamespaces);
+            CommonEmitter.WrapInNamespace(ns, body);
 
         // Collect all declarations by type
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
@@ -205,6 +234,20 @@ public static class CSharpEmitter
         var traitSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var traits = traitSource.SelectMany(m => m.Declarations.OfType<TraitDecl>()).ToList();
         var emitContext = EmitContext.Build(traitSource);
+        var tagTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([module]);
+        foreach (var tagName in emitContext.TagDecls.Keys)
+        {
+            var declaring = VariantDomains.TypeDeclaringModule(module, tagName, moduleLookupForTags);
+            if (declaring is null)
+                continue;
+            var emittedTag = EmittedTypeNames.ForTag(tagName);
+            var declaringNamespace = EmitNamespaceResolver.Resolve(declaring, config);
+            tagTypeNames[tagName] = string.Equals(declaring.Name, module.Name, StringComparison.Ordinal)
+                ? emittedTag
+                : $"global::{declaringNamespace}.{emittedTag}";
+        }
+        CommonEmitter.SetTagTypeNames(tagTypeNames);
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         // Registry of all visible parseable types so a field whose type is
         // imported still resolves to the right parser (#269/#270).
@@ -262,8 +305,8 @@ public static class CSharpEmitter
 
         // Emit this module's own traits as interfaces — exactly once, in the
         // declaring module's namespace. Modules that implement or reference an
-        // imported trait resolve the single interface through their import
-        // usings, like any other imported type. (Emitting every visible trait
+        // imported trait resolve the single interface through its bound
+        // declaration identity. (Emitting every visible trait
         // into every module's namespace — the previous behavior — both broke
         // compilation when a module didn't import the trait's type
         // dependencies, and split one trait into N incompatible CLR types,
@@ -318,7 +361,7 @@ public static class CSharpEmitter
         foreach (var decl in shapes)
         {
             var sb = new StringBuilder();
-            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name)));
+            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name), emitContext));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -342,7 +385,7 @@ public static class CSharpEmitter
 
             var sb = new StringBuilder();
             sb.Append(EntityEmitter.Emit(
-                decl, identityFields, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name)));
+                decl, identityFields, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name), emitContext));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -468,22 +511,6 @@ public static class CSharpEmitter
     }
 
     /// <summary>
-    /// Resolves the C# namespace a <c>using</c> directive (or qualified
-    /// reference) for the imported module path must target: the imported
-    /// module's resolved emit namespace when the module is part of the
-    /// compilation, else the module path verbatim.
-    /// </summary>
-    private static string ResolveImportedNamespace(
-        string modulePath,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-        TrulicProjectConfig? config)
-    {
-        return moduleLookup is not null && moduleLookup.TryGetValue(modulePath, out var imported)
-            ? EmitNamespaceResolver.Resolve(imported, config)
-            : modulePath;
-    }
-
-    /// <summary>
     /// The <c>check</c> clauses each shape / entity / type alias declares, as
     /// written — captured BEFORE the UFCS rewrite so doc rendering can use the
     /// source spelling. Keyed by declaration name; shapes, entities and aliases
@@ -557,7 +584,7 @@ public static class CSharpEmitter
             // share a last path segment (and therefore emit a
             // `<ShortName>Functions` class of the same simple name) — and
             // still correct when a namespace prefix moves the module (#306).
-            var functionsClass = $"{EmitNamespaceResolver.Resolve(source, config)}.{EmittedTypeNames.FunctionsClass(import.ModulePath)}";
+            var functionsClass = $"global::{EmitNamespaceResolver.Resolve(source, config)}.{EmittedTypeNames.FunctionsClass(import.ModulePath)}";
             // The same spellings the symbol table binds, from the same owner.
             // A qualifier the analyzer resolves and the emitter does not is a
             // program `compile check` accepts and no C# compiler does:

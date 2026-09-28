@@ -17,8 +17,13 @@ public static class ShapeEmitter
     /// read like the source (and match the Markdown/JSON doc artifacts, rendered
     /// from the un-rewritten AST). Defaults to the declaration's own checks.
     /// </param>
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyList<CheckClause>? docChecks = null)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyList<CheckClause>? docChecks = null, EmitContext? context = null)
     {
+        context ??= new EmitContext(
+            traits is null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : new HashSet<string>(traits.Select(t => t.Name), StringComparer.Ordinal),
+            tagDecls ?? new Dictionary<string, TagDecl>());
         var sb = new StringBuilder();
         var name = decl.Name;
         var typeParamStr = decl.TypeParams.Count > 0
@@ -34,8 +39,8 @@ public static class ShapeEmitter
             }));
 
         // Base types (traits)
-        var baseTypes = decl.TraitImpls.Select(t => EmittedTypeNames.ForTrait(t.Name)).ToList();
-        baseTypes.Add($"global::System.IComparable<{name}{typeParamStr}>");
+        var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t, context)).ToList();
+        baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
         var baseClause = baseTypes.Count > 0
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
@@ -54,7 +59,7 @@ public static class ShapeEmitter
         EmitComparison(sb, name + typeParamStr, decl.Fields);
 
         // Explicit interface implementations for aliased trait fields
-        EmitAliasedTraitFields(sb, decl, traits);
+        EmitAliasedTraitFields(sb, decl, traits, context);
 
         // Validate method
         if (decl.Checks.Count > 0)
@@ -83,7 +88,7 @@ public static class ShapeEmitter
         StringBuilder sb, string typeName, IReadOnlyList<FieldDecl> fields)
     {
         sb.AppendLine();
-        sb.AppendLine($"    int global::System.IComparable<{typeName}>.CompareTo({typeName}? other)");
+        sb.AppendLine($"    int {EmittedFrameworkTypeNames.IComparable}<{typeName}>.CompareTo({typeName}? other)");
         sb.AppendLine("    {");
         sb.AppendLine("        if (other is null) return 1;");
         for (var i = 0; i < fields.Count; i++)
@@ -116,7 +121,7 @@ public static class ShapeEmitter
     ];
 
     private static void EmitAliasedTraitFields(
-        StringBuilder sb, ShapeDecl decl, IReadOnlyList<TraitDecl>? traits)
+        StringBuilder sb, ShapeDecl decl, IReadOnlyList<TraitDecl>? traits, EmitContext context)
     {
         if (traits is null || decl.ImplementBlocks.Count == 0)
             return;
@@ -137,16 +142,21 @@ public static class ShapeEmitter
 
                 var csharpType = CommonEmitter.ResolveType(fieldType);
                 var sourcePath = string.Join(".", mapping.SourcePath);
-                sb.AppendLine($"    {csharpType} I{impl.TraitName}.{mapping.TraitField} => {sourcePath};");
+                var traitType = decl.TraitImpls.FirstOrDefault(t =>
+                    string.Equals(t.Name, impl.TraitName, StringComparison.Ordinal));
+                var traitName = traitType is null
+                    ? EmittedTypeNames.ForTrait(impl.TraitName)
+                    : CommonEmitter.ResolveType(traitType, context);
+                sb.AppendLine($"    {csharpType} {traitName}.{mapping.TraitField} => {sourcePath};");
             }
         }
     }
 
     private static void EmitValidateMethod(StringBuilder sb, ShapeDecl decl)
     {
-        sb.AppendLine($"    public IReadOnlyList<string> Validate()");
+        sb.AppendLine($"    public {EmittedFrameworkTypeNames.IReadOnlyList}<string> Validate()");
         sb.AppendLine("    {");
-        sb.AppendLine("        var errors = new List<string>();");
+        sb.AppendLine($"        var errors = new {EmittedFrameworkTypeNames.List}<string>();");
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);
