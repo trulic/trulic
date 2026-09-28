@@ -1069,7 +1069,7 @@
       "name": "markup.strikethrough.markdown"
     }
   },
-  "comment": "VS Code Markdown grammar, MIT, Microsoft Corporation. From VS Code 2242ebbb54; built-in language fences omitted. https://github.com/microsoft/vscode/tree/2242ebbb54/extensions/markdown-basics",
+  "comment": "VS Code Markdown grammar, MIT, Microsoft Corporation. The version field pins the upstream vscode-markdown-tm-grammar revision; built-in language fences are omitted.",
   "license": [
     "MIT License",
     "",

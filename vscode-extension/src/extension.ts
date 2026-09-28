@@ -65,7 +65,8 @@ let client: LanguageClient | undefined;
 let outputChannel: vscode.OutputChannel;
 let dllWatcher: vscode.FileSystemWatcher | undefined;
 let restartDebounce: ReturnType<typeof setTimeout> | undefined;
-let languageServerStartup: Promise<void> | undefined;
+let languageServerOperation: Promise<void> | undefined;
+let deactivating = false;
 
 const liveDecorationsByUri = new Map<string, LiveDecoration[]>();
 let decorationTypes: Record<LiveDecorationState, vscode.TextEditorDecorationType>;
@@ -222,17 +223,28 @@ async function startClient(c: LanguageClient): Promise<void> {
   c.onNotification(LIVE_DECORATIONS_METHOD, handleLiveDecorations);
 }
 
-async function restartClient(
+function queueLanguageServerOperation(operation: () => Promise<void>): Promise<void> {
+  languageServerOperation = (languageServerOperation ?? Promise.resolve())
+    .catch(() => {})
+    .then(async () => {
+      if (!deactivating) await operation();
+    });
+  return languageServerOperation;
+}
+
+function restartClient(
   fileWatcher: vscode.FileSystemWatcher,
 ): Promise<void> {
-  outputChannel.appendLine("Restarting Trulic Language Server...");
-  if (client) {
-    await client.stop();
-    client.dispose();
-  }
-  client = createClient(fileWatcher);
-  await startClient(client);
-  outputChannel.appendLine("Trulic Language Server restarted.");
+  return queueLanguageServerOperation(async () => {
+    outputChannel.appendLine("Restarting Trulic Language Server...");
+    if (client) {
+      await client.stop();
+      client.dispose();
+    }
+    client = createClient(fileWatcher);
+    await startClient(client);
+    outputChannel.appendLine("Trulic Language Server restarted.");
+  });
 }
 
 function setupDllWatcher(
@@ -558,9 +570,8 @@ export async function activate(
   context.subscriptions.push(configWatcher);
 
   const startForDocument = (document: vscode.TextDocument) => {
-    if (document.languageId !== "trulic" || client || languageServerStartup) return;
-    languageServerStartup = startLanguageServer(fileWatcher);
-    return languageServerStartup;
+    if (document.languageId !== "trulic" || client || languageServerOperation || deactivating) return;
+    return queueLanguageServerOperation(() => startLanguageServer(fileWatcher));
   };
   context.subscriptions.push(vscode.workspace.onDidOpenTextDocument((document) => {
     void startForDocument(document);
@@ -609,11 +620,12 @@ async function showActivationError(message: string): Promise<void> {
 }
 
 export async function deactivate(): Promise<void> {
-  await languageServerStartup;
+  deactivating = true;
   if (restartDebounce) {
     clearTimeout(restartDebounce);
   }
   dllWatcher?.dispose();
+  await languageServerOperation?.catch(() => {});
   if (client) {
     await client.stop();
     client.dispose();
