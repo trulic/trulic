@@ -224,12 +224,30 @@ async function startClient(c: LanguageClient): Promise<void> {
 }
 
 function queueLanguageServerOperation(operation: () => Promise<void>): Promise<void> {
-  languageServerOperation = (languageServerOperation ?? Promise.resolve())
+  const pending = (languageServerOperation ?? Promise.resolve())
     .catch(() => {})
     .then(async () => {
       if (!deactivating) await operation();
     });
-  return languageServerOperation;
+  languageServerOperation = pending;
+  const clearPending = () => {
+    if (languageServerOperation === pending) languageServerOperation = undefined;
+  };
+  void pending.then(clearPending, clearPending);
+  return pending;
+}
+
+async function createAndStartClient(fileWatcher: vscode.FileSystemWatcher): Promise<void> {
+  setupDllWatcher(fileWatcher);
+  const startingClient = createClient(fileWatcher);
+  client = startingClient;
+  try {
+    await startClient(startingClient);
+  } catch (error) {
+    client = undefined;
+    await startingClient.dispose();
+    throw error;
+  }
 }
 
 function restartClient(
@@ -239,10 +257,10 @@ function restartClient(
     outputChannel.appendLine("Restarting Trulic Language Server...");
     if (client) {
       await client.stop();
-      client.dispose();
+      await client.dispose();
+      client = undefined;
     }
-    client = createClient(fileWatcher);
-    await startClient(client);
+    await createAndStartClient(fileWatcher);
     outputChannel.appendLine("Trulic Language Server restarted.");
   });
 }
@@ -573,9 +591,7 @@ export async function activate(
     if (document.languageId !== "trulic" || client || languageServerOperation || deactivating) return;
     return queueLanguageServerOperation(() => startLanguageServer(fileWatcher));
   };
-  context.subscriptions.push(vscode.workspace.onDidOpenTextDocument((document) => {
-    void startForDocument(document);
-  }));
+  context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(startForDocument));
   for (const document of vscode.workspace.textDocuments) {
     await startForDocument(document);
   }
@@ -583,10 +599,8 @@ export async function activate(
 }
 
 async function startLanguageServer(fileWatcher: vscode.FileSystemWatcher): Promise<void> {
-  setupDllWatcher(fileWatcher);
-  client = createClient(fileWatcher);
   try {
-    await startClient(client);
+    await createAndStartClient(fileWatcher);
     outputChannel.appendLine("Trulic Language Server started.");
   } catch (err) {
     // The CLI missing from PATH (spawn ENOENT) is the common first-run state;
@@ -628,6 +642,6 @@ export async function deactivate(): Promise<void> {
   await languageServerOperation?.catch(() => {});
   if (client) {
     await client.stop();
-    client.dispose();
+    await client.dispose();
   }
 }

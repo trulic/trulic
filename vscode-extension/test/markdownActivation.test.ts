@@ -4,11 +4,12 @@ const mocks = vi.hoisted(() => {
   const disposable = () => ({ dispose: vi.fn() });
   return {
     disposable,
-    openDocument: undefined as undefined | ((doc: { languageId: string }) => void),
+    openDocument: undefined as undefined | ((doc: { languageId: string }) => Promise<void> | undefined),
     documents: [] as { languageId: string }[],
     commands: new Map<string, () => Promise<void>>(),
     start: vi.fn(async () => {}),
     stop: vi.fn(async () => {}),
+    dispose: vi.fn(async () => {}),
     created: vi.fn(),
     plugin: { extendMarkdownIt: vi.fn((md) => md), dispose: vi.fn() },
   };
@@ -20,7 +21,7 @@ vi.mock("vscode-languageclient/node", () => ({
     constructor() { mocks.created(); }
     start = mocks.start;
     stop = mocks.stop;
-    dispose = vi.fn();
+    dispose = mocks.dispose;
     onNotification = vi.fn();
   },
 }));
@@ -101,6 +102,27 @@ describe("Markdown activation", () => {
     mocks.documents.push({ languageId: "trulic" });
     await activate();
     expect(mocks.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("disposes a failed start and retries when another Trulic document opens", async () => {
+    mocks.documents.push({ languageId: "trulic" });
+    mocks.start.mockRejectedValueOnce(new Error("spawn ENOENT"));
+    const { api } = await activate();
+    expect(api).toBe(mocks.plugin);
+    expect(mocks.dispose).toHaveBeenCalledTimes(1);
+    await mocks.openDocument!({ languageId: "trulic" });
+    expect(mocks.created).toHaveBeenCalledTimes(2);
+    expect(mocks.start).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a failed manual restart when a Trulic document opens", async () => {
+    await activate();
+    mocks.start.mockRejectedValueOnce(new Error("spawn ENOENT"));
+    await mocks.commands.get("trulic.restartLsp")!();
+    expect(mocks.dispose).toHaveBeenCalledTimes(1);
+    await mocks.openDocument!({ languageId: "trulic" });
+    expect(mocks.created).toHaveBeenCalledTimes(2);
+    expect(mocks.start).toHaveBeenCalledTimes(2);
   });
 
   it("waits for an in-flight start before stopping", async () => {
