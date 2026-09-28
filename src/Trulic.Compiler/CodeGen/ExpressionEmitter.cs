@@ -548,33 +548,13 @@ public static class ExpressionEmitter
     internal static void SetDeclaredTypeNames(IReadOnlyDictionary<string, string>? names) =>
         _declaredTypeNames = names;
 
-    internal readonly record struct QualifiedNameSite(
-        SourceLocation Location, SourceLocation? End, string Head);
-
     [System.ThreadStatic]
-    private static IReadOnlyCollection<QualifiedNameSite>? _valueHeadedQualifiedNames;
+    private static IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site>?
+        _valueHeadedQualifiedNames;
 
-    internal static void SetValueHeadedQualifiedNames(IReadOnlyCollection<QualifiedNameSite>? sites) =>
+    internal static void SetValueHeadedQualifiedNames(
+        IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site>? sites) =>
         _valueHeadedQualifiedNames = sites;
-
-    internal static IReadOnlyCollection<QualifiedNameSite> BuildValueHeadedQualifiedNames(
-        ModuleDecl module,
-        Analysis.ModuleAnalysis analysis)
-    {
-        var sites = new HashSet<QualifiedNameSite>();
-        foreach (var root in Analysis.Binding.ExpressionRootEnumerator.EmittedRoots(module))
-        {
-            foreach (var site in Analysis.Binding.BoundSites.Collect(
-                         root, analysis, static node => node is QualifiedIdentifierExpr))
-            {
-                var qualified = (QualifiedIdentifierExpr)site.Node;
-                if (qualified.Parts.Count > 0 && site.Binders.Contains(qualified.Parts[0]))
-                    sites.Add(new QualifiedNameSite(
-                        qualified.Location, qualified.End, qualified.Parts[0]));
-            }
-        }
-        return sites;
-    }
 
     /// <summary>The scalar this call spells a literal of, or null.</summary>
     private static (string TypeName, LiteralExpr Literal)? LiteralSpellingOf(CallExpr call) =>
@@ -1942,7 +1922,8 @@ public static class ExpressionEmitter
         }
         var parts = StripImportQualifier(qid.Parts);
         var valueHeaded = _valueHeadedQualifiedNames?.Contains(
-            new QualifiedNameSite(qid.Location, qid.End, qid.Parts[0])) == true;
+            new Analysis.Binding.ValueHeadedQualifiedNames.Site(
+                qid.Location, qid.End, qid.Parts[0])) == true;
         // The head names a type/value; trailing segments are member accesses, so
         // a trailing `.length` (e.g. `Items.length` in a shape check, where
         // `Items` parses as the head of a qualified name) lowers through the

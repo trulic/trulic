@@ -93,7 +93,7 @@ public static class CSharpEmitter
             .ToList();
         var emissionAnalysis = Analysis.ModuleAnalysis.Build(module, emissionScope);
         ExpressionEmitter.SetValueHeadedQualifiedNames(
-            ExpressionEmitter.BuildValueHeadedQualifiedNames(module, emissionAnalysis));
+            Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, emissionAnalysis));
         // #502: register every visible shape/entity's fields so construct
         // expressions coerce field values to their declared types (first
         // declaration wins on a cross-module name collision, matching the tag

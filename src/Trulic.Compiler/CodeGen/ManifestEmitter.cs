@@ -170,7 +170,7 @@ public static class ManifestEmitter
         // registry stops at the module boundary.
         _aliases = ModuleAnalysis.Build(module, [module, .. emissionImports]);
         ExpressionEmitter.SetValueHeadedQualifiedNames(
-            ExpressionEmitter.BuildValueHeadedQualifiedNames(module, _aliases));
+            Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, _aliases));
         var boundTypeNamespaces = emissionImports.Prepend(module)
             .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
             .ToDictionary(
