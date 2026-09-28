@@ -748,7 +748,11 @@ public static class TransitionAnalyzer
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null) =>
         CheckGovernedFieldWrites(
-            module, symbols, ModuleAnalysis.Build(module, allModules ?? [module]));
+            module,
+            symbols,
+            allModules is null
+                ? symbols.BuildModuleAnalysis()
+                : ModuleAnalysis.Build(module, allModules));
 
     internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         ModuleDecl module, SymbolTable symbols, ModuleAnalysis analysis)

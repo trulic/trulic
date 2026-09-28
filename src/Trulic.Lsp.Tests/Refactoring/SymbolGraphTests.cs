@@ -568,6 +568,43 @@ public class SymbolGraphTests
         Assert.Empty(priorityInVerify);
     }
 
+    [Fact]
+    public void References_Field_InVerifyPredicate_WinsOverEnclosingFunctionParameter()
+    {
+        var graph = BuildGraph(("file:///parameter-collision.trulic", """
+            module Refs.ParameterCollision
+
+            shape Account {
+              Priority: Integer
+            }
+
+            pure Build(Priority: Integer): Account
+              verify "result field" {
+                (Priority) is { Priority: > 0 }
+              }
+            {
+              return Account { Priority: Priority };
+            }
+            """));
+
+        var fieldReferences = graph
+            .GetReferences(new SymbolKey(
+                SymbolKind.Field, "Refs.ParameterCollision", "Account", "Priority"))
+            .Where(reference => reference.Usage == UsageKind.InVerify)
+            .ToList();
+
+        var parameterReferences = graph
+            .GetReferences(new SymbolKey(
+                SymbolKind.Local, "Refs.ParameterCollision", "Build", "Priority"))
+            .Where(reference => reference.Span.Line == 9)
+            .ToList();
+
+        Assert.Single(fieldReferences);
+        Assert.Equal(9, fieldReferences[0].Span.Line);
+        var inputReference = Assert.Single(parameterReferences);
+        Assert.Equal(6, inputReference.Span.Column);
+    }
+
     // -------------------------------------------------------------------------
     // References: tags
     // -------------------------------------------------------------------------

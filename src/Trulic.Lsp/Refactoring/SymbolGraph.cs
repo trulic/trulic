@@ -811,7 +811,21 @@ internal sealed class DocumentSymbolWalker
 
     private void WalkIdentifier(IdentifierExpr id)
     {
-        // Locals shadow everything
+        // A verify predicate evaluates against the row's result. Enclosing
+        // declaration parameters supply row inputs, but are not lexical names
+        // in the emitted predicate. Predicate-local binders remain excluded by
+        // the shared binding decision.
+        if (_predicateSubjectType is not null && _predicateSubjectBindings?.Contains(id) == true)
+        {
+            var fieldKey = FieldKeyOf(_predicateSubjectType, id.Name);
+            if (fieldKey is not null)
+            {
+                AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
+                return;
+            }
+        }
+
+        // Lexical locals shadow the remaining name classes.
         if (_locals.ContainsKey(id.Name))
         {
             var key = new SymbolKey(SymbolKind.Local, _module.Name, _containerFunction, id.Name);
@@ -825,22 +839,6 @@ internal sealed class DocumentSymbolWalker
         {
             AddRefAt(functionKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
             return;
-        }
-
-        // Inside an `is { … }` predicate, a bare identifier that names a field of
-        // the subject type is an implicit member access (`Total` -> subject.Total).
-        // This reading wins over a same-named type, mirroring codegen's
-        // RootSubjectMembers, which roots a subject field before any type
-        // interpretation; otherwise a field colliding with a type name would be
-        // recorded as a type reference and break rename inside predicates.
-        if (_predicateSubjectType is not null && _predicateSubjectBindings?.Contains(id) == true)
-        {
-            var fieldKey = FieldKeyOf(_predicateSubjectType, id.Name);
-            if (fieldKey is not null)
-            {
-                AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
-                return;
-            }
         }
 
         // Types used in value position (e.g. bare enum-like usage)

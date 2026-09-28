@@ -4291,6 +4291,44 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void ModuleEntryPoint_WithImportedShape_GovernedWrite_ProducesTRULIC2092()
+    {
+        var sharedModule = TrulicParser.Parse("""
+            module Shared
+            union State { Open, Closed }
+            shape Order {
+              Status: State
+              transitions on Status {
+                Close() { Open => Closed }
+              }
+            }
+            """);
+        var sharedTable = new SymbolTable(sharedModule.Name);
+        sharedTable.Register(sharedModule);
+
+        var consumerModule = TrulicParser.Parse("""
+            module Consumer
+            import Shared
+            pure Reset(o: Order): Order {
+              return o with { Status: State.Open };
+            }
+            """);
+        var consumerTable = new SymbolTable(consumerModule.Name);
+        consumerTable.Register(consumerModule);
+        consumerTable.ImportFrom(sharedTable, consumerModule.Imports[0]);
+
+        var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(
+            consumerModule, consumerTable);
+
+        var error = Assert.Single(
+            diagnostics, diagnostic =>
+                diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(4, error.Location.Line);
+    }
+
+    [Fact]
     public void With_OptionValueBase_GovernedWrite_ProducesTRULIC2092()
     {
         // `.Value` on an Option<T> field peels to T (mirroring the
