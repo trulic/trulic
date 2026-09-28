@@ -323,15 +323,14 @@ public class ZoneSurfaceRefusalTests
     }
 
     /// <summary>
-    /// A VALUE named <c>Zone</c> does not own the head either. The refusal says
-    /// so in the vocabulary of the collision. Without it the emitted head is the
-    /// runtime type. The member path then fails at Roslyn, and
-    /// <c>Zone.Named</c> reaches the run-time entry point through a program
-    /// that builds.
+    /// A VALUE named <c>Zone</c> owns the emitted head. The analyzer still
+    /// refuses the built-in-looking member in the vocabulary of the collision.
+    /// Without that refusal, an actual member compiles on the value while
+    /// <c>Zone.Named</c> fails at Roslyn rather than reaching the runtime type.
     /// </summary>
     [Theory]
-    [InlineData("Zone.Label", false)]
-    [InlineData("Zone.Named(\"Not/AZone\").Id", true)]
+    [InlineData("Zone.Label", true)]
+    [InlineData("Zone.Named(\"Not/AZone\").Id", false)]
     public void AValueNamedZone_IsRefusedAsACollision(string expression, bool wouldBuild)
     {
         var module = TrulicParser.Parse(
@@ -348,9 +347,8 @@ public class ZoneSurfaceRefusalTests
             Errors(module), d => d.Code == DiagnosticCodes.InvalidBuiltInConstructor);
         Assert.Contains("built-in type name", refusal.Message, StringComparison.Ordinal);
 
-        // Both halves are stated, because they fail differently. One is caught
-        // by the host; the other is not, which is why silence was never an
-        // option here.
+        // Both halves are stated because one is a real value member and the
+        // other is an invalid member on that value.
         Assert.Equal(wouldBuild, Compiles(module));
     }
 
@@ -836,8 +834,8 @@ public class ZoneSurfaceRefusalTests
 
     /// <summary>
     /// The same entry point behind a VALUE of the name. It is refused as a
-    /// collision, so the message differs. The run-time tier is the same: the
-    /// emitted head is the runtime type, and the program builds.
+    /// collision, so the message differs. The emitted head remains the bound
+    /// value, and the host also rejects its nonexistent <c>Named</c> member.
     /// </summary>
     [Fact]
     public void TheRuntimeEntryPoint_IsUnreachableBehindABinding()
@@ -853,9 +851,9 @@ public class ZoneSurfaceRefusalTests
             Errors(module), d => d.Code == DiagnosticCodes.InvalidBuiltInConstructor);
         Assert.Contains("built-in type name", refusal.Message, StringComparison.Ordinal);
 
-        Assert.True(
+        Assert.False(
             Compiles(module),
-            "the emitted C# no longer compiles, so this case is no longer the run-time tier");
+            "the emitted C# reinterpreted the bound value as the runtime type");
     }
 
     /// <summary>

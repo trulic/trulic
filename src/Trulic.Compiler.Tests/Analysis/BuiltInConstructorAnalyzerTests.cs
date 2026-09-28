@@ -184,9 +184,9 @@ public class BuiltInConstructorAnalyzerTests
 
     /// <summary>
     /// A VALUE named <c>Zone</c> does not own the head either. The refusal
-    /// names the COLLISION rather than the zone surface. The emitter maps a
-    /// qualified head through the scalar ABI. So the emitted path starts at the
-    /// runtime type, and the value is never read.
+    /// names the COLLISION rather than the zone surface. Emission preserves the
+    /// binder's value-headed reading; it does not reinterpret the name through
+    /// the scalar ABI.
     /// </summary>
     [Theory]
     // A parameter, which is the spelling an author reaches first.
