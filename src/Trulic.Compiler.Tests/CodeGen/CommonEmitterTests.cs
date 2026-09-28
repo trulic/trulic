@@ -18,7 +18,7 @@ public class CommonEmitterTests
     [InlineData("Date", "DateOnly")]
     [InlineData("Time", "TimeOnly")]
     [InlineData("Void", "void")]
-    [InlineData("Bytes", "TrulicBytes")]
+    [InlineData("Bytes", "global::Trulic.Runtime.TrulicBytes")]
     public void MapType_MapsBuiltinTypes(string trulicType, string expectedCSharp)
     {
         Assert.Equal(expectedCSharp, CommonEmitter.MapType(trulicType));
@@ -42,14 +42,14 @@ public class CommonEmitterTests
     public void ResolveType_ListOfT_UsesTrulicList()
     {
         var typeRef = new TypeRef("List", [TypeRef.Simple("String")], new SourceLocation(0, 0));
-        Assert.Equal("TrulicList<string>", CommonEmitter.ResolveType(typeRef));
+        Assert.Equal("global::Trulic.Runtime.TrulicList<string>", CommonEmitter.ResolveType(typeRef));
     }
 
     [Fact]
     public void ResolveType_OptionOfT_UsesOption()
     {
         var typeRef = new TypeRef("Option", [TypeRef.Simple("Instant")], new SourceLocation(0, 0));
-        Assert.Equal("Option<DateTimeOffset>", CommonEmitter.ResolveType(typeRef));
+        Assert.Equal("global::Trulic.Runtime.Option<DateTimeOffset>", CommonEmitter.ResolveType(typeRef));
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class CommonEmitterTests
         var typeRef = new TypeRef("Result",
             [TypeRef.Simple("String"), TypeRef.Simple("Integer")],
             new SourceLocation(0, 0));
-        Assert.Equal("Result<string, long>", CommonEmitter.ResolveType(typeRef));
+        Assert.Equal("global::Trulic.Runtime.Result<string, long>", CommonEmitter.ResolveType(typeRef));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class CommonEmitterTests
         var typeRef = new TypeRef("Map",
             [TypeRef.Simple("String"), TypeRef.Simple("Integer")],
             new SourceLocation(0, 0));
-        Assert.Equal("TrulicMap<string, long>", CommonEmitter.ResolveType(typeRef));
+        Assert.Equal("global::Trulic.Runtime.TrulicMap<string, long>", CommonEmitter.ResolveType(typeRef));
     }
 
     [Fact]
@@ -82,7 +82,9 @@ public class CommonEmitterTests
     {
         var inner = new TypeRef("Option", [TypeRef.Simple("Instant")], new SourceLocation(0, 0));
         var outer = new TypeRef("List", [inner], new SourceLocation(0, 0));
-        Assert.Equal("TrulicList<Option<DateTimeOffset>>", CommonEmitter.ResolveType(outer));
+        Assert.Equal(
+            "global::Trulic.Runtime.TrulicList<global::Trulic.Runtime.Option<DateTimeOffset>>",
+            CommonEmitter.ResolveType(outer));
     }
 
     [Fact]
@@ -270,8 +272,8 @@ public class CommonEmitterTests
         var paramForm = CommonEmitter.EmitParameterTagAttributes(tags, decls);
 
         // Exact bytes for each target.
-        Assert.Equal("[property: TrulicTag(\"PII\", Propagates = true)] [property: PII] ", fieldForm);
-        Assert.Equal("[param: TrulicTag(\"PII\", Propagates = true)] [param: PII] ", paramForm);
+        Assert.Equal("[property: global::Trulic.Runtime.TrulicTagAttribute(\"PII\", Propagates = true)] [property: PII] ", fieldForm);
+        Assert.Equal("[param: global::Trulic.Runtime.TrulicTagAttribute(\"PII\", Propagates = true)] [param: PII] ", paramForm);
 
         // Byte-consistent: identical payload, only the attribute target differs.
         Assert.Equal(fieldForm.Replace("property:", "param:"), paramForm);
@@ -287,7 +289,7 @@ public class CommonEmitterTests
         };
 
         Assert.Equal(
-            "[param: TrulicTag(\"Secret\", Propagates = true, Blocks = new[] { \"Logging\" })] [param: Secret] ",
+            "[param: global::Trulic.Runtime.TrulicTagAttribute(\"Secret\", Propagates = true, Blocks = new[] { \"Logging\" })] [param: Secret] ",
             CommonEmitter.EmitParameterTagAttributes(tags, decls));
     }
 
@@ -297,7 +299,7 @@ public class CommonEmitterTests
         List<TagApplication> tags = [new("External", [], Zero)];
 
         Assert.Equal(
-            "[param: TrulicTag(\"External\")] [param: External] ",
+            "[param: global::Trulic.Runtime.TrulicTagAttribute(\"External\")] [param: External] ",
             CommonEmitter.EmitParameterTagAttributes(tags));
     }
 

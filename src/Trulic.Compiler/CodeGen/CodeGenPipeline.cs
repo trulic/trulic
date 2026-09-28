@@ -226,6 +226,7 @@ public static class CodeGenPipeline
         // than from a lazy per-module emitter iterator, whose finally would fire
         // mid-enumeration and clear the registry another emit still needs.
         ExpressionEmitter.ClearRegistries();
+        CommonEmitter.SetTypeAnalysis(null);
         return result;
     }
 }

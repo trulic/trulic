@@ -46,10 +46,10 @@ public class NestedCalleeKindGridTests
         public string Ret { get; init; } = "Boolean";
     }
 
-    private const string Wrapped = "public static DomainOutcome<bool> Caller(long n)";
+    private const string Wrapped = "public static global::Trulic.Runtime.DomainOutcome<bool> Caller(long n)";
     private const string Plain = "public static bool Caller(long n)";
     private const string WrappedList =
-        "public static DomainOutcome<TrulicList<bool>> Caller(this TrulicList<long> xs)";
+        "public static global::Trulic.Runtime.DomainOutcome<global::Trulic.Runtime.TrulicList<bool>> Caller(this global::Trulic.Runtime.TrulicList<long> xs)";
 
     private static readonly Dictionary<string, Cell> Cells = new(StringComparer.Ordinal)
     {
@@ -310,7 +310,7 @@ public class NestedCalleeKindGridTests
             """;
 
         Assert.Equal(
-            "public static DomainOutcome<long> Classify(this Status s)",
+            "public static global::Trulic.Runtime.DomainOutcome<long> Classify(this Status s)",
             SignatureOf(source, " Classify("));
     }
 

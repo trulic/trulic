@@ -18,7 +18,7 @@ namespace Snapshot.Events;
 /// </list>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record OrderEvent : IDomainEvent, global::System.IComparable<OrderEvent>
+public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>
 {
     private OrderEvent() { }
 
@@ -86,15 +86,15 @@ public abstract record OrderEvent : IDomainEvent, global::System.IComparable<Ord
 
     public static OrderEvent OrderConfirmed(string orderId) => new Variants.OrderConfirmed(orderId);
 
-    public static ParseResult<OrderEvent> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<OrderEvent> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<OrderEvent> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<OrderEvent> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<OrderEvent> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<OrderEvent> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<OrderEvent>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "OrderConfirmed" })); return ParseResult.Failure<OrderEvent>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "OrderConfirmed" })); return global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors); }
         switch (__tag)
         {
             case "OrderConfirmed":
@@ -102,17 +102,17 @@ public abstract record OrderEvent : IDomainEvent, global::System.IComparable<Ord
                 var __vp = __TrulicParseSupport.Combine(path, "OrderConfirmed");
                 string OrderId = default!;
                 var __present_OrderId = map.TryGetValue("OrderId", out var __raw_OrderId);
-                if (__raw_OrderId is null) { if (!draft || __present_OrderId) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "MissingRequired")); }
+                if (__raw_OrderId is null) { if (!draft || __present_OrderId) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_OrderId, out var __v_0)) { OrderId = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_OrderId)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_OrderId)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<OrderEvent>(OrderEvent.OrderConfirmed(OrderId)) : ParseResult.Failure<OrderEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(OrderEvent.OrderConfirmed(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "OrderConfirmed" }));
-                return ParseResult.Failure<OrderEvent>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "OrderConfirmed" }));
+                return global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
         }
     }
 }
@@ -204,25 +204,25 @@ public static class EventsFunctions
     ///   <item><description>rejects an already-confirmed order: (&quot;ORD-1&quot;, false) rejects OrderError.AlreadyConfirmed</description></item>
     /// </list>
     /// </remarks>
-    public static Result<DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
+    public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "orderId", orderId);
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "isDraft", isDraft);
-        var __intents = new List<IDomainIntent>();
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "orderId", orderId);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "isDraft", isDraft);
+        var __intents = new List<global::Trulic.Runtime.IDomainIntent>();
         if (!(isDraft))
         {
-            return Result.Error<DomainOutcome<string>, OrderError>(OrderError.AlreadyConfirmed);
+            return global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(OrderError.AlreadyConfirmed);
         }
-        Result<string, OrderError> __Inner()
+        global::Trulic.Runtime.Result<string, OrderError> __Inner()
         {
             __intents.Add(OrderEvent.OrderConfirmed(orderId));
-            return Result.Ok<string, OrderError>(orderId);
+            return global::Trulic.Runtime.Result.Ok<string, OrderError>(orderId);
         }
 
         var __result = __Inner();
         return __result.IsOk
-            ? Result.Ok<DomainOutcome<string>, OrderError>(new DomainOutcome<string>(__result.Value, __intents))
-            : Result.Error<DomainOutcome<string>, OrderError>(__result.Error);
+            ? global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(new global::Trulic.Runtime.DomainOutcome<string>(__result.Value, __intents))
+            : global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__result.Error);
     }
 
 }
@@ -247,7 +247,7 @@ internal static class __TrulicParseSupport
     internal static string Index(string path, int i) => path + "[" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
     internal static string Key(string path, string key) => path + "[\"" + key.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]";
 
-    internal static ParseError Redact(ParseError e) => new ParseError(e.Path, e.Code);
+    internal static global::Trulic.Runtime.ParseError Redact(global::Trulic.Runtime.ParseError e) => new global::Trulic.Runtime.ParseError(e.Path, e.Code);
 
     internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
         new System.Collections.Generic.Dictionary<string, string>
@@ -336,7 +336,7 @@ internal static class __TrulicParseSupport
     // normalized and is InvalidFormat, never an unnormalized admit.
     internal static bool TryString(object? raw, out string value)
     {
-        if (Unwrap(raw) is string s && TrulicString.TryNfc(s, out var normalized)) { value = normalized; return true; }
+        if (Unwrap(raw) is string s && global::Trulic.Runtime.TrulicString.TryNfc(s, out var normalized)) { value = normalized; return true; }
         value = ""; return false;
     }
 
@@ -434,7 +434,7 @@ internal static class __TrulicParseSupport
     {
         raw = Unwrap(raw);
         if (raw is System.TimeSpan t) { value = t; return true; }
-        if (raw is string s) return Trulic.Runtime.TrulicDuration.TryParse(s, out value);
+        if (raw is string s) return global::Trulic.Runtime.TrulicDuration.TryParse(s, out value);
         value = default; return false;
     }
 
@@ -534,16 +534,16 @@ internal static class __TrulicParseSupport
         "yyyy-MM-dd'T'HH:mm",
         "yyyy-MM-dd HH:mm",
     };
-    internal static bool TryBytes(object? raw, out TrulicBytes value)
+    internal static bool TryBytes(object? raw, out global::Trulic.Runtime.TrulicBytes value)
     {
         raw = Unwrap(raw);
-        if (raw is TrulicBytes tb) { value = tb; return true; }
-        if (raw is byte[] b) { value = TrulicBytes.From(b); return true; }
+        if (raw is global::Trulic.Runtime.TrulicBytes tb) { value = tb; return true; }
+        if (raw is byte[] b) { value = global::Trulic.Runtime.TrulicBytes.From(b); return true; }
         if (raw is string s)
         {
-            try { value = TrulicBytes.From(System.Convert.FromBase64String(s)); return true; }
+            try { value = global::Trulic.Runtime.TrulicBytes.From(System.Convert.FromBase64String(s)); return true; }
             catch (System.FormatException) { }
         }
-        value = TrulicBytes.Empty; return false;
+        value = global::Trulic.Runtime.TrulicBytes.Empty; return false;
     }
 }

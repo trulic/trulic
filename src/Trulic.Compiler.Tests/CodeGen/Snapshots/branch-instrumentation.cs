@@ -30,20 +30,20 @@ public static class BranchInstrumentationFunctions
     /// </remarks>
     public static string Classify(long n)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
         if ((n < 0))
         {
-            Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
             return "negative";
         }
         else
         {
-            Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
         }
         return n switch
         {
-            >= 10 => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 0, "big"),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 1, "small"),
+            >= 10 => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 0, "big"),
+            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 1, "small"),
         };
     }
 
@@ -57,12 +57,12 @@ public static class BranchInstrumentationFunctions
     /// </remarks>
     public static long Bucket(long n)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
         return n switch
         {
-            0 => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 0),
-            1 => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 1),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, checked(-(1))),
+            0 => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 0),
+            1 => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 1),
+            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, checked(-(1))),
         };
     }
 

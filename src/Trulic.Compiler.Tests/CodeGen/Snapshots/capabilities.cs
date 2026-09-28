@@ -28,7 +28,7 @@ public static class CapabilitiesFunctions
     public static string Stamp(string label, DateTimeOffset moment, Guid causeId)
     {
         moment = moment.ToUniversalTime();
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "label", label);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "label", label);
         return label;
     }
 

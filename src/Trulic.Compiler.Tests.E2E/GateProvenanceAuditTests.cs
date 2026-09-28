@@ -67,6 +67,7 @@ public class GateProvenanceAuditTests
         "QualifiedHeadSilenceE2ETests",
         "QualifiedRejectingCallE2ETests",
         "QualifiedVariantReferenceE2ETests",
+        "ReviewSemanticIdentityE2ETests",
         "ScalarArithmeticGridTests",
         "TargetTypeResolutionMatrixTests",
         "TemporalArithmeticGridTests",
@@ -81,7 +82,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "4c4433420ac1a95e18abf0ae5d62da5c5bfe1aab705dde8823b976ff86abefb8";
+        "e0595621fc7b6d53ecde4771b8672531b909a31bec1dd06335a1bc30f23f5dfd";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -328,17 +329,17 @@ public class GateProvenanceAuditTests
         var expected = new SortedDictionary<GateProvenance, int>
         {
             [GateProvenance.NoClaim] = 64,
-            [GateProvenance.Derived] = 34,
+            [GateProvenance.Derived] = 35,
             [GateProvenance.Closed] = 20,
             [GateProvenance.StatedUnowned] = 13,
-            [GateProvenance.Unowned] = 26,
+            [GateProvenance.Unowned] = 27,
         };
 
         var actual = new SortedDictionary<GateProvenance, int>();
         foreach (var state in expected.Keys) actual[state] = census.GetValueOrDefault(state);
 
         Assert.Equal(expected, actual);
-        Assert.Equal(157, GateProvenanceAudit.Rows.Count);
+        Assert.Equal(159, GateProvenanceAudit.Rows.Count);
         Assert.Equal(GateProvenanceAudit.Rows.Count, census.Values.Sum());
     }
 
@@ -517,7 +518,7 @@ public class GateProvenanceAuditTests
             .GroupBy(row => row.Owner!.Reach)
             .ToDictionary(group => group.Key, group => group.Count());
 
-        Assert.Equal(27, unread.GetValueOrDefault(OwnerReach.Resolved));
+        Assert.Equal(28, unread.GetValueOrDefault(OwnerReach.Resolved));
         Assert.Equal(24, unread.GetValueOrDefault(OwnerReach.Filled));
     }
 

@@ -391,8 +391,8 @@ public class EmitterCorrectnessTests
             }
             """);
 
-        Assert.Contains("(int)TrulicMath.Round", code);
-        Assert.DoesNotContain("(long)TrulicMath.Round", code);
+        Assert.Contains("(int)global::Trulic.Runtime.TrulicMath.Round", code);
+        Assert.DoesNotContain("(long)global::Trulic.Runtime.TrulicMath.Round", code);
     }
 
     [Fact]
@@ -409,7 +409,7 @@ public class EmitterCorrectnessTests
             }
             """);
 
-        Assert.Contains("int pages = (int)TrulicMath.Round", code);
+        Assert.Contains("int pages = (int)global::Trulic.Runtime.TrulicMath.Round", code);
     }
 
     [Fact]
@@ -423,6 +423,6 @@ public class EmitterCorrectnessTests
             }
             """);
 
-        Assert.Contains("(long)TrulicMath.Round", code);
+        Assert.Contains("(long)global::Trulic.Runtime.TrulicMath.Round", code);
     }
 }

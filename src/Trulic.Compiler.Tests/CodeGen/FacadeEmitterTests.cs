@@ -87,7 +87,7 @@ public class FacadeEmitterTests
 
         Assert.NotNull(result);
         Assert.Contains(
-            "[param: TrulicTag(\"PII\", Propagates = true)] [param: PII] decimal amount",
+            "[param: global::Trulic.Runtime.TrulicTagAttribute(\"PII\", Propagates = true)] [param: PII] decimal amount",
             result);
     }
 
@@ -279,9 +279,9 @@ public class FacadeEmitterTests
             inferredEmits: new Dictionary<string, string> { ["ProcessOrder"] = "OrderEvent" });
 
         Assert.NotNull(result);
-        Assert.Contains("Result<DomainOutcome<bool>, string> ProcessOrder", result);
-        Assert.Contains("return Result.Error<DomainOutcome<bool>, string>(\"Invalid Money", result);
-        Assert.Contains("return Result.Ok<DomainOutcome<bool>, string>(Orders.ProcessOrder(", result);
+        Assert.Contains("global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<bool>, string> ProcessOrder", result);
+        Assert.Contains("return global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<bool>, string>(\"Invalid Money", result);
+        Assert.Contains("return global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.DomainOutcome<bool>, string>(Orders.ProcessOrder(", result);
         // The bare Result<bool, …> success shape must not survive anywhere.
         Assert.DoesNotContain("Result<bool,", result);
     }
@@ -297,8 +297,8 @@ public class FacadeEmitterTests
             inferredEmits: new Dictionary<string, string> { ["ProcessOrder"] = "OrderEvent" });
 
         Assert.NotNull(result);
-        Assert.Contains("Result<DomainOutcome<bool>, OrderError>", result);
-        Assert.Contains("return Result.Ok<DomainOutcome<bool>, OrderError>(result.Value);", result);
+        Assert.Contains("global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<bool>, OrderError>", result);
+        Assert.Contains("return global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.DomainOutcome<bool>, OrderError>(result.Value);", result);
         Assert.DoesNotContain("Result<bool,", result);
     }
 

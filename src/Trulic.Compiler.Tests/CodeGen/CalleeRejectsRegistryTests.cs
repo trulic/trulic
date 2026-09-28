@@ -113,4 +113,38 @@ public class CalleeRejectsRegistryTests : IDisposable
 
         Assert.DoesNotContain(PropagationTemp, EmitCallerBody(), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("CalendarShiftFault", false)]
+    [InlineData("DaylightSavingFault", false)]
+    [InlineData("ExternFault", true)]
+    public void AQualifiedRuntimeChannel_HasOneIdentityAcrossModules(
+        string channel, bool syntheticExternChannel)
+    {
+        var risky = syntheticExternChannel
+            ? "public extern Risky(n: Integer): Integer"
+            : $"pure Risky(n: Integer): Integer rejects {channel} {{ return n; }}";
+        var prefix = syntheticExternChannel
+            ? "extern module Test.Rejects impl \"Test.impl.cs\""
+            : "module Test.Rejects";
+        var module = TrulicParser.Parse($$"""
+            {{prefix}}
+            {{risky}}
+            pure Caller(n: Integer): Integer rejects {{channel}} {
+              let safe = RejectsFunctions.Risky(n);
+              return safe;
+            }
+            """);
+        var caller = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Caller");
+        var parameters = ExpressionEmitter.BuildCalleeParams(
+            module.Declarations.Select(decl => ((AstNode)decl, module)),
+            module, [module], null);
+        ExpressionEmitter.SetCalleeParams(parameters);
+
+        var body = ExpressionEmitter.EmitBlock(
+            caller.Body!, "    ", "long", channel,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["Risky"] = channel });
+
+        Assert.Contains(PropagationTemp, body, StringComparison.Ordinal);
+    }
 }

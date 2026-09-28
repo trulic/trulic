@@ -656,7 +656,9 @@ public class CallResultShapeTests
         var emittedSignature = EmittedSignatureOf(cell.Source, cell.Function);
         var expected = cell.Emitted
             .Replace("T", "bool", StringComparison.Ordinal)
-            .Replace("E", "ReadError", StringComparison.Ordinal);
+            .Replace("E", "ReadError", StringComparison.Ordinal)
+            .Replace("DomainOutcome", "global::Trulic.Runtime.DomainOutcome", StringComparison.Ordinal)
+            .Replace("Result", "global::Trulic.Runtime.Result", StringComparison.Ordinal);
         Assert.True(emittedSignature.Contains(expected, StringComparison.Ordinal),
             $"'{shape}' is annotated as if it emits `{cell.Emitted}`, but the emitter produced "
             + $"`{emittedSignature}`. The two inferences must agree — they read the SAME question "
@@ -695,7 +697,9 @@ public class CallResultShapeTests
             .OrderBy(w => w, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(new[] { "DomainOutcome<", "Result<" }, wrappers);
+        Assert.Equal(
+            new[] { "global::Trulic.Runtime.DomainOutcome<", "global::Trulic.Runtime.Result<" },
+            wrappers);
 
         // And the sweep covers the cross product of the two conditions that
         // apply them — emits × rejects — not a sample of it.

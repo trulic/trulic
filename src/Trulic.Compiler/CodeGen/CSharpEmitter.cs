@@ -131,6 +131,7 @@ public static class CSharpEmitter
                 module, Analysis.UfcsRewriter.BuildModuleLookup(allModules ?? [module]));
         ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
+        CommonEmitter.SetTypeAnalysis(sourceAnalysis);
         // #645: register the module's OWN type aliases, so a value entering a
         // multi-hop chain gets each hop's conversion spelled out. Local only —
         // an intermediate hop is written into this module's file, and only a
@@ -368,7 +369,7 @@ public static class CSharpEmitter
         {
             var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
             if (effectiveRejects is not null && !rejectingFunctions.ContainsKey(f.Name))
-                rejectingFunctions[f.Name] = CommonEmitter.ResolveType(effectiveRejects);
+                rejectingFunctions[f.Name] = effectiveRejects.Name;
         }
 
         // Emit functions as a static class per module

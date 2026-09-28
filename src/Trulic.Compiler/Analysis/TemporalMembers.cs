@@ -76,7 +76,7 @@ public static class TemporalMembers
         new("Date", "Day", "Integer", 0, "(long)({0}).Day"),
         new("Date", "DayOfYear", "Integer", 0, "(long)({0}).DayOfYear"),
         new("Date", "DayOfWeek", "DayOfWeek", 0,
-            "TrulicCivil.DayOfWeekOf((int)({0}).DayOfWeek)"),
+            CodeGen.EmittedTypeNames.TrulicCivil + ".DayOfWeekOf((int)({0}).DayOfWeek)"),
         new("Date", "startOfMonth", "Date", 0,
             "({0} switch {{ var d => new DateOnly(d.Year, d.Month, 1) }})"),
         // #783 measured `nextMonth.AddMonths(1).AddDays(-1)` as the workaround
@@ -98,15 +98,15 @@ public static class TemporalMembers
         // the policy and the order the two counts apply in; the runtime cannot
         // name a `DateOnly` (netstandard2.0), so a `Date` converts at the call.
         new("Date", "plus", "Date", 1,
-            "TrulicCalendar.Plus(({0}).ToDateTime(TimeOnly.MinValue), {1})"
+            CodeGen.EmittedTypeNames.TrulicCalendar + ".Plus(({0}).ToDateTime(TimeOnly.MinValue), {1})"
             + ".Map(DateOnly.FromDateTime)",
             "CalendarDuration", "CalendarShiftFault"),
         new("Date", "plusClamping", "Date", 1,
             "DateOnly.FromDateTime("
-            + "TrulicCalendar.Clamp(({0}).ToDateTime(TimeOnly.MinValue), {1}))",
+            + CodeGen.EmittedTypeNames.TrulicCalendar + ".Clamp(({0}).ToDateTime(TimeOnly.MinValue), {1}))",
             "CalendarDuration"),
         new("Date", "calendarDurationUntil", "CalendarDuration", 1,
-            "TrulicCalendar.Between("
+            CodeGen.EmittedTypeNames.TrulicCalendar + ".Between("
             + "({0}).ToDateTime(TimeOnly.MinValue), ({1}).ToDateTime(TimeOnly.MinValue))",
             "Date"),
 
@@ -131,11 +131,11 @@ public static class TemporalMembers
         // no time of day, so the time rides along untouched and the two
         // receivers share one policy.
         new("DateTime", "plus", "DateTime", 1,
-            "TrulicCalendar.Plus({0}, {1})", "CalendarDuration", "CalendarShiftFault"),
+            CodeGen.EmittedTypeNames.TrulicCalendar + ".Plus({0}, {1})", "CalendarDuration", "CalendarShiftFault"),
         new("DateTime", "plusClamping", "DateTime", 1,
-            "TrulicCalendar.Clamp({0}, {1})", "CalendarDuration"),
+            CodeGen.EmittedTypeNames.TrulicCalendar + ".Clamp({0}, {1})", "CalendarDuration"),
         new("DateTime", "calendarDurationUntil", "CalendarDuration", 1,
-            "TrulicCalendar.Between({0}, {1})", "DateTime"),
+            CodeGen.EmittedTypeNames.TrulicCalendar + ".Between({0}, {1})", "DateTime"),
     ];
 
     private static readonly Dictionary<(string Receiver, string Name), Member> ByKey =

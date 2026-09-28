@@ -109,41 +109,41 @@ public abstract record TraceObligation : global::System.IComparable<TraceObligat
     public static readonly TraceObligation MissingHappyPath = new Variants.MissingHappyPath();
     public static TraceObligation InsufficientTraces(long required) => new Variants.InsufficientTraces(required);
 
-    public static ParseResult<TraceObligation> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<TraceObligation> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<TraceObligation> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<TraceObligation> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<TraceObligation> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<TraceObligation> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<TraceObligation>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<TraceObligation>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Satisfied, MissingHappyPath, InsufficientTraces" })); return ParseResult.Failure<TraceObligation>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Satisfied, MissingHappyPath, InsufficientTraces" })); return global::Trulic.Runtime.ParseResult.Failure<TraceObligation>(errors); }
         switch (__tag)
         {
             case "Satisfied":
             {
-                return ParseResult.Success<TraceObligation>(TraceObligation.Satisfied);
+                return global::Trulic.Runtime.ParseResult.Success<TraceObligation>(TraceObligation.Satisfied);
             }
             case "MissingHappyPath":
             {
-                return ParseResult.Success<TraceObligation>(TraceObligation.MissingHappyPath);
+                return global::Trulic.Runtime.ParseResult.Success<TraceObligation>(TraceObligation.MissingHappyPath);
             }
             case "InsufficientTraces":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "InsufficientTraces");
                 long Required = default!;
                 var __present_Required = map.TryGetValue("Required", out var __raw_Required);
-                if (__raw_Required is null) { if (!draft || __present_Required) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Required"), "MissingRequired")); }
+                if (__raw_Required is null) { if (!draft || __present_Required) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Required"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Required, out var __v_0)) { Required = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Required"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Required)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Required"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Required)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<TraceObligation>(TraceObligation.InsufficientTraces(Required)) : ParseResult.Failure<TraceObligation>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<TraceObligation>(TraceObligation.InsufficientTraces(Required)) : global::Trulic.Runtime.ParseResult.Failure<TraceObligation>(errors);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Satisfied, MissingHappyPath, InsufficientTraces" }));
-                return ParseResult.Failure<TraceObligation>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Satisfied, MissingHappyPath, InsufficientTraces" }));
+                return global::Trulic.Runtime.ParseResult.Failure<TraceObligation>(errors);
         }
     }
 }

@@ -122,15 +122,15 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
     public static LedgerEvent Deposited(long amount) => new Variants.Deposited(amount);
     public static LedgerEvent Withdrawn(long amount) => new Variants.Withdrawn(amount);
 
-    public static ParseResult<LedgerEvent> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<LedgerEvent> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<LedgerEvent> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<LedgerEvent> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<LedgerEvent> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<LedgerEvent> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<LedgerEvent>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Deposited, Withdrawn" })); return ParseResult.Failure<LedgerEvent>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Deposited, Withdrawn" })); return global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors); }
         switch (__tag)
         {
             case "Deposited":
@@ -138,30 +138,30 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
                 var __vp = __TrulicParseSupport.Combine(path, "Deposited");
                 long Amount = default!;
                 var __present_Amount = map.TryGetValue("Amount", out var __raw_Amount);
-                if (__raw_Amount is null) { if (!draft || __present_Amount) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "MissingRequired")); }
+                if (__raw_Amount is null) { if (!draft || __present_Amount) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Amount, out var __v_0)) { Amount = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<LedgerEvent>(LedgerEvent.Deposited(Amount)) : ParseResult.Failure<LedgerEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(LedgerEvent.Deposited(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
             }
             case "Withdrawn":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Withdrawn");
                 long Amount = default!;
                 var __present_Amount = map.TryGetValue("Amount", out var __raw_Amount);
-                if (__raw_Amount is null) { if (!draft || __present_Amount) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "MissingRequired")); }
+                if (__raw_Amount is null) { if (!draft || __present_Amount) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Amount, out var __v_0)) { Amount = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<LedgerEvent>(LedgerEvent.Withdrawn(Amount)) : ParseResult.Failure<LedgerEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(LedgerEvent.Withdrawn(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Deposited, Withdrawn" }));
-                return ParseResult.Failure<LedgerEvent>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Deposited, Withdrawn" }));
+                return global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
         }
     }
 }
@@ -301,26 +301,26 @@ public sealed record Ledger(
         return 0;
     }
 
-    public static ParseResult<Ledger> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<Ledger> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<Ledger> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Ledger> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<Ledger> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Ledger> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
+        var errors = new List<global::Trulic.Runtime.ParseError>();
         IReadOnlyDictionary<string, object?> map;
         if (input is null) map = ImmutableDictionary<string, object?>.Empty;
-        else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Ledger>(errors); }
+        else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Ledger>(errors); }
         // Balance
         long Balance = default!;
         var __present_Balance = map.TryGetValue("Balance", out var __raw_Balance);
         var __has_Balance = __present_Balance && __raw_Balance is not null;
-        if (!__has_Balance) { if (!draft || __present_Balance) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Balance"), "MissingRequired")); }
+        if (!__has_Balance) { if (!draft || __present_Balance) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Balance"), "MissingRequired")); }
         else
         {
             if (__TrulicParseSupport.TryLong(__raw_Balance, out var __v_0)) { Balance = __v_0; _ = true; }
-            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Balance"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Balance)));
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Balance"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Balance)));
         }
-        return errors.Count == 0 ? ParseResult.Success(new Ledger(Balance)) : ParseResult.Failure<Ledger>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Ledger(Balance)) : global::Trulic.Runtime.ParseResult.Failure<Ledger>(errors);
     }
 }
 
@@ -342,28 +342,28 @@ public static class LedgerProjection
 {
     public static Ledger Initial => new Ledger(Balance: 0);
 
-    public static Result<Ledger, LedgerError> Apply(Ledger state, LedgerEvent @event)
+    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Apply(Ledger state, LedgerEvent @event)
     {
         switch (@event)
         {
             case LedgerEvent.Variants.Deposited evt:
             {
-                return Result.Ok<Ledger, LedgerError>((state with { Balance = checked(state.Balance + evt.Amount) }));
+                return global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>((state with { Balance = checked(state.Balance + evt.Amount) }));
             }
             case LedgerEvent.Variants.Withdrawn evt:
             {
                 if ((evt.Amount > state.Balance))
                 {
-                    return Result.Error<Ledger, LedgerError>(LedgerError.Overdrawn(evt.Amount));
+                    return global::Trulic.Runtime.Result.Error<Ledger, LedgerError>(LedgerError.Overdrawn(evt.Amount));
                 }
-                return Result.Ok<Ledger, LedgerError>((state with { Balance = checked(state.Balance - evt.Amount) }));
+                return global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>((state with { Balance = checked(state.Balance - evt.Amount) }));
             }
             default:
-                return Result.Ok<Ledger, LedgerError>(state);
+                return global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(state);
         }
     }
 
-    public static Result<Ledger, LedgerError> Replay(Ledger state, IEnumerable<LedgerEvent> events)
+    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(Ledger state, IEnumerable<LedgerEvent> events)
     {
         if (events is null) throw new ArgumentNullException(nameof(events));
         var __state = state;
@@ -373,10 +373,10 @@ public static class LedgerProjection
             if (__step.IsError) return __step;
             __state = __step.Value;
         }
-        return Result.Ok<Ledger, LedgerError>(__state);
+        return global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(__state);
     }
 
-    public static Result<Ledger, LedgerError> Replay(IEnumerable<LedgerEvent> events) => Replay(Initial, events);
+    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(IEnumerable<LedgerEvent> events) => Replay(Initial, events);
 }
 
 // ==========================================================================
@@ -399,7 +399,7 @@ internal static class __TrulicParseSupport
     internal static string Index(string path, int i) => path + "[" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
     internal static string Key(string path, string key) => path + "[\"" + key.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]";
 
-    internal static ParseError Redact(ParseError e) => new ParseError(e.Path, e.Code);
+    internal static global::Trulic.Runtime.ParseError Redact(global::Trulic.Runtime.ParseError e) => new global::Trulic.Runtime.ParseError(e.Path, e.Code);
 
     internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
         new System.Collections.Generic.Dictionary<string, string>
@@ -488,7 +488,7 @@ internal static class __TrulicParseSupport
     // normalized and is InvalidFormat, never an unnormalized admit.
     internal static bool TryString(object? raw, out string value)
     {
-        if (Unwrap(raw) is string s && TrulicString.TryNfc(s, out var normalized)) { value = normalized; return true; }
+        if (Unwrap(raw) is string s && global::Trulic.Runtime.TrulicString.TryNfc(s, out var normalized)) { value = normalized; return true; }
         value = ""; return false;
     }
 
@@ -586,7 +586,7 @@ internal static class __TrulicParseSupport
     {
         raw = Unwrap(raw);
         if (raw is System.TimeSpan t) { value = t; return true; }
-        if (raw is string s) return Trulic.Runtime.TrulicDuration.TryParse(s, out value);
+        if (raw is string s) return global::Trulic.Runtime.TrulicDuration.TryParse(s, out value);
         value = default; return false;
     }
 
@@ -686,16 +686,16 @@ internal static class __TrulicParseSupport
         "yyyy-MM-dd'T'HH:mm",
         "yyyy-MM-dd HH:mm",
     };
-    internal static bool TryBytes(object? raw, out TrulicBytes value)
+    internal static bool TryBytes(object? raw, out global::Trulic.Runtime.TrulicBytes value)
     {
         raw = Unwrap(raw);
-        if (raw is TrulicBytes tb) { value = tb; return true; }
-        if (raw is byte[] b) { value = TrulicBytes.From(b); return true; }
+        if (raw is global::Trulic.Runtime.TrulicBytes tb) { value = tb; return true; }
+        if (raw is byte[] b) { value = global::Trulic.Runtime.TrulicBytes.From(b); return true; }
         if (raw is string s)
         {
-            try { value = TrulicBytes.From(System.Convert.FromBase64String(s)); return true; }
+            try { value = global::Trulic.Runtime.TrulicBytes.From(System.Convert.FromBase64String(s)); return true; }
             catch (System.FormatException) { }
         }
-        value = TrulicBytes.Empty; return false;
+        value = global::Trulic.Runtime.TrulicBytes.Empty; return false;
     }
 }

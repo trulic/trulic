@@ -327,3 +327,47 @@ receiver/trait/constructor-path | clean
 receiver/union/bound-value | clean
 receiver/union/call-result | clean
 receiver/union/constructor-path | clean
+runtime/AliasValidationException | clean
+runtime/CalendarDuration | rejected [TRULIC2003]
+runtime/CalendarShiftFault | rejected [TRULIC2003]
+runtime/CanonicalCapabilityDefaults | clean
+runtime/ClaimDescriptor | clean
+runtime/ClaimKind | clean
+runtime/Collation | rejected [TRULIC2003]
+runtime/DayOfWeek | rejected [TRULIC2003]
+runtime/DaylightSavingFault | rejected [TRULIC2003]
+runtime/DomainOutcome | clean
+runtime/ExternFault | rejected [TRULIC2003]
+runtime/IDomainEvent | clean
+runtime/IDomainIntent | clean
+runtime/IVerificationRunContext | clean
+runtime/InvalidStateError | clean
+runtime/Locale | rejected [TRULIC2003]
+runtime/ParseError | clean
+runtime/ParseResult | clean
+runtime/TrulicBytes | clean
+runtime/TrulicCalendar | clean
+runtime/TrulicCase | clean
+runtime/TrulicCivil | clean
+runtime/TrulicDuration | clean
+runtime/TrulicEquality | clean
+runtime/TrulicList | clean
+runtime/TrulicMap | clean
+runtime/TrulicMapProjections | clean
+runtime/TrulicMath | clean
+runtime/TrulicOrdering | clean
+runtime/TrulicRender | clean
+runtime/TrulicRounding | clean
+runtime/TrulicSort | clean
+runtime/TrulicString | clean
+runtime/TrulicTagAttribute | clean
+runtime/TrulicTags | clean
+runtime/TrulicText | clean
+runtime/TrulicTruncate | clean
+runtime/ValidationError | clean
+runtime/ValidationResult | clean
+runtime/VerificationContext | clean
+runtime/VerifyEntry | clean
+runtime/Zone | rejected [TRULIC2003]
+runtime/ZoneDatabase | clean
+runtime/ZoneRules | clean

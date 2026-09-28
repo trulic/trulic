@@ -94,15 +94,15 @@ public abstract record CollectionOperationLookup : global::System.IComparable<Co
     public static CollectionOperationLookup Found(CollectionOperationContract value) => new Variants.Found(value);
     public static readonly CollectionOperationLookup Unknown = new Variants.Unknown();
 
-    public static ParseResult<CollectionOperationLookup> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<CollectionOperationLookup> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<CollectionOperationLookup> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<CollectionOperationLookup> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<CollectionOperationLookup> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<CollectionOperationLookup> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<CollectionOperationLookup>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CollectionOperationLookup>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Found, Unknown" })); return ParseResult.Failure<CollectionOperationLookup>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Found, Unknown" })); return global::Trulic.Runtime.ParseResult.Failure<CollectionOperationLookup>(errors); }
         switch (__tag)
         {
             case "Found":
@@ -110,22 +110,22 @@ public abstract record CollectionOperationLookup : global::System.IComparable<Co
                 var __vp = __TrulicParseSupport.Combine(path, "Found");
                 global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract Value = default!;
                 var __present_Value = map.TryGetValue("Value", out var __raw_Value);
-                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
                     var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
                     if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? ParseResult.Success<CollectionOperationLookup>(CollectionOperationLookup.Found(Value)) : ParseResult.Failure<CollectionOperationLookup>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CollectionOperationLookup>(CollectionOperationLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<CollectionOperationLookup>(errors);
             }
             case "Unknown":
             {
-                return ParseResult.Success<CollectionOperationLookup>(CollectionOperationLookup.Unknown);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionOperationLookup>(CollectionOperationLookup.Unknown);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Found, Unknown" }));
-                return ParseResult.Failure<CollectionOperationLookup>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Found, Unknown" }));
+                return global::Trulic.Runtime.ParseResult.Failure<CollectionOperationLookup>(errors);
         }
     }
 }

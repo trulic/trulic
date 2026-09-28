@@ -8,6 +8,13 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class CommonEmitter
 {
+    [ThreadStatic]
+    private static Analysis.ModuleAnalysis? _typeAnalysis;
+
+    /// <summary>Sets the binding owner for type references emitted in the current module.</summary>
+    internal static void SetTypeAnalysis(Analysis.ModuleAnalysis? analysis) =>
+        _typeAnalysis = analysis;
+
     /// <summary>
     /// Attribute stamped on every emitted type so IL-level coverage tools
     /// (dotnet-coverage, coverlet, VS) leave generated code out of an
@@ -63,10 +70,24 @@ public static class CommonEmitter
     /// the bootstrap snapshot, ADR-0018); integer widths are guarded
     /// (checked arithmetic) at the emit sites in ExpressionEmitter.
     /// </summary>
-    public static string MapType(string trulicType) =>
-        OwnsANameThisTierMapped(trulicType)
-            ? trulicType
-            : TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType);
+    public static string MapType(string trulicType)
+    {
+        if (OwnsANameThisTierMapped(trulicType))
+            return trulicType;
+
+        return TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType) switch
+        {
+            "TrulicBytes" => EmittedTypeNames.TrulicBytes,
+            "CalendarShiftFault" => EmittedTypeNames.CalendarShiftFault,
+            "DaylightSavingFault" => EmittedTypeNames.DaylightSavingFault,
+            "Locale" => EmittedTypeNames.Locale,
+            "Trulic.Runtime.CalendarDuration" => EmittedTypeNames.CalendarDuration,
+            "Trulic.Runtime.Collation" => EmittedTypeNames.Collation,
+            "Trulic.Runtime.DayOfWeek" => EmittedTypeNames.DayOfWeek,
+            "Trulic.Runtime.Zone" => EmittedTypeNames.Zone,
+            var mapped => mapped,
+        };
+    }
 
     /// <summary>
     /// The BUILT-IN names the module being emitted OWNS and lands in C# under.
@@ -91,17 +112,9 @@ public static class CommonEmitter
     /// position to the runtime type would make those stages disagree.
     /// </para>
     /// <para>
-    /// Scoped to these two names ON PURPOSE. <c>Instant</c>, <c>Date</c>,
-    /// <c>Boolean</c> and the rest behave the same way and predate this tier.
-    /// That is #653's family, and #812 tracks this arm. MemberSurfaceAnalyzer
-    /// now refuses declaration-owned member paths when this table still maps
-    /// their owner to a host scalar. Type positions and imported-name
-    /// ambiguity remain separate #653 routes. A partial emitter close would
-    /// make an imported <c>shape Zone</c> legal while an imported
-    /// <c>shape Boolean</c> stays broken. #653's scalar-ABI half needs its own
-    /// tier. There the built-in maps to <c>bool</c>, <c>string</c> or
-    /// <c>DateOnly</c>, and the user's shape is ignored entirely. The rule here is narrower: a tier must not ADD an
-    /// instance of a known defect family.
+    /// Scoped to the three names this tier added. Reserved-name diagnostics
+    /// retain rejected declarations for downstream analysis, so emission must
+    /// keep the same owner while it reports them.
     /// <c>ZoneSurfaceRefusalTests.ADeclaredZone_OwnsItsOwnMembers</c> and
     /// <c>.ADeclaredDayOfWeek_EmitsAgainstTheDeclaredUnion</c> pin both halves.
     /// <c>.ADeclarationTakingAnotherCSharpName_LeavesTheNameOnTheRuntimeType</c>
@@ -141,7 +154,7 @@ public static class CommonEmitter
         string ownerName, System.Collections.Generic.IReadOnlyCollection<string>? ownedInCSharp) =>
         Analysis.VariantDomains.IsBuiltInUnionName(ownerName)
         && ownedInCSharp?.Contains(ownerName) != true
-            ? TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(ownerName)
+            ? MapType(ownerName)
             : ownerName;
 
     /// <summary>
@@ -184,8 +197,8 @@ public static class CommonEmitter
             // The one row whose parse is EXACTLY the accepted set. The literal
             // rule and the boundary parser both call this method. No text
             // reaches a TimeSpan through a looser reading.
-            ["Duration"] = "TrulicDuration.Parse({0})",
-            ["Collation"] = "Trulic.Runtime.Collation.For({0})",
+            ["Duration"] = EmittedTypeNames.TrulicDuration + ".Parse({0})",
+            ["Collation"] = EmittedTypeNames.Collation + ".For({0})",
         };
 
     private const string InvariantCulture = "System.Globalization.CultureInfo.InvariantCulture";
@@ -268,10 +281,10 @@ public static class CommonEmitter
         var set = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
         foreach (var name in Analysis.SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true))
         {
-            var mapped = MapType(name);
-            if (string.Equals(mapped, name, System.StringComparison.Ordinal))
+            var policyMapped = TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(name);
+            if (string.Equals(policyMapped, name, System.StringComparison.Ordinal))
                 continue;
-            set.Add(mapped);
+            set.Add(MapType(name));
             HostMapped.Add(name);
         }
         HostMapped.Sort(System.StringComparer.Ordinal);
@@ -305,17 +318,25 @@ public static class CommonEmitter
     {
         string Recurse(TypeRef t) => ResolveType(t, context, qualifyUserHead);
 
+        // A type parameter owns its source spelling. Runtime qualification is
+        // a decision about a bound built-in, not a text rewrite over that name.
+        if (_typeAnalysis?.BindType(typeRef)?.Identity
+            is Analysis.BoundTypeIdentity.TypeParameter parameter)
+        {
+            return parameter.Name;
+        }
+
         if (typeRef.Name == "Option" && typeRef.TypeArgs.Count == 1)
-            return $"Option<{Recurse(typeRef.TypeArgs[0])}>";
+            return $"{EmittedTypeNames.Option}<{Recurse(typeRef.TypeArgs[0])}>";
 
         if (typeRef.Name == "Result" && typeRef.TypeArgs.Count == 2)
-            return $"Result<{Recurse(typeRef.TypeArgs[0])}, {Recurse(typeRef.TypeArgs[1])}>";
+            return $"{EmittedTypeNames.Result}<{Recurse(typeRef.TypeArgs[0])}, {Recurse(typeRef.TypeArgs[1])}>";
 
         if (typeRef.Name == "List" && typeRef.TypeArgs.Count == 1)
-            return $"TrulicList<{Recurse(typeRef.TypeArgs[0])}>";
+            return $"{EmittedTypeNames.TrulicList}<{Recurse(typeRef.TypeArgs[0])}>";
 
         if (typeRef.Name == "Map" && typeRef.TypeArgs.Count == 2)
-            return $"TrulicMap<{Recurse(typeRef.TypeArgs[0])}, {Recurse(typeRef.TypeArgs[1])}>";
+            return $"{EmittedTypeNames.TrulicMap}<{Recurse(typeRef.TypeArgs[0])}, {Recurse(typeRef.TypeArgs[1])}>";
 
         var baseName = MapType(typeRef.Name);
         if (context is not null && context.TraitNames.Contains(typeRef.Name))
@@ -345,17 +366,17 @@ public static class CommonEmitter
         return type.Identity switch
         {
             Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" }
-                when type.TypeArguments.Count == 1 => $"Option<{Recurse(type.TypeArguments[0])}>",
+                when type.TypeArguments.Count == 1 => $"{EmittedTypeNames.Option}<{Recurse(type.TypeArguments[0])}>",
             Analysis.BoundTypeIdentity.BuiltIn { Name: "Result" }
                 when type.TypeArguments.Count == 2 =>
-                $"Result<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
+                $"{EmittedTypeNames.Result}<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
             Analysis.BoundTypeIdentity.BuiltIn { Name: "List" }
-                when type.TypeArguments.Count == 1 => $"TrulicList<{Recurse(type.TypeArguments[0])}>",
+                when type.TypeArguments.Count == 1 => $"{EmittedTypeNames.TrulicList}<{Recurse(type.TypeArguments[0])}>",
             Analysis.BoundTypeIdentity.BuiltIn { Name: "Map" }
                 when type.TypeArguments.Count == 2 =>
-                $"TrulicMap<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
+                $"{EmittedTypeNames.TrulicMap}<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
             Analysis.BoundTypeIdentity.BuiltIn builtIn =>
-                TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(builtIn.Name) + arguments,
+                MapType(builtIn.Name) + arguments,
             Analysis.BoundTypeIdentity.Declared declared =>
                 $"global::{declaringNamespace(declared.ModuleName) ?? declared.ModuleName}.{declared.Name}{arguments}",
             Analysis.BoundTypeIdentity.TypeParameter parameter => parameter.Name + arguments,
@@ -373,7 +394,7 @@ public static class CommonEmitter
     {
         "Moment" => "DateTimeOffset",
         "CauseId" => "Guid",
-        "Collation" => "Trulic.Runtime.Collation",
+        "Collation" => EmittedTypeNames.Collation,
         _ => "object"
     };
 
@@ -421,13 +442,13 @@ public static class CommonEmitter
     /// Trulic emits C# that does not compile, so every emitter names them from
     /// the root — the records here, and the manifest's comparison sites.</para>
     /// </summary>
-    internal const string RuntimeEquality = "global::Trulic.Runtime.TrulicEquality";
+    internal const string RuntimeEquality = EmittedTypeNames.TrulicEquality;
 
     /// <inheritdoc cref="RuntimeEquality"/>
-    internal const string RuntimeRender = "global::Trulic.Runtime.TrulicRender";
+    internal const string RuntimeRender = EmittedTypeNames.TrulicRender;
 
     /// <inheritdoc cref="RuntimeEquality"/>
-    internal const string RuntimeOrdering = "global::Trulic.Runtime.TrulicOrdering";
+    internal const string RuntimeOrdering = EmittedTypeNames.TrulicOrdering;
 
     /// <summary>
     /// The ordering of two emitted values: <c>TrulicOrdering.Compare(a, b)</c>,
@@ -584,9 +605,9 @@ public static class CommonEmitter
         return type.Name switch
         {
             "Option" => $"{expr}.Map(static {item} => {inner})",
-            "List" => $"TrulicList.Of<{ResolveType(element)}>("
+            "List" => $"{EmittedTypeNames.TrulicList}.Of<{ResolveType(element)}>("
                       + $"{expr}.Select(static {item} => {inner}).ToArray())",
-            _ => $"TrulicMap.Of<{ResolveType(type.TypeArgs[0])}, {ResolveType(element)}>("
+            _ => $"{EmittedTypeNames.TrulicMap}.Of<{ResolveType(type.TypeArgs[0])}, {ResolveType(element)}>("
                  + $"{expr}.Select(static __e{depth} => (__e{depth}.Key, "
                  + $"{NormalizeInstantExpr(element, $"__e{depth}.Value", depth + 1)})).ToArray())",
         };
@@ -1070,7 +1091,7 @@ public static class CommonEmitter
                     trulicArgs.Add($"Blocks = new[] {{ {blocksLiteral} }}");
                 }
             }
-            parts.Add($"[{target}: TrulicTag({string.Join(", ", trulicArgs)})]");
+            parts.Add($"[{target}: {EmittedTypeNames.TrulicTagAttribute}({string.Join(", ", trulicArgs)})]");
 
             // The tag name is escaped so a tag named after a C# keyword still
             // emits a valid attribute usage.

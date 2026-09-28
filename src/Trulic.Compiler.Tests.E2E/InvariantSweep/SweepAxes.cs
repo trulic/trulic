@@ -57,6 +57,23 @@ internal sealed record DeclarationKind(
 internal static class SweepAxes
 {
     /// <summary>
+    /// Owner: the public top-level type population in <c>Trulic.Runtime</c>.
+    /// Generic arity is removed because C# name lookup collides on the simple
+    /// name. The compiler's chosen set of runtime references is deliberately
+    /// not an input to this axis.
+    /// </summary>
+    public static IReadOnlyList<string> RuntimeTypeNames { get; } =
+        typeof(Trulic.Runtime.TrulicList).Assembly.GetTypes()
+            .Where(t => t.IsPublic && !t.IsNested
+                        && t.Namespace is { } ns
+                        && (ns == "Trulic.Runtime"
+                            || ns.StartsWith("Trulic.Runtime.", StringComparison.Ordinal)))
+            .Select(t => t.Name.Split('`')[0])
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>
     /// Owner: <see cref="SymbolTable.AllBuiltInTypeNames"/>. It answers "which
     /// names can domain declarations use". Capability-only synthesized slot
     /// types are excluded because every declaration of one is refused first.
@@ -66,6 +83,10 @@ internal static class SweepAxes
             .Where(name => !Capabilities.IsCapabilityOnlyType(name))
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
+
+    public static IReadOnlySet<string> RuntimeReservedTypeNames { get; } =
+        SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true)
+            .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// Owner: <see cref="IntrinsicMemberCalls.All"/>. It answers "is this name

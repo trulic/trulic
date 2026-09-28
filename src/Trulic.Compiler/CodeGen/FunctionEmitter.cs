@@ -136,10 +136,16 @@ public static class FunctionEmitter
         emitsType = inferredEmits is not null && inferredEmits.TryGetValue(decl.Name, out var et) ? et : null;
         var t = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
         if (emitsType is not null)
-            t = $"DomainOutcome<{t}>";
+            t = $"{EmittedTypeNames.DomainOutcome}<{t}>";
         var rejectsType = ExternContracts.GetEffectiveRejects(decl);
         if (rejectsType is not null)
-            t = $"Result<{t}, {CommonEmitter.ResolveType(rejectsType, context)}>";
+        {
+            var rejectsCs = decl.Kind == FunctionKind.Extern
+                && !ExternContracts.TryGetExternResultErrorType(decl, out _)
+                ? EmittedTypeNames.ExternFault
+                : CommonEmitter.ResolveType(rejectsType, context);
+            t = $"{EmittedTypeNames.Result}<{t}, {rejectsCs}>";
+        }
         return t;
     }
 
@@ -177,7 +183,7 @@ public static class FunctionEmitter
             sb.AppendLine($"{indent}}}");
             sb.AppendLine($"{indent}catch (Exception __ex)");
             sb.AppendLine($"{indent}{{");
-            sb.AppendLine($"{indent}    return Result.Error<{successType}, {resolvedErrorType}>({resolvedErrorType}.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
+            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Error<{successType}, {resolvedErrorType}>({resolvedErrorType}.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
             sb.AppendLine($"{indent}}}");
             return;
         }
@@ -185,11 +191,11 @@ public static class FunctionEmitter
         var bareSuccessType = CommonEmitter.ResolveType(decl.ReturnType, context);
         sb.AppendLine($"{indent}try");
         sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}    return Result.Ok<{bareSuccessType}, ExternFault>({implName}({args}));");
+        sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({implName}({args}));");
         sb.AppendLine($"{indent}}}");
         sb.AppendLine($"{indent}catch (Exception __ex)");
         sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}    return Result.Error<{bareSuccessType}, ExternFault>(ExternFault.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
+        sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Error<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({EmittedTypeNames.ExternFault}.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
         sb.AppendLine($"{indent}}}");
     }
 
@@ -225,6 +231,7 @@ public static class FunctionEmitter
         // #502: return values coerce to the declared success type (empty/typed
         // list literals, date/uuid string literals).
         ExpressionEmitter.SetSuccessReturnType(successType);
+        ExpressionEmitter.SetRejectsSourceName(decl.Rejects?.Name);
 
         try
         {
@@ -237,6 +244,7 @@ public static class FunctionEmitter
             ExpressionEmitter.SetSourceFile(null);
             ExpressionEmitter.SetIntegerResultType(null);
             ExpressionEmitter.SetSuccessReturnType(null);
+            ExpressionEmitter.SetRejectsSourceName(null);
         }
     }
 
@@ -289,7 +297,7 @@ public static class FunctionEmitter
 
         if (emitsType is not null)
         {
-            sb.AppendLine($"{indent}var __intents = new List<IDomainIntent>();");
+            sb.AppendLine($"{indent}var __intents = new List<{EmittedTypeNames.IDomainIntent}>();");
         }
 
         string? resultReturnType = null;
@@ -306,7 +314,7 @@ public static class FunctionEmitter
         // crucially must NOT include the intents bag (rejections are
         // intent-free by design).
         var guardReturnType = resultReturnType is not null && emitsType is not null
-            ? $"DomainOutcome<{resultReturnType}>"
+            ? $"{EmittedTypeNames.DomainOutcome}<{resultReturnType}>"
             : resultReturnType;
         // Check guards are preconditions, not body decisions: TCC does not
         // count them, the coverage walker does not gate on them, and the
@@ -343,7 +351,7 @@ public static class FunctionEmitter
             // not need to know about the outer DomainOutcome wrapping.
             var innerReturnType = resultReturnType ?? CommonEmitter.ResolveType(decl.ReturnType, context);
             if (decl.Rejects is not null)
-                innerReturnType = $"Result<{innerReturnType}, {CommonEmitter.ResolveType(decl.Rejects, context)}>";
+                innerReturnType = $"{EmittedTypeNames.Result}<{innerReturnType}, {CommonEmitter.ResolveType(decl.Rejects, context)}>";
 
             sb.Append(ExpressionEmitter.ResetLineMapping(indent));
             sb.AppendLine($"{indent}{innerReturnType} __Inner()");
@@ -361,13 +369,13 @@ public static class FunctionEmitter
                 var t = CommonEmitter.ResolveType(decl.ReturnType, context);
                 var e = CommonEmitter.ResolveType(decl.Rejects, context);
                 sb.AppendLine($"{indent}return __result.IsOk");
-                sb.AppendLine($"{indent}    ? Result.Ok<DomainOutcome<{t}>, {e}>(new DomainOutcome<{t}>(__result.Value, __intents))");
-                sb.AppendLine($"{indent}    : Result.Error<DomainOutcome<{t}>, {e}>(__result.Error);");
+                sb.AppendLine($"{indent}    ? {EmittedTypeNames.Result}.Ok<{EmittedTypeNames.DomainOutcome}<{t}>, {e}>(new {EmittedTypeNames.DomainOutcome}<{t}>(__result.Value, __intents))");
+                sb.AppendLine($"{indent}    : {EmittedTypeNames.Result}.Error<{EmittedTypeNames.DomainOutcome}<{t}>, {e}>(__result.Error);");
             }
             else
             {
                 var t = CommonEmitter.ResolveType(decl.ReturnType, context);
-                sb.AppendLine($"{indent}return new DomainOutcome<{t}>(__result, __intents);");
+                sb.AppendLine($"{indent}return new {EmittedTypeNames.DomainOutcome}<{t}>(__result, __intents);");
             }
         }
         else

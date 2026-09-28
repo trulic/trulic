@@ -53,8 +53,35 @@ public class TransitionEmitterTests
         Assert.Contains("Item self", code);
         // No domain rejection in this block → the typed fallback error is the
         // runtime InvalidStateError, never `object` (#415).
-        Assert.Contains("Result<Item, InvalidStateError>", code);
+        Assert.Contains("global::Trulic.Runtime.Result<Item, global::Trulic.Runtime.InvalidStateError>", code);
         Assert.DoesNotContain(", object>", code);
+    }
+
+    [Fact]
+    public void DeclaredInvalidStateError_IsNotTheSynthesizedFallback()
+    {
+        var code = EmitTransitions("""
+            module Test.T
+            union Status {
+              Draft
+              Active
+            }
+            error InvalidStateError {
+              Refused
+            }
+            shape Item {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                    check false rejects InvalidStateError.Refused
+                }
+              }
+            }
+            """);
+
+        Assert.Contains("Result<Item, InvalidStateError>", code);
+        Assert.DoesNotContain(EmittedTypeNames.InvalidStateError, code, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -162,19 +189,19 @@ public class TransitionEmitterTests
         // malformed guard fails this test — AGENTS.md output-pin rule.
         AssertEmittedEquals(
 """
-    public static Result<Doc, DocError> Publish(Doc self)
+    public static global::Trulic.Runtime.Result<Doc, DocError> Publish(Doc self)
     {
         return self.Status switch
         {
             DocStatus.Variants.Draft =>
                 !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Title, "")))
-                    ? Result.Error<Doc, DocError>(DocError.BadTitle)
+                    ? global::Trulic.Runtime.Result.Error<Doc, DocError>(DocError.BadTitle)
                     :
                 !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Body, "")))
-                    ? Result.Error<Doc, DocError>(DocError.BadBody)
+                    ? global::Trulic.Runtime.Result.Error<Doc, DocError>(DocError.BadBody)
                     :
-                Result.Ok<Doc, DocError>(self with { Status = DocStatus.Published }),
-            _ => Result.Error<Doc, DocError>(DocError.InvalidState),
+                global::Trulic.Runtime.Result.Ok<Doc, DocError>(self with { Status = DocStatus.Published }),
+            _ => global::Trulic.Runtime.Result.Error<Doc, DocError>(DocError.InvalidState),
         };
     }
 """,
@@ -217,20 +244,20 @@ public class TransitionEmitterTests
         // explains, not hoisted away from its guard.
         AssertEmittedEquals(
 """
-    public static Result<Doc, DocError> Publish(Doc self)
+    public static global::Trulic.Runtime.Result<Doc, DocError> Publish(Doc self)
     {
         return self.Status switch
         {
             DocStatus.Variants.Draft =>
                 // a published doc needs a title
                 !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Title, "")))
-                    ? Result.Error<Doc, DocError>(DocError.BadTitle)
+                    ? global::Trulic.Runtime.Result.Error<Doc, DocError>(DocError.BadTitle)
                     :
                 !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Body, "")))
-                    ? Result.Error<Doc, DocError>(DocError.BadBody)
+                    ? global::Trulic.Runtime.Result.Error<Doc, DocError>(DocError.BadBody)
                     :
-                Result.Ok<Doc, DocError>(self with { Status = DocStatus.Published }),
-            _ => Result.Error<Doc, DocError>(DocError.InvalidState),
+                global::Trulic.Runtime.Result.Ok<Doc, DocError>(self with { Status = DocStatus.Published }),
+            _ => global::Trulic.Runtime.Result.Error<Doc, DocError>(DocError.InvalidState),
         };
     }
 """,
@@ -301,12 +328,12 @@ public class TransitionEmitterTests
         // assigning the leaf value to an intermediate field.
         AssertEmittedEquals(
 """
-    public static Result<Outer, InvalidStateError> Complete(Outer self)
+    public static global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.InvalidStateError> Complete(Outer self)
     {
         return self.Status switch
         {
-            Status.Variants.Draft => Result.Ok<Outer, InvalidStateError>(self with { Status = Status.Active, Nested = self.Nested with { Leaf = self.Nested.Leaf with { Note = "done" } } }),
-            _ => Result.Error<Outer, InvalidStateError>(InvalidStateError.InvalidState),
+            Status.Variants.Draft => global::Trulic.Runtime.Result.Ok<Outer, global::Trulic.Runtime.InvalidStateError>(self with { Status = Status.Active, Nested = self.Nested with { Leaf = self.Nested.Leaf with { Note = "done" } } }),
+            _ => global::Trulic.Runtime.Result.Error<Outer, global::Trulic.Runtime.InvalidStateError>(global::Trulic.Runtime.InvalidStateError.InvalidState),
         };
     }
 """,
@@ -338,7 +365,7 @@ public class TransitionEmitterTests
 
         // Invalid-state is a typed InvalidState variant, not a boxed magic
         // string (#415).
-        Assert.Contains("_ => Result.Error<Item, InvalidStateError>(InvalidStateError.InvalidState)", code);
+        Assert.Contains($"_ => {EmittedTypeNames.Result}.Error<Item, global::Trulic.Runtime.InvalidStateError>(global::Trulic.Runtime.InvalidStateError.InvalidState)", code);
         Assert.DoesNotContain("Invalid state transition", code);
     }
 

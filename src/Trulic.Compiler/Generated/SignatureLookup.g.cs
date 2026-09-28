@@ -94,15 +94,15 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
     public static SignatureLookup Found(IntrinsicSignature value) => new Variants.Found(value);
     public static readonly SignatureLookup Unknown = new Variants.Unknown();
 
-    public static ParseResult<SignatureLookup> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<SignatureLookup> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<SignatureLookup> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<SignatureLookup> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<SignatureLookup> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<SignatureLookup> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<SignatureLookup>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Found, Unknown" })); return ParseResult.Failure<SignatureLookup>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Found, Unknown" })); return global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors); }
         switch (__tag)
         {
             case "Found":
@@ -110,22 +110,22 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
                 var __vp = __TrulicParseSupport.Combine(path, "Found");
                 global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature Value = default!;
                 var __present_Value = map.TryGetValue("Value", out var __raw_Value);
-                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
                     var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
                     if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? ParseResult.Success<SignatureLookup>(SignatureLookup.Found(Value)) : ParseResult.Failure<SignatureLookup>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SignatureLookup>(SignatureLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors);
             }
             case "Unknown":
             {
-                return ParseResult.Success<SignatureLookup>(SignatureLookup.Unknown);
+                return global::Trulic.Runtime.ParseResult.Success<SignatureLookup>(SignatureLookup.Unknown);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Found, Unknown" }));
-                return ParseResult.Failure<SignatureLookup>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Found, Unknown" }));
+                return global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors);
         }
     }
 }

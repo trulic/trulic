@@ -94,15 +94,15 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
     public static ArgumentContract Exact(string typeName) => new Variants.Exact(typeName);
     public static readonly ArgumentContract MapKey = new Variants.MapKey();
 
-    public static ParseResult<ArgumentContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<ArgumentContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<ArgumentContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<ArgumentContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<ArgumentContract> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<ArgumentContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<ArgumentContract>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ArgumentContract>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Exact, MapKey" })); return ParseResult.Failure<ArgumentContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Exact, MapKey" })); return global::Trulic.Runtime.ParseResult.Failure<ArgumentContract>(errors); }
         switch (__tag)
         {
             case "Exact":
@@ -110,21 +110,21 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
                 var __vp = __TrulicParseSupport.Combine(path, "Exact");
                 string TypeName = default!;
                 var __present_TypeName = map.TryGetValue("TypeName", out var __raw_TypeName);
-                if (__raw_TypeName is null) { if (!draft || __present_TypeName) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "MissingRequired")); }
+                if (__raw_TypeName is null) { if (!draft || __present_TypeName) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_TypeName, out var __v_0)) { TypeName = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<ArgumentContract>(ArgumentContract.Exact(TypeName)) : ParseResult.Failure<ArgumentContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(ArgumentContract.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ArgumentContract>(errors);
             }
             case "MapKey":
             {
-                return ParseResult.Success<ArgumentContract>(ArgumentContract.MapKey);
+                return global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(ArgumentContract.MapKey);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Exact, MapKey" }));
-                return ParseResult.Failure<ArgumentContract>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Exact, MapKey" }));
+                return global::Trulic.Runtime.ParseResult.Failure<ArgumentContract>(errors);
         }
     }
 }

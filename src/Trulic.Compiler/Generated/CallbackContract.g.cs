@@ -171,71 +171,71 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
     public static CallbackContract Fold(long seedIndex, long argumentIndex) => new Variants.Fold(seedIndex, argumentIndex);
     public static CallbackContract Reduce(long argumentIndex) => new Variants.Reduce(argumentIndex);
 
-    public static ParseResult<CallbackContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<CallbackContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<CallbackContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<CallbackContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<CallbackContract> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<CallbackContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<CallbackContract>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "NoCallback, Element, Fold, Reduce" })); return ParseResult.Failure<CallbackContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "NoCallback, Element, Fold, Reduce" })); return global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors); }
         switch (__tag)
         {
             case "NoCallback":
             {
-                return ParseResult.Success<CallbackContract>(CallbackContract.NoCallback);
+                return global::Trulic.Runtime.ParseResult.Success<CallbackContract>(CallbackContract.NoCallback);
             }
             case "Element":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Element");
                 long ArgumentIndex = default!;
                 var __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out var __raw_ArgumentIndex);
-                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out var __v_0)) { ArgumentIndex = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<CallbackContract>(CallbackContract.Element(ArgumentIndex)) : ParseResult.Failure<CallbackContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(CallbackContract.Element(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
             }
             case "Fold":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Fold");
                 long SeedIndex = default!;
                 var __present_SeedIndex = map.TryGetValue("SeedIndex", out var __raw_SeedIndex);
-                if (__raw_SeedIndex is null) { if (!draft || __present_SeedIndex) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "SeedIndex"), "MissingRequired")); }
+                if (__raw_SeedIndex is null) { if (!draft || __present_SeedIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "SeedIndex"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_SeedIndex, out var __v_0)) { SeedIndex = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "SeedIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_SeedIndex)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "SeedIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_SeedIndex)));
                 }
                 long ArgumentIndex = default!;
                 var __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out var __raw_ArgumentIndex);
-                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out var __v_1)) { ArgumentIndex = __v_1; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<CallbackContract>(CallbackContract.Fold(SeedIndex, ArgumentIndex)) : ParseResult.Failure<CallbackContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(CallbackContract.Fold(SeedIndex, ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
             }
             case "Reduce":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Reduce");
                 long ArgumentIndex = default!;
                 var __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out var __raw_ArgumentIndex);
-                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out var __v_0)) { ArgumentIndex = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<CallbackContract>(CallbackContract.Reduce(ArgumentIndex)) : ParseResult.Failure<CallbackContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(CallbackContract.Reduce(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "NoCallback, Element, Fold, Reduce" }));
-                return ParseResult.Failure<CallbackContract>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "NoCallback, Element, Fold, Reduce" }));
+                return global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
         }
     }
 }

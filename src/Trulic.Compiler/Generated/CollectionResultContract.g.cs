@@ -185,70 +185,70 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
     public static readonly CollectionResultContract ReduceElement = new Variants.ReduceElement();
     public static readonly CollectionResultContract BooleanResult = new Variants.BooleanResult();
 
-    public static ParseResult<CollectionResultContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<CollectionResultContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<CollectionResultContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<CollectionResultContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<CollectionResultContract> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<CollectionResultContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<CollectionResultContract>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ReceiverResult, LambdaList, StringList, MapKeys, MapValues, FoldSeed, ReduceElement, BooleanResult" })); return ParseResult.Failure<CollectionResultContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ReceiverResult, LambdaList, StringList, MapKeys, MapValues, FoldSeed, ReduceElement, BooleanResult" })); return global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors); }
         switch (__tag)
         {
             case "ReceiverResult":
             {
-                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.ReceiverResult);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(CollectionResultContract.ReceiverResult);
             }
             case "LambdaList":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "LambdaList");
                 long ArgumentIndex = default!;
                 var __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out var __raw_ArgumentIndex);
-                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out var __v_0)) { ArgumentIndex = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<CollectionResultContract>(CollectionResultContract.LambdaList(ArgumentIndex)) : ParseResult.Failure<CollectionResultContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(CollectionResultContract.LambdaList(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors);
             }
             case "StringList":
             {
-                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.StringList);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(CollectionResultContract.StringList);
             }
             case "MapKeys":
             {
-                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.MapKeys);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(CollectionResultContract.MapKeys);
             }
             case "MapValues":
             {
-                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.MapValues);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(CollectionResultContract.MapValues);
             }
             case "FoldSeed":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "FoldSeed");
                 long ArgumentIndex = default!;
                 var __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out var __raw_ArgumentIndex);
-                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out var __v_0)) { ArgumentIndex = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<CollectionResultContract>(CollectionResultContract.FoldSeed(ArgumentIndex)) : ParseResult.Failure<CollectionResultContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(CollectionResultContract.FoldSeed(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors);
             }
             case "ReduceElement":
             {
-                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.ReduceElement);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(CollectionResultContract.ReduceElement);
             }
             case "BooleanResult":
             {
-                return ParseResult.Success<CollectionResultContract>(CollectionResultContract.BooleanResult);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(CollectionResultContract.BooleanResult);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ReceiverResult, LambdaList, StringList, MapKeys, MapValues, FoldSeed, ReduceElement, BooleanResult" }));
-                return ParseResult.Failure<CollectionResultContract>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ReceiverResult, LambdaList, StringList, MapKeys, MapValues, FoldSeed, ReduceElement, BooleanResult" }));
+                return global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors);
         }
     }
 }

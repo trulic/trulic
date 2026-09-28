@@ -116,15 +116,15 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
     public static readonly ReceiverContract NestedListReceiver = new Variants.NestedListReceiver();
     public static readonly ReceiverContract MapReceiver = new Variants.MapReceiver();
 
-    public static ParseResult<ReceiverContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<ReceiverContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<ReceiverContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<ReceiverContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<ReceiverContract> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<ReceiverContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<ReceiverContract>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Exact, ListReceiver, NestedListReceiver, MapReceiver" })); return ParseResult.Failure<ReceiverContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Exact, ListReceiver, NestedListReceiver, MapReceiver" })); return global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors); }
         switch (__tag)
         {
             case "Exact":
@@ -132,29 +132,29 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
                 var __vp = __TrulicParseSupport.Combine(path, "Exact");
                 string TypeName = default!;
                 var __present_TypeName = map.TryGetValue("TypeName", out var __raw_TypeName);
-                if (__raw_TypeName is null) { if (!draft || __present_TypeName) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "MissingRequired")); }
+                if (__raw_TypeName is null) { if (!draft || __present_TypeName) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_TypeName, out var __v_0)) { TypeName = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<ReceiverContract>(ReceiverContract.Exact(TypeName)) : ParseResult.Failure<ReceiverContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors);
             }
             case "ListReceiver":
             {
-                return ParseResult.Success<ReceiverContract>(ReceiverContract.ListReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.ListReceiver);
             }
             case "NestedListReceiver":
             {
-                return ParseResult.Success<ReceiverContract>(ReceiverContract.NestedListReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.NestedListReceiver);
             }
             case "MapReceiver":
             {
-                return ParseResult.Success<ReceiverContract>(ReceiverContract.MapReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.MapReceiver);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Exact, ListReceiver, NestedListReceiver, MapReceiver" }));
-                return ParseResult.Failure<ReceiverContract>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Exact, ListReceiver, NestedListReceiver, MapReceiver" }));
+                return global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors);
         }
     }
 }

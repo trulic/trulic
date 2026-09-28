@@ -29,11 +29,11 @@ public static class MatchBooleanExhaustiveFunctions
     /// </remarks>
     public static long Pick(bool n)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
         return n switch
         {
-            true => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
-            false => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 2),
+            true => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
+            false => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 2),
         };
     }
 
@@ -51,12 +51,12 @@ public static class MatchBooleanExhaustiveFunctions
     /// </remarks>
     public static long PickGuardedExtra(bool n, bool p)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "p", p);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "p", p);
         return n switch
         {
-            true => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
-            false => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 2),
+            true => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
+            false => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 2),
         };
     }
 
@@ -72,10 +72,10 @@ public static class MatchBooleanExhaustiveFunctions
     /// </remarks>
     public static long PickTrueOnly(bool n)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
         return n switch
         {
-            true => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
+            true => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
             _ => throw new InvalidOperationException("Non-exhaustive match")
         };
     }
@@ -94,17 +94,17 @@ public static class MatchBooleanExhaustiveFunctions
     /// </remarks>
     public static long Route(bool n)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
         switch (n)
         {
             case true:
             {
-                Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
                 return 1;
             }
             case false:
             {
-                Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
                 return 2;
             }
             default:

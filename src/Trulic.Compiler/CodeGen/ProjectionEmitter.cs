@@ -35,7 +35,7 @@ public static class ProjectionEmitter
         var errorType = decl.Rejects is null ? null : CommonEmitter.ResolveType(decl.Rejects);
         // The fold's step result: `State` when total, `Result<State, E>` when
         // the projection declares an error channel.
-        var stepType = errorType is null ? stateType : $"Result<{stateType}, {errorType}>";
+        var stepType = errorType is null ? stateType : $"{EmittedTypeNames.Result}<{stateType}, {errorType}>";
 
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public static class {className}");
@@ -88,7 +88,7 @@ public static class ProjectionEmitter
         sb.AppendLine("            default:");
         sb.AppendLine(errorType is null
             ? "                return state;"
-            : $"                return Result.Ok<{stateType}, {errorType}>(state);");
+            : $"                return {EmittedTypeNames.Result}.Ok<{stateType}, {errorType}>(state);");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -127,7 +127,7 @@ public static class ProjectionEmitter
             sb.AppendLine("            if (__step.IsError) return __step;");
             sb.AppendLine("            __state = __step.Value;");
             sb.AppendLine("        }");
-            sb.AppendLine($"        return Result.Ok<{stateType}, {errorType}>(__state);");
+            sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{stateType}, {errorType}>(__state);");
         }
         sb.AppendLine("    }");
         sb.AppendLine();

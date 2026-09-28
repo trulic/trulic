@@ -32,7 +32,9 @@ public class ManifestClaimDescriptorTests
     }
 
     private const string FieldHeader =
-        "    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]";
+        "    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]";
+    private const string ClaimDescriptorConstruction = "new global::Trulic.Runtime.Verification.ClaimDescriptor(";
+    private const string VerifyEntryConstruction = "new global::Trulic.Runtime.Verification.VerifyEntry(";
 
     /// <summary>
     /// The whole emitted <c>ClaimDescriptors</c> field, from its declaration
@@ -95,13 +97,13 @@ public class ManifestClaimDescriptorTests
         Assert.Equal(
             FieldHeader + "\n"
             + "    {\n"
-            + "        new ClaimDescriptor(\n"
+            + "        " + ClaimDescriptorConstruction + "\n"
             + "            Name: \"proof_Double_doubling_equals_self_addition\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 7,\n"
             + "            Column: 3,\n"
             + "            Block: \"doubling equals self addition\",\n"
-            + "            Kind: ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
             + "            TargetFunction: \"Test.Claims.Double\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -132,13 +134,13 @@ public class ManifestClaimDescriptorTests
         Assert.Equal(
             FieldHeader + "\n"
             + "    {\n"
-            + "        new ClaimDescriptor(\n"
+            + "        " + ClaimDescriptorConstruction + "\n"
             + "            Name: \"proof_Double_doubles\",\n"
             + "            SourceFile: \"src/Claims.trulic\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"doubles\",\n"
-            + "            Kind: ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
             + "            TargetFunction: \"Test.Claims.Double\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -171,13 +173,13 @@ public class ManifestClaimDescriptorTests
         Assert.Equal(
             FieldHeader + "\n"
             + "    {\n"
-            + "        new ClaimDescriptor(\n"
+            + "        " + ClaimDescriptorConstruction + "\n"
             + "            Name: \"conjecture_Add_addition_commutes\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 7,\n"
             + "            Column: 3,\n"
             + "            Block: \"addition commutes\",\n"
-            + "            Kind: ClaimKind.Conjecture,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Conjecture,\n"
             + "            TargetFunction: \"Test.Claims.Add\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -212,17 +214,17 @@ public class ManifestClaimDescriptorTests
         var code = EmitManifest(Source);
 
         Assert.Equal(1, DeclaredClaimCount(Source));
-        Assert.Equal(1, Occurrences(code, "new ClaimDescriptor("));
+        Assert.Equal(1, Occurrences(code, ClaimDescriptorConstruction));
         Assert.Equal(
             FieldHeader + "\n"
             + "    {\n"
-            + "        new ClaimDescriptor(\n"
+            + "        " + ClaimDescriptorConstruction + "\n"
             + "            Name: \"proof_Add_algebra\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"algebra\",\n"
-            + "            Kind: ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
             + "            TargetFunction: \"Test.Claims.Add\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -265,29 +267,29 @@ public class ManifestClaimDescriptorTests
         Assert.Equal(
             FieldHeader + "\n"
             + "    {\n"
-            + "        new ClaimDescriptor(\n"
+            + "        " + ClaimDescriptorConstruction + "\n"
             + "            Name: \"proof_Double_doubles\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 7,\n"
             + "            Column: 3,\n"
             + "            Block: \"doubles\",\n"
-            + "            Kind: ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
             + "            TargetFunction: \"Test.Claims.Double\"),\n"
-            + "        new ClaimDescriptor(\n"
+            + "        " + ClaimDescriptorConstruction + "\n"
             + "            Name: \"conjecture_Double_grows\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"grows\",\n"
-            + "            Kind: ClaimKind.Conjecture,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Conjecture,\n"
             + "            TargetFunction: \"Test.Claims.Double\"),\n"
-            + "        new ClaimDescriptor(\n"
+            + "        " + ClaimDescriptorConstruction + "\n"
             + "            Name: \"proof_Negate_involutive\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 15,\n"
             + "            Column: 3,\n"
             + "            Block: \"involutive\",\n"
-            + "            Kind: ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
             + "            TargetFunction: \"Test.Claims.Negate\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -319,13 +321,13 @@ public class ManifestClaimDescriptorTests
         Assert.Equal(
             FieldHeader + "\n"
             + "    {\n"
-            + "        new ClaimDescriptor(\n"
+            + "        " + ClaimDescriptorConstruction + "\n"
             + "            Name: \"proof_Abs_n____0____f_n_____n\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"n >= 0 => f(n) == n\",\n"
-            + "            Kind: ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
             + "            TargetFunction: \"Test.Claims.Abs\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -360,8 +362,8 @@ public class ManifestClaimDescriptorTests
         var code = EmitManifest(Source);
 
         Assert.Equal(0, DeclaredClaimCount(Source));
-        Assert.Equal(0, Occurrences(code, "new ClaimDescriptor("));
-        Assert.Equal(2, Occurrences(code, "new VerifyEntry("));
+        Assert.Equal(0, Occurrences(code, ClaimDescriptorConstruction));
+        Assert.Equal(2, Occurrences(code, VerifyEntryConstruction));
         Assert.Equal(FieldHeader + "\n    {\n    };", ClaimDescriptorsField(code));
     }
 
@@ -419,11 +421,11 @@ public class ManifestClaimDescriptorTests
         var code = EmitManifest(Source);
 
         Assert.Equal(0, DeclaredClaimCount(Source));
-        Assert.Equal(0, Occurrences(code, "new ClaimDescriptor("));
+        Assert.Equal(0, Occurrences(code, ClaimDescriptorConstruction));
         Assert.Equal(FieldHeader + "\n    {\n    };", ClaimDescriptorsField(code));
         // Non-vacuous: the manifest WAS emitted, so an empty descriptor list is
         // a stated "no claims here" and not an absent field.
-        Assert.Equal(2, Occurrences(code, "new VerifyEntry("));
+        Assert.Equal(2, Occurrences(code, VerifyEntryConstruction));
     }
 
     // -----------------------------------------------------------------------
@@ -455,21 +457,21 @@ public class ManifestClaimDescriptorTests
 
         var code = EmitManifest(Source);
 
-        Assert.Equal(0, Occurrences(code, "new VerifyEntry("));
+        Assert.Equal(0, Occurrences(code, VerifyEntryConstruction));
         Assert.Contains(
-            "    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]\n    {\n    };",
+            "    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.VerifyEntry> VerifyEntries = new global::Trulic.Runtime.Verification.VerifyEntry[]\n    {\n    };",
             code,
             StringComparison.Ordinal);
         Assert.Equal(
             FieldHeader + "\n"
             + "    {\n"
-            + "        new ClaimDescriptor(\n"
+            + "        " + ClaimDescriptorConstruction + "\n"
             + "            Name: \"proof_Double_doubles\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"doubles\",\n"
-            + "            Kind: ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
             + "            TargetFunction: \"Test.ProofOnly.Double\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -525,13 +527,13 @@ public class ManifestClaimDescriptorTests
         Assert.Equal(
             FieldHeader + "\n"
             + "    {\n"
-            + "        new ClaimDescriptor(\n"
+            + "        " + ClaimDescriptorConstruction + "\n"
             + "            Name: \"proof_Hash_stable\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"stable\",\n"
-            + "            Kind: ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
             + "            TargetFunction: \"Test.Ext.Hash\"),\n"
             + "    };",
             ClaimDescriptorsField(code));

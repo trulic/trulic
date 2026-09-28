@@ -179,7 +179,7 @@ public class ExpressionEmitterTests
         // An unmapped mode would emit a `/* Mode */` comment in place of the
         // rounding argument, producing C# that does not compile. Every mode
         // must route through the runtime helper.
-        Assert.Contains($"TrulicMath.Round((decimal)(x) / (y), 2, TrulicRounding.{mode})", code);
+        Assert.Contains($"global::Trulic.Runtime.TrulicMath.Round((decimal)(x) / (y), 2, global::Trulic.Runtime.TrulicRounding.{mode})", code);
         Assert.DoesNotContain("/*", code);
     }
 
@@ -189,7 +189,7 @@ public class ExpressionEmitterTests
         // `to 0` yields a whole number usable where an Integer is expected.
         var code = EmitRoundedBody("Integer", "return x / y rounded Ceiling to 0;");
 
-        Assert.Contains("(long)TrulicMath.Round((decimal)(x) / (y), 0, TrulicRounding.Ceiling)", code);
+        Assert.Contains("(long)global::Trulic.Runtime.TrulicMath.Round((decimal)(x) / (y), 0, global::Trulic.Runtime.TrulicRounding.Ceiling)", code);
     }
 
     [Fact]
@@ -199,7 +199,7 @@ public class ExpressionEmitterTests
         // width, so an Int32 result emits `(int)`, not a hard-coded `(long)`.
         var code = EmitRoundedBody("Int32", "return x / y rounded Ceiling to 0;");
 
-        Assert.Contains("(int)TrulicMath.Round((decimal)(x) / (y), 0, TrulicRounding.Ceiling)", code);
+        Assert.Contains("(int)global::Trulic.Runtime.TrulicMath.Round((decimal)(x) / (y), 0, global::Trulic.Runtime.TrulicRounding.Ceiling)", code);
         Assert.DoesNotContain("(long)TrulicMath.Round", code);
     }
 
@@ -209,7 +209,7 @@ public class ExpressionEmitterTests
         // `to N` (N > 0) is a Decimal: no integer cast, scale preserved.
         var code = EmitRoundedBody("Decimal", "return x / y rounded HalfUp to 4;");
 
-        Assert.Contains("TrulicMath.Round((decimal)(x) / (y), 4, TrulicRounding.HalfUp)", code);
+        Assert.Contains("global::Trulic.Runtime.TrulicMath.Round((decimal)(x) / (y), 4, global::Trulic.Runtime.TrulicRounding.HalfUp)", code);
         Assert.DoesNotContain("(long)TrulicMath.Round", code);
     }
 
@@ -219,7 +219,7 @@ public class ExpressionEmitterTests
         // `by <increment>` snaps to the nearest multiple and stays Decimal.
         var code = EmitRoundedBody("Decimal", "return x / y rounded HalfUp by 0.05;");
 
-        Assert.Contains("TrulicMath.RoundToIncrement((decimal)(x) / (y), 0.05m, TrulicRounding.HalfUp)", code);
+        Assert.Contains("global::Trulic.Runtime.TrulicMath.RoundToIncrement((decimal)(x) / (y), 0.05m, global::Trulic.Runtime.TrulicRounding.HalfUp)", code);
         Assert.DoesNotContain("TrulicMath.Round(", code);
     }
 
@@ -1002,19 +1002,19 @@ public class ExpressionEmitterTests
     // -----------------------------------------------------------------------
 
     [Theory]
-    [InlineData("[1, 2]", "TrulicList.Of<long>(1, 2)")]
-    [InlineData("[-1, 2]", "TrulicList.Of<long>(checked(-(1)), 2)")]
+    [InlineData("[1, 2]", "global::Trulic.Runtime.TrulicList.Of<long>(1, 2)")]
+    [InlineData("[-1, 2]", "global::Trulic.Runtime.TrulicList.Of<long>(checked(-(1)), 2)")]
     public void IntegerListLiteral_PinsLongElementWidth(string literal, string expected)
     {
         Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(literal)));
     }
 
     [Theory]
-    [InlineData("[1.5, 2.5]", "TrulicList.Of(1.5m, 2.5m)")]
-    [InlineData("[1, 2.5]", "TrulicList.Of(1, 2.5m)")]
-    [InlineData("[\"a\"]", "TrulicList.Of(\"a\")")]
-    [InlineData("[x, 2]", "TrulicList.Of(x, 2)")]
-    [InlineData("[]", "TrulicList.Of()")]
+    [InlineData("[1.5, 2.5]", "global::Trulic.Runtime.TrulicList.Of(1.5m, 2.5m)")]
+    [InlineData("[1, 2.5]", "global::Trulic.Runtime.TrulicList.Of(1, 2.5m)")]
+    [InlineData("[\"a\"]", "global::Trulic.Runtime.TrulicList.Of(\"a\")")]
+    [InlineData("[x, 2]", "global::Trulic.Runtime.TrulicList.Of(x, 2)")]
+    [InlineData("[]", "global::Trulic.Runtime.TrulicList.Of()")]
     public void NonIntegerListLiteral_KeepsTodaysInference(string literal, string expected)
     {
         Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(literal)));

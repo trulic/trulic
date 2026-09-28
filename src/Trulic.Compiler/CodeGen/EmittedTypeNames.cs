@@ -12,6 +12,47 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class EmittedTypeNames
 {
+    private const string RuntimeNamespace = "global::Trulic.Runtime.";
+    private const string RuntimeVerificationNamespace = RuntimeNamespace + "Verification.";
+
+    public const string AliasValidationException = RuntimeNamespace + "AliasValidationException";
+    public const string CalendarDuration = RuntimeNamespace + "CalendarDuration";
+    public const string CalendarShiftFault = RuntimeNamespace + "CalendarShiftFault";
+    public const string Collation = RuntimeNamespace + "Collation";
+    public const string DayOfWeek = RuntimeNamespace + "DayOfWeek";
+    public const string DaylightSavingFault = RuntimeNamespace + "DaylightSavingFault";
+    public const string DomainOutcome = RuntimeNamespace + "DomainOutcome";
+    public const string ExternFault = RuntimeNamespace + "ExternFault";
+    public const string IDomainEvent = RuntimeNamespace + "IDomainEvent";
+    public const string IDomainIntent = RuntimeNamespace + "IDomainIntent";
+    public const string InvalidStateError = RuntimeNamespace + "InvalidStateError";
+    public const string Locale = RuntimeNamespace + "Locale";
+    public const string Option = RuntimeNamespace + "Option";
+    public const string ParseError = RuntimeNamespace + "ParseError";
+    public const string ParseResult = RuntimeNamespace + "ParseResult";
+    public const string Result = RuntimeNamespace + "Result";
+    public const string TrulicBytes = RuntimeNamespace + "TrulicBytes";
+    public const string TrulicCase = RuntimeNamespace + "TrulicCase";
+    public const string TrulicCalendar = RuntimeNamespace + "TrulicCalendar";
+    public const string TrulicCivil = RuntimeNamespace + "TrulicCivil";
+    public const string TrulicDuration = RuntimeNamespace + "TrulicDuration";
+    public const string TrulicEquality = RuntimeNamespace + "TrulicEquality";
+    public const string TrulicList = RuntimeNamespace + "TrulicList";
+    public const string TrulicMap = RuntimeNamespace + "TrulicMap";
+    public const string TrulicMath = RuntimeNamespace + "TrulicMath";
+    public const string TrulicOrdering = RuntimeNamespace + "TrulicOrdering";
+    public const string TrulicRender = RuntimeNamespace + "TrulicRender";
+    public const string TrulicRounding = RuntimeNamespace + "TrulicRounding";
+    public const string TrulicString = RuntimeNamespace + "TrulicString";
+    public const string TrulicText = RuntimeNamespace + "TrulicText";
+    public const string TrulicTagAttribute = RuntimeNamespace + "TrulicTagAttribute";
+    public const string ValidationError = RuntimeNamespace + "ValidationError";
+    public const string Zone = RuntimeNamespace + "Zone";
+    public const string ClaimDescriptor = RuntimeVerificationNamespace + "ClaimDescriptor";
+    public const string ClaimKind = RuntimeVerificationNamespace + "ClaimKind";
+    public const string VerificationContext = RuntimeVerificationNamespace + "VerificationContext";
+    public const string VerifyEntry = RuntimeVerificationNamespace + "VerifyEntry";
+
     /// <summary>A trait emits as an interface: <c>Billable</c> → <c>IBillable</c>.</summary>
     public static string ForTrait(string traitName) => "I" + traitName;
 
@@ -66,8 +107,8 @@ public static class EmittedTypeNames
     /// The C# type name a declaration lands under, or null when it lands under
     /// none. A TRAIT and a TAG land under a DIFFERENT name from the one they
     /// declare. <c>trait Zone</c> emits <c>IZone</c>. So nothing in the module
-    /// answers to the C# name <c>Zone</c>. A bare <c>Zone</c> there still
-    /// reaches <c>Trulic.Runtime.Zone</c> through the emitted <c>using</c>.
+    /// answers to the C# name <c>Zone</c>. A reference bound to the runtime
+    /// <c>Zone</c> uses its explicit runtime spelling.
     /// <para>
     /// A declaration kind this switch does not name answers null. A consumer
     /// asking "does this declaration take the C# name" then gets NO. That is

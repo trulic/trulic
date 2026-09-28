@@ -287,6 +287,8 @@
 961-receiver-from-an-index
 961-refused-bytes-member-in-a-shape-check
 967-rejection-owner-behind-a-qualifier
+971-generic-runtime-name-parameter
+971-runtime-rejection-channel
 979-a-capitalised-receiver-parses-as-a-qualified-name
 979-a-contextual-call-in-a-projection-handler
 979-a-contextual-call-in-a-shape-check

@@ -36,7 +36,7 @@ public static class UnionEmitter
 
         sb.Append(CommonEmitter.EmitXmlDocWithRemarks(doc, BuildRemarks(variants)));
         var baseTypes = new List<string>();
-        if (isDomainEvent) baseTypes.Add("IDomainEvent");
+        if (isDomainEvent) baseTypes.Add(EmittedTypeNames.IDomainEvent);
         baseTypes.Add($"global::System.IComparable<{name}{typeParamStr}>");
         var baseList = $" : {string.Join(", ", baseTypes)}";
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);

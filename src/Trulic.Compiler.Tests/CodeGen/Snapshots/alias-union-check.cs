@@ -73,15 +73,15 @@ public readonly record struct Accepted(
 
     public override string ToString() => global::Trulic.Runtime.TrulicRender.Describe(this.Value) ?? "";
 
-    public static ParseResult<Accepted> Parse(object? input) => ParseAt(input, "", false);
-    public static ParseResult<Accepted> ParseDraft(object? input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<Accepted> Parse(object? input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Accepted> ParseDraft(object? input) => ParseAt(input, "", true);
 
-    internal static ParseResult<Accepted> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Accepted> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (input is null) { errors.Add(new ParseError(path, "MissingRequired")); return ParseResult.Failure<Accepted>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors); }
         var __bv = global::Test.AliasUnionCheck.Grade.ParseAt(input, path, draft);
-        if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return ParseResult.Failure<Accepted>(errors); }
+        if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors); }
         var value = __bv.Value;
         if (!(value switch
         {
@@ -89,8 +89,8 @@ public readonly record struct Accepted(
             Grade.Variants.Merit => true,
             Grade.Variants.Fail => false,
             _ => throw new InvalidOperationException("Non-exhaustive match")
-        })) errors.Add(new ParseError(path, "Custom:NotAccepted", "a failing grade is not accepted"));
-        return errors.Count == 0 ? ParseResult.Success(new Accepted(value)) : ParseResult.Failure<Accepted>(errors);
+        })) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:NotAccepted", "a failing grade is not accepted"));
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Accepted(value)) : global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors);
     }
 }
 
@@ -182,32 +182,32 @@ public abstract record Grade : global::System.IComparable<Grade>
     public static readonly Grade Merit = new Variants.Merit();
     public static readonly Grade Fail = new Variants.Fail();
 
-    public static ParseResult<Grade> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<Grade> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<Grade> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Grade> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<Grade> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Grade> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Grade>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Grade>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Pass, Merit, Fail" })); return ParseResult.Failure<Grade>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Pass, Merit, Fail" })); return global::Trulic.Runtime.ParseResult.Failure<Grade>(errors); }
         switch (__tag)
         {
             case "Pass":
             {
-                return ParseResult.Success<Grade>(Grade.Pass);
+                return global::Trulic.Runtime.ParseResult.Success<Grade>(Grade.Pass);
             }
             case "Merit":
             {
-                return ParseResult.Success<Grade>(Grade.Merit);
+                return global::Trulic.Runtime.ParseResult.Success<Grade>(Grade.Merit);
             }
             case "Fail":
             {
-                return ParseResult.Success<Grade>(Grade.Fail);
+                return global::Trulic.Runtime.ParseResult.Success<Grade>(Grade.Fail);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Pass, Merit, Fail" }));
-                return ParseResult.Failure<Grade>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Pass, Merit, Fail" }));
+                return global::Trulic.Runtime.ParseResult.Failure<Grade>(errors);
         }
     }
 }
@@ -321,7 +321,7 @@ internal static class __TrulicParseSupport
     internal static string Index(string path, int i) => path + "[" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
     internal static string Key(string path, string key) => path + "[\"" + key.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]";
 
-    internal static ParseError Redact(ParseError e) => new ParseError(e.Path, e.Code);
+    internal static global::Trulic.Runtime.ParseError Redact(global::Trulic.Runtime.ParseError e) => new global::Trulic.Runtime.ParseError(e.Path, e.Code);
 
     internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
         new System.Collections.Generic.Dictionary<string, string>
@@ -410,7 +410,7 @@ internal static class __TrulicParseSupport
     // normalized and is InvalidFormat, never an unnormalized admit.
     internal static bool TryString(object? raw, out string value)
     {
-        if (Unwrap(raw) is string s && TrulicString.TryNfc(s, out var normalized)) { value = normalized; return true; }
+        if (Unwrap(raw) is string s && global::Trulic.Runtime.TrulicString.TryNfc(s, out var normalized)) { value = normalized; return true; }
         value = ""; return false;
     }
 
@@ -508,7 +508,7 @@ internal static class __TrulicParseSupport
     {
         raw = Unwrap(raw);
         if (raw is System.TimeSpan t) { value = t; return true; }
-        if (raw is string s) return Trulic.Runtime.TrulicDuration.TryParse(s, out value);
+        if (raw is string s) return global::Trulic.Runtime.TrulicDuration.TryParse(s, out value);
         value = default; return false;
     }
 
@@ -608,16 +608,16 @@ internal static class __TrulicParseSupport
         "yyyy-MM-dd'T'HH:mm",
         "yyyy-MM-dd HH:mm",
     };
-    internal static bool TryBytes(object? raw, out TrulicBytes value)
+    internal static bool TryBytes(object? raw, out global::Trulic.Runtime.TrulicBytes value)
     {
         raw = Unwrap(raw);
-        if (raw is TrulicBytes tb) { value = tb; return true; }
-        if (raw is byte[] b) { value = TrulicBytes.From(b); return true; }
+        if (raw is global::Trulic.Runtime.TrulicBytes tb) { value = tb; return true; }
+        if (raw is byte[] b) { value = global::Trulic.Runtime.TrulicBytes.From(b); return true; }
         if (raw is string s)
         {
-            try { value = TrulicBytes.From(System.Convert.FromBase64String(s)); return true; }
+            try { value = global::Trulic.Runtime.TrulicBytes.From(System.Convert.FromBase64String(s)); return true; }
             catch (System.FormatException) { }
         }
-        value = TrulicBytes.Empty; return false;
+        value = global::Trulic.Runtime.TrulicBytes.Empty; return false;
     }
 }

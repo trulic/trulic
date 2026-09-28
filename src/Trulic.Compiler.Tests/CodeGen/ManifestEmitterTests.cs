@@ -294,7 +294,7 @@ public class ManifestEmitterTests
         // array declaration `new VerifyEntry[]`.
         var occurrences = 0;
         var index = 0;
-        while ((index = code.IndexOf("new VerifyEntry(", index, System.StringComparison.Ordinal)) != -1)
+        while ((index = code.IndexOf("new global::Trulic.Runtime.Verification.VerifyEntry(", index, System.StringComparison.Ordinal)) != -1)
         {
             occurrences++;
             index++;
@@ -835,10 +835,10 @@ public class ManifestEmitterTests
             }
             """);
 
-        Assert.Equal(2, Count(functionCode, "using var __collationInput0 = Trulic.Runtime.Collation.For("));
-        Assert.Equal(2, Count(transitionCode, "using var __collationInput0 = Trulic.Runtime.Collation.For("));
-        Assert.DoesNotContain("collation: Trulic.Runtime.Collation.For(", functionCode);
-        Assert.DoesNotContain("collation: Trulic.Runtime.Collation.For(", transitionCode);
+        Assert.Equal(2, Count(functionCode, "using var __collationInput0 = global::Trulic.Runtime.Collation.For("));
+        Assert.Equal(2, Count(transitionCode, "using var __collationInput0 = global::Trulic.Runtime.Collation.For("));
+        Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", functionCode);
+        Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", transitionCode);
     }
 
     private static int Count(string text, string value) =>

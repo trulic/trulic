@@ -184,16 +184,16 @@ public static class OrdersFunctions
 The bodies are plain C#. This is `Pay` exactly as emitted:
 
 ```csharp
-public static Result<Order, OrderError> Pay(Order self, Money amount)
+public static global::Trulic.Runtime.Result<Order, OrderError> Pay(Order self, Money amount)
 {
     return self.Status switch
     {
         OrderStatus.Variants.Draft =>
             !((global::Trulic.Runtime.TrulicEquality.AreEqual(amount, self.Total)))
-                ? Result.Error<Order, OrderError>(OrderError.InvalidPayment(self.Total, amount))
+                ? global::Trulic.Runtime.Result.Error<Order, OrderError>(OrderError.InvalidPayment(self.Total, amount))
                 :
-            Result.Ok<Order, OrderError>(self with { Status = OrderStatus.Paid }),
-        _ => Result.Error<Order, OrderError>(OrderError.InvalidState),
+            global::Trulic.Runtime.Result.Ok<Order, OrderError>(self with { Status = OrderStatus.Paid }),
+        _ => global::Trulic.Runtime.Result.Error<Order, OrderError>(OrderError.InvalidState),
     };
 }
 ```

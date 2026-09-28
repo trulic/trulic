@@ -209,7 +209,7 @@ public class ShapeEmitterTests
             }
             """);
 
-        Assert.Contains("[property: TrulicTag(\"PII\", Propagates = true)]", code);
+        Assert.Contains("[property: global::Trulic.Runtime.TrulicTagAttribute(\"PII\", Propagates = true)]", code);
         // `property:` target — the field lowers to a record positional
         // parameter where a bare `[PII]` would not be a valid attribute.
         Assert.Contains("[property: PII]", code);
@@ -229,7 +229,7 @@ public class ShapeEmitterTests
             }
             """);
 
-        Assert.Contains("[property: TrulicTag(\"Secret\", Propagates = true, Blocks = new[] { \"Logging\" })]", code);
+        Assert.Contains("[property: global::Trulic.Runtime.TrulicTagAttribute(\"Secret\", Propagates = true, Blocks = new[] { \"Logging\" })]", code);
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public class ShapeEmitterTests
             }
             """);
 
-        Assert.Contains("[property: TrulicTag(\"External\")]", code);
+        Assert.Contains("[property: global::Trulic.Runtime.TrulicTagAttribute(\"External\")]", code);
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public class ShapeEmitterTests
             }
             """);
 
-        Assert.Contains("[property: TrulicTag(\"Public\")]", code);
+        Assert.Contains("[property: global::Trulic.Runtime.TrulicTagAttribute(\"Public\")]", code);
         Assert.DoesNotContain("Propagates", code);
     }
 
