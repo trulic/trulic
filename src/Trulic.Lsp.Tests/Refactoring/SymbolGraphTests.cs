@@ -535,6 +535,39 @@ public class SymbolGraphTests
         Assert.Equal(21, flagsInVerify[0].Span.Line);
     }
 
+    [Fact]
+    public void References_Field_InVerifyPredicate_NestedPatternBindingShadowsField()
+    {
+        var graph = BuildGraph(("file:///nested-shadow.trulic", """
+            module Refs.NestedShadow
+
+            shape Account {
+              Priority: Integer
+            }
+
+            pure Build(value: Option<Option<Integer>>): Account
+              verify "nested shadow" {
+                () is {
+                  match value {
+                    Some(Some(Priority)) => Priority > 0
+                    None => true
+                  },
+                }
+              }
+            {
+              return Account { Priority: 1 };
+            }
+            """));
+
+        var priorityInVerify = graph
+            .GetReferences(new SymbolKey(
+                SymbolKind.Field, "Refs.NestedShadow", "Account", "Priority"))
+            .Where(reference => reference.Usage == UsageKind.InVerify)
+            .ToList();
+
+        Assert.Empty(priorityInVerify);
+    }
+
     // -------------------------------------------------------------------------
     // References: tags
     // -------------------------------------------------------------------------

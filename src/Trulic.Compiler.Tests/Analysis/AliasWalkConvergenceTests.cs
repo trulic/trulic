@@ -226,8 +226,9 @@ public class AliasWalkConvergenceTests
                     + "are the chain's ENDPOINTS — the direct union hit, and the "
                     + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (2, 9, "routes the union half of ResolveSubjectDomain through the owner; its two "
-                    + "remaining walks — the no-module-set exhaustiveness fallback and the "
+                (1, 8, "routes the union half of ResolveSubjectDomain through the owner. The "
+                    + "governed-write analyzer now reads BoundSites and removed one private traversal "
+                    + "and one domain lookup. Its remaining walks — the no-module-set exhaustiveness fallback and the "
                     + "TRULIC2065 message — now share ONE scope-validated hop (ScopedStep), which "
                     + "is why the traversal count fell from 3 to 2 in round 22. Round 21 had "
                     + "written that rule twice and the second copy was a bare `null`; sharing it "

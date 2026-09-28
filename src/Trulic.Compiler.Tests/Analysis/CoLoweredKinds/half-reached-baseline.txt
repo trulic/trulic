@@ -11,11 +11,13 @@ BuiltInConstructorAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement Match
 BuiltInConstructorAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 BuiltInConstructorAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
 BuiltInConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
+BytesConstructorAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #690
 BytesReceiverAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 CallCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 ComparisonOperatorAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 EntityIdentityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
 EntityIdentityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
+EntityIdentityAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reaches IdentifierExpr | #690
 EntityIdentityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
 ExpressionPositionMatchAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
 ExpressionPositionMatchAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
@@ -25,11 +27,14 @@ ForeignVariantPatternAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccess
 ForeignVariantPatternAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
 GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
+GuardCapabilityAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reaches IdentifierExpr | #690
 GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
 IfRejectPreconditionAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches BinaryExpr MemberAccessExpr | #1036
 IfRejectPreconditionAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr | #1036
+IfRejectPreconditionAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reaches IdentifierExpr | #690
 IntegerRangeAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches BinaryExpr | #1036
 IntegerRangeAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches IfExpr | #690
+IntegerRangeAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reaches IdentifierExpr | #690
 IntrinsicCallAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
 IntrinsicCallAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 IntrinsicReceiverAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
@@ -37,6 +42,7 @@ MemberSurfaceAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr Qua
 NumericNarrowingAnalyzer | ExpressionEmitter.EmitCoerced | ListExpr SomeExpr | reaches ListExpr | #970
 OrderabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches BinaryExpr QualifiedIdentifierExpr | #791
 OrderabilityAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #791
+OrderabilityAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #690
 RecursionAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 RejectionRowAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches ExprStatement | #690
 TemporalMemberAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036

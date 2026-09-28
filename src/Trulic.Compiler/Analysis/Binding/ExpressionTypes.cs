@@ -207,6 +207,16 @@ internal static class ExpressionTypes
         if (node is MemberAccessExpr member)
         {
             var objectType = ResolveBoundType(member.Object, scope, types, boundTypes, analysis, binders);
+            if (member.MemberName == "Value"
+                && objectType is not null
+                && analysis.ResolveBaseType(objectType)?.Base is
+                    {
+                        Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "Result" },
+                        TypeArguments.Count: > 0,
+                    } baseWrapped)
+            {
+                return analysis.Relocate(baseWrapped.TypeArguments[0], member.Location);
+            }
             if (member.MemberName == "length"
                 && objectType is not null
                 && analysis.ResolveBaseType(objectType)?.Base.Identity is
@@ -294,7 +304,8 @@ internal static class ExpressionTypes
                 : null;
 
         if (node is QualifiedIdentifierExpr { Parts.Count: > 0 } qualified
-            && binders?.Contains(qualified.Parts[0]) == true)
+            && binders?.Contains(qualified.Parts[0]) == true
+            && !scope.ContainsKey(qualified.Parts[0]))
             return null;
 
         return ResolveDeclaredType(node, scope, analysis) is { } declared
@@ -1530,6 +1541,23 @@ internal static class ExpressionTypes
                                  subjectType.TypeArgs[0].Name, analysis))
                         yield return inner;
                     yield break;
+                case CallExpr call when subjectType is { Name: "Result", TypeArgs.Count: 2 }:
+                {
+                    var resultVariant = MatchArmSubsumption.VariantName(call);
+                    var payload = resultVariant switch
+                    {
+                        "Ok" => subjectType.TypeArgs[0],
+                        "Error" => subjectType.TypeArgs[1],
+                        _ => null,
+                    };
+                    if (payload is not null && call.Arguments.Count == 1)
+                    {
+                        foreach (var inner in ArmBindingTypeRefs(
+                                     call.Arguments[0], payload, payload.Name, analysis))
+                            yield return inner;
+                    }
+                    yield break;
+                }
             }
         }
 

@@ -1539,11 +1539,12 @@ public static class ManifestEmitter
         // bare call inside a predicate (`IsPositive(...)`) must be qualified to
         // resolve in the manifest. Imported-function calls are already qualified
         // upstream by UfcsRewriter, so only the declaring module's names apply.
-        var rewrite = new PredicateRewrite(
-            subjectFields, subjectVar,
-            new HashSet<string>(
-                module.Declarations.OfType<FunctionDecl>().Select(f => f.Name), StringComparer.Ordinal),
-            EmittedTypeNames.FunctionsClass(module.Name));
+        var localFunctions = new HashSet<string>(
+            module.Declarations.OfType<FunctionDecl>().Select(f => f.Name), StringComparer.Ordinal);
+        var analysisModules = importedModules.Any(candidate => ReferenceEquals(candidate, module))
+            ? importedModules
+            : [module, .. importedModules];
+        var analysis = ModuleAnalysis.Build(module, analysisModules);
         sb.AppendLine("                    var __mismatch = (string?)null;");
         for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
         {
@@ -1588,6 +1589,13 @@ public static class ManifestEmitter
             }
             else
             {
+                var subjectBindings = Analysis.Binding.SubjectMemberBindings.Collect(
+                    item.Predicate!, subjectFields, analysis);
+                var rewrite = new PredicateRewrite(
+                    subjectVar,
+                    localFunctions,
+                    EmittedTypeNames.FunctionsClass(module.Name),
+                    subjectBindings);
                 var rooted = RootSubjectMembers(item.Predicate!, rewrite);
                 var predicateCode = EmitValue(rooted);
                 var label = TrulicExpressionFormatter.Format(item.Predicate!);
@@ -1628,15 +1636,14 @@ public static class ManifestEmitter
     }
 
     /// <summary>
-    /// Context for the verify-predicate rewrite: the subject's field names (to
-    /// root bare members at <see cref="SubjectVar"/>) and the declaring
-    /// module's function names + emitted class (to qualify bare local calls).
+    /// Context for the verify-predicate rewrite: the binder-selected subject
+    /// members and the declaring module's function names plus emitted class.
     /// </summary>
     internal readonly record struct PredicateRewrite(
-        ISet<string> SubjectFields,
         string SubjectVar,
         ISet<string> LocalFunctions,
-        string FunctionsClass);
+        string FunctionsClass,
+        Analysis.Binding.SubjectMemberBindings SubjectBindings);
 
     /// <summary>
     /// Rewrites a verify predicate so that references rooted at a subject
@@ -1656,10 +1663,10 @@ public static class ManifestEmitter
     {
         switch (node)
         {
-            case IdentifierExpr id when ctx.SubjectFields.Contains(id.Name):
+            case IdentifierExpr id when IsSubjectMember(id, ctx):
                 return new MemberAccessExpr(new IdentifierExpr(ctx.SubjectVar, id.Location), id.Name, id.Location);
 
-            case QualifiedIdentifierExpr qid when qid.Parts.Count > 0 && ctx.SubjectFields.Contains(qid.Parts[0]):
+            case QualifiedIdentifierExpr qid when qid.Parts.Count > 0 && IsSubjectMember(qid, ctx):
                 AstNode rooted = new IdentifierExpr(ctx.SubjectVar, qid.Location);
                 foreach (var part in qid.Parts)
                     rooted = new MemberAccessExpr(rooted, part, qid.Location);
@@ -1836,24 +1843,22 @@ public static class ManifestEmitter
             },
             _ => RootSubjectMembers(assignment, ctx),
         };
+
+        static bool IsSubjectMember(AstNode candidate, PredicateRewrite rewrite) =>
+            rewrite.SubjectBindings.Contains(candidate);
     }
 
     /// <summary>
-    /// Drops any bound names from the rewrite's subject-field AND
-    /// local-function sets, so a lambda parameter or match-arm/table-row
-    /// binding referenced in the body resolves to the local rather than being
-    /// rooted at the subject — or, for a binding named like a sibling
-    /// function, silently re-bound to the emitted functions class. Returns
-    /// the context unchanged when nothing collides.
+    /// Drops bound names from the local-function set so a lexical binding named
+    /// like a sibling function is not rebound to the emitted functions class.
     /// </summary>
     private static PredicateRewrite ShadowBindings(PredicateRewrite ctx, IEnumerable<string> boundNames)
     {
         var bound = boundNames as ICollection<string> ?? boundNames.ToList();
-        var fields = ShadowSet(ctx.SubjectFields, bound);
         var functions = ShadowSet(ctx.LocalFunctions, bound);
-        if (ReferenceEquals(fields, ctx.SubjectFields) && ReferenceEquals(functions, ctx.LocalFunctions))
+        if (ReferenceEquals(functions, ctx.LocalFunctions))
             return ctx;
-        return ctx with { SubjectFields = fields, LocalFunctions = functions };
+        return ctx with { LocalFunctions = functions };
     }
 
     /// <summary>Removes <paramref name="boundNames"/> from <paramref name="set"/>,

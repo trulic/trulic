@@ -95,6 +95,8 @@ internal sealed record EffectiveVariant(string Name, IReadOnlyList<string> Paylo
 internal sealed class ModuleAnalysis
 {
     private readonly ModuleDecl _module;
+
+    internal ModuleDecl Module => _module;
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
     private readonly IReadOnlyDictionary<TypeRef, BoundTypeIdentity.TypeParameter> _typeParameters;

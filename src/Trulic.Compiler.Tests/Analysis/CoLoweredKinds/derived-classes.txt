@@ -37,6 +37,13 @@ ExpressionEmitter.EmitCoerced
       via CommonEmitter.ResolveType
       reached by BytesConstructorAnalyzer ComplexityAnalyzer IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
+ManifestEmitter.RootSubjectMembers
+    IdentifierExpr QualifiedIdentifierExpr
+      via ManifestEmitter.<RootSubjectMembers>g__IsSubjectMember|44_1
+      via SubjectMemberBindings.Contains
+      via SubjectMemberBindings.Of
+      reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer
+
 SiblingCallQualifier.Rewrite
     MatchExpr TableExpr
       via ExpressionTypes.ArmBoundNames
@@ -50,7 +57,7 @@ SiblingCallQualifier.Rewrite
 AliasMixingAnalyzer — converged
 BoundaryParserTypeAnalyzer — rows: 1
 BuiltInConstructorAnalyzer — rows: 4
-BytesConstructorAnalyzer — converged
+BytesConstructorAnalyzer — rows: 1
 BytesReceiverAnalyzer — rows: 1
 CallCapabilityAnalyzer — rows: 1
 CheckLabelAnalyzer — outside
@@ -58,23 +65,23 @@ ComparisonOperatorAnalyzer — rows: 1
 ComplexityAnalyzer — converged
 DivisionGuardAnalyzer — converged
 EmitNamespaceCollisionAnalyzer — outside
-EntityIdentityAnalyzer — rows: 3
+EntityIdentityAnalyzer — rows: 4
 ExamplesImportAnalyzer — outside
 ExpressionPositionMatchAnalyzer — rows: 2
 ExternModuleAnalyzer — outside
 ExternTaintAnalyzer — rows: 1
 ForeignVariantPatternAnalyzer — rows: 3
 GenericCheckVisibilityAnalyzer — converged
-GuardCapabilityAnalyzer — rows: 3
-IfRejectPreconditionAnalyzer — rows: 2
+GuardCapabilityAnalyzer — rows: 4
+IfRejectPreconditionAnalyzer — rows: 3
 ImplicitRenderingAnalyzer — converged
 ImportGraphAnalyzer — outside
-IntegerRangeAnalyzer — rows: 2
+IntegerRangeAnalyzer — rows: 3
 IntrinsicCallAnalyzer — rows: 2
 IntrinsicReceiverAnalyzer — rows: 1
 MemberSurfaceAnalyzer — rows: 1
 NumericNarrowingAnalyzer — rows: 1
-OrderabilityAnalyzer — rows: 2
+OrderabilityAnalyzer — rows: 3
 PropertyVerificationAnalyzer — outside
 RecursionAnalyzer — rows: 1
 RejectionRowAnalyzer — rows: 1

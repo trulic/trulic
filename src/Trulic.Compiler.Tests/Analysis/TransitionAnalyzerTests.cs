@@ -3495,7 +3495,7 @@ public class TransitionAnalyzerTests
         symbols.Register(module);
         var holder = module.Declarations.OfType<ShapeDecl>().First(s => s.Name == "Holder");
 
-        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(holder.Checks, holder.Fields, symbols);
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(holder, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Phase", error.Message);
         Assert.Contains("Governed", error.Message);
@@ -4354,6 +4354,40 @@ public class TransitionAnalyzerTests
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(shipDrafts, symbols, analysis);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(15, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_MapResultChainLambda_GovernedWrite_ProducesTRULIC2092()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            shape Cart {
+              Items: List<Order>
+            }
+            pure Reset(c: Cart): List<Order> {
+              return c.Items.map(o => o).map(o => o with { Status: OrderStatus.Draft });
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var reset = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Reset");
+
+        var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
+
+        var error = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Status", error.Message);
         Assert.Contains("Order", error.Message);
         Assert.Equal(15, error.Location.Line);
