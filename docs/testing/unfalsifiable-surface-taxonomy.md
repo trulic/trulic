@@ -79,6 +79,13 @@ rejected when a legal temporal member was refused, so the corpus stayed green.
 independently requires silence and emitted-code compilation across the local or
 imported tag or trait axes.
 
+A framework-output scan can absorb the same implementation blind spot when it
+derives detectable names from the framework-name owner or exempts a spelling by
+value. `FrameworkEmissionQualificationTests` instead derives 1,335 public type
+names from a pinned framework-assembly population and takes an exact file,
+member, name, and count census of every non-output occurrence. Its mutations
+add a bare type and a second occurrence of an existing source-only spelling.
+
 Two answers, because the axis has two shapes and only one of them has an owner
 to ask.
 
