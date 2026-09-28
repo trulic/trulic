@@ -605,6 +605,49 @@ public class SymbolGraphTests
         Assert.Equal(6, inputReference.Span.Column);
     }
 
+    [Fact]
+    public void References_VerifyPredicate_DistinguishesFunctionCallFromSameNamedFieldValue()
+    {
+        var graph = BuildGraph(("file:///call-collision.trulic", """
+            module Refs.CallCollision
+
+            shape Account {
+              Ready: Boolean
+            }
+
+            pure Ready(): Boolean {
+              return true;
+            }
+
+            pure Build(): Account
+              verify "call and value" {
+                () is {
+                  Ready(),
+                  Ready,
+                }
+              }
+            {
+              return Account { Ready: true };
+            }
+            """));
+
+        var functionReferences = graph
+            .GetReferences(new SymbolKey(
+                SymbolKind.Function, "Refs.CallCollision", "", "Ready"))
+            .Where(reference => reference.Usage == UsageKind.InVerify)
+            .ToList();
+        var fieldReferences = graph
+            .GetReferences(new SymbolKey(
+                SymbolKind.Field, "Refs.CallCollision", "Account", "Ready"))
+            .Where(reference => reference.Usage == UsageKind.InVerify)
+            .ToList();
+
+        var functionReference = Assert.Single(functionReferences);
+        Assert.Equal(14, functionReference.Span.Line);
+        var fieldReference = Assert.Single(fieldReferences);
+        Assert.Equal(15, fieldReference.Span.Line);
+    }
+
     // -------------------------------------------------------------------------
     // References: tags
     // -------------------------------------------------------------------------

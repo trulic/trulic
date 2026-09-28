@@ -30,6 +30,25 @@ public class SubjectMemberBindingsTests
         Assert.Equal(expectedBoundHeads, candidates.Count(bindings.Contains));
     }
 
+    [Fact]
+    public void Collect_ReportsPatternBindingAtCallTarget()
+    {
+        var module = TrulicParser.Parse("module Test.SubjectMembers");
+        var expression = TrulicParser.ParseExpression(
+            "match Some(true) { Some(Ready) => Ready(), None => false }");
+        var bindings = SubjectMemberBindings.Collect(
+            expression,
+            new HashSet<string>(["Ready"], StringComparer.Ordinal),
+            ModuleAnalysis.Build(module));
+        var target = DescendantsAndSelf(expression)
+            .OfType<CallExpr>()
+            .Select(call => call.Target)
+            .Single();
+
+        Assert.True(bindings.IsLexicallyBound(target));
+        Assert.False(bindings.Contains(target));
+    }
+
     private static string? HeadOf(AstNode node) => node switch
     {
         IdentifierExpr identifier => identifier.Name,
