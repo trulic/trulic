@@ -99,8 +99,11 @@ Use [Expected review sources](#expected-review-sources) to determine when repair
 can start. Batch fixes into one push. Resume the reviewer with the last reviewed
 SHA, new head, prior findings, and test evidence. Recheck changed code and affected behavior, including
 dependencies needed to judge it; verify every prior blocker. Apply the main
-skill's correction allowance to any subsequent bounded correction. Do not reread
-the whole repository or repeat clean checks without a cause.
+skill's correction allowance to any subsequent bounded correction. Use
+[mechanical follow-through](../SKILL.md#mechanical-follow-through) to finish an
+established metadata or presentation correction without another owner checkpoint
+or review pass. Verify its exact delta and affected checks as part of the current
+finding. Do not reread the whole repository or repeat clean checks without a cause.
 
 A semantic correction may require wider review than its line count suggests.
 If that exceeds the agreed review or scope allowance, use the main skill's
