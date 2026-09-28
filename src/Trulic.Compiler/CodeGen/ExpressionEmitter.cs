@@ -1016,6 +1016,45 @@ public static class ExpressionEmitter
     }
 
     /// <summary>
+    /// Registers the variant scope with the domain population filtered by the
+    /// current module's import bindings. The call resolver retains its existing
+    /// scope walk; emitted factory identity comes from the filtered domain
+    /// index, so an unimported namesake cannot win by module order.
+    /// </summary>
+    internal static Analysis.VariantDomainIndex SetVariantScope(
+        Ast.ModuleDecl module,
+        IReadOnlyList<Ast.ModuleDecl> allModules,
+        IReadOnlyDictionary<string, Ast.ModuleDecl>? moduleLookup,
+        IReadOnlyList<Ast.ModuleDecl> callScope)
+    {
+        var index = Analysis.VariantDomains.BuildIndex(module, allModules, moduleLookup);
+        var factories = new Dictionary<string, VariantFactory>(StringComparer.Ordinal);
+        foreach (var entry in BuildVariantFactories(index))
+            factories[entry.Key] = entry.Value;
+        // Alias unfolding may legally reach a declaration outside the direct
+        // import surface. Register those project declarations only by their
+        // fully-qualified identity; bare lookups remain limited to the import-
+        // filtered index above.
+        var projectIndex = Analysis.VariantDomains.BuildIndex(allModules);
+        foreach (var domain in projectIndex.Domains)
+        {
+            if (domain.DeclaringModule is not { } declaringModule)
+                continue;
+            var owner = CommonEmitter.ResolveDeclaredTypeName(declaringModule, domain.Name);
+            foreach (var variant in domain.EffectiveVariants)
+            {
+                var key = $"{owner}.{variant.Name}";
+                if (!factories.ContainsKey(key))
+                    factories[key] = new VariantFactory(
+                        domain.Name, variant.Name, variant.Fields);
+            }
+        }
+        SetVariantFactories(factories);
+        _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(callScope);
+        return index;
+    }
+
+    /// <summary>
     /// Bare variant names declared by MORE than one visible union — the names
     /// the bare-name registry answers on a first-declaration-wins basis and
     /// therefore cannot answer honestly. A pattern lowering that must pick an
@@ -1059,6 +1098,13 @@ public static class ExpressionEmitter
     {
         if (_variantFactories is null) return null;
         if (_variantFactories.TryGetValue(typeName, out var byFull)) return byFull;
+        var emittedHolder = typeName.IndexOf(".Variants.", StringComparison.Ordinal);
+        if (emittedHolder >= 0)
+        {
+            var emittedKey = typeName.Remove(emittedHolder, ".Variants".Length);
+            if (_variantFactories.TryGetValue(emittedKey, out var byEmittedIdentity))
+                return byEmittedIdentity;
+        }
         // Only a qualified name has a distinct bare form worth a second lookup;
         // for a bare name the first lookup already covered it.
         var lastDot = typeName.LastIndexOf('.');
@@ -3143,8 +3189,10 @@ public static class ExpressionEmitter
         if (variant is not { } resolved) return null;
         if (resolved.Fields.Count != call.Arguments.Count) return null;
 
-        var typeName =
-            $"{MapVariantOwner(resolved.OwnerName)}.Variants.{resolved.VariantName}";
+        var emittedOwner = owner?.StartsWith("global::", StringComparison.Ordinal) == true
+            ? owner
+            : MapVariantOwner(resolved.OwnerName);
+        var typeName = $"{emittedOwner}.Variants.{resolved.VariantName}";
         return resolved.Fields.Count == 0
             ? typeName
             : EmitPropertyPattern(
@@ -3169,7 +3217,9 @@ public static class ExpressionEmitter
         EmitPropertyPattern(
             ctor.Type.Name.Contains(".Variants.", StringComparison.Ordinal)
             && ResolveVariantFactory(ctor.Type.Name) is { } variant
-                ? $"{MapVariantOwner(variant.OwnerName)}.Variants.{variant.VariantName}"
+                ? ctor.Type.Name.StartsWith("global::", StringComparison.Ordinal)
+                    ? ctor.Type.Name
+                    : $"{MapVariantOwner(variant.OwnerName)}.Variants.{variant.VariantName}"
                 : CommonEmitter.ResolveType(ctor.Type),
             // Pattern position matches record PROPERTIES, so the segment is a
             // declared field name verbatim — the `.length` intrinsic cannot

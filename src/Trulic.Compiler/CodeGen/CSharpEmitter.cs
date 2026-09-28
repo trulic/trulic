@@ -187,7 +187,11 @@ public static class CSharpEmitter
                 if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
                     && !ReferenceEquals(imported, module))
                     variantScopeModules.Add(imported);
-        var variantIndex = ExpressionEmitter.SetVariantScope(variantScopeModules);
+        var variantIndex = ExpressionEmitter.SetVariantScope(
+            module,
+            allModules ?? [module],
+            lookupForNamespaces,
+            variantScopeModules);
         ExpressionEmitter.SetVariantOwnerCSharpNames(
             ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
         // #593: an import qualifier (alias / module short name / full module

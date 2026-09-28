@@ -2431,7 +2431,7 @@ internal static class UfcsRewriter
     {
         if (unionName is null || variants is null)
             return pattern;
-        var emittedUnion = EmittedUnionName(unionName, declaringModule, aliasHops);
+        var emittedUnion = EmittedUnionName(unionName, declaringModule);
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
             return new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location);
         // Only the segment immediately BEFORE the variant names its owner, and
@@ -2496,10 +2496,9 @@ internal static class UfcsRewriter
     }
 
     private static string EmittedUnionName(
-        string unionName, string? declaringModule, int aliasHops)
+        string unionName, string? declaringModule)
     {
         if (!_csharpEmissionPath
-            || aliasHops > 0
             || declaringModule is null
             || string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal)
             || _declaringNamespaces is null
@@ -2823,7 +2822,9 @@ internal static class UfcsRewriter
             (qid.Parts[0] == unionName
              || qid.Parts[0].EndsWith($".{unionName}", StringComparison.Ordinal))
             && qid.Parts[1] == "Variants",
-        ConstructExpr ctor => ctor.Type.Name.StartsWith($"{unionName}.Variants.", StringComparison.Ordinal),
+        ConstructExpr ctor =>
+            ctor.Type.Name.StartsWith($"{unionName}.Variants.", StringComparison.Ordinal)
+            || ctor.Type.Name.IndexOf($".{unionName}.Variants.", StringComparison.Ordinal) >= 0,
         CallExpr call => NamesVariantOf(call.Target, unionName),
         _ => false,
     };

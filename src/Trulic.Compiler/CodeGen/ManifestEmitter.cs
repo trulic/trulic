@@ -290,7 +290,11 @@ public static class ManifestEmitter
         // factory call; register every visible union/error variant — via the
         // variant-domain owner (#613), so an error's effective variants (extern
         // faults, the injected InvalidState) resolve like declared ones.
-        var variantIndex = ExpressionEmitter.SetVariantScope([module, .. emissionImports]);
+        var variantIndex = ExpressionEmitter.SetVariantScope(
+            module,
+            rewriteScope ?? [module],
+            importLookup,
+            [module, .. emissionImports]);
         ExpressionEmitter.SetVariantOwnerCSharpNames(
             ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
         // #593: the import-qualifier registry, for the same reason — a verify
