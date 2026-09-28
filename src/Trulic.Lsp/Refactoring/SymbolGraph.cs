@@ -811,6 +811,12 @@ internal sealed class DocumentSymbolWalker
 
     private void WalkIdentifier(IdentifierExpr id)
     {
+        if (_predicateSubjectBindings?.IsLexicallyBound(id) == true)
+        {
+            AddLocalReference(id.Name, id.Location);
+            return;
+        }
+
         // A verify predicate evaluates against the row's result. Enclosing
         // declaration parameters supply row inputs, but are not lexical names
         // in the emitted predicate. Predicate-local binders remain excluded by
@@ -873,9 +879,15 @@ internal sealed class DocumentSymbolWalker
         {
             case IdentifierExpr id:
                 var functionKey = ResolveFunctionKey(id.Name);
-                if (_predicateSubjectBindings is not null
-                    && !_predicateSubjectBindings.IsLexicallyBound(id)
-                    && functionKey is not null)
+                if (_predicateSubjectBindings is null)
+                {
+                    WalkIdentifier(id);
+                }
+                else if (_predicateSubjectBindings.IsLexicallyBound(id))
+                {
+                    AddLocalReference(id.Name, id.Location);
+                }
+                else if (functionKey is not null)
                 {
                     AddRefAt(functionKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
                 }
@@ -915,6 +927,12 @@ internal sealed class DocumentSymbolWalker
 
         var first = parts[0];
         var firstSpan = FindNameSpan(qualified.Location, first);
+
+        if (_predicateSubjectBindings?.IsLexicallyBound(qualified) == true)
+        {
+            AddLocalHeadReference(parts, firstSpan, qualified.Location);
+            return;
+        }
 
         // Inside an `is { … }` predicate, a dotted path whose head is a subject
         // field (e.g. `Flags.Priority`) resolves against the subject type and
@@ -1155,7 +1173,13 @@ internal sealed class DocumentSymbolWalker
 
     private Dictionary<string, string?> CollectPatternLocals(AstNode pattern, string? subjectTypeName)
     {
-        var locals = new Dictionary<string, string?>();
+        var locals = new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        foreach (var binding in ExpressionTypes.ArmBindingIdentifiers(pattern))
+        {
+            locals[binding.Name] = null;
+            AddDefinition(SymbolKind.Local, "", binding.Name, binding, binding.Location);
+        }
 
         if (pattern is CallExpr { Target: IdentifierExpr targetId } call)
         {
@@ -1169,14 +1193,38 @@ internal sealed class DocumentSymbolWalker
                         ? variantFields[i].Type.Name
                         : null;
                     locals[binding.Name] = fieldType;
-
-                    // Pattern bindings (Closed(reason)) are renameable locals too
-                    AddDefinition(SymbolKind.Local, "", binding.Name, binding, binding.Location);
                 }
             }
         }
 
         return locals;
+    }
+
+    private void AddLocalReference(string name, SourceLocation location)
+    {
+        var key = new SymbolKey(SymbolKind.Local, _module.Name, _containerFunction, name);
+        AddRefAt(key, location, name, Effective(UsageKind.ValuePosition));
+    }
+
+    private void AddLocalHeadReference(
+        IReadOnlyList<string> parts,
+        SymbolSpan? firstSpan,
+        SourceLocation location)
+    {
+        var first = parts[0];
+        if (firstSpan is not null)
+        {
+            var key = new SymbolKey(SymbolKind.Local, _module.Name, _containerFunction, first);
+            _references.Add(new SymbolReference(key, firstSpan, Effective(UsageKind.ValuePosition)));
+        }
+
+        if (!_locals.TryGetValue(first, out var localType) || localType is null)
+            return;
+
+        var searchAfter = firstSpan is not null
+            ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
+            : location;
+        WalkFieldPath(parts.Skip(1).ToList(), localType, searchAfter, UsageKind.ValuePosition);
     }
 
     private void WalkConstruct(ConstructExpr construct)

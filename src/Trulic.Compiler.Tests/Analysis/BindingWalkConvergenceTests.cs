@@ -153,7 +153,7 @@ public class BindingWalkConvergenceTests
     /// the types a reader already dispatches cannot see the one it is missing.
     /// <para>
     /// <c>Some(v)</c> parses to its own <c>SomeExpr</c> node rather than a call
-    /// over <c>Some</c>, and <c>ExpressionTypes.ArmBoundNames</c> and
+    /// over <c>Some</c>, and <c>ExpressionTypes.ArmBindingIdentifiers</c> and
     /// <c>ArmBindingPositions</c> — two switches over one question — knew only
     /// call shapes. The binder was invisible to every consumer that asks what
     /// an arm binds, while <c>BoundSites</c>, <c>SelfFieldNormalizer</c> and
@@ -170,7 +170,7 @@ public class BindingWalkConvergenceTests
     /// reader blind, which is what `probes/725-option-block-arm-binding`
     /// separates. Written with `=> v` this theory passed with the defect
     /// present. This axis reaches
-    /// <c>ArmBoundNames</c>; <c>TheTwoArmBinderReaders_DispatchOnTheSameNodeKinds</c>
+    /// <c>ArmBindingIdentifiers</c>; <c>TheTwoArmBinderReaders_DispatchOnTheSameNodeKinds</c>
     /// is what reaches <c>ArmBindingPositions</c>. That reader's
     /// <c>SomeExpr</c> case is LIVE: <c>ExtendWithArmBindings</c> no longer
     /// returns before the positions are read, so deleting it turns
@@ -232,7 +232,7 @@ public class BindingWalkConvergenceTests
         Assert.True(undefined.Count == 0,
             $"The `{form}` arm pattern `{pattern}` binds `v`, but a reader of "
             + "arm binders cannot see it — `v` is reported undefined in the arm body. "
-            + "Both `ExpressionTypes.ArmBoundNames` and `ArmBindingPositions` need a case "
+            + "Both `ExpressionTypes.ArmBindingIdentifiers` and `ArmBindingPositions` need a case "
             + "for this pattern's node kind; they are two switches over one question and a "
             + "kind missing from either is invisible to every consumer.\n"
             + string.Join("\n", undefined.Select(d => $"{d.Code}: {d.Message}")));
@@ -470,7 +470,7 @@ public class BindingWalkConvergenceTests
         Assert.Contains("CallExpr", axis.Keys);
 
         var dispatched =
-            DispatchedTypes(IteratorMoveNext(typeof(ExpressionTypes), "ArmBoundNames"))
+            DispatchedTypes(IteratorMoveNext(typeof(ExpressionTypes), "ArmBindingIdentifiers"))
                 .Select(t => t.Name)
                 .ToHashSet(StringComparer.Ordinal);
 
@@ -480,7 +480,7 @@ public class BindingWalkConvergenceTests
             .ToList();
 
         Assert.True(unread.Count == 0,
-            "Node kind(s) reach a pattern position in the corpus but `ArmBoundNames` has no "
+            "Node kind(s) reach a pattern position in the corpus but `ArmBindingIdentifiers` has no "
             + "case for them, so any name they bind is invisible to every consumer that asks "
             + "what an arm binds: " + string.Join(", ", unread)
             + ".\nAdd a case, or an entry to NonBindingPatternKinds saying what the form binds.");
@@ -488,15 +488,15 @@ public class BindingWalkConvergenceTests
 
     /// <summary>
     /// Every pattern kind that BINDS a name is also one that can TYPE it.
-    /// <c>ArmBoundNames</c> and <c>ArmBindingPositions</c> are two switches
+    /// <c>ArmBindingIdentifiers</c> and <c>ArmBindingPositions</c> are two switches
     /// over one question, and a kind in the first but not the second binds a
     /// name nothing resolves a payload for — the quieter half of the defect
     /// above. Read out of the IL of each method separately, so the two sides
     /// come from different places.
     /// <para>
     /// Containment, not equality: <c>ArmBindingPositions</c> also dispatches
-    /// <c>IdentifierExpr</c> inline, where <c>ArmBoundNames</c> reaches the
-    /// same case through the shared <c>BinderNames</c> helper. That asymmetry
+    /// <c>IdentifierExpr</c> inline, where <c>ArmBindingIdentifiers</c> reaches
+    /// the same case through its shared sub-pattern helper. That asymmetry
     /// is structural and says nothing about which patterns either understands.
     /// </para>
     /// </summary>
@@ -505,7 +505,7 @@ public class BindingWalkConvergenceTests
     {
         // Both are iterators: the switch lives in the compiler-generated state
         // machine's MoveNext, not the stub method body.
-        var names = DispatchedTypes(IteratorMoveNext(typeof(ExpressionTypes), "ArmBoundNames"));
+        var names = DispatchedTypes(IteratorMoveNext(typeof(ExpressionTypes), "ArmBindingIdentifiers"));
         var positions =
             DispatchedTypes(IteratorMoveNext(typeof(ExpressionTypes), "ArmBindingPositions"));
 
@@ -522,10 +522,10 @@ public class BindingWalkConvergenceTests
         var unTypeable = binds.Where(x => !types.Contains(x)).ToList();
 
         Assert.True(unTypeable.Count == 0,
-            "Pattern kind(s) `ArmBoundNames` binds a name for, which "
+            "Pattern kind(s) `ArmBindingIdentifiers` binds a name for, which "
             + "`ArmBindingPositions` cannot resolve a payload position for — the name binds "
             + "and nothing types it: " + string.Join(", ", unTypeable)
-            + $".\nArmBoundNames=[{string.Join(",", binds)}] "
+            + $".\nArmBindingIdentifiers=[{string.Join(",", binds)}] "
             + $"ArmBindingPositions=[{string.Join(",", types.OrderBy(x => x, StringComparer.Ordinal))}]");
     }
 

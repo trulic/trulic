@@ -1759,22 +1759,33 @@ internal static class ExpressionTypes
     /// </summary>
     public static IEnumerable<string> ArmBoundNames(AstNode pattern)
     {
+        foreach (var binding in ArmBindingIdentifiers(pattern))
+            yield return binding.Name;
+    }
+
+    /// <summary>
+    /// The identifier nodes that bind match-arm and table-row locals, in the
+    /// same source order as <see cref="ArmBoundNames"/>. Consumers that need a
+    /// definition span use these nodes instead of re-walking pattern shapes.
+    /// </summary>
+    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern)
+    {
         switch (pattern)
         {
             case SomeExpr some:
                 // `Some(x)` parses to its own node, not a call over `Some`.
-                foreach (var n in BinderNames(some.Value))
-                    yield return n;
+                foreach (var binding in BindingIdentifiers(some.Value))
+                    yield return binding;
                 break;
             case CallExpr call:
                 foreach (var arg in call.Arguments)
-                    foreach (var n in BinderNames(arg))
-                        yield return n;
+                    foreach (var binding in BindingIdentifiers(arg))
+                        yield return binding;
                 break;
             case ConstructExpr ctor:
                 foreach (var asn in ctor.Assignments)
-                    foreach (var n in BinderNames(asn.Value))
-                        yield return n;
+                    foreach (var binding in BindingIdentifiers(asn.Value))
+                        yield return binding;
                 break;
         }
     }
@@ -1782,13 +1793,13 @@ internal static class ExpressionTypes
     // One binder POSITION: a plain identifier binds (unless it is the discard);
     // anything else is a sub-pattern whose own binder positions are read
     // recursively. A literal / relational sub-pattern yields nothing.
-    private static IEnumerable<string> BinderNames(AstNode subPattern)
+    private static IEnumerable<IdentifierExpr> BindingIdentifiers(AstNode subPattern)
     {
-        if (subPattern is IdentifierExpr { Name: var name })
+        if (subPattern is IdentifierExpr identifier)
         {
-            if (name != "_") yield return name;
+            if (identifier.Name != "_") yield return identifier;
             yield break;
         }
-        foreach (var nested in ArmBoundNames(subPattern)) yield return nested;
+        foreach (var nested in ArmBindingIdentifiers(subPattern)) yield return nested;
     }
 }

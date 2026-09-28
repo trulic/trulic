@@ -648,6 +648,68 @@ public class SymbolGraphTests
         Assert.Equal(15, fieldReference.Span.Line);
     }
 
+    [Theory]
+    [InlineData("Some(Ready)", "Ready")]
+    [InlineData("Some(Ready)", "Ready()")]
+    [InlineData("Some(Ready)", "Ready.Level")]
+    [InlineData("Some(Some(Ready))", "Ready")]
+    [InlineData("Some(Some(Ready))", "Ready()")]
+    [InlineData("Some(Some(Ready))", "Ready.Level")]
+    public void References_VerifyPredicate_PatternLocalWinsEveryCollidingNameClass(
+        string pattern,
+        string use)
+    {
+        var graph = BuildGraph(("file:///pattern-local-collision.trulic", $$"""
+            module Refs.PatternLocalCollision
+
+            shape Ready {
+              Level: Boolean
+            }
+
+            shape Account {
+              Ready: Ready
+            }
+
+            pure Ready(): Boolean { return true; }
+
+            pure Build(value: Option<Option<Ready>>): Account
+              verify "pattern local" {
+                () is {
+                  match value {
+                    {{pattern}} => {{use}}
+                    _ => false
+                  },
+                }
+              }
+            {
+              return Account { Ready: Ready { Level: true } };
+            }
+            """));
+
+        var localKey = new SymbolKey(
+            SymbolKind.Local, "Refs.PatternLocalCollision", "Build", "Ready");
+        var definition = graph.GetDefinition(localKey);
+        Assert.NotNull(definition);
+        Assert.Equal((17, pattern.LastIndexOf("Ready", StringComparison.Ordinal) + 9, 5),
+            (definition.NameSpan.Line, definition.NameSpan.Column, definition.NameSpan.Length));
+
+        var reference = Assert.Single(graph.GetReferences(localKey));
+        Assert.Equal(UsageKind.InVerify, reference.Usage);
+        var useColumn = pattern.Length + 13;
+        Assert.Equal((17, useColumn, 5),
+            (reference.Span.Line, reference.Span.Column, reference.Span.Length));
+        Assert.Equal(localKey, graph.FindSymbolAt(reference.Span.Uri, 17, useColumn));
+
+        var collisions = new[]
+        {
+            new SymbolKey(SymbolKind.Field, "Refs.PatternLocalCollision", "Account", "Ready"),
+            new SymbolKey(SymbolKind.Function, "Refs.PatternLocalCollision", "", "Ready"),
+            new SymbolKey(SymbolKind.Type, "Refs.PatternLocalCollision", "", "Ready"),
+        };
+        Assert.All(collisions, key => Assert.DoesNotContain(
+            graph.GetReferences(key), candidate => candidate.Span.Line == 17));
+    }
+
     // -------------------------------------------------------------------------
     // References: tags
     // -------------------------------------------------------------------------

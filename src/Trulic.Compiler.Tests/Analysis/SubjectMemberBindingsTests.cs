@@ -49,6 +49,21 @@ public class SubjectMemberBindingsTests
         Assert.False(bindings.Contains(target));
     }
 
+    [Theory]
+    [InlineData("Some(Ready)")]
+    [InlineData("Some(Some(Ready))")]
+    public void ArmBindingIdentifiers_ReturnsTheRecursiveDefinitionNode(string pattern)
+    {
+        var source = $"match value {{ {pattern} => Ready, None => false }}";
+        var match = Assert.IsType<MatchExpr>(TrulicParser.ParseExpression(source));
+
+        var binding = Assert.Single(ExpressionTypes.ArmBindingIdentifiers(match.Arms[0].Pattern));
+
+        Assert.Equal("Ready", binding.Name);
+        Assert.Equal(1, binding.Location.Line);
+        Assert.Equal(source.IndexOf("Ready", StringComparison.Ordinal) + 1, binding.Location.Column);
+    }
+
     private static string? HeadOf(AstNode node) => node switch
     {
         IdentifierExpr identifier => identifier.Name,
