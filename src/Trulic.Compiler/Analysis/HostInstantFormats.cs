@@ -134,12 +134,13 @@ public static class HostInstantFormats
     /// sides read this constant.
     /// </para>
     /// </summary>
-    public static string RenderCSharpStyles() =>
+    public static string RenderCSharpStyles(
+        string typeName = "System.Globalization.DateTimeStyles") =>
         string.Join(
             " | ",
             Styles.ToString()
                 .Split(FlagSeparator, StringSplitOptions.RemoveEmptyEntries)
-                .Select(flag => "System.Globalization.DateTimeStyles." + flag));
+                .Select(flag => typeName + "." + flag));
 
     private static readonly string[] FlagSeparator = { ", " };
 

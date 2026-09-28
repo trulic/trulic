@@ -1066,7 +1066,7 @@ public static class ParserEmitter
             }
 
             private const {{EmittedFrameworkTypeNames.DateTimeStyles}} InstantStyles =
-                {{Analysis.HostInstantFormats.RenderCSharpStyles()}};
+                {{Analysis.HostInstantFormats.RenderCSharpStyles(EmittedFrameworkTypeNames.DateTimeStyles)}};
 
             // A text names an instant only when it gives a date, a time of day,
             // and a zone. Every format here demands all three, so no zone-less

@@ -207,7 +207,7 @@ public class CSharpEmitterTests
             type Money: Decimal
             """);
 
-        Assert.Contains("using System;", combined);
+        Assert.DoesNotContain("using System;", combined);
         Assert.Contains("using Trulic.Runtime;", combined);
     }
 

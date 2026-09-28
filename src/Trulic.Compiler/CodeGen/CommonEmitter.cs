@@ -275,7 +275,7 @@ public static class CommonEmitter
     // Rendered once. The styles come from a `const`, and the render takes no
     // argument, so every call returned the same text.
     private static readonly string InstantStyles =
-        Analysis.HostInstantFormats.RenderCSharpStyles();
+        Analysis.HostInstantFormats.RenderCSharpStyles(EmittedFrameworkTypeNames.DateTimeStyles);
 
     /// <summary>
     /// Whether <paramref name="csType"/> is a host type the scalar ABI

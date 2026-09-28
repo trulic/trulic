@@ -225,9 +225,11 @@ public class EmitterCorrectnessTests
         // this side is the OWNER, the other is the emitter's output, so the
         // assertion still fails if the emitter stops passing them.
         Assert.Contains(
-            "DateTimeOffset.Parse(\"2024-01-01T00:00:00Z\", "
-            + "System.Globalization.CultureInfo.InvariantCulture, "
-            + Trulic.Compiler.Analysis.HostInstantFormats.RenderCSharpStyles() + ")",
+            "global::System.DateTimeOffset.Parse(\"2024-01-01T00:00:00Z\", "
+            + "global::System.Globalization.CultureInfo.InvariantCulture, "
+            + "global::System.Globalization.DateTimeStyles.AllowWhiteSpaces | "
+            + "global::System.Globalization.DateTimeStyles.AdjustToUniversal | "
+            + "global::System.Globalization.DateTimeStyles.AssumeUniversal)",
             code);
     }
 
@@ -251,9 +253,9 @@ public class EmitterCorrectnessTests
             """);
 
         Assert.Contains(
-            "DateOnly.Parse(\"2024-01-01\", System.Globalization.CultureInfo.InvariantCulture)", code);
+            "global::System.DateOnly.Parse(\"2024-01-01\", global::System.Globalization.CultureInfo.InvariantCulture)", code);
         Assert.Contains(
-            "TimeOnly.Parse(\"12:30:00\", System.Globalization.CultureInfo.InvariantCulture)", code);
+            "global::System.TimeOnly.Parse(\"12:30:00\", global::System.Globalization.CultureInfo.InvariantCulture)", code);
     }
 
     // =========================================================================
@@ -286,9 +288,11 @@ public class EmitterCorrectnessTests
             """);
 
         Assert.Contains(
-            "DateTimeOffset.Parse(\"2024-01-01T00:00:00Z\", "
-            + "System.Globalization.CultureInfo.InvariantCulture, "
-            + Trulic.Compiler.Analysis.HostInstantFormats.RenderCSharpStyles() + ")",
+            "global::System.DateTimeOffset.Parse(\"2024-01-01T00:00:00Z\", "
+            + "global::System.Globalization.CultureInfo.InvariantCulture, "
+            + "global::System.Globalization.DateTimeStyles.AllowWhiteSpaces | "
+            + "global::System.Globalization.DateTimeStyles.AdjustToUniversal | "
+            + "global::System.Globalization.DateTimeStyles.AssumeUniversal)",
             code);
     }
 
@@ -350,7 +354,7 @@ public class EmitterCorrectnessTests
             }
             """);
 
-        Assert.Contains("[property: Owner(\"Payments\", 1)]", code);
+        Assert.Contains("[property: OwnerAttribute(\"Payments\", 1)]", code);
         Assert.DoesNotContain("Team = ", code);
     }
 
@@ -373,7 +377,7 @@ public class EmitterCorrectnessTests
             }
             """);
 
-        Assert.Contains("[property: Owner(\"Risk\", 2)]", code);
+        Assert.Contains("[property: OwnerAttribute(\"Risk\", 2)]", code);
     }
 
     // =========================================================================

@@ -21,7 +21,7 @@ public class TagEmitterTests
             tag Public
             """);
 
-        Assert.Contains("sealed class PublicAttribute : Attribute", code);
+        Assert.Contains("sealed class PublicAttribute : global::System.Attribute", code);
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public class TagEmitterTests
             tag PII propagates
             """);
 
-        Assert.Contains("sealed class PIIAttribute : Attribute", code);
+        Assert.Contains("sealed class PIIAttribute : global::System.Attribute", code);
         Assert.Contains("public bool Propagates => true", code);
     }
 
@@ -62,7 +62,7 @@ public class TagEmitterTests
             tag Secret propagates blocks [Logging]
             """);
 
-        Assert.Contains("[AttributeUsage(", code);
+        Assert.Contains("[global::System.AttributeUsageAttribute(", code);
         Assert.Contains("AllowMultiple = false", code);
     }
 
@@ -113,7 +113,7 @@ public class TagEmitterTests
         // fields), parameters (function/transition params), and classes
         // (type-level tags).
         Assert.Contains(
-            "[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter | AttributeTargets.Class, AllowMultiple = false)]",
+            "[global::System.AttributeUsageAttribute(global::System.AttributeTargets.Property | global::System.AttributeTargets.Parameter | global::System.AttributeTargets.Class, AllowMultiple = false)]",
             code);
     }
 

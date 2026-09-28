@@ -107,7 +107,7 @@ public class CommonEmitterTests
     {
         var result = CommonEmitter.WrapInNamespace("Test.Module", "// body");
 
-        Assert.Contains("using System;", result);
+        Assert.DoesNotContain("using System;", result);
         Assert.Contains("using Trulic.Runtime;", result);
         Assert.Contains("namespace Test.Module;", result);
         Assert.Contains("// body", result);
