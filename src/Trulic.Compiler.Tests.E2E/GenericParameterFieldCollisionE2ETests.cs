@@ -21,8 +21,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// emitted parameter names are distinct and disjoint from every public field.
 /// </para>
 /// <para>
-/// Fixtures contain no examples or transitions. Those generic declaration
-/// surfaces remain owned by #700.
+/// Each fixture constructs the host with explicit type arguments in a verify
+/// row and executes that row after compilation. Generic examples, inferred or
+/// unspelled constructor arguments, and generic transition entry calls remain
+/// owned by #700; this class uses none of those forms.
 /// </para>
 /// </summary>
 public class GenericParameterFieldCollisionE2ETests
@@ -53,6 +55,15 @@ public class GenericParameterFieldCollisionE2ETests
         var reserved = Lexer.Tokenize("__T");
         Assert.Contains(reserved.Diagnostics,
             diagnostic => diagnostic.Message.Contains("double underscore", StringComparison.Ordinal));
+
+        var one = Assert.IsType<ConstructExpr>(
+            TrulicParser.ParseExpression("Carrier<Integer> { Value: 1 }"));
+        Assert.Equal("Carrier", one.Type.Name);
+        Assert.Equal(["Integer"], one.Type.TypeArgs.Select(argument => argument.Name));
+        var two = Assert.IsType<ConstructExpr>(
+            TrulicParser.ParseExpression("Carrier<Integer, String> { First: 1, Second: \"x\" }"));
+        Assert.Equal("Carrier", two.Type.Name);
+        Assert.Equal(["Integer", "String"], two.Type.TypeArgs.Select(argument => argument.Name));
     }
 
     [Theory]
@@ -85,6 +96,12 @@ public class GenericParameterFieldCollisionE2ETests
             Assert.Equal(type, property.PropertyType);
             Assert.Equal(value, property.GetValue(instance));
         }
+
+        var rows = EmittedManifest.EntriesIn(assembly);
+        var row = Assert.Single(rows);
+        var context = new RecordingRunContext();
+        row.Run(context);
+        Assert.Equal(VerifyOutcome.Pass, context.Outcome);
     }
 
     private static string Source(string host, string scenario, bool collides)
@@ -101,7 +118,51 @@ public class GenericParameterFieldCollisionE2ETests
         };
         var typeParams = scenario == "direct" ? "T" : "T, U";
         var identity = host == "entity" ? "  Id: String\n" : "";
-        return $"module Test.TypeParamField\n\n{host} Carrier<{typeParams}> {{\n{identity}  {fields}\n}}";
+        return $"module Test.TypeParamField\n\n{host} Carrier<{typeParams}> {{\n{identity}  {fields}\n}}\n\n"
+            + VerificationSource(host, scenario, collides);
+    }
+
+    private static string VerificationSource(string host, string scenario, bool collides)
+    {
+        var type = scenario == "direct" ? "Carrier<Integer>" : "Carrier<Integer, String>";
+        var id = host == "entity" ? "Id: \"verify-entity\", " : "";
+        var assignments = (scenario, collides) switch
+        {
+            ("direct", true) => "T: 101",
+            ("direct", false) => "Value: 101",
+            ("nested", true) => "T: items, Other: \"verify-nested\"",
+            ("nested", false) => "Items: items, Other: \"verify-nested\"",
+            ("multiple", true) => "T: 103, U: \"verify-multiple\"",
+            ("multiple", false) => "First: 103, Second: \"verify-multiple\"",
+            _ => throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null),
+        };
+        var assertions = (scenario, collides) switch
+        {
+            ("direct", true) => "carrier.T == 101",
+            ("direct", false) => "carrier.Value == 101",
+            ("nested", true) =>
+                "carrier.T == [5, 8] && carrier.Other == \"verify-nested\"",
+            ("nested", false) =>
+                "carrier.Items == [5, 8] && carrier.Other == \"verify-nested\"",
+            ("multiple", true) =>
+                "carrier.T == 103 && carrier.U == \"verify-multiple\"",
+            ("multiple", false) =>
+                "carrier.First == 103 && carrier.Second == \"verify-multiple\"",
+            _ => throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null),
+        };
+        if (host == "entity")
+            assertions = "carrier.Id == \"verify-entity\" && " + assertions;
+
+        var parameters = scenario == "nested" ? "items: List<Integer>" : "";
+        var arguments = scenario == "nested" ? "[5, 8]" : "";
+        return $$"""
+            pure ExplicitClosedConstruction({{parameters}}): Boolean
+              verify "explicit closed construction" { ({{arguments}}) == true }
+            {
+              let carrier = {{type}} { {{id}}{{assignments}} };
+              return {{assertions}};
+            }
+            """;
     }
 
     private static ExpectedCell Expected(string host, string scenario, bool collides)
@@ -155,6 +216,12 @@ public class GenericParameterFieldCollisionE2ETests
             emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
             RoslynReferences.Shared,
             RoslynReferences.NrtStrictOptions);
+        var roslynErrors = compilation.GetDiagnostics()
+            .Where(diagnostic => diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(roslynErrors.Count == 0,
+            "The #709 cell must compile after generic-parameter substitution:\n"
+            + string.Join("\n", roslynErrors.Select(error => $"{error.Id}: {error.GetMessage()}")));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted,
             "The #709 cell must compile after generic-parameter substitution");
