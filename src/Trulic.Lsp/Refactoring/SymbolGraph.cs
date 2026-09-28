@@ -1,3 +1,5 @@
+using Trulic.Compiler.Analysis.Binding;
+
 namespace Trulic.Lsp.Refactoring;
 
 /// <summary>
@@ -64,16 +66,22 @@ public sealed class SymbolGraph
     {
         var definitions = new List<SymbolDefinition>();
         var references = new List<SymbolReference>();
+        var documents = workspace.GetAllDocumentUris()
+            .Select(uri => (Uri: uri, Module: workspace.GetDocumentModule(uri)))
+            .Where(document => document.Module is not null)
+            .ToList();
+        var modules = documents.Select(document => document.Module!).ToList();
 
-        foreach (var uri in workspace.GetAllDocumentUris())
+        foreach (var document in documents)
         {
-            var module = workspace.GetDocumentModule(uri);
-            var table = workspace.GetSymbolTable(uri);
-            var tokens = workspace.GetTokens(uri);
-            if (module is null || table is null)
+            var module = document.Module!;
+            var table = workspace.GetSymbolTable(document.Uri);
+            var tokens = workspace.GetTokens(document.Uri);
+            if (table is null)
                 continue;
 
-            var walker = new DocumentSymbolWalker(uri, module, table, tokens);
+            var walker = new DocumentSymbolWalker(
+                document.Uri, module, table, tokens, ModuleAnalysis.Build(module, modules));
             walker.Walk(definitions, references);
         }
 
@@ -137,6 +145,7 @@ internal sealed class DocumentSymbolWalker
     private readonly ModuleDecl _module;
     private readonly SymbolTable _table;
     private readonly IReadOnlyList<Token> _tokens;
+    private readonly ModuleAnalysis _analysis;
 
     private List<SymbolDefinition> _definitions = null!;
     private List<SymbolReference> _references = null!;
@@ -154,14 +163,20 @@ internal sealed class DocumentSymbolWalker
     // against the verify subject's type (e.g. `Total` is a field of the result
     // type). Null outside predicate items. Mirrors the codegen's RootSubjectMembers.
     private string? _predicateSubjectType;
+    private SubjectMemberBindings? _predicateSubjectBindings;
 
     public DocumentSymbolWalker(
-        string uri, ModuleDecl module, SymbolTable table, IReadOnlyList<Token> tokens)
+        string uri,
+        ModuleDecl module,
+        SymbolTable table,
+        IReadOnlyList<Token> tokens,
+        ModuleAnalysis analysis)
     {
         _uri = uri;
         _module = module;
         _table = table;
         _tokens = tokens;
+        _analysis = analysis;
     }
 
     public void Walk(List<SymbolDefinition> definitions, List<SymbolReference> references)
@@ -583,11 +598,17 @@ internal sealed class DocumentSymbolWalker
             if (fields.Count > 0 && subjectTypeName is not null)
                 WalkFieldAssignments(fields, subjectTypeName, expected.Location, UsageKind.InVerify);
             var previousSubject = _predicateSubjectType;
+            var previousBindings = _predicateSubjectBindings;
             _predicateSubjectType = subjectTypeName;
             foreach (var item in expected.PatternItems)
                 if (item.Predicate is not null)
+                {
+                    _predicateSubjectBindings = SubjectMemberBindings.Collect(
+                        item.Predicate, SubjectFieldNames(subjectTypeName), _analysis);
                     WalkExpr(item.Predicate);
+                }
             _predicateSubjectType = previousSubject;
+            _predicateSubjectBindings = previousBindings;
         }
         if (expected.TaggedWith is not null)
             WalkTags(expected.TaggedWith);
@@ -790,7 +811,27 @@ internal sealed class DocumentSymbolWalker
 
     private void WalkIdentifier(IdentifierExpr id)
     {
-        // Locals shadow everything
+        if (_predicateSubjectBindings?.IsLexicallyBound(id) == true)
+        {
+            AddLocalReference(id.Name, id.Location);
+            return;
+        }
+
+        // A verify predicate evaluates against the row's result. Enclosing
+        // declaration parameters supply row inputs, but are not lexical names
+        // in the emitted predicate. Predicate-local binders remain excluded by
+        // the shared binding decision.
+        if (_predicateSubjectType is not null && _predicateSubjectBindings?.Contains(id) == true)
+        {
+            var fieldKey = FieldKeyOf(_predicateSubjectType, id.Name);
+            if (fieldKey is not null)
+            {
+                AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
+                return;
+            }
+        }
+
+        // Lexical locals shadow the remaining name classes.
         if (_locals.ContainsKey(id.Name))
         {
             var key = new SymbolKey(SymbolKind.Local, _module.Name, _containerFunction, id.Name);
@@ -804,22 +845,6 @@ internal sealed class DocumentSymbolWalker
         {
             AddRefAt(functionKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
             return;
-        }
-
-        // Inside an `is { … }` predicate, a bare identifier that names a field of
-        // the subject type is an implicit member access (`Total` -> subject.Total).
-        // This reading wins over a same-named type, mirroring codegen's
-        // RootSubjectMembers, which roots a subject field before any type
-        // interpretation; otherwise a field colliding with a type name would be
-        // recorded as a type reference and break rename inside predicates.
-        if (_predicateSubjectType is not null)
-        {
-            var fieldKey = FieldKeyOf(_predicateSubjectType, id.Name);
-            if (fieldKey is not null)
-            {
-                AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
-                return;
-            }
         }
 
         // Types used in value position (e.g. bare enum-like usage)
@@ -853,7 +878,23 @@ internal sealed class DocumentSymbolWalker
         switch (call.Target)
         {
             case IdentifierExpr id:
-                WalkIdentifier(id);
+                var functionKey = ResolveFunctionKey(id.Name);
+                if (_predicateSubjectBindings is null)
+                {
+                    WalkIdentifier(id);
+                }
+                else if (_predicateSubjectBindings.IsLexicallyBound(id))
+                {
+                    AddLocalReference(id.Name, id.Location);
+                }
+                else if (functionKey is not null)
+                {
+                    AddRefAt(functionKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
+                }
+                else
+                {
+                    WalkIdentifier(id);
+                }
                 break;
 
             case QualifiedIdentifierExpr qualified:
@@ -887,14 +928,19 @@ internal sealed class DocumentSymbolWalker
         var first = parts[0];
         var firstSpan = FindNameSpan(qualified.Location, first);
 
+        if (_predicateSubjectBindings?.IsLexicallyBound(qualified) == true)
+        {
+            AddLocalHeadReference(parts, firstSpan, qualified.Location);
+            return;
+        }
+
         // Inside an `is { … }` predicate, a dotted path whose head is a subject
         // field (e.g. `Flags.Priority`) resolves against the subject type and
         // takes precedence over a same-named type — mirroring codegen's
         // RootSubjectMembers, which roots the subject-field head first. A local
         // of the same name still shadows it (lambda parameters).
         if (_predicateSubjectType is not null
-            && !_locals.ContainsKey(first)
-            && FieldKeyOf(_predicateSubjectType, first) is not null)
+            && _predicateSubjectBindings?.Contains(qualified) == true)
         {
             WalkFieldPath(parts, _predicateSubjectType, qualified.Location, UsageKind.InVerify);
             return;
@@ -1127,7 +1173,13 @@ internal sealed class DocumentSymbolWalker
 
     private Dictionary<string, string?> CollectPatternLocals(AstNode pattern, string? subjectTypeName)
     {
-        var locals = new Dictionary<string, string?>();
+        var locals = new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        foreach (var binding in ExpressionTypes.ArmBindingIdentifiers(pattern))
+        {
+            locals[binding.Name] = null;
+            AddDefinition(SymbolKind.Local, "", binding.Name, binding, binding.Location);
+        }
 
         if (pattern is CallExpr { Target: IdentifierExpr targetId } call)
         {
@@ -1141,14 +1193,38 @@ internal sealed class DocumentSymbolWalker
                         ? variantFields[i].Type.Name
                         : null;
                     locals[binding.Name] = fieldType;
-
-                    // Pattern bindings (Closed(reason)) are renameable locals too
-                    AddDefinition(SymbolKind.Local, "", binding.Name, binding, binding.Location);
                 }
             }
         }
 
         return locals;
+    }
+
+    private void AddLocalReference(string name, SourceLocation location)
+    {
+        var key = new SymbolKey(SymbolKind.Local, _module.Name, _containerFunction, name);
+        AddRefAt(key, location, name, Effective(UsageKind.ValuePosition));
+    }
+
+    private void AddLocalHeadReference(
+        IReadOnlyList<string> parts,
+        SymbolSpan? firstSpan,
+        SourceLocation location)
+    {
+        var first = parts[0];
+        if (firstSpan is not null)
+        {
+            var key = new SymbolKey(SymbolKind.Local, _module.Name, _containerFunction, first);
+            _references.Add(new SymbolReference(key, firstSpan, Effective(UsageKind.ValuePosition)));
+        }
+
+        if (!_locals.TryGetValue(first, out var localType) || localType is null)
+            return;
+
+        var searchAfter = firstSpan is not null
+            ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
+            : location;
+        WalkFieldPath(parts.Skip(1).ToList(), localType, searchAfter, UsageKind.ValuePosition);
     }
 
     private void WalkConstruct(ConstructExpr construct)
@@ -1352,6 +1428,23 @@ internal sealed class DocumentSymbolWalker
             TypeAliasDecl alias => FieldTypeRefOf(alias.BaseType?.Name, fieldName),
             _ => null,
         };
+    }
+
+    private HashSet<string> SubjectFieldNames(string? typeName)
+    {
+        if (typeName is null)
+            return new HashSet<string>(StringComparer.Ordinal);
+        var fields = _table.ResolveType(typeName, includeErrorTypes: true)?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            TraitDecl trait => trait.Fields,
+            TagDecl tag => tag.Fields,
+            _ => null,
+        };
+        return fields is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(fields.Select(field => field.Name), StringComparer.Ordinal);
     }
 
     private IReadOnlyList<FieldDecl>? VariantFieldsOf(string? unionName, string variantName)

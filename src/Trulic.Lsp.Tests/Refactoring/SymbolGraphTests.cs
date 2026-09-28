@@ -535,6 +535,181 @@ public class SymbolGraphTests
         Assert.Equal(21, flagsInVerify[0].Span.Line);
     }
 
+    [Fact]
+    public void References_Field_InVerifyPredicate_NestedPatternBindingShadowsField()
+    {
+        var graph = BuildGraph(("file:///nested-shadow.trulic", """
+            module Refs.NestedShadow
+
+            shape Account {
+              Priority: Integer
+            }
+
+            pure Build(value: Option<Option<Integer>>): Account
+              verify "nested shadow" {
+                () is {
+                  match value {
+                    Some(Some(Priority)) => Priority > 0
+                    None => true
+                  },
+                }
+              }
+            {
+              return Account { Priority: 1 };
+            }
+            """));
+
+        var priorityInVerify = graph
+            .GetReferences(new SymbolKey(
+                SymbolKind.Field, "Refs.NestedShadow", "Account", "Priority"))
+            .Where(reference => reference.Usage == UsageKind.InVerify)
+            .ToList();
+
+        Assert.Empty(priorityInVerify);
+    }
+
+    [Fact]
+    public void References_Field_InVerifyPredicate_WinsOverEnclosingFunctionParameter()
+    {
+        var graph = BuildGraph(("file:///parameter-collision.trulic", """
+            module Refs.ParameterCollision
+
+            shape Account {
+              Priority: Integer
+            }
+
+            pure Build(Priority: Integer): Account
+              verify "result field" {
+                (Priority) is { Priority: > 0 }
+              }
+            {
+              return Account { Priority: Priority };
+            }
+            """));
+
+        var fieldReferences = graph
+            .GetReferences(new SymbolKey(
+                SymbolKind.Field, "Refs.ParameterCollision", "Account", "Priority"))
+            .Where(reference => reference.Usage == UsageKind.InVerify)
+            .ToList();
+
+        var parameterReferences = graph
+            .GetReferences(new SymbolKey(
+                SymbolKind.Local, "Refs.ParameterCollision", "Build", "Priority"))
+            .Where(reference => reference.Span.Line == 9)
+            .ToList();
+
+        Assert.Single(fieldReferences);
+        Assert.Equal(9, fieldReferences[0].Span.Line);
+        var inputReference = Assert.Single(parameterReferences);
+        Assert.Equal(6, inputReference.Span.Column);
+    }
+
+    [Fact]
+    public void References_VerifyPredicate_DistinguishesFunctionCallFromSameNamedFieldValue()
+    {
+        var graph = BuildGraph(("file:///call-collision.trulic", """
+            module Refs.CallCollision
+
+            shape Account {
+              Ready: Boolean
+            }
+
+            pure Ready(): Boolean {
+              return true;
+            }
+
+            pure Build(): Account
+              verify "call and value" {
+                () is {
+                  Ready(),
+                  Ready,
+                }
+              }
+            {
+              return Account { Ready: true };
+            }
+            """));
+
+        var functionReferences = graph
+            .GetReferences(new SymbolKey(
+                SymbolKind.Function, "Refs.CallCollision", "", "Ready"))
+            .Where(reference => reference.Usage == UsageKind.InVerify)
+            .ToList();
+        var fieldReferences = graph
+            .GetReferences(new SymbolKey(
+                SymbolKind.Field, "Refs.CallCollision", "Account", "Ready"))
+            .Where(reference => reference.Usage == UsageKind.InVerify)
+            .ToList();
+
+        var functionReference = Assert.Single(functionReferences);
+        Assert.Equal(14, functionReference.Span.Line);
+        var fieldReference = Assert.Single(fieldReferences);
+        Assert.Equal(15, fieldReference.Span.Line);
+    }
+
+    [Theory]
+    [InlineData("Some(Ready)", "Ready")]
+    [InlineData("Some(Ready)", "Ready()")]
+    [InlineData("Some(Ready)", "Ready.Level")]
+    [InlineData("Some(Some(Ready))", "Ready")]
+    [InlineData("Some(Some(Ready))", "Ready()")]
+    [InlineData("Some(Some(Ready))", "Ready.Level")]
+    public void References_VerifyPredicate_PatternLocalWinsEveryCollidingNameClass(
+        string pattern,
+        string use)
+    {
+        var graph = BuildGraph(("file:///pattern-local-collision.trulic", $$"""
+            module Refs.PatternLocalCollision
+
+            shape Ready {
+              Level: Boolean
+            }
+
+            shape Account {
+              Ready: Ready
+            }
+
+            pure Ready(): Boolean { return true; }
+
+            pure Build(value: Option<Option<Ready>>): Account
+              verify "pattern local" {
+                () is {
+                  match value {
+                    {{pattern}} => {{use}}
+                    _ => false
+                  },
+                }
+              }
+            {
+              return Account { Ready: Ready { Level: true } };
+            }
+            """));
+
+        var localKey = new SymbolKey(
+            SymbolKind.Local, "Refs.PatternLocalCollision", "Build", "Ready");
+        var definition = graph.GetDefinition(localKey);
+        Assert.NotNull(definition);
+        Assert.Equal((17, pattern.LastIndexOf("Ready", StringComparison.Ordinal) + 9, 5),
+            (definition.NameSpan.Line, definition.NameSpan.Column, definition.NameSpan.Length));
+
+        var reference = Assert.Single(graph.GetReferences(localKey));
+        Assert.Equal(UsageKind.InVerify, reference.Usage);
+        var useColumn = pattern.Length + 13;
+        Assert.Equal((17, useColumn, 5),
+            (reference.Span.Line, reference.Span.Column, reference.Span.Length));
+        Assert.Equal(localKey, graph.FindSymbolAt(reference.Span.Uri, 17, useColumn));
+
+        var collisions = new[]
+        {
+            new SymbolKey(SymbolKind.Field, "Refs.PatternLocalCollision", "Account", "Ready"),
+            new SymbolKey(SymbolKind.Function, "Refs.PatternLocalCollision", "", "Ready"),
+            new SymbolKey(SymbolKind.Type, "Refs.PatternLocalCollision", "", "Ready"),
+        };
+        Assert.All(collisions, key => Assert.DoesNotContain(
+            graph.GetReferences(key), candidate => candidate.Span.Line == 17));
+    }
+
     // -------------------------------------------------------------------------
     // References: tags
     // -------------------------------------------------------------------------

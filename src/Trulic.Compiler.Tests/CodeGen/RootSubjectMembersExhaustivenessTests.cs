@@ -1,5 +1,8 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.CodeGen;
 
@@ -138,11 +141,7 @@ public class RootSubjectMembersExhaustivenessTests
     public void RootSubjectMembers_HandlesEveryPredicatePositionNode(Type nodeType)
     {
         var node = (AstNode)Build(nodeType);
-        var ctx = new ManifestEmitter.PredicateRewrite(
-            new HashSet<string>(StringComparer.Ordinal),
-            "__value",
-            new HashSet<string>(StringComparer.Ordinal),
-            "TestFunctions");
+        var ctx = RewriteWith(node);
 
         var ex = Record.Exception(() => ManifestEmitter.RootSubjectMembers(node, ctx));
 
@@ -151,17 +150,24 @@ public class RootSubjectMembersExhaustivenessTests
             + $"or, if it cannot appear in a predicate, add it to NonPredicateNodes. ({ex})");
     }
 
-    private static ManifestEmitter.PredicateRewrite RewriteWith(params string[] subjectFields) =>
-        new(new HashSet<string>(subjectFields, StringComparer.Ordinal),
+    private static ManifestEmitter.PredicateRewrite RewriteWith(
+        AstNode root,
+        params string[] subjectFields)
+    {
+        var module = TrulicParser.Parse("module Test.SubjectMembers");
+        var fields = new HashSet<string>(subjectFields, StringComparer.Ordinal);
+        return new ManifestEmitter.PredicateRewrite(
             "__value",
             new HashSet<string>(StringComparer.Ordinal),
-            "TestFunctions");
+            "TestFunctions",
+            SubjectMemberBindings.Collect(root, fields, ModuleAnalysis.Build(module)));
+    }
 
     [Fact]
     public void RootSubjectMembers_RootsSubjectFieldIdentifier()
     {
-        var rooted = ManifestEmitter.RootSubjectMembers(
-            new IdentifierExpr("Total", Loc), RewriteWith("Total"));
+        var identifier = new IdentifierExpr("Total", Loc);
+        var rooted = ManifestEmitter.RootSubjectMembers(identifier, RewriteWith(identifier, "Total"));
 
         var ma = Assert.IsType<MemberAccessExpr>(rooted);
         Assert.Equal("Total", ma.MemberName);
@@ -171,19 +177,17 @@ public class RootSubjectMembersExhaustivenessTests
     [Fact]
     public void RootSubjectMembers_LeavesNonSubjectLeavesUnchanged()
     {
-        var ctx = RewriteWith("Total");
-
         // A non-subject identifier (local / variant ref) and a literal carry no
         // subject members — they pass through the explicit leaf cases unchanged,
         // NOT the throwing default.
         var ident = new IdentifierExpr("other", Loc);
-        Assert.Same(ident, ManifestEmitter.RootSubjectMembers(ident, ctx));
+        Assert.Same(ident, ManifestEmitter.RootSubjectMembers(ident, RewriteWith(ident, "Total")));
 
         var literal = new LiteralExpr(LiteralKind.Integer, "1", Loc);
-        Assert.Same(literal, ManifestEmitter.RootSubjectMembers(literal, ctx));
+        Assert.Same(literal, ManifestEmitter.RootSubjectMembers(literal, RewriteWith(literal, "Total")));
 
         var none = new NoneExpr(Loc);
-        Assert.Same(none, ManifestEmitter.RootSubjectMembers(none, ctx));
+        Assert.Same(none, ManifestEmitter.RootSubjectMembers(none, RewriteWith(none, "Total")));
     }
 
     [Fact]
@@ -193,7 +197,7 @@ public class RootSubjectMembersExhaustivenessTests
         // reaches the rewriter it must throw, not pass through unrooted.
         var block = new Block(Array.Empty<AstNode>(), null, Loc);
         var ex = Assert.Throws<InvalidOperationException>(
-            () => ManifestEmitter.RootSubjectMembers(block, RewriteWith()));
+            () => ManifestEmitter.RootSubjectMembers(block, RewriteWith(block)));
         Assert.Contains("Block", ex.Message, StringComparison.Ordinal);
     }
 

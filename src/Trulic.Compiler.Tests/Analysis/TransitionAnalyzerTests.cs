@@ -3495,7 +3495,7 @@ public class TransitionAnalyzerTests
         symbols.Register(module);
         var holder = module.Declarations.OfType<ShapeDecl>().First(s => s.Name == "Holder");
 
-        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(holder.Checks, holder.Fields, symbols);
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(holder, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Phase", error.Message);
         Assert.Contains("Governed", error.Message);
@@ -4291,6 +4291,44 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void ModuleEntryPoint_WithImportedShape_GovernedWrite_ProducesTRULIC2092()
+    {
+        var sharedModule = TrulicParser.Parse("""
+            module Shared
+            union State { Open, Closed }
+            shape Order {
+              Status: State
+              transitions on Status {
+                Close() { Open => Closed }
+              }
+            }
+            """);
+        var sharedTable = new SymbolTable(sharedModule.Name);
+        sharedTable.Register(sharedModule);
+
+        var consumerModule = TrulicParser.Parse("""
+            module Consumer
+            import Shared
+            pure Reset(o: Order): Order {
+              return o with { Status: State.Open };
+            }
+            """);
+        var consumerTable = new SymbolTable(consumerModule.Name);
+        consumerTable.Register(consumerModule);
+        consumerTable.ImportFrom(sharedTable, consumerModule.Imports[0]);
+
+        var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(
+            consumerModule, consumerTable);
+
+        var error = Assert.Single(
+            diagnostics, diagnostic =>
+                diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(4, error.Location.Line);
+    }
+
+    [Fact]
     public void With_OptionValueBase_GovernedWrite_ProducesTRULIC2092()
     {
         // `.Value` on an Option<T> field peels to T (mirroring the
@@ -4354,6 +4392,40 @@ public class TransitionAnalyzerTests
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(shipDrafts, symbols, analysis);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(15, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_MapResultChainLambda_GovernedWrite_ProducesTRULIC2092()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            shape Cart {
+              Items: List<Order>
+            }
+            pure Reset(c: Cart): List<Order> {
+              return c.Items.map(o => o).map(o => o with { Status: OrderStatus.Draft });
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var reset = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Reset");
+
+        var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
+
+        var error = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Status", error.Message);
         Assert.Contains("Order", error.Message);
         Assert.Equal(15, error.Location.Line);

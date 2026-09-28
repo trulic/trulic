@@ -207,6 +207,16 @@ internal static class ExpressionTypes
         if (node is MemberAccessExpr member)
         {
             var objectType = ResolveBoundType(member.Object, scope, types, boundTypes, analysis, binders);
+            if (member.MemberName == "Value"
+                && objectType is not null
+                && analysis.ResolveBaseType(objectType)?.Base is
+                    {
+                        Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "Result" },
+                        TypeArguments.Count: > 0,
+                    } baseWrapped)
+            {
+                return analysis.Relocate(baseWrapped.TypeArguments[0], member.Location);
+            }
             if (member.MemberName == "length"
                 && objectType is not null
                 && analysis.ResolveBaseType(objectType)?.Base.Identity is
@@ -294,7 +304,8 @@ internal static class ExpressionTypes
                 : null;
 
         if (node is QualifiedIdentifierExpr { Parts.Count: > 0 } qualified
-            && binders?.Contains(qualified.Parts[0]) == true)
+            && binders?.Contains(qualified.Parts[0]) == true
+            && !scope.ContainsKey(qualified.Parts[0]))
             return null;
 
         return ResolveDeclaredType(node, scope, analysis) is { } declared
@@ -1530,6 +1541,23 @@ internal static class ExpressionTypes
                                  subjectType.TypeArgs[0].Name, analysis))
                         yield return inner;
                     yield break;
+                case CallExpr call when subjectType is { Name: "Result", TypeArgs.Count: 2 }:
+                {
+                    var resultVariant = MatchArmSubsumption.VariantName(call);
+                    var payload = resultVariant switch
+                    {
+                        "Ok" => subjectType.TypeArgs[0],
+                        "Error" => subjectType.TypeArgs[1],
+                        _ => null,
+                    };
+                    if (payload is not null && call.Arguments.Count == 1)
+                    {
+                        foreach (var inner in ArmBindingTypeRefs(
+                                     call.Arguments[0], payload, payload.Name, analysis))
+                            yield return inner;
+                    }
+                    yield break;
+                }
             }
         }
 
@@ -1731,22 +1759,33 @@ internal static class ExpressionTypes
     /// </summary>
     public static IEnumerable<string> ArmBoundNames(AstNode pattern)
     {
+        foreach (var binding in ArmBindingIdentifiers(pattern))
+            yield return binding.Name;
+    }
+
+    /// <summary>
+    /// The identifier nodes that bind match-arm and table-row locals, in the
+    /// same source order as <see cref="ArmBoundNames"/>. Consumers that need a
+    /// definition span use these nodes instead of re-walking pattern shapes.
+    /// </summary>
+    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern)
+    {
         switch (pattern)
         {
             case SomeExpr some:
                 // `Some(x)` parses to its own node, not a call over `Some`.
-                foreach (var n in BinderNames(some.Value))
-                    yield return n;
+                foreach (var binding in BindingIdentifiers(some.Value))
+                    yield return binding;
                 break;
             case CallExpr call:
                 foreach (var arg in call.Arguments)
-                    foreach (var n in BinderNames(arg))
-                        yield return n;
+                    foreach (var binding in BindingIdentifiers(arg))
+                        yield return binding;
                 break;
             case ConstructExpr ctor:
                 foreach (var asn in ctor.Assignments)
-                    foreach (var n in BinderNames(asn.Value))
-                        yield return n;
+                    foreach (var binding in BindingIdentifiers(asn.Value))
+                        yield return binding;
                 break;
         }
     }
@@ -1754,13 +1793,13 @@ internal static class ExpressionTypes
     // One binder POSITION: a plain identifier binds (unless it is the discard);
     // anything else is a sub-pattern whose own binder positions are read
     // recursively. A literal / relational sub-pattern yields nothing.
-    private static IEnumerable<string> BinderNames(AstNode subPattern)
+    private static IEnumerable<IdentifierExpr> BindingIdentifiers(AstNode subPattern)
     {
-        if (subPattern is IdentifierExpr { Name: var name })
+        if (subPattern is IdentifierExpr identifier)
         {
-            if (name != "_") yield return name;
+            if (identifier.Name != "_") yield return identifier;
             yield break;
         }
-        foreach (var nested in ArmBoundNames(subPattern)) yield return nested;
+        foreach (var nested in ArmBindingIdentifiers(subPattern)) yield return nested;
     }
 }

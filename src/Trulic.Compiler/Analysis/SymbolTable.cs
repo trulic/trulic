@@ -108,6 +108,8 @@ public sealed class SymbolTable
     private readonly List<Diagnostic> _diagnostics = new();
     private readonly HashSet<string> _contestedTypeNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<string> _contestedFunctionNames = new(System.StringComparer.Ordinal);
+    private readonly Dictionary<string, ModuleDecl> _registeredModules =
+        new(System.StringComparer.Ordinal);
 
     public string ModuleName { get; }
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
@@ -149,6 +151,7 @@ public sealed class SymbolTable
     /// <summary>Register all top-level declarations from a parsed module.</summary>
     public void Register(ModuleDecl module)
     {
+        _registeredModules[module.Name] = module;
         foreach (var decl in module.Declarations)
         {
             switch (decl)
@@ -192,6 +195,8 @@ public sealed class SymbolTable
     /// </summary>
     public void ImportFrom(SymbolTable sourceModule, ImportDecl import)
     {
+        foreach (var pair in sourceModule._registeredModules)
+            _registeredModules[pair.Key] = pair.Value;
         // Every spelling that names this import, from the one owner — an `as`
         // alias ADDS a spelling rather than replacing the module path's last
         // segment. Registering the alias alone would leave `Lib.Risky(n)` under
@@ -232,6 +237,14 @@ public sealed class SymbolTable
             AddImportedTypes(qualifiers, typeNames, sourceModule, import.Location);
         if (funcNames.Count > 0)
             AddImportedFunctions(qualifiers, funcNames, sourceModule, import.Location);
+    }
+
+    internal ModuleAnalysis BuildModuleAnalysis()
+    {
+        if (!_registeredModules.TryGetValue(ModuleName, out var module))
+            throw new InvalidOperationException(
+                $"Module '{ModuleName}' must be registered before expression analysis.");
+        return ModuleAnalysis.Build(module, _registeredModules.Values.ToList());
     }
 
     /// <summary>Add types imported from another module's symbol table, bound

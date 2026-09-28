@@ -82,6 +82,29 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class VerifyPredicateEmitGridTests
 {
+    [Fact]
+    public void ResultField_WinsOverSameNamedEnclosingParameter()
+    {
+        var rows = RunVerifyRows("""
+            module Probe.ParameterCollision
+
+            shape Account {
+              Priority: Integer
+            }
+
+            pure Build(Priority: Integer): Account
+              verify "result field" {
+                (1) is { Priority: > 0 }
+              }
+            {
+              return Account { Priority: Priority };
+            }
+            """);
+
+        var row = Assert.Single(rows);
+        Assert.Equal(VerifyOutcome.Pass, row.Outcome);
+    }
+
     /// <summary>
     /// The forms a verify row's predicate can take.
     /// </summary>
