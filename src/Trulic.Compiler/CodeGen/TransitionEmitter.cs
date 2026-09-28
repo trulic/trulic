@@ -46,7 +46,10 @@ public static class TransitionEmitter
         // #415: the typed error channel — the block's single rejected domain
         // union (with an InvalidState variant injected), or the runtime
         // InvalidStateError when the block rejects nothing. Never `object`.
-        var errorType = TransitionRejections.BlockErrorType(trans);
+        var sourceErrorType = TransitionRejections.BlockErrorType(trans);
+        var errorType = sourceErrorType == "InvalidStateError"
+            ? EmittedTypeNames.InvalidStateError
+            : sourceErrorType;
 
         foreach (var entry in trans.Entries)
         {
@@ -182,7 +185,7 @@ public static class TransitionEmitter
 
         var paramStr = string.Join(", ", parameters);
 
-        sb.AppendLine($"    public static Result<{selfType}, {errorType}> {entry.Name}{typeParamList}({paramStr})");
+        sb.AppendLine($"    public static {EmittedTypeNames.Result}<{selfType}, {errorType}> {entry.Name}{typeParamList}({paramStr})");
         sb.AppendLine("    {");
         // The offset comes from the value, never from the machine (#724). An
         // entry method is a generated ingress, so its instant-bearing
@@ -236,19 +239,19 @@ public static class TransitionEmitter
                         if (check.Because is not null)
                             sb.AppendLine($"                // {check.Because}");
                         sb.AppendLine($"                !({condition})");
-                        sb.AppendLine($"                    ? Result.Error<{selfType}, {errorType}>({rejection})");
+                        sb.AppendLine($"                    ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({rejection})");
                         sb.AppendLine("                    :");
                     }
-                    sb.AppendLine($"                Result.Ok<{selfType}, {errorType}>(self with {{ {updatesStr} }}),");
+                    sb.AppendLine($"                {EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>(self with {{ {updatesStr} }}),");
                 }
                 else
                 {
-                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} => Result.Ok<{selfType}, {errorType}>(self with {{ {updatesStr} }}),");
+                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} => {EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>(self with {{ {updatesStr} }}),");
                 }
             }
         }
 
-        sb.AppendLine($"            _ => Result.Error<{selfType}, {errorType}>({errorType}.InvalidState),");
+        sb.AppendLine($"            _ => {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({errorType}.InvalidState),");
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();

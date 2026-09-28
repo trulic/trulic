@@ -98,15 +98,15 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
     public static SeverityParse Recognized(ConfigSeverity value) => new Variants.Recognized(value);
     public static readonly SeverityParse Unrecognized = new Variants.Unrecognized();
 
-    public static ParseResult<SeverityParse> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<SeverityParse> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<SeverityParse> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<SeverityParse> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<SeverityParse> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<SeverityParse> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<SeverityParse>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Recognized, Unrecognized" })); return ParseResult.Failure<SeverityParse>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Recognized, Unrecognized" })); return global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors); }
         switch (__tag)
         {
             case "Recognized":
@@ -114,22 +114,22 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
                 var __vp = __TrulicParseSupport.Combine(path, "Recognized");
                 global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity Value = default!;
                 var __present_Value = map.TryGetValue("Value", out var __raw_Value);
-                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
                     var __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
                     if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? ParseResult.Success<SeverityParse>(SeverityParse.Recognized(Value)) : ParseResult.Failure<SeverityParse>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SeverityParse>(SeverityParse.Recognized(Value)) : global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors);
             }
             case "Unrecognized":
             {
-                return ParseResult.Success<SeverityParse>(SeverityParse.Unrecognized);
+                return global::Trulic.Runtime.ParseResult.Success<SeverityParse>(SeverityParse.Unrecognized);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Recognized, Unrecognized" }));
-                return ParseResult.Failure<SeverityParse>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Recognized, Unrecognized" }));
+                return global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors);
         }
     }
 }

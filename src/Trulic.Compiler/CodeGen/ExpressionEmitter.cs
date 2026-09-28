@@ -148,7 +148,7 @@ public static class ExpressionEmitter
 
     private static string RecordBranchCall(int branchId, int outcomeId, string indent) =>
         _emitBranchTracking
-            ? $"{ResetLineMapping(indent)}{indent}Trulic.Runtime.Verification.VerificationContext.RecordBranch({branchId}, {outcomeId});\n"
+            ? $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.RecordBranch({branchId}, {outcomeId});\n"
             : string.Empty;
 
     /// <summary>
@@ -228,7 +228,7 @@ public static class ExpressionEmitter
 
         var falseOutcome = 2 * leafIndex;
         leafIndex++;
-        return "Trulic.Runtime.Verification.VerificationContext.RecordGuard("
+        return EmittedTypeNames.VerificationContext + ".RecordGuard("
             + $"{branchId}, {falseOutcome}, {falseOutcome + 1}, {Emit(node)})";
     }
 
@@ -266,8 +266,8 @@ public static class ExpressionEmitter
         // text check catches every lowering that produced the bare `default`
         // literal regardless of which node kind spelled it.
         return IsUntypedNone(body) || emitted == "default"
-            ? $"(Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken({branchId}, {outcomeId}) ? {emitted} : default)"
-            : $"Trulic.Runtime.Verification.VerificationContext.WithBranch({branchId}, {outcomeId}, {emitted})";
+            ? $"({EmittedTypeNames.VerificationContext}.RecordBranchTaken({branchId}, {outcomeId}) ? {emitted} : default)"
+            : $"{EmittedTypeNames.VerificationContext}.WithBranch({branchId}, {outcomeId}, {emitted})";
     }
 
     /// <summary>
@@ -469,6 +469,11 @@ public static class ExpressionEmitter
             new Analysis.TemporalMembers.Site(node.Location, node.End, 0), out var union)
             ? union
             : null;
+
+    [System.ThreadStatic]
+    private static string? _rejectsSourceName;
+
+    internal static void SetRejectsSourceName(string? name) => _rejectsSourceName = name;
 
     /// <summary>The C# shape this node's <paramref name="segment"/> lowers to,
     /// or null when the segment names no time component.</summary>
@@ -1198,7 +1203,7 @@ public static class ExpressionEmitter
         if (!_emitBindingTracking) return string.Empty;
         var id = NextBindingId();
         var method = pii ? "RecordBindingPii" : "RecordBinding";
-        return $"{ResetLineMapping(indent)}{indent}Trulic.Runtime.Verification.VerificationContext.{method}"
+        return $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.{method}"
             + $"({id}, \"{CommonEmitter.EscapeStringLiteral(sourceName)}\", {csharpName});\n";
     }
 
@@ -1265,20 +1270,20 @@ public static class ExpressionEmitter
             && targetType.TypeArgs[0] is { TypeArgs.Count: 0 } scalarElement
             && CommonEmitter.MapType(scalarElement.Name) != scalarElement.Name)
         {
-            return $"Option.Some<{CommonEmitter.ResolveType(scalarElement)}>({EmitCoerced(someValue.Value, scalarElement)})";
+            return $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveType(scalarElement)}>({EmitCoerced(someValue.Value, scalarElement)})";
         }
         // The one spelling of a `Bytes` literal: a list of byte values in a
         // Bytes slot (language reference §10.1). The array the construction
         // reads never escapes `TrulicBytes.From`.
         if (targetType is { Name: "Bytes" } && value is ListExpr list)
-            return $"TrulicBytes.From(new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }})";
+            return $"{EmittedTypeNames.TrulicBytes}.From(new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }})";
         if (targetType is { Name: "List", TypeArgs.Count: 1 } && value is ListExpr typedList)
         {
             var elementType = targetType.TypeArgs[0];
             var elementCs = CommonEmitter.ResolveType(elementType);
             var elements = string.Join(", ",
                 typedList.Elements.Select(e => EmitCoerced(e, elementType)));
-            return $"TrulicList.Of<{elementCs}>({elements})";
+            return $"{EmittedTypeNames.TrulicList}.Of<{elementCs}>({elements})";
         }
         // Fold seed width — the scalar sibling of the list-literal pin in
         // EmitList. A seeded fold whose seed is a bare integer literal emits
@@ -1364,14 +1369,14 @@ public static class ExpressionEmitter
         // those two reasons.
         MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
             => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
-        MemberAccessExpr { MemberName: "length" } ma => $"TrulicString.Length({Emit(ma.Object)})",
+        MemberAccessExpr { MemberName: "length" } ma => $"{EmittedTypeNames.TrulicString}.Length({Emit(ma.Object)})",
         // `.text` is the EXPLICIT invariant rendering (#724); `String + T`
         // emits no implicit `ToString()`. Like
         // `.length` it is a compiler-known projection, not a host member: a
         // passthrough would emit `x.text` and reach CS1061, and on a mapped host
         // type it would be untyped passthrough (#739). One runtime owner, so a
         // value reads the same in a domain string and in a diagnostic.
-        MemberAccessExpr { MemberName: "text" } tx => $"TrulicText.Of({Emit(tx.Object)})",
+        MemberAccessExpr { MemberName: "text" } tx => $"{EmittedTypeNames.TrulicText}.Of({Emit(tx.Object)})",
         // Every OTHER zero-argument intrinsic, written without parentheses.
         // `length` and `text` are spelled out above because they lower to a
         // helper rather than through EmitCall; the rest lower exactly as their
@@ -1388,7 +1393,7 @@ public static class ExpressionEmitter
         MatchExpr match => EmitMatch(match),
         TableExpr table => EmitTable(table),
         ConstructExpr ctor => EmitConstruct(ctor),
-        SomeExpr some => $"Option.Some({Emit(some.Value)})",
+        SomeExpr some => $"{EmittedTypeNames.Option}.Some({Emit(some.Value)})",
         NoneExpr => "default",
         IfExpr ife => EmitIfExpr(ife),
         ListExpr list => EmitList(list),
@@ -1470,7 +1475,7 @@ public static class ExpressionEmitter
                 {
                     var temp = $"@__trulic_r{tempCounter++}";
                     sb.AppendLine($"{indent}var {temp} = {Emit(let.Value)};");
-                    sb.AppendLine($"{indent}if ({temp}.IsError) return Result.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
+                    sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
                     sb.AppendLine($"{indent}var {letName} = {temp}.Value;");
                 }
                 else
@@ -1581,7 +1586,7 @@ public static class ExpressionEmitter
                 {
                     var temp = $"@__trulic_r{tempCounter++}";
                     sb.AppendLine($"{indent}var {temp} = {Emit(expr.Expression)};");
-                    sb.AppendLine($"{indent}if ({temp}.IsError) return Result.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
+                    sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
                 }
                 else
                 {
@@ -1614,6 +1619,7 @@ public static class ExpressionEmitter
     {
         if (currentErrorType is null)
             return false;
+        var currentErrorName = _rejectsSourceName ?? currentErrorType;
         // A civil conversion is a rejecting operation with no callee to look up
         // (#797). Its channel comes from the site map, which the analysis tier
         // filled from the same table the shape came from — so the wrapper and
@@ -1621,7 +1627,7 @@ public static class ExpressionEmitter
         if (value is CallExpr { Target: MemberAccessExpr } conversion
             && TemporalRejectsOf(conversion) is { } union)
         {
-            return string.Equals(union, currentErrorType, StringComparison.Ordinal);
+            return string.Equals(union, currentErrorName, StringComparison.Ordinal);
         }
         if (rejectingFunctions is null)
             return false;
@@ -1630,7 +1636,7 @@ public static class ExpressionEmitter
         var calleeName = RejectingCalleeName(call);
         if (calleeName is null)
             return false;
-        return CarriesTheCallersChannel(call.Target, calleeName, currentErrorType, rejectingFunctions);
+        return CarriesTheCallersChannel(call.Target, calleeName, currentErrorName, rejectingFunctions);
     }
 
     /// <summary>
@@ -1745,7 +1751,7 @@ public static class ExpressionEmitter
         // and date/uuid string literals compile (#502).
         var value = EmitCoerced(valueExpr, _successReturnType);
         if (resultReturnType is not null && resultErrorType is not null)
-            return $"Result.Ok<{resultReturnType}, {resultErrorType}>({value})";
+            return $"{EmittedTypeNames.Result}.Ok<{resultReturnType}, {resultErrorType}>({value})";
         return value;
     }
 
@@ -1753,7 +1759,7 @@ public static class ExpressionEmitter
     {
         var error = Emit(errorExpr);
         if (resultReturnType is not null && resultErrorType is not null)
-            return $"Result.Error<{resultReturnType}, {resultErrorType}>({error})";
+            return $"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({error})";
         // Reject/check statements should only appear in functions with a rejects clause,
         // so resultReturnType/resultErrorType should always be set. Emit a throw as a
         // safeguard in case codegen is invoked without the Result context.
@@ -1810,7 +1816,7 @@ public static class ExpressionEmitter
         if (qid.Parts.Count == 2
             && IntrinsicValueDenotes(qid.Parts[0], qid.Parts[1]) == "Bytes")
         {
-            return "TrulicBytes.Empty";
+            return EmittedTypeNames.TrulicBytes + ".Empty";
         }
         var parts = StripImportQualifier(qid.Parts);
         // The head names a type/value; trailing segments are member accesses, so
@@ -1839,7 +1845,7 @@ public static class ExpressionEmitter
         if (parts.Count >= 2 && parts[parts.Count - 1] == "length")
         {
             var receiver = string.Join(".", parts.Skip(1).Take(parts.Count - 2).Prepend(head));
-            return $"TrulicString.Length({receiver})";
+            return $"{EmittedTypeNames.TrulicString}.Length({receiver})";
         }
         // Same shape for `.text`: a trailing intrinsic segment on a qualified
         // name (`Items.text` in a shape check, where `Items` parses as the head)
@@ -1847,7 +1853,7 @@ public static class ExpressionEmitter
         if (parts.Count >= 2 && parts[parts.Count - 1] == "text")
         {
             var receiver = string.Join(".", parts.Skip(1).Take(parts.Count - 2).Prepend(head));
-            return $"TrulicText.Of({receiver})";
+            return $"{EmittedTypeNames.TrulicText}.Of({receiver})";
         }
         return string.Join(".", parts.Skip(1).Prepend(head));
     }
@@ -2068,29 +2074,29 @@ public static class ExpressionEmitter
     /// </summary>
     private static readonly Dictionary<(string Head, string Member), IntrinsicConstructor> IntrinsicConstructors = new()
     {
-        [("List", "Repeat")] = new(2, args => $"TrulicList.Repeat({args[0]}, {args[1]})"),
+        [("List", "Repeat")] = new(2, args => $"{EmittedTypeNames.TrulicList}.Repeat({args[0]}, {args[1]})"),
         [("Bytes", "FromHex")] = new(
-            null, args => $"TrulicBytes.FromHex({SoleArgument(args)})", "Bytes"),
+            null, args => $"{EmittedTypeNames.TrulicBytes}.FromHex({SoleArgument(args)})", "Bytes"),
         [("Bytes", "FromString")] = new(
-            null, args => $"TrulicBytes.FromUtf8({SoleArgument(args)})", "Bytes"),
+            null, args => $"{EmittedTypeNames.TrulicBytes}.FromUtf8({SoleArgument(args)})", "Bytes"),
         // The zone constructors (#795, ADR-0029). `FixedOffset` is total and
         // machine-independent. `Of` names a zone of the bundled release, and
         // `BuiltInConstructorAnalyzer` has already checked that the release
         // carries it — so the emitted call is the one that never gives null.
         [("Zone", "FixedOffset")] = new(
-            2, args => $"Zone.FixedOffset({args[0]}, {args[1]})", "Zone"),
-        [("Zone", "Of")] = new(1, args => $"Zone.Named({args[0]})", "Zone"),
+            2, args => $"{EmittedTypeNames.Zone}.FixedOffset({args[0]}, {args[1]})", "Zone"),
+        [("Zone", "Of")] = new(1, args => $"{EmittedTypeNames.Zone}.Named({args[0]})", "Zone"),
         // The calendar-span constructors (#798, ADR-0029). The host names two
         // of them differently, because the struct reads its counts back
         // through properties of those names.
         [("CalendarDuration", "Of")] = new(
-            3, args => $"CalendarDuration.Of({args[0]}, {args[1]}, {args[2]})", "CalendarDuration"),
+            3, args => $"{EmittedTypeNames.CalendarDuration}.Of({args[0]}, {args[1]}, {args[2]})", "CalendarDuration"),
         [("CalendarDuration", "Years")] = new(
-            1, args => $"CalendarDuration.OfYears({args[0]})", "CalendarDuration"),
+            1, args => $"{EmittedTypeNames.CalendarDuration}.OfYears({args[0]})", "CalendarDuration"),
         [("CalendarDuration", "Months")] = new(
-            1, args => $"CalendarDuration.OfMonths({args[0]})", "CalendarDuration"),
+            1, args => $"{EmittedTypeNames.CalendarDuration}.OfMonths({args[0]})", "CalendarDuration"),
         [("CalendarDuration", "Days")] = new(
-            1, args => $"CalendarDuration.OfDays({args[0]})", "CalendarDuration"),
+            1, args => $"{EmittedTypeNames.CalendarDuration}.OfDays({args[0]})", "CalendarDuration"),
     };
 
     /// <summary>The `Bytes` constructors take one argument; any other count
@@ -2362,7 +2368,7 @@ public static class ExpressionEmitter
                     var call = string.IsNullOrEmpty(args)
                         ? $"{obj}{lowering.HostMember}()"
                         : $"{obj}{lowering.HostMember}({args})";
-                    return $"TrulicList.From({call})";
+                    return $"{EmittedTypeNames.TrulicList}.From({call})";
                 }
                 case MemberLoweringRoute.Scalar:
                 {
@@ -2376,20 +2382,20 @@ public static class ExpressionEmitter
                 case MemberLoweringRoute.Option:
                 {
                     var seq = NextSeqTemp();
-                    return $"({obj} is var {seq} && {seq}.Any() ? Option.Some({seq}{lowering.HostMember}()) : default)";
+                    return $"({obj} is var {seq} && {seq}.Any() ? {EmittedTypeNames.Option}.Some({seq}{lowering.HostMember}()) : default)";
                 }
                 case MemberLoweringRoute.Case:
-                    return $"TrulicCase.{lowering.HostMember}((string)({obj}), {args})";
+                    return $"{EmittedTypeNames.TrulicCase}.{lowering.HostMember}((string)({obj}), {args})";
                 case MemberLoweringRoute.Split:
-                    return $"TrulicList.From(((string)({obj})).Split({args}))";
+                    return $"{EmittedTypeNames.TrulicList}.From(((string)({obj})).Split({args}))";
                 case MemberLoweringRoute.Slice:
-                    return $"TrulicString.Slice((string)({obj}), {args})";
+                    return $"{EmittedTypeNames.TrulicString}.Slice((string)({obj}), {args})";
                 case MemberLoweringRoute.StartsWith:
-                    return $"TrulicString.StartsWith((string)({obj}), {args})";
+                    return $"{EmittedTypeNames.TrulicString}.StartsWith((string)({obj}), {args})";
                 case MemberLoweringRoute.EndsWith:
-                    return $"TrulicString.EndsWith((string)({obj}), {args})";
+                    return $"{EmittedTypeNames.TrulicString}.EndsWith((string)({obj}), {args})";
                 case MemberLoweringRoute.Flatten:
-                    return $"TrulicList.Flatten({obj})";
+                    return $"{EmittedTypeNames.TrulicList}.Flatten({obj})";
                 default:
                     throw new InvalidOperationException("Unknown intrinsic member lowering route.");
             }
@@ -2429,9 +2435,9 @@ public static class ExpressionEmitter
             EmitIntrinsicArgument(argument, operation.Conversions[index]!)).ToList();
         return operation.Name switch
         {
-            "startsWith" => $"TrulicString.StartsWith({value}, {args[0]})",
-            "endsWith" => $"TrulicString.EndsWith({value}, {args[0]})",
-            "slice" => $"TrulicString.Slice({value}, {args[0]}, {args[1]})",
+            "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
+            "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
+            "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
             "last" => EmitOptionWrapped(value, ".Last"),
             "distinct" => $"{value}.Distinct()",
             "remove" => $"{value}.Remove({args[0]})",
@@ -2459,15 +2465,15 @@ public static class ExpressionEmitter
     private static string EmitOptionWrapped(string receiver, string method)
     {
         var sequence = NextSeqTemp();
-        return $"({receiver} is var {sequence} && {sequence}.Any() ? Option.Some({sequence}{method}()) : default)";
+        return $"({receiver} is var {sequence} && {sequence}.Any() ? {EmittedTypeNames.Option}.Some({sequence}{method}()) : default)";
     }
 
     private static string EmitFlatten(string receiver, int elementAliasHops)
     {
-        if (elementAliasHops == 0) return $"TrulicList.Flatten({receiver})";
+        if (elementAliasHops == 0) return $"{EmittedTypeNames.TrulicList}.Flatten({receiver})";
         var item = NextSeqTemp();
-        var inners = $"TrulicList.From(({receiver}).Select({item} => {UnwrapAlias(item, elementAliasHops)}))";
-        return $"TrulicList.Flatten({inners})";
+        var inners = $"{EmittedTypeNames.TrulicList}.From(({receiver}).Select({item} => {UnwrapAlias(item, elementAliasHops)}))";
+        return $"{EmittedTypeNames.TrulicList}.Flatten({inners})";
     }
 
     private static string UnwrapAlias(string value, int hops)
@@ -3248,12 +3254,12 @@ public static class ExpressionEmitter
             var type = CommonEmitter.ResolveType(target.Type);
             var coerced = string.Join(", ", list.Elements.Select(element =>
                 EmitCoerced(element, target.Type)));
-            return $"TrulicList.Of<{type}>({coerced})";
+            return $"{EmittedTypeNames.TrulicList}.Of<{type}>({coerced})";
         }
         var elements = string.Join(", ", list.Elements.Select(Emit));
         if (list.Elements.Count > 0 && list.Elements.All(IsIntegerLiteralShaped))
-            return $"TrulicList.Of<long>({elements})";
-        return $"TrulicList.Of({elements})";
+            return $"{EmittedTypeNames.TrulicList}.Of<long>({elements})";
+        return $"{EmittedTypeNames.TrulicList}.Of({elements})";
     }
 
     // An integer literal, seen through numeric negation — the same shapes
@@ -3274,7 +3280,7 @@ public static class ExpressionEmitter
     private static string MapRoundingMode(string mode) => mode switch
     {
         "HalfUp" or "HalfEven" or "HalfDown" or "Truncate"
-            or "Floor" or "Ceiling" or "Away" => $"TrulicRounding.{mode}",
+            or "Floor" or "Ceiling" or "Away" => $"{EmittedTypeNames.TrulicRounding}.{mode}",
         _ => throw new InvalidOperationException($"Unknown rounding mode '{mode}'."),
     };
 
@@ -3293,9 +3299,9 @@ public static class ExpressionEmitter
         // `by <increment>` snaps to the nearest multiple and is always a
         // Decimal (a point on the increment grid), so no integer cast applies.
         if (rd.Increment is not null)
-            return $"TrulicMath.RoundToIncrement({quotient}, {Emit(rd.Increment)}, {mode})";
+            return $"{EmittedTypeNames.TrulicMath}.RoundToIncrement({quotient}, {Emit(rd.Increment)}, {mode})";
 
-        var rounded = $"TrulicMath.Round({quotient}, {rd.DecimalPlaces}, {mode})";
+        var rounded = $"{EmittedTypeNames.TrulicMath}.Round({quotient}, {rd.DecimalPlaces}, {mode})";
 
         // For the `to <places>` form the scale decides the result type: `to 0`
         // yields a whole number (usable where an Integer is expected, e.g. a

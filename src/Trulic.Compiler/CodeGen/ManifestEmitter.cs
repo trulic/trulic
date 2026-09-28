@@ -315,7 +315,7 @@ public static class ManifestEmitter
             "    public const string ZoneDataVersion = \""
             + Runtime.Tzdb.ZoneDatabase.Version + "\";");
         sb.AppendLine();
-        sb.AppendLine("    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]");
+        sb.AppendLine($"    public static readonly System.Collections.Generic.IReadOnlyList<{EmittedTypeNames.VerifyEntry}> VerifyEntries = new {EmittedTypeNames.VerifyEntry}[]");
         sb.AppendLine("    {");
 
         // #663: a verify row's input/expected expression can call a SIBLING
@@ -365,7 +365,7 @@ public static class ManifestEmitter
         // consumer that DOES look must be able to tell "this module declares no
         // undischargeable claims" from "this manifest predates the field".
         sb.AppendLine();
-        sb.AppendLine("    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]");
+        sb.AppendLine($"    public static readonly System.Collections.Generic.IReadOnlyList<{EmittedTypeNames.ClaimDescriptor}> ClaimDescriptors = new {EmittedTypeNames.ClaimDescriptor}[]");
         sb.AppendLine("    {");
         foreach (var func in claimBearingFunctions)
             EmitClaimDescriptors(sb, func, module, sourceFile);
@@ -554,7 +554,7 @@ public static class ManifestEmitter
             sb.AppendLine($"                        _ = {call};");
             sb.AppendLine($"                        ctx.Fail(\"<value>\", \"rejects {Escape(kind)}\");");
             sb.AppendLine("                    }");
-            sb.AppendLine("                    catch (Trulic.Runtime.AliasValidationException __rejection)");
+            sb.AppendLine($"                    catch ({EmittedTypeNames.AliasValidationException} __rejection)");
             sb.AppendLine("                    {");
             sb.AppendLine($"                        if (__rejection.RejectionKind == \"{Escape(identity)}\") ctx.Pass();");
             sb.AppendLine($"                        else ctx.Fail(\"rejects \" + __rejection.RejectionKind, \"rejects {Escape(identity)}\");");
@@ -581,7 +581,7 @@ public static class ManifestEmitter
         ulong logicHash,
         Action emitRunBody)
     {
-        sb.AppendLine("        new VerifyEntry(");
+        sb.AppendLine($"        new {EmittedTypeNames.VerifyEntry}(");
         sb.AppendLine($"            Name: \"{Escape(entryName)}\",");
         sb.AppendLine($"            SourceFile: \"{Escape(sourceFile)}\",");
         sb.AppendLine($"            Line: {line},");
@@ -590,7 +590,7 @@ public static class ManifestEmitter
         sb.AppendLine($"            LogicHash: {logicHash}UL,");
         sb.AppendLine("            Run: ctx =>");
         sb.AppendLine("            {");
-        sb.AppendLine("                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);");
+        sb.AppendLine($"                {EmittedTypeNames.VerificationContext}.SetCurrent(ctx);");
         sb.AppendLine("                try");
         sb.AppendLine("                {");
         emitRunBody();
@@ -601,7 +601,7 @@ public static class ManifestEmitter
         sb.AppendLine("                }");
         sb.AppendLine("                finally");
         sb.AppendLine("                {");
-        sb.AppendLine("                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);");
+        sb.AppendLine($"                    {EmittedTypeNames.VerificationContext}.SetCurrent(null);");
         sb.AppendLine("                }");
         sb.AppendLine("            },");
         sb.AppendLine($"            TargetFunction: \"{Escape(targetFunction)}\"),");
@@ -658,13 +658,13 @@ public static class ManifestEmitter
         // The claim block's own location — the `proof` / `conjecture` keyword —
         // so an IDE can navigate straight to the declared claim, matching the
         // location the verifier stamps on the result for the same claim.
-        sb.AppendLine("        new ClaimDescriptor(");
+        sb.AppendLine($"        new {EmittedTypeNames.ClaimDescriptor}(");
         sb.AppendLine($"            Name: \"{Escape(VerifyEntryNaming.ClaimEntryName(kind, ownerName, blockTitle))}\",");
         sb.AppendLine($"            SourceFile: \"{Escape(sourceFile)}\",");
         sb.AppendLine($"            Line: {location.Line},");
         sb.AppendLine($"            Column: {location.Column},");
         sb.AppendLine($"            Block: \"{Escape(blockTitle)}\",");
-        sb.AppendLine($"            Kind: ClaimKind.{kind},");
+        sb.AppendLine($"            Kind: {EmittedTypeNames.ClaimKind}.{kind},");
         sb.AppendLine($"            TargetFunction: \"{Escape(targetFunction)}\"),");
     }
 
@@ -685,7 +685,7 @@ public static class ManifestEmitter
             EmitRejectsCheck(
                 sb, call, expected.RejectsValue,
                 ExternContracts.GetEffectiveRejects(func) is { } rejects
-                    ? CommonEmitter.ResolveType(rejects)
+                    ? rejects.Format()
                     : null,
                 module, importedModules);
         }
@@ -776,7 +776,7 @@ public static class ManifestEmitter
         // Materialize the event list before any equality check so both
         // result-equality and event-list checks can share the same data.
         // System.Linq is imported by the manifest header, so OfType works.
-        sb.AppendLine("                    var __events = new System.Collections.Generic.List<Trulic.Runtime.IDomainEvent>(");
+        sb.AppendLine($"                    var __events = new System.Collections.Generic.List<{EmittedTypeNames.IDomainEvent}>(");
         sb.AppendLine($"                        {(returnsResult ? "__outcome.Value.Events" : "__outcome.Events")});");
 
         if (expected.EqualityValue is not null)
@@ -2005,12 +2005,12 @@ public static class ManifestEmitter
         if (path.Count > 0 && path[^1] == "length")
         {
             var inner = string.Join(".", path.Take(path.Count - 1).Prepend(receiver));
-            return $"TrulicString.Length({inner})";
+            return $"{EmittedTypeNames.TrulicString}.Length({inner})";
         }
         if (path.Count > 0 && path[^1] == "text")
         {
             var inner = string.Join(".", path.Take(path.Count - 1).Prepend(receiver));
-            return $"TrulicText.Of({inner})";
+            return $"{EmittedTypeNames.TrulicText}.Of({inner})";
         }
         return string.Join(".", path.Prepend(receiver));
     }

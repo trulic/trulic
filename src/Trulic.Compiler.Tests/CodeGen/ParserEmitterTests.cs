@@ -28,8 +28,8 @@ public class ParserEmitterTests
         var files = EmitAll("module Test.OnType\nshape Product { Name: String }");
         Assert.DoesNotContain(files, f => f.HintName == "ProductParser.g.cs");
         var product = Type(files, "Product");
-        Assert.Contains("public static ParseResult<Product> Parse(", product);
-        Assert.Contains("internal static ParseResult<Product> ParseAt(", product);
+        Assert.Contains("public static global::Trulic.Runtime.ParseResult<Product> Parse(", product);
+        Assert.Contains("internal static global::Trulic.Runtime.ParseResult<Product> ParseAt(", product);
         Assert.Contains(files, f => f.HintName == "__TrulicParseSupport.g.cs");
     }
 
@@ -171,7 +171,7 @@ public class ParserEmitterTests
             }
             """);
         var account = Type(files, "Account");
-        Assert.Contains("ParseResult<Account> Parse(", account);
+        Assert.Contains("global::Trulic.Runtime.ParseResult<Account> Parse(", account);
         Assert.Contains("new Account(Id, Opened, At, Balance)", account);
         Assert.Contains("TryDateOnly", account);
         Assert.Contains("TryTimeOnly", account);
@@ -189,7 +189,7 @@ public class ParserEmitterTests
             """);
         var money = Type(files, "Money");
         Assert.Contains("Cents.ParseAt", money);
-        Assert.Contains("ParseResult.Failure<Money>", money);
+        Assert.Contains("global::Trulic.Runtime.ParseResult.Failure<Money>", money);
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public class ParserEmitterTests
             }
             """);
         var deep = Type(files, "Deep");
-        Assert.Contains("public static ParseResult<Deep> Parse(", deep);
+        Assert.Contains("public static global::Trulic.Runtime.ParseResult<Deep> Parse(", deep);
         Assert.Contains("TryLong", deep);  // Int64 element of the nested List
         Assert.Contains("TryInt", deep);   // Int32 element of the nested List
     }
@@ -246,7 +246,7 @@ public class ParserEmitterTests
             }
             """);
         var window = Type(files, "Window");
-        Assert.Contains("public static ParseResult<Window> Parse(", window);
+        Assert.Contains("public static global::Trulic.Runtime.ParseResult<Window> Parse(", window);
     }
 
     /// <summary>
@@ -304,7 +304,7 @@ public class ParserEmitterTests
             $"if (__TrulicParseSupport.{helper}(__raw_{field}, {outs})) {{ {field} = __v_0; _ = true; }}",
             every, StringComparison.Ordinal);
         Assert.Contains(
-            $"else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, \"{field}\"), {code}, "
+            $"else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, \"{field}\"), {code}, "
                 + $"null, __TrulicParseSupport.MetaActual(__raw_{field})));",
             every, StringComparison.Ordinal);
     }

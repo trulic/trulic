@@ -17,9 +17,9 @@ internal static class __TrulicVerificationManifest
     /// against (ADR-0029).</summary>
     public const string ZoneDataVersion = "2025b";
 
-    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]
+    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.VerifyEntry> VerifyEntries = new global::Trulic.Runtime.Verification.VerifyEntry[]
     {
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Double_doubles_its_input",
             SourceFile: "",
             Line: 29,
@@ -28,7 +28,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = EmitOutcomesFunctions.Double(21);
@@ -45,11 +45,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Snapshot.EmitOutcomes.Double"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Submit_returns_the_id_and_emits_the_event",
             SourceFile: "",
             Line: 39,
@@ -58,12 +58,12 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __outcome = EmitOutcomesFunctions.Submit("ORD-1", 10);
                     var __actual = __outcome.Result;
-                    var __events = new System.Collections.Generic.List<Trulic.Runtime.IDomainEvent>(
+                    var __events = new System.Collections.Generic.List<global::Trulic.Runtime.IDomainEvent>(
                         __outcome.Events);
                     var __expected = "ORD-1";
                     if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -119,11 +119,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Snapshot.EmitOutcomes.Submit"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Submit_returns_the_id",
             SourceFile: "",
             Line: 44,
@@ -132,7 +132,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = EmitOutcomesFunctions.Submit("ORD-2", 5);
@@ -149,11 +149,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Snapshot.EmitOutcomes.Submit"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "BuildReceipt_builds_the_receipt_and_emits",
             SourceFile: "",
             Line: 55,
@@ -162,7 +162,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = EmitOutcomesFunctions.BuildReceipt("ORD-3", 7);
@@ -181,11 +181,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Snapshot.EmitOutcomes.BuildReceipt"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Confirm_confirms_a_draft_and_emits",
             SourceFile: "",
             Line: 68,
@@ -194,7 +194,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __outcome = EmitOutcomesFunctions.Confirm("ORD-4", true);
@@ -204,7 +204,7 @@ internal static class __TrulicVerificationManifest
                         return;
                     }
                     var __actual = __outcome.Value.Result;
-                    var __events = new System.Collections.Generic.List<Trulic.Runtime.IDomainEvent>(
+                    var __events = new System.Collections.Generic.List<global::Trulic.Runtime.IDomainEvent>(
                         __outcome.Value.Events);
                     var __expected = "ORD-4";
                     if (!global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -260,11 +260,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Snapshot.EmitOutcomes.Confirm"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Confirm_confirm_returns_the_id",
             SourceFile: "",
             Line: 73,
@@ -273,7 +273,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = EmitOutcomesFunctions.Confirm("ORD-6", true);
@@ -295,11 +295,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Snapshot.EmitOutcomes.Confirm"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Confirm_rejects_a_nondraft",
             SourceFile: "",
             Line: 76,
@@ -308,7 +308,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = EmitOutcomesFunctions.Confirm("ORD-5", false);
@@ -330,11 +330,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Snapshot.EmitOutcomes.Confirm"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Reserve_reserves_and_emits",
             SourceFile: "",
             Line: 86,
@@ -343,7 +343,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = EmitOutcomesFunctions.Reserve("ORD-7", 3);
@@ -360,13 +360,13 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Snapshot.EmitOutcomes.Reserve"),
     };
 
-    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
+    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]
     {
     };
 }

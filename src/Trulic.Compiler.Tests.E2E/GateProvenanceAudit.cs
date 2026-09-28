@@ -1017,6 +1017,12 @@ internal static class GateProvenanceAudit
                 "the law is measured over the whole bundled release rather than over sampled "
                 + "zones",
                 Owner.Resolving("Trulic.Runtime.Tzdb.ZoneDatabase", "Ids")),
+            ["RuntimeTypeQualificationE2ETests"] = new(
+                Derived, "RuntimePopulation_IsFullyClassified",
+                "the population is every public top-level type in the runtime assembly, and the "
+                + "classification compares it with emitted spellings and explicit exclusions",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.InvariantSweep.SweepAxes", "RuntimeTypeNames")),
             ["StackedDocCommentTests"] = new(
                 Derived, "NoNewStackedDocComment_IsIntroducedAnywhereUnderSrc",
                 "the population is every .cs file a directory scan of src/ finds, minus bin and "

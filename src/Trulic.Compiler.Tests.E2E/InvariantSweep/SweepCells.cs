@@ -23,11 +23,15 @@ internal static class SweepCells
 {
     public static IReadOnlyList<SweepCell> All() =>
     [
+        .. RuntimeNameCollisions(),
         .. BuiltInNameByDeclarationKind(),
         .. DeclarationKindByTypePosition(),
         .. DeclarationKindByReceiverShape(),
         .. IntrinsicMemberByReceiverShape(),
     ];
+
+    public static IReadOnlyList<SweepCell> RuntimeCollisionCells() =>
+        RuntimeNameCollisions().ToList();
 
     /// <summary>
     /// Each family's id prefix with the axis lengths whose product is its cell
@@ -38,6 +42,7 @@ internal static class SweepCells
     /// </summary>
     public static IReadOnlyList<(string Family, int Expected)> FamilySizes() =>
     [
+        ("runtime", SweepAxes.RuntimeTypeNames.Count),
         ("name", SweepAxes.BuiltInTypeNames.Count * SweepAxes.DeclarationKinds.Count),
         ("position", SweepAxes.DeclarationKinds.Count * SweepAxes.TypePositions.Count),
         ("receiver",
@@ -82,6 +87,106 @@ internal static class SweepCells
                 : $"'{k.Name}' has no value template and is not in ValueLessKinds");
 
     private const string Header = "module Sweep.Cell\n\n";
+
+    /// <summary>
+    /// FAMILY <c>runtime</c> — one cell for every public top-level runtime
+    /// type name. A built-in name is refused by the language. Every other name
+    /// is a legal declaration and must not capture the runtime vocabulary that
+    /// the emitted list signature and verification manifest use.
+    /// </summary>
+    private static IEnumerable<SweepCell> RuntimeNameCollisions()
+    {
+        foreach (var name in SweepAxes.RuntimeTypeNames)
+        {
+            yield return new SweepCell($"runtime/{name}", $$"""
+                module Sweep.Cell
+
+                shape {{name}} {
+                  Count: Integer
+
+                  example Sample { Count: 2 }
+                }
+
+                pure Count(xs: List<Integer>): Integer
+                  verify "v" {
+                    ([1, 2]) == 2
+                  }
+                {
+                  return xs.length;
+                }
+
+                {{RuntimeUse(name)}}
+
+                """);
+        }
+    }
+
+    private static string RuntimeUse(string name) => name switch
+    {
+        "AliasValidationException" or "ValidationError" => """
+            error RuntimeAliasError { Invalid(Reason: String) }
+
+            type RuntimeChecked: Integer
+              check value > 0 rejects RuntimeAliasError.Invalid("positive")
+            """,
+        "ClaimKind" => """
+            pure Identity(n: Integer): Integer
+              verify "identity" { (1) == 1 }
+              proof "identity for all values" forall (n) { (n) == n }
+            { return n; }
+            """,
+        "DomainOutcome" or "IDomainEvent" or "IDomainIntent" => """
+            union RuntimeEvent { Recorded(Value: Integer) }
+
+            pure Record(value: Integer): Integer
+              verify "records" { (1) == 1 emits [RuntimeEvent.Recorded { Value: 1 }] }
+            {
+              emit RuntimeEvent.Recorded { Value: value };
+              return value;
+            }
+            """,
+        "InvalidStateError" => """
+            union RuntimeStatus {
+              Draft
+              Active
+            }
+            shape RuntimeTransition {
+              Status: RuntimeStatus
+              transitions on Status { Activate() { Draft => Active } }
+            }
+            """,
+        "TrulicCalendar" => """
+            pure NextDay(day: Date): Date
+              verify "moves one day" { (Date("2026-01-01")) == Date("2026-01-02") }
+            { return day.plusClamping(CalendarDuration.Days(1)); }
+            """,
+        "TrulicCivil" => """
+            pure Weekday(day: Date): DayOfWeek
+              verify "known weekday" { (Date("2026-01-01")) == DayOfWeek.Thursday }
+            { return day.DayOfWeek; }
+            """,
+        "TrulicCase" => """
+            pure Lower(value: String): String
+              verify "lowercases" { ("A") == "a" }
+            { return value.toLower(Locale.Invariant); }
+            """,
+        "TrulicMap" => "shape RuntimeMapHolder { Items: Map<String, Integer> }",
+        "TrulicMath" or "TrulicRounding" => """
+            pure Half(value: Integer): Integer
+              verify "rounds down" { (5) == 2 }
+            { return value / 2 rounded Floor to 0; }
+            """,
+        "TrulicTagAttribute" => """
+            tag RuntimeMarker
+            shape RuntimeMarked { @RuntimeMarker Value: Integer }
+            """,
+        "TrulicText" => """
+            pure Render(value: Integer): String
+              verify "renders" { (1) == "1" }
+            { return value.text; }
+            """,
+        _ => string.Empty,
+    };
 
     /// <summary>
     /// FAMILY <c>name</c> — built-in type name x declaration kind. The type

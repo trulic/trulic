@@ -65,20 +65,20 @@ public sealed record CollectionOperationContract(
         return 0;
     }
 
-    public static ParseResult<CollectionOperationContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<CollectionOperationContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<CollectionOperationContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<CollectionOperationContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<CollectionOperationContract> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<CollectionOperationContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
+        var errors = new List<global::Trulic.Runtime.ParseError>();
         IReadOnlyDictionary<string, object?> map;
         if (input is null) map = ImmutableDictionary<string, object?>.Empty;
-        else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<CollectionOperationContract>(errors); }
+        else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CollectionOperationContract>(errors); }
         // Receiver
         global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract Receiver = default!;
         var __present_Receiver = map.TryGetValue("Receiver", out var __raw_Receiver);
         var __has_Receiver = __present_Receiver && __raw_Receiver is not null;
-        if (!__has_Receiver) { if (!draft || __present_Receiver) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Receiver"), "MissingRequired")); }
+        if (!__has_Receiver) { if (!draft || __present_Receiver) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Receiver"), "MissingRequired")); }
         else
         {
             var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ParseAt(__raw_Receiver, __TrulicParseSupport.Combine(path, "Receiver"), draft);
@@ -89,17 +89,17 @@ public sealed record CollectionOperationContract(
         long Arity = default!;
         var __present_Arity = map.TryGetValue("Arity", out var __raw_Arity);
         var __has_Arity = __present_Arity && __raw_Arity is not null;
-        if (!__has_Arity) { if (!draft || __present_Arity) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Arity"), "MissingRequired")); }
+        if (!__has_Arity) { if (!draft || __present_Arity) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Arity"), "MissingRequired")); }
         else
         {
             if (__TrulicParseSupport.TryLong(__raw_Arity, out var __v_0)) { Arity = __v_0; _ = true; }
-            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Arity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Arity)));
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Arity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Arity)));
         }
         // Callback
         global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract Callback = default!;
         var __present_Callback = map.TryGetValue("Callback", out var __raw_Callback);
         var __has_Callback = __present_Callback && __raw_Callback is not null;
-        if (!__has_Callback) { if (!draft || __present_Callback) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Callback"), "MissingRequired")); }
+        if (!__has_Callback) { if (!draft || __present_Callback) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Callback"), "MissingRequired")); }
         else
         {
             var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.ParseAt(__raw_Callback, __TrulicParseSupport.Combine(path, "Callback"), draft);
@@ -110,7 +110,7 @@ public sealed record CollectionOperationContract(
         global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract Returns = default!;
         var __present_Returns = map.TryGetValue("Returns", out var __raw_Returns);
         var __has_Returns = __present_Returns && __raw_Returns is not null;
-        if (!__has_Returns) { if (!draft || __present_Returns) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Returns"), "MissingRequired")); }
+        if (!__has_Returns) { if (!draft || __present_Returns) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Returns"), "MissingRequired")); }
         else
         {
             var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ParseAt(__raw_Returns, __TrulicParseSupport.Combine(path, "Returns"), draft);
@@ -121,12 +121,12 @@ public sealed record CollectionOperationContract(
         bool AllowsProperty = default!;
         var __present_AllowsProperty = map.TryGetValue("AllowsProperty", out var __raw_AllowsProperty);
         var __has_AllowsProperty = __present_AllowsProperty && __raw_AllowsProperty is not null;
-        if (!__has_AllowsProperty) { if (!draft || __present_AllowsProperty) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "AllowsProperty"), "MissingRequired")); }
+        if (!__has_AllowsProperty) { if (!draft || __present_AllowsProperty) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "AllowsProperty"), "MissingRequired")); }
         else
         {
             if (__TrulicParseSupport.TryBool(__raw_AllowsProperty, out var __v_0)) { AllowsProperty = __v_0; _ = true; }
-            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "AllowsProperty"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_AllowsProperty)));
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "AllowsProperty"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_AllowsProperty)));
         }
-        return errors.Count == 0 ? ParseResult.Success(new CollectionOperationContract(Receiver, Arity, Callback, Returns, AllowsProperty)) : ParseResult.Failure<CollectionOperationContract>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new CollectionOperationContract(Receiver, Arity, Callback, Returns, AllowsProperty)) : global::Trulic.Runtime.ParseResult.Failure<CollectionOperationContract>(errors);
     }
 }

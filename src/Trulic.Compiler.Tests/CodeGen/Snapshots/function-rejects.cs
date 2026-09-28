@@ -110,15 +110,15 @@ public static class FunctionsFunctions
     ///   <item><description>rejects division by zero: (10, 0) rejects DivisionError.DivideByZero(10)</description></item>
     /// </list>
     /// </remarks>
-    public static Result<decimal, DivisionError> Divide(long numerator, long denominator)
+    public static global::Trulic.Runtime.Result<decimal, DivisionError> Divide(long numerator, long denominator)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "numerator", numerator);
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "denominator", denominator);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "numerator", numerator);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "denominator", denominator);
         if (!((!global::Trulic.Runtime.TrulicEquality.AreEqual(denominator, 0))))
         {
-            return Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator));
+            return global::Trulic.Runtime.Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator));
         }
-        return Result.Ok<decimal, DivisionError>(((decimal)(numerator) / (denominator)));
+        return global::Trulic.Runtime.Result.Ok<decimal, DivisionError>(((decimal)(numerator) / (denominator)));
     }
 
 }

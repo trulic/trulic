@@ -22,8 +22,8 @@ public static class FunctionsFunctions
     /// </remarks>
     public static long Add(long a, long b)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
         return checked(a + b);
     }
 

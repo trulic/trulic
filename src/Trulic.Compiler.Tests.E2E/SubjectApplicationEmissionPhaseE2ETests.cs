@@ -90,7 +90,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
                     """),
             ]),
             // An effective `rejects` wraps the success type in Result<T, E>.
-            ["rejects"] = new("Result<bool, Err>", 1, "invariant-violation CS0029",
+            ["rejects"] = new("global::Trulic.Runtime.Result<bool, Err>", 1, "invariant-violation CS0029",
             [
                 ("App.trulic", $$"""
                     module App
@@ -117,7 +117,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
             ]),
             // An `emit` in the body infers DomainOutcome<T>, which this module
             // answers on its own.
-            ["emits"] = new("DomainOutcome<bool>", 1, "invariant-violation CS0029",
+            ["emits"] = new("global::Trulic.Runtime.DomainOutcome<bool>", 1, "invariant-violation CS0029",
             [
                 ("App.trulic", $$"""
                     module App
@@ -138,7 +138,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
             // Both conditions at once. `BuildReturnType` applies them
             // independently, so the wrappers compose and the success type sits
             // two deep.
-            ["emits-and-rejects"] = new("Result<DomainOutcome<bool>, Err>", 1, "invariant-violation CS0029",
+            ["emits-and-rejects"] = new("global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<bool>, Err>", 1, "invariant-violation CS0029",
             [
                 ("App.trulic", $$"""
                     module App
@@ -172,7 +172,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
             // wraps only because the callee it imports emits. `IntentInferrer`
             // needs the module set to see that, and the module set is what
             // `ManifestEmitter` hands the rewrite.
-            ["emits-through-an-import"] = new("DomainOutcome<bool>", 1, "invariant-violation CS0029",
+            ["emits-through-an-import"] = new("global::Trulic.Runtime.DomainOutcome<bool>", 1, "invariant-violation CS0029",
             [
                 ("Lib.trulic", """
                     module Cl.Lib
@@ -280,7 +280,9 @@ public class SubjectApplicationEmissionPhaseE2ETests
 
         // Non-vacuity: an IL read that stops finding the literals collapses the
         // axis, and this must fail rather than pass over an empty one.
-        Assert.Equal(new[] { "DomainOutcome<", "Result<" }, wrappers);
+        Assert.Equal(
+            new[] { "global::Trulic.Runtime.DomainOutcome<", "global::Trulic.Runtime.Result<" },
+            wrappers);
 
         var shapes = Cells.Values.Select(c => c.EmittedReturn)
             .Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray();

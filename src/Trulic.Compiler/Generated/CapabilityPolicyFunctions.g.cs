@@ -21,11 +21,11 @@ public static class CapabilityPolicyFunctions
     ///   <item><description>the closed set: () == [&quot;Moment&quot;, &quot;CauseId&quot;, &quot;Collation&quot;]</description></item>
     /// </list>
     /// </remarks>
-    public static TrulicList<string> DeclaredCapabilities()
+    public static global::Trulic.Runtime.TrulicList<string> DeclaredCapabilities()
     {
         #line default
         #line 22 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-        return TrulicList.Of<string>("Moment", "CauseId", "Collation");
+        return global::Trulic.Runtime.TrulicList.Of<string>("Moment", "CauseId", "Collation");
         #line default
     }
 
@@ -50,14 +50,14 @@ public static class CapabilityPolicyFunctions
     {
         #line default
         #line default
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "spelling", spelling);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "spelling", spelling);
         #line 39 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-        return TrulicCase.ToLower((string)(spelling), Locale.Invariant) switch
+        return global::Trulic.Runtime.TrulicCase.ToLower((string)(spelling), global::Trulic.Runtime.Locale.Invariant) switch
         {
-            "moment" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, "Moment"),
-            "causeid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, "CauseId"),
-            "collation" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, "Collation"),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 3, ""),
+            "moment" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, "Moment"),
+            "causeid" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, "CauseId"),
+            "collation" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, "Collation"),
+            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 3, ""),
         };
         #line default
     }
@@ -81,14 +81,14 @@ public static class CapabilityPolicyFunctions
     {
         #line default
         #line default
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "spelling", spelling);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "spelling", spelling);
         #line 59 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         return DeclaredCapability(spelling) switch
         {
-            "Moment" => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 0, "Instant"),
-            "CauseId" => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 1, "Uuid"),
-            "Collation" => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 2, "Collation"),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 3, ""),
+            "Moment" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 0, "Instant"),
+            "CauseId" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 1, "Uuid"),
+            "Collation" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 2, "Collation"),
+            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 3, ""),
         };
         #line default
     }
@@ -109,7 +109,7 @@ public static class CapabilityPolicyFunctions
     {
         #line default
         #line default
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "typeName", typeName);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "typeName", typeName);
         #line 76 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         return (global::Trulic.Runtime.TrulicEquality.AreEqual(typeName, "Collation"));
         #line default

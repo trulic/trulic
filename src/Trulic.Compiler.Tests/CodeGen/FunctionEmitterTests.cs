@@ -127,12 +127,12 @@ public class FunctionEmitterTests
 
         // Intent-capable functions return DomainOutcome<T>, not the
         // function's bare return type.
-        Assert.Contains("public static DomainOutcome<string> Process(", code);
+        Assert.Contains("public static global::Trulic.Runtime.DomainOutcome<string> Process(", code);
         // Intents are stored as the marker base so future intent kinds
         // share the same bag without changing this declaration.
-        Assert.Contains("var __intents = new List<IDomainIntent>()", code);
+        Assert.Contains("var __intents = new List<global::Trulic.Runtime.IDomainIntent>()", code);
         // Final return wraps result + intents into the outcome record.
-        Assert.Contains("return new DomainOutcome<string>(__result, __intents);", code);
+        Assert.Contains("return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);", code);
     }
 
     [Fact]
@@ -160,12 +160,12 @@ public class FunctionEmitterTests
 
         // Rejecting + emitting nests as Result<DomainOutcome<T>, E> so the
         // reject branch carries no intents at all.
-        Assert.Contains("public static Result<DomainOutcome<string>, MyError> Process(", code);
-        Assert.Contains("var __intents = new List<IDomainIntent>()", code);
+        Assert.Contains("public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, MyError> Process(", code);
+        Assert.Contains("var __intents = new List<global::Trulic.Runtime.IDomainIntent>()", code);
         // Success path wraps Value into a DomainOutcome that includes intents;
         // error path passes the error through unchanged with no intent bag.
-        Assert.Contains("Result.Ok<DomainOutcome<string>, MyError>(new DomainOutcome<string>(__result.Value, __intents))", code);
-        Assert.Contains("Result.Error<DomainOutcome<string>, MyError>(__result.Error)", code);
+        Assert.Contains("global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.DomainOutcome<string>, MyError>(new global::Trulic.Runtime.DomainOutcome<string>(__result.Value, __intents))", code);
+        Assert.Contains("global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, MyError>(__result.Error)", code);
     }
 
     [Fact]
@@ -309,7 +309,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("return Result.Error<long, CalcError>(", code);
+        Assert.Contains("return global::Trulic.Runtime.Result.Error<long, CalcError>(", code);
     }
 
     [Fact]
@@ -434,8 +434,8 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("public static DomainOutcome<string> Process(", code);
-        Assert.Contains("var __intents = new List<IDomainIntent>()", code);
+        Assert.Contains("public static global::Trulic.Runtime.DomainOutcome<string> Process(", code);
+        Assert.Contains("var __intents = new List<global::Trulic.Runtime.IDomainIntent>()", code);
     }
 
     [Fact]
@@ -549,9 +549,9 @@ public class FunctionEmitterTests
             """);
 
         // Declaration only — partial method, no body, terminated by ';'.
-        Assert.Contains("private static partial TrulicBytes Sha256__Impl(TrulicBytes data);", code);
-        Assert.Contains("public static Result<TrulicBytes, ExternFault> Sha256(TrulicBytes data)", code);
-        Assert.Contains("return Result.Ok<TrulicBytes, ExternFault>(Sha256__Impl(data));", code);
+        Assert.Contains("private static partial global::Trulic.Runtime.TrulicBytes Sha256__Impl(global::Trulic.Runtime.TrulicBytes data);", code);
+        Assert.Contains("public static global::Trulic.Runtime.Result<global::Trulic.Runtime.TrulicBytes, global::Trulic.Runtime.ExternFault> Sha256(global::Trulic.Runtime.TrulicBytes data)", code);
+        Assert.Contains("return global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.TrulicBytes, global::Trulic.Runtime.ExternFault>(Sha256__Impl(data));", code);
     }
 
     [Fact]
@@ -563,7 +563,7 @@ public class FunctionEmitterTests
             """);
 
         Assert.Contains("private static partial long Helper__Impl(long x);", code);
-        Assert.Contains("internal static Result<long, ExternFault> Helper(long x)", code);
+        Assert.Contains("internal static global::Trulic.Runtime.Result<long, global::Trulic.Runtime.ExternFault> Helper(long x)", code);
         Assert.DoesNotContain("public static Result<long, ExternFault> Helper", code);
     }
 
@@ -584,11 +584,11 @@ public class FunctionEmitterTests
             """);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("if (!((TrulicString.Length(salt) >= 8)))", code);
-        Assert.Contains("return Result.Error<string, HashError>(HashError.WeakSalt(TrulicString.Length(salt), 8));", code);
+        Assert.Contains("if (!((global::Trulic.Runtime.TrulicString.Length(salt) >= 8)))", code);
+        Assert.Contains("return global::Trulic.Runtime.Result.Error<string, HashError>(HashError.WeakSalt(global::Trulic.Runtime.TrulicString.Length(salt), 8));", code);
         // The guard must precede the try/catch so a rejected input never
         // reaches the host implementation.
-        var guardIndex = code.IndexOf("if (!((TrulicString.Length(salt) >= 8)))", StringComparison.Ordinal);
+        var guardIndex = code.IndexOf("if (!((global::Trulic.Runtime.TrulicString.Length(salt) >= 8)))", StringComparison.Ordinal);
         var tryIndex = code.IndexOf("try", StringComparison.Ordinal);
         Assert.True(guardIndex >= 0 && tryIndex > guardIndex,
             $"Expected check guard before try/catch; guardIndex={guardIndex}, tryIndex={tryIndex}");
@@ -732,7 +732,7 @@ public class FunctionEmitterTests
         // the guard must produce that exact shape — crucially WITHOUT
         // smuggling the intents bag onto the rejection path. Rejections
         // are intent-free by design.
-        Assert.Contains("return Result.Error<DomainOutcome<string>, E>(E.Bad);", code);
+        Assert.Contains("return global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, E>(E.Bad);", code);
         Assert.DoesNotContain(", __intents)", code.Substring(code.IndexOf("if (!", StringComparison.Ordinal), code.IndexOf("__Inner", StringComparison.Ordinal) - code.IndexOf("if (!", StringComparison.Ordinal)));
     }
 

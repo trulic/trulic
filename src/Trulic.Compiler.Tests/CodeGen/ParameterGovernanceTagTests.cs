@@ -44,7 +44,7 @@ public class ParameterGovernanceTagTests
     // Pinning both bytes-for-byte is the guarantee field and parameter
     // governance stay identical.
     private const string FieldPiiAttrs =
-        "[property: TrulicTag(\"PII\", Propagates = true)] [property: PII]";
+        "[property: global::Trulic.Runtime.TrulicTagAttribute(\"PII\", Propagates = true)] [property: PII]";
     private static readonly string ParamPiiAttrs =
         FieldPiiAttrs.Replace("property:", "param:", StringComparison.Ordinal);
 
@@ -114,7 +114,7 @@ public class ParameterGovernanceTagTests
             """));
 
         Assert.Contains(
-            "[param: TrulicTag(\"Secret\", Propagates = true, Blocks = new[] { \"Logging\" })] [param: Secret]",
+            "[param: global::Trulic.Runtime.TrulicTagAttribute(\"Secret\", Propagates = true, Blocks = new[] { \"Logging\" })] [param: Secret]",
             code, StringComparison.Ordinal);
     }
 
@@ -131,7 +131,7 @@ public class ParameterGovernanceTagTests
             }
             """));
 
-        Assert.Contains("[param: TrulicTag(\"External\")] [param: External]", code, StringComparison.Ordinal);
+        Assert.Contains("[param: global::Trulic.Runtime.TrulicTagAttribute(\"External\")] [param: External]", code, StringComparison.Ordinal);
     }
 
     [Fact]

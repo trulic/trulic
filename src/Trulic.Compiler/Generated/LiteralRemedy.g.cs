@@ -90,32 +90,32 @@ public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
     public static readonly LiteralRemedy LiteralOnly = new Variants.LiteralOnly();
     public static readonly LiteralRemedy NoLiteral = new Variants.NoLiteral();
 
-    public static ParseResult<LiteralRemedy> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<LiteralRemedy> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<LiteralRemedy> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<LiteralRemedy> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<LiteralRemedy> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<LiteralRemedy> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<LiteralRemedy>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<LiteralRemedy>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "LiteralOrComparison, LiteralOnly, NoLiteral" })); return ParseResult.Failure<LiteralRemedy>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "LiteralOrComparison, LiteralOnly, NoLiteral" })); return global::Trulic.Runtime.ParseResult.Failure<LiteralRemedy>(errors); }
         switch (__tag)
         {
             case "LiteralOrComparison":
             {
-                return ParseResult.Success<LiteralRemedy>(LiteralRemedy.LiteralOrComparison);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralRemedy>(LiteralRemedy.LiteralOrComparison);
             }
             case "LiteralOnly":
             {
-                return ParseResult.Success<LiteralRemedy>(LiteralRemedy.LiteralOnly);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralRemedy>(LiteralRemedy.LiteralOnly);
             }
             case "NoLiteral":
             {
-                return ParseResult.Success<LiteralRemedy>(LiteralRemedy.NoLiteral);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralRemedy>(LiteralRemedy.NoLiteral);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "LiteralOrComparison, LiteralOnly, NoLiteral" }));
-                return ParseResult.Failure<LiteralRemedy>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "LiteralOrComparison, LiteralOnly, NoLiteral" }));
+                return global::Trulic.Runtime.ParseResult.Failure<LiteralRemedy>(errors);
         }
     }
 }

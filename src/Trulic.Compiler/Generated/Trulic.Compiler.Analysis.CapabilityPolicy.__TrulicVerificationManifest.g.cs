@@ -16,9 +16,9 @@ internal static class __TrulicVerificationManifest
     /// against (ADR-0029).</summary>
     public const string ZoneDataVersion = "2025b";
 
-    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]
+    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.VerifyEntry> VerifyEntries = new global::Trulic.Runtime.Verification.VerifyEntry[]
     {
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DeclaredCapabilities_the_closed_set",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 19,
@@ -27,12 +27,12 @@ internal static class __TrulicVerificationManifest
             LogicHash: 11590897665046309966UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.DeclaredCapabilities();
                     var __actual = __result;
-                    var __expected = TrulicList.Of<string>("Moment", "CauseId", "Collation");
+                    var __expected = global::Trulic.Runtime.TrulicList.Of<string>("Moment", "CauseId", "Collation");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -44,11 +44,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 28,
@@ -57,7 +57,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.DeclaredCapability("Moment");
@@ -74,11 +74,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 29,
@@ -87,7 +87,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.DeclaredCapability("moment");
@@ -104,11 +104,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 30,
@@ -117,7 +117,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.DeclaredCapability("MOMENT");
@@ -134,11 +134,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 31,
@@ -147,7 +147,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.DeclaredCapability("CauseId");
@@ -164,11 +164,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 32,
@@ -177,7 +177,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.DeclaredCapability("causeid");
@@ -194,11 +194,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 33,
@@ -207,7 +207,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.DeclaredCapability("Collation");
@@ -224,11 +224,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 34,
@@ -237,7 +237,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.DeclaredCapability("collation");
@@ -254,11 +254,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 35,
@@ -267,7 +267,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.DeclaredCapability("Seed");
@@ -284,11 +284,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 36,
@@ -297,7 +297,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 17462099787638024217UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.DeclaredCapability("NotACapability");
@@ -314,11 +314,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SlotType_a_capabilitys_slot_type_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 52,
@@ -327,7 +327,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 12338321778346502187UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.SlotType("Moment");
@@ -344,11 +344,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SlotType_a_capabilitys_slot_type_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 53,
@@ -357,7 +357,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 12338321778346502187UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.SlotType("moment");
@@ -374,11 +374,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SlotType_a_capabilitys_slot_type_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 54,
@@ -387,7 +387,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 12338321778346502187UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.SlotType("CauseId");
@@ -404,11 +404,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SlotType_a_capabilitys_slot_type_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 55,
@@ -417,7 +417,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 12338321778346502187UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.SlotType("Collation");
@@ -434,11 +434,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SlotType_a_capabilitys_slot_type_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 56,
@@ -447,7 +447,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 12338321778346502187UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.SlotType("NotACapability");
@@ -464,11 +464,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 70,
@@ -477,7 +477,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 9231342511408467728UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("Collation");
@@ -494,11 +494,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 71,
@@ -507,7 +507,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 9231342511408467728UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("Instant");
@@ -524,11 +524,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 72,
@@ -537,7 +537,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 9231342511408467728UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("Uuid");
@@ -554,11 +554,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
             Line: 73,
@@ -567,7 +567,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 9231342511408467728UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = CapabilityPolicyFunctions.IsCapabilityOnlyType("String");
@@ -584,13 +584,13 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"),
     };
 
-    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
+    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]
     {
     };
 }

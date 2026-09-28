@@ -124,44 +124,44 @@ public abstract record ScalarClass : global::System.IComparable<ScalarClass>
     public static readonly ScalarClass Opaque = new Variants.Opaque();
     public static readonly ScalarClass Unclassified = new Variants.Unclassified();
 
-    public static ParseResult<ScalarClass> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<ScalarClass> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<ScalarClass> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<ScalarClass> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<ScalarClass> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<ScalarClass> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<ScalarClass>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ScalarClass>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Bool, Integral, Fractional, Text, Opaque, Unclassified" })); return ParseResult.Failure<ScalarClass>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Bool, Integral, Fractional, Text, Opaque, Unclassified" })); return global::Trulic.Runtime.ParseResult.Failure<ScalarClass>(errors); }
         switch (__tag)
         {
             case "Bool":
             {
-                return ParseResult.Success<ScalarClass>(ScalarClass.Bool);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Bool);
             }
             case "Integral":
             {
-                return ParseResult.Success<ScalarClass>(ScalarClass.Integral);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Integral);
             }
             case "Fractional":
             {
-                return ParseResult.Success<ScalarClass>(ScalarClass.Fractional);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Fractional);
             }
             case "Text":
             {
-                return ParseResult.Success<ScalarClass>(ScalarClass.Text);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Text);
             }
             case "Opaque":
             {
-                return ParseResult.Success<ScalarClass>(ScalarClass.Opaque);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Opaque);
             }
             case "Unclassified":
             {
-                return ParseResult.Success<ScalarClass>(ScalarClass.Unclassified);
+                return global::Trulic.Runtime.ParseResult.Success<ScalarClass>(ScalarClass.Unclassified);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Bool, Integral, Fractional, Text, Opaque, Unclassified" }));
-                return ParseResult.Failure<ScalarClass>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Bool, Integral, Fractional, Text, Opaque, Unclassified" }));
+                return global::Trulic.Runtime.ParseResult.Failure<ScalarClass>(errors);
         }
     }
 }

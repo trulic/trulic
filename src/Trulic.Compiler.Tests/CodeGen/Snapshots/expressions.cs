@@ -22,9 +22,9 @@ public static class ExprSnapshotFunctions
     /// </remarks>
     public static int Calc(int a, int b, int c)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "c", c);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "c", c);
         return checked(a + checked(b * c));
     }
 
@@ -36,9 +36,9 @@ public static class ExprSnapshotFunctions
     /// </remarks>
     public static bool Between(int x, int lo, int hi)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "x", x);
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "lo", lo);
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "hi", hi);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "x", x);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "lo", lo);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "hi", hi);
         return ((x >= lo) && (x <= hi));
     }
 
@@ -50,7 +50,7 @@ public static class ExprSnapshotFunctions
     /// </remarks>
     public static int Negate(int a)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
         return checked(-(a));
     }
 
@@ -62,9 +62,9 @@ public static class ExprSnapshotFunctions
     /// </remarks>
     public static int Max(int a, int b)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
-        return ((a > b) ? Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, a) : Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, b));
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
+        return ((a > b) ? global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, a) : global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, b));
     }
 
     /// <remarks>
@@ -73,10 +73,10 @@ public static class ExprSnapshotFunctions
     ///   <item><description>increments each: [1, 2, 3] == [2, 3, 4]</description></item>
     /// </list>
     /// </remarks>
-    public static TrulicList<int> Incr(this TrulicList<int> items)
+    public static global::Trulic.Runtime.TrulicList<int> Incr(this global::Trulic.Runtime.TrulicList<int> items)
     {
-        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "items", items);
-        return TrulicList.From(items.Select(x => checked(x + 1)));
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "items", items);
+        return global::Trulic.Runtime.TrulicList.From(items.Select(x => checked(x + 1)));
     }
 
 }

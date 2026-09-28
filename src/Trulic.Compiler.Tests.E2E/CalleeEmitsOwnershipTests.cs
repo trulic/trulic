@@ -128,7 +128,7 @@ public class CalleeEmitsOwnershipTests
             [EmittingLib, Caller("", OwnPlainRead)],
             ["Lib.trulic", "App.trulic"],
             [],
-            ["public static DomainOutcome<bool> Read(long n)", "public static bool Read(long n)"]),
+            ["public static global::Trulic.Runtime.DomainOutcome<bool> Read(long n)", "public static bool Read(long n)"]),
 
         // Imported, but the type list hides the function: visibility is by
         // the import's FILTER, not by module name.
@@ -136,7 +136,7 @@ public class CalleeEmitsOwnershipTests
             [EmittingLib, Caller("import Lib { Ev }", OwnPlainRead)],
             ["Lib.trulic", "App.trulic"],
             [],
-            ["public static DomainOutcome<bool> Read(long n)", "public static bool Read(long n)"]),
+            ["public static global::Trulic.Runtime.DomainOutcome<bool> Read(long n)", "public static bool Read(long n)"]),
 
         // The selected callee is itself IMPORTED. The owner that has to be read
         // is not the calling module, so a fix that special-cased "the module's
@@ -145,7 +145,7 @@ public class CalleeEmitsOwnershipTests
             [EmittingLib, PlainMid, Caller("import Mid { Read }", "")],
             ["Lib.trulic", "Mid.trulic", "App.trulic"],
             [],
-            ["public static DomainOutcome<bool> Read(long n)", "public static bool Read(long n)"]),
+            ["public static global::Trulic.Runtime.DomainOutcome<bool> Read(long n)", "public static bool Read(long n)"]),
 
         // No collider at all. Without this the grid would pass on a resolver
         // that had stopped answering the question entirely.

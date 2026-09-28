@@ -83,32 +83,32 @@ public abstract record RenderedSeverity : global::System.IComparable<RenderedSev
     public static readonly RenderedSeverity Warning = new Variants.Warning();
     public static readonly RenderedSeverity Info = new Variants.Info();
 
-    public static ParseResult<RenderedSeverity> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<RenderedSeverity> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<RenderedSeverity> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<RenderedSeverity> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<RenderedSeverity> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<RenderedSeverity> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<RenderedSeverity>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<RenderedSeverity>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info" })); return ParseResult.Failure<RenderedSeverity>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info" })); return global::Trulic.Runtime.ParseResult.Failure<RenderedSeverity>(errors); }
         switch (__tag)
         {
             case "Error":
             {
-                return ParseResult.Success<RenderedSeverity>(RenderedSeverity.Error);
+                return global::Trulic.Runtime.ParseResult.Success<RenderedSeverity>(RenderedSeverity.Error);
             }
             case "Warning":
             {
-                return ParseResult.Success<RenderedSeverity>(RenderedSeverity.Warning);
+                return global::Trulic.Runtime.ParseResult.Success<RenderedSeverity>(RenderedSeverity.Warning);
             }
             case "Info":
             {
-                return ParseResult.Success<RenderedSeverity>(RenderedSeverity.Info);
+                return global::Trulic.Runtime.ParseResult.Success<RenderedSeverity>(RenderedSeverity.Info);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info" }));
-                return ParseResult.Failure<RenderedSeverity>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info" }));
+                return global::Trulic.Runtime.ParseResult.Failure<RenderedSeverity>(errors);
         }
     }
 }

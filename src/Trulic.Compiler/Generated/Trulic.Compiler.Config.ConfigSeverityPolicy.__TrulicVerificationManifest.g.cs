@@ -16,9 +16,9 @@ internal static class __TrulicVerificationManifest
     /// against (ADR-0029).</summary>
     public const string ZoneDataVersion = "2025b";
 
-    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]
+    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.VerifyEntry> VerifyEntries = new global::Trulic.Runtime.Verification.VerifyEntry[]
     {
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ParseSeverityToken_Recognized_tokens_Case1",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 46,
@@ -27,7 +27,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 1078162082230813021UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.ParseSeverityToken("error");
@@ -44,11 +44,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ParseSeverityToken_Recognized_tokens_Case2",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 47,
@@ -57,7 +57,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 1078162082230813021UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.ParseSeverityToken("warning");
@@ -74,11 +74,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ParseSeverityToken_Recognized_tokens_Case3",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 48,
@@ -87,7 +87,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 1078162082230813021UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.ParseSeverityToken("info");
@@ -104,11 +104,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ParseSeverityToken_Recognized_tokens_Case4",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 49,
@@ -117,7 +117,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 1078162082230813021UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.ParseSeverityToken("none");
@@ -134,11 +134,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ParseSeverityToken_Recognized_tokens_Case5",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 50,
@@ -147,7 +147,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 1078162082230813021UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.ParseSeverityToken("silent");
@@ -164,11 +164,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RenderSeverity_Severity_rendering_Case1",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 67,
@@ -177,7 +177,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 12968222998206589161UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.RenderSeverity(ConfigSeverity.Error);
@@ -194,11 +194,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RenderSeverity_Severity_rendering_Case2",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 68,
@@ -207,7 +207,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 12968222998206589161UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.RenderSeverity(ConfigSeverity.Warning);
@@ -224,11 +224,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RenderSeverity_Severity_rendering_Case3",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 69,
@@ -237,7 +237,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 12968222998206589161UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.RenderSeverity(ConfigSeverity.Info);
@@ -254,11 +254,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RenderSeverity_Severity_rendering_Case4",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 70,
@@ -267,7 +267,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 12968222998206589161UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.RenderSeverity(ConfigSeverity.Suppressed);
@@ -284,11 +284,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ApplyOverride_Override_effect_Case1",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 83,
@@ -297,7 +297,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 4604834581647435130UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.ApplyOverride(ConfigSeverity.Suppressed);
@@ -314,11 +314,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ApplyOverride_Override_effect_Case2",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 84,
@@ -327,7 +327,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 4604834581647435130UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.ApplyOverride(ConfigSeverity.Error);
@@ -344,11 +344,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ApplyOverride_Override_effect_Case3",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 85,
@@ -357,7 +357,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 4604834581647435130UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.ApplyOverride(ConfigSeverity.Warning);
@@ -374,11 +374,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ApplyOverride_Override_effect_Case4",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 86,
@@ -387,7 +387,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 4604834581647435130UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.ApplyOverride(ConfigSeverity.Info);
@@ -404,11 +404,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case1",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 113,
@@ -417,7 +417,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(1, "TRULIC1001");
@@ -434,11 +434,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case2",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 114,
@@ -447,7 +447,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2030");
@@ -464,11 +464,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case3",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 115,
@@ -477,7 +477,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2051");
@@ -494,11 +494,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case4",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 116,
@@ -507,7 +507,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2086");
@@ -524,11 +524,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case5",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 117,
@@ -537,7 +537,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2102");
@@ -554,11 +554,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case6",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 118,
@@ -567,7 +567,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2038");
@@ -584,11 +584,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case7",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 119,
@@ -597,7 +597,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2101");
@@ -614,11 +614,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case8",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 120,
@@ -627,7 +627,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2107");
@@ -644,11 +644,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case9",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 121,
@@ -657,7 +657,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2108");
@@ -674,11 +674,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case10",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 122,
@@ -687,7 +687,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2114");
@@ -704,11 +704,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case11",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 123,
@@ -717,7 +717,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2115");
@@ -734,11 +734,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case12",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 124,
@@ -747,7 +747,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2116");
@@ -764,11 +764,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case13",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 125,
@@ -777,7 +777,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2117");
@@ -794,11 +794,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case14",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 126,
@@ -807,7 +807,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2118");
@@ -824,11 +824,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case15",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 127,
@@ -837,7 +837,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2119");
@@ -854,11 +854,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case16",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 128,
@@ -867,7 +867,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2120");
@@ -884,11 +884,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case17",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 129,
@@ -897,7 +897,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2121");
@@ -914,11 +914,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case18",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 130,
@@ -927,7 +927,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2122");
@@ -944,11 +944,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case19",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 131,
@@ -957,7 +957,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3002");
@@ -974,11 +974,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case20",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 132,
@@ -987,7 +987,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3011");
@@ -1004,11 +1004,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case21",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 133,
@@ -1017,7 +1017,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3001");
@@ -1034,11 +1034,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case22",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 134,
@@ -1047,7 +1047,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3005");
@@ -1064,11 +1064,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case23",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 135,
@@ -1077,7 +1077,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3018");
@@ -1094,11 +1094,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOverridable_Override_bands_Case24",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
             Line: 136,
@@ -1107,7 +1107,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 13424151413444866536UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ConfigSeverityPolicyFunctions.IsOverridable(9, "TRULIC9001");
@@ -1124,13 +1124,13 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
     };
 
-    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
+    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]
     {
     };
 }

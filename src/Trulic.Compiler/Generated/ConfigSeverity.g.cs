@@ -94,36 +94,36 @@ public abstract record ConfigSeverity : global::System.IComparable<ConfigSeverit
     public static readonly ConfigSeverity Info = new Variants.Info();
     public static readonly ConfigSeverity Suppressed = new Variants.Suppressed();
 
-    public static ParseResult<ConfigSeverity> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<ConfigSeverity> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<ConfigSeverity> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<ConfigSeverity> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<ConfigSeverity> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<ConfigSeverity> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<ConfigSeverity>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ConfigSeverity>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info, Suppressed" })); return ParseResult.Failure<ConfigSeverity>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info, Suppressed" })); return global::Trulic.Runtime.ParseResult.Failure<ConfigSeverity>(errors); }
         switch (__tag)
         {
             case "Error":
             {
-                return ParseResult.Success<ConfigSeverity>(ConfigSeverity.Error);
+                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(ConfigSeverity.Error);
             }
             case "Warning":
             {
-                return ParseResult.Success<ConfigSeverity>(ConfigSeverity.Warning);
+                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(ConfigSeverity.Warning);
             }
             case "Info":
             {
-                return ParseResult.Success<ConfigSeverity>(ConfigSeverity.Info);
+                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(ConfigSeverity.Info);
             }
             case "Suppressed":
             {
-                return ParseResult.Success<ConfigSeverity>(ConfigSeverity.Suppressed);
+                return global::Trulic.Runtime.ParseResult.Success<ConfigSeverity>(ConfigSeverity.Suppressed);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info, Suppressed" }));
-                return ParseResult.Failure<ConfigSeverity>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info, Suppressed" }));
+                return global::Trulic.Runtime.ParseResult.Failure<ConfigSeverity>(errors);
         }
     }
 }

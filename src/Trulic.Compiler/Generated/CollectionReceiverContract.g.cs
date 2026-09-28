@@ -91,36 +91,36 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
     public static readonly CollectionReceiverContract StringReceiver = new Variants.StringReceiver();
     public static readonly CollectionReceiverContract ListOrMapReceiver = new Variants.ListOrMapReceiver();
 
-    public static ParseResult<CollectionReceiverContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<CollectionReceiverContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<CollectionReceiverContract> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<CollectionReceiverContract>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CollectionReceiverContract>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ListReceiver, MapReceiver, StringReceiver, ListOrMapReceiver" })); return ParseResult.Failure<CollectionReceiverContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ListReceiver, MapReceiver, StringReceiver, ListOrMapReceiver" })); return global::Trulic.Runtime.ParseResult.Failure<CollectionReceiverContract>(errors); }
         switch (__tag)
         {
             case "ListReceiver":
             {
-                return ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.ListReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.ListReceiver);
             }
             case "MapReceiver":
             {
-                return ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.MapReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.MapReceiver);
             }
             case "StringReceiver":
             {
-                return ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.StringReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.StringReceiver);
             }
             case "ListOrMapReceiver":
             {
-                return ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.ListOrMapReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.ListOrMapReceiver);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ListReceiver, MapReceiver, StringReceiver, ListOrMapReceiver" }));
-                return ParseResult.Failure<CollectionReceiverContract>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ListReceiver, MapReceiver, StringReceiver, ListOrMapReceiver" }));
+                return global::Trulic.Runtime.ParseResult.Failure<CollectionReceiverContract>(errors);
         }
     }
 }

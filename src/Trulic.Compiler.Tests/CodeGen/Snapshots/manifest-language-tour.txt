@@ -17,9 +17,9 @@ internal static class __TrulicVerificationManifest
     /// against (ADR-0029).</summary>
     public const string ZoneDataVersion = "2025b";
 
-    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]
+    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.VerifyEntry> VerifyEntries = new global::Trulic.Runtime.Verification.VerifyEntry[]
     {
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CanCancel_Draft_and_Confirmed_are_cancellable_Case1",
             SourceFile: "",
             Line: 120,
@@ -28,7 +28,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = FullCoverageFunctions.CanCancel(OrderStatus.Draft);
@@ -45,11 +45,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Test.FullCoverage.CanCancel"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CanCancel_Draft_and_Confirmed_are_cancellable_Case2",
             SourceFile: "",
             Line: 121,
@@ -58,7 +58,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = FullCoverageFunctions.CanCancel(OrderStatus.Paid);
@@ -75,11 +75,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Test.FullCoverage.CanCancel"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "AnonymizeEmail_declassified_output",
             SourceFile: "",
             Line: 165,
@@ -88,7 +88,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = FullCoverageFunctions.AnonymizeEmail("alice@example.com");
@@ -105,11 +105,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Test.FullCoverage.AnonymizeEmail"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OrderCount_counts_placements",
             SourceFile: "",
             Line: 189,
@@ -118,7 +118,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 0UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __state = OrderCountProjection.Initial;
@@ -135,13 +135,13 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Test.FullCoverage.OrderCount"),
     };
 
-    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
+    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]
     {
     };
 }

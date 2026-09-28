@@ -98,38 +98,38 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
     public static readonly OverrideEffect Dropped = new Variants.Dropped();
     public static OverrideEffect Adjusted(RenderedSeverity severity) => new Variants.Adjusted(severity);
 
-    public static ParseResult<OverrideEffect> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<OverrideEffect> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<OverrideEffect> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<OverrideEffect> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<OverrideEffect> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<OverrideEffect> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<OverrideEffect>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Dropped, Adjusted" })); return ParseResult.Failure<OverrideEffect>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Dropped, Adjusted" })); return global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors); }
         switch (__tag)
         {
             case "Dropped":
             {
-                return ParseResult.Success<OverrideEffect>(OverrideEffect.Dropped);
+                return global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(OverrideEffect.Dropped);
             }
             case "Adjusted":
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Adjusted");
                 global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity Severity = default!;
                 var __present_Severity = map.TryGetValue("Severity", out var __raw_Severity);
-                if (__raw_Severity is null) { if (!draft || __present_Severity) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Severity"), "MissingRequired")); }
+                if (__raw_Severity is null) { if (!draft || __present_Severity) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Severity"), "MissingRequired")); }
                 else
                 {
                     var __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(__vp, "Severity"), draft);
                     if (__r_0.IsSuccess) { Severity = __r_0.Value; _ = true; }
                     else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
-                return errors.Count == 0 ? ParseResult.Success<OverrideEffect>(OverrideEffect.Adjusted(Severity)) : ParseResult.Failure<OverrideEffect>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(OverrideEffect.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Dropped, Adjusted" }));
-                return ParseResult.Failure<OverrideEffect>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Dropped, Adjusted" }));
+                return global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
         }
     }
 }

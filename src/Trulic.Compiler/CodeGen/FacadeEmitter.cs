@@ -127,14 +127,14 @@ public static class FacadeEmitter
         // intents alongside the result (outbox). This is the type carried through
         // every Result<…> the facade constructs, including the validation-failure
         // early returns; the bare T never appears in a facade success position.
-        var successType = emits ? $"DomainOutcome<{returnType}>" : returnType;
+        var successType = emits ? $"{EmittedTypeNames.DomainOutcome}<{returnType}>" : returnType;
         var hasValidatedAliasParam = aliasParams.Any(ap => ap.Alias.Checks.Count > 0);
         string errorType;
         if (func.Rejects is not null)
             errorType = hasValidatedAliasParam ? "object" : CommonEmitter.ResolveType(func.Rejects, context);
         else
             errorType = "string";
-        var fullReturnType = $"Result<{successType}, {errorType}>";
+        var fullReturnType = $"{EmittedTypeNames.Result}<{successType}, {errorType}>";
 
         sb.AppendLine($"    public static {fullReturnType} {func.Name}({string.Join(", ", parameters)})");
         sb.AppendLine("    {");
@@ -151,7 +151,7 @@ public static class FacadeEmitter
             if (alias.Checks.Count > 0)
             {
                 sb.AppendLine($"        if (!{staticTypeName}.Validate({varName}))");
-                sb.AppendLine($"            return Result.Error<{successType}, {errorType}>(\"Invalid {typeName} for parameter '{varName}'\");");
+                sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{successType}, {errorType}>(\"Invalid {typeName} for parameter '{varName}'\");");
             }
         }
 
@@ -183,13 +183,13 @@ public static class FacadeEmitter
             // result.Value is already the DomainOutcome<T> the facade re-wraps.
             sb.AppendLine($"        var result = {callExpr};");
             sb.AppendLine("        if (result.IsError)");
-            sb.AppendLine($"            return Result.Error<{successType}, {errorType}>(result.Error);");
-            sb.AppendLine($"        return Result.Ok<{successType}, {errorType}>(result.Value);");
+            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{successType}, {errorType}>(result.Error);");
+            sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{successType}, {errorType}>(result.Value);");
         }
         else
         {
             // A non-rejecting emitting function returns DomainOutcome<T> directly.
-            sb.AppendLine($"        return Result.Ok<{successType}, {errorType}>({callExpr});");
+            sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{successType}, {errorType}>({callExpr});");
         }
 
         sb.AppendLine("    }");

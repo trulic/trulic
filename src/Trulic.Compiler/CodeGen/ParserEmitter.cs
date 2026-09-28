@@ -91,10 +91,10 @@ public static class ParserEmitter
             {
                 BoundTypeIdentity.BuiltIn builtIn => builtIn.Name switch
                 {
-                    "Option" => "Option",
-                    "Result" => "Result",
-                    "List" => "TrulicList",
-                    "Map" => "TrulicMap",
+                    "Option" => EmittedTypeNames.Option,
+                    "Result" => EmittedTypeNames.Result,
+                    "List" => EmittedTypeNames.TrulicList,
+                    "Map" => EmittedTypeNames.TrulicMap,
                     _ => TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(builtIn.Name),
                 },
                 BoundTypeIdentity.Declared when
@@ -139,26 +139,26 @@ public static class ParserEmitter
         var name = decl.Name;
         var sb = new StringBuilder();
 
-        sb.AppendLine($"    public static ParseResult<{name}> Parse(object? input) => ParseAt(input, \"\", false);");
-        sb.AppendLine($"    public static ParseResult<{name}> ParseDraft(object? input) => ParseAt(input, \"\", true);");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{name}> Parse(object? input) => ParseAt(input, \"\", false);");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{name}> ParseDraft(object? input) => ParseAt(input, \"\", true);");
         sb.AppendLine();
-        sb.AppendLine($"    internal static ParseResult<{name}> ParseAt(object? input, string path, bool draft)");
+        sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{name}> ParseAt(object? input, string path, bool draft)");
         sb.AppendLine("    {");
-        sb.AppendLine("        var errors = new List<ParseError>();");
-        sb.AppendLine($"        if (input is null) {{ errors.Add(new ParseError(path, \"MissingRequired\")); return ParseResult.Failure<{name}>(errors); }}");
+        sb.AppendLine($"        var errors = new List<{EmittedTypeNames.ParseError}>();");
+        sb.AppendLine($"        if (input is null) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors); }}");
 
         EmitScalarCoercion(sb, "        ", "input", "value", decl.BaseType, registry, name,
-            onFail: code => $"errors.Add(new ParseError(path, {code})); return ParseResult.Failure<{name}>(errors);");
+            onFail: code => $"errors.Add(new {EmittedTypeNames.ParseError}(path, {code})); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
 
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);
             var failure = CheckFailureDescriptor.Of(check, name, decl.BaseType, allowInference: true);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
-            sb.AppendLine($"        if (!({condition})) errors.Add(new ParseError(path, {Quote(failure.Code)}{message}));");
+            sb.AppendLine($"        if (!({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
         }
 
-        sb.AppendLine($"        return errors.Count == 0 ? ParseResult.Success(new {name}(value)) : ParseResult.Failure<{name}>(errors);");
+        sb.AppendLine($"        return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success(new {name}(value)) : {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
         sb.AppendLine("    }");
         return sb.ToString();
     }
@@ -185,19 +185,19 @@ public static class ParserEmitter
         // A generic type threads an element parser per type parameter, taken
         // from the enclosing type's own type parameters (no method generics).
         var delegateParams = string.Concat(typeParams
-            .Select(tp => $", Func<object?, string, bool, ParseResult<{tp}>> {DelegateName(tp)}"));
+            .Select(tp => $", Func<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
         var delegateArgs = string.Concat(typeParams.Select(tp => $", {DelegateName(tp)}"));
 
         var sb = new StringBuilder();
-        sb.AppendLine($"    public static ParseResult<{resultType}> Parse(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
-        sb.AppendLine($"    public static ParseResult<{resultType}> ParseDraft(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> ParseDraft(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
         sb.AppendLine();
-        sb.AppendLine($"    internal static ParseResult<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
+        sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
         sb.AppendLine("    {");
-        sb.AppendLine("        var errors = new List<ParseError>();");
+        sb.AppendLine($"        var errors = new List<{EmittedTypeNames.ParseError}>();");
         sb.AppendLine("        IReadOnlyDictionary<string, object?> map;");
         sb.AppendLine("        if (input is null) map = ImmutableDictionary<string, object?>.Empty;");
-        sb.AppendLine($"        else if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out map)) {{ errors.Add(new ParseError(path, \"InvalidFormat\")); return ParseResult.Failure<{resultType}>(errors); }}");
+        sb.AppendLine($"        else if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out map)) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
 
         // A field's ok-flag is read only by check gating and Option wrapping;
         // declaring it for other fields leaves an assigned-never-read local
@@ -219,7 +219,7 @@ public static class ParserEmitter
                     var condition = ExpressionEmitter.Emit(check.Condition);
                     var failure = CheckFailureDescriptor.Of(check, null, fieldTypes[field.Name], allowInference: true);
                     var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
-                    sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new ParseError({CombineExpr("path", field.Name)}, {Quote(failure.Code)}{message}));");
+                    sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", field.Name)}, {Quote(failure.Code)}{message}));");
                 }
         }
 
@@ -233,11 +233,11 @@ public static class ParserEmitter
             var condition = ExpressionEmitter.Emit(check.Condition);
             var failure = CheckFailureDescriptor.Of(check, null, null, allowInference: false);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
-            sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new ParseError(path, {Quote(failure.Code)}{message}));");
+            sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
         }
 
         var ctorArgs = string.Join(", ", fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
-        sb.AppendLine($"        return errors.Count == 0 ? ParseResult.Success(new {resultType}({ctorArgs})) : ParseResult.Failure<{resultType}>(errors);");
+        sb.AppendLine($"        return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success(new {resultType}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
         sb.AppendLine("    }");
         return sb.ToString();
     }
@@ -276,13 +276,13 @@ public static class ParserEmitter
             sb.AppendLine($"{ind}var __has_{field.Name} = map.TryGetValue({Quote(field.Name)}, out var {rawVar}) && {rawVar} is not null;");
             var innerType = field.Type.TypeArgs[0];
             var innerCs = registry.Render(innerType);
-            sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ {local} = Option.None<{innerCs}>(); {ok} = true; }}");
+            sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ {local} = {EmittedTypeNames.Option}.None<{innerCs}>(); {ok} = true; }}");
             sb.AppendLine($"{ind}else");
             sb.AppendLine($"{ind}{{");
             sb.AppendLine($"{ind}    {innerCs} __opt_{field.Name} = default!;");
             EmitParseValue(sb, ind + "    ", rawVar, pathExpr, innerType, $"__opt_{field.Name}",
                 registry, typeParams, redact, okFlag: ok, ctr);
-            sb.AppendLine($"{ind}    if ({ok}) {local} = Option.Some(__opt_{field.Name});");
+            sb.AppendLine($"{ind}    if ({ok}) {local} = {EmittedTypeNames.Option}.Some(__opt_{field.Name});");
             sb.AppendLine($"{ind}}}");
             return;
         }
@@ -294,7 +294,7 @@ public static class ParserEmitter
         var presentVar = "__present_" + field.Name;
         sb.AppendLine($"{ind}var {presentVar} = map.TryGetValue({Quote(field.Name)}, out var {rawVar});");
         sb.AppendLine($"{ind}var __has_{field.Name} = {presentVar} && {rawVar} is not null;");
-        sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ if (!draft || {presentVar}) errors.Add(new ParseError({pathExpr}, \"MissingRequired\")); }}");
+        sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ if (!draft || {presentVar}) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"MissingRequired\")); }}");
         sb.AppendLine($"{ind}else");
         sb.AppendLine($"{ind}{{");
         EmitParseValue(sb, ind + "    ", rawVar, pathExpr, field.Type, local,
@@ -348,7 +348,7 @@ public static class ParserEmitter
             sb.AppendLine($"{ind}{innerCs} __inopt{t} = default!;");
             sb.AppendLine($"{ind}bool __inok{t} = false;");
             EmitParseValue(sb, ind, rawExpr, pathExpr, type.TypeArgs[0], $"__inopt{t}", registry, typeParams, redact, $"__inok{t}", ctr);
-            sb.AppendLine($"{ind}if (__inok{t}) {{ {assignTo} = Option.Some(__inopt{t}); {okFlag} = true; }}");
+            sb.AppendLine($"{ind}if (__inok{t}) {{ {assignTo} = {EmittedTypeNames.Option}.Some(__inopt{t}); {okFlag} = true; }}");
             return;
         }
 
@@ -361,7 +361,7 @@ public static class ParserEmitter
                 if (!TryBuildElementParsers(type, registry, out var elemDelegates))
                 {
                     sb.AppendLine($"#error Trulic: cannot generate a parser for generic field type '{type.Name}' with an unsupported type argument");
-                    sb.AppendLine($"{ind}errors.Add(new ParseError({pathExpr}, \"InvalidFormat\"));");
+                    sb.AppendLine($"{ind}errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"InvalidFormat\"));");
                     return;
                 }
                 sb.AppendLine($"{ind}var __r{t} = {parser.CSharpType}.ParseAt({rawExpr}, {pathExpr}, draft{elemDelegates});");
@@ -383,18 +383,18 @@ public static class ParserEmitter
             if (tryMethod == InstantTryMethod)
             {
                 sb.AppendLine($"{ind}if ({EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out var __v{t}, out var __code{t})) {{ {assignTo} = __v{t}; {okFlag} = true; }}");
-                sb.AppendLine($"{ind}else errors.Add(new ParseError({pathExpr}, __code{t}{failMeta}));");
+                sb.AppendLine($"{ind}else errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, __code{t}{failMeta}));");
                 return;
             }
             sb.AppendLine($"{ind}if ({EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out var __v{t})) {{ {assignTo} = __v{t}; {okFlag} = true; }}");
-            sb.AppendLine($"{ind}else errors.Add(new ParseError({pathExpr}, \"InvalidFormat\"{failMeta}));");
+            sb.AppendLine($"{ind}else errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"InvalidFormat\"{failMeta}));");
             return;
         }
 
         // Opaque / trait-typed: accept a value already of the target CLR type.
         var opaque = registry.Render(type);
         sb.AppendLine($"{ind}if ({rawExpr} is {opaque} __cast{t}) {{ {assignTo} = __cast{t}; {okFlag} = true; }}");
-        sb.AppendLine($"{ind}else errors.Add(new ParseError({pathExpr}, \"InvalidFormat\"));");
+        sb.AppendLine($"{ind}else errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"InvalidFormat\"));");
     }
 
     /// <summary>Merges a nested ParseResult into the accumulator, redacting under PII.</summary>
@@ -413,7 +413,7 @@ public static class ParserEmitter
     {
         var t = ctr.Next();
         var elemCs = registry.Render(elem);
-        sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.AsList({rawExpr}, out var __list{t})) errors.Add(new ParseError({pathExpr}, \"InvalidFormat\"));");
+        sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.AsList({rawExpr}, out var __list{t})) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"InvalidFormat\"));");
         sb.AppendLine($"{ind}else");
         sb.AppendLine($"{ind}{{");
         sb.AppendLine($"{ind}    var __acc{t} = new List<{elemCs}>();");
@@ -432,7 +432,7 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        }}");
         sb.AppendLine($"{ind}        if (__elemOk{t}) __acc{t}.Add(__elem{t}); else __listOk{t} = false;");
         sb.AppendLine($"{ind}    }}");
-        sb.AppendLine($"{ind}    if (__listOk{t}) {{ {assignTo} = TrulicList.Of(__acc{t}.ToArray()); {okFlag} = true; }}");
+        sb.AppendLine($"{ind}    if (__listOk{t}) {{ {assignTo} = {EmittedTypeNames.TrulicList}.Of(__acc{t}.ToArray()); {okFlag} = true; }}");
         sb.AppendLine($"{ind}}}");
     }
 
@@ -443,7 +443,7 @@ public static class ParserEmitter
         var t = ctr.Next();
         var keyCs = registry.Render(keyType);
         var valCs = registry.Render(valType);
-        sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.AsMap({rawExpr}, out var __srcMap{t})) errors.Add(new ParseError({pathExpr}, \"InvalidFormat\"));");
+        sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.AsMap({rawExpr}, out var __srcMap{t})) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"InvalidFormat\"));");
         sb.AppendLine($"{ind}else");
         sb.AppendLine($"{ind}{{");
         sb.AppendLine($"{ind}    var __pairs{t} = new List<KeyValuePair<{keyCs}, {valCs}>>();");
@@ -466,7 +466,7 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        }}");
         sb.AppendLine($"{ind}        if (__keyOk{t} && __valOk{t}) __pairs{t}.Add(new KeyValuePair<{keyCs}, {valCs}>(__key{t}, __val{t})); else __mapOk{t} = false;");
         sb.AppendLine($"{ind}    }}");
-        sb.AppendLine($"{ind}    if (__mapOk{t}) {{ var __mb{t} = TrulicMap.Empty<{keyCs}, {valCs}>(); foreach (var __p{t} in __pairs{t}) __mb{t} = __mb{t}.Set(__p{t}.Key, __p{t}.Value); {assignTo} = __mb{t}; {okFlag} = true; }}");
+        sb.AppendLine($"{ind}    if (__mapOk{t}) {{ var __mb{t} = {EmittedTypeNames.TrulicMap}.Empty<{keyCs}, {valCs}>(); foreach (var __p{t} in __pairs{t}) __mb{t} = __mb{t}.Set(__p{t}.Key, __p{t}.Value); {assignTo} = __mb{t}; {okFlag} = true; }}");
         sb.AppendLine($"{ind}}}");
     }
 
@@ -518,9 +518,9 @@ public static class ParserEmitter
         {
             expr = tryMethod == InstantTryMethod
                 ? $"(__o, __p, __d) => {EmittedTypeNames.ParseSupportClass}.{tryMethod}(__o, out var __sv, out var __sc) "
-                    + $"? ParseResult.Success<{cs}>(__sv) : ParseResult.Failure<{cs}>(new ParseError(__p, __sc))"
+                    + $"? {EmittedTypeNames.ParseResult}.Success<{cs}>(__sv) : {EmittedTypeNames.ParseResult}.Failure<{cs}>(new {EmittedTypeNames.ParseError}(__p, __sc))"
                 : $"(__o, __p, __d) => {EmittedTypeNames.ParseSupportClass}.{tryMethod}(__o, out var __sv) "
-                    + $"? ParseResult.Success<{cs}>(__sv) : ParseResult.Failure<{cs}>(new ParseError(__p, \"InvalidFormat\"))";
+                    + $"? {EmittedTypeNames.ParseResult}.Success<{cs}>(__sv) : {EmittedTypeNames.ParseResult}.Failure<{cs}>(new {EmittedTypeNames.ParseError}(__p, \"InvalidFormat\"))";
             return true;
         }
         expr = "";
@@ -539,20 +539,20 @@ public static class ParserEmitter
         var tpSet = new HashSet<string>(decl.TypeParams, StringComparer.Ordinal);
 
         var delegateParams = string.Concat(decl.TypeParams
-            .Select(tp => $", Func<object?, string, bool, ParseResult<{tp}>> {DelegateName(tp)}"));
+            .Select(tp => $", Func<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
         var delegateArgs = string.Concat(decl.TypeParams.Select(tp => $", {DelegateName(tp)}"));
         var available = string.Join(", ", decl.Variants.Select(v => v.Name));
 
         var sb = new StringBuilder();
-        sb.AppendLine($"    public static ParseResult<{resultType}> Parse(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
-        sb.AppendLine($"    public static ParseResult<{resultType}> ParseDraft(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> ParseDraft(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
         sb.AppendLine();
-        sb.AppendLine($"    internal static ParseResult<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
+        sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
         sb.AppendLine("    {");
-        sb.AppendLine("        var errors = new List<ParseError>();");
-        sb.AppendLine($"        if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out var map)) {{ errors.Add(new ParseError(path, \"InvalidFormat\")); return ParseResult.Failure<{resultType}>(errors); }}");
+        sb.AppendLine($"        var errors = new List<{EmittedTypeNames.ParseError}>();");
+        sb.AppendLine($"        if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out var map)) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
         sb.AppendLine($"        if (!map.TryGetValue({Quote(UnionTag)}, out var __tagObj) || __tagObj is not string __tag)");
-        sb.AppendLine($"        {{ errors.Add(new ParseError(path, \"UnknownUnionTag\", null, new Dictionary<string, string> {{ [\"availableTags\"] = {Quote(available)} }})); return ParseResult.Failure<{resultType}>(errors); }}");
+        sb.AppendLine($"        {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownUnionTag\", null, new Dictionary<string, string> {{ [\"availableTags\"] = {Quote(available)} }})); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
         sb.AppendLine("        switch (__tag)");
         sb.AppendLine("        {");
         foreach (var variant in decl.Variants)
@@ -561,7 +561,7 @@ public static class ParserEmitter
             sb.AppendLine("            {");
             if (variant.Fields.Count == 0)
             {
-                sb.AppendLine($"                return ParseResult.Success<{resultType}>({name}{tpDecl}.{variant.Name});");
+                sb.AppendLine($"                return {EmittedTypeNames.ParseResult}.Success<{resultType}>({name}{tpDecl}.{variant.Name});");
             }
             else
             {
@@ -587,14 +587,14 @@ public static class ParserEmitter
                         // absent ≡ None, #379), not MissingRequired.
                         var fInner = registry.Render(f.Type.TypeArgs[0]);
                         sb.AppendLine($"                map.TryGetValue({Quote(f.Name)}, out var __raw_{f.Name});");
-                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = Option.None<{fInner}>(); }}");
+                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = {EmittedTypeNames.Option}.None<{fInner}>(); }}");
                     }
                     else
                     {
                         // Required variant field: an explicit null is reported even
                         // in draft; a genuinely absent field is deferred (#379).
                         sb.AppendLine($"                var __present_{f.Name} = map.TryGetValue({Quote(f.Name)}, out var __raw_{f.Name});");
-                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft || __present_{f.Name}) errors.Add(new ParseError({fPath}, \"MissingRequired\")); }}");
+                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
                     }
                     sb.AppendLine("                else");
                     sb.AppendLine("                {");
@@ -602,13 +602,13 @@ public static class ParserEmitter
                     sb.AppendLine("                }");
                 }
                 var ctorArgs = string.Join(", ", variant.Fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
-                sb.AppendLine($"                return errors.Count == 0 ? ParseResult.Success<{resultType}>({name}{tpDecl}.{variant.Name}({ctorArgs})) : ParseResult.Failure<{resultType}>(errors);");
+                sb.AppendLine($"                return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>({name}{tpDecl}.{variant.Name}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
             }
             sb.AppendLine("            }");
         }
         sb.AppendLine("            default:");
-        sb.AppendLine($"                errors.Add(new ParseError(path, \"UnknownUnionTag\", null, new Dictionary<string, string> {{ [\"availableTags\"] = {Quote(available)} }}));");
-        sb.AppendLine($"                return ParseResult.Failure<{resultType}>(errors);");
+        sb.AppendLine($"                errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownUnionTag\", null, new Dictionary<string, string> {{ [\"availableTags\"] = {Quote(available)} }}));");
+        sb.AppendLine($"                return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
         return sb.ToString();
@@ -736,7 +736,7 @@ public static class ParserEmitter
                 }
             }
             sb.AppendLine($"{ind}var __bv = {callTarget}.ParseAt({rawExpr}, path, draft{elemArgs});");
-            sb.AppendLine($"{ind}if (!__bv.IsSuccess) {{ foreach (var __e in __bv.Errors) errors.Add(__e); return ParseResult.Failure<{resultTypeName}>(errors); }}");
+            sb.AppendLine($"{ind}if (!__bv.IsSuccess) {{ foreach (var __e in __bv.Errors) errors.Add(__e); return {EmittedTypeNames.ParseResult}.Failure<{resultTypeName}>(errors); }}");
             sb.AppendLine($"{ind}var {assignTo} = __bv.Value;");
             return;
         }
@@ -764,7 +764,7 @@ public static class ParserEmitter
             EmitParseValue(sb, ind, rawExpr, "path", baseType, assignTo,
                 registry, new HashSet<string>(StringComparer.Ordinal), redact: false, "__covok", new Ctr());
             // EmitParseValue already accumulated the specific element/format errors.
-            sb.AppendLine($"{ind}if (!__covok) return ParseResult.Failure<{resultTypeName}>(errors);");
+            sb.AppendLine($"{ind}if (!__covok) return {EmittedTypeNames.ParseResult}.Failure<{resultTypeName}>(errors);");
             return;
         }
         var ct = registry.Render(baseType);
@@ -786,7 +786,7 @@ public static class ParserEmitter
             "Date" => ("TryDateOnly", "System.DateOnly"),
             "Time" => ("TryTimeOnly", "System.TimeOnly"),
             "Duration" => ("TryDuration", "System.TimeSpan"),
-            "Bytes" => ("TryBytes", "TrulicBytes"),
+            "Bytes" => ("TryBytes", EmittedTypeNames.TrulicBytes),
             _ => ("", ""),
         };
         return tryMethod.Length > 0;
@@ -808,9 +808,9 @@ public static class ParserEmitter
         if (elem.TypeArgs.Count == 1 && registry.IsBuiltIn(elem, "Option"))
         {
             var innerCs = registry.Render(elem.TypeArgs[0]);
-            return $" {{ {assignTo} = Option.None<{innerCs}>(); {okFlag} = true; }}";
+            return $" {{ {assignTo} = {EmittedTypeNames.Option}.None<{innerCs}>(); {okFlag} = true; }}";
         }
-        return $" errors.Add(new ParseError({pathVar}, \"MissingRequired\"));";
+        return $" errors.Add(new {EmittedTypeNames.ParseError}({pathVar}, \"MissingRequired\"));";
     }
 
     private static string DelegateName(string typeParam) => "__parse_" + typeParam;
@@ -833,7 +833,7 @@ public static class ParserEmitter
             internal static string Index(string path, int i) => path + "[" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
             internal static string Key(string path, string key) => path + "[\"" + key.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]";
 
-            internal static ParseError Redact(ParseError e) => new ParseError(e.Path, e.Code);
+            internal static {{EmittedTypeNames.ParseError}} Redact({{EmittedTypeNames.ParseError}} e) => new {{EmittedTypeNames.ParseError}}(e.Path, e.Code);
 
             internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
                 new System.Collections.Generic.Dictionary<string, string>
@@ -922,7 +922,7 @@ public static class ParserEmitter
             // normalized and is InvalidFormat, never an unnormalized admit.
             internal static bool TryString(object? raw, out string value)
             {
-                if (Unwrap(raw) is string s && TrulicString.TryNfc(s, out var normalized)) { value = normalized; return true; }
+                if (Unwrap(raw) is string s && {{EmittedTypeNames.TrulicString}}.TryNfc(s, out var normalized)) { value = normalized; return true; }
                 value = ""; return false;
             }
 
@@ -1020,7 +1020,7 @@ public static class ParserEmitter
             {
                 raw = Unwrap(raw);
                 if (raw is System.TimeSpan t) { value = t; return true; }
-                if (raw is string s) return Trulic.Runtime.TrulicDuration.TryParse(s, out value);
+                if (raw is string s) return {{EmittedTypeNames.TrulicDuration}}.TryParse(s, out value);
                 value = default; return false;
             }
 
@@ -1132,18 +1132,18 @@ public static class ParserEmitter
 
         """;
 
-    private const string SupportClassTail = """
-            internal static bool TryBytes(object? raw, out TrulicBytes value)
+    private static readonly string SupportClassTail = $$"""
+            internal static bool TryBytes(object? raw, out {{EmittedTypeNames.TrulicBytes}} value)
             {
                 raw = Unwrap(raw);
-                if (raw is TrulicBytes tb) { value = tb; return true; }
-                if (raw is byte[] b) { value = TrulicBytes.From(b); return true; }
+                if (raw is {{EmittedTypeNames.TrulicBytes}} tb) { value = tb; return true; }
+                if (raw is byte[] b) { value = {{EmittedTypeNames.TrulicBytes}}.From(b); return true; }
                 if (raw is string s)
                 {
-                    try { value = TrulicBytes.From(System.Convert.FromBase64String(s)); return true; }
+                    try { value = {{EmittedTypeNames.TrulicBytes}}.From(System.Convert.FromBase64String(s)); return true; }
                     catch (System.FormatException) { }
                 }
-                value = TrulicBytes.Empty; return false;
+                value = {{EmittedTypeNames.TrulicBytes}}.Empty; return false;
             }
         }
         """;

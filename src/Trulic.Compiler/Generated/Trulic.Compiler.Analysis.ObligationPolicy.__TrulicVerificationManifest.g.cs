@@ -16,9 +16,9 @@ internal static class __TrulicVerificationManifest
     /// against (ADR-0029).</summary>
     public const string ZoneDataVersion = "2025b";
 
-    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]
+    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.VerifyEntry> VerifyEntries = new global::Trulic.Runtime.Verification.VerifyEntry[]
     {
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TccScaledTraces_Scaling_thresholds_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 27,
@@ -27,7 +27,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 14982638908564234181UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.TccScaledTraces(1);
@@ -44,11 +44,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TccScaledTraces_Scaling_thresholds_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 28,
@@ -57,7 +57,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 14982638908564234181UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.TccScaledTraces(4);
@@ -74,11 +74,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TccScaledTraces_Scaling_thresholds_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 29,
@@ -87,7 +87,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 14982638908564234181UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.TccScaledTraces(5);
@@ -104,11 +104,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TccScaledTraces_Scaling_thresholds_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 30,
@@ -117,7 +117,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 14982638908564234181UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.TccScaledTraces(8);
@@ -134,11 +134,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TccScaledTraces_Scaling_thresholds_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 31,
@@ -147,7 +147,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 14982638908564234181UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.TccScaledTraces(9);
@@ -164,11 +164,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 44,
@@ -177,7 +177,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 6640738278023463053UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.RequiredTraces(1, false, 0);
@@ -194,11 +194,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 45,
@@ -207,7 +207,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 6640738278023463053UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.RequiredTraces(5, false, 0);
@@ -224,11 +224,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 46,
@@ -237,7 +237,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 6640738278023463053UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.RequiredTraces(1, true, 3);
@@ -254,11 +254,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 47,
@@ -267,7 +267,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 6640738278023463053UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.RequiredTraces(6, true, 1);
@@ -284,11 +284,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 48,
@@ -297,7 +297,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 6640738278023463053UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.RequiredTraces(5, true, 7);
@@ -314,11 +314,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 49,
@@ -327,7 +327,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 6640738278023463053UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.RequiredTraces(9, true, 3);
@@ -344,11 +344,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeHappyPaths_Obligation_outcomes_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 71,
@@ -357,7 +357,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 14362254151972863560UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(0, 1);
@@ -374,11 +374,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeHappyPaths_Obligation_outcomes_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 72,
@@ -387,7 +387,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 14362254151972863560UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(1, 2);
@@ -404,11 +404,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeHappyPaths_Obligation_outcomes_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 73,
@@ -417,7 +417,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 14362254151972863560UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(2, 2);
@@ -434,11 +434,11 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
-        new VerifyEntry(
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "JudgeHappyPaths_Obligation_outcomes_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 74,
@@ -447,7 +447,7 @@ internal static class __TrulicVerificationManifest
             LogicHash: 14362254151972863560UL,
             Run: ctx =>
             {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
                     var __result = ObligationPolicyFunctions.JudgeHappyPaths(3, 2);
@@ -464,13 +464,13 @@ internal static class __TrulicVerificationManifest
                 }
                 finally
                 {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
     };
 
-    public static readonly System.Collections.Generic.IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
+    public static readonly System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]
     {
     };
 }

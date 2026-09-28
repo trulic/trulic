@@ -116,15 +116,15 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
     public static readonly MutationContract ReplaceWithHead = new Variants.ReplaceWithHead();
     public static readonly MutationContract ReverseResult = new Variants.ReverseResult();
 
-    public static ParseResult<MutationContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<MutationContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<MutationContract> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<MutationContract> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<MutationContract> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<MutationContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<MutationContract>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReplaceWithHead, ReverseResult" })); return ParseResult.Failure<MutationContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReplaceWithHead, ReverseResult" })); return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors); }
         switch (__tag)
         {
             case "ReplaceMember":
@@ -132,29 +132,29 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
                 var __vp = __TrulicParseSupport.Combine(path, "ReplaceMember");
                 string Name = default!;
                 var __present_Name = map.TryGetValue("Name", out var __raw_Name);
-                if (__raw_Name is null) { if (!draft || __present_Name) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Name"), "MissingRequired")); }
+                if (__raw_Name is null) { if (!draft || __present_Name) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Name"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Name, out var __v_0)) { Name = __v_0; _ = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Name"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Name)));
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Name"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Name)));
                 }
-                return errors.Count == 0 ? ParseResult.Success<MutationContract>(MutationContract.ReplaceMember(Name)) : ParseResult.Failure<MutationContract>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<MutationContract>(MutationContract.ReplaceMember(Name)) : global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors);
             }
             case "ReplaceWithReceiver":
             {
-                return ParseResult.Success<MutationContract>(MutationContract.ReplaceWithReceiver);
+                return global::Trulic.Runtime.ParseResult.Success<MutationContract>(MutationContract.ReplaceWithReceiver);
             }
             case "ReplaceWithHead":
             {
-                return ParseResult.Success<MutationContract>(MutationContract.ReplaceWithHead);
+                return global::Trulic.Runtime.ParseResult.Success<MutationContract>(MutationContract.ReplaceWithHead);
             }
             case "ReverseResult":
             {
-                return ParseResult.Success<MutationContract>(MutationContract.ReverseResult);
+                return global::Trulic.Runtime.ParseResult.Success<MutationContract>(MutationContract.ReverseResult);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReplaceWithHead, ReverseResult" }));
-                return ParseResult.Failure<MutationContract>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReplaceWithHead, ReverseResult" }));
+                return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors);
         }
     }
 }

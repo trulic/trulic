@@ -83,32 +83,32 @@ public abstract record LiteralPatternFit : global::System.IComparable<LiteralPat
     public static readonly LiteralPatternFit Incompatible = new Variants.Incompatible();
     public static readonly LiteralPatternFit Undetermined = new Variants.Undetermined();
 
-    public static ParseResult<LiteralPatternFit> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<LiteralPatternFit> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+    public static global::Trulic.Runtime.ParseResult<LiteralPatternFit> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<LiteralPatternFit> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
-    internal static ParseResult<LiteralPatternFit> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<LiteralPatternFit> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<LiteralPatternFit>(errors); }
+        var errors = new List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<LiteralPatternFit>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Compatible, Incompatible, Undetermined" })); return ParseResult.Failure<LiteralPatternFit>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Compatible, Incompatible, Undetermined" })); return global::Trulic.Runtime.ParseResult.Failure<LiteralPatternFit>(errors); }
         switch (__tag)
         {
             case "Compatible":
             {
-                return ParseResult.Success<LiteralPatternFit>(LiteralPatternFit.Compatible);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralPatternFit>(LiteralPatternFit.Compatible);
             }
             case "Incompatible":
             {
-                return ParseResult.Success<LiteralPatternFit>(LiteralPatternFit.Incompatible);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralPatternFit>(LiteralPatternFit.Incompatible);
             }
             case "Undetermined":
             {
-                return ParseResult.Success<LiteralPatternFit>(LiteralPatternFit.Undetermined);
+                return global::Trulic.Runtime.ParseResult.Success<LiteralPatternFit>(LiteralPatternFit.Undetermined);
             }
             default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Compatible, Incompatible, Undetermined" }));
-                return ParseResult.Failure<LiteralPatternFit>(errors);
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Compatible, Incompatible, Undetermined" }));
+                return global::Trulic.Runtime.ParseResult.Failure<LiteralPatternFit>(errors);
         }
     }
 }
