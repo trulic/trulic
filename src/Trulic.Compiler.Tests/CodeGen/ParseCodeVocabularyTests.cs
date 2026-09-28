@@ -53,7 +53,7 @@ public class ParseCodeVocabularyTests
     {
         var field = typeof(CheckFailureDescriptor).GetField(
             "StandardCodes", BindingFlags.NonPublic | BindingFlags.Static)
-            ?? throw new InvalidOperationException(
+            ?? throw new global::System.InvalidOperationException(
                 "CheckFailureDescriptor.StandardCodes not found — it was renamed or removed, and this "
                 + "test can no longer read the compiler's side of the contract.");
 

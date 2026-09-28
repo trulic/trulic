@@ -250,7 +250,7 @@ public class RootSubjectMembersExhaustivenessTests
             return Array.CreateInstance(elementType, 0);
         }
 
-        throw new InvalidOperationException(
+        throw new global::System.InvalidOperationException(
             $"AST instance builder has no rule for parameter type {type}. "
             + "Extend BuildValue to cover it.");
     }

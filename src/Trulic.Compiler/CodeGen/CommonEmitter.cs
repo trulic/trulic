@@ -34,6 +34,22 @@ public static class CommonEmitter
         _qualifyCurrentModuleTypes = qualifyCurrentModuleTypes;
     }
 
+    internal static void ClearEmissionContext()
+    {
+        _typeAnalysis = null;
+        _typeNamespaces = null;
+        _qualifyCurrentModuleTypes = false;
+        _tagTypeNames = null;
+        _namesOwnedInCSharp = null;
+    }
+
+    internal static bool EmissionContextCleared =>
+        _typeAnalysis is null &&
+        _typeNamespaces is null &&
+        !_qualifyCurrentModuleTypes &&
+        _tagTypeNames is null &&
+        _namesOwnedInCSharp is null;
+
     /// <summary>
     /// Attribute stamped on every emitted type so IL-level coverage tools
     /// (dotnet-coverage, coverlet, VS) leave generated code out of an
@@ -386,6 +402,12 @@ public static class CommonEmitter
 
     /// <summary>Emits a type head resolved in the current module scope.</summary>
     internal static string ResolveTypeName(string name) => ResolveType(TypeRef.Simple(name));
+
+    internal static TypeRef? ResolveMemberType(TypeRef ownerType, string memberName)
+    {
+        var owner = _typeAnalysis?.BindType(ownerType);
+        return owner is null ? null : _typeAnalysis!.MemberTypeOf(owner, memberName)?.Type;
+    }
 
     /// <summary>Emits a declaration whose binder-owned module identity is known.</summary>
     internal static string ResolveDeclaredTypeName(string moduleName, string name)
@@ -766,17 +788,13 @@ public static class CommonEmitter
     /// <summary>Standard using directives for generated files.</summary>
     public static string EmitUsings() =>
         """
-        using System;
-        using System.Collections.Generic;
-        using System.Collections.Immutable;
         using System.Linq;
         using Trulic.Runtime;
         """;
 
     /// <summary>
     /// Wraps source in a file-scoped namespace. <paramref name="importedNamespaces"/>
-    /// adds a <c>using</c> directive per imported module so cross-module types
-    /// and the imported <c><![CDATA[<Module>Functions]]></c> classes resolve.
+    /// adds an explicitly requested namespace import.
     /// The <c>&lt;auto-generated/&gt;</c> header marks the file as generated so
     /// the host compiler suppresses analyzer diagnostics on it (e.g. CS8019 for
     /// an import <c>using</c> a given file happens not to reference).

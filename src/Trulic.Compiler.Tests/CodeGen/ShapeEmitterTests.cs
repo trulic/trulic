@@ -118,7 +118,7 @@ public class ShapeEmitterTests
             }
             """);
 
-        Assert.Contains("Option<DateTimeOffset> UpdatedAt", code);
+        Assert.Contains("global::Trulic.Runtime.Option<global::System.DateTimeOffset> UpdatedAt", code);
     }
 
     [Fact]

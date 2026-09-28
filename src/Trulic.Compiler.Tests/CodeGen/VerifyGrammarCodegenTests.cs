@@ -76,5 +76,6 @@ public class VerifyGrammarCodegenTests
         // The pipeline owns the ThreadStatic construct/variant registries and
         // releases the module AST they hold once emission finishes.
         Assert.True(ExpressionEmitter.RegistriesCleared);
+        Assert.True(CommonEmitter.EmissionContextCleared);
     }
 }

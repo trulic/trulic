@@ -396,7 +396,7 @@ public class TransitionEmitterTests
 
         // ADR-0011 (#452): a required, non-nullable host-supplied parameter —
         // no injected default, no nullable-optional shape, no __cap_ local.
-        Assert.Contains("DateTimeOffset moment", code);
+        Assert.Contains("global::System.DateTimeOffset moment", code);
         Assert.DoesNotContain("moment = null", code);
         Assert.DoesNotContain("??", code);
         Assert.DoesNotContain("__cap_", code);

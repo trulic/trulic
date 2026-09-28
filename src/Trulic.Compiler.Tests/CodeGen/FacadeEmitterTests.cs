@@ -150,8 +150,8 @@ public class FacadeEmitterTests
         Assert.NotNull(result);
         // ADR-0011 (#452): capabilities are required, non-nullable host-supplied
         // parameters — the facade forwards them verbatim, no default injected.
-        Assert.Contains("DateTimeOffset moment", result);
-        Assert.Contains("Guid causeId", result);
+        Assert.Contains("global::System.DateTimeOffset moment", result);
+        Assert.Contains("global::System.Guid causeId", result);
         Assert.DoesNotContain("DateTimeOffset? moment", result);
         Assert.DoesNotContain("Guid? causeId", result);
         Assert.DoesNotContain("= null", result);

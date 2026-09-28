@@ -145,13 +145,12 @@ public static class CSharpEmitter
         ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
         var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
                 module, allModules, lookupForNamespaces)
-            .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl or TraitDecl)
+            .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)
             .GroupBy(entry => entry.Decl switch
             {
                 TypeAliasDecl alias => alias.Name,
                 ShapeDecl shape => shape.Name,
                 EntityDecl entity => entity.Name,
-                TraitDecl trait => trait.Name,
                 _ => string.Empty,
             }, StringComparer.Ordinal)
             .ToDictionary(
@@ -352,7 +351,7 @@ public static class CSharpEmitter
         foreach (var decl in shapes)
         {
             var sb = new StringBuilder();
-            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name)));
+            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name), emitContext));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -376,7 +375,7 @@ public static class CSharpEmitter
 
             var sb = new StringBuilder();
             sb.Append(EntityEmitter.Emit(
-                decl, identityFields, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name)));
+                decl, identityFields, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name), emitContext));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -591,7 +590,7 @@ public static class CSharpEmitter
             // share a last path segment (and therefore emit a
             // `<ShortName>Functions` class of the same simple name) — and
             // still correct when a namespace prefix moves the module (#306).
-            var functionsClass = $"{EmitNamespaceResolver.Resolve(source, config)}.{EmittedTypeNames.FunctionsClass(import.ModulePath)}";
+            var functionsClass = $"global::{EmitNamespaceResolver.Resolve(source, config)}.{EmittedTypeNames.FunctionsClass(import.ModulePath)}";
             // The same spellings the symbol table binds, from the same owner.
             // A qualifier the analyzer resolves and the emitter does not is a
             // program `compile check` accepts and no C# compiler does:

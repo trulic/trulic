@@ -60,7 +60,7 @@ public class FunctionEmitterTests
 
         // ADR-0011 (#452): a required, non-nullable host-supplied parameter —
         // codegen manufactures no default (no `= null`, no `?? UtcNow`).
-        Assert.Contains("DateTimeOffset moment", code);
+        Assert.Contains("global::System.DateTimeOffset moment", code);
         Assert.DoesNotContain("DateTimeOffset? moment", code);
         Assert.DoesNotContain("= null", code);
         Assert.DoesNotContain("UtcNow", code);
@@ -83,7 +83,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("DateTimeOffset moment", code);
+        Assert.Contains("global::System.DateTimeOffset moment", code);
         Assert.Contains("= moment;", code);
         Assert.DoesNotContain("__cap_", code);
         Assert.DoesNotContain("= Moment;", code);
@@ -101,7 +101,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("Guid causeId", code);
+        Assert.Contains("global::System.Guid causeId", code);
         Assert.DoesNotContain("Guid? causeId", code);
         Assert.DoesNotContain("NewGuid", code);
         Assert.DoesNotContain("__cap_", code);
@@ -130,7 +130,7 @@ public class FunctionEmitterTests
         Assert.Contains("public static global::Trulic.Runtime.DomainOutcome<string> Process(", code);
         // Intents are stored as the marker base so future intent kinds
         // share the same bag without changing this declaration.
-        Assert.Contains("var __intents = new List<global::Trulic.Runtime.IDomainIntent>()", code);
+        Assert.Contains("var __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>()", code);
         // Final return wraps result + intents into the outcome record.
         Assert.Contains("return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);", code);
     }
@@ -161,7 +161,7 @@ public class FunctionEmitterTests
         // Rejecting + emitting nests as Result<DomainOutcome<T>, E> so the
         // reject branch carries no intents at all.
         Assert.Contains("public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, MyError> Process(", code);
-        Assert.Contains("var __intents = new List<global::Trulic.Runtime.IDomainIntent>()", code);
+        Assert.Contains("var __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>()", code);
         // Success path wraps Value into a DomainOutcome that includes intents;
         // error path passes the error through unchanged with no intent bag.
         Assert.Contains("global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.DomainOutcome<string>, MyError>(new global::Trulic.Runtime.DomainOutcome<string>(__result.Value, __intents))", code);
@@ -435,7 +435,7 @@ public class FunctionEmitterTests
             """);
 
         Assert.Contains("public static global::Trulic.Runtime.DomainOutcome<string> Process(", code);
-        Assert.Contains("var __intents = new List<global::Trulic.Runtime.IDomainIntent>()", code);
+        Assert.Contains("var __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>()", code);
     }
 
     [Fact]
@@ -451,7 +451,7 @@ public class FunctionEmitterTests
             """);
 
         // ADR-0011: required, non-nullable, in declaration order.
-        Assert.Contains("DateTimeOffset moment, Guid causeId", code);
+        Assert.Contains("global::System.DateTimeOffset moment, global::System.Guid causeId", code);
         Assert.DoesNotContain("= null", code);
     }
 
@@ -518,12 +518,12 @@ public class FunctionEmitterTests
             """);
 
         Assert.Contains("this Order order", code);
-        Assert.Contains("DateTimeOffset moment", code);
-        Assert.Contains("Guid causeId", code);
+        Assert.Contains("global::System.DateTimeOffset moment", code);
+        Assert.Contains("global::System.Guid causeId", code);
 
         // Receiver must come before any capability param in the signature.
         var thisIndex = code.IndexOf("this Order order", StringComparison.Ordinal);
-        var momentIndex = code.IndexOf("DateTimeOffset moment", StringComparison.Ordinal);
+        var momentIndex = code.IndexOf("global::System.DateTimeOffset moment", StringComparison.Ordinal);
         Assert.True(
             thisIndex >= 0 && momentIndex >= 0 && thisIndex < momentIndex,
             $"Expected `this` receiver before capability param; got thisIndex={thisIndex}, momentIndex={momentIndex}");
@@ -757,7 +757,7 @@ public class FunctionEmitterTests
             """);
 
         Assert.DoesNotContain("return throw", code);
-        Assert.Contains("throw new InvalidOperationException", code);
+        Assert.Contains("throw new global::System.InvalidOperationException", code);
     }
 
     // =========================================================================

@@ -134,6 +134,25 @@ public class CodeGenCompilationTests
             """);
     }
 
+    [Fact]
+    public void ClosedGenericConstructor_SubstitutesFieldTypesBeforeLiteralCoercion()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.ClosedConstructor
+            shape Carrier<T, U> {
+              Items: List<T>
+              Other: U
+            }
+            pure Build(): Carrier<Integer, String>
+              verify "builds" {
+                () == Carrier<Integer, String> { Items: [5, 8], Other: "nested" }
+              }
+            {
+              return Carrier<Integer, String> { Items: [5, 8], Other: "nested" };
+            }
+            """);
+    }
+
     /// <summary>
     /// #399 case 1 — the type-agnostic check the TRULIC2089 message cites as
     /// allowed (`.length` on a `List&lt;T&gt;` field, result T-free) must pass

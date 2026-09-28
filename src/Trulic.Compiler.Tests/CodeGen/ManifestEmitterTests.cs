@@ -88,7 +88,8 @@ public class ManifestEmitterTests
             """);
 
         Assert.Contains("namespace Test.V.Verification;", code);
-        Assert.Contains("using Test.V;", code);
+        Assert.DoesNotContain("using Test.V;", code);
+        Assert.Contains("global::Test.V.VFunctions.Double", code);
     }
 
     [Fact]
@@ -115,7 +116,8 @@ public class ManifestEmitterTests
                 .Select(o => o.SourceText));
 
         Assert.Contains("namespace Acme.Domain.Test.V.Verification;", code);
-        Assert.Contains("using Acme.Domain.Test.V;", code);
+        Assert.DoesNotContain("using Acme.Domain.Test.V;", code);
+        Assert.Contains("global::Acme.Domain.Test.V.VFunctions.Double", code);
         Assert.DoesNotContain("namespace Test.V.Verification;", code);
         Assert.DoesNotContain("using Test.V;", code);
         // Domain identity is untouched by the emit namespace: the runtime

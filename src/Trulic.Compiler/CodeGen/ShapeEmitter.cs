@@ -17,8 +17,13 @@ public static class ShapeEmitter
     /// read like the source (and match the Markdown/JSON doc artifacts, rendered
     /// from the un-rewritten AST). Defaults to the declaration's own checks.
     /// </param>
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyList<CheckClause>? docChecks = null)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyList<CheckClause>? docChecks = null, EmitContext? context = null)
     {
+        context ??= new EmitContext(
+            traits is null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : new HashSet<string>(traits.Select(t => t.Name), StringComparer.Ordinal),
+            tagDecls ?? new Dictionary<string, TagDecl>());
         var sb = new StringBuilder();
         var name = decl.Name;
         var typeParamStr = decl.TypeParams.Count > 0
@@ -34,7 +39,7 @@ public static class ShapeEmitter
             }));
 
         // Base types (traits)
-        var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t)).ToList();
+        var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t, context)).ToList();
         baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
         var baseClause = baseTypes.Count > 0
             ? $" : {string.Join(", ", baseTypes)}"
@@ -54,7 +59,7 @@ public static class ShapeEmitter
         EmitComparison(sb, name + typeParamStr, decl.Fields);
 
         // Explicit interface implementations for aliased trait fields
-        EmitAliasedTraitFields(sb, decl, traits);
+        EmitAliasedTraitFields(sb, decl, traits, context);
 
         // Validate method
         if (decl.Checks.Count > 0)
@@ -116,7 +121,7 @@ public static class ShapeEmitter
     ];
 
     private static void EmitAliasedTraitFields(
-        StringBuilder sb, ShapeDecl decl, IReadOnlyList<TraitDecl>? traits)
+        StringBuilder sb, ShapeDecl decl, IReadOnlyList<TraitDecl>? traits, EmitContext context)
     {
         if (traits is null || decl.ImplementBlocks.Count == 0)
             return;
@@ -141,7 +146,7 @@ public static class ShapeEmitter
                     string.Equals(t.Name, impl.TraitName, StringComparison.Ordinal));
                 var traitName = traitType is null
                     ? EmittedTypeNames.ForTrait(impl.TraitName)
-                    : CommonEmitter.ResolveType(traitType);
+                    : CommonEmitter.ResolveType(traitType, context);
                 sb.AppendLine($"    {csharpType} {traitName}.{mapping.TraitField} => {sourcePath};");
             }
         }

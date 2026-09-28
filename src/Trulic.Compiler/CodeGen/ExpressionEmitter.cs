@@ -3274,7 +3274,8 @@ public static class ExpressionEmitter
             // list literal against `Bytes`/`List<T>` or a date/uuid string
             // literal compiles instead of failing in Roslyn.
             var fieldType = a.Path.Count == 1
-                ? LookupFieldType(ctor.Type.Name, a.Path[0])
+                ? CommonEmitter.ResolveMemberType(ctor.Type, a.Path[0])
+                    ?? LookupFieldType(ctor.Type.Name, a.Path[0])
                 : null;
             return $"{path}: {EmitCoerced(a.Value, fieldType)}";
         });

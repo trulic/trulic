@@ -115,7 +115,7 @@ public static class ProjectionEmitter
     private static void EmitReplay(
         StringBuilder sb, string stateType, string eventType, string? errorType, string stepType)
     {
-        sb.AppendLine($"    public static {stepType} Replay({stateType} state, IEnumerable<{eventType}> events)");
+        sb.AppendLine($"    public static {stepType} Replay({stateType} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events)");
         sb.AppendLine("    {");
         sb.AppendLine($"        if (events is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(events));");
         sb.AppendLine($"        var __state = state;");
@@ -137,7 +137,7 @@ public static class ProjectionEmitter
         }
         sb.AppendLine("    }");
         sb.AppendLine();
-        sb.AppendLine($"    public static {stepType} Replay(IEnumerable<{eventType}> events) => Replay(Initial, events);");
+        sb.AppendLine($"    public static {stepType} Replay({EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events) => Replay(Initial, events);");
     }
 
     private static string EmitInitArgs(string stateTypeName, Block initBlock)

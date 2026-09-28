@@ -12,11 +12,11 @@ public class CommonEmitterTests
     [InlineData("Decimal", "decimal")]
     [InlineData("String", "string")]
     [InlineData("Boolean", "bool")]
-    [InlineData("Uuid", "Guid")]
-    [InlineData("Instant", "DateTimeOffset")]
-    [InlineData("DateTime", "System.DateTime")]
-    [InlineData("Date", "DateOnly")]
-    [InlineData("Time", "TimeOnly")]
+    [InlineData("Uuid", "global::System.Guid")]
+    [InlineData("Instant", "global::System.DateTimeOffset")]
+    [InlineData("DateTime", "global::System.DateTime")]
+    [InlineData("Date", "global::System.DateOnly")]
+    [InlineData("Time", "global::System.TimeOnly")]
     [InlineData("Void", "void")]
     [InlineData("Bytes", "global::Trulic.Runtime.TrulicBytes")]
     public void MapType_MapsBuiltinTypes(string trulicType, string expectedCSharp)
@@ -49,7 +49,7 @@ public class CommonEmitterTests
     public void ResolveType_OptionOfT_UsesOption()
     {
         var typeRef = new TypeRef("Option", [TypeRef.Simple("Instant")], new SourceLocation(0, 0));
-        Assert.Equal("global::Trulic.Runtime.Option<DateTimeOffset>", CommonEmitter.ResolveType(typeRef));
+        Assert.Equal("global::Trulic.Runtime.Option<global::System.DateTimeOffset>", CommonEmitter.ResolveType(typeRef));
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public class CommonEmitterTests
         var inner = new TypeRef("Option", [TypeRef.Simple("Instant")], new SourceLocation(0, 0));
         var outer = new TypeRef("List", [inner], new SourceLocation(0, 0));
         Assert.Equal(
-            "global::Trulic.Runtime.TrulicList<global::Trulic.Runtime.Option<DateTimeOffset>>",
+            "global::Trulic.Runtime.TrulicList<global::Trulic.Runtime.Option<global::System.DateTimeOffset>>",
             CommonEmitter.ResolveType(outer));
     }
 

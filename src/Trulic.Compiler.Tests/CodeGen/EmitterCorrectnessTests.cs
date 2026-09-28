@@ -324,7 +324,7 @@ public class EmitterCorrectnessTests
             """);
 
         Assert.DoesNotContain("return throw", code);
-        Assert.Contains("throw new InvalidOperationException", code);
+        Assert.Contains("throw new global::System.InvalidOperationException", code);
     }
 
     // =========================================================================

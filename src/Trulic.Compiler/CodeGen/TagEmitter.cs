@@ -13,7 +13,7 @@ public static class TagEmitter
         var sb = new StringBuilder();
         var name = decl.Name;
 
-        sb.AppendLine("[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter | AttributeTargets.Class, AllowMultiple = false)]");
+        sb.AppendLine($"[{EmittedFrameworkTypeNames.AttributeUsageAttribute}({EmittedFrameworkTypeNames.AttributeTargets}.Property | {EmittedFrameworkTypeNames.AttributeTargets}.Parameter | {EmittedFrameworkTypeNames.AttributeTargets}.Class, AllowMultiple = false)]");
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
 
         if (decl.Fields.Count > 0)
@@ -23,7 +23,7 @@ public static class TagEmitter
             var propAssignments = decl.Fields.Select(f =>
                 $"    public {CommonEmitter.ResolveType(f.Type)} {f.Name} {{ get; }} = {CommonEmitter.ToCamelCase(f.Name)};");
 
-            sb.AppendLine($"public sealed class {EmittedTypeNames.ForTag(name)}({paramList}) : Attribute");
+            sb.AppendLine($"public sealed class {EmittedTypeNames.ForTag(name)}({paramList}) : {EmittedFrameworkTypeNames.Attribute}");
             sb.AppendLine("{");
             foreach (var prop in propAssignments)
                 sb.AppendLine(prop);
@@ -42,7 +42,7 @@ public static class TagEmitter
         }
         else
         {
-            sb.AppendLine($"public sealed class {EmittedTypeNames.ForTag(name)} : Attribute");
+            sb.AppendLine($"public sealed class {EmittedTypeNames.ForTag(name)} : {EmittedFrameworkTypeNames.Attribute}");
             sb.AppendLine("{");
             if (decl.Propagates)
                 sb.AppendLine("    public bool Propagates => true;");

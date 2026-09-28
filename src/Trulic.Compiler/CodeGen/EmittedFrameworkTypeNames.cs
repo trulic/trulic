@@ -3,6 +3,9 @@ namespace Trulic.Compiler.CodeGen;
 /// <summary>Framework types and members that generated C# names directly.</summary>
 internal static class EmittedFrameworkTypeNames
 {
+    internal const string Attribute = "global::System.Attribute";
+    internal const string AttributeTargets = "global::System.AttributeTargets";
+    internal const string AttributeUsageAttribute = "global::System.AttributeUsageAttribute";
     internal const string ArgumentException = "global::System.ArgumentException";
     internal const string ArgumentNullException = "global::System.ArgumentNullException";
     internal const string Array = "global::System.Array";
@@ -18,9 +21,11 @@ internal static class EmittedFrameworkTypeNames
     internal const string Exception = "global::System.Exception";
     internal const string Guid = "global::System.Guid";
     internal const string FormatException = "global::System.FormatException";
+    internal const string Func = "global::System.Func";
     internal const string IComparable = "global::System.IComparable";
     internal const string IReadOnlyDictionary = "global::System.Collections.Generic.IReadOnlyDictionary";
     internal const string IReadOnlyList = "global::System.Collections.Generic.IReadOnlyList";
+    internal const string IEnumerable = "global::System.Collections.Generic.IEnumerable";
     internal const string IDictionary = "global::System.Collections.Generic.IDictionary";
     internal const string NonGenericIDictionary = "global::System.Collections.IDictionary";
     internal const string NonGenericIEnumerable = "global::System.Collections.IEnumerable";
@@ -41,6 +46,9 @@ internal static class EmittedFrameworkTypeNames
 
     internal static IReadOnlyCollection<string> Owned =>
     [
+        Attribute,
+        AttributeTargets,
+        AttributeUsageAttribute,
         ArgumentException,
         ArgumentNullException,
         Array,
@@ -54,10 +62,12 @@ internal static class EmittedFrameworkTypeNames
         ExcludeFromCodeCoverageAttribute,
         Exception,
         FormatException,
+        Func,
         Guid,
         IComparable,
         IReadOnlyDictionary,
         IReadOnlyList,
+        IEnumerable,
         IDictionary,
         NonGenericIDictionary,
         NonGenericIEnumerable,

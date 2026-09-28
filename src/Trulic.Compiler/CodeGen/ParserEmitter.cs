@@ -170,7 +170,7 @@ public static class ParserEmitter
         // A generic type threads an element parser per type parameter, taken
         // from the enclosing type's own type parameters (no method generics).
         var delegateParams = string.Concat(typeParams
-            .Select(tp => $", Func<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
+            .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
         var delegateArgs = string.Concat(typeParams.Select(tp => $", {DelegateName(tp)}"));
 
         var sb = new StringBuilder();
@@ -449,7 +449,7 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        {{");
         EmitParseValue(sb, ind + "            ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, redact, $"__valOk{t}", ctr);
         sb.AppendLine($"{ind}        }}");
-        sb.AppendLine($"{ind}        if (__keyOk{t} && __valOk{t}) __pairs{t}.Add(new KeyValuePair<{keyCs}, {valCs}>(__key{t}, __val{t})); else __mapOk{t} = false;");
+        sb.AppendLine($"{ind}        if (__keyOk{t} && __valOk{t}) __pairs{t}.Add(new {EmittedFrameworkTypeNames.KeyValuePair}<{keyCs}, {valCs}>(__key{t}, __val{t})); else __mapOk{t} = false;");
         sb.AppendLine($"{ind}    }}");
         sb.AppendLine($"{ind}    if (__mapOk{t}) {{ var __mb{t} = {EmittedTypeNames.TrulicMap}.Empty<{keyCs}, {valCs}>(); foreach (var __p{t} in __pairs{t}) __mb{t} = __mb{t}.Set(__p{t}.Key, __p{t}.Value); {assignTo} = __mb{t}; {okFlag} = true; }}");
         sb.AppendLine($"{ind}}}");
@@ -524,7 +524,7 @@ public static class ParserEmitter
         var tpSet = new HashSet<string>(decl.TypeParams, StringComparer.Ordinal);
 
         var delegateParams = string.Concat(decl.TypeParams
-            .Select(tp => $", Func<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
+            .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
         var delegateArgs = string.Concat(decl.TypeParams.Select(tp => $", {DelegateName(tp)}"));
         var available = string.Join(", ", decl.Variants.Select(v => v.Name));
 
