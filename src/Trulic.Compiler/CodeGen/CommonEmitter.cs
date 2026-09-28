@@ -455,6 +455,17 @@ public static class CommonEmitter
         return $"global::{moduleName}.{emittedName}";
     }
 
+    /// <summary>
+    /// Emits a declaration identity for the active output file. Domain files
+    /// retain local spellings; manifests and foreign declarations use their
+    /// explicit namespace.
+    /// </summary>
+    internal static string ResolveEmissionTypeName(string moduleName, string name) =>
+        !_qualifyCurrentModuleTypes
+        && string.Equals(moduleName, _typeAnalysis?.Module.Name, StringComparison.Ordinal)
+            ? ResolveTypeName(name)
+            : ResolveDeclaredTypeName(moduleName, name);
+
     internal static string ResolveBoundType(
         Analysis.BoundType type,
         Func<string, string?> declaringNamespace)

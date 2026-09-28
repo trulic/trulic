@@ -532,7 +532,7 @@ public static class ExpressionEmitter
             .ToDictionary(
                 group => group.Key,
                 group => group.First().DeclaringModule is { } declaringModule
-                    ? CommonEmitter.ResolveDeclaredTypeName(declaringModule, group.Key)
+                    ? CommonEmitter.ResolveEmissionTypeName(declaringModule, group.Key)
                     : CommonEmitter.ResolveTypeName(group.Key),
                 StringComparer.Ordinal);
 
