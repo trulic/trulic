@@ -2357,9 +2357,10 @@ field. Refused positions are:
   above);
 - a type whose declaration this module cannot see, including one hidden behind
   a selective `import B { … }` — importing it makes the equality expandable.
-  The *name* alone never settles this: a hidden `entity Date` and the built-in
-  `Date` scalar are the same name and different equalities, so the encoder
-  decides on the declaration, never on the spelling;
+  The *name* alone never settles this: a hidden `entity Date` is rejected by
+  `TRULIC2003`, but remains bound for stable downstream diagnostics and differs
+  from the built-in `Date` scalar. The encoder therefore decides on the
+  declaration, never on the spelling;
 - a name two visible modules declare with differing structure — differing field
   *types* count, not just differing field names;
 - a type graph whose expansion exceeds the encoder's comparison budget (a
@@ -3887,7 +3888,7 @@ A subject's declared type propagates through the constructs that carry one, so a
 | a collection lambda parameter (`items.map(item => match item { ... })`) | the receiver's declared element type |
 | a variant value or construction (`Status.Draft(1)`) | its union, when the head names exactly one visible union declaring that variant |
 
-A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a return type with an unresolved nested type argument, a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), an arithmetic expression whose operands do not carry built-in numeric identity, a division, a lambda parameter without a declared collection element type, or a `let` whose initializer is itself untypeable. A concrete generic result such as `Option<Integer>` and a literal carry full built-in identity, even when the module declares another type with the same name. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
+A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a return type with an unresolved nested type argument, a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), an arithmetic expression whose operands do not carry built-in numeric identity, a division, a lambda parameter without a declared collection element type, or a `let` whose initializer is itself untypeable. A concrete generic result such as `Option<Integer>` and a literal carry full built-in identity, even when a rejected same-named declaration remains bound for stable downstream diagnostics. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
 
 A name meaning a different declaration in the two scopes is **not** in that list. An imported callee whose return type reaches a union through a name a second module also declares is typed by the union the binder named, resolved in the module that DECLARED it, so the match is checked against the variants the subject actually has. A local union cannot use a built-in type name; `TRULIC2003` refuses that declaration.
 

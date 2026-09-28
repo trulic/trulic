@@ -85,10 +85,10 @@ public static class CommonEmitter
     /// <c>Zone</c> and <c>DayOfWeek</c> (#795), and <c>CalendarDuration</c>
     /// (#798). None of the three had one before.
     /// <para>
-    /// A module may legally declare a type of either name. Every consumer then
-    /// answers from the DECLARATION. Exhaustiveness reads the declared union,
-    /// and a declared shape's members are its own. So mapping the type position
-    /// to the runtime type makes the two halves disagree about one program.
+    /// TRULIC2003 rejects a type declaration of any mapped name. The retained
+    /// declaration still owns downstream analysis and emission: exhaustiveness
+    /// reads its union and a shape's members remain its own. Mapping the type
+    /// position to the runtime type would make those stages disagree.
     /// </para>
     /// <para>
     /// Scoped to these two names ON PURPOSE. <c>Instant</c>, <c>Date</c>,
@@ -131,10 +131,10 @@ public static class CommonEmitter
     /// </para>
     /// <para>
     /// <paramref name="ownedInCSharp"/> makes this a DECLARATION question rather
-    /// than a name question. A module may declare <c>union DayOfWeek</c>, or
-    /// import one, and exhaustiveness answers from that union. So
-    /// mapping the name to the runtime type would make the analyzer and the
-    /// emitter disagree about one program.
+    /// than a name question. A <c>union DayOfWeek</c> rejected by TRULIC2003,
+    /// or one imported from another invalid module, remains the downstream
+    /// owner. Mapping its name to the runtime type would make the analyzer and
+    /// emitter disagree.
     /// </para>
     /// </summary>
     public static string MapVariantOwner(

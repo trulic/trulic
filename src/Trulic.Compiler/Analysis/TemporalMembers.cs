@@ -23,8 +23,9 @@ namespace Trulic.Compiler.Analysis;
 /// restating it.
 /// </para>
 /// <para>
-/// A DECLARED member wins. A module may declare <c>shape Date</c> with its own
-/// <c>Year</c>. So the declaration index is asked first.
+/// A declaration retained after TRULIC2003 still owns downstream analysis. A
+/// rejected <c>shape Date</c> can therefore carry its own <c>Year</c>, so the
+/// declaration index is asked first.
 /// </para>
 /// <para>
 /// Three members REJECT, and each one has a total sibling beside it.

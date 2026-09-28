@@ -1018,11 +1018,10 @@ public static class NumericNarrowingAnalyzer
     /// brings in, honouring a selective <c>{ … }</c> list.
     /// <para>
     /// Visibility is the question, not reachability. A name resolved over the
-    /// transitive closure answers about aliases the module cannot see — an
-    /// alias a selective import EXCLUDES then shadows the built-in whose name
-    /// it happens to share, and the rule declines on a program where it
-    /// applies. Reading the import list is what keeps the answer about the
-    /// module doing the writing.
+    /// transitive closure answers about aliases the module cannot see. An alias
+    /// a selective import excludes can carry a built-in name and be retained
+    /// after TRULIC2003 in its declaring module. Reading the import list keeps
+    /// downstream analysis about the module doing the writing.
     /// </para>
     /// </summary>
     public readonly struct VisibleAliases

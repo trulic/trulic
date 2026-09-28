@@ -365,9 +365,9 @@ public class IntrinsicReceiverAnalyzerTests
                 2, DiagnosticCodes.IntrinsicMemberReceiver));
 
     /// <summary>
-    /// A module may declare a type whose name is a built-in's. The declaration
-    /// wins, so the receiver is that declaration's and this table says nothing
-    /// about it (#908).
+    /// TRULIC2003 rejects a type whose name is a built-in's. The retained
+    /// declaration still owns downstream receiver analysis, so this table says
+    /// nothing about it (#908).
     /// </summary>
     [Fact]
     public void AReboundBuiltInName_IsNotJudged()

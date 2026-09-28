@@ -1512,10 +1512,10 @@ public class GuardedArmExhaustivenessTests
         // `match (1 && 2)`, and the program is rejected downstream).
         //
         // That reasoning has a BOUNDARY, and the sibling fixtures below are
-        // it: "the built-in" is a claim about a NAME, and a module may legally
-        // rebind `Boolean` to a union of its own — whereupon the pinned name
-        // resolves to `Yes`/`No` and the third covering form exists after all.
-        // Synthesised built-in names are declined there.
+        // it: "the built-in" is a claim about a NAME. A `union Boolean`
+        // rejected by TRULIC2003 remains bound for stable downstream analysis,
+        // where the name resolves to `Yes`/`No`. Synthesised built-in names are
+        // declined there.
         //
         // The emit-compile half is deliberately not asserted here: a Boolean
         // match closed by `true`/`false` with no wildcard trips the emitter's
@@ -1544,9 +1544,9 @@ public class GuardedArmExhaustivenessTests
     {
         // The boundary of the decline above. The resolver SYNTHESISES the
         // name `Boolean` for a computed value, and a consumer that re-resolves
-        // that bare name in the module's own scope — where `union Boolean
-        // { Yes No }` legally rebinds it, and the shadow draws no diagnostic —
-        // judges the match against `Yes`/`No`. The value is genuinely the host
+        // that bare name in the module's own scope — where a `union Boolean
+        // { Yes No }` rejected by TRULIC2003 remains bound — judges the match
+        // against `Yes`/`No`. The value is genuinely the host
         // bool and the unguarded `true`/`false` pair closes it, so that is a
         // false, non-overridable TRULIC2097.
         Assert.Empty(GuardedArmErrors($$"""
@@ -1644,12 +1644,10 @@ public class GuardedArmExhaustivenessTests
     public void ImportedCalleeReturnTypeName_ReboundHere_DoesNotFireFalsely()
     {
         // The false-fire face at the altitude that shows it. The library
-        // returns the BUILT-IN `Boolean`; the consumer legally declares
-        // `union Boolean { Yes No }` (the declaration itself draws no
-        // diagnostic). Re-resolving the stored spelling here would check a
-        // genuinely Boolean value against that union — unguarded `true` and
-        // `false` DO close a Boolean — and draw a false, non-overridable
-        // TRULIC2097 on legal code.
+        // returns the BUILT-IN `Boolean`; the consumer retains a
+        // `union Boolean { Yes No }` rejected by TRULIC2003. Re-resolving the
+        // stored spelling here would add a false, non-overridable TRULIC2097
+        // beneath the reservation diagnostic.
         Assert.Empty(GuardedArmErrorsTwoModules("""
             module Z.Consumer
             import Other.Lib { IsReady }

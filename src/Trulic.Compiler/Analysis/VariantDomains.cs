@@ -307,10 +307,10 @@ internal sealed class ImportBindings
 
 /// <summary>
 /// The type name an alias chain ends at, and WHERE that name got its meaning:
-/// a genuine built-in, or a declaration that shadows one. Two facts in one
-/// value because a caller handed only the name cannot recover the second — in a
-/// foreign scope the answer depends on what that module binds. A name is not an
-/// identity (#638, #639).
+/// a genuine built-in, or a same-named declaration retained after TRULIC2003.
+/// Two facts in one value because a caller handed only the name cannot recover
+/// the second — in a foreign scope the answer depends on what that module
+/// binds. A name is not an identity (#638, #639).
 /// </summary>
 internal readonly record struct TerminalType(string Name, bool IsBuiltIn);
 
@@ -1033,9 +1033,9 @@ internal static class VariantDomains
     /// The BUILT-IN type names <paramref name="owner"/>'s scope rebinds to a
     /// declaration — its own, or one a direct import brings (selective lists
     /// honoured), the same visibility <see cref="TypeDeclaringModule"/> walks.
-    /// A module may legally declare <c>union Boolean { Yes No }</c>, and
-    /// <see cref="SymbolTable"/> then resolves that name to the union rather
-    /// than the built-in.
+    /// A <c>union Boolean { Yes No }</c> rejected by TRULIC2003 remains in the
+    /// <see cref="SymbolTable"/> for stable downstream analysis, which resolves
+    /// that name to the union rather than the built-in.
     /// <para>
     /// This exists for the resolvers that SYNTHESISE a built-in name rather
     /// than reading one off a declaration — a comparison's <c>Boolean</c>, a

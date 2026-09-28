@@ -1,23 +1,21 @@
 module Probe
 
 rationale {
-  A module declares an error of the built-in channel's name.
+  TRULIC2003 rejects an error declared with the built-in channel's name.
 
-  `Zone`, `DayOfWeek`, `Locale` and `ExternFault` all have this arm already:
-  the DECLARATION wins wherever a consumer answers from the declaration index,
-  and the emitted C# still names the runtime type wherever the ABI answers.
-  #653 is the family and #812 tracks the imported half. This pins where the new
-  channel lands in it rather than leaving it to be discovered.
+  The declaration remains bound after rejection so downstream diagnostics stay
+  stable. Consumers of the declaration index therefore read it, while the ABI
+  still maps the same spelling to the runtime type. This probe pins that retained
+  residual beneath the reservation gate.
 
   The rule below converts upward and declares the local error, so the two
   disagree: the conversion produces `Trulic.Runtime.DaylightSavingFault` and
   the signature resolves to `Probe.DaylightSavingFault`. Analysis compares the
   two by NAME and accepts; Roslyn compares them by identity and reports CS0029.
 
-  Measured by #797, which added the fourth name to the family. The rule this
-  tier held to was that a tier must not ADD an instance of a known defect
-  family — and this is not an addition, it is the same instance every built-in
-  name already has. Closing it is #653's scalar-ABI half.
+  Measured by #797, which added the fourth name to the family. The program is
+  rejected before emission; the retained residual does not make the declaration
+  legal.
 }
 
 error DaylightSavingFault {

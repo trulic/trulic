@@ -1,24 +1,19 @@
-module Probe.ShapeShadowingBuiltinName
+module Probe.LiteralPatternOverOrdinaryShape
 
-// #642. A module may declare a built-in name, and the declaration shadows the
-// built-in. Read by SPELLING, this shape takes the Real-sorted built-in's
-// scalar class and its numeric literal arm is accepted, and TRULIC2102 reports
-// "specific values of Money" over a shape. Both decline instead: the resolver
-// reports whether the terminal is a built-in, and this one is not.
-//
-// COMMITTED BROKEN, and deliberately so: the residual CS0029 is #661's
-// shadowed-name gap, which this rule never owned. The probe pins that the
-// decline did not silently take the Roslyn error with it.
-shape Money {
+// #1065. A literal pattern over an ordinary aggregate passes analysis even
+// though the literal cannot match the subject. Roslyn reports CS0029 when the
+// emitted constant pattern compares Integer with Row. The same result occurs
+// before and after #693, so no built-in name or shadowing mechanism is involved.
+shape Row {
   X: Integer
 }
 
-pure Pick(m: Money): Integer
+pure Pick(row: Row): Integer
   verify "smoke" {
-    (Money { X: 1 }) == 0
+    (Row { X: 1 }) == 0
   }
 {
-  return match m {
+  return match row {
     1 => 1
     _ => 0
   };

@@ -820,8 +820,8 @@ internal static class ExpressionTypes
     /// name to a declaration of its own.
     /// <para>
     /// Every consumer re-resolves the bare name this method returns, and a
-    /// module may legally declare <c>union Boolean { Yes No }</c>. A
-    /// synthesised name carries no declaration to pin it, so in a rebinding
+    /// <c>union Boolean { Yes No }</c> rejected by TRULIC2003 remains bound for
+    /// stable downstream analysis. A synthesised name carries no declaration to pin it, so in a rebinding
     /// scope the value would be judged against the union: measured, a computed
     /// Boolean closed by unguarded <c>true</c>/<c>false</c> drew a false,
     /// non-overridable TRULIC2097, and <c>match 1</c> drew TRULIC2077 naming a
@@ -1356,9 +1356,9 @@ internal static class ExpressionTypes
     {
         var declared = ResolveMemberTypeRef(TypeRef.Simple(objType), member, analysis);
         if (declared is not null) return declared.Name;
-        // A DECLARED member wins, so the time-component table is asked last: a
-        // module may declare `shape Date { Year: Integer }` and mean its own
-        // field (#795, ADR-0029).
+        // A retained declaration wins downstream, so the time-component table
+        // is asked last: a `shape Date { Year: Integer }` rejected by TRULIC2003
+        // still owns its field for stable analysis (#795, ADR-0029).
         var component = TemporalMembers.Of(analysis.ResolveBaseTypeName(objType), member);
         return component is null ? null : Synthesised(component.Value.Result, analysis);
     }

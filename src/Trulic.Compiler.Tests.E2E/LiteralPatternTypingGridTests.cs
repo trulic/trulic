@@ -26,11 +26,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </para>
 /// <para>
 /// The subject axis is the built-in scalars that have a row in
-/// <c>TypeMappingPolicy.CsType</c>. The others (<c>Money</c>, <c>Quantity</c>,
-/// <c>Sku</c>, <c>Email</c>, <c>Weight</c>, <c>Length</c>, <c>Volume</c>)
-/// emit as an undeclared C# name — CS0246 for every literal
-/// alike — so Roslyn has no opinion to compare against and the policy declines
-/// them. That correspondence is checked in both directions by
+/// <c>TypeMappingPolicy.CsType</c>. Withdrawn domain spellings enter this grid
+/// only through declarations and therefore do not belong to this built-in
+/// population. The correspondence is checked in both directions by
 /// <see cref="ClassifiedExactlyWhenTheSubjectCompiles"/>, so this list cannot
 /// drift from the policy's.
 /// </para>
@@ -216,17 +214,15 @@ public class LiteralPatternTypingGridTests
     }
 
     /// <summary>
-    /// The provenance axis is NOT expressible as the biconditional, and saying
-    /// why is the point. A declaration shadowing a built-in
-    /// (<c>shape Money { X: Integer }</c>) must be declined by the scalar table,
-    /// but the emitted C# still switches a <c>Money</c> shape against a constant
-    /// and Roslyn still reports CS0029 — analyzer silent, Roslyn erroring. That
-    /// residual is #661's, not TRULIC2101's, so the axis is pinned by its own
-    /// claim instead: silence on every shadowing declaration.
+    /// TRULIC2003 rejects every declaration whose name is still built in. The
+    /// retained declaration must nevertheless own downstream pattern analysis:
+    /// the scalar table cannot reinterpret it as the built-in. This axis pins
+    /// both facts for every built-in subject and literal kind.
     /// </summary>
     [Theory]
-    [MemberData(nameof(ShadowingCells))]
-    public void AUserDeclarationShadowingABuiltIn_IsDeclined(string subjectType, string literal)
+    [MemberData(nameof(RejectedDeclarationCells))]
+    public void ARejectedBuiltInDeclarationStillOwnsDownstreamAnalysis(
+        string subjectType, string literal)
     {
         var source = $$"""
             module Test.Grid
@@ -242,11 +238,12 @@ public class LiteralPatternTypingGridTests
         var module = TrulicParser.Parse(source);
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
 
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveValueMatch);
     }
 
-    public static TheoryData<string, string> ShadowingCells()
+    public static TheoryData<string, string> RejectedDeclarationCells()
     {
         var data = new TheoryData<string, string>();
         foreach (var (type, _) in Subjects)

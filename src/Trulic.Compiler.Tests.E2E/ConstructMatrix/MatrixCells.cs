@@ -2865,10 +2865,9 @@ internal static class MatrixCells
             }
             """, expectLegal: true);
 
-        // A user declaration SHADOWING a built-in name. The scalar table is a
-        // vocabulary of built-ins and this name is not one here, so both rules
-        // decline rather than read the spelling. Legal to this matrix — the
-        // residual Roslyn error is #661's, pinned by
+        // Money is an ordinary declared domain name. The scalar table declines
+        // rather than classify its spelling. The remaining constant-pattern
+        // mismatch is #1065, pinned independently by
         // probes/673-shape-shadowing-builtin-name.
         yield return new MatrixCell("exhaustive/integer-literal/shape-named-money", """
             module Matrix.Cell

@@ -398,8 +398,8 @@ public static class IntrinsicReceivers
     /// Determined, or absent. The receiver's type comes from the binder; a
     /// receiver nothing types yields no entry, because a false refusal is a
     /// legal program turned away and that is the expensive failure for a hard
-    /// error. A type a module DECLARES is not judged either, even where its
-    /// name is a built-in's: the declaration wins (#908).
+    /// error. A type declaration retained after TRULIC2003 is not judged
+    /// either: it still owns downstream analysis (#908).
     /// </para>
     /// <para>
     /// Two neighbouring owners are subtracted so one mistake earns one report.
