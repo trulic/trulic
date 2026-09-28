@@ -290,6 +290,10 @@ the paraphrase gate that was declined.
 
 ### Never executed
 
+An extension test-file citation can resolve even if the file contains no tests.
+The [output inventory's resolution limits](output-validation-inventory.md#what-holds-this-file-and-what-does-not)
+distinguish file existence from executable assertions.
+
 The decision is a **mechanism**. A documentation snippet's `verify` rows run
 rather than merely compile, the opt-out is an `emit`-gated `no-verify` fence
 flag under [ADR-0017](../adr/0017-spec-honesty-cuts-and-rejections.md)'s
