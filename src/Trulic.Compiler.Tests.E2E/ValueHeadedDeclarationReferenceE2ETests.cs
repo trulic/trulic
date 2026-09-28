@@ -70,6 +70,8 @@ public class ValueHeadedDeclarationReferenceE2ETests
         Assert.Equal(9, InvalidValueCells().Count);
         Assert.Equal(21, LegalCells().Count);
         Assert.Equal(30, InvalidValueCells().Count + LegalCells().Count);
+        Assert.Equal(35, LegalCells()
+            .Sum(cell => (string)cell[0] == "function" ? 1 : 2));
 
         Assert.Equal(
             [("function", "let"), ("transition-check", "let"), ("transition-update", "let")],
@@ -131,7 +133,7 @@ public class ValueHeadedDeclarationReferenceE2ETests
         stream.Position = 0;
         var assembly = Assembly.Load(stream.ToArray());
         var entries = EmittedManifest.EntriesIn(assembly);
-        Assert.Equal(root == "transition-check" ? 2 : 1, entries.Count);
+        Assert.Equal(root == "function" ? 1 : 2, entries.Count);
         foreach (var entry in entries)
         {
             var context = new RecordingRunContext();
@@ -162,15 +164,20 @@ public class ValueHeadedDeclarationReferenceE2ETests
             "same-type" => "Tier.Basic",
             _ => "1",
         };
+        var memberValue = resolution == "valid-value" ? "Tier.Basic" : "Tier.Gold";
+        var otherValue = resolution == "valid-value" ? "Tier.Gold" : "Tier.Basic";
         var predicate = "Tier.Gold == expected";
 
         return root == "function"
-            ? FunctionSource(binding, binder, binderType, binderValue, predicate)
-            : TransitionSource(root, binding, binder, binderType, binderValue, predicate);
+            ? FunctionSource(binding, binder, binderType, binderValue, predicate, memberValue)
+            : TransitionSource(
+                root, binding, binder, binderType, binderValue, predicate,
+                memberValue, otherValue);
     }
 
     private static string FunctionSource(
-        string binding, string binder, string binderType, string binderValue, string predicate)
+        string binding, string binder, string binderType, string binderValue,
+        string predicate, string memberValue)
     {
         var parameters = binding switch
         {
@@ -180,9 +187,9 @@ public class ValueHeadedDeclarationReferenceE2ETests
         };
         var arguments = binding switch
         {
-            "parameter" => $"{binderValue}, Tier.Gold",
-            "pattern" => $"{HolderValue(binderType, binderValue)}, Tier.Gold",
-            _ => "Tier.Gold",
+            "parameter" => $"{binderValue}, {memberValue}",
+            "pattern" => $"{HolderValue(binderType, binderValue)}, {memberValue}",
+            _ => memberValue,
         };
         var result = binding switch
         {
@@ -204,11 +211,11 @@ public class ValueHeadedDeclarationReferenceE2ETests
 
     private static string TransitionSource(
         string root, string binding, string binder, string binderType,
-        string binderValue, string predicate)
+        string binderValue, string predicate, string memberValue, string otherValue)
     {
         var parameters = binding == "parameter" ? $"{binder}: {binderType}, expected: Tier" : "expected: Tier";
-        var passArguments = binding == "parameter" ? $", {binderValue}, Tier.Gold" : ", Tier.Gold";
-        var rejectArguments = binding == "parameter" ? $", {binderValue}, Tier.Basic" : ", Tier.Basic";
+        var memberArguments = binding == "parameter" ? $", {binderValue}, {memberValue}" : $", {memberValue}";
+        var otherArguments = binding == "parameter" ? $", {binderValue}, {otherValue}" : $", {otherValue}";
         var payload = binding == "pattern" ? HolderValue(binderType, binderValue) : "Holder.Number(1)";
         var condition = binding switch
         {
@@ -218,10 +225,13 @@ public class ValueHeadedDeclarationReferenceE2ETests
         };
         var arrow = root == "transition-check"
             ? $"check {condition} rejects Bad.Blocked"
-            : $"with {{ Level: if ({condition}) {{ Level }} else {{ Level }} }}";
-        var expected = root == "transition-update"
-            ? "is { Level: Tier.Gold, Status: DoorState.Shut }"
+            : $"with {{ Level: if ({condition}) {{ WhenTrue }} else {{ WhenFalse }} }}";
+        var memberOutcome = root == "transition-update"
+            ? $"is {{ Level: {memberValue}, Status: DoorState.Shut }}"
             : "is { Status: DoorState.Shut }";
+        var otherOutcome = root == "transition-update"
+            ? $"is {{ Level: {otherValue}, Status: DoorState.Shut }}"
+            : "rejects Bad.Blocked";
 
         return $$"""
             module Test.ValueHeadedPath
@@ -235,19 +245,23 @@ public class ValueHeadedDeclarationReferenceE2ETests
             }
             shape Door {
               Level: Tier
+              WhenTrue: Tier
+              WhenFalse: Tier
               Payload: Holder
               Status: DoorState
 
               example Opened {
-                Level: Tier.Gold
+                Level: {{otherValue}}
+                WhenTrue: {{memberValue}}
+                WhenFalse: {{otherValue}}
                 Payload: {{payload}}
                 Status: DoorState.Open
               }
 
               transitions on Status {
                 verify "value path" {
-                  Close(Door.Opened{{passArguments}}) {{expected}}
-            {{(root == "transition-check" ? $"      Close(Door.Opened{rejectArguments}) rejects Bad.Blocked" : "")}}
+                  Close(Door.Opened{{memberArguments}}) {{memberOutcome}}
+                  Close(Door.Opened{{otherArguments}}) {{otherOutcome}}
                 }
 
                 Close({{parameters}}) {
@@ -267,7 +281,7 @@ public class ValueHeadedDeclarationReferenceE2ETests
         shape Box {
           Gold: Tier
           example Sample {
-            Gold: Tier.Gold
+            Gold: Tier.Basic
           }
         }
         union Holder {
