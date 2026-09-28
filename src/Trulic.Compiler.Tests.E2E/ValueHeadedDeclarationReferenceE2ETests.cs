@@ -16,10 +16,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// upper-case name. Lambda and pattern binders accept the colliding spelling,
 /// so all three roots carry them.
 /// <para>
-/// The same-type case applies only to typed parameters. Its three cells retain
-/// the existing C# Color Color behavior. Let collisions have no source
-/// spelling. Lexical binders cannot spell the explicit type-name pair that
-/// gives a parameter the Color Color exemption.
+/// The same-type case retains the existing C# Color Color behavior for typed
+/// parameters and the corresponding inferred type for lexical binders. Let
+/// collisions have no source spelling.
 /// </para>
 /// </summary>
 public class ValueHeadedDeclarationReferenceE2ETests
@@ -53,10 +52,8 @@ public class ValueHeadedDeclarationReferenceE2ETests
     {
         var data = new TheoryData<string, string, string>();
         foreach (var (root, binding) in ExpressibleSites)
-        foreach (var resolution in new[] { "valid-value", "static" })
+        foreach (var resolution in new[] { "valid-value", "static", "same-type" })
             data.Add(root, binding, resolution);
-        foreach (var root in Roots)
-            data.Add(root, "parameter", "same-type");
         return data;
     }
 
@@ -68,9 +65,9 @@ public class ValueHeadedDeclarationReferenceE2ETests
         Assert.Equal(["invalid-value", "valid-value", "static", "same-type"], Resolutions);
         Assert.Equal(9, ExpressibleSites.Length);
         Assert.Equal(9, InvalidValueCells().Count);
-        Assert.Equal(21, LegalCells().Count);
-        Assert.Equal(30, InvalidValueCells().Count + LegalCells().Count);
-        Assert.Equal(35, LegalCells()
+        Assert.Equal(27, LegalCells().Count);
+        Assert.Equal(36, InvalidValueCells().Count + LegalCells().Count);
+        Assert.Equal(45, LegalCells()
             .Sum(cell => (string)cell[0] == "function" ? 1 : 2));
 
         Assert.Equal(
