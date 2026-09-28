@@ -56,7 +56,7 @@ public sealed class CompileEmitCommandTests : IDisposable
 
         var functions = File.ReadAllText(Path.Combine(output, "EmitFunctions.g.cs"));
         Assert.Contains("public static long Double(long n)", functions, StringComparison.Ordinal);
-        Assert.Contains("[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]", functions, StringComparison.Ordinal);
+        Assert.Contains("[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]", functions, StringComparison.Ordinal);
     }
 
     [Fact]

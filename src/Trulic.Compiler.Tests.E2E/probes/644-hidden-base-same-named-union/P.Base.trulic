@@ -5,17 +5,17 @@
 // `import P.Base { Status }` is not re-exported.
 //
 // This is #644's shape with one addition: the consumer binds `Status` to
-// someone else's union. That changes WHICH C# error the emitter's
-// un-module-qualified `Union.Variants.Variant` produces — CS8121 here, where
-// #644's plain form gives CS0103/CS0246 — and not whether it produces one.
-// Measured both ways in HiddenBaseUnionChainE2ETests.
+// someone else's union. HiddenBaseUnionChainE2ETests now proves that the
+// binder-resolved hidden union wins and the emitted pattern is qualified by
+// its declaring module.
 //
 // The Trulic program is LEGAL: a guarded arm, then unguarded arms covering
 // every variant of the union `SA` actually renames. An exhaustiveness
 // fallback reading the VISIBLE `Status` finds `Archived` open and refuses it
 // under a non-overridable TRULIC2097 — and, with the two unions swapped,
-// misses a real TRULIC2097 the module pipeline reports. Analysis is clean;
-// the residual below is #644's, at the emitter.
+// misses a real TRULIC2097 the module pipeline reports. Analysis and emission
+// are clean. The chain's functions construct the hidden type, and the app's
+// verification rows exercise both factories and every variant.
 module P.Base
 
 union Status {

@@ -1391,9 +1391,10 @@ public static class TransitionAnalyzer
     /// <remarks>
     /// The TWO coverage rules read this one answer, so neither can reason over a
     /// union the other rejects. Literal typing (TRULIC2101) does NOT: it types a
-    /// payload field in the consuming scope, and moving it here would drop a
-    /// refusal the emitter still needs — §4.7.6's "does not fix" row and #644
-    /// state why. <c>PartialPatternCoverageTests</c>'
+    /// payload field in the consuming scope. Moving it here without the
+    /// binder-owned payload declaration would substitute one scope guess for
+    /// another; §4.7.6 and #691 record that remaining analysis work.
+    /// <c>PartialPatternCoverageTests</c>'
     /// <c>AnAliasSubjectBesideADecoyUnion_NamesNoForeignVariant</c> and
     /// <c>ANullGuessSubject_StillReportsThePartialArm</c> pin both directions.
     /// </remarks>

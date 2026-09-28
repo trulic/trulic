@@ -8,7 +8,7 @@ type SA: Status
 
 pure MakeDraft(): SA
   verify "draft" {
-    () == SA(Status.Draft)
+    () is Status.Draft
   }
 {
   return Status.Draft;
@@ -16,7 +16,7 @@ pure MakeDraft(): SA
 
 pure MakeActive(level: Integer): SA
   verify "active" {
-    (7) == SA(Status.Active(7))
+    (7) is Status.Active(7)
   }
 {
   return Status.Active(level);

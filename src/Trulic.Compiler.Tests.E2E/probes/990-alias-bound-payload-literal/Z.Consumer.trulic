@@ -11,15 +11,10 @@ import A.Lib { MkOn, SA }
 // DIRECT twin, one module and a parameter of type `Status`, draws TRULIC2101
 // twice. The route decides the verdict.
 //
-// NOT closed here, and not by moving this rule onto the union the binder named:
-// the EMITTER renders a variant pattern by the union's SIMPLE NAME
-// (`UfcsRewriter.QualifyVariantPattern` holds the declaring module and writes
-// the name alone; `ExpressionEmitter.EmitPositionalVariantPattern` renders
-// `Owner.Variants.V` unqualified), so accepting these arms only moves the
-// failure. #644's own fork — qualify the emit, or refuse at analysis — decides
-// it, under #691 with both halves going through the owner, and the remediation
-// plan sizes it Phase 2. probes/644-hidden-base-same-named-union states the
-// mechanism.
+// Emission now qualifies the binder-resolved union by its declaring module.
+// The residual CS0029 is in payload conversion: literal typing still lacks the
+// field declaration's bound identity. #691 and #1037 own that remaining
+// analysis work.
 
 pure Read(k: Integer): Integer
   verify "unreachable — the arms do not type" {
