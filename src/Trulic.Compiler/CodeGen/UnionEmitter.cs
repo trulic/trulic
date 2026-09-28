@@ -134,12 +134,12 @@ public static class UnionEmitter
         sb.AppendLine("        {");
         for (var i = 0; i < variants.Count; i++)
             sb.AppendLine($"            Variants.{variants[i].Name} _ => {i},");
-        sb.AppendLine("            _ => throw new InvalidOperationException()\n        };");
+        sb.AppendLine("            _ => throw new global::System.InvalidOperationException()\n        };");
         sb.AppendLine("        var rightRank = other switch");
         sb.AppendLine("        {");
         for (var i = 0; i < variants.Count; i++)
             sb.AppendLine($"            Variants.{variants[i].Name} _ => {i},");
-        sb.AppendLine("            _ => throw new InvalidOperationException()\n        };");
+        sb.AppendLine("            _ => throw new global::System.InvalidOperationException()\n        };");
         sb.AppendLine("        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;");
         sb.AppendLine("        return (this, other) switch");
         sb.AppendLine("        {");

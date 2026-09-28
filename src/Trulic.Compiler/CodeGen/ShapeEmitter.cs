@@ -144,9 +144,9 @@ public static class ShapeEmitter
 
     private static void EmitValidateMethod(StringBuilder sb, ShapeDecl decl)
     {
-        sb.AppendLine($"    public IReadOnlyList<string> Validate()");
+        sb.AppendLine($"    public {EmittedFrameworkTypeNames.IReadOnlyList}<string> Validate()");
         sb.AppendLine("    {");
-        sb.AppendLine("        var errors = new List<string>();");
+        sb.AppendLine($"        var errors = new {EmittedFrameworkTypeNames.List}<string>();");
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);

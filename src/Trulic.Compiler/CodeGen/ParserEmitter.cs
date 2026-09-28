@@ -46,19 +46,27 @@ public static class ParserEmitter
     public sealed class Registry
     {
         private readonly ModuleAnalysis _analysis;
-        private readonly TrulicProjectConfig? _config;
+        private readonly IReadOnlyDictionary<string, string> _namespaces;
 
-        private Registry(ModuleAnalysis analysis, TrulicProjectConfig? config)
+        private Registry(
+            ModuleAnalysis analysis,
+            IReadOnlyDictionary<string, string> namespaces)
         {
             _analysis = analysis;
-            _config = config;
+            _namespaces = namespaces;
         }
 
         public static Registry Build(
             ModuleDecl module,
             IReadOnlyList<ModuleDecl> modules,
             TrulicProjectConfig? config = null) =>
-            new(ModuleAnalysis.Build(module, modules), config);
+            new(
+                ModuleAnalysis.Build(module, modules),
+                modules.GroupBy(candidate => candidate.Name, StringComparer.Ordinal)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => EmitNamespaceResolver.Resolve(group.First(), config),
+                        StringComparer.Ordinal));
 
         internal BoundType? Bind(TypeRef type) => _analysis.BindType(type);
 
@@ -85,34 +93,11 @@ public static class ParserEmitter
         internal string Render(TypeRef type) =>
             Bind(type) is { } bound ? Render(bound) : CommonEmitter.ResolveType(type);
 
-        private string Render(BoundType type)
-        {
-            var head = type.Identity switch
-            {
-                BoundTypeIdentity.BuiltIn builtIn => builtIn.Name switch
-                {
-                    "Option" => EmittedTypeNames.Option,
-                    "Result" => EmittedTypeNames.Result,
-                    "List" => EmittedTypeNames.TrulicList,
-                    "Map" => EmittedTypeNames.TrulicMap,
-                    _ => TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(builtIn.Name),
-                },
-                BoundTypeIdentity.Declared when
-                    _analysis.DeclarationOf(type)?.Declaration is TraitDecl =>
-                    CommonEmitter.ResolveType(type.Type),
-                BoundTypeIdentity.Declared declared =>
-                    $"global::{EmitNamespaceResolver.Resolve(
-                        _analysis.DeclaringModuleOf(type)
-                        ?? throw new InvalidOperationException(
-                            $"No module owns the declared type '{declared.Name}'."),
-                        _config)}.{declared.Name}",
-                BoundTypeIdentity.TypeParameter parameter => parameter.Name,
-                _ => throw new InvalidOperationException(),
-            };
-            return type.TypeArguments.Count == 0
-                ? head
-                : $"{head}<{string.Join(", ", type.TypeArguments.Select(Render))}>";
-        }
+        private string Render(BoundType type) => CommonEmitter.ResolveBoundType(
+            type,
+            moduleName => _namespaces.TryGetValue(moduleName, out var resolved)
+                ? resolved
+                : null);
     }
 
     internal sealed record ParserType(int Arity, string CSharpType);

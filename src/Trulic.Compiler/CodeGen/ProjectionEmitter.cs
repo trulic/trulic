@@ -111,7 +111,7 @@ public static class ProjectionEmitter
     {
         sb.AppendLine($"    public static {stepType} Replay({stateType} state, IEnumerable<{eventType}> events)");
         sb.AppendLine("    {");
-        sb.AppendLine("        if (events is null) throw new ArgumentNullException(nameof(events));");
+        sb.AppendLine($"        if (events is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(events));");
         sb.AppendLine($"        var __state = state;");
         sb.AppendLine($"        foreach (var __event in events)");
         sb.AppendLine("        {");

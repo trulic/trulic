@@ -87,6 +87,11 @@ public static class CSharpEmitter
         // emission only. Applied here (never on the analysis / verification /
         // docs ASTs) so only the emitted C# sees the decorated names.
         module = Analysis.Binding.MatchBindingShadowRenamer.RewriteModule(module);
+        var emissionScope = (allModules ?? [module])
+            .Where(candidate => !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))
+            .Prepend(module)
+            .ToList();
+        var emissionAnalysis = Analysis.ModuleAnalysis.Build(module, emissionScope);
         // #502: register every visible shape/entity's fields so construct
         // expressions coerce field values to their declared types (first
         // declaration wins on a cross-module name collision, matching the tag
@@ -131,7 +136,7 @@ public static class CSharpEmitter
                 module, Analysis.UfcsRewriter.BuildModuleLookup(allModules ?? [module]));
         ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
-        CommonEmitter.SetTypeAnalysis(sourceAnalysis);
+        CommonEmitter.SetTypeAnalysis(emissionAnalysis, boundTypeNamespaces);
         // #645: register the module's OWN type aliases, so a value entering a
         // multi-hop chain gets each hop's conversion spelled out. Local only —
         // an intermediate hop is written into this module's file, and only a
@@ -150,7 +155,8 @@ public static class CSharpEmitter
                 if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
                     && !ReferenceEquals(imported, module))
                     variantScopeModules.Add(imported);
-        ExpressionEmitter.SetVariantScope(variantScopeModules);
+        ExpressionEmitter.SetVariantScope(
+            variantScopeModules, boundTypeNamespaces, module.Name);
         // #593: an import qualifier (alias / module short name / full module
         // path) names a Trulic module, which has no C# counterpart — register
         // what each spelling brings into scope so a qualified reference lowers
@@ -177,24 +183,8 @@ public static class CSharpEmitter
         // else trulic.json namespace_prefix, else the module name unchanged.
         var ns = EmitNamespaceResolver.Resolve(module, config);
 
-        // Imported modules become C# namespaces; emit a `using` for each so
-        // imported types (and the `<Module>Functions` classes that imported
-        // functions resolve through) are visible in this module's files.
-        // Each directive targets the imported module's *resolved* emit
-        // namespace; an import whose module isn't in the compilation falls
-        // back to the module path (today's behavior for unresolved imports).
-        // An import that co-locates into this module's own emit namespace
-        // needs no using at all.
-        var importNamespaces = module.Imports
-            .Select(i => i.ModulePath)
-            .Where(p => !string.Equals(p, module.Name, StringComparison.Ordinal))
-            .Select(p => ResolveImportedNamespace(p, lookupForNamespaces, config))
-            .Where(resolved => !string.Equals(resolved, ns, StringComparison.Ordinal))
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-
         string Wrap(string body) =>
-            CommonEmitter.WrapInNamespace(ns, body, importNamespaces);
+            CommonEmitter.WrapInNamespace(ns, body);
 
         // Collect all declarations by type
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();

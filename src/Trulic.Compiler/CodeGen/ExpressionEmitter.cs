@@ -508,7 +508,13 @@ public static class ExpressionEmitter
     /// <summary>The C# name of a variant owner, declining for a name this
     /// module owns in C#.</summary>
     private static string MapVariantOwner(string ownerName) =>
-        CommonEmitter.MapVariantOwner(ownerName, _namesOwnedInCSharp);
+        _variantOwnerCSharpNames is not null
+        && _variantOwnerCSharpNames.TryGetValue(ownerName, out var resolved)
+            ? resolved
+            : CommonEmitter.MapVariantOwner(ownerName, _namesOwnedInCSharp);
+
+    [System.ThreadStatic]
+    private static Dictionary<string, string>? _variantOwnerCSharpNames;
 
     /// <summary>The scalar this call spells a literal of, or null.</summary>
     private static (string TypeName, LiteralExpr Literal)? LiteralSpellingOf(CallExpr call) =>
@@ -967,11 +973,32 @@ public static class ExpressionEmitter
     /// sibling-call qualifier's context) reads this one instead of building a
     /// second index that could drift.
     /// </summary>
-    internal static Analysis.VariantDomainIndex SetVariantScope(IReadOnlyList<Ast.ModuleDecl> scope)
+    internal static Analysis.VariantDomainIndex SetVariantScope(
+        IReadOnlyList<Ast.ModuleDecl> scope,
+        IReadOnlyDictionary<string, string>? namespaces = null,
+        string? currentModule = null,
+        bool qualifyCurrentModule = false)
     {
         var index = Analysis.VariantDomains.BuildIndex(scope);
         SetVariantFactories(BuildVariantFactories(index));
         _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(scope);
+        string RenderOwner(Analysis.VariantDomain domain)
+        {
+            if (domain.DeclaringModule is null
+                || string.Equals(domain.DeclaringModule, Analysis.VariantDomains.BuiltInModule, StringComparison.Ordinal))
+                return CommonEmitter.MapVariantOwner(domain.Name, _namesOwnedInCSharp);
+            if (!qualifyCurrentModule
+                && string.Equals(domain.DeclaringModule, currentModule, StringComparison.Ordinal))
+                return domain.Name;
+            var targetNamespace = namespaces is not null
+                && namespaces.TryGetValue(domain.DeclaringModule, out var resolved)
+                    ? resolved
+                    : domain.DeclaringModule;
+            return $"global::{targetNamespace}.{domain.Name}";
+        }
+        _variantOwnerCSharpNames = index.Domains
+            .GroupBy(domain => domain.Name, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => RenderOwner(group.First()), StringComparer.Ordinal);
         return index;
     }
 
@@ -1771,7 +1798,7 @@ public static class ExpressionEmitter
         // Reject/check statements should only appear in functions with a rejects clause,
         // so resultReturnType/resultErrorType should always be set. Emit a throw as a
         // safeguard in case codegen is invoked without the Result context.
-        return $"throw new InvalidOperationException(\"Unexpected rejection: \" + {error})";
+        return $"throw new global::System.InvalidOperationException(\"Unexpected rejection: \" + {error})";
     }
 
     private static string EmitLiteral(LiteralExpr lit) => lit.Kind switch
@@ -1832,7 +1859,10 @@ public static class ExpressionEmitter
         // `Items` parses as the head of a qualified name) lowers through the
         // same TrulicString.Length intrinsic as the MemberAccessExpr path —
         // never the invalid verbatim `.length`. Union variants are untouched.
-        var head = CommonEmitter.MapType(parts[0]);
+        var head = parts.Count >= 2
+            && ResolveVariantFactory($"{parts[0]}.{parts[1]}") is not null
+                ? MapVariantOwner(parts[0])
+                : CommonEmitter.MapType(parts[0]);
         // A dotted name whose head is a VALUE can carry time components —
         // `local.Date.DayOfWeek` (#795, ADR-0029). The parser folds those
         // segments into one node, so each is lowered in turn. Nothing was
@@ -2850,7 +2880,7 @@ public static class ExpressionEmitter
         if (!hasWildcard)
         {
             sb.AppendLine($"{indent}    default:");
-            sb.AppendLine($"{indent}        throw new InvalidOperationException(\"Non-exhaustive match\");");
+            sb.AppendLine($"{indent}        throw new global::System.InvalidOperationException(\"Non-exhaustive match\");");
         }
         sb.AppendLine($"{indent}}}");
         return sb.ToString();
@@ -2976,7 +3006,7 @@ public static class ExpressionEmitter
         // syntactic test here.
         if (!Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match))
         {
-            sb.Append("            _ => throw new InvalidOperationException(\"Non-exhaustive match\")\n");
+            sb.Append("            _ => throw new global::System.InvalidOperationException(\"Non-exhaustive match\")\n");
         }
         sb.Append("        }");
         return sb.ToString();
