@@ -32,6 +32,7 @@ beyond the one fragment named — treat it as unpinned.
 
 | Output surface | Producer | Strategy | Pinned by |
 |---|---|---|---|
+| Trulic Markdown preview HTML and editor tokens | `vscode-extension/src/markdown.ts` and the Markdown injection grammar | Whole-output HTML assertions, escaped-source round-trip for the README example, and token assertions against a pinned Markdown host grammar | `vscode-extension/test/markdown.test.ts`, `markdownGrammar.test.ts` |
 | Emitted C# (per language form) | `CSharpEmitter` and member emitters | Golden snapshot | `CodegenSnapshotTests` (`Snapshots/<form>.cs`) |
 | Emitted C# (compiles) | `CSharpEmitter` | Round-trip (compile) | `CodeGenCompilationTests` |
 | Emitted C# (behaves) | `ExpressionEmitter`, `ParserEmitter`, function emitters | Round-trip (execute) | `EmittedCodeExecutionTests`, `CodeGenExecutionTests` |

@@ -8,6 +8,15 @@ Language support for Trulic — syntax highlighting, diagnostics, go-to-definiti
 2. Ensure `trulic` is on your PATH, or set `trulic.lspPath` in VS Code settings
 3. Open any `.trulic` file — the language server starts automatically
 
+### Markdown
+
+Fenced code blocks marked `trulic` receive syntax colours in both the Markdown
+editor and the built-in preview. Backtick and tilde fences support trailing
+metadata such as `trulic emit`. The preview uses the existing Trulic grammar
+with VS Code's preview colour styles; its colours can differ from the editor theme.
+Markdown preview does not require the Trulic CLI. The language server starts
+when you open a Trulic document or run **Trulic: Restart Language Server**.
+
 ### Refactoring
 
 | Refactor | How to invoke | What it does |
