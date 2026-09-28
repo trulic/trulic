@@ -157,6 +157,15 @@ public static class CSharpEmitter
                 group => group.Key,
                 group => CommonEmitter.ResolveTypeName(group.Key),
                 StringComparer.Ordinal);
+        foreach (var aliasName in UfcsRewriter.VisibleDeclarations(
+                     module, allModules, lookupForNamespaces)
+                 .Where(entry => entry.Decl is TypeAliasDecl)
+                 .Select(entry => ((TypeAliasDecl)entry.Decl).Name)
+                 .Distinct(StringComparer.Ordinal))
+        {
+            CommonEmitter.AddAliasReachableDeclaredTypeNames(
+                visibleDeclaredTypes, TypeRef.Simple(aliasName));
+        }
         ExpressionEmitter.SetDeclaredTypeNames(visibleDeclaredTypes);
         ExpressionEmitter.SetAliasConstructorNames(
             UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces)
@@ -180,12 +189,7 @@ public static class CSharpEmitter
                     variantScopeModules.Add(imported);
         var variantIndex = ExpressionEmitter.SetVariantScope(variantScopeModules);
         ExpressionEmitter.SetVariantOwnerCSharpNames(
-            variantIndex.Domains.Select(domain => domain.Name)
-                .Distinct(StringComparer.Ordinal)
-                .ToDictionary(
-                    name => name,
-                    CommonEmitter.ResolveTypeName,
-                    StringComparer.Ordinal));
+            ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
         // #593: an import qualifier (alias / module short name / full module
         // path) names a Trulic module, which has no C# counterpart — register
         // what each spelling brings into scope so a qualified reference lowers

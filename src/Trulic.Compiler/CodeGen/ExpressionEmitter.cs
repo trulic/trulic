@@ -519,6 +519,23 @@ public static class ExpressionEmitter
     internal static void SetVariantOwnerCSharpNames(Dictionary<string, string>? names) =>
         _variantOwnerCSharpNames = names;
 
+    /// <summary>
+    /// Builds emitted owner spellings from the variant index's declaration
+    /// identities. A visible alias can unfold to a union that its consumer did
+    /// not import by name, so resolving the union again in the consumer scope
+    /// loses the identity the alias walk already established.
+    /// </summary>
+    internal static Dictionary<string, string> BuildVariantOwnerCSharpNames(
+        Analysis.VariantDomainIndex index) =>
+        index.Domains
+            .GroupBy(domain => domain.Name, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.First().DeclaringModule is { } declaringModule
+                    ? CommonEmitter.ResolveDeclaredTypeName(declaringModule, group.Key)
+                    : CommonEmitter.ResolveTypeName(group.Key),
+                StringComparer.Ordinal);
+
     [System.ThreadStatic]
     private static IReadOnlyDictionary<string, string>? _aliasConstructorNames;
 
@@ -3150,7 +3167,10 @@ public static class ExpressionEmitter
 
     private static string EmitVariantPropertyPattern(ConstructExpr ctor) =>
         EmitPropertyPattern(
-            CommonEmitter.ResolveType(ctor.Type),
+            ctor.Type.Name.Contains(".Variants.", StringComparison.Ordinal)
+            && ResolveVariantFactory(ctor.Type.Name) is { } variant
+                ? $"{MapVariantOwner(variant.OwnerName)}.Variants.{variant.VariantName}"
+                : CommonEmitter.ResolveType(ctor.Type),
             // Pattern position matches record PROPERTIES, so the segment is a
             // declared field name verbatim — the `.length` intrinsic cannot
             // appear here and no name mapping applies.

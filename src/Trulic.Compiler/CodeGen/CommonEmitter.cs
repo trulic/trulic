@@ -109,6 +109,8 @@ public static class CommonEmitter
     {
         if (OwnsANameThisTierMapped(trulicType))
             return trulicType;
+        if (string.Equals(trulicType, "Byte", StringComparison.Ordinal))
+            return "byte";
 
         return TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType) switch
         {
@@ -283,9 +285,10 @@ public static class CommonEmitter
     /// vocabulary rather than restated, so a scalar that gains a row cannot be
     /// missed here.
     /// <para>
-    /// A name with no ABI row maps to itself, so it is not in this image. That
-    /// is what keeps <c>Byte</c> out. It is the difference between "this name
-    /// lowers to a host primitive" and "this name happens to spell one".
+    /// A name with no ABI row is not in this image. <c>Byte</c> remains outside
+    /// because its <c>byte</c> spelling is an emission concern in
+    /// <see cref="MapType"/>, not a scalar-fit policy row. The image distinguishes
+    /// a stated host mapping from a name that only needs a capture-proof C# spelling.
     /// </para>
     /// </summary>
     public static bool IsHostScalarType(string csType) =>
@@ -407,6 +410,38 @@ public static class CommonEmitter
     {
         var owner = _typeAnalysis?.BindType(ownerType);
         return owner is null ? null : _typeAnalysis!.MemberTypeOf(owner, memberName)?.Type;
+    }
+
+    /// <summary>
+    /// Adds every declared type identity reachable through an alias to an
+    /// emitted head-name map. This includes declared generic arguments of the
+    /// terminal type. The binder owns both the alias walk and each component's
+    /// module identity.
+    /// </summary>
+    internal static void AddAliasReachableDeclaredTypeNames(
+        IDictionary<string, string> names, TypeRef aliasType)
+    {
+        if (_typeAnalysis?.BindType(aliasType) is not { } bound)
+            return;
+
+        void Add(Analysis.BoundType type)
+        {
+            if (type.Identity is Analysis.BoundTypeIdentity.Declared declared
+                && !names.ContainsKey(declared.Name))
+            {
+                names[declared.Name] = ResolveDeclaredTypeName(declared.ModuleName, declared.Name);
+            }
+            foreach (var argument in type.TypeArguments)
+                Add(argument);
+        }
+
+        Add(bound);
+        if (_typeAnalysis.ResolveBaseType(bound) is { } resolved)
+        {
+            foreach (var hop in resolved.AliasPath)
+                Add(hop);
+            Add(resolved.Base);
+        }
     }
 
     /// <summary>Emits a declaration whose binder-owned module identity is known.</summary>

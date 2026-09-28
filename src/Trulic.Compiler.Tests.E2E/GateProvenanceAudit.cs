@@ -507,6 +507,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "two fixtures differing in one declaration, on the cell two predicates disagree "
                 + "about"),
+            ["BuiltInImportLocationGridTests"] = new(
+                Unowned, "EveryCell_HasItsExactGrammarOrReservationOutcome",
+                "the declaration-kind and built-in-name axes come from the invariant sweep, but "
+                + "the five import locations are hand-kept and not crossed against an owner"),
             ["CallArgumentCoercionE2ETests"] = new(
                 NoClaim, "",
                 "three round-trips over one call shape"),
@@ -951,6 +955,9 @@ internal static class GateProvenanceAudit
                 + "the sources are a set QualifiedCallHeadConvergenceTests derives. Nothing "
                 + "crosses this corpus against it, so a source it misses is an unswept "
                 + "over-fire of a non-overridable error"),
+            ["NonLocalTypeQualificationPreparationTests"] = new(
+                NoClaim, "",
+                "focused regression fixtures, each over its own import, framework, or alias route"),
             ["QualifiedRejectingCallE2ETests"] = new(
                 Unowned, "EveryCallSpelling_EmitsCompilableCSharp",
                 "the import forms and the hosts are hand-kept. A call spelling reaches emit "

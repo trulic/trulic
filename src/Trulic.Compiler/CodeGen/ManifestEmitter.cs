@@ -253,6 +253,9 @@ public static class ManifestEmitter
                 aliasConstructorNames[alias.Name] = CommonEmitter.ResolveTypeName(alias.Name);
             }
         }
+        foreach (var aliasName in visibleAliases.Keys)
+            CommonEmitter.AddAliasReachableDeclaredTypeNames(
+                declaredTypeNames, TypeRef.Simple(aliasName));
         ExpressionEmitter.SetDeclaredTypeNames(declaredTypeNames);
         ExpressionEmitter.SetAliasConstructorNames(aliasConstructorNames);
         ExpressionEmitter.SetLiftableAliases(
@@ -289,12 +292,7 @@ public static class ManifestEmitter
         // faults, the injected InvalidState) resolve like declared ones.
         var variantIndex = ExpressionEmitter.SetVariantScope([module, .. emissionImports]);
         ExpressionEmitter.SetVariantOwnerCSharpNames(
-            variantIndex.Domains.Select(domain => domain.Name)
-                .Distinct(StringComparer.Ordinal)
-                .ToDictionary(
-                    name => name,
-                    CommonEmitter.ResolveTypeName,
-                    StringComparer.Ordinal));
+            ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
         // #593: the import-qualifier registry, for the same reason — a verify
         // block's `rejects L.OrderError.NotFound` reaches the emitted type test
         // through this entry point, not CSharpEmitter's.

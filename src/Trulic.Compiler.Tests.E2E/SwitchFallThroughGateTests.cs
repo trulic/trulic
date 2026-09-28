@@ -41,7 +41,7 @@ public class SwitchFallThroughGateTests
     /// leaving a bare <c>SwitchExpressionException</c>) must be a reviewed edit.
     /// </summary>
     private const string SynthesisedFallback =
-        "            _ => throw new InvalidOperationException(\"Non-exhaustive match\")\n";
+        "            _ => throw new global::System.InvalidOperationException(\"Non-exhaustive match\")\n";
 
     /// <summary>
     /// The STATEMENT-shaped counterpart. Pinned separately because it is emitted
@@ -50,7 +50,7 @@ public class SwitchFallThroughGateTests
     /// catch a drift here.
     /// </summary>
     private const string SynthesisedStatementFallback =
-        "default:\n                throw new InvalidOperationException(\"Non-exhaustive match\");\n";
+        "default:\n                throw new global::System.InvalidOperationException(\"Non-exhaustive match\");\n";
 
     private static IEnumerable<string> CorpusFiles()
     {

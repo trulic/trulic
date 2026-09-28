@@ -62,7 +62,6 @@ public class InvariantSweepTests
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["#629"] = "an alias-qualified variant value emits no member",
-            ["#711"] = "a trait-typed position emits an undefined C# type",
             ["#810"] = "an intrinsic lowers on a receiver that has no such member",
             ["#822"] = "a tag names no C# type and stands in a type position",
             ["#823"] = "a zero-arity intrinsic does not lower when the receiver path's root "
