@@ -11,12 +11,12 @@ internal static class GenericParameterEmission
     ];
 
     internal static IReadOnlyDictionary<string, string> For(ShapeDecl decl, bool emitsParsers) =>
-        Allocate(decl.Name, decl.TypeParams, decl.Fields, decl.Examples, decl.Checks.Count > 0,
-            emitsParsers, emitsComparison: true);
+        Allocate(decl.TypeParams, decl.Fields, decl.Examples, decl.Checks.Count > 0,
+            emitsParsers);
 
     internal static IReadOnlyDictionary<string, string> For(EntityDecl decl, bool emitsParsers) =>
-        Allocate(decl.Name, decl.TypeParams, decl.Fields, decl.Examples, decl.Checks.Count > 0,
-            emitsParsers, emitsComparison: false);
+        Allocate(decl.TypeParams, decl.Fields, decl.Examples, decl.Checks.Count > 0,
+            emitsParsers);
 
     internal static string TypeParameterList(
         IReadOnlyList<string> sourceNames,
@@ -36,22 +36,16 @@ internal static class GenericParameterEmission
         emittedNames.TryGetValue(sourceName, out var emitted) ? emitted : sourceName;
 
     private static Dictionary<string, string> Allocate(
-        string declarationName,
         IReadOnlyList<string> typeParameters,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<ExampleBlock> examples,
         bool emitsValidation,
-        bool emitsParsers,
-        bool emitsComparison)
+        bool emitsParsers)
     {
-        var memberNames = new HashSet<string>(RecordMembers, StringComparer.Ordinal)
-        {
-            declarationName,
-        };
+        var memberNames = new HashSet<string>(RecordMembers, StringComparer.Ordinal);
         memberNames.UnionWith(fields.Select(field => field.Name));
         memberNames.UnionWith(examples.Select(example => example.Name));
         if (emitsValidation) memberNames.Add("Validate");
-        if (emitsComparison) memberNames.Add("CompareTo");
         if (emitsParsers)
         {
             memberNames.Add("Parse");

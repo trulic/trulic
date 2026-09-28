@@ -15,6 +15,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// require lower-case identifiers, so a let cannot claim a declaration's
 /// upper-case name. Lambda and pattern binders accept the colliding spelling,
 /// so all three roots carry them.
+/// The roots are the three source roots reported by #717, and the binding and
+/// resolution axes are hand-kept. A new root or binder does not enter this
+/// issue-bounded cube without an explicit addition.
 /// <para>
 /// The same-type case retains the existing C# Color Color behavior for typed
 /// parameters and the corresponding inferred type for lexical binders. Let

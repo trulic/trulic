@@ -19,6 +19,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// source parameter that claims that replacement. Its expressible collision
 /// sub-cube instead includes two simultaneous claims and asserts that all
 /// emitted parameter names are distinct and disjoint from every public field.
+/// The scenario axis is hand-kept around the #709 mechanism. A new generated
+/// declaration scope or a new type-position consumer must add a scenario or an
+/// explicit omission here.
 /// </para>
 /// <para>
 /// Each fixture constructs the host with explicit type arguments in a verify
@@ -46,7 +49,7 @@ public class GenericParameterFieldCollisionE2ETests
     }
 
     [Fact]
-    public void Axes_BoundTheCompleteSourceExpressiblePopulation()
+    public void Axes_BoundTheCoveredSourceExpressibleSubcube()
     {
         Assert.Equal(["shape", "entity"], Hosts.Select(host => host.Name));
         Assert.Equal(["direct", "nested", "multiple"], Scenarios);
@@ -88,6 +91,37 @@ public class GenericParameterFieldCollisionE2ETests
         Assert.NotNull(openType);
         Assert.NotEqual("Parse", Assert.Single(openType!.GetGenericArguments()).Name);
         Assert.NotNull(openType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static));
+    }
+
+    [Fact]
+    public void EveryExpressibleGeneratedMember_ClaimsTheDeclarationScope()
+    {
+        var baseline = Compile(GeneratedMemberSource("Safe"));
+        var baselineType = baseline.GetType("Test.TypeParamField.Carrier`1");
+        Assert.NotNull(baselineType);
+
+        var generatedNames = baselineType!
+            .GetMembers(BindingFlags.Public | BindingFlags.NonPublic
+                | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Select(member => member.Name)
+            .Where(name => name != "Value")
+            .Where(IsSourceTypeIdentifier)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(
+            ["Deconstruct", "EqualityContract", "Equals",
+             "GetHashCode", "Parse", "ParseAt", "ParseDraft", "PrintMembers", "ToString", "Validate"],
+            generatedNames);
+
+        foreach (var generatedName in generatedNames)
+        {
+            var assembly = Compile(GeneratedMemberSource(generatedName));
+            var openType = assembly.GetType("Test.TypeParamField.Carrier`1");
+            Assert.NotNull(openType);
+            Assert.NotEqual(generatedName, Assert.Single(openType!.GetGenericArguments()).Name);
+        }
     }
 
     [Theory]
@@ -196,6 +230,26 @@ public class GenericParameterFieldCollisionE2ETests
         return $"module Test.TypeParamField\n\n{host} Carrier<{typeParams}> {{\n{identity}  {fields}\n}}\n\n"
             + VerificationSource(host, scenario, collides);
     }
+
+    private static bool IsSourceTypeIdentifier(string name)
+    {
+        var tokens = Lexer.Tokenize(name);
+        return tokens.Diagnostics.Count == 0
+            && tokens.Tokens.Count >= 2
+            && tokens.Tokens[0].Kind == TokenKind.TypeIdentifier
+            && tokens.Tokens[1].Kind == TokenKind.Eof;
+    }
+
+    private static string GeneratedMemberSource(string typeParameter) => $$"""
+        module Test.TypeParamField
+
+        error CarrierError { Invalid }
+
+        shape Carrier<{{typeParameter}}> {
+          Value: {{typeParameter}}
+          check Value == Value rejects CarrierError.Invalid
+        }
+        """;
 
     private static string VerificationSource(string host, string scenario, bool collides)
     {
