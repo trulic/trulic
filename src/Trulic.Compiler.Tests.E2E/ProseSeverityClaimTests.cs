@@ -296,7 +296,10 @@ public class ProseSeverityClaimTests
         // the severity test below reads it against the declaration.
         // 87 until §4.8.4 stated that the SMT proof tier refuses decorated
         // division. The 88th claim is TRULIC2076's severity.
-        Assert.Equal(88, harvest.Claims.Count());
+        // 88 until §3.12 and §4.7.6 recorded TRULIC2003 at the two retained
+        // invalid-declaration boundaries. Both claims match its error severity.
+        // 90 until §3.7.5 recorded the same boundary for hidden declarations.
+        Assert.Equal(91, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

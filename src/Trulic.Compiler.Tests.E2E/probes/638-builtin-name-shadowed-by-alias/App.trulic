@@ -1,17 +1,15 @@
 module App
 
-// COMMITTED BROKEN — #661, found by the #638 round-30 precedence sweep.
+// #661, found by the #638 round-30 precedence sweep.
 //
-// A module-local alias may take a BUILT-IN type name. Nothing refuses it, and
-// three emitters then disagree about what `Boolean` denotes: the parameter
+// TRULIC2003 rejects this module-local alias. The retained declaration exposes
+// a downstream disagreement about what `Boolean` denotes: the parameter
 // emits as the C# primitive `bool` (the spelling is mapped in
 // `CommonEmitter.ResolveType`), the alias's own record emits as `App.Boolean`,
 // and the `.Value` unwrap lands on the primitive.
 //
-// Not the name-versus-identity precedence #638 fixed: there is no competing
-// declaration and no identity-keyed answer to prefer — the built-in vocabulary
-// is resolved by spelling, in several places, and the declaration is never
-// refused.
+// The reservation diagnostic is the program's classification. The residual is
+// retained only to keep later diagnostics stable; it does not make the alias legal.
 type Boolean: Integer
 
 pure Pick(b: Boolean): Integer

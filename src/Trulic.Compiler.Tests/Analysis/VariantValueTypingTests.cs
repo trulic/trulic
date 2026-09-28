@@ -313,8 +313,7 @@ public class VariantValueTypingTests
         // the answer is about a type the callee never returns. Both faces:
         //
         //  (a) the library returns the BUILT-IN `Boolean` while the consumer
-        //      legally declares `union Boolean { Yes No }` (measured legal —
-        //      a module may shadow a built-in's name);
+        //      retains a rejected `union Boolean { Yes No }` after TRULIC2003;
         //  (b) no built-in involved — the library returns its own `Status`
         //      and the consumer declares a DIFFERENT `Status`.
         //

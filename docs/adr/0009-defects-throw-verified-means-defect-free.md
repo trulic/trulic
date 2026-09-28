@@ -67,8 +67,8 @@ for `Integer` alone. Neither half of that was a decision, and #910's `Decimal`
 contract settles what the missing half says. This note records the reading; the
 decision above is unchanged.
 
-- **The proof tier states a range for a `Real` term too.** `Decimal` and `Money`
-  encode as Z3 `Real`, which is unbounded, while the runtime holds
+- **The proof tier states a range for a `Real` term too.** `Decimal` and a
+  declared alias whose base resolves to `Decimal` encode as Z3 `Real`, which is unbounded, while the runtime holds
   `±c × 10⁻ˢ` with `c < 2⁹⁶` and throws outside it (language reference §3.1.4).
   So every `Real` `+`, `-` and `*` result carries the same defect-freedom
   obligation an integer one carries, checked against that VALUE bound; a

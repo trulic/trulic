@@ -99,6 +99,8 @@ public static class UndefinedReferenceAnalyzer
             module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics,
             CodeGen.EmitContext.Build(allModules));
 
+        RefuseBareBuiltInCalls(module, allModules, context);
+
         // The verify rows, `example` values and `@Tag(…)` arguments an emitter
         // lowers (#616, #600). An unresolvable name reaches Roslyn from here
         // exactly as it does from a function body — a raw CS0103 over generated
@@ -142,6 +144,48 @@ public static class UndefinedReferenceAnalyzer
         }
 
         return diagnostics;
+    }
+
+    /// <summary>
+    /// Refuses a bare call whose head resolves only to a built-in type marker.
+    /// Qualified constructors are owned by <see cref="BuiltInConstructorAnalyzer"/>.
+    /// Bare string-literal scalar constructors are owned by
+    /// <see cref="ScalarLiteralConstructors"/>. Every other bare built-in type
+    /// is not callable. The binder supplies per-site lexical scope, and its
+    /// evaluated-site walk excludes call-shaped patterns.
+    /// </summary>
+    private static void RefuseBareBuiltInCalls(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl> allModules,
+        Context context)
+    {
+        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
+        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module)
+            .Concat(Binding.ExpressionRootEnumerator.ClaimRoots(module).Select(entry => entry.Root));
+        foreach (var root in roots)
+        foreach (var site in Binding.BoundSites.CollectEvaluated(
+                     root,
+                     analysis,
+                     static node => node is CallExpr { Target: IdentifierExpr }))
+        {
+            var call = (CallExpr)site.Node;
+            var target = (IdentifierExpr)call.Target;
+            if (site.Binders.Contains(target.Name)
+                || context.IsFunction(target.Name)
+                || context.VariantNames.Contains(target.Name)
+                || ScalarLiteralConstructors.Classify(call, analysis) is not null)
+                continue;
+
+            if (context.Symbols.ResolveType(target.Name, includeErrorTypes: true)?.Declaration
+                is not BuiltInMarker)
+                continue;
+
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UndefinedSymbol,
+                $"'{target.Name}' is a built-in type, not a function or constructor",
+                DiagnosticSeverity.Error,
+                target.Location));
+        }
     }
 
     private sealed record Context(

@@ -95,7 +95,7 @@ public class TransitionCapabilityThreadingTests
         foreach (var host in new[] { "shape", "entity" })
         foreach (var position in new[] { "check", "rejection", "target", "update", "all" })
         foreach (var relation in new[] { "held", "missing", "empty" })
-        foreach (var spelling in new[] { "bare", "ufcs", "qualified", "self", "trait", "shadowed-trait" })
+        foreach (var spelling in new[] { "bare", "ufcs", "qualified", "self", "trait", "withdrawn-name-trait" })
         foreach (var targetSharesFunctionName in new[] { false, true })
             cells.Add(host, position, relation, spelling, targetSharesFunctionName);
         return cells;
@@ -109,14 +109,14 @@ public class TransitionCapabilityThreadingTests
     public void EveryTransitionPosition_ThreadsOrRefuses(
         string host, string position, string relation, string spelling, bool targetSharesFunctionName)
     {
-        var isTrait = spelling is "trait" or "shadowed-trait";
-        var traitName = spelling == "shadowed-trait" ? "Integer" : "HasN";
-        var numberType = spelling == "shadowed-trait" ? "Decimal" : "Integer";
+        var isTrait = spelling is "trait" or "withdrawn-name-trait";
+        var traitName = spelling == "withdrawn-name-trait" ? "Money" : "HasN";
+        var numberType = spelling == "withdrawn-name-trait" ? "Decimal" : "Integer";
         var call = spelling switch
         {
             "ufcs" => "n.Read()",
             "qualified" => "Lib.Read(n)",
-            "self" or "trait" or "shadowed-trait" => "self.Read()",
+            "self" or "trait" or "withdrawn-name-trait" => "self.Read()",
             _ => "Read(n)",
         };
         var callee = $$"""

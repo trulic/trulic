@@ -36,12 +36,10 @@ public class DecimalDomainTests
     private static readonly decimal CoefficientBound =
         (decimal)(BigInteger.Pow(2, 96) - BigInteger.One);
 
-    [Theory]
-    [InlineData("Decimal")]
-    [InlineData("Money")]
-    public void EveryRealEncodedName_CarriesTheContractRange(string typeName)
+    [Fact]
+    public void Decimal_CarriesTheContractRange()
     {
-        var domain = SmtTypeMapping.DecimalDomain(typeName);
+        var domain = SmtTypeMapping.DecimalDomain("Decimal");
         Assert.NotNull(domain);
         Assert.Equal(
             (-CoefficientBound, CoefficientBound),
@@ -71,6 +69,7 @@ public class DecimalDomainTests
     [InlineData("String")]
     [InlineData("Instant")]
     [InlineData("List")]
+    [InlineData("Money")]
     public void EveryOtherName_CarriesNoDomain(string typeName) =>
         Assert.Null(SmtTypeMapping.DecimalDomain(typeName));
 

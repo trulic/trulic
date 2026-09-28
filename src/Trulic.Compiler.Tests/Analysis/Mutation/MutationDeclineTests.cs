@@ -102,6 +102,45 @@ public class MutationDeclineTests
     }
 
     [Fact]
+    public void DecimalBackedMoney_GeneratesTheArithmeticVariant_FromItsDeclaration()
+    {
+        var variants = Generate("""
+            module Probe.DecimalMoney
+
+            type Money: Decimal
+
+            pure Add(a: Money, b: Money): Money
+              verify "added" { (1.0, 2.0) == 3.0 }
+            {
+              return a + b;
+            }
+            """);
+
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.ArithmeticSwap, variant.Op);
+        Assert.Equal("+", variant.Original);
+        Assert.Equal("-", variant.Replacement);
+    }
+
+    [Fact]
+    public void StringBackedMoney_GeneratesNoArithmeticVariant_FromItsSpelling()
+    {
+        var variants = Generate("""
+            module Probe.StringMoney
+
+            type Money: String
+
+            pure Join(a: Money, b: Money): Money
+              verify "joined" { ("a", "b") == "ab" }
+            {
+              return a + b;
+            }
+            """);
+
+        Assert.Empty(variants);
+    }
+
+    [Fact]
     public void IntegerMultiplication_DeclinesTheDivisionSwap()
     {
         // Trulic's `/` always produces a Decimal (TRULIC2076), so `*` -> `/`
@@ -420,29 +459,6 @@ public class MutationDeclineTests
                 Assert.Equal("value.slice(0, 1)", variant.Original);
                 Assert.Equal("value", variant.Replacement);
             });
-    }
-
-    [Fact]
-    public void ShadowedStringLiteral_ProducesTheResolvedIntrinsicVariant()
-    {
-        var variants = Generate("""
-            module Probe.ShadowedStringMutation
-
-            type String: Integer
-
-            pure HasPrefix(): Boolean
-              verify "prefix" { () == true }
-            {
-              return "alpha".startsWith("a");
-            }
-            """);
-
-        Assert.Equal(
-            ["\"alpha\".startsWith(\"a\") -> \"alpha\".endsWith(\"a\")"],
-            variants
-                .Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement)
-                .Select(variant => $"{variant.Original} -> {variant.Replacement}")
-                .ToList());
     }
 
     [Fact]

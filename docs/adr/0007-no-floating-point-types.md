@@ -7,8 +7,9 @@ date: 2026-06-13
 
 Trulic models the domain core — what is valid, what transitions are allowed,
 how decisions are derived. Its numeric surface is two types: `Integer` (Z3
-`IntSort`) and `Decimal` (Z3 `RealSort`), with the higher-level quantity types
-(`Money`, `Quantity`, `Weight`, `Length`, `Volume`) built on `Decimal`. A
+`IntSort`) and `Decimal` (Z3 `RealSort`). Authors declare higher-level domain
+types such as `Money`, `Quantity`, `Weight`, `Length`, and `Volume` over the
+numeric base that matches their model. A
 recurring request is to add `float` / `double`. This ADR records that Trulic
 **does not** admit IEEE 754 floating-point as a domain type, and why that
 follows from the verification guarantee rather than from missing effort.

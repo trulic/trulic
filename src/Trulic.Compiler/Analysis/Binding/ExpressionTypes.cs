@@ -575,7 +575,7 @@ internal static class ExpressionTypes
     /// type (<see cref="ModuleAnalysis.CallReturnTypeName"/>); numeric
     /// arithmetic (<c>+ - *</c> and unary <c>-</c>) to its WIDENED base
     /// primitive (never a refined alias — arithmetic doesn't preserve a
-    /// refinement, and Trulic widens to Decimal/Money when either operand does,
+    /// refinement, and Trulic widens to Decimal when either operand does,
     /// mirroring <c>NumericNarrowingAnalyzer</c>); a comparison, a logical
     /// connective, or <c>!</c> to <c>Boolean</c>, which those operators yield
     /// for every operand type; a literal by its kind. Plain and <c>rounded</c>
@@ -820,8 +820,8 @@ internal static class ExpressionTypes
     /// name to a declaration of its own.
     /// <para>
     /// Every consumer re-resolves the bare name this method returns, and a
-    /// module may legally declare <c>union Boolean { Yes No }</c>. A
-    /// synthesised name carries no declaration to pin it, so in a rebinding
+    /// <c>union Boolean { Yes No }</c> rejected by TRULIC2003 remains bound for
+    /// stable downstream analysis. A synthesised name carries no declaration to pin it, so in a rebinding
     /// scope the value would be judged against the union: measured, a computed
     /// Boolean closed by unguarded <c>true</c>/<c>false</c> drew a false,
     /// non-overridable TRULIC2097, and <c>match 1</c> drew TRULIC2077 naming a
@@ -930,11 +930,11 @@ internal static class ExpressionTypes
         return t is null ? null : analysis.ResolveBaseTypeName(t);
     }
 
-    // Whether a base primitive is Real-sorted (Decimal / Money — the same set
-    // SmtEncodingPolicy maps to RealSort), so arithmetic widening picks it over
-    // an Integer operand.
+    // Whether a base primitive is Real-sorted, so arithmetic widening picks it
+    // over an Integer operand. A declared Decimal-backed alias reaches this as
+    // Decimal regardless of its own domain name.
     private static bool IsRealBase(string? baseType) =>
-        baseType is "Decimal" or "Money";
+        baseType == "Decimal";
 
     /// <summary>
     /// The bases <see cref="ClassifyTemporalArithmetic"/> ANSWERS for — not the
@@ -1356,9 +1356,9 @@ internal static class ExpressionTypes
     {
         var declared = ResolveMemberTypeRef(TypeRef.Simple(objType), member, analysis);
         if (declared is not null) return declared.Name;
-        // A DECLARED member wins, so the time-component table is asked last: a
-        // module may declare `shape Date { Year: Integer }` and mean its own
-        // field (#795, ADR-0029).
+        // A retained declaration wins downstream, so the time-component table
+        // is asked last: a `shape Date { Year: Integer }` rejected by TRULIC2003
+        // still owns its field for stable analysis (#795, ADR-0029).
         var component = TemporalMembers.Of(analysis.ResolveBaseTypeName(objType), member);
         return component is null ? null : Synthesised(component.Value.Result, analysis);
     }

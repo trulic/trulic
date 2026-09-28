@@ -28,7 +28,8 @@ content before asking for any missing permission.
 - Per PR: one complete review and, if code changes, one focused recheck.
   Sources reviewing unchanged code share a pass, including after publication;
   the limit counts reviewed code revisions, not reviewer count. **Review** below
-  allows one bounded correction and defines when to stop.
+  allows one bounded correction and mechanical follow-through, and defines
+  when to stop.
 - Run this workflow directly. Loading another orchestration or review skill
   must not silently add agents, bot requests, review rounds, or intake rituals.
   Honor any review sources the user or repository explicitly requires.
@@ -67,8 +68,10 @@ small risk. Keep necessary fixes in the same PR; use a separate planned PR for
 an independent fix when that makes review clearer, without resetting allowances.
 
 New features, public-contract changes, uncertain intended behavior, subsystem
-redesign, materially larger risk or validation work, or an exhausted budget or
-repair allowance requires a checkpoint.
+redesign, materially larger risk or validation work, or an exhausted explicit
+user budget requires a checkpoint. An exhausted repair allowance also requires
+a checkpoint unless the remaining work qualifies as
+[mechanical follow-through](#mechanical-follow-through).
 Present the reproduction, consequence, smallest complete repair, and added work;
 recommend a bounded scope extension. Do not silently defer a confirmed bug
 because it predates the change or lies outside the original file list.
@@ -164,8 +167,8 @@ requirements. Batch fixes, then use the same reviewer for one recheck of the
 delta, affected behavior, and prior findings. The procedure defines one expected
 source list per phase and the order for prerequisite repairs and review batches.
 Reviews of unchanged code in a later phase stay in the same pass; another
-changed head needing review uses another pass. Status messages do not count
-as passes.
+changed head needing review uses another pass, except for mechanical
+follow-through below. Status messages do not count as passes.
 
 After the focused recheck, allow one bounded correction batch without another
 owner decision when the cause and fix are understood, affected behavior is
@@ -175,8 +178,38 @@ and validation before editing, then have the same reviewer check the delta.
 This allowance also covers an eligible CI fix; it is shared across all phases
 and is consumed once, even if its verification fails.
 
-After that allowance, distinguish a known localized correction from a failed
-repair, an uncertain cause, or design expansion. Stop that PR's repair loop and
+### Mechanical follow-through
+
+Do not ask for another approval solely because a review or correction allowance
+is exhausted when the remaining edit is mechanical. This applies in every phase.
+The exact intended result must already follow from an approved decision,
+accepted finding, or authoritative source, with no unresolved choice or new
+investigation. Examples include correcting an issue link, citation, typo, or
+formatting, and refreshing an artifact from already reviewed inputs.
+
+The edit must preserve runtime behavior, public contracts, test populations,
+assertions, expected outcomes, and the recorded status and diagnostic
+classification. Changing
+only a baseline's issue attribution to an already established owner qualifies;
+changing its expected diagnostic or marking a failing cell clean does not.
+A small diff alone does not qualify a change as mechanical.
+
+Batch the remaining mechanical edits, record their source of truth and exact
+scope in `state.md`, and apply them without another permission question. Run the
+checks affected by the edit. Have the existing reviewer verify the exact delta
+as completion of the current finding, without consuming another review pass,
+requesting another bot review, or resetting spent allowances. Preserve mandatory
+review obligations and any explicit user spending limit.
+
+If verification exposes a semantic change, an uncertain result, a failed
+mechanism, or broader work, stop treating it as mechanical and use the checkpoint
+below. Do not turn successive substantive repairs into mechanical follow-through.
+
+### Checkpoint for further repairs
+
+After the correction allowance, first apply the mechanical follow-through rule.
+For other work, distinguish a known localized correction from a failed repair,
+an uncertain cause, or design expansion. Stop that PR's repair loop and
 present the exact remaining defect, evidence, spent allowance, and smallest
 repair plus validation and review needed. Recommend a bounded extension for a
 known fix; propose investigation for an uncertain cause. Do not stop with only
@@ -198,7 +231,8 @@ for information or pauses the work:
 
 - Build complete: collect the expected review sources.
 - Review complete: send unresolved findings to the builder within the repair
-  allowance, or apply publication checks and publish.
+  allowance or mechanical follow-through rule, or apply publication checks
+  and publish.
 - Published reviews and required CI complete: apply merge checks and merge.
 
 Continue through ready transitions until the plan is complete or a specific

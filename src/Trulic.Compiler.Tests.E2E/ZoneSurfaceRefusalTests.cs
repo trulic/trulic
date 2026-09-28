@@ -511,12 +511,12 @@ public class ZoneSurfaceRefusalTests
           return z;
         }
         """)]
-    public void ADeclaredZone_OwnsItsOwnMembers(string declaration)
+    public void ADeclaredZone_IsReserved(string declaration)
     {
         var module = TrulicParser.Parse("module Test.OwnZone\n\n" + declaration);
 
-        Assert.Empty(Errors(module));
-        Assert.True(Compiles(module), "a module's own `Zone` must emit against its own declaration");
+        var error = Assert.Single(Errors(module), d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Contains("Zone", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -607,7 +607,7 @@ public class ZoneSurfaceRefusalTests
     /// </summary>
     [Theory]
     [MemberData(nameof(EveryDeclarationOfTheName))]
-    public void ADeclarationOfTheName_KeepsTheBackDoorShut(string declaration)
+    public void EveryDeclarationOfZone_IsReserved(string declaration)
     {
         var module = TrulicParser.Parse(
             "module Test.OwnZone\n"
@@ -620,10 +620,8 @@ public class ZoneSurfaceRefusalTests
             + "  return at.in(Zone.Named(\"Not/AZone\")).Time.Hour;\n"
             + "}");
 
-        Assert.False(
-            Errors(module).Count == 0 && Compiles(module),
-            $"`{declaration}` lets `Zone.Named` pass analysis AND Roslyn, so the only thing left "
-            + "is a throw at run time");
+        var error = Assert.Single(Errors(module), d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Contains("Zone", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -633,7 +631,7 @@ public class ZoneSurfaceRefusalTests
     /// the two disagreed about one program (#653 one name over).
     /// </summary>
     [Fact]
-    public void ADeclaredDayOfWeek_EmitsAgainstTheDeclaredUnion()
+    public void ADeclaredDayOfWeek_IsReserved()
     {
         var module = TrulicParser.Parse(
             """
@@ -657,8 +655,8 @@ public class ZoneSurfaceRefusalTests
             }
             """);
 
-        Assert.Empty(Errors(module));
-        Build(module);
+        var error = Assert.Single(Errors(module), d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Contains("DayOfWeek", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -699,7 +697,7 @@ public class ZoneSurfaceRefusalTests
     /// </summary>
     [Theory]
     [MemberData(nameof(EveryDeclarationTakingAnotherCSharpName))]
-    public void ADeclarationTakingAnotherCSharpName_DoesNotHideTheTemporalMember(
+    public void ADeclarationTakingAnotherCSharpName_IsStillReserved(
         string declaration)
     {
         var module = TrulicParser.Parse(
@@ -713,7 +711,8 @@ public class ZoneSurfaceRefusalTests
             + "  return d.DayOfWeek == DayOfWeek.Sunday;\n"
             + "}");
 
-        Assert.Empty(Errors(module));
+        var error = Assert.Single(Errors(module), d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Contains("DayOfWeek", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -730,7 +729,7 @@ public class ZoneSurfaceRefusalTests
     /// </para>
     /// </summary>
     [Fact]
-    public void AVerifyRowOfTheName_AlsoLeavesItOnTheRuntimeType()
+    public void AVerifyRowCannotBypassTheReservedName()
     {
         var module = TrulicParser.Parse(
             """
@@ -750,8 +749,8 @@ public class ZoneSurfaceRefusalTests
             }
             """);
 
-        Assert.Empty(Errors(module));
-        AssertProjectCompiles(module, "the emitted `DayOfWeek` no longer reaches the runtime type");
+        var error = Assert.Single(Errors(module), d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Contains("DayOfWeek", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>Emits the WHOLE project — domain types and the verification

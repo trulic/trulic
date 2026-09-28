@@ -297,31 +297,6 @@ public class IntrinsicReceiverAnalyzerTests
     }
 
     /// <summary>
-    /// A built-in with no host mapping is declined: every use of one is CS0246
-    /// whatever member is written, so refusing the MEMBER names the wrong
-    /// fault.
-    /// </summary>
-    [Theory]
-    [InlineData("Email")]
-    [InlineData("Sku")]
-    [InlineData("Money")]
-    [InlineData("Quantity")]
-    [InlineData("Weight")]
-    [InlineData("Length")]
-    [InlineData("Volume")]
-    public void AnUnmappedBuiltInReceiver_IsNotJudged(string declared)
-    {
-        Assert.Empty(Refusals($$"""
-            module Probe.Unmapped
-
-            pure F(r: {{declared}}): Integer {
-              let x = r.containsKey("a");
-              return 0;
-            }
-            """));
-    }
-
-    /// <summary>
     /// <c>Collation</c> is a capability, not domain data
     /// (<see cref="Capabilities.IsCapabilityOnlyType"/>). No expression has
     /// one as a receiver, so this table declines it rather than refusing
@@ -390,9 +365,9 @@ public class IntrinsicReceiverAnalyzerTests
                 2, DiagnosticCodes.IntrinsicMemberReceiver));
 
     /// <summary>
-    /// A module may declare a type whose name is a built-in's. The declaration
-    /// wins, so the receiver is that declaration's and this table says nothing
-    /// about it (#908).
+    /// TRULIC2003 rejects a type whose name is a built-in's. The retained
+    /// declaration still owns downstream receiver analysis, so this table says
+    /// nothing about it (#908).
     /// </summary>
     [Fact]
     public void AReboundBuiltInName_IsNotJudged()

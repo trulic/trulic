@@ -1358,17 +1358,24 @@ public class CodeGenExecutionTests
             """
             module Test.ReduceLibrary
 
-            type Texts: List<String>
+            type Money: String
+            type Texts: List<Money>
 
+            pure Alpha(): Money
+              verify "alpha" { () == "alpha" }
+            { return "alpha"; }
+            pure Beta(): Money
+              verify "beta" { () == "beta" }
+            { return "beta"; }
             pure Values(): Texts
-              verify "values" { () == ["alpha", "beta"] }
-            { return ["alpha", "beta"]; }
+              verify "values" { () == [Alpha(), Beta()] }
+            { return [Alpha(), Beta()]; }
             """,
             """
             module Test.ReduceConsumer
 
             import Test.ReduceLibrary { Texts, Values }
-            type String: Bytes
+            type Money: Bytes
 
             pure StartsWithA(): Boolean
               verify "starts" { () == true }
@@ -1386,7 +1393,8 @@ public class CodeGenExecutionTests
         Assert.Equal(
             ["alpha", "beta"],
             ((System.Collections.IEnumerable)PropertyOf(parsed.Value!, "Value")!)
-                .Cast<string>()
+                .Cast<object>()
+                .Select(value => value.ToString()!)
                 .ToArray());
 
         var refused = ParseBoundary(texts, new List<object?> { 1L, true });
@@ -1432,7 +1440,7 @@ public class CodeGenExecutionTests
               TokenCopy
             }
 
-            type String: Bytes
+            type Money: Bytes
             type Token: Bytes
             """);
 

@@ -165,9 +165,10 @@ describe("built-in type names", () => {
 
   it("reads the compiler's table", () => {
     const names = builtInTypeNames();
-    expect(names.has("Money")).toBe(true);
+    expect(names.has("Money")).toBe(false);
+    expect(names.has("Duration")).toBe(true);
     expect(names.has("ExternFault")).toBe(true);
-    expect(names.size).toBeGreaterThan(20);
+    expect(names.size).toBeGreaterThan(15);
   });
 });
 

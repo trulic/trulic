@@ -20,7 +20,7 @@ namespace Trulic.Verification.Smt;
 ///
 /// <para><b>Scope.</b> Columns are resolved through their binding (function
 /// parameter, shape/entity field, projection <c>state</c>, or <c>value</c>) to
-/// a declared type. Integer / Decimal / Money columns encode to Z3
+/// a declared type. Integer / Decimal columns and their declared aliases encode to Z3
 /// <c>Int</c>/<c>Real</c> sorts (linear arithmetic — decidable) and get coverage
 /// + reachability; a refined alias column additionally asserts its inherited
 /// <c>check</c> clauses so the discharge ranges over the <em>refined</em>
@@ -645,7 +645,7 @@ internal static class DecisionTableGenerator
 
     /// <summary>
     /// Resolve every column of <paramref name="table"/> to an encodable
-    /// <see cref="Column"/> (Integer/Money → Int, Decimal → Real, String →
+    /// <see cref="Column"/> (Integer → Int, Decimal → Real, String →
     /// hybrid int-id, Boolean → Bool), or return <c>null</c> when any column's
     /// type is unresolvable or maps to a non-encodable sort (union, enum, shape,
     /// date, …). Z3-free.

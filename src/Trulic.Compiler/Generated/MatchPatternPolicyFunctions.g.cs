@@ -26,21 +26,12 @@ public static class MatchPatternPolicyFunctions
     /// spelling. Bytes (TrulicBytes) and Byte (the 8-bit scalar) are one letter
     /// apart and a different class.
     /// 
-    /// The DECLINES are decisions. Money, Quantity, Sku, Email, Weight,
-    /// Length and Volume have no CsType row. They emit as an undeclared C#
-    /// name (#675), and nothing determines whether a literal could match
-    /// one. ExternFault is an error record, not a scalar, and
+    /// ExternFault is an error record, not a scalar, and
     /// CalendarShiftFault is a closed error union of rejection kinds.
     /// Duration left this block when it gained its row. It emits TimeSpan,
     /// which has no constant-pattern spelling, so it is Opaque with Date and
     /// Time, and CalendarDuration joins them for the same reason.
     /// 
-    /// The test for the remaining seven is the WILDCARD-ONLY match. A Money
-    /// subject is CS0246 with `match m { _ =&gt; 0 }` alone, before any literal.
-    /// Refusing its literal arms would give a false reason for a program
-    /// broken elsewhere. Decimal and Date are the controls — their
-    /// wildcard-only programs compile clean and only their literal arms fail,
-    /// which is why this function classifies both.
     /// BuiltInScalarClassTests derives its axis from
     /// SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
     /// through unnoticed.
@@ -67,13 +58,6 @@ public static class MatchPatternPolicyFunctions
     ///   <item><description>Scalar classes of type names: &quot;Option&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>Scalar classes of type names: &quot;List&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>Scalar classes of type names: &quot;Invoice&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Money&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Quantity&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Sku&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Email&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Weight&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Length&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Volume&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;ExternFault&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;DaylightSavingFault&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;CalendarShiftFault&quot; == ScalarClass.Unclassified</description></item>
@@ -85,7 +69,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 122 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 106 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return name switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 0, ScalarClass.Bool),
@@ -130,7 +114,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
-        #line 156 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 140 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return kind switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 0, ScalarClass.Bool),
@@ -211,7 +195,7 @@ public static class MatchPatternPolicyFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "literal", literal);
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "subject", subject);
-        #line 224 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 208 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return (literal, subject) switch
         {
             (ScalarClass.Variants.Unclassified, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 0, LiteralPatternFit.Undetermined),
@@ -258,7 +242,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 260 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 244 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Unclassified => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 0, false),
@@ -307,7 +291,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 298 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 282 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Integral => Trulic.Runtime.Verification.VerificationContext.WithBranch(8, 0, LiteralRemedy.LiteralOrComparison),

@@ -21,11 +21,9 @@ public enum CompletionItemKind
 /// </summary>
 public static class CompletionProvider
 {
-    // Only types the compiler actually implements. The unit types
-    // Money/Quantity/Sku/Email/Weight/Length/Volume are reserved-but-unimplemented
-    // no-ops (#476/#477): suggesting them led users to code that silently does
-    // nothing or fails codegen, so they are deliberately excluded (#507). Kept in
-    // lockstep with the analyzer via CompletionContractTests.
+    // Built-in types offered in ordinary type positions. Domain names such as
+    // Money, Quantity, Sku and Email enter completion from workspace declarations.
+    // CompletionContractTests checks each entry against the analyzer.
     private static readonly string[] BuiltInTypeNames =
     [
         "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Byte",

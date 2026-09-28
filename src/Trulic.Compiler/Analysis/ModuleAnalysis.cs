@@ -1151,9 +1151,10 @@ internal sealed class ModuleAnalysis
         // index stores a bare name and every consumer re-resolves it in ITS
         // scope, so a name the two scopes bind differently would answer about
         // a type the callee never returns: measured, a library returning the
-        // BUILT-IN `Boolean` read as the consumer's own `union Boolean`, and a
-        // library's `Status` read as the consumer's wider same-named `Status`
-        // — a false, non-overridable TRULIC2097 on legal code in both faces.
+        // BUILT-IN `Boolean` read as the consumer's retained, rejected
+        // `union Boolean`, and a library's `Status` read as the consumer's wider
+        // same-named `Status` — a false, non-overridable TRULIC2097 beneath
+        // TRULIC2003 in the first face and on legal code in the second.
         // Asks the ownership owner
         // (`VariantDomains.TypeDeclaringModule`, which honours selective
         // imports and answers null for a built-in) rather than re-deriving

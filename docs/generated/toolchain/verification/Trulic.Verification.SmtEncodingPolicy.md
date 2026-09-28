@@ -4,9 +4,7 @@
 
 > The #268 proof-encoding contract: which SMT sort family each Trulic
 > type name is discharged under. Integer widths share the unbounded Int
-> sort; Decimal and Money encode as Real (Money's currency tag rides on
-> the Trulic type system, so the day-one encoder reasons about the
-> amount only); List encodes as a sequence, so length and slicing carry
+> sort; Decimal encodes as Real; List encodes as a sequence, so length and slicing carry
 > (#729, ADR-0028); everything else — strings, shapes, traits, maps — is
 > a per-name uninterpreted sort. Alongside it, the #367 equality
 > contract: which declared equality (§3.7.5) the encoder expands at an
@@ -128,7 +126,6 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
   - `"Int64"` == SmtSort.IntSort
   - `"Boolean"` == SmtSort.BoolSort
   - `"Decimal"` == SmtSort.RealSort
-  - `"Money"` == SmtSort.RealSort
   - `"String"` == SmtSort.Uninterpreted
   - `"Invoice"` == SmtSort.Uninterpreted
   - `"List"` == SmtSort.SeqSort
@@ -184,19 +181,12 @@ else falls to its sort family.
   - `"Duration"` == EqualityEncoding.ByValue
   - `"Byte"` == EqualityEncoding.ByValue
   - `"Bytes"` == EqualityEncoding.ByValue
-  - `"Sku"` == EqualityEncoding.ByValue
-  - `"Email"` == EqualityEncoding.ByValue
-  - `"Quantity"` == EqualityEncoding.ByValue
-  - `"Weight"` == EqualityEncoding.ByValue
-  - `"Length"` == EqualityEncoding.ByValue
-  - `"Volume"` == EqualityEncoding.ByValue
   - `"Zone"` == EqualityEncoding.ByValue
   - `"CalendarDuration"` == EqualityEncoding.ByValue
 - **Numeric and boolean names reach a primitive sort** _[verified]_
   - `"Integer"` == EqualityEncoding.ByValue
   - `"Decimal"` == EqualityEncoding.ByValue
   - `"Boolean"` == EqualityEncoding.ByValue
-  - `"Money"` == EqualityEncoding.ByValue
 - **Containers, envelopes, unions and type parameters refuse** _[verified]_
   - `"List"` == EqualityEncoding.Inexpressible
   - `"Map"` == EqualityEncoding.Inexpressible

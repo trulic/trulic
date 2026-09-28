@@ -1532,8 +1532,8 @@ matching, and keying never do.
 A `Decimal` is a value `±c × 10⁻ˢ` with `0 ≤ c < 2⁹⁶` and `0 ≤ s ≤ 28`. That
 sentence is Trulic's own model of the type, not a description of one host's:
 it is what a second host has to reproduce, and .NET's `decimal` is one
-implementation that satisfies it. `Money` is `Decimal`-backed and inherits
-every line below without exception.
+implementation that satisfies it. A declared alias such as `type Money: Decimal`
+inherits every line below without exception.
 
 | Property | Trulic's promise | Guaranteed or inherited |
 | :--- | :--- | :--- |
@@ -2181,6 +2181,8 @@ Use a parenthesized clause after the entity name when:
 - The identity is composite (multiple fields).
 
 ```trulic
+type Email: String
+
 // Non-conventional identity field
 entity Customer(Email) {
   Email: Email
@@ -2355,9 +2357,10 @@ field. Refused positions are:
   above);
 - a type whose declaration this module cannot see, including one hidden behind
   a selective `import B { … }` — importing it makes the equality expandable.
-  The *name* alone never settles this: a hidden `entity Sku` and the built-in
-  `Sku` scalar are the same name and different equalities, so the encoder
-  decides on the declaration, never on the spelling;
+  The *name* alone never settles this: a hidden `entity Date` is rejected by
+  `TRULIC2003`, but remains bound for stable downstream diagnostics and differs
+  from the built-in `Date` scalar. The encoder therefore decides on the
+  declaration, never on the spelling;
 - a name two visible modules declare with differing structure — differing field
   *types* count, not just differing field names;
 - a type graph whose expansion exceeds the encoder's comparison budget (a
@@ -2905,9 +2908,10 @@ a receiver does not have.
 An intrinsic receiver the compiler cannot type is not judged by this table.
 The closed member surface still refuses an undeclared member as `TRULIC2123`.
 Declared fields count only when the emitted receiver is that declaration. A
-shape, entity, union, error, or alias whose built-in name still emits as the
-host scalar cannot reopen either a static or a value-member path; the first
-such hop is `TRULIC2123`. An alias wrapper exposes its language-defined
+shape, entity, union, error, or alias cannot use a built-in type name;
+`TRULIC2003` refuses the declaration. The retained invalid declaration also
+cannot reopen a static or value-member path; the first such hop is
+`TRULIC2123`. An alias wrapper exposes its language-defined
 `.Value`, but it does not expose fields from the wrapped declaration directly.
 An alias is judged by the type it refines, and the intrinsic refusal names both
 — `'keys' is not a member of 'Email', an alias over 'String'`.
@@ -3549,7 +3553,7 @@ Tooling enforces three critical properties across two tiers: `compile check` run
 
 1. **Exhaustiveness**:
 
-- For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A bounded gap is a **verified defect**: `compile verify` proves totality over Integer / Decimal / Money columns (and String columns via literal matching and length) and reports an uncovered input with a concrete witness (e.g. _no row matches `x = 120`_).
+- For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A bounded gap is a **verified defect**: `compile verify` proves totality over `Integer` and `Decimal` columns, including aliases resolved to those bases (and String columns via literal matching and length), and reports an uncovered input with a concrete witness (e.g. _no row matches `x = 120`_).
 - For open domains that are not fully bounded compositionally, a wildcard catch-all row is required — the missing wildcard is a warning (escalatable per `trulic.json`), and the verifier refuses to certify totality rather than failing the build.
 
 **A `String` column is modelled by its literals.** Each distinct string the rows, the column's refinements and the enclosing guards name gets its own whole number. Every other string shares one unconstrained number, the tail. Equality and membership therefore discharge exactly: a row that names `"90210"` matches one number, and the tail keeps every string no row names. The column's `.length` is modelled too. One length function per column maps a number to a length, each named literal is pinned to the length `.length` reports for it — Unicode code points, §3.1.2 — and a length is never negative. So `check value.length == 5` on the column's type, and a guard such as `if (zip.length == 5)`, narrow the table's domain; a row whose literal has a different length is reported unreachable; and a table over such a column still needs its wildcard, because the tail carries no length and the strings of the required length that no row names stay uncovered. Length bounds the string, not the column. Every other string constraint is refused, and the refusal names what the solver does model: a format or `matches` test, `startsWith` and `endsWith`, an ordering between strings, a comparison against a non-literal, and any relation between two string columns. `RefusalCause.StringRefinementBeyondEquality` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it.
@@ -3568,7 +3572,7 @@ table (zip, weight) {
 }
 ```
 
-Column encoding: numeric (Integer/Decimal/Money) and String columns are verified for both coverage and reachability; Boolean columns are encoded too — a Boolean-only table is verified for reachability always and for coverage in the contexts the syntactic exhaustiveness tier doesn't run (declaration-alias checks and transitions), and a mixed Boolean + numeric/string table is verified for coverage (the Boolean is a finite dimension the solver discharges directly). A column of a type the solver cannot encode (unions, enums, dates) is **refused**, not silently passed: the verifier reports an honest "cannot certify" rather than an unproven guarantee — unless the table has an all-wildcard `(_ , …)` catch-all, which makes it trivially total (any row after such a catch-all is instead flagged unreachable).
+Column encoding: `Integer`, `Decimal`, aliases resolved to either base, and String columns are verified for both coverage and reachability; Boolean columns are encoded too — a Boolean-only table is verified for reachability always and for coverage in the contexts the syntactic exhaustiveness tier doesn't run (declaration-alias checks and transitions), and a mixed Boolean + numeric/string table is verified for coverage (the Boolean is a finite dimension the solver discharges directly). A column of a type the solver cannot encode (unions, enums, dates) is **refused**, not silently passed: the verifier reports an honest "cannot certify" rather than an unproven guarantee — unless the table has an all-wildcard `(_ , …)` catch-all, which makes it trivially total (any row after such a catch-all is instead flagged unreachable).
 
 ### 4.7.4 Verification Obligations
 
@@ -3648,6 +3652,8 @@ Beyond union variants, `match` arms admit the same non-variant pattern grammar a
 - **Literal Matches**: exact value comparisons
 
 ```trulic
+type Money: Decimal
+
 pure DiscountTier(amount: Money): String {
   return match amount {
     >= 1000.00 => "platinum"
@@ -3869,7 +3875,7 @@ match d {                    // d: Date
 
 The same holds for a `String` or a `Boolean` subject: `_ when s == "x"` compiles where `>= "x"` does not.
 
-Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, and the built-in names with no host mapping in the scalar ABI — `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` have nothing to read a literal spelling from. `Money` is the one name §3.1 above documents a host type for while the ABI table carries no row, so a subject of it fails to compile before any pattern is considered. `Duration` was in that class until it gained its row; it is now an opaque subject like `Date`, and a literal over it is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
+Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, or any user-declared name whose alias chain does not end at a classified scalar. `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` are ordinary domain names and require declarations. A declared alias inherits the class of its terminal base type. `Duration` is a built-in opaque subject like `Date`, so a literal over it is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
 
 A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 
@@ -3882,9 +3888,9 @@ A subject's declared type propagates through the constructs that carry one, so a
 | a collection lambda parameter (`items.map(item => match item { ... })`) | the receiver's declared element type |
 | a variant value or construction (`Status.Draft(1)`) | its union, when the head names exactly one visible union declaring that variant |
 
-A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a return type with an unresolved nested type argument, a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), an arithmetic expression whose operands do not carry built-in numeric identity, a division, a lambda parameter without a declared collection element type, or a `let` whose initializer is itself untypeable. A concrete generic result such as `Option<Integer>` and a literal carry full built-in identity, even when the module declares another type with the same name. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
+A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a return type with an unresolved nested type argument, a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), an arithmetic expression whose operands do not carry built-in numeric identity, a division, a lambda parameter without a declared collection element type, or a `let` whose initializer is itself untypeable. A concrete generic result such as `Option<Integer>` and a literal carry full built-in identity, even when a rejected same-named declaration remains bound for stable downstream diagnostics. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
 
-A name meaning a different declaration in the two scopes is **not** in that list. An imported callee whose return type reaches a union — through a shadowed built-in name, or through a name a second module also declares — is typed by the union the binder named, resolved in the module that DECLARED it, so the match is checked against the variants the subject actually has. A union the consumer declares with a built-in's name is the consumer's own type and answers with its own variants.
+A name meaning a different declaration in the two scopes is **not** in that list. An imported callee whose return type reaches a union through a name a second module also declares is typed by the union the binder named, resolved in the module that DECLARED it, so the match is checked against the variants the subject actually has. A local union cannot use a built-in type name; `TRULIC2003` refuses that declaration.
 
 Reading the type is load-bearing, and *inferring* it is not an option. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
 
@@ -4020,8 +4026,10 @@ let result = ratio1 * ratio2
 | **Integer** | **Integer** | `Decimal`                  | `5 / 2 == 2.5` — never `2`           |
 | **Integer** | **Decimal** | `Decimal`                  | `5 / 2.0 == 2.5`                     |
 | **Decimal** | **Decimal** | `Decimal`                  | `1.0 / 4.0 == 0.25`                  |
-| **Money**   | **Integer** | `Money` (Decimal-backed)   | splitting an amount evenly           |
-| **Money**   | **Money**   | `Decimal` (unitless ratio) | a progress fraction                  |
+| **Money**¹  | **Integer** | `Decimal`                  | splitting an amount evenly           |
+| **Money**¹  | **Money**¹  | `Decimal` (unitless ratio) | a progress fraction                  |
+
+¹ `Money` is an example of a declared `type Money: Decimal`, not a built-in type.
 
 Because the result is always `Decimal`, a division cannot be used directly where an integer is required — narrow it explicitly (§4.8.4).
 
@@ -4044,6 +4052,8 @@ The author chooses the rejection error, so a divisor guard composes with any dom
 The rule checks every shared expression root. These roots include function bodies, declaration checks, transition arrows, projection blocks, examples, tag arguments, and specification rows. Function and alias checks run in order, so a passed earlier check guards a later root. Shape and entity checks run independently, so one check does not guard another. A proof or conjecture uses the scope of its own verification tier.
 
 ```trulic
+type Money: Decimal
+
 error SplitError {
   DivideByZero
 }
@@ -4212,7 +4222,7 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 
 ### 4.8.8 SMT Discharge Boundary (Decimal in `proof`)
 
-The proof discharge engine (§6.9) encodes `Decimal` and `Money` as Z3 `Real`. Under that encoding most laws over money — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator over a `Decimal`. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a `proof`.
+The proof discharge engine (§6.9) encodes `Decimal` as Z3 `Real`. A declared alias such as `type Money: Decimal` resolves through its declaration and uses the same sort. Under that encoding most laws over decimal-backed domain values — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator over a `Decimal`. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a `proof`.
 
 The `Real` sort is also unbounded, and §3.1.4's range is not. So the tier states the range rather than inheriting the sort's silence: each quantified `Decimal` input is assumed inside it, a `Decimal` field projection carries it as a domain axiom, and every `Real` `+`, `-` and `*` result carries the defect-freedom obligation ADR-0009 gives an integer one. `a * 0.5` over a `Decimal` parameter discharges because halving cannot leave a range the input is already inside; `a + b` over two of them does not, and reports `TRULIC3016` with the bound-the-input hint. §3.1.4 is the surface both halves cite, and it also states what the refusals above and this bound together do NOT buy: the tier reasons over exact rationals, so a discharged claim is exact only where the operands' scales leave room.
 
@@ -4232,7 +4242,7 @@ That identity short-circuit is why the `proof` surface is type-checked for numer
 
 `compile check` does not offer `rounded … to 0` as generic proof advice. The proof tier accepts only the exact whole-number `Floor to 0` shape above, so that advice would send other operands and modes to a second refusal. The diagnostic says to write the declared type, downgrade to a `conjecture`, or use concrete `verify` rows. A `conjecture` never reaches the encoder, and §4.8.4 gives its remedy.
 
-`Money` is mapped to Z3 `Real` for its amount component. Currency tags ride on the Trulic type system: a `MoneyValue` shape carries `Currency: String`, and the existing semantic checks reject cross-currency operations, so the day-one encoder can leave currency out of the SMT theory. A widening to a proper opaque `Currency` uninterpreted sort (parametrising every Money value, so cross-currency comparisons fail by sort distinction inside the solver) is the natural extension when adopters start writing proofs that reason about currency directly. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
+`Money` has no built-in SMT meaning. A declaration such as `type Money: Decimal` gives it decimal behavior through the alias base. A richer money shape can carry `Currency: String` and define its own operations and checks; the encoder does not infer an amount or currency model from the name. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
 
 ## 5. With Expressions & Immutable Updates
 
@@ -5356,7 +5366,7 @@ vacuously true and stays `Verified`. With proof evidence enabled, the toolchain
 also reports the empty domain with **TRULIC3018**. The sampler finds no sample
 and reports `Refused` with **TRULIC3008**.
 
-`Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges. Those refusals are consequences of §3.1.4's precision model, which is the surface they cite.
+`Decimal` encodes as Z3 `Real` (§4.8.8), as does a declared alias whose base resolves to `Decimal`. Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges. Those refusals are consequences of §3.1.4's precision model, which is the surface they cite.
 
 The same section's RANGE reaches the defect-freedom side. A `Real` sort is unbounded and a `Decimal` is not, so every `Real` `+`, `-` and `*` result carries the obligation an integer result carries, checked against §3.1.4's value bound rather than against a width. Each quantified `Decimal` input is assumed inside that range, and so is a `Decimal` field projection — a magnitude outside it is a value no run can hold, which is the same reason a timeline input carries its host domain.
 
@@ -5963,6 +5973,8 @@ An `@Tag` application that names no declared or imported tag is reported as `TRU
 Tags marked `propagates` flow through transformations:
 
 ```trulic
+type Email: String
+
 pure ExtractDomain(email: @PII Email): String {
     return email.split("@")[1];  // Return is @PII String
 }
@@ -6072,6 +6084,7 @@ Use `is ... tagged [@Tag]` in verify blocks to test tag propagation:
 ```trulic
 tag PII propagates
 tag Public
+type Email: String
 
 pure ExtractDomain(email: @PII Email): String
   verify "PII Propagation" {

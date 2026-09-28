@@ -350,42 +350,23 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Fact]
-    public void StringLiteralIdentity_RejectsWrongFamiliesAndShadowedExactSlots()
+    public void StringLiteralIdentity_RejectsWrongReceiverFamily()
     {
         var diagnostics = Errors("""
             module Test.StringIdentity
-
-            type String: Integer
 
             pure WrongFamily(): List<String>
               verify "sample" { () == [] }
             {
               return "a".distinct();
             }
-
-            pure WrongSlot(value: String): Boolean
-              verify "sample" { (1) == false }
-            {
-              return "x".startsWith(value);
-            }
             """);
 
-        Assert.Collection(
-            diagnostics,
-            diagnostic =>
-            {
-                Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`distinct` requires a `List<T>` receiver, and `\"a\"` has type `String`.", diagnostic.Message);
-                Assert.Equal(new Ast.SourceLocation(8, 10), diagnostic.Location);
-                Assert.Equal(14, diagnostic.Length);
-            },
-            diagnostic =>
-            {
-                Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`startsWith` requires a `String` argument, and `value` has type `String`.", diagnostic.Message);
-                Assert.Equal(new Ast.SourceLocation(14, 10), diagnostic.Location);
-                Assert.Equal(21, diagnostic.Length);
-            });
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2122", diagnostic.Code);
+        Assert.Contains("'distinct' is not a member of 'String'", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+        Assert.Equal(1, diagnostic.Length);
     }
 
     [Fact]

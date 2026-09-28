@@ -367,34 +367,34 @@ public class TypeCheckerTests
     }
 
     // =========================================================================
-    // v0.3 — Physical unit types
+    // Domain unit types
     // =========================================================================
 
     [Fact]
-    public void Shape_WithWeightField_TypeResolves()
+    public void Shape_WithUndeclaredWeightField_IsUndefined()
     {
         var diagnostics = CheckModule(
             MakeShape("Package", MakeField("Mass", "Weight")));
 
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
 
     [Fact]
-    public void Shape_WithLengthField_TypeResolves()
+    public void Shape_WithUndeclaredLengthField_IsUndefined()
     {
         var diagnostics = CheckModule(
             MakeShape("Route", MakeField("Distance", "Length")));
 
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
 
     [Fact]
-    public void Shape_WithVolumeField_TypeResolves()
+    public void Shape_WithUndeclaredVolumeField_IsUndefined()
     {
         var diagnostics = CheckModule(
             MakeShape("Tank", MakeField("Capacity", "Volume")));
 
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
 
     // =========================================================================

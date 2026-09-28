@@ -131,19 +131,19 @@ public class MemberSurfaceE2ETests
     }
 
     [Theory]
-    [InlineData("shape Zone {\n  N: Integer\n  example Utc { N: 1 }\n}", "Zone.Utc.N", false)]
-    [InlineData("union DayOfWeek { Sunday }", "DayOfWeek.Sunday", false)]
-    public void BuiltInNameOwnedByEmittedDeclaration_AnalyzesAndEmits(
+    [InlineData("shape Money {\n  N: Integer\n  example Unit { N: 1 }\n}", "Money.Unit.N", false)]
+    [InlineData("union Email { Personal }", "Email.Personal", false)]
+    public void WithdrawnNameOwnedByEmittedDeclaration_AnalyzesAndEmits(
         string declaration,
         string expression,
         bool imported)
     {
-        var isZone = declaration.StartsWith("shape", StringComparison.Ordinal);
+        var isShape = declaration.StartsWith("shape", StringComparison.Ordinal);
         var modules = BuiltInOwnerModules(
             imported,
             declaration,
             $$"""
-            pure Read(): {{(isZone ? "Integer" : "DayOfWeek")}}
+            pure Read(): {{(isShape ? "Integer" : "Email")}}
               verify "reads declaration" { () == {{expression}} }
             { return {{expression}}; }
             """);
@@ -203,7 +203,7 @@ public class MemberSurfaceE2ETests
     [InlineData("trait DayOfWeek { Label: String }", false)]
     [InlineData("tag DayOfWeek", true)]
     [InlineData("trait DayOfWeek { Label: String }", true)]
-    public void DateDayOfWeek_WithDeclarationNameCollision_AnalyzesAndEmits(
+    public void DateDayOfWeek_WithDeclarationNameCollision_IsReserved(
         string declaration,
         bool imported)
     {
@@ -223,31 +223,9 @@ public class MemberSurfaceE2ETests
                 {{declaration}}
                 """));
 
-        var analysis = SemanticAnalyzer.Analyze(modules);
-        var errors = analysis.Diagnostics
-            .Where(diagnostic => diagnostic.Severity ==
-                Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-            .ToList();
-        Assert.True(errors.Count == 0,
-            "Semantic analysis reported errors:\n" + string.Join(
-                Environment.NewLine, errors.Select(error => $"  {error.Code}: {error.Message}")));
-
-        var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
-        Assert.NotEmpty(emitted);
-        var compilation = CSharpCompilation.Create(
-            "WeekdayCollision_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-
-        using var peStream = new MemoryStream();
-        var emitResult = compilation.Emit(peStream);
-        Assert.True(emitResult.Success,
-            "Emitted code failed to compile:\n" + string.Join(
-                Environment.NewLine,
-                emitResult.Diagnostics
-                    .Where(diagnostic => diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
-                    .Select(diagnostic => $"  {diagnostic.Location}: {diagnostic.GetMessage()}")));
+        var error = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics,
+            diagnostic => diagnostic.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.DuplicateDeclaration);
+        Assert.Contains("DayOfWeek", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

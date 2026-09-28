@@ -488,14 +488,18 @@ public class SemanticAnalyzerTests
     }
 
     // =========================================================================
-    // v0.3 — Physical unit types in semantic analysis
+    // Domain unit types in semantic analysis
     // =========================================================================
 
     [Fact]
-    public void Module_WithPhysicalUnitTypes_NoErrors()
+    public void Module_WithDeclaredPhysicalUnitTypes_NoErrors()
     {
         var module = ParseModule("""
             module Test.Units
+
+            type Weight: Decimal
+            type Length: Decimal
+            type Volume: Decimal
 
             shape Package {
               Mass: Weight
@@ -569,6 +573,65 @@ public class SemanticAnalyzerTests
     // =========================================================================
     // Cross-module function import
     // =========================================================================
+
+    public static TheoryData<string, string, string> ImportedTypeDeclarationRoutes()
+    {
+        var data = new TheoryData<string, string, string>();
+        var declarations = new[]
+        {
+            "type $NAME: String",
+            "shape $NAME { Value: String }",
+            "union $NAME { One, Two }",
+        };
+        var imports = new[]
+        {
+            "import Test.Reserved",
+            "import Test.Reserved { $NAME }",
+            "import Test.Reserved as R { $NAME }",
+        };
+        foreach (var declaration in declarations)
+        foreach (var import in imports)
+            data.Add(declaration, import, "$NAME");
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ImportedTypeDeclarationRoutes))]
+    public void RemainingBuiltInDeclaration_IsRejectedAcrossImportRoutes(
+        string declaration, string import, string reference)
+    {
+        var library = ParseModule($"module Test.Reserved\n{declaration.Replace("$NAME", "Zone", StringComparison.Ordinal)}");
+        var consumer = ParseModule($$"""
+            module Test.Consumer
+            {{import.Replace("$NAME", "Zone", StringComparison.Ordinal)}}
+            shape Holder { Value: {{reference.Replace("$NAME", "Zone", StringComparison.Ordinal)}} }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([library, consumer]).Diagnostics;
+
+        var error = Assert.Single(
+            diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Contains("built-in type 'Zone'", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    [Theory]
+    [MemberData(nameof(ImportedTypeDeclarationRoutes))]
+    public void OrdinaryDeclaration_RemainsLegalAcrossImportRoutes(
+        string declaration, string import, string reference)
+    {
+        var library = ParseModule(
+            $"module Test.Reserved\n{declaration.Replace("$NAME", "DomainType", StringComparison.Ordinal)}");
+        var consumer = ParseModule($$"""
+            module Test.Consumer
+            {{import.Replace("$NAME", "DomainType", StringComparison.Ordinal)}}
+            shape Holder { Value: {{reference.Replace("$NAME", "DomainType", StringComparison.Ordinal)}} }
+            """);
+
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([library, consumer]).Diagnostics,
+            diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    }
 
     [Fact]
     public void TwoModulesWithFunctionImport_ImportsResolved_NoErrors()

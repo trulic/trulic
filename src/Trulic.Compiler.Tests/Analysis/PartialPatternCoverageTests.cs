@@ -373,9 +373,9 @@ public class PartialPatternCoverageTests
     }
 
     /// <summary>
-    /// A payload field named <c>Boolean</c> that the module RENAMES is refused
-    /// by TRULIC2101 before coverage is asked, so reading the declared name
-    /// alone cannot credit a shadowed built-in on a program that emits.
+    /// A payload field named <c>Boolean</c> under a declaration TRULIC2003 has
+    /// rejected is also refused by TRULIC2101 before coverage is asked. The
+    /// retained declaration must still own downstream analysis.
     /// </summary>
     [Fact]
     public void AShadowedBooleanPayload_IsRefusedBeforeCoverageIsAsked()
@@ -684,8 +684,8 @@ public class PartialPatternCoverageTests
 
     /// <summary>
     /// A BUILT-IN union has no module to look its declaration up in, and the
-    /// consumer may declare a union of the same name. Resolving the binder's
-    /// name in the consumer's table then hands over that one, and a total
+    /// consumer can retain a same-named union rejected by TRULIC2003. Resolving
+    /// the binder's name in the consumer's table then hands over that one, and a total
     /// Monday-to-Sunday match draws TRULIC2077 for variants it has nothing to
     /// do with.
     /// </summary>
@@ -749,14 +749,13 @@ public class PartialPatternCoverageTests
     }
 
     /// <summary>
-    /// A union the consumer DECLARES with a built-in's name is that consumer's
-    /// type, not the built-in: a name is unique only within its module, and
-    /// intercepting on the name alone answers a locally declared
-    /// <c>Locale</c> with the built-in's variants — so a partial match over it
-    /// reads as total and reaches the synthesised fallback at run time.
+    /// A rejected union declaration is retained for stable downstream analysis.
+    /// Intercepting on the name alone would answer that invalid local
+    /// <c>Locale</c> with the built-in's variants and hide its own uncovered
+    /// variant behind the earlier TRULIC2003.
     /// </summary>
     [Fact]
-    public void ALocalUnionNamedLikeABuiltIn_ReportsItsOwnUncoveredVariant()
+    public void ARejectedLocalUnionNamedLikeABuiltIn_StillReportsItsOwnUncoveredVariant()
     {
         var diagnostics = Analyze("""
             module Probe.Local

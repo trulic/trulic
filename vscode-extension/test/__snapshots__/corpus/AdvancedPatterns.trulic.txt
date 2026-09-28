@@ -39,7 +39,7 @@
  26 | entity Customer(Email) {
     | "entity"→storage.type.entity.trulic  "Customer"→entity.name.class.trulic  "("→punctuation.section.group.begin.trulic  "Email"→variable.other.identity.trulic  ")"→punctuation.section.group.end.trulic  "{"→punctuation.section.block.begin.trulic
  27 |   Email: Email
-    | "Email: "→variable.other.field.trulic  "Email"→support.type.primitive.trulic
+    | "Email: "→variable.other.field.trulic  "Email"→entity.name.type.custom.trulic
  28 |   Name: String
     | "Name: "→variable.other.field.trulic  "String"→support.type.primitive.trulic
  29 | }
@@ -137,7 +137,7 @@
  84 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
  86 | pure DiscountTier(amount: Money): String
-    | "pure"→storage.type.function.trulic  "DiscountTier"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "amount"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
+    | "pure"→storage.type.function.trulic  "DiscountTier"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "amount"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
  87 |   verify "Discount tiers" {
     | "verify"→keyword.declaration.verify.trulic  "\"Discount tiers\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
  88 |     (1000.00) == "platinum"

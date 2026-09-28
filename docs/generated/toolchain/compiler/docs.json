@@ -918,7 +918,7 @@
       "unions": [
         {
           "name": "ScalarClass",
-          "docs": "The scalar class a literal pattern or a subject type belongs to.\nOpaque is the built-in scalar family with a known lowering and no\nCONSTANT-PATTERN spelling: Date, Time, Instant, DateTime, Duration,\nCalendarDuration, Uuid\nand Bytes. They are open domains a match must still close, and domains no\nliteral pattern can ever hit. Unclassified is the decline: outside the closed\nvocabulary this table reasons over — a union, a shape, an entity, a\ngeneric instantiation (Option, Result, List, Map), an error type, a\nbuilt-in name with no lowering to read, or any user-declared name.",
+          "docs": "The scalar class a literal pattern or a subject type belongs to.\nOpaque is the built-in scalar family with a known lowering and no\nCONSTANT-PATTERN spelling: Date, Time, Instant, DateTime, Duration,\nCalendarDuration, Uuid\nand Bytes. They are open domains a match must still close, and domains no\nliteral pattern can ever hit. Unclassified is the decline: outside the closed\nvocabulary this table reasons over — a union, a shape, an entity, a\ngeneric instantiation (Option, Result, List, Map), an error type, or any\nuser-declared name.",
           "variants": [
             {
               "name": "Bool"
@@ -977,7 +977,7 @@
       "functions": [
         {
           "name": "ClassOfType",
-          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST: every name outside the built-in\nscalar vocabulary falls through to Unclassified rather than being\nenumerated as a decline.\n\nEach row is READ from what the name lowers to, and specifically from\nCsType, the only table this policy consults because it is the one that\ndecides what the emitter writes. Byte is Integral because CsType emits\n`Byte` and a numeric constant pattern against it compiles; Date is\nOpaque because CsType emits DateOnly, which has no constant-pattern\nspelling. Bytes (TrulicBytes) and Byte (the 8-bit scalar) are one letter\napart and a different class.\n\nThe DECLINES are decisions. Money, Quantity, Sku, Email, Weight,\nLength and Volume have no CsType row. They emit as an undeclared C#\nname (#675), and nothing determines whether a literal could match\none. ExternFault is an error record, not a scalar, and\nCalendarShiftFault is a closed error union of rejection kinds.\nDuration left this block when it gained its row. It emits TimeSpan,\nwhich has no constant-pattern spelling, so it is Opaque with Date and\nTime, and CalendarDuration joins them for the same reason.\n\nThe test for the remaining seven is the WILDCARD-ONLY match. A Money\nsubject is CS0246 with `match m { _ => 0 }` alone, before any literal.\nRefusing its literal arms would give a false reason for a program\nbroken elsewhere. Decimal and Date are the controls — their\nwildcard-only programs compile clean and only their literal arms fail,\nwhich is why this function classifies both.\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
+          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST: every name outside the built-in\nscalar vocabulary falls through to Unclassified rather than being\nenumerated as a decline.\n\nEach row is READ from what the name lowers to, and specifically from\nCsType, the only table this policy consults because it is the one that\ndecides what the emitter writes. Byte is Integral because CsType emits\n`Byte` and a numeric constant pattern against it compiles; Date is\nOpaque because CsType emits DateOnly, which has no constant-pattern\nspelling. Bytes (TrulicBytes) and Byte (the 8-bit scalar) are one letter\napart and a different class.\n\nExternFault is an error record, not a scalar, and\nCalendarShiftFault is a closed error union of rejection kinds.\nDuration left this block when it gained its row. It emits TimeSpan,\nwhich has no constant-pattern spelling, so it is Opaque with Date and\nTime, and CalendarDuration joins them for the same reason.\n\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
           "kind": "pure",
           "returns": "ScalarClass",
           "params": [
@@ -1168,69 +1168,6 @@
               "name": "The declined built-ins, so a decline is a decision",
               "status": "verified",
               "assertions": [
-                {
-                  "inputs": [
-                    "\"Money\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Unclassified"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Quantity\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Unclassified"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Sku\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Unclassified"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Email\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Unclassified"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Weight\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Unclassified"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Length\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Unclassified"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Volume\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Unclassified"
-                  }
-                },
                 {
                   "inputs": [
                     "\"ExternFault\""

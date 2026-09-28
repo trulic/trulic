@@ -993,8 +993,8 @@ pure Fee(i: Integer, d: Decimal): Decimal {
   return 0.0;
 }
 ");
-        // `i + d` widens to Decimal (Trulic's rule: Real if EITHER operand
-        // is Decimal/Money), so column `s` is Real. Its const then matches
+        // `i + d` widens to Decimal (Trulic's rule: Real if either operand
+        // resolves to Decimal), so column `s` is Real. Its const then matches
         // `encode(i + d)` (also Real) and the defining equality `s == i + d`
         // asserts; with `i >= 5 && d >= 5.0` that gives `s >= 10`, which `(>= 10.0)`
         // covers → Verified. If `s` were mis-typed Integer the equality would skip
@@ -1969,7 +1969,7 @@ pure Route(z: String): Integer {
     }
 
     // ------------------------------------------------------------------
-    // A Decimal/Money column threshold that encodes as a non-IntExpr
+    // A Decimal-based column threshold that encodes as a non-IntExpr
     // int-sorted term (unary minus) must lift to Real cleanly, never throw an
     // InvalidCastException that surfaces as an EncoderError.
     // ------------------------------------------------------------------

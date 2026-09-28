@@ -486,10 +486,10 @@ public static class ExpressionEmitter
     /// <summary>
     /// The BUILT-IN names this module OWNS and lands in C# under (#795). The
     /// module's own declarations and every direct import are read for that
-    /// answer. A module may declare <c>union DayOfWeek</c>, or import one. Its
-    /// variants must then emit against the declared union rather than against
-    /// the runtime type. Otherwise exhaustiveness and emission disagree about
-    /// one program. A <c>trait</c> or a <c>tag</c> of the name takes a
+    /// answer. A <c>union DayOfWeek</c> rejected by TRULIC2003, or imported from
+    /// another invalid module, remains the downstream owner. Its variants emit
+    /// against the declared union rather than the runtime type. A <c>trait</c>
+    /// or a <c>tag</c> of the name takes a
     /// different C# name. The emitted <c>DayOfWeek</c> there still reads the
     /// runtime type.
     /// </summary>

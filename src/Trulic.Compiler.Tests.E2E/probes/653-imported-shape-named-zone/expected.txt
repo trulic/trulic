@@ -1,2 +1,2 @@
-status: invariant-violation CS0104
+status: rejected TRULIC2003
 issue: #812

@@ -10,14 +10,6 @@ namespace Trulic.Verification.Smt;
 ///   <item><c>Integer</c> → Z3 <see cref="IntSort"/></item>
 ///   <item><c>Boolean</c> → Z3 <see cref="BoolSort"/></item>
 ///   <item><c>Decimal</c> → Z3 <see cref="RealSort"/></item>
-///   <item><c>Money</c> → Z3 <see cref="RealSort"/> for the <c>Amount</c>
-///   component. The currency tag rides on the Trulic type system (a
-///   <c>MoneyValue</c> shape's <c>Currency</c> field is <c>String</c>, and
-///   the existing semantic checks reject cross-currency operations) so the
-///   day-one encoder can leave currency out of the SMT theory. A future
-///   widening to a proper opaque <c>Currency</c> uninterpreted sort
-///   (parametrising every Money value) is the natural extension when
-///   adopters start writing proofs that reason about currency directly.</item>
 ///   <item><c>List</c> → a Z3 sequence sort over one opaque element (#729,
 ///   ADR-0028), so <c>length</c>, <c>take</c> and <c>drop</c> discharge. A
 ///   wider sort is NOT a wider equality: a sequence has a structural <c>=</c>
@@ -114,8 +106,8 @@ internal static class SmtTypeMapping
     /// <see cref="RealSort"/>.
     /// <para>
     /// The name test is the sort family the policy beside this mapping gives,
-    /// not a list, so <c>Money</c> and every alias the caller has already
-    /// collapsed take the row the encoder actually gave them.
+    /// not a list, so every alias the caller has already collapsed takes the
+    /// row the encoder actually gave it.
     /// </para>
     /// <para>
     /// This is a VALUE bound, and the distinction is the day-one limit #910
