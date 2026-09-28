@@ -8,6 +8,13 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class CommonEmitter
 {
+    [ThreadStatic]
+    private static Analysis.ModuleAnalysis? _typeAnalysis;
+
+    /// <summary>Sets the binding owner for type references emitted in the current module.</summary>
+    internal static void SetTypeAnalysis(Analysis.ModuleAnalysis? analysis) =>
+        _typeAnalysis = analysis;
+
     /// <summary>
     /// Attribute stamped on every emitted type so IL-level coverage tools
     /// (dotnet-coverage, coverlet, VS) leave generated code out of an
@@ -105,17 +112,9 @@ public static class CommonEmitter
     /// position to the runtime type would make those stages disagree.
     /// </para>
     /// <para>
-    /// Scoped to these two names ON PURPOSE. <c>Instant</c>, <c>Date</c>,
-    /// <c>Boolean</c> and the rest behave the same way and predate this tier.
-    /// That is #653's family, and #812 tracks this arm. MemberSurfaceAnalyzer
-    /// now refuses declaration-owned member paths when this table still maps
-    /// their owner to a host scalar. Type positions and imported-name
-    /// ambiguity remain separate #653 routes. A partial emitter close would
-    /// make an imported <c>shape Zone</c> legal while an imported
-    /// <c>shape Boolean</c> stays broken. #653's scalar-ABI half needs its own
-    /// tier. There the built-in maps to <c>bool</c>, <c>string</c> or
-    /// <c>DateOnly</c>, and the user's shape is ignored entirely. The rule here is narrower: a tier must not ADD an
-    /// instance of a known defect family.
+    /// Scoped to the three names this tier added. Reserved-name diagnostics
+    /// retain rejected declarations for downstream analysis, so emission must
+    /// keep the same owner while it reports them.
     /// <c>ZoneSurfaceRefusalTests.ADeclaredZone_OwnsItsOwnMembers</c> and
     /// <c>.ADeclaredDayOfWeek_EmitsAgainstTheDeclaredUnion</c> pin both halves.
     /// <c>.ADeclarationTakingAnotherCSharpName_LeavesTheNameOnTheRuntimeType</c>
@@ -318,6 +317,14 @@ public static class CommonEmitter
         TypeRef typeRef, EmitContext? context, Func<string, string?>? qualifyUserHead)
     {
         string Recurse(TypeRef t) => ResolveType(t, context, qualifyUserHead);
+
+        // A type parameter owns its source spelling. Runtime qualification is
+        // a decision about a bound built-in, not a text rewrite over that name.
+        if (_typeAnalysis?.BindType(typeRef)?.Identity
+            is Analysis.BoundTypeIdentity.TypeParameter parameter)
+        {
+            return parameter.Name;
+        }
 
         if (typeRef.Name == "Option" && typeRef.TypeArgs.Count == 1)
             return $"{EmittedTypeNames.Option}<{Recurse(typeRef.TypeArgs[0])}>";

@@ -754,9 +754,9 @@ public static class ExpressionEmitter
     private static IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>>? _calleeParams;
 
     /// <summary>
-    /// An error channel: the type as EMITTED, and the module that declared it.
+    /// An error channel: the source type identity, and the module that declared it.
     /// <para>
-    /// The emitted spelling is unqualified, so it is a name and not an identity
+    /// The source spelling alone is a name and not an identity
     /// — two modules may each declare <c>error E</c>, and those are different
     /// C# types that cannot carry each other's values. The declaring module is
     /// what separates them (<c>VariantDomain.DeclaringModule</c>, the same
@@ -892,7 +892,7 @@ public static class ExpressionEmitter
             // exactly as the emitters count it.
             if (Analysis.ExternContracts.GetEffectiveRejects(fn) is { } declared)
             {
-                var typeName = CommonEmitter.ResolveType(declared);
+                var typeName = declared.Name;
                 rejects[fn.Name] = new ErrorChannel(
                     typeName, DomainsOf(owner).DomainOf(typeName)?.DeclaringModule);
             }
@@ -1676,6 +1676,14 @@ public static class ExpressionEmitter
             return false;
         if (callee.TypeName != currentErrorType)
             return false;
+
+        // Fixed runtime channels and the extern channel have one identity in
+        // every module. They have no declaring module in a source-domain index.
+        if (Analysis.VariantDomains.IsBuiltInErrorName(currentErrorType)
+            || string.Equals(currentErrorType, "ExternFault", StringComparison.Ordinal))
+        {
+            return true;
+        }
 
         // The index's own first-wins lookup, which is the scope order the type
         // checker resolves a `rejects` clause by. A second rule here — say,

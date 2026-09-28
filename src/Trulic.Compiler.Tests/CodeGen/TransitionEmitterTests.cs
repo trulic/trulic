@@ -58,6 +58,33 @@ public class TransitionEmitterTests
     }
 
     [Fact]
+    public void DeclaredInvalidStateError_IsNotTheSynthesizedFallback()
+    {
+        var code = EmitTransitions("""
+            module Test.T
+            union Status {
+              Draft
+              Active
+            }
+            error InvalidStateError {
+              Refused
+            }
+            shape Item {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                    check false rejects InvalidStateError.Refused
+                }
+              }
+            }
+            """);
+
+        Assert.Contains("Result<Item, InvalidStateError>", code);
+        Assert.DoesNotContain(EmittedTypeNames.InvalidStateError, code, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Transition_ChecksCurrentState_SwitchOnStatusField()
     {
         var code = EmitTransitions("""

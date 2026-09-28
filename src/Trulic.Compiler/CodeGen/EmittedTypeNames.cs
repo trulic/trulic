@@ -107,8 +107,8 @@ public static class EmittedTypeNames
     /// The C# type name a declaration lands under, or null when it lands under
     /// none. A TRAIT and a TAG land under a DIFFERENT name from the one they
     /// declare. <c>trait Zone</c> emits <c>IZone</c>. So nothing in the module
-    /// answers to the C# name <c>Zone</c>. A bare <c>Zone</c> there still
-    /// reaches <c>Trulic.Runtime.Zone</c> through the emitted <c>using</c>.
+    /// answers to the C# name <c>Zone</c>. A reference bound to the runtime
+    /// <c>Zone</c> uses its explicit runtime spelling.
     /// <para>
     /// A declaration kind this switch does not name answers null. A consumer
     /// asking "does this declaration take the C# name" then gets NO. That is

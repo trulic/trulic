@@ -166,6 +166,7 @@ public static class ManifestEmitter
         // another module declares, and a chain read from the emitter's own
         // registry stops at the module boundary.
         _aliases = ModuleAnalysis.Build(module, [module, .. importedModules]);
+        CommonEmitter.SetTypeAnalysis(_aliases);
         var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
         foreach (var m in importedModules.Prepend(module))
         {

@@ -1023,6 +1023,10 @@ internal static class GateProvenanceAudit
                 + "classification compares it with emitted spellings and explicit exclusions",
                 Owner.Resolving(
                     "Trulic.Compiler.Tests.E2E.InvariantSweep.SweepAxes", "RuntimeTypeNames")),
+            ["ReviewSemanticIdentityE2ETests"] = new(
+                Unowned, "RuntimeNamedTypeParameter_KeepsItsBoundIdentity",
+                "the runtime-mapped source-name population is closed against the mapping owner, "
+                + "but the generic host and direct-or-container position axes are hand-kept"),
             ["StackedDocCommentTests"] = new(
                 Derived, "NoNewStackedDocComment_IsIntroducedAnywhereUnderSrc",
                 "the population is every .cs file a directory scan of src/ finds, minus bin and "

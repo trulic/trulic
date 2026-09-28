@@ -46,10 +46,10 @@ public static class TransitionEmitter
         // #415: the typed error channel — the block's single rejected domain
         // union (with an InvalidState variant injected), or the runtime
         // InvalidStateError when the block rejects nothing. Never `object`.
-        var sourceErrorType = TransitionRejections.BlockErrorType(trans);
-        var errorType = sourceErrorType == "InvalidStateError"
+        var declaredErrorTypes = TransitionRejections.BlockErrorUnions(trans);
+        var errorType = declaredErrorTypes.Count == 0
             ? EmittedTypeNames.InvalidStateError
-            : sourceErrorType;
+            : declaredErrorTypes[0];
 
         foreach (var entry in trans.Entries)
         {
