@@ -2441,10 +2441,9 @@ internal static class UfcsRewriter
         // left is an import alias or a module path (`L.Ev.Stopped`,
         // `Alpha.Lib.Ev.Stopped`): Trulic-level names with no C# counterpart,
         // which the emitter spliced verbatim into a type pattern (CS0103). They
-        // are dropped, because the emitted file carries a `using` for the
-        // imported module's namespace — so `Union.Variants.Variant` is the form
-        // that resolves, exactly as it already does for the bare spelling. This
-        // is the owner rule the named-record branch below applies too.
+        // are dropped after the binder confirms the owner. The emitted owner is
+        // then qualified to its resolved namespace. This is the owner rule the
+        // named-record branch below applies too.
         //
         // The prefix must itself name a module this one can SEE — its own name,
         // an imported module path, or an import alias. Accepting any prefix

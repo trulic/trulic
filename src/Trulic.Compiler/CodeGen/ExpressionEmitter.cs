@@ -548,6 +548,34 @@ public static class ExpressionEmitter
     internal static void SetDeclaredTypeNames(IReadOnlyDictionary<string, string>? names) =>
         _declaredTypeNames = names;
 
+    internal readonly record struct QualifiedNameSite(
+        SourceLocation Location, SourceLocation? End, string Head);
+
+    [System.ThreadStatic]
+    private static IReadOnlyCollection<QualifiedNameSite>? _valueHeadedQualifiedNames;
+
+    internal static void SetValueHeadedQualifiedNames(IReadOnlyCollection<QualifiedNameSite>? sites) =>
+        _valueHeadedQualifiedNames = sites;
+
+    internal static IReadOnlyCollection<QualifiedNameSite> BuildValueHeadedQualifiedNames(
+        ModuleDecl module,
+        Analysis.ModuleAnalysis analysis)
+    {
+        var sites = new HashSet<QualifiedNameSite>();
+        foreach (var root in Analysis.Binding.ExpressionRootEnumerator.EmittedRoots(module))
+        {
+            foreach (var site in Analysis.Binding.BoundSites.Collect(
+                         root, analysis, static node => node is QualifiedIdentifierExpr))
+            {
+                var qualified = (QualifiedIdentifierExpr)site.Node;
+                if (qualified.Parts.Count > 0 && site.Binders.Contains(qualified.Parts[0]))
+                    sites.Add(new QualifiedNameSite(
+                        qualified.Location, qualified.End, qualified.Parts[0]));
+            }
+        }
+        return sites;
+    }
+
     /// <summary>The scalar this call spells a literal of, or null.</summary>
     private static (string TypeName, LiteralExpr Literal)? LiteralSpellingOf(CallExpr call) =>
         _literalSpellings is { } spellings
@@ -716,6 +744,8 @@ public static class ExpressionEmitter
         _aliasBases = null;
         _aliasConstructorNames = null;
         _declaredTypeNames = null;
+        _variantOwnerCSharpNames = null;
+        _valueHeadedQualifiedNames = null;
         _bytesMembers = null;
         _intrinsicOperations = null;
         _boundTypeNamespaces = null;
@@ -723,7 +753,10 @@ public static class ExpressionEmitter
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
-    internal static bool RegistriesCleared => _constructFieldTypes is null && _variantFactories is null;
+    internal static bool RegistriesCleared =>
+        _constructFieldTypes is null
+        && _variantFactories is null
+        && _variantOwnerCSharpNames is null;
 
     /// <summary>The declared type of <paramref name="fieldName"/> on the
     /// visible shape/entity <paramref name="typeName"/>, or <c>null</c>.</summary>
@@ -1185,7 +1218,7 @@ public static class ExpressionEmitter
                 {
                     // Two imports answering to one spelling (an alias that
                     // shadows another import's short name): union the sets —
-                    // either way the reference resolves through a `using`.
+                    // either spelling still names the same imported type set.
                     var merged = new HashSet<string>(existing, StringComparer.Ordinal);
                     merged.UnionWith(names);
                     map[qualifier] = merged;
@@ -1203,10 +1236,9 @@ public static class ExpressionEmitter
     /// <summary>
     /// Strips a leading import qualifier off a dotted name so it lowers to
     /// exactly what the unqualified spelling lowers to (#593). An import
-    /// qualifier names a Trulic module, which has no C# counterpart — the
-    /// imported module's emit namespace is already in scope through the
-    /// <c>using</c> every emitted file carries — so leaking it produced a raw
-    /// <c>CS0103</c> over generated code. The longest qualifier wins, so the
+    /// qualifier names a Trulic module, which has no C# counterpart. The
+    /// declaration renderer supplies the resolved C# owner; leaking the source
+    /// qualifier produced a raw <c>CS0103</c> over generated code. The longest qualifier wins, so the
     /// full module path is preferred over its last segment. Returns
     /// <paramref name="parts"/> unchanged when no prefix names an import whose
     /// next segment is a type it exports, which leaves member paths that merely
@@ -1888,9 +1920,8 @@ public static class ExpressionEmitter
 
     /// <summary>
     /// Emits a dotted name. A leading <b>import qualifier</b> is stripped first
-    /// (#593): it names a Trulic module, not a C# one, and the imported
-    /// module's emit namespace is already in scope through the file's
-    /// <c>using</c>. When the head then names a built-in Trulic type it is
+    /// (#593): it names a Trulic module, not a C# one. The bound declaration
+    /// supplies the emitted owner. When the head then names a built-in Trulic type it is
     /// mapped to its C# equivalent so static accesses like <c>Uuid.Empty</c>
     /// emit as <c>Guid.Empty</c>; union names are left untouched because they
     /// are not built-in type names.
@@ -1910,12 +1941,16 @@ public static class ExpressionEmitter
             return EmittedTypeNames.TrulicBytes + ".Empty";
         }
         var parts = StripImportQualifier(qid.Parts);
+        var valueHeaded = _valueHeadedQualifiedNames?.Contains(
+            new QualifiedNameSite(qid.Location, qid.End, qid.Parts[0])) == true;
         // The head names a type/value; trailing segments are member accesses, so
         // a trailing `.length` (e.g. `Items.length` in a shape check, where
         // `Items` parses as the head of a qualified name) lowers through the
         // same TrulicString.Length intrinsic as the MemberAccessExpr path —
         // never the invalid verbatim `.length`. Union variants are untouched.
-        var head = parts.Count >= 2
+        var head = valueHeaded
+            ? CommonEmitter.EscapeCSharpIdentifier(parts[0])
+            : parts.Count >= 2
             && ResolveVariantFactory($"{parts[0]}.{parts[1]}") is not null
                 ? MapVariantOwner(parts[0])
                 : _declaredTypeNames is not null

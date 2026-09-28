@@ -169,6 +169,8 @@ public static class ManifestEmitter
         // another module declares, and a chain read from the emitter's own
         // registry stops at the module boundary.
         _aliases = ModuleAnalysis.Build(module, [module, .. emissionImports]);
+        ExpressionEmitter.SetValueHeadedQualifiedNames(
+            ExpressionEmitter.BuildValueHeadedQualifiedNames(module, _aliases));
         var boundTypeNamespaces = emissionImports.Prepend(module)
             .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
             .ToDictionary(
@@ -449,16 +451,6 @@ public static class ManifestEmitter
         sb.AppendLine();
         sb.AppendLine($"namespace {emitNamespace}.{EmittedTypeNames.ManifestSubNamespace};");
         sb.AppendLine();
-    }
-
-    private static string ResolveImportedNamespace(
-        string modulePath,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-        TrulicProjectConfig? config)
-    {
-        return moduleLookup is not null && moduleLookup.TryGetValue(modulePath, out var imported)
-            ? EmitNamespaceResolver.Resolve(imported, config)
-            : modulePath;
     }
 
     private static ulong HashFor(IReadOnlyDictionary<string, ulong> targetHashes, string targetFunction) =>

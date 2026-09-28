@@ -711,7 +711,7 @@ public class CSharpEmitterTests
     {
         // A trait interface is emitted exactly once — by its declaring module,
         // into that module's namespace. Modules that implement or reference the
-        // trait get it through their import usings, so one trait is one CLR
+        // trait get its qualified declaration identity, so one trait is one CLR
         // type across the whole compilation (#255: the previous per-namespace
         // duplication broke compilation for modules that didn't import the
         // trait's type dependencies, and made cross-module trait polymorphism
@@ -992,9 +992,8 @@ public class CSharpEmitterTests
     [Fact]
     public void ImportedModule_EmitsNoNamespaceUsing()
     {
-        // Imported types resolve through a `using` directive for the imported
-        // module's namespace; the same directive makes the imported
-        // `<Module>Functions` classes visible.
+        // Imported declarations resolve through their qualified owner. No
+        // imported module namespace is opened for ambient lookup.
         var consumer = TrulicParser.Parse("""
             module App.Consumer
 

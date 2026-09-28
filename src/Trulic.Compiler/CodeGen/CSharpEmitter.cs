@@ -92,6 +92,8 @@ public static class CSharpEmitter
             .Prepend(module)
             .ToList();
         var emissionAnalysis = Analysis.ModuleAnalysis.Build(module, emissionScope);
+        ExpressionEmitter.SetValueHeadedQualifiedNames(
+            ExpressionEmitter.BuildValueHeadedQualifiedNames(module, emissionAnalysis));
         // #502: register every visible shape/entity's fields so construct
         // expressions coerce field values to their declared types (first
         // declaration wins on a cross-module name collision, matching the tag
@@ -303,8 +305,8 @@ public static class CSharpEmitter
 
         // Emit this module's own traits as interfaces — exactly once, in the
         // declaring module's namespace. Modules that implement or reference an
-        // imported trait resolve the single interface through their import
-        // usings, like any other imported type. (Emitting every visible trait
+        // imported trait resolve the single interface through its bound
+        // declaration identity. (Emitting every visible trait
         // into every module's namespace — the previous behavior — both broke
         // compilation when a module didn't import the trait's type
         // dependencies, and split one trait into N incompatible CLR types,
@@ -506,22 +508,6 @@ public static class CSharpEmitter
             ExternContracts.GetEffectiveErrorVariants(decl.Name, decl.Variants, functions, injectInvalidState),
             decl.Doc,
             decl.Location);
-    }
-
-    /// <summary>
-    /// Resolves the C# namespace a <c>using</c> directive (or qualified
-    /// reference) for the imported module path must target: the imported
-    /// module's resolved emit namespace when the module is part of the
-    /// compilation, else the module path verbatim.
-    /// </summary>
-    private static string ResolveImportedNamespace(
-        string modulePath,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-        TrulicProjectConfig? config)
-    {
-        return moduleLookup is not null && moduleLookup.TryGetValue(modulePath, out var imported)
-            ? EmitNamespaceResolver.Resolve(imported, config)
-            : modulePath;
     }
 
     /// <summary>
