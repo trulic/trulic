@@ -136,6 +136,104 @@ public class UndefinedReferenceAnalyzerTests
         Assert.Equal([3, 7, 13], errors.Select(error => error.Location.Line));
     }
 
+    [Theory]
+    [InlineData("proof", "where", false)]
+    [InlineData("proof", "input", false)]
+    [InlineData("proof", "expected", false)]
+    [InlineData("conjecture", "where", false)]
+    [InlineData("conjecture", "input", false)]
+    [InlineData("conjecture", "expected", false)]
+    [InlineData("proof", "where", true)]
+    [InlineData("proof", "input", true)]
+    [InlineData("proof", "expected", true)]
+    [InlineData("conjecture", "where", true)]
+    [InlineData("conjecture", "input", true)]
+    [InlineData("conjecture", "expected", true)]
+    public void BareBuiltInCalls_ClaimsCrossTierPositionAndConstructorClassification(
+        string tier,
+        string position,
+        bool supportedConstructor)
+    {
+        var type = supportedConstructor ? "Date" : "Integer";
+        var parameter = supportedConstructor ? "d" : "n";
+        var argument = supportedConstructor ? "\"2026-01-01\"" : "\"1\"";
+        var call = $"{type}({argument})";
+        var where = position == "where" ? $" where {call} == {parameter}" : "";
+        var input = position == "input" ? call : parameter;
+        var expected = position == "expected" ? call : parameter;
+        var source = $$"""
+            module Test.Undef
+            pure Identity({{parameter}}: {{type}}): {{type}}
+              {{tier}} "claim call" forall ({{parameter}}){{where}} {
+                ({{input}}) == {{expected}}
+              }
+            { return {{parameter}}; }
+            """;
+
+        var errors = Analyze(source)
+            .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol
+                && d.Message.Contains("built-in type", StringComparison.Ordinal))
+            .ToList();
+
+        if (supportedConstructor)
+        {
+            Assert.Empty(errors);
+            return;
+        }
+
+        var error = Assert.Single(errors);
+        var offset = source.IndexOf(call, StringComparison.Ordinal);
+        var before = source[..offset];
+        Assert.Contains("'Integer'", error.Message, StringComparison.Ordinal);
+        Assert.Equal(before.Count(c => c == '\n') + 1, error.Location.Line);
+        Assert.Equal(offset - before.LastIndexOf('\n'), error.Location.Column);
+    }
+
+    [Theory]
+    [InlineData("proof", "forall (n)", 0)]
+    [InlineData("conjecture", "forall (n)", 1)]
+    [InlineData("conjecture", "forall (n, Integer)", 0)]
+    public void BareBuiltInCalls_ClaimsPreserveTierSpecificLexicalScope(
+        string tier,
+        string bindings,
+        int expectedErrors)
+    {
+        var errors = Analyze($$"""
+            module Test.Undef
+            pure Use(Integer: Integer, n: Integer): Integer
+              {{tier}} "claim scope" {{bindings}} {
+                (n) == Integer()
+              }
+            { return n; }
+            """)
+            .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol
+                && d.Message.Contains("built-in type", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(expectedErrors, errors.Count);
+    }
+
+    [Theory]
+    [InlineData("proof")]
+    [InlineData("conjecture")]
+    public void BuiltInShapedCallInClaimPattern_IsNotAnEvaluatedConstructor(string tier)
+    {
+        var diags = Analyze($$"""
+            module Test.Undef
+            pure Use(n: Integer): Integer
+              {{tier}} "claim pattern" forall (n) {
+                (n) == match n {
+                  Integer(value) => value
+                  _ => 0
+                }
+              }
+            { return n; }
+            """);
+
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol
+            && d.Message.Contains("built-in type", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void NestedPatternBinderNamedLikeBuiltIn_SuppressesTheCallHeadDiagnostic()
     {

@@ -930,12 +930,10 @@ internal static class VariantDomains
     /// <para>
     /// This exists to answer one question: <b>may a built-in name be taken at
     /// face value inside another module?</b> A built-in is not module-scoped, so
-    /// a consumer's symbol table happily synthesises <c>Integer</c> or
-    /// <c>Boolean</c> for any name it does not itself bind — but a module MAY
-    /// declare a type with a built-in's name (measured: <c>union Boolean
-    /// { Yes No }</c> passes <c>compile check</c>), and then that name means the
-    /// union inside the declaring module and the built-in outside it. Reading
-    /// the built-in there is not a loss of precision, it is a WRONG ANSWER.
+    /// a consumer's symbol table synthesises <c>Integer</c> or <c>Boolean</c>
+    /// for any name it does not itself bind. A rejected declaration of the same
+    /// name remains in the table for stable downstream analysis. Reinterpreting
+    /// it as the built-in would add false diagnostics after TRULIC2003.
     /// </para>
     /// <para>
     /// So the built-in is accepted only where this returns false, and a caller

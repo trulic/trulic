@@ -2357,8 +2357,8 @@ field. Refused positions are:
   above);
 - a type whose declaration this module cannot see, including one hidden behind
   a selective `import B { … }` — importing it makes the equality expandable.
-  The *name* alone never settles this: a hidden `entity Sku` and the built-in
-  `Sku` scalar are the same name and different equalities, so the encoder
+  The *name* alone never settles this: a hidden `entity Date` and the built-in
+  `Date` scalar are the same name and different equalities, so the encoder
   decides on the declaration, never on the spelling;
 - a name two visible modules declare with differing structure — differing field
   *types* count, not just differing field names;
@@ -2907,9 +2907,10 @@ a receiver does not have.
 An intrinsic receiver the compiler cannot type is not judged by this table.
 The closed member surface still refuses an undeclared member as `TRULIC2123`.
 Declared fields count only when the emitted receiver is that declaration. A
-shape, entity, union, error, or alias whose built-in name still emits as the
-host scalar cannot reopen either a static or a value-member path; the first
-such hop is `TRULIC2123`. An alias wrapper exposes its language-defined
+shape, entity, union, error, or alias cannot use a built-in type name;
+`TRULIC2003` refuses the declaration. The retained invalid declaration also
+cannot reopen a static or value-member path; the first such hop is
+`TRULIC2123`. An alias wrapper exposes its language-defined
 `.Value`, but it does not expose fields from the wrapped declaration directly.
 An alias is judged by the type it refines, and the intrinsic refusal names both
 — `'keys' is not a member of 'Email', an alias over 'String'`.
@@ -3551,7 +3552,7 @@ Tooling enforces three critical properties across two tiers: `compile check` run
 
 1. **Exhaustiveness**:
 
-- For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A bounded gap is a **verified defect**: `compile verify` proves totality over Integer / Decimal / Money columns (and String columns via literal matching and length) and reports an uncovered input with a concrete witness (e.g. _no row matches `x = 120`_).
+- For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A bounded gap is a **verified defect**: `compile verify` proves totality over `Integer` and `Decimal` columns, including aliases resolved to those bases (and String columns via literal matching and length), and reports an uncovered input with a concrete witness (e.g. _no row matches `x = 120`_).
 - For open domains that are not fully bounded compositionally, a wildcard catch-all row is required — the missing wildcard is a warning (escalatable per `trulic.json`), and the verifier refuses to certify totality rather than failing the build.
 
 **A `String` column is modelled by its literals.** Each distinct string the rows, the column's refinements and the enclosing guards name gets its own whole number. Every other string shares one unconstrained number, the tail. Equality and membership therefore discharge exactly: a row that names `"90210"` matches one number, and the tail keeps every string no row names. The column's `.length` is modelled too. One length function per column maps a number to a length, each named literal is pinned to the length `.length` reports for it — Unicode code points, §3.1.2 — and a length is never negative. So `check value.length == 5` on the column's type, and a guard such as `if (zip.length == 5)`, narrow the table's domain; a row whose literal has a different length is reported unreachable; and a table over such a column still needs its wildcard, because the tail carries no length and the strings of the required length that no row names stay uncovered. Length bounds the string, not the column. Every other string constraint is refused, and the refusal names what the solver does model: a format or `matches` test, `startsWith` and `endsWith`, an ordering between strings, a comparison against a non-literal, and any relation between two string columns. `RefusalCause.StringRefinementBeyondEquality` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it.
@@ -3570,7 +3571,7 @@ table (zip, weight) {
 }
 ```
 
-Column encoding: numeric (Integer/Decimal/Money) and String columns are verified for both coverage and reachability; Boolean columns are encoded too — a Boolean-only table is verified for reachability always and for coverage in the contexts the syntactic exhaustiveness tier doesn't run (declaration-alias checks and transitions), and a mixed Boolean + numeric/string table is verified for coverage (the Boolean is a finite dimension the solver discharges directly). A column of a type the solver cannot encode (unions, enums, dates) is **refused**, not silently passed: the verifier reports an honest "cannot certify" rather than an unproven guarantee — unless the table has an all-wildcard `(_ , …)` catch-all, which makes it trivially total (any row after such a catch-all is instead flagged unreachable).
+Column encoding: `Integer`, `Decimal`, aliases resolved to either base, and String columns are verified for both coverage and reachability; Boolean columns are encoded too — a Boolean-only table is verified for reachability always and for coverage in the contexts the syntactic exhaustiveness tier doesn't run (declaration-alias checks and transitions), and a mixed Boolean + numeric/string table is verified for coverage (the Boolean is a finite dimension the solver discharges directly). A column of a type the solver cannot encode (unions, enums, dates) is **refused**, not silently passed: the verifier reports an honest "cannot certify" rather than an unproven guarantee — unless the table has an all-wildcard `(_ , …)` catch-all, which makes it trivially total (any row after such a catch-all is instead flagged unreachable).
 
 ### 4.7.4 Verification Obligations
 
@@ -3888,7 +3889,7 @@ A subject's declared type propagates through the constructs that carry one, so a
 
 A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a return type with an unresolved nested type argument, a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), an arithmetic expression whose operands do not carry built-in numeric identity, a division, a lambda parameter without a declared collection element type, or a `let` whose initializer is itself untypeable. A concrete generic result such as `Option<Integer>` and a literal carry full built-in identity, even when the module declares another type with the same name. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
 
-A name meaning a different declaration in the two scopes is **not** in that list. An imported callee whose return type reaches a union — through a shadowed built-in name, or through a name a second module also declares — is typed by the union the binder named, resolved in the module that DECLARED it, so the match is checked against the variants the subject actually has. A union the consumer declares with a built-in's name is the consumer's own type and answers with its own variants.
+A name meaning a different declaration in the two scopes is **not** in that list. An imported callee whose return type reaches a union through a name a second module also declares is typed by the union the binder named, resolved in the module that DECLARED it, so the match is checked against the variants the subject actually has. A local union cannot use a built-in type name; `TRULIC2003` refuses that declaration.
 
 Reading the type is load-bearing, and *inferring* it is not an option. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
 
@@ -4024,7 +4025,7 @@ let result = ratio1 * ratio2
 | **Integer** | **Integer** | `Decimal`                  | `5 / 2 == 2.5` — never `2`           |
 | **Integer** | **Decimal** | `Decimal`                  | `5 / 2.0 == 2.5`                     |
 | **Decimal** | **Decimal** | `Decimal`                  | `1.0 / 4.0 == 0.25`                  |
-| **Money**¹  | **Integer** | `Money` (Decimal-backed)   | splitting an amount evenly           |
+| **Money**¹  | **Integer** | `Decimal`                  | splitting an amount evenly           |
 | **Money**¹  | **Money**¹  | `Decimal` (unitless ratio) | a progress fraction                  |
 
 ¹ `Money` is an example of a declared `type Money: Decimal`, not a built-in type.

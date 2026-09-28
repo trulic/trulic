@@ -32,16 +32,17 @@ namespace Trulic.Compiler.Tests.E2E;
 /// WHAT IS AND IS NOT DEMONSTRATED BY EXECUTION. The hazard — an open guarded
 /// match over an alias-to-primitive reaching the generated non-exhaustive-match
 /// throw — is executed below, on a fixture that does NOT shadow, because that is
-/// the one that emits. The shadowing fixture itself analyses clean and cannot be
-/// emitted at all: it hits #653, the same collision with the host's <c>bool</c>
-/// that the shadowing-union case does. Its Roslyn id set is pinned here rather
-/// than left unsaid, so the alias flavour of #653 is on the record.
+/// the one that emits. The shadowing fixture itself receives TRULIC2003 and
+/// cannot be emitted at all: its retained declaration hits #653, the same
+/// collision with the host's <c>bool</c> that the shadowing-union case does. Its
+/// Roslyn id set is pinned here rather than left unsaid, so the alias flavour of
+/// #653 is on the record.
 /// </para>
 /// </summary>
 public class ShadowedAliasTerminalE2ETests
 {
-    /// <summary>The regression fixture: a module-private alias SHADOWING a
-    /// built-in type name (legal today, #653), hidden from the consumer.</summary>
+    /// <summary>The regression fixture: a rejected module-private alias that
+    /// SHADOWS a built-in type name (#653), hidden from the consumer.</summary>
     private const string ShadowingLib = """
         module P.Lib
 
@@ -274,14 +275,12 @@ public class ShadowedAliasTerminalE2ETests
     }
 
     /// <summary>
-    /// Why the shadowing fixture is not the one executed above, pinned by its
-    /// WHOLE Roslyn id set rather than left as prose: a type declaration that
-    /// shadows a built-in name analyses clean and cannot emit. That is #653,
-    /// already on record for the UNION flavour; this is the ALIAS flavour, and
-    /// the terminal typing above is an analyzer rule that does not reach it.
+    /// The reservation gate now rejects this alias as TRULIC2003. The emitter
+    /// residual stays pinned because the invalid declaration remains available
+    /// to later analysis and code generation for stable diagnostics.
     /// </summary>
     [Fact]
-    public void TheShadowingFixture_AnalysesButDoesNotEmit_WhichIsIssue653()
+    public void TheRejectedShadowingFixture_StillPinsTheEmitterResidual()
     {
         var modules = new[]
         {
@@ -290,6 +289,14 @@ public class ShadowedAliasTerminalE2ETests
             + "pure Pick(f: Flag, n: Integer): Integer\n"
             + "{\n  return match f {\n    0 when n > 0 => 0\n    _ => 1\n  };\n}\n",
         }.Select(TrulicParser.Parse).ToList();
+
+        var semanticCodes = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .Distinct()
+            .OrderBy(code => code, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(["TRULIC2003", "TRULIC3001"], semanticCodes);
 
         var (assembly, errors) = EmitAndCompile(modules);
 

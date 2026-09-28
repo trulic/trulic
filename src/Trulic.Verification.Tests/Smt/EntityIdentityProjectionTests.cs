@@ -484,14 +484,14 @@ pure SameBasket(x: Basket, y: Basket): Boolean
 
     // ----------------------------------------------------------------------
     // The built-in scalar table may only be reached on EVIDENCE that the name
-    // is a built-in — i.e. nothing in the parsed module set declares it.
+    // is a built-in. A declaration always owns its spelling.
     // Deciding "this compares by value" from the name alone let a hidden or
     // non-aggregate declaration borrow Z3's `=` and discharge a false claim.
     // Each pair below differs ONLY in the type's name: the outcome must not.
     // ----------------------------------------------------------------------
 
     [Theory]
-    [InlineData("Sku")]      // shares a name with a built-in scalar
+    [InlineData("Sku")]      // domain spelling withdrawn from the built-in vocabulary
     [InlineData("Widget")]   // shares nothing
     public void Refuses_EqualityOverEntityHiddenByASelectiveImport(string entityName)
     {
@@ -530,7 +530,7 @@ shape Item {{
     }
 
     [Theory]
-    [InlineData("Email")]    // shares a name with a built-in scalar
+    [InlineData("Email")]    // domain spelling withdrawn from the built-in vocabulary
     [InlineData("Billable")] // shares nothing
     public void Refuses_EqualityOverTraitTypedField(string traitName)
     {

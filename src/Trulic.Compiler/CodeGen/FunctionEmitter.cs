@@ -383,7 +383,7 @@ public static class FunctionEmitter
     /// <summary>
     /// Whether the emitted signature carries <c>this</c> on its first parameter.
     /// Supply <paramref name="context"/> when deciding receiver membership:
-    /// a trait can shadow a built-in scalar and emit as an interface.
+    /// a rejected same-named trait remains bound as a trait for stable output.
     /// <c>ExtensionReceiverCorrespondenceTests</c> checks agreement with emission.
     /// <para>
     /// Context-free under-reporting is safe only for UFCS lowering, where a

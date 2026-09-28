@@ -4,19 +4,15 @@ module Probe.AliasNamedAfterABuiltinScalar
 // at ae95279b with `type DateTime: String`, which was the built-in scalar name
 // before this tier renamed it.
 //
-// A declaration may shadow a built-in TYPE name. `TypeMappingPolicy.CsType`
-// keys on the NAME alone, so the emitter writes the BUILT-IN's ABI for a
-// position the module declared itself. The facade then passes the alias wrapper
-// where the built-in's host type is required, and Roslyn reports CS1503.
+// TRULIC2003 now rejects a declaration that shadows a built-in TYPE name.
+// Below that gate, `TypeMappingPolicy.CsType` keys on the NAME alone, so the
+// emitter would write the BUILT-IN's ABI for a position the module declared.
 //
 // `ModuleAnalysis.RebindsBuiltInName` exists for exactly this question, and the
 // type-mapping path never asks it.
 //
-// This is #653's family — a type declaration shadowing a built-in name passes
-// `compile check` and cannot emit — with a different mechanism. #653's repro is
-// `union Boolean`, and its failure is a `using System;` ambiguity (CS0104).
-// Here nothing is ambiguous: the mapper substitutes an ABI the module never
-// asked for. #653's stated remedy, refusing the declaration, closes both.
+// This is #653's family with a different residual mechanism. Refusing the
+// declaration closes both before emission.
 //
 // The worse half is latent rather than shown here. A verify row's `"nope"`
 // target-types to the BUILT-IN and lowers to `DateTimeOffset.Parse("nope", …)`,

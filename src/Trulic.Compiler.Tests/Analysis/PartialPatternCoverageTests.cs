@@ -749,14 +749,13 @@ public class PartialPatternCoverageTests
     }
 
     /// <summary>
-    /// A union the consumer DECLARES with a built-in's name is that consumer's
-    /// type, not the built-in: a name is unique only within its module, and
-    /// intercepting on the name alone answers a locally declared
-    /// <c>Locale</c> with the built-in's variants — so a partial match over it
-    /// reads as total and reaches the synthesised fallback at run time.
+    /// A rejected union declaration is retained for stable downstream analysis.
+    /// Intercepting on the name alone would answer that invalid local
+    /// <c>Locale</c> with the built-in's variants and hide its own uncovered
+    /// variant behind the earlier TRULIC2003.
     /// </summary>
     [Fact]
-    public void ALocalUnionNamedLikeABuiltIn_ReportsItsOwnUncoveredVariant()
+    public void ARejectedLocalUnionNamedLikeABuiltIn_StillReportsItsOwnUncoveredVariant()
     {
         var diagnostics = Analyze("""
             module Probe.Local

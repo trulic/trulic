@@ -2609,14 +2609,11 @@ public static class TransitionAnalyzer
     /// the declared-there rule, and only when it is POSITIVELY established.
     /// <para>
     /// A flat exemption on the reasoning that built-ins are not module-scoped
-    /// is wrong. The names are not, but the BINDINGS are: a module
-    /// may declare a type with a built-in's name — measured, <c>union Boolean
-    /// { Yes No }</c> passes <c>compile check</c> — and <see cref="SymbolTable"/>
-    /// only falls back to the built-in for a name its own table does not hold.
-    /// So a consumer that never imported the shadowing union gets the built-in,
-    /// a flat exemption waves it through, and a legal union-exhaustive match over
-    /// <c>type Flag: Boolean</c> takes a false, non-overridable TRULIC2097 while
-    /// the module pipeline accepts it.
+    /// is wrong. The names are not, but the BINDINGS are. A declaration that
+    /// collides with a built-in is rejected by TRULIC2003, then retained for
+    /// stable downstream analysis. <see cref="SymbolTable"/> only falls back to
+    /// the built-in for a name its own table does not hold. Reinterpreting the
+    /// retained declaration would add a false, non-overridable TRULIC2097.
     /// </para>
     /// <para>
     /// A blanket decline is NOT the answer either, and the measurement is why:

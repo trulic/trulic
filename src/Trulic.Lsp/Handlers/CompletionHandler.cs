@@ -21,9 +21,9 @@ public enum CompletionItemKind
 /// </summary>
 public static class CompletionProvider
 {
-    // Only types the compiler implements. Domain names such as Money, Quantity,
-    // Sku and Email require declarations and enter completion from the workspace.
-    // Kept in lockstep with the analyzer via CompletionContractTests.
+    // Built-in types offered in ordinary type positions. Domain names such as
+    // Money, Quantity, Sku and Email enter completion from workspace declarations.
+    // CompletionContractTests checks each entry against the analyzer.
     private static readonly string[] BuiltInTypeNames =
     [
         "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Byte",

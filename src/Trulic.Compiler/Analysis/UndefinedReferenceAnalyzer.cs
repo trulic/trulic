@@ -160,7 +160,9 @@ public static class UndefinedReferenceAnalyzer
         Context context)
     {
         var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
-        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module))
+        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module)
+            .Concat(Binding.ExpressionRootEnumerator.ClaimRoots(module).Select(entry => entry.Root));
+        foreach (var root in roots)
         foreach (var site in Binding.BoundSites.CollectEvaluated(
                      root,
                      analysis,

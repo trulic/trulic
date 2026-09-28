@@ -6,15 +6,15 @@ namespace Trulic.Lsp.Tests;
 /// <summary>
 /// Contract tests pinning the completion suggestion lists to what the
 /// parser/analyzer actually accept (#507). The lists drifted into suggesting
-/// reserved-but-unimplemented constructs (the unit types, `foreach`, `exists`);
-/// these tests fail if any such construct is offered again, or if a suggested
-/// keyword/type isn't a real one.
+/// unsupported constructs (`foreach`, `exists`) and undeclared domain names;
+/// these tests fail if either returns as a built-in, or if a suggested
+/// keyword or built-in type is not real.
 /// </summary>
 public class CompletionContractTests
 {
-    // Reserved-but-unimplemented no-op unit types (#476/#477). Accepting them
-    // yields code that silently does nothing or fails codegen.
-    private static readonly string[] UnimplementedUnitTypes =
+    // #675 withdrew these spellings from the built-in vocabulary. They remain
+    // ordinary domain names and enter completion only from declarations.
+    private static readonly string[] WithdrawnDomainNames =
         ["Money", "Quantity", "Sku", "Email", "Weight", "Length", "Volume"];
 
     // Reserved keywords with no parser production (#476/#477): accepting them
@@ -45,15 +45,33 @@ public class CompletionContractTests
     }
 
     [Fact]
-    public void TypePosition_NeverSuggestsUnimplementedUnitTypes()
+    public void TypePosition_DoesNotSuggestUndeclaredDomainNamesAsBuiltIns()
     {
         var workspace = WorkspaceWith("file:///c.trulic", TypePositionSource);
 
         // Cursor after `Field: ` (line 4)
         var completions = CompletionProvider.GetCompletions(workspace, "file:///c.trulic", 4, 10);
 
-        foreach (var unit in UnimplementedUnitTypes)
-            Assert.DoesNotContain(completions, c => c.Label == unit);
+        foreach (var name in WithdrawnDomainNames)
+            Assert.DoesNotContain(completions, c => c.Label == name);
+    }
+
+    [Fact]
+    public void TypePosition_SuggestsDeclaredDomainNamesFromTheWorkspace()
+    {
+        var source = "module Test.Contract\n\n"
+            + string.Join("\n", WithdrawnDomainNames.Select(name => $"type {name}: String"))
+            + "\n\nshape S {\n  Field: String\n}\n";
+        var workspace = WorkspaceWith("file:///c.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///c.trulic", 12, 10);
+
+        foreach (var name in WithdrawnDomainNames)
+        {
+            var completion = Assert.Single(completions, c => c.Label == name);
+            Assert.Equal(CompKind.Type, completion.Kind);
+            Assert.Equal("Test.Contract", completion.Detail);
+        }
     }
 
     [Fact]

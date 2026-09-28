@@ -1,9 +1,10 @@
 module Probe
 
 rationale {
-  A declaration may reuse a built-in Trulic name, but that does not make it own
-  the emitted C# name. String.Empty maps to string.Empty, so the example named
-  Empty cannot authorize the path. TRULIC2123 must stop it before emission.
+  TRULIC2003 rejects a declaration that reuses a built-in Trulic name. The
+  retained invalid declaration does not own the emitted C# name: String.Empty
+  maps to string.Empty, so the example named Empty cannot authorize the path.
+  TRULIC2123 also stops that member path before emission.
 }
 
 shape String {

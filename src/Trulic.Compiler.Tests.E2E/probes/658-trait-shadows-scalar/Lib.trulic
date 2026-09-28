@@ -1,8 +1,8 @@
 module Probe.TraitShadowsScalar
 
-// A trait whose name shadows a built-in scalar. The language permits this —
-// `ModuleAnalysis.RebindsBuiltInName` exists precisely to track it — and it is
-// what makes `FunctionEmitter.EmitsAsExtensionMethod` context-sensitive:
+// A trait whose name shadows a built-in scalar is rejected by TRULIC2003.
+// The rejected declaration remains bound for stable downstream analysis,
+// which keeps `FunctionEmitter.EmitsAsExtensionMethod` context-sensitive:
 // WITH an EmitContext the head resolves to the emitted interface `IInteger`
 // (eligible for `this`), WITHOUT one it goes through the scalar table to
 // `long` (refused). `Billable` is the control: it resolves the same either way.
@@ -40,12 +40,11 @@ contextual ViaNormal(x: Billable): Decimal
   return x.Total;
 }
 
-// Both relays are the SAME program modulo the trait's name. `UfcsRewriter` has
+// Below the reservation error, both relays differ only by the trait's name. `UfcsRewriter` has
 // no EmitContext, so it under-reports on the shadowed one and lowers
 // `x.ViaShadowed()` to a static call while leaving `x.ViaNormal(...)` as a
 // member access. Both are legal C# for a method emitted with `this`, which is
-// why this probe is `clean` rather than an invariant violation — it pins that
-// the residual gap stays on the SAFE side of the rule.
+// why the downstream residual stays on the safe side of the rule.
 contextual RelayShadowed(x: Integer): Decimal
   using [Moment]
   verify "relay over shadowed trait" {
