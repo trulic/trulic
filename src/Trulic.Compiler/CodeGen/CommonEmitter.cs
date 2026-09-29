@@ -51,8 +51,8 @@ public static class CommonEmitter
         _namesOwnedInCSharp is null;
 
     /// <summary>
-    /// Enumerates one top-level emitter and releases every module-scoped
-    /// thread-static registry when enumeration completes or is disposed.
+    /// Enumerates one top-level emitter and releases its shared module-scoped
+    /// registries when enumeration completes or is disposed.
     /// </summary>
     internal static IEnumerable<T> EnumerateWithOwnedContext<T>(IEnumerable<T> source)
     {

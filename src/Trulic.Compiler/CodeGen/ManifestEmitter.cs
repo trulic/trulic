@@ -93,8 +93,8 @@ public static class ManifestEmitter
         TrulicProjectConfig? config = null,
         IReadOnlyDictionary<string, ulong>? precomputedTargetHashes = null,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
-        CommonEmitter.EnumerateWithOwnedContext(EmitCore(
-            module, importedModules, sourceFile, config, precomputedTargetHashes, calleeEmits));
+        EnumerateWithOwnedContext(CommonEmitter.EnumerateWithOwnedContext(EmitCore(
+            module, importedModules, sourceFile, config, precomputedTargetHashes, calleeEmits)));
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
         ModuleDecl module,
@@ -1866,6 +1866,28 @@ public static class ManifestEmitter
         static bool IsSubjectMember(AstNode candidate, PredicateRewrite rewrite) =>
             rewrite.SubjectBindings.Contains(candidate);
     }
+
+    private static IEnumerable<T> EnumerateWithOwnedContext<T>(IEnumerable<T> source)
+    {
+        try
+        {
+            foreach (var item in source)
+                yield return item;
+        }
+        finally
+        {
+            ClearEmissionContext();
+        }
+    }
+
+    internal static void ClearEmissionContext()
+    {
+        _names = null;
+        _aliases = null;
+    }
+
+    internal static bool EmissionContextCleared =>
+        _names is null && _aliases is null;
 
     /// <summary>
     /// Drops bound names from the local-function set so a lexical binding named

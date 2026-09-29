@@ -74,6 +74,7 @@ public class ProjectionEmitterTests
                 : ManifestEmitter.Emit(seed);
             Assert.True(ExpressionEmitter.RegistriesCleared);
             Assert.True(CommonEmitter.EmissionContextCleared);
+            Assert.True(ManifestEmitter.EmissionContextCleared);
             using var iterator = pending.GetEnumerator();
             Assert.True(iterator.MoveNext());
         });
@@ -85,30 +86,39 @@ public class ProjectionEmitterTests
         var seed = TrulicParser.Parse(LifecycleSeed);
         AssertStandaloneProjectionUnaffected(() =>
         {
-            using var iterator = CommonEmitter
-                .EnumerateWithOwnedContext(FailingEmission(seed))
+            using var iterator = ThrowAfterFirst(ManifestEmitter.Emit(seed))
                 .GetEnumerator();
             Assert.True(iterator.MoveNext());
             Assert.Throws<InvalidOperationException>(() => iterator.MoveNext());
         });
     }
 
-    private static IEnumerable<int> FailingEmission(ModuleDecl seed)
+    private static IEnumerable<T> ThrowAfterFirst<T>(IEnumerable<T> source)
     {
-        CommonEmitter.SetTypeAnalysis(
-            Trulic.Compiler.Analysis.ModuleAnalysis.Build(seed, [seed]),
-            new Dictionary<string, string>(StringComparer.Ordinal) { [seed.Name] = seed.Name },
-            qualifyCurrentModuleTypes: true);
-        ExpressionEmitter.SetConstructFieldTypes(
-            new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal));
-        yield return 0;
+        using var iterator = source.GetEnumerator();
+        Assert.True(iterator.MoveNext());
+        yield return iterator.Current;
         throw new InvalidOperationException("test emission failure");
+    }
+
+    [Fact]
+    public void ManifestLifecycleContext_CensusCoversAllThreadStaticFields()
+    {
+        var fields = typeof(ManifestEmitter)
+            .GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            .Where(field => field.IsDefined(typeof(ThreadStaticAttribute), inherit: false))
+            .Select(field => field.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(["_aliases", "_names"], fields);
     }
 
     private static void AssertStandaloneProjectionUnaffected(Action priorEmission)
     {
         ExpressionEmitter.ClearRegistries();
         CommonEmitter.ClearEmissionContext();
+        ManifestEmitter.ClearEmissionContext();
         try
         {
             var expected = EmitProjection(LifecycleProjection);
@@ -118,11 +128,13 @@ public class ProjectionEmitterTests
             Assert.Equal(expected, actual);
             Assert.True(ExpressionEmitter.RegistriesCleared);
             Assert.True(CommonEmitter.EmissionContextCleared);
+            Assert.True(ManifestEmitter.EmissionContextCleared);
         }
         finally
         {
             ExpressionEmitter.ClearRegistries();
             CommonEmitter.ClearEmissionContext();
+            ManifestEmitter.ClearEmissionContext();
         }
     }
 
