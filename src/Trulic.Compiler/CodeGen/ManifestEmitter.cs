@@ -181,6 +181,8 @@ public static class ManifestEmitter
         _aliases = ModuleAnalysis.Build(module, [module, .. emissionImports]);
         ExpressionEmitter.SetValueHeadedQualifiedNames(
             Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, _aliases));
+        ExpressionEmitter.SetBuiltInHeadedQualifiedNames(
+            Analysis.Binding.BuiltInHeadedQualifiedNames.Collect(module, _aliases));
         var boundTypeNamespaces = emissionImports.Prepend(module)
             .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
             .ToDictionary(
