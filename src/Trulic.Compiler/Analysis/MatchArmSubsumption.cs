@@ -161,9 +161,10 @@ internal static class MatchArmSubsumption
     /// <summary>
     /// Whether this match's arm set turns on a Boolean typing the rewrite did
     /// NOT record — the one input to <see cref="LiveArms"/> that a partial
-    /// module set can leave unanswered, and therefore the one thing that makes
-    /// an arm-derived count (TCC, <c>RequiredDistinctTraces</c>) undetermined
-    /// rather than merely conservative.
+    /// module set can leave unanswered, and therefore the one thing that can
+    /// make an arm-derived count (TCC, <c>RequiredDistinctTraces</c>)
+    /// undetermined. <c>ComplexityAnalyzer.RequiredTracesAreDetermined</c>
+    /// then asks whether the requirement itself moves.
     /// <para>
     /// Determined by DIFFERENCE over the quantity the count actually consumes:
     /// <see cref="LiveArms"/> is computed under both typings and the two arm

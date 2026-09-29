@@ -5102,6 +5102,8 @@ Per function:
   - Do **not** add to TCC (table is treated as a single expression)
   - Instead, use **TableComplexity** for verification obligations (see below)
 
+A decision point inside a lambda body counts toward the enclosing function, like one outside it: the lambda is the function's own code, and its branches record on the function's trace. A callee's body does not count. `LambdaBodyBranchCountTests` pins the twin measurements.
+
 **TCC to Required Happy-Path Verifications Mapping**
 
 ```

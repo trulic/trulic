@@ -86,6 +86,13 @@ names from a pinned framework-assembly population and takes an exact file,
 member, name, and count census of every non-output occurrence. Its mutations
 add a bare type and a second occurrence of an existing source-only spelling.
 
+A lock-step equality between two walks passes when both walks skip the same
+subtree. `BranchSitesTests.Site_Count_Aligns_With_ComputeTCC` held while neither
+walk entered a lambda body (#659). It now also pins the exact TCC of a lambda
+fixture, so one side of the comparison has an independent source, and
+`LambdaBodyBranchCountTests` compares each lambda fixture with its twin outside
+the lambda.
+
 Two answers, because the axis has two shapes and only one of them has an owner
 to ask.
 

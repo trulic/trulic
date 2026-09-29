@@ -783,8 +783,8 @@ public class BooleanMatchExhaustionTests
     {
         var module = UfcsRewriter.RewriteModule(TrulicParser.Parse(
             "module Det.Mixed\n\nimport Det.Absent { Marker }\n\n"
-            + "pure Asks(n: Marker, p: Boolean): Integer {\n"
-            + "  return match n {\n    true => 1\n    false => 2\n    _ when p => 3\n  };\n}\n"
+            + "pure Asks(n: Marker, p: Boolean, q: Boolean): Integer {\n"
+            + "  return match n {\n    true => 1\n    false => 2\n    _ when p && q => 3\n  };\n}\n"
             + "pure DoesNot(k: Integer): Integer {\n"
             + "  if (k > 10) { return 2; }\n  return 1;\n}\n"));
 

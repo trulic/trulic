@@ -156,28 +156,45 @@ public class BranchSitesTests
         }
     }
 
-    [Fact]
-    public void Site_Count_Aligns_With_ComputeTCC()
+    /// <summary>
+    /// BranchSites and ComputeTCC must agree at every shape so that
+    /// RequiredDistinctTraces derived from TCC is satisfiable by trace
+    /// recording (#42): <c>tcc == nonTableSites + 1</c>. Each fixture also pins
+    /// the exact TCC, so two walks that skip the same subtree cannot satisfy
+    /// the equality by both measuring nothing there (#659): the lambda fixture
+    /// holds all of its branching inside <c>LambdaExpr.Body</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("statements", 5, """
+        module Test.B
+        pure Classify(a: Integer, b: Integer, c: Integer): Integer
+        {
+          if (a > 0 && b > 0) { return 1; }
+          if (c < 0) { return -1; } else {
+            if (c == 0) { return 0; }
+            return 2;
+          }
+        }
+        """)]
+    [InlineData("lambda", 5, """
+        module Test.B
+        pure Classify(xs: List<Integer>, b: Boolean): List<Integer>
+        {
+          return xs.map(x => match x {
+            0 => x
+            1 when b => x + 1
+            _ => if (x > 9) { x } else { 0 - x }
+          });
+        }
+        """)]
+    public void Site_Count_Aligns_With_ComputeTCC(string shape, int expectedTcc, string source)
     {
-        // BranchSites and ComputeTCC must agree at every shape so that
-        // RequiredDistinctTraces derived from TCC is satisfiable by trace
-        // recording (#42). The invariant: branchSites + 1 == TCC.
-        var func = ParseFunction("""
-            module Test.B
-            pure Classify(a: Integer, b: Integer, c: Integer): Integer
-            {
-              if (a > 0 && b > 0) { return 1; }
-              if (c < 0) { return -1; } else {
-                if (c == 0) { return 0; }
-                return 2;
-              }
-            }
-            """);
+        var func = ParseFunction(source);
 
-        var siteCount = BranchSites.Enumerate(func).Count();
+        var siteCount = BranchSites.Enumerate(func).Count(s => s.Kind != BranchKind.TableRow);
         var tcc = ComplexityAnalyzer.ComputeTCC(func);
 
-        Assert.Equal(tcc, siteCount + 1);
+        Assert.Equal((shape, expectedTcc, expectedTcc), (shape, tcc, siteCount + 1));
     }
 
     [Fact]
