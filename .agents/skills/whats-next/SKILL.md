@@ -19,7 +19,7 @@ This skill reads and recommends. It changes nothing on the tracker unless the us
 ## Words
 
 - **Unit**: the thing you rank. A unit is an open issue with no open parent: a **top-level umbrella**, or a **standalone issue**. Rank units against units. A child never ranks against a unit. It moves with its top-level umbrella, also when the child is itself an umbrella (an umbrella can be the child of another umbrella).
-- **Items** of a unit: for a standalone issue, the issue itself. For an umbrella, every open descendant that is not an umbrella, at every depth. Rules 3 to 6 under "Rank" read the items.
+- **Items** of a unit: for a standalone issue, the issue itself. For an umbrella, every open descendant that is not an umbrella, at every depth, except a stray child and its subtree: they form their own unit, and no work counts twice. Rules 3 to 6 under "Rank" read the items.
 - **Stray child**: a child, at any depth, whose milestone differs from its top-level umbrella's milestone. As the one exception to the rule above, rank it as a unit in its own milestone, together with its own descendants, and report it under "Drift".
 - **Next item** of a unit: for a standalone issue, the issue itself. For an umbrella, walk its sub-issue list in order and take the first child that passes. Skip a closed child, an assigned child, a child with an open blocker, and a stray child. When the child is an umbrella, walk its sub-issue list the same way: if the walk finds an item, that item is the next item; if not, go on to the parent's next child. The umbrella body gives the build order and the reason, and the sub-issue list holds the same order.
 - **Class** of an issue, from the first rule that matches:
