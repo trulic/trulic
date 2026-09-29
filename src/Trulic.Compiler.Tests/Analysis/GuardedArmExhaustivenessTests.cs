@@ -1420,6 +1420,22 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
+    public void MatchInAPatternPosition_IsNotJudged()
+    {
+        // The per-match rules ride EvaluatedChildren, not Children: a match
+        // written in an arm pattern is not a match the emitter runs.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Pick(x: Integer, p: Boolean): Integer {
+              return match x {
+                match x { _ when p => 1 } => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
     public void LambdaParameterSubject_StaysSilent()
     {
         // Silent because the per-match rules do not enter a lambda body, not

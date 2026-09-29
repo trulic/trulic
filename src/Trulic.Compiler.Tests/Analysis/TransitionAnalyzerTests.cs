@@ -2552,6 +2552,26 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void Table_InAPatternPosition_IsNotJudged()
+    {
+        // FindTables rides EvaluatedChildren, not Children: a pattern is a
+        // binder, and a table written there is not a table the emitter runs.
+        var func = ParseFunction("""
+            module Test.Table
+            pure Pick(x: Integer): Integer {
+              return match x {
+                table (x) {
+                  (_) => 1
+                  (2) => 2
+                } => 1
+                _ => 0
+              };
+            }
+            """);
+        Assert.Empty(TransitionAnalyzer.CheckTableExhaustiveness(func));
+    }
+
+    [Fact]
     public void Table_InFunctionCheckClause_NonExhaustive_ProducesTRULIC2014()
     {
         // Check-clause expressions are lowered by codegen like any body code,
