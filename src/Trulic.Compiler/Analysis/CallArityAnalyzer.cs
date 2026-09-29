@@ -37,17 +37,13 @@ public static class CallArityAnalyzer
             Walk(child, analysis, diagnostics);
     }
 
-    /// <summary>
-    /// The parameters of the function the call names. A member-access target
-    /// the rewrite left in place is a call the emitter still lowers to the
-    /// function of that name, with the receiver as its first argument.
-    /// </summary>
+    /// <summary>The parameters of the function the call names, from the
+    /// owner. A member-access target counts its receiver.</summary>
     private static IReadOnlyList<ParamDecl?>? Declared(CallExpr call, ModuleAnalysis analysis) =>
         call.Target switch
         {
             IdentifierExpr or QualifiedIdentifierExpr => analysis.CallParameterSlots(call.Target),
-            MemberAccessExpr member => analysis.CallParameterSlots(
-                new IdentifierExpr(member.MemberName, member.Location)),
+            MemberAccessExpr member => analysis.ReceiverCallParameterSlots(member),
             _ => null,
         };
 

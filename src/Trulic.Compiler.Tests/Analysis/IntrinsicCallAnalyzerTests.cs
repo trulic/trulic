@@ -884,8 +884,31 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     /// <summary>
-    /// A declaration cannot claim an intrinsic name, because a field or a
-    /// function name starts with an upper-case letter. So no field `take`
+    /// One mistake earns one report. A byte string's parenless member stays
+    /// TRULIC2118's, in both spellings, and a member read off a built-in
+    /// constructor path stays TRULIC2110's.
+    /// </summary>
+    [Theory]
+    [InlineData("module Test.OneReport\n\nerror E {\n  Bad\n}\n\nshape H {\n  Data: Bytes\n  check Data.take == Data rejects E.Bad\n}\n",
+        "TRULIC2118", "'take' on a 'Bytes' takes 1 argument; this spelling passes 0 arguments.", 9)]
+    [InlineData("module Test.OneReport\n\npure F(b: Bytes): Integer {\n  let x = b.take;\n  return 0;\n}\n",
+        "TRULIC2118", "'take' on a 'Bytes' takes 1 argument; this spelling passes 0 arguments.", 4)]
+    [InlineData("module Test.OneReport\n\npure F(n: Integer): Integer {\n  let a = Zone.Utc.in;\n  return 0;\n}\n",
+        "TRULIC2110", null, 4)]
+    public void AParenlessMemberAnotherRuleOwns_IsReportedOnce(
+        string source, string code, string? message, int line)
+    {
+        var diagnostic = Assert.Single(Errors(source), d => d.Code != "TRULIC3001");
+
+        Assert.Equal(code, diagnostic.Code);
+        if (message is not null) Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(line, diagnostic.Location.Line);
+    }
+
+    /// <summary>
+    /// A declaration cannot claim an intrinsic name: a field name, a payload
+    /// field name and a function name start with an upper-case letter, and
+    /// every intrinsic name starts with a lower-case letter. So no declaration
     /// competes with the parenless refusal.
     /// </summary>
     [Fact]
@@ -901,6 +924,24 @@ public sealed class IntrinsicCallAnalyzerTests
 
         Assert.Contains("expected a name for the field name, found `take`", error.Message, StringComparison.Ordinal);
         Assert.Equal(4, error.Line);
+
+        var function = Assert.Throws<ParseException>(() => TrulicParser.Parse("""
+            module Test.Claim
+
+            pure take(n: Integer): Integer {
+              return n;
+            }
+            """));
+        Assert.Contains("found `take`", function.Message, StringComparison.Ordinal);
+
+        var payload = Assert.Throws<ParseException>(() => TrulicParser.Parse("""
+            module Test.Claim
+
+            union U {
+              V(take: Integer)
+            }
+            """));
+        Assert.Contains("found `take`", payload.Message, StringComparison.Ordinal);
     }
 
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(params string[] sources)

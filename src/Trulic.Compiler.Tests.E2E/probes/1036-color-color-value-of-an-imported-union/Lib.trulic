@@ -1,0 +1,6 @@
+module Probe.Lib
+
+union Status {
+  Draft
+  Ready(N: Integer)
+}

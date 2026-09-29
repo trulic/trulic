@@ -22,7 +22,8 @@ internal static class ValueHeadedQualifiedNames
                          root, analysis, static node => node is QualifiedIdentifierExpr))
             {
                 var qualified = (QualifiedIdentifierExpr)site.Node;
-                if (qualified.Parts.Count > 0 && site.Binders.Contains(qualified.Parts[0]))
+                if (qualified.Parts.Count > 0 && site.Binders.Contains(qualified.Parts[0])
+                    && !IsColorColorVariant(qualified, site, analysis))
                 {
                     sites.Add(new Site(
                         qualified.Location, qualified.End, qualified.Parts[0]));
@@ -31,4 +32,17 @@ internal static class ValueHeadedQualifiedNames
         }
         return sites;
     }
+
+    /// <summary>
+    /// A value whose declared type has its own name, followed by a variant of
+    /// that type (<c>Status.Ready</c> over <c>Status: Status</c>), keeps the
+    /// static reading (Color Color). The emitter then names the variant's
+    /// owner, which an imported union needs.
+    /// </summary>
+    private static bool IsColorColorVariant(
+        QualifiedIdentifierExpr qualified, BoundSite site, ModuleAnalysis analysis) =>
+        qualified.Parts.Count == 2
+        && site.Scope.TryGetValue(qualified.Parts[0], out var type)
+        && type == qualified.Parts[0]
+        && analysis.VisibleUnionDeclaresVariant(type, qualified.Parts[1]);
 }

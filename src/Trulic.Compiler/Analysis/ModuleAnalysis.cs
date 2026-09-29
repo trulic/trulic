@@ -838,7 +838,10 @@ internal sealed class ModuleAnalysis
             callSignatures.Capabilities,
             UfcsRewriter.VisibleCalleeCapabilities(module, allModules, byName),
             VariantDomains.ReboundBuiltInNames(module, byName),
-            VariantDomains.DeclarationClaimedBuiltInNames(module, byName));
+            VariantDomains.DeclarationClaimedBuiltInNames(module, byName))
+        {
+            _callSpellings = callSignatures.Spellings,
+        };
     }
 
     /// <summary>
@@ -893,6 +896,31 @@ internal sealed class ModuleAnalysis
                 ? qualified : null,
         _ => null,
     };
+
+    private IReadOnlyCollection<string> _callSpellings = Array.Empty<string>();
+
+    /// <summary>
+    /// Whether some visible function answers this qualified spelling, under the
+    /// import discipline <see cref="CallParameterSlots"/> reads. It answers
+    /// yes where two functions with different signatures share the spelling
+    /// too: that spelling names a function, and the slot index declines only
+    /// which one.
+    /// </summary>
+    internal bool NamesAFunction(QualifiedIdentifierExpr target) =>
+        target is not null && _callSpellings.Contains(string.Join(".", target.Parts));
+
+    /// <summary>
+    /// The parameters of the function a MEMBER-ACCESS call target names, with
+    /// the receiver as the first. <see cref="CallParameterSlots"/> declines
+    /// this target on purpose, because its written arguments sit one slot
+    /// over. The emitter binds such a call by the member's bare name, the same
+    /// reading <see cref="CallCallee"/>'s member arm gives, and an intrinsic
+    /// name is declined here as it is there.
+    /// </summary>
+    internal IReadOnlyList<ParamDecl?>? ReceiverCallParameterSlots(MemberAccessExpr member) =>
+        member is null || IntrinsicMemberCalls.IsReserved(member.MemberName)
+            ? null
+            : _callParameterSlots.TryGetValue(member.MemberName, out var slots) ? slots : null;
 
     /// <summary>
     /// The function a call target names: the NAME the emitted call uses, and the
@@ -954,9 +982,11 @@ internal sealed class ModuleAnalysis
     /// walk so the two indexes can never describe different scopes.
     /// </summary>
     private static (Dictionary<string, IReadOnlyList<ParamDecl?>> Slots,
-                    Dictionary<string, IReadOnlyList<string>> Capabilities)
+                    Dictionary<string, IReadOnlyList<string>> Capabilities,
+                    HashSet<string> Spellings)
         BuildCallSignatures(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
+        var spellings = new HashSet<string>(StringComparer.Ordinal);
         var slots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
         var capabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
@@ -1001,6 +1031,7 @@ internal sealed class ModuleAnalysis
             // reading `Option` without its argument mis-types a match domain.
             // A slot carries the whole `TypeRef`, arguments included, so a
             // consumer sees `List<String>` and answers about it correctly.
+            spellings.Add(key);
             var offered = PreservedSlots(fn, declaringModule);
             // A capability list is a property of the DECLARATION, not of the
             // consuming scope, so it needs no per-slot identity check: the
@@ -1030,7 +1061,12 @@ internal sealed class ModuleAnalysis
         }
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        {
             Offer(fn.Name, fn, module);
+            // The module's own full path is a qualifier too; the emitter
+            // qualifies it to this module's functions class.
+            Offer(module.Name + "." + fn.Name, fn, module);
+        }
 
         foreach (var import in module.Imports)
         {
@@ -1092,7 +1128,7 @@ internal sealed class ModuleAnalysis
             capabilities.Remove(key);
         foreach (var key in poisonedCapabilities)
             capabilities.Remove(key);
-        return (slots, capabilities);
+        return (slots, capabilities, spellings);
     }
 
     /// <summary>Whether two offers of one spelling declare the same slots. A

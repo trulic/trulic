@@ -30,12 +30,25 @@ public sealed class MemberCallResolutionTests
     private const string Lib = """
         module Test.Lib
 
+        union Status {
+          Draft
+          Ready(N: Integer)
+        }
+
         pure Other(s: String): Integer
           verify "one" {
             ("a") == 1
           }
         {
           return 1;
+        }
+
+        pure Hidden(s: String): Integer
+          verify "two" {
+            ("a") == 2
+          }
+        {
+          return 2;
         }
         """;
 
@@ -60,9 +73,19 @@ public sealed class MemberCallResolutionTests
     // The same with the value named like a built-in (#706).
     [InlineData("Bytes: Blob", "Bytes.FromHex(\"00ff\")", "TRULIC2002",
         "Member call 'FromHex' is not a Trulic intrinsic or a known function")]
-    // An import qualifier whose module declares no such function.
+    // A module qualifier whose module declares no such function, in each
+    // spelling of the qualifier.
     [InlineData("v: Blob", "Foo.Missing(\"x\")", "TRULIC2002",
-        "Function 'Missing' is not declared in module 'Test.Lib', which this module imports as 'Foo'")]
+        "'Foo.Missing' names no function: 'Foo' is a module qualifier, and the module it names declares no function 'Missing' this module can see. A variant is written after its union.")]
+    [InlineData("v: Blob", "Test.Lib.Missing(\"x\")", "TRULIC2002",
+        "'Test.Lib.Missing' names no function: 'Test.Lib' is a module qualifier, and the module it names declares no function 'Missing' this module can see. A variant is written after its union.")]
+    [InlineData("v: Blob", "Test.App.Missing(v)", "TRULIC2002",
+        "'Test.App.Missing' names no function: 'Test.App' is a module qualifier, and the module it names declares no function 'Missing' this module can see. A variant is written after its union.")]
+    // A variant after a module qualifier has no lowering (CS0103 before).
+    [InlineData("v: Blob", "Foo.Ready(1)", "TRULIC2002",
+        "'Foo.Ready' names no function: 'Foo' is a module qualifier, and the module it names declares no function 'Ready' this module can see. A variant is written after its union.")]
+    [InlineData("v: Blob", "Test.App.Twice(v, 1)", "TRULIC2128",
+        "'Twice' takes 3 arguments, and this call passes 2.")]
     // A declared function at the wrong argument count, in each call form.
     [InlineData("v: Blob", "Twice(v, 1)", "TRULIC2128",
         "'Twice' takes 3 arguments, and this call passes 2.")]
@@ -77,7 +100,7 @@ public sealed class MemberCallResolutionTests
         var diagnostic = Assert.Single(Errors(Use(parameters, expression)));
 
         Assert.Equal(code, diagnostic.Code);
-        Assert.StartsWith(message, diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(message, diagnostic.Message);
         Assert.Equal(21, diagnostic.Location.Line);
     }
 
@@ -91,6 +114,37 @@ public sealed class MemberCallResolutionTests
     public void AnAnsweredCall_IsSilent(string parameters, string expression)
     {
         Assert.Empty(Errors(Use(parameters, expression)));
+    }
+
+    /// <summary>
+    /// A selective import admits only the names it lists, so a qualified call
+    /// to another function of that module names nothing here.
+    /// </summary>
+    [Fact]
+    public void ASelectiveImport_AdmitsOnlyItsNames()
+    {
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.App
+
+            import Test.Lib as Foo { Other }
+
+            pure Use(s: String): Integer
+              verify "smoke" {
+                ("a") == 3
+              }
+            {
+              return Foo.Other(s) + Foo.Hidden(s);
+            }
+            """), TrulicParser.Parse(Lib)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3001")
+            .ToList();
+
+        var diagnostic = Assert.Single(errors);
+        Assert.Equal("TRULIC2002", diagnostic.Code);
+        Assert.Equal(
+            "'Foo.Hidden' names no function: 'Foo' is a module qualifier, and the module it names declares no function 'Hidden' this module can see. A variant is written after its union.",
+            diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(10, 25), diagnostic.Location);
     }
 
     /// <summary>
@@ -180,7 +234,9 @@ public sealed class MemberCallResolutionTests
             """));
 
         Assert.Equal("TRULIC2128", diagnostic.Code);
-        Assert.StartsWith("'FromHex' takes 3 arguments, and this call passes 2.", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'FromHex' takes 3 arguments, and this call passes 2. A receiver written before the name is the first argument.",
+            diagnostic.Message);
         Assert.Equal(16, diagnostic.Location.Line);
     }
 

@@ -55,19 +55,23 @@ public static class IntrinsicCallAnalyzer
 
     /// <summary>
     /// Refuses a parenless intrinsic that needs parentheses (#834, #830). The
-    /// call form is syntactic, so every receiver shape is judged. A receiver
-    /// that does not carry the member stays TRULIC2122's, and a byte string
-    /// stays TRULIC2118's.
+    /// call form is syntactic, so every receiver shape is judged. A typed
+    /// receiver that does not carry the member stays TRULIC2122's, a byte
+    /// string stays TRULIC2118's, and a path from a built-in constructor stays
+    /// TRULIC2110's. One mistake earns one report.
     /// </summary>
     private static void CheckParenless(
         BoundSite site, string member, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, analysis)) return;
-        if (site.Node is MemberAccessExpr access
-            && ExpressionTypes.ResolveBoundType(
-                    access.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
-                is { } receiver
-            && analysis.ResolveBaseType(receiver)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Bytes" })
+        if (BytesMembers.AsMemberPath(site.Node, site.Scope) is { } path
+            && BytesMembers.ReceiverIsAByteString(path.Object, site.Scope, analysis))
+        {
+            return;
+        }
+        if (ConstructorPathRoot(site.Node) is { } root
+            && BuiltInConstructors.Of(root) is not null
+            && !site.Binders.Contains(root))
         {
             return;
         }
@@ -84,6 +88,20 @@ public static class IntrinsicCallAnalyzer
                 : 1,
         });
     }
+
+    /// <summary>
+    /// The head of a path that starts at a built-in type name, such as
+    /// <c>Zone</c> in <c>Zone.Utc.in</c>. <see cref="BuiltInConstructorAnalyzer"/>
+    /// refuses every member read off such a path (TRULIC2110), so this rule
+    /// does not report it a second time.
+    /// </summary>
+    private static string? ConstructorPathRoot(AstNode node) => node switch
+    {
+        QualifiedIdentifierExpr path => path.Parts[0],
+        MemberAccessExpr member => ConstructorPathRoot(member.Object),
+        CallExpr call => ConstructorPathRoot(call.Target),
+        _ => null,
+    };
 
     /// <summary>
     /// Names the member and what it takes: the argument type a time member

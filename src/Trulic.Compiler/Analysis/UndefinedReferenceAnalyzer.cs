@@ -195,11 +195,16 @@ public static class UndefinedReferenceAnalyzer
     ///   <item>A VALUE head (<c>Blobby.FromHex(…)</c>) is a member call, judged
     ///   as <see cref="CheckMemberCall"/> judges one. A value of the built-in
     ///   type named like it keeps the static reading
-    ///   (<see cref="Binding.BuiltInHeadedQualifiedNames"/>), and a variant name
-    ///   stays a construction.</item>
-    ///   <item>An IMPORT qualifier head (<c>Foo.Missing(…)</c>) names a function
-    ///   of that module. The call is refused when the module declares no
-    ///   function, type or variant of that name.</item>
+    ///   (<see cref="Binding.BuiltInHeadedQualifiedNames"/>), and so does a
+    ///   value whose declared type declares a variant of that name. A value
+    ///   that shadows a union declaring the variant is a collision, which the
+    ///   capture rules own (TRULIC2104), so it is not reported here.</item>
+    ///   <item>A MODULE qualifier (an import spelling or this module's own path)
+    ///   followed by one name is a function call. The call must name a function
+    ///   <see cref="ModuleAnalysis.NamesAFunction"/> admits under that
+    ///   spelling, which reads the import's selective list. A variant or an
+    ///   alias written after a module qualifier has no lowering (CS0103, and
+    ///   CS1955 for an alias, #692), so it is refused too.</item>
     /// </list>
     /// The argument count is <see cref="CallArityAnalyzer"/>'s.
     /// </summary>
@@ -207,8 +212,8 @@ public static class UndefinedReferenceAnalyzer
         ModuleDecl module, ModuleAnalysis analysis, Context context)
     {
         var builtInHeads = Binding.BuiltInHeadedQualifiedNames.Collect(module, analysis);
-        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module);
-        foreach (var root in roots)
+        var qualifiers = UfcsRewriter.ModuleQualifiers(module);
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module))
         foreach (var site in Binding.BoundSites.CollectEvaluated(
                      root,
                      analysis,
@@ -220,46 +225,29 @@ public static class UndefinedReferenceAnalyzer
             if (site.Binders.Contains(head))
             {
                 if (builtInHeads.Contains(new(target.Location, target.End, head))
-                    || context.VariantNames.Contains(member))
+                    || site.Scope.TryGetValue(head, out var type)
+                        && analysis.VisibleUnionDeclaresVariant(type, member)
+                    || analysis.VisibleUnionDeclaresVariant(head, member))
                     continue;
                 CheckMemberCall(member, target.Location, context);
                 continue;
             }
 
-            if (target.Parts.Count == 2
-                && ImportedAs(module, head, context) is { } imported
-                && !context.IsTypeName(head)
-                && !context.VariantNames.Contains(member)
-                && !Declares(imported, member))
-            {
-                context.Diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.UndefinedSymbol,
-                    $"Function '{member}' is not declared in module '{imported.Name}', which this module "
-                        + $"imports as '{head}'",
-                    DiagnosticSeverity.Error,
-                    target.Location));
-            }
+            var qualifier = string.Join(".", target.Parts.Take(target.Parts.Count - 1));
+            if (!qualifiers.Contains(qualifier)
+                || context.IsTypeName(head)
+                || analysis.NamesAFunction(target))
+                continue;
+
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UndefinedSymbol,
+                $"'{string.Join(".", target.Parts)}' names no function: '{qualifier}' is a module "
+                    + $"qualifier, and the module it names declares no function '{member}' this module "
+                    + "can see. A variant is written after its union.",
+                DiagnosticSeverity.Error,
+                target.Location));
         }
     }
-
-    /// <summary>The one module an import spelling names, or null when the
-    /// spelling names no import or several.</summary>
-    private static ModuleDecl? ImportedAs(ModuleDecl module, string qualifier, Context context)
-    {
-        var named = module.Imports
-            .Where(import => ImportBindings.QualifiersOf(import).Contains(qualifier, StringComparer.Ordinal))
-            .Select(import => context.ModuleLookup.TryGetValue(import.ModulePath, out var found) ? found : null)
-            .Distinct()
-            .ToList();
-        return named is [{ } only] ? only : null;
-    }
-
-    /// <summary>Whether <paramref name="source"/> declares a function or a
-    /// type named <paramref name="name"/>: either can answer a qualified call.
-    /// A variant name is judged against every visible variant instead.</summary>
-    private static bool Declares(ModuleDecl source, string name) =>
-        source.Declarations.Any(decl =>
-            (decl as FunctionDecl)?.Name == name || VariantDomains.DeclaredTypeName(decl) == name);
 
     private sealed record Context(
         ModuleDecl Module,

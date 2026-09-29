@@ -546,7 +546,10 @@ public class TimeTypeSetTests
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Empty(codes);
+        // The literal spelling declines, so no TRULIC2105. The selective list
+        // does not admit `Instant`, so the qualified call names no function
+        // this module can see (TRULIC2002, #1036); emitted, it was CS0234.
+        Assert.Equal([DiagnosticCodes.UndefinedSymbol], codes);
     }
 
     /// <summary>

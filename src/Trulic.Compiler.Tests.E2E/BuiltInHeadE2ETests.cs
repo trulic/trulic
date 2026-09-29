@@ -207,7 +207,7 @@ public sealed class BuiltInHeadE2ETests
     /// Runs every verify row of the FIRST module and asserts the exact row
     /// count, so a row that is not emitted cannot pass by absence.
     /// </summary>
-    private static void AssertEveryRowPasses(int rows, string main, params string[] imports)
+    internal static void AssertEveryRowPasses(int rows, string main, params string[] imports)
     {
         var parsed = new[] { main }.Concat(imports).Select(TrulicParser.Parse).ToList();
         var errors = SemanticAnalyzer.Analyze(parsed).Diagnostics

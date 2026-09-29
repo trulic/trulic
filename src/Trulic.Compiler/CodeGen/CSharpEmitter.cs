@@ -581,17 +581,24 @@ public static class CSharpEmitter
             IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
             TrulicProjectConfig? config)
     {
-        if (allModules is null || module.Imports.Count == 0)
-            return (null, null);
-
-        var moduleByName = moduleLookup ?? BuildModuleLookup(allModules);
-
         var localFunctions = new HashSet<string>(
             module.Declarations.OfType<FunctionDecl>().Select(f => f.Name),
             StringComparer.Ordinal);
 
         var importedFunctionClasses = new Dictionary<string, string>(StringComparer.Ordinal);
         var aliasQualifiedFunctionClasses = new Dictionary<(string, string), string>();
+
+        // The module's own full path qualifies its own functions, as it does
+        // in `ModuleAnalysis.CallParameterSlots`. Written as is, the path names
+        // a namespace and the call is CS0234.
+        var ownClass = $"global::{EmitNamespaceResolver.Resolve(module, config)}.{EmittedTypeNames.FunctionsClass(module.Name)}";
+        foreach (var name in localFunctions)
+            aliasQualifiedFunctionClasses[(module.Name, name)] = ownClass;
+
+        if (allModules is null || module.Imports.Count == 0)
+            return (null, aliasQualifiedFunctionClasses.Count > 0 ? aliasQualifiedFunctionClasses : null);
+
+        var moduleByName = moduleLookup ?? BuildModuleLookup(allModules);
 
         foreach (var import in module.Imports)
         {
