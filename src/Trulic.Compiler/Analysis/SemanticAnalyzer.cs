@@ -91,7 +91,7 @@ public sealed class SemanticAnalyzer
         // Runs on the original AST — these are literal forms, independent of
         // UFCS lowering.
         foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(module, modules));
 
         // Phase 0.1b: close the built-in constructor surfaces (TRULIC2110,
         // ADR-0029). A built-in type name is one nothing else reports a member

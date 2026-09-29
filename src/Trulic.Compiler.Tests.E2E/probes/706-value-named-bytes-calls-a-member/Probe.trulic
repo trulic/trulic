@@ -1,0 +1,24 @@
+module Probe
+
+rationale {
+  A PARAMETER named Bytes is a value, so Bytes.FromHex is a member call on
+  that value (#706). The head is not the built-in, so the compile-time
+  constructor does not lower here and the call reaches C# as written.
+
+  Blob declares no FromHex and no function answers it. Analysis passes the
+  call, and the host compiler refuses it. An unknown member called through a
+  capitalized value head is the general gap, and Blobby.FromHex shows the
+  same fingerprint. #1036 owns one answer for (receiver type, member, arity).
+}
+
+shape Blob {
+  A: Integer
+}
+
+pure Make(Bytes: Blob): Bytes
+  verify "unreachable — the value has no such member" {
+    (Blob { A: 3 }) == Bytes.FromHex("00ff")
+  }
+{
+  return Bytes.FromHex("00ff");
+}

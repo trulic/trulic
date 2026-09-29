@@ -507,6 +507,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "two fixtures differing in one declaration, on the cell two predicates disagree "
                 + "about"),
+            ["BuiltInHeadE2ETests"] = new(
+                NoClaim, "",
+                "named fixtures, one per route to a built-in head; each runs its verify rows "
+                + "and asserts the exact row count"),
             ["BuiltInImportLocationGridTests"] = new(
                 Unowned, "EveryCell_HasItsExactGrammarOrReservationOutcome",
                 "the declaration-kind and built-in-name axes come from the invariant sweep, but "

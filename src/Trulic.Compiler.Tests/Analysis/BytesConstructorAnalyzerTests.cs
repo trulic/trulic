@@ -329,4 +329,74 @@ public class BytesConstructorAnalyzerTests
         var d = Assert.Single(diags);
         Assert.Contains("zz", d.Message);
     }
+
+    // -------------------------------------------------------------------------
+    // The head must BE the built-in (#976, #706). The binder answers that per
+    // site, so a value or a function of the same spelling is not judged here.
+    // -------------------------------------------------------------------------
+
+    private const string Blob = """
+        shape Blob {
+          A: Integer
+        }
+
+        pure FromHex(b: Blob, s: String): Integer
+        {
+          return b.A;
+        }
+
+        """;
+
+    [Theory]
+    // A parameter: the call is `FromHex(Bytes, s)` through the receiver.
+    [InlineData("pure F(Bytes: Blob, s: String): Integer\n{\n  return Bytes.FromHex(s);\n}")]
+    // A lambda parameter.
+    [InlineData("pure F(xs: List<Blob>, s: String): List<Integer>\n{\n  return xs.map(Bytes => Bytes.FromHex(s));\n}")]
+    // A match-arm payload, read in the arm body.
+    [InlineData("pure F(o: Option<Blob>): Integer\n{\n  return match o {\n    Some(Bytes) => Bytes.FromHex(\"zz\")\n    None => 0\n  };\n}")]
+    public void AValueNamedBytes_IsNotTheConstructor(string function)
+    {
+        Assert.Empty(Analyze("module Test.App\n" + Blob + function));
+    }
+
+    /// <summary>
+    /// A value whose declared type IS <c>Bytes</c> keeps the static reading
+    /// (Color Color), so the constructor is still checked there.
+    /// </summary>
+    [Fact]
+    public void AValueOfTypeBytesNamedBytes_KeepsTheConstructor()
+    {
+        var d = Assert.Single(Analyze("""
+            module Test.App
+            pure F(Bytes: Bytes): Bytes {
+              return Bytes.FromHex("zz");
+            }
+            """));
+        Assert.Contains("zz", d.Message);
+        Assert.Equal(3, d.Location.Line);
+    }
+
+    /// <summary>
+    /// An import spelled <c>Bytes</c> whose module declares <c>FromHex</c>
+    /// owns the call, so its argument is an ordinary expression.
+    /// </summary>
+    [Fact]
+    public void AnImportNamedBytesThatDeclaresTheFunction_OwnsTheCall()
+    {
+        var lib = TrulicParser.Parse("""
+            module Test.Lib
+            pure FromHex(s: String): Integer {
+              return 7;
+            }
+            """);
+        var app = TrulicParser.Parse("""
+            module Test.App
+            import Test.Lib as Bytes
+            pure F(s: String): Integer {
+              return Bytes.FromHex(s);
+            }
+            """);
+
+        Assert.Empty(BytesConstructorAnalyzer.Analyze(app, [app, lib]));
+    }
 }

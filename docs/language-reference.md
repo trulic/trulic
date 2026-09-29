@@ -148,6 +148,10 @@ takes the value-headed reading. A member that its bound type does not declare is
 `TRULIC2123`. If the value has the same declared type as its name, the established
 `Color Color` form such as `Tier: Tier` retains the static `Tier.Gold` reading.
 With no value binding, the head may resolve to a local or imported declaration.
+A built-in's compile-time constructor, such as `Bytes.FromHex("00ff")`, applies
+only when the head is the built-in. A value named `Bytes` takes the value-headed
+reading, and an import spelled `Bytes` whose module declares `FromHex` owns the
+call.
 
 An `as` alias does not remove the collision. An alias **adds** a spelling; the
 module path's last segment and the full path keep naming the same import. So

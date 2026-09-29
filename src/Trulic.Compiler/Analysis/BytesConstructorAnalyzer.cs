@@ -7,10 +7,9 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Validates the <c>Bytes</c> compile-time constructors — <c>Bytes.Empty</c>,
-/// <c>Bytes.FromHex("…")</c>, <c>Bytes.FromString("…")</c> — wherever they
-/// appear: function bodies, check clauses (on functions, type aliases, shapes,
-/// entities, and transition arrows), verify/proof/conjecture assertions,
-/// projection init/handler bodies, example blocks, and field defaults. They
+/// <c>Bytes.FromHex("…")</c>, <c>Bytes.FromString("…")</c> — in every
+/// expression root <see cref="Binding.ExpressionRootEnumerator"/> gives,
+/// the <c>proof</c> and <c>conjecture</c> rows included. They
 /// are total and <em>literal-argument-only</em>: runtime or partial decoding
 /// stays <c>Standard.Encoding.FromHex</c> (which returns a <c>Result</c>). A
 /// non-literal argument, the wrong argument count, an invalid hex literal, or
@@ -20,122 +19,37 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class BytesConstructorAnalyzer
 {
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
+    /// <summary>
+    /// Validates every <c>Bytes.&lt;constructor&gt;(…)</c> call whose head is
+    /// the built-in. <see cref="Binding.BuiltInHeadedQualifiedNames"/> owns
+    /// that answer, so a value or an import function spelled the same way is
+    /// not judged here.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null)
     {
+        var modules = allModules ?? [module];
+        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, modules);
+        var builtInHeads = Binding.BuiltInHeadedQualifiedNames.Collect(module, analysis);
         var diagnostics = new List<Diagnostic>();
-        foreach (var decl in module.Declarations)
-        {
-            switch (decl)
-            {
-                case FunctionDecl fn:
-                    if (fn.Body is not null) Walk(fn.Body, diagnostics);
-                    foreach (var check in fn.Checks) WalkCheck(check, diagnostics);
-                    foreach (var v in fn.VerifyBlocks)
-                        WalkAssertions(v.Assertions, diagnostics);
-                    foreach (var p in fn.ProofBlocks)
-                    {
-                        Walk(p.Where, diagnostics);
-                        WalkAssertions(p.Assertions, diagnostics);
-                    }
-                    foreach (var c in fn.ConjectureBlocks)
-                    {
-                        Walk(c.Where, diagnostics);
-                        WalkAssertions(c.Assertions, diagnostics);
-                    }
-                    break;
-                case TypeAliasDecl alias:
-                    foreach (var check in alias.Checks) WalkCheck(check, diagnostics);
-                    foreach (var v in alias.VerifyBlocks)
-                        WalkAssertions(v.Assertions, diagnostics);
-                    break;
-                case ShapeDecl shape:
-                    WalkTypeMembers(shape.Fields, shape.Checks, shape.Transitions, shape.Examples, diagnostics);
-                    break;
-                case EntityDecl entity:
-                    WalkTypeMembers(entity.Fields, entity.Checks, entity.Transitions, entity.Examples, diagnostics);
-                    break;
-                case UnionDecl union:
-                    foreach (var variant in union.Variants) WalkFieldDefaults(variant.Fields, diagnostics);
-                    break;
-                case ErrorDecl error:
-                    foreach (var variant in error.Variants) WalkFieldDefaults(variant.Fields, diagnostics);
-                    break;
-                case TraitDecl trait:
-                    WalkFieldDefaults(trait.Fields, diagnostics);
-                    break;
-                case ProjectionDecl projection:
-                    Walk(projection.InitBlock, diagnostics);
-                    foreach (var handler in projection.Handlers)
-                        Walk(handler.Body, diagnostics);
-                    foreach (var v in projection.VerifyBlocks)
-                        WalkAssertions(v.Assertions, diagnostics);
-                    break;
-            }
-        }
+        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module))
+            Walk(root.Node, builtInHeads, diagnostics);
         return diagnostics;
     }
 
-    /// <summary>Expression surfaces shared by shapes and entities: field
-    /// defaults, check clauses, transitions (arrow checks, with-updates,
-    /// targets, and verify blocks), and example blocks.</summary>
-    private static void WalkTypeMembers(
-        IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks,
-        TransitionsBlock? transitions,
-        IReadOnlyList<ExampleBlock> examples,
+    private static void Walk(
+        AstNode node,
+        IReadOnlyCollection<Binding.ValueHeadedQualifiedNames.Site> builtInHeads,
         List<Diagnostic> diagnostics)
     {
-        WalkFieldDefaults(fields, diagnostics);
-        foreach (var check in checks) WalkCheck(check, diagnostics);
-        foreach (var example in examples)
-            foreach (var assignment in example.Assignments)
-                Walk(assignment, diagnostics);
-        if (transitions is null) return;
-        foreach (var entry in transitions.Entries)
-            foreach (var arrow in entry.Arrows)
-            {
-                Walk(arrow.TargetVariant, diagnostics);
-                foreach (var check in arrow.Checks) WalkCheck(check, diagnostics);
-                foreach (var update in arrow.WithUpdates) Walk(update, diagnostics);
-            }
-        foreach (var v in transitions.VerifyBlocks)
-            WalkAssertions(v.Assertions, diagnostics);
-    }
-
-    private static void WalkFieldDefaults(IReadOnlyList<FieldDecl> fields, List<Diagnostic> diagnostics)
-    {
-        foreach (var field in fields)
-            Walk(field.Default, diagnostics);
-    }
-
-    private static void WalkCheck(CheckClause check, List<Diagnostic> diagnostics)
-    {
-        Walk(check.Condition, diagnostics);
-        Walk(check.RejectsExpr, diagnostics);
-    }
-
-    private static void WalkAssertions(IReadOnlyList<VerifyAssertion> assertions, List<Diagnostic> diagnostics)
-    {
-        foreach (var a in assertions)
+        if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts: { Count: 2 } parts } target } call
+            && parts[0] == "Bytes"
+            && builtInHeads.Contains(new(target.Location, target.End, parts[0])))
         {
-            foreach (var input in a.Inputs) Walk(input, diagnostics);
-            var e = a.Expected;
-            Walk(e.EqualityValue, diagnostics);
-            Walk(e.RejectsValue, diagnostics);
-            if (e.PatternItems is not null)
-                foreach (var item in e.PatternItems) Walk(item.Field?.Value ?? item.Predicate, diagnostics);
-            if (e.EmitsValues is not null)
-                foreach (var ev in e.EmitsValues) Walk(ev, diagnostics);
-        }
-    }
-
-    private static void Walk(AstNode? node, List<Diagnostic> diagnostics)
-    {
-        if (node is null) return;
-        if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts: { Count: 2 } parts } } call && parts[0] == "Bytes")
             Validate(parts[1], call, diagnostics);
-        foreach (var child in Children(node))
-            Walk(child, diagnostics);
+        }
+        foreach (var child in AstWalk.Children(node))
+            Walk(child, builtInHeads, diagnostics);
     }
 
     private static void Validate(string ctor, CallExpr call, List<Diagnostic> diagnostics)
@@ -218,71 +132,4 @@ public static class BytesConstructorAnalyzer
 
     private static bool IsHexDigit(char c) =>
         (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-
-    /// <summary>Direct sub-expressions/statements of <paramref name="node"/>
-    /// that may themselves contain a <c>Bytes</c> constructor.</summary>
-    private static IEnumerable<AstNode> Children(AstNode node)
-    {
-        switch (node)
-        {
-            case Block b:
-                foreach (var s in b.Statements) yield return s;
-                if (b.TrailingExpr is not null) yield return b.TrailingExpr;
-                break;
-            case ExprStatement s: yield return s.Expression; break;
-            case ReturnStatement s: if (s.Value is not null) yield return s.Value; break;
-            case LetStatement s: yield return s.Value; break;
-            case RejectStatement s: yield return s.Error; break;
-            case EmitStatement s: yield return s.Event; break;
-            case IfStatement s:
-                yield return s.Condition;
-                yield return s.ThenBlock;
-                if (s.ElseBlock is not null) yield return s.ElseBlock;
-                break;
-            case BinaryExpr e: yield return e.Left; yield return e.Right; break;
-            case UnaryExpr e: yield return e.Operand; break;
-            case RoundedDivisionExpr e: yield return e.Left; yield return e.Right; break;
-            case CallExpr e:
-                yield return e.Target;
-                foreach (var a in e.Arguments) yield return a;
-                break;
-            case MemberAccessExpr e: yield return e.Object; break;
-            case IndexExpr e: yield return e.Collection; yield return e.Index; break;
-            case ListExpr e: foreach (var el in e.Elements) yield return el; break;
-            case SomeExpr e: yield return e.Value; break;
-            case IfExpr e:
-                yield return e.Condition; yield return e.ThenBranch; yield return e.ElseBranch;
-                break;
-            case WithExpr e:
-                yield return e.Base;
-                foreach (var a in e.Assignments) yield return a;
-                break;
-            case FieldAssignment e: yield return e.Value; break;
-            case IndexedFieldAssignment e:
-                foreach (var seg in e.Segments) if (seg.Index is not null) yield return seg.Index;
-                yield return e.Value;
-                break;
-            case ConstructExpr e:
-                foreach (var a in e.Assignments) yield return a.Value;
-                break;
-            case MatchExpr e:
-                yield return e.Subject;
-                foreach (var arm in e.Arms)
-                {
-                    yield return arm.Pattern;
-                    if (arm.Guard is not null) yield return arm.Guard;
-                    yield return arm.Body;
-                }
-                break;
-            case TableExpr e:
-                foreach (var v in e.InputVars) yield return v;
-                foreach (var row in e.Rows)
-                {
-                    foreach (var pat in row.Patterns) yield return pat;
-                    yield return row.Result;
-                }
-                break;
-            case LambdaExpr e: yield return e.Body; break;
-        }
-    }
 }

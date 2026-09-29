@@ -399,6 +399,31 @@ public class BuiltInConstructorAnalyzerTests
         Assert.Empty(Refusals(expression));
     }
 
+    /// <summary>
+    /// An import spelled <c>Zone</c> whose module declares the member owns
+    /// the call, so the head is an import qualifier and not the built-in
+    /// (#976).
+    /// </summary>
+    [Fact]
+    public void AnImportNamedZoneThatDeclaresTheFunction_OwnsTheCall()
+    {
+        var lib = TrulicParser.Parse("""
+            module Test.Lib
+            pure Named(s: String): Integer {
+              return 7;
+            }
+            """);
+        var app = TrulicParser.Parse("""
+            module Test.App
+            import Test.Lib as Zone
+            pure F(s: String): Integer {
+              return Zone.Named(s);
+            }
+            """);
+
+        Assert.Empty(BuiltInConstructorAnalyzer.Analyze(app, [app, lib]));
+    }
+
     private static List<Diagnostic> Refusals(string expression)
     {
         var module = TrulicParser.Parse(

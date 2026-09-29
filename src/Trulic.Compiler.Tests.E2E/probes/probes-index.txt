@@ -127,6 +127,7 @@
 688-total-member-pattern-over-scalar
 698-trait-argument-conformance
 704-bare-call-foreign-rejecting-namesake
+706-value-named-bytes-calls-a-member
 709-field-named-after-type-parameter
 712-unresolved-example-value
 712-unresolved-verify-expectation

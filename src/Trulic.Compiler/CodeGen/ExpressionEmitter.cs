@@ -556,6 +556,25 @@ public static class ExpressionEmitter
         IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site>? sites) =>
         _valueHeadedQualifiedNames = sites;
 
+    [System.ThreadStatic]
+    private static IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site>?
+        _builtInHeadedQualifiedNames;
+
+    /// <summary>The sites whose head is the built-in type it spells, from
+    /// <see cref="Analysis.Binding.BuiltInHeadedQualifiedNames"/>. Null when no
+    /// module context is set, as in an emitter test that emits one expression;
+    /// the spelling then answers.</summary>
+    internal static void SetBuiltInHeadedQualifiedNames(
+        IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site>? sites) =>
+        _builtInHeadedQualifiedNames = sites;
+
+    /// <summary>Whether a compile-time constructor or value may lower at
+    /// <paramref name="path"/>: its head must be the built-in, not a value or a
+    /// function of that spelling (#706).</summary>
+    private static bool HeadIsTheBuiltIn(QualifiedIdentifierExpr path) =>
+        _builtInHeadedQualifiedNames is not { } sites
+        || sites.Contains(new(path.Location, path.End, path.Parts[0]));
+
     /// <summary>The scalar this call spells a literal of, or null.</summary>
     private static (string TypeName, LiteralExpr Literal)? LiteralSpellingOf(CallExpr call) =>
         _literalSpellings is { } spellings
@@ -1939,14 +1958,17 @@ public static class ExpressionEmitter
         if (qid.Parts.Count == 0)
             return "";
         // `Bytes` maps to `TrulicBytes`, whose empty value the head does not
-        // spell. `Uuid.Empty` needs no branch — the head maps to `Guid` and
-        // `Guid.Empty` is the value — but both are in `IntrinsicValues`, so
-        // the membership test and the type the binder reads come from one
-        // list.
+        // spell; `Uuid.Empty` is `Guid.Empty`. Both lower here, before the
+        // value-headed reading, because a Color Color value (`Uuid: Uuid`)
+        // keeps the static reading and C# refuses a static member read
+        // through an instance (CS0176).
         if (qid.Parts.Count == 2
-            && IntrinsicValueDenotes(qid.Parts[0], qid.Parts[1]) == "Bytes")
+            && IntrinsicValueDenotes(qid.Parts[0], qid.Parts[1]) is { } denotes
+            && HeadIsTheBuiltIn(qid))
         {
-            return EmittedTypeNames.TrulicBytes + ".Empty";
+            return denotes == "Bytes"
+                ? EmittedTypeNames.TrulicBytes + ".Empty"
+                : $"{CommonEmitter.MapType(qid.Parts[0])}.{qid.Parts[1]}";
         }
         var parts = StripImportQualifier(qid.Parts);
         var valueHeaded = _valueHeadedQualifiedNames?.Contains(
@@ -2307,6 +2329,7 @@ public static class ExpressionEmitter
     private static IntrinsicConstructor? IntrinsicConstructorFor(CallExpr call) =>
         call.Target is QualifiedIdentifierExpr { Parts.Count: 2 } target
         && IntrinsicConstructors.TryGetValue((target.Parts[0], target.Parts[1]), out var constructor)
+        && HeadIsTheBuiltIn(target)
         && (constructor.Arity is null || constructor.Arity == call.Arguments.Count)
             ? constructor
             : null;

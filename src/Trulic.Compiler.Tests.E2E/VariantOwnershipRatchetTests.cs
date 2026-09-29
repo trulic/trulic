@@ -100,8 +100,6 @@ public class VariantOwnershipRatchetTests
             // TypeChecker.ForeignVariantValues.cs (#612) is intentionally
             // absent: it routes every membership/payload lookup through the
             // VariantDomains owner and carries no countable .Variants read.
-            ["src/Trulic.Compiler/Analysis/BytesConstructorAnalyzer.cs"] =
-                (2, "raw is right: walks declared payload fields"),
             ["src/Trulic.Compiler/CodeGen/UnionEmitter.cs"] =
                 (2, "raw is right: emits the declared shape"),
             ["src/Trulic.Compiler/Formatting/DocBuilder.Declarations.cs"] =

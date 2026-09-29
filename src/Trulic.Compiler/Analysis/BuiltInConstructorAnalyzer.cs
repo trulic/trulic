@@ -116,7 +116,7 @@ public static class BuiltInConstructorAnalyzer
         // The walked tree, not the caller's. `BoundSites` reconstructs a
         // root that mentions `self`, and a reference lookup against the stale
         // tree matches nothing.
-        Walk(owner, sites[0].Root, root.Scope.ContainsKey(owner.Name), boundAt, diagnostics);
+        Walk(owner, sites[0].Root, root.Scope.ContainsKey(owner.Name), boundAt, analysis, diagnostics);
     }
 
     /// <summary>
@@ -156,13 +156,21 @@ public static class BuiltInConstructorAnalyzer
     /// </summary>
     private static void Walk(
         BuiltInConstructors.Owner owner, AstNode node, bool nameIsBound,
-        IReadOnlyDictionary<AstNode, bool> boundAt, List<Diagnostic> diagnostics)
+        IReadOnlyDictionary<AstNode, bool> boundAt, ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
     {
         if (boundAt.TryGetValue(node, out var here)) nameIsBound = here;
 
         AstNode? skip = null;
         switch (node)
         {
+            // A function the module names under this spelling owns the call,
+            // so the head is an import qualifier, not the built-in.
+            case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target }
+                when target.Parts[0] == owner.Name
+                    && BuiltInHeadedQualifiedNames.ClaimedByFunction(target, analysis):
+                skip = target;
+                break;
             case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target } call
                 when target.Parts[0] == owner.Name:
                 if (nameIsBound)
@@ -201,7 +209,7 @@ public static class BuiltInConstructorAnalyzer
 
         foreach (var child in AstWalk.Children(node))
             if (!ReferenceEquals(child, skip))
-                Walk(owner, child, nameIsBound, boundAt, diagnostics);
+                Walk(owner, child, nameIsBound, boundAt, analysis, diagnostics);
     }
 
     private static void ValidateValue(
