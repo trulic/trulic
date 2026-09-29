@@ -64,13 +64,13 @@ public sealed class MemberCallResolutionTests
     [InlineData("v: Blob", "Foo.Missing(\"x\")", "TRULIC2002",
         "Function 'Missing' is not declared in module 'Test.Lib', which this module imports as 'Foo'")]
     // A declared function at the wrong argument count, in each call form.
-    [InlineData("v: Blob", "Twice(v, 1)", "TRULIC2127",
+    [InlineData("v: Blob", "Twice(v, 1)", "TRULIC2128",
         "'Twice' takes 3 arguments, and this call passes 2.")]
-    [InlineData("v: Blob", "v.Twice(1)", "TRULIC2127",
+    [InlineData("v: Blob", "v.Twice(1)", "TRULIC2128",
         "'Twice' takes 3 arguments, and this call passes 2. A receiver written before the name is the first argument.")]
-    [InlineData("Blobby: Blob", "Blobby.Twice(1)", "TRULIC2127",
+    [InlineData("Blobby: Blob", "Blobby.Twice(1)", "TRULIC2128",
         "'Twice' takes 3 arguments, and this call passes 2. A receiver written before the name is the first argument.")]
-    [InlineData("v: Blob", "Foo.Other()", "TRULIC2127",
+    [InlineData("v: Blob", "Foo.Other()", "TRULIC2128",
         "'Other' takes 1 argument, and this call passes 0.")]
     public void AnUnansweredCall_IsRefused(string parameters, string expression, string code, string message)
     {
@@ -179,7 +179,7 @@ public sealed class MemberCallResolutionTests
             }
             """));
 
-        Assert.Equal("TRULIC2127", diagnostic.Code);
+        Assert.Equal("TRULIC2128", diagnostic.Code);
         Assert.StartsWith("'FromHex' takes 3 arguments, and this call passes 2.", diagnostic.Message, StringComparison.Ordinal);
         Assert.Equal(16, diagnostic.Location.Line);
     }

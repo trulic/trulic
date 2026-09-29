@@ -148,7 +148,8 @@
 | TRULIC2124 | VariantPatternOverUntypedCallback |
 | TRULIC2125 | UnorderableKey |
 | TRULIC2126 | NonScalarRelationalOperand |
-| TRULIC2127 | FunctionCallArity |
+| TRULIC2127 | AliasCycle |
+| TRULIC2128 | FunctionCallArity |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

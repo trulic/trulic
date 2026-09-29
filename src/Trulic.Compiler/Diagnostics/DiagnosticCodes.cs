@@ -1655,6 +1655,10 @@ public static class DiagnosticCodes
     /// <summary>A relational operator has an aggregate or container operand.</summary>
     public const string NonScalarRelationalOperand = "TRULIC2126";
 
+    /// <summary>A type alias chain returns to an alias it has passed; see
+    /// <see cref="Analysis.AliasCycleAnalyzer"/>.</summary>
+    public const string AliasCycle = "TRULIC2127";
+
     /// <summary>
     /// A call names a declared function and passes another number of arguments
     /// than the function declares (#1036). A receiver written before the name
@@ -1662,7 +1666,7 @@ public static class DiagnosticCodes
     /// CS1501 or CS7036 over generated code. Hard error, band-2
     /// non-overridable: a severity knob would ship uncompilable host code.
     /// </summary>
-    public const string FunctionCallArity = "TRULIC2127";
+    public const string FunctionCallArity = "TRULIC2128";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

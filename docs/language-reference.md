@@ -154,7 +154,7 @@ function is `TRULIC2002`. When the head is an import spelling, the module must
 declare a function or a type of that name, or `TRULIC2002` names the module.
 A call to a declared function passes the number of arguments the function
 declares, and a receiver written before the name is the first argument.
-Another count is **`TRULIC2127`**.
+Another count is **`TRULIC2128`**.
 A built-in's compile-time constructor, such as `Bytes.FromHex("00ff")`, applies
 only when the head is the built-in. A value named `Bytes` takes the value-headed
 reading, and an import spelled `Bytes` whose module declares `FromHex` owns the
@@ -1704,6 +1704,10 @@ rejection identity and validation code are distinct: several rejection
 identities can map to the same boundary code.
 `Parse` and `ParseDraft` retain their accumulating boundary-parser behavior.
 This construction rejection does not declare a function-style error channel.
+
+An alias chain must end at a type that is not an alias. A chain that returns
+to an alias it has passed, such as `type A: B` with `type B: A`, renames no
+type, and the compiler refuses it at each alias on the cycle (TRULIC2127).
 
 ### 3.3.1 Coercion Lattice (Nominal Isolation)
 

@@ -273,7 +273,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2123", "TRULIC2124", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
             "TRULIC3017",
         ];
 
@@ -299,7 +299,9 @@ public class ProseSeverityClaimTests
         // 88 until §3.12 and §4.7.6 recorded TRULIC2003 at the two retained
         // invalid-declaration boundaries. Both claims match its error severity.
         // 90 until §3.7.5 recorded the same boundary for hidden declarations.
-        Assert.Equal(91, harvest.Claims.Count());
+        // 91 until §3.3 stated that the compiler refuses an alias cycle. The
+        // 92nd claim is TRULIC2127's severity.
+        Assert.Equal(92, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

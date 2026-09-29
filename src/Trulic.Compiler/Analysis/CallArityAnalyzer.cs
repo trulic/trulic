@@ -6,7 +6,7 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Refuses a call to a declared function whose argument count differs from the
-/// declaration (<c>TRULIC2127</c>, #1036). It runs on the rewritten program, so
+/// declaration (<c>TRULIC2128</c>, #1036). It runs on the rewritten program, so
 /// a call written on a receiver has become the call the emitter lowers, with
 /// the receiver as its first argument. <see cref="ModuleAnalysis.CallParameterSlots"/>
 /// answers which function a spelling names, from the same index the emitter
