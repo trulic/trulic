@@ -163,10 +163,10 @@ public class LambdaBodyBranchCountTests
     /// branch construct in a table-row pattern or a match-arm pattern changes
     /// no measure.
     /// <para>
-    /// The table-row half pins the traversal choice. <c>ComputeTCC</c> and the
-    /// table collection hand a <c>table</c> to <see cref="AstWalk.EvaluatedChildren"/>;
-    /// with <see cref="AstWalk.Children"/> they count the injected match, and
-    /// this test fails. The arm-pattern half, and every <see cref="BranchSites"/>
+    /// The table-row half pins the traversal choice. <c>ComputeTCC</c> hands a
+    /// <c>table</c> to <see cref="AstWalk.EvaluatedChildren"/>; with
+    /// <see cref="AstWalk.Children"/> it counts the injected match, and this
+    /// test fails. The arm-pattern half, and every <see cref="BranchSites"/>
     /// measure, is a control: explicit <c>match</c> and <c>table</c> cases hold
     /// it whichever traversal the default branch uses.
     /// </para>
