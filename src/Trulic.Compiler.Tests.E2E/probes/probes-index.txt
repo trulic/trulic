@@ -216,6 +216,8 @@
 798-a-measured-span-read-through-its-value-receiver
 798-a-rejecting-shift-chained-and-passed
 798-match-handles-a-calendar-shift
+809-a-member-past-the-rendering-on-a-path
+823-zero-arity-member-on-a-declaration-root
 827-civil-component-of-a-date
 828-a-duration-literal-in-a-where-clause
 834-parenless-intrinsic-on-its-own-receiver

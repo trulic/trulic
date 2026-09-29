@@ -24,7 +24,7 @@ public class ExpressionEmitterTests
     public void AVerbatimMemberThatIsACSharpKeyword_IsEscaped()
     {
         Assert.Equal("value.@in(zone)", ExpressionEmitter.Emit(TrulicParser.ParseExpression("value.in(zone)")));
-        var loud = Assert.Throws<InvalidOperationException>(
+        var loud = Assert.Throws<UnlowerableMemberException>(
             () => ExpressionEmitter.Emit(TrulicParser.ParseExpression("value.in")));
         Assert.Equal(
             "Intrinsic member 'in' reached the verbatim member lowering; every intrinsic lowers through its owner or is refused in analysis (#1036).",
