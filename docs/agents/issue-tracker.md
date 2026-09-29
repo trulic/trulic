@@ -29,22 +29,18 @@ An `Umbrella` is the parent of a set of GitHub sub-issues. The children carry th
 
 ## Work order
 
-Four tools state the order of work. Each one answers one question. Do not use one tool to answer another tool's question.
+Four tools hold the data that the order of work comes from. Each one answers one question. Do not use one tool to answer another tool's question. The [`whats-next`](../../.agents/skills/whats-next/SKILL.md) skill computes the order from this data, and it holds every ranking rule. Do not write an order of work anywhere else: not in a milestone description, and not in an issue comment.
 
 | Question | Tool | Where it is written |
 | --- | --- | --- |
-| Which release needs it? | Milestone | The milestone description lists its umbrellas in work order. |
+| Which release needs it? | Milestone | Membership. The description states the scope and the rule for membership, never an order. |
 | In which order inside a cause group? | Sub-issue order | The umbrella's sub-issue list. It matches the build order in the umbrella body, which gives the reason. |
 | What must be done first? | Native "blocked by" dependency | The child issue. Use it for a hard prerequisite only, usually a `Decision` that gates an implementation. A preferred order is sub-issue order, not a dependency. |
 | How much does it matter? | Priority field | See [`triage-labels.md`](triage-labels.md#priority). |
 
 Add a dependency with the command under "Blocking" in [Wayfinding operations](#wayfinding-operations). When you change an umbrella's build order in its body, reorder its sub-issues in the same session, so the list and the body agree.
 
-**The next issue to take.** Go through the milestone's umbrellas in the order its description gives. In each umbrella, take the first open child that has no open blocker (`issue_dependencies_summary.blocked_by == 0`) and no assignee. This is the wayfinder frontier query, applied to an umbrella:
-
-```
-gh api repos/trulic/trulic/issues/<umbrella>/sub_issues --jq '[.[] | select(.state == "open" and .issue_dependencies_summary.blocked_by == 0 and (.assignees | length) == 0)][0] | "#\(.number) \(.title)"'
-```
+**The next issue to take.** Run the `whats-next` skill. To change what it picks, change the data in the table above: move an issue to another milestone, set its Priority, add a "blocked by" link, or reorder an umbrella's sub-issues.
 
 ## Pull requests as a triage surface
 
