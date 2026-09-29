@@ -14,6 +14,19 @@ public class ExpressionEmitterTests
         Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(source)));
     }
 
+    /// <summary>
+    /// A member name the emitter writes as written is escaped when it is a C#
+    /// keyword, so the generated file always parses (#830).
+    /// </summary>
+    [Fact]
+    public void AVerbatimMemberThatIsACSharpKeyword_IsEscaped()
+    {
+        Assert.Equal("value.@in", ExpressionEmitter.Emit(TrulicParser.ParseExpression("value.in")));
+        Assert.Equal(
+            "value.@event",
+            ExpressionEmitter.Emit(new QualifiedIdentifierExpr(["value", "event"], new SourceLocation(1, 1))));
+    }
+
     private static string EmitFunction(string body)
     {
         var source = $$"""

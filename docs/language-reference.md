@@ -148,6 +148,13 @@ takes the value-headed reading. A member that its bound type does not declare is
 `TRULIC2123`. If the value has the same declared type as its name, the established
 `Color Color` form such as `Tier: Tier` retains the static `Tier.Gold` reading.
 With no value binding, the head may resolve to a local or imported declaration.
+A call on a qualified name must name something. When the head is a value, the
+last segment is a member call, and a name that is neither an intrinsic nor a
+function is `TRULIC2002`. When the head is an import spelling, the module must
+declare a function or a type of that name, or `TRULIC2002` names the module.
+A call to a declared function passes the number of arguments the function
+declares, and a receiver written before the name is the first argument.
+Another count is **`TRULIC2127`**.
 A built-in's compile-time constructor, such as `Bytes.FromHex("00ff")`, applies
 only when the head is the built-in. A value named `Bytes` takes the value-headed
 reading, and an import spelled `Bytes` whose module declares `FromHex` owns the
@@ -2884,6 +2891,9 @@ specifies both. They are listed here because this table is the whole intrinsic
 member vocabulary, not because they are collection operations. A member with
 arguments requires parentheses. The zero-argument projections accept the
 property and call spellings, except `distinct`, which requires `x.distinct()`.
+A member written without parentheses that needs them is `TRULIC2120` on every
+receiver spelling, and the message names what the member takes: `xs.take`
+takes 1 argument, and `a.daysUntil` takes a `Date`.
 
 The compiler reports `TRULIC2120` when `startsWith`, `endsWith`, `slice`,
 `last`, `distinct`, `flatten`, or `remove` has a wrong argument, arity, call

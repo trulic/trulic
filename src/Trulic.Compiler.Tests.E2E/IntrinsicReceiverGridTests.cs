@@ -611,10 +611,8 @@ public sealed class IntrinsicReceiverGridTests
         if (owner is not null)
         {
             Assert.True(home is null,
-                $"`r.{applied}` over a `{home}` now COMPILES, so {owner} "
-                + $"({InvariantSweepTests.BaselineMechanisms[owner]}) no longer describes "
-                + "it. Drop it from the baseline and let the refusal gate assert this "
-                + "spelling for real.");
+                $"`r.{applied}` over a `{home}` now COMPILES, so {owner} no longer "
+                + "describes it. Let the refusal gate assert this spelling for real.");
             return;
         }
 
@@ -625,49 +623,59 @@ public sealed class IntrinsicReceiverGridTests
     }
 
     /// <summary>
-    /// The spellings no receiver can write, carrier or not, and the issue that
-    /// owns each — this grid's half of <c>sweep-baseline.txt</c>'s two rows.
-    /// <para>
-    /// <c>ExpressionEmitter</c> keys its intrinsic lowering on the NAME over
-    /// emitted text, and routes only <see cref="IntrinsicMemberCalls.ZeroArgument"/>
-    /// names through it when they are written without parentheses. Every other
-    /// name reaches the <c>MemberAccessExpr</c> passthrough and emits
-    /// <c>r.&lt;name&gt;</c> verbatim, which the host rejects on a receiver that
-    /// CARRIES the member just as loudly as on one that does not.
-    /// </para>
-    /// <para>
-    /// So a refusal in that spelling proves nothing about this table: the host's
-    /// objection is the emitter's shape. Those cells are baselined here instead
-    /// of asserted, and <see cref="EveryTemplate_TypesOnAReceiverThatCarriesTheMember"/>
-    /// holds the other direction — the day one of them compiles, the baseline
-    /// fails rather than going quiet.
-    /// </para>
-    /// <para>
-    /// Fixing it is the receiver-keyed lowering table #810's third comment
-    /// names, which replaces the suffix fallback. It is feature-sized and it is
-    /// not this table's.
-    /// </para>
+    /// The spellings no receiver can write, carrier or not: an intrinsic that
+    /// takes an argument, written without parentheses. The call-form rule
+    /// refuses it on every receiver (TRULIC2120, #834), so the emitter never
+    /// lowers it, and a host error for it proves nothing about this table.
+    /// <see cref="TheParenlessSpellingOfAnArgumentTakingMember_IsRefusedOnEveryCarrier"/>
+    /// asserts the refusal over every carrier.
     /// </summary>
     private static string? UnloweredSpelling(string member, string spelling) =>
         spelling != "parenless" || IntrinsicMemberCalls.ZeroArgument(member)
             ? null
-            : SyntaxFacts.GetKeywordKind(member) != SyntaxKind.None ? "#830" : "#834";
+            : "the call-form refusal (TRULIC2120)";
 
-    [Fact]
-    public void TheBaselinedSpellings_CiteMechanismsTheSweepAlreadyOwns()
+    public static TheoryData<string, string> ParenlessCarriedCells()
     {
-        var cited = IntrinsicMemberCalls.All
-            .SelectMany(member => SpellingAxis.Select(s => UnloweredSpelling(member, s)))
-            .OfType<string>()
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(id => id, StringComparer.Ordinal)
-            .ToList();
+        var data = new TheoryData<string, string>();
+        foreach (var kind in Declared.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            foreach (var member in IntrinsicMemberCalls.All.OrderBy(m => m, StringComparer.Ordinal))
+            {
+                if (IntrinsicReceivers.Carries(kind, member)
+                    && UnloweredSpelling(member, "parenless") is not null)
+                {
+                    data.Add(kind, member);
+                }
+            }
+        return data;
+    }
 
-        Assert.NotEmpty(cited);
-        foreach (var issue in cited)
-            Assert.True(InvariantSweepTests.BaselineMechanisms.ContainsKey(issue),
-                $"This grid baselines cells against {issue}, and `InvariantSweepTests` "
-                + "states no mechanism for it. One list of mechanisms, read twice.");
+    /// <summary>
+    /// The parenless spelling of an argument-taking member, on a receiver that
+    /// CARRIES it, is refused once, by the call-form rule, and the message
+    /// names the member (#834, #830). Both axes are derived: the members from
+    /// <see cref="IntrinsicMemberCalls.All"/> and the carriers from
+    /// <see cref="IntrinsicReceivers"/>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ParenlessCarriedCells))]
+    public void TheParenlessSpellingOfAnArgumentTakingMember_IsRefusedOnEveryCarrier(
+        string kind, string member)
+    {
+        var declared = kind == "List" && member == "flatten" ? "List<List<Integer>>" : Declared[kind];
+        var diagnostics = Analyze($$"""
+            module Probe.Parenless
+
+            pure F(r: {{declared}}): Integer {
+              let x = r.{{member}};
+              return 0;
+            }
+            """).Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3001").ToList();
+
+        var refusal = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.IntrinsicCallTypeMismatch, refusal.Code);
+        Assert.StartsWith($"`{member}` must be called with parentheses", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(4, refusal.Location.Line);
     }
 
     [Fact]
@@ -756,9 +764,8 @@ public sealed class IntrinsicReceiverGridTests
     /// <para>
     /// Every code here is drawn by a cell and none is spare —
     /// <see cref="TheAbsenceSetAndItsExemptions_AreHeldToACell"/> holds that,
-    /// so the set cannot widen quietly. The parse-failure codes a C# keyword in
-    /// member position produces are not here: those cells are the emitter's,
-    /// baselined by <see cref="UnloweredSpelling"/> against #830.
+    /// so the set cannot widen quietly. The parenless spellings are not here:
+    /// <see cref="UnloweredSpelling"/> subtracts them.
     /// </para>
     /// </summary>
     private static readonly HashSet<string> MemberAbsence =
