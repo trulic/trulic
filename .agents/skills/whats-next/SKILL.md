@@ -59,15 +59,22 @@ Read the body of each unit you rank near the top: the class often needs it. Read
 
 ## Rank
 
+All ordering logic lives here. Do not read an order from prose: not from a milestone description, not from a comment, and not from an earlier run. The one order you take from the tracker is sub-issue order inside an umbrella, because it records that umbrella's build order.
+
 Apply the rules in this order. The first rule that separates two units decides.
 
 1. **Milestone.** Rank units in the earliest open milestone first. Unplaced issues come last, and only in `triage`.
 2. **Can it start?** Skip a unit whose next item does not exist: every open child is blocked or assigned. Name what stops it. An open blocker that is in scope becomes a candidate itself.
-3. **Decisions that free work.** An open `Decision`, or an issue labelled `needs-decision`, that blocks an open issue ranks first. Only the owner can make it, so list it under "Waiting on you" and not as the next item for an agent.
-4. **The owner's order.** The milestone description can list units in order. Follow that order. It is a decision the owner made, so do not re-rank it. If a unit of higher class sits after a unit of lower class, report the pair under "Drift" and keep the owner's order.
-5. **Units the description does not list.** Put a class A unit before every listed unit, and report it under "Drift". Put the other unlisted units after the listed ones, ranked by class, then by how many open issues they block, then by fewest open items.
+3. **Decisions go to the owner.** An open `Decision`, or an issue labelled `needs-decision`, is never the next item for an agent. List every one in scope under "Waiting on you". Put first the ones that block an open issue, then rank the rest by rules 4 to 8.
+4. **Class.** A before B before C before D.
+5. **Priority.** The highest Priority field value among the unit's open items: `Urgent`, `High`, `Medium`, `Low`, then empty.
+6. **Unblocks the most.** The number of open issues that the unit's open items block, from the dependency links. More comes first.
+7. **Smallest.** Fewer open items comes first, so units close sooner.
+8. **Oldest.** The lower issue number comes first.
 
-A stray child ranks by rules 1 to 5 like any standalone unit.
+A stray child ranks by these rules like any standalone unit.
+
+**How the owner changes the order.** Change the data, not a description. Move an issue to another milestone, set its Priority, add a "blocked by" link, or reorder an umbrella's sub-issues. The next run reads the change.
 
 ## Check the tracker against itself
 
@@ -78,8 +85,8 @@ Report every mismatch you meet under "Drift". Do not fix it unless the user asks
 - A closed umbrella has an open child.
 - A stray child (see "Words").
 - A child is blocked by an issue that is closed. GitHub counts only open blockers, so this is only a stale link.
-- The milestone description names an issue that is closed or that is in another milestone.
 - An issue in a milestone has no Priority, and its class is A.
+- A milestone description states an order of work. The order belongs to this skill, so the description should state only scope.
 
 ## Triage
 
