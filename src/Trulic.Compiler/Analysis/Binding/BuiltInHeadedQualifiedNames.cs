@@ -3,24 +3,12 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis.Binding;
 
 /// <summary>
-/// Two-segment qualified names whose head is the BUILT-IN type it spells —
-/// <c>Bytes</c> in <c>Bytes.FromHex("00ff")</c>. A compile-time constructor is
-/// checked (<see cref="BytesConstructorAnalyzer"/>) and lowered
-/// (<c>ExpressionEmitter</c>) only at these sites, so a value or a function
-/// that claims the spelling keeps its own meaning (#706, #976).
+/// Two-segment paths whose head is the built-in type it spells. No value binds
+/// the head at the site unless the value's type is that built-in (Color Color),
+/// and no function claims the spelling (#706, #976).
 /// <para>
-/// The head must positively resolve. No value may bind it at the site, unless
-/// the value's declared type is that built-in: the Color Color form keeps the
-/// static reading (<c>docs/language-reference.md</c> §"Qualified names"). No
-/// function may claim the whole spelling: <see cref="ModuleAnalysis.CallParameterSlots"/>
-/// answers that from the import owner, so an import spelled <c>Bytes</c>
-/// that declares <c>FromHex</c> wins. A declaration of a built-in name is
-/// refused with <c>TRULIC2003</c>, so it does not arrive here.
-/// </para>
-/// <para>
-/// A match-arm pattern is no site of <see cref="BoundSites"/>. A path in one
-/// takes the answer of the nearest enclosing site, which is the scope the
-/// pattern is read in.
+/// A match-arm pattern is no <see cref="BoundSites"/> site, so a path in one
+/// takes the enclosing site's answer.
 /// </para>
 /// </summary>
 internal static class BuiltInHeadedQualifiedNames
@@ -36,7 +24,7 @@ internal static class BuiltInHeadedQualifiedNames
                 node is QualifiedIdentifierExpr or CallExpr or MatchExpr);
             if (bound.Count == 0) continue;
 
-            var byNode = new Dictionary<AstNode, BoundSite>(ReferenceComparer.Instance);
+            var byNode = new Dictionary<AstNode, BoundSite>(RejectionSites.ReferenceComparer<AstNode>.Instance);
             foreach (var site in bound) byNode[site.Node] = site;
             Walk(bound[0].Root, bound[0], byNode, analysis, sites);
         }
@@ -81,14 +69,4 @@ internal static class BuiltInHeadedQualifiedNames
     /// qualifier, not the built-in.</summary>
     internal static bool ClaimedByFunction(QualifiedIdentifierExpr path, ModuleAnalysis analysis) =>
         analysis.CallParameterSlots(path) is not null;
-
-    private sealed class ReferenceComparer : IEqualityComparer<AstNode>
-    {
-        public static readonly ReferenceComparer Instance = new();
-
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-
-        public int GetHashCode(AstNode obj) =>
-            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
-    }
 }

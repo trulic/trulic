@@ -130,6 +130,80 @@ public sealed class BuiltInHeadE2ETests
     }
 
     /// <summary>
+    /// The binder types a call an import function owns as that function's
+    /// result, also when the function rejects. The built-in reading would make
+    /// <c>n * 2</c> a <c>Bytes * Integer</c> and refuse the program with
+    /// TRULIC2117.
+    /// </summary>
+    [Fact]
+    public void ARejectingImportFunction_IsTypedAsItsOwnResult()
+    {
+        AssertEveryRowPasses(1, """
+            module Test.Strict
+
+            import Test.StrictHex as Bytes
+
+            pure Twice(s: String): Integer
+              rejects HexError
+              verify "doubles the length" {
+                ("abcd") == 8
+              }
+            {
+              let n = Bytes.FromHex(s);
+              return n * 2;
+            }
+            """,
+            """
+            module Test.StrictHex
+
+            error HexError {
+              Odd(Why: String)
+            }
+
+            pure FromHex(s: String): Integer
+              rejects HexError
+              verify "the length" {
+                ("ab") == 2
+                ("abc") rejects HexError.Odd
+              }
+            {
+              if (s == "abc") {
+                reject HexError.Odd("odd");
+              }
+              return s.length;
+            }
+            """);
+    }
+
+    /// <summary>
+    /// A <c>Zone</c> value named <c>Zone</c> keeps the static reading, so the
+    /// constructors run as the built-in.
+    /// </summary>
+    [Fact]
+    public void AZoneValueNamedZone_KeepsTheStaticReading()
+    {
+        AssertEveryRowPasses(2, """
+            module Test.ZoneColor
+
+            pure Utc(Zone: Zone): String
+              verify "the UTC zone" {
+                (Zone.Of("Europe/Stockholm")) == "UTC"
+              }
+            {
+              return Zone.Utc.text;
+            }
+
+            pure Named(Zone: Zone): Zone
+              verify "the named zone" {
+                (Zone.Utc) == Zone.Of("Europe/Stockholm")
+              }
+            {
+              return Zone.Of("Europe/Stockholm");
+            }
+            """);
+    }
+
+    /// <summary>
     /// Runs every verify row of the FIRST module and asserts the exact row
     /// count, so a row that is not emitted cannot pass by absence.
     /// </summary>

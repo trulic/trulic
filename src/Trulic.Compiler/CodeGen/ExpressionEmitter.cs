@@ -748,6 +748,7 @@ public static class ExpressionEmitter
         _declaredTypeNames = null;
         _variantOwnerCSharpNames = null;
         _valueHeadedQualifiedNames = null;
+        _builtInHeadedQualifiedNames = null;
         _bytesMembers = null;
         _intrinsicOperations = null;
         _numericListElementTargets = null;
@@ -778,6 +779,7 @@ public static class ExpressionEmitter
         && _declaredTypeNames is null
         && _variantOwnerCSharpNames is null
         && _valueHeadedQualifiedNames is null
+        && _builtInHeadedQualifiedNames is null
         && _bytesMembers is null
         && _intrinsicOperations is null
         && _numericListElementTargets is null

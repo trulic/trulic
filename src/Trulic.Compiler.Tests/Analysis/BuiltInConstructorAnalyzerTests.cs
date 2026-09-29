@@ -424,6 +424,42 @@ public class BuiltInConstructorAnalyzerTests
         Assert.Empty(BuiltInConstructorAnalyzer.Analyze(app, [app, lib]));
     }
 
+    /// <summary>
+    /// A value whose declared type is <c>Zone</c> keeps the static reading
+    /// (Color Color), so the path is judged as the built-in and not as a
+    /// collision. A value of any other type stays a collision.
+    /// </summary>
+    [Fact]
+    public void AValueOfTypeZoneNamedZone_IsJudgedAsTheBuiltIn()
+    {
+        var legal = TrulicParser.Parse("""
+            module Test.App
+            pure F(Zone: Zone): Boolean {
+              return Zone.Of("UTC") == Zone.Utc;
+            }
+            """);
+        Assert.Empty(BuiltInConstructorAnalyzer.Analyze(legal, [legal]));
+
+        var unknown = TrulicParser.Parse("""
+            module Test.App
+            pure F(Zone: Zone): Zone {
+              return Zone.Named("UTC");
+            }
+            """);
+        var refusal = Assert.Single(BuiltInConstructorAnalyzer.Analyze(unknown, [unknown]));
+        Assert.Contains("'Zone.Named' is not part of the `Zone` surface", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(3, refusal.Location.Line);
+
+        var other = TrulicParser.Parse("""
+            module Test.App
+            pure F(Zone: String): Boolean {
+              return Zone.Utc.text == "UTC";
+            }
+            """);
+        var collision = Assert.Single(BuiltInConstructorAnalyzer.Analyze(other, [other]));
+        Assert.Contains("starts at a value named `Zone`", collision.Message, StringComparison.Ordinal);
+    }
+
     private static List<Diagnostic> Refusals(string expression)
     {
         var module = TrulicParser.Parse(

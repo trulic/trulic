@@ -883,14 +883,14 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
-    /// <paramref name="denoted"/>, unless a qualified FUNCTION of the same
-    /// spelling is a competing claim — the resolver picks no reading between
-    /// two, the same rule the variant arm below applies — or the module rebinds
-    /// the built-in name.
+    /// <paramref name="denoted"/>, unless a function claims the spelling. The
+    /// claim is <see cref="BuiltInHeadedQualifiedNames.ClaimedByFunction"/>,
+    /// the test the emitter's lowering reads, so a rejecting or generic import
+    /// function is not typed as the built-in.
     /// </summary>
     private static string? NoCompetingCallee(
         QualifiedIdentifierExpr path, string denoted, ModuleAnalysis analysis) =>
-        analysis.CallReturnTypeName(path) is not null ? null : Synthesised(denoted, analysis);
+        BuiltInHeadedQualifiedNames.ClaimedByFunction(path, analysis) ? null : Synthesised(denoted, analysis);
 
     /// <summary>
     /// The union/error type a two-segment variant VALUE
