@@ -13,7 +13,7 @@ Issues and specs for this repo live as GitHub issues in `trulic/trulic`. Use the
 
 ## Issue types
 
-Every issue gets a GitHub **issue type** — `Bug`, `Feature`, `Task`, `Decision`, or `Umbrella` — set on the issue's type field, not as a label. The type carries the *kind*; triage labels carry only *workflow state* (see [`triage-labels.md`](triage-labels.md)); the remaining labels carry orthogonal axes (`area: *`, `large`, `deferred`/`post-1.0`, `breaking-change`).
+Every issue gets a GitHub **issue type** — `Bug`, `Feature`, `Task`, `Decision`, or `Umbrella` — set on the issue's type field, not as a label. The type carries the *kind*; triage labels carry only *workflow state* (see [`triage-labels.md`](triage-labels.md)); the remaining labels carry orthogonal axes (`area: *`, `large`, `deferred`/`post-1.0`, `breaking-change`). Priority is an issue field, not a label (see [`triage-labels.md`](triage-labels.md#priority)).
 
 Use `Decision` when the blocker is a call only a human can make, and re-type it to `Bug`/`Feature`/`Task` once decided.
 
@@ -25,6 +25,26 @@ An `Umbrella` is the parent of a set of GitHub sub-issues. The children carry th
 - **Find the parent**: `gh api graphql -f query='{ repository(owner:"trulic", name:"trulic") { issue(number:<number>) { parent { number title } } } }'`.
 - **Progress**: `gh api repos/trulic/trulic/issues/<number> --jq .sub_issues_summary`.
 - **Add a child**: `gh api --method POST repos/trulic/trulic/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>`, where the id is the child's database id (`gh api repos/trulic/trulic/issues/<child> --jq .id`), the same id form the dependency endpoint below takes.
+- **Reorder a child**: `gh api --method PATCH repos/trulic/trulic/issues/<parent>/sub_issues/priority -F sub_issue_id=<child-db-id> -F after_id=<sibling-db-id>` (or `-F before_id=<sibling-db-id>`). Both ids are database ids.
+
+## Work order
+
+Four tools state the order of work. Each one answers one question. Do not use one tool to answer another tool's question.
+
+| Question | Tool | Where it is written |
+| --- | --- | --- |
+| Which release needs it? | Milestone | The milestone description lists its umbrellas in work order. |
+| In which order inside a cause group? | Sub-issue order | The umbrella's sub-issue list. It matches the build order in the umbrella body, which gives the reason. |
+| What must be done first? | Native "blocked by" dependency | The child issue. Use it for a hard prerequisite only, usually a `Decision` that gates an implementation. A preferred order is sub-issue order, not a dependency. |
+| How much does it matter? | Priority field | See [`triage-labels.md`](triage-labels.md#priority). |
+
+Add a dependency with the command under "Blocking" in [Wayfinding operations](#wayfinding-operations). When you change an umbrella's build order in its body, reorder its sub-issues in the same session, so the list and the body agree.
+
+**The next issue to take.** Go through the milestone's umbrellas in the order its description gives. In each umbrella, take the first open child that has no open blocker (`issue_dependencies_summary.blocked_by == 0`) and no assignee. This is the wayfinder frontier query, applied to an umbrella:
+
+```
+gh api repos/trulic/trulic/issues/<umbrella>/sub_issues --jq '[.[] | select(.state == "open" and .issue_dependencies_summary.blocked_by == 0 and (.assignees | length) == 0)][0] | "#\(.number) \(.title)"'
+```
 
 ## Pull requests as a triage surface
 
