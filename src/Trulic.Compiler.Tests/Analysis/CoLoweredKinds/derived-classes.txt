@@ -35,7 +35,7 @@ ExpressionEmitter.Emit
 ExpressionEmitter.EmitCoerced
     ListExpr SomeExpr
       via CommonEmitter.ResolveType
-      reached by ComplexityAnalyzer IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ManifestEmitter.RootSubjectMembers
     IdentifierExpr QualifiedIdentifierExpr
@@ -63,7 +63,7 @@ BytesReceiverAnalyzer — rows: 1
 CallCapabilityAnalyzer — rows: 1
 CheckLabelAnalyzer — outside
 ComparisonOperatorAnalyzer — rows: 1
-ComplexityAnalyzer — converged
+ComplexityAnalyzer — rows: 1
 DivisionGuardAnalyzer — converged
 EmitNamespaceCollisionAnalyzer — outside
 EntityIdentityAnalyzer — rows: 4
