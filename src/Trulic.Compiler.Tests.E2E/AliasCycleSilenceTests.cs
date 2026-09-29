@@ -7,8 +7,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The silence side of TRULIC2127 (#968): over <c>examples/</c>,
 /// <c>stdlib/</c>, <c>patterns/</c> and every probe, the rule fires in exactly
-/// the probes whose <c>expected.txt</c> pins it. <c>AliasCycleTests</c> holds
-/// the fire cells.
+/// the probes whose <c>expected.txt</c> pins it. The three corpora hold only
+/// one-hop aliases; the chains of more than one alias come from the probes,
+/// whose classification also compiles the emitted C#
+/// (<c>probes/968-alias-chains-acyclic</c>). <c>AliasCycleTests</c> holds the
+/// fire cells.
 /// </summary>
 public class AliasCycleSilenceTests
 {
@@ -45,25 +48,28 @@ public class AliasCycleSilenceTests
                 .ToList();
             Assert.NotEmpty(modules);
 
-            // The population: aliases whose base is another alias of the same
-            // program, so the sweep covers chains longer than one hop.
-            var aliases = modules.SelectMany(m => m.Declarations.OfType<TypeAliasDecl>()).ToList();
-            var aliasNames = aliases.Select(a => a.Name).ToHashSet(StringComparer.Ordinal);
-            chainedAliases += aliases.Count(a => aliasNames.Contains(a.BaseType.Name.Split('.')[^1]));
-
             if (Analysis.SemanticAnalyzer.Analyze(modules).Diagnostics
                 .Any(d => d.Code == DiagnosticCodes.AliasCycle))
                 firing.Add(name);
             if (PinsAliasCycle(dir))
+            {
                 pinned.Add(name);
+                continue;
+            }
+
+            // The population the silence claim is about: in a program that pins
+            // no cycle, aliases whose base is another alias of that program.
+            var aliases = modules.SelectMany(m => m.Declarations.OfType<TypeAliasDecl>()).ToList();
+            var aliasNames = aliases.Select(a => a.Name).ToHashSet(StringComparer.Ordinal);
+            chainedAliases += aliases.Count(a => aliasNames.Contains(a.BaseType.Name.Split('.')[^1]));
         }
 
         Assert.Equal(
             ["probes/968-alias-self-cycle", "probes/968-alias-three-cycle", "probes/968-alias-two-cycle"],
             pinned);
         Assert.Equal(pinned, firing);
-        Assert.True(chainedAliases > pinned.Count,
-            $"Only {chainedAliases} alias-over-alias declarations were swept; the silence claim " +
-            "needs acyclic chains beyond the pinned cycles.");
+        Assert.True(chainedAliases > 0,
+            "No program that pins no cycle declares an alias over another alias, so the " +
+            "silence claim covers no chain longer than one hop.");
     }
 }

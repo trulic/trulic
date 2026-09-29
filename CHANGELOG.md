@@ -299,6 +299,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **An alias cycle is refused (`TRULIC2127`, #968).** `type A: B` with `type B: A`, or `type A: A`, passed `compile check` and then failed Roslyn; a three-alias cycle overflowed the compiler's stack in `compile emit`. Analysis now reports each alias on the cycle and names the cycle (`A → B → C → A`).
+- **A duplicate alias declaration is reported instead of crashing `compile check` (#968).** Two `type B: …` declarations in one module stopped analysis with "An item with the same key has already been added". TRULIC2003 now reports the second declaration.
 - Sampled counterexamples use invariant numeric text on every locale.
 - LSP hover Markdown uses LF line endings on every host.
 

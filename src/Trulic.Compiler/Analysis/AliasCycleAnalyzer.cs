@@ -6,11 +6,9 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Refuses a type alias chain that never ends (#968, TRULIC2127). The cycle is
-/// found by <see cref="ModuleAnalysis.AliasCycleThrough"/>, the bound alias walk
-/// every other alias consumer reads, and is reported once at each alias on it.
-/// An alias named after a built-in type binds its base to itself; TRULIC2003
-/// already refuses that name, so this rule stays silent on it.
+/// Refuses an alias chain that never ends, at each alias on the cycle, because
+/// the emitters assume every chain ends (#968, TRULIC2127). An alias named after
+/// a built-in type binds its base to itself and is left to TRULIC2003.
 /// </summary>
 internal static class AliasCycleAnalyzer
 {

@@ -501,7 +501,8 @@ internal sealed class ModuleAnalysis
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var aliases = module.Declarations
             .OfType<TypeAliasDecl>()
-            .ToDictionary(a => a.Name, a => a, StringComparer.Ordinal);
+            .GroupBy(a => a.Name)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
         var fieldTypes = new Dictionary<(string, string), TypeRef>();
         var exampleTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
@@ -1499,10 +1500,13 @@ internal sealed class ModuleAnalysis
     /// The alias cycle through <paramref name="alias"/>, a declaration of the
     /// module this analysis is built for: its hops from <paramref name="alias"/>
     /// back to <paramref name="alias"/>, or null when its chain ends. An alias
-    /// that only leads INTO a cycle is not on it and yields null.
+    /// that only leads INTO a cycle is not on it and yields null, and so does a
+    /// duplicate declaration, which its name does not bind to.
     /// </summary>
     public IReadOnlyList<BoundType>? AliasCycleThrough(TypeAliasDecl alias)
     {
+        if (!AliasesByName.TryGetValue(alias.Name, out var bound) || !ReferenceEquals(bound, alias))
+            return null;
         var head = BindType(TypeRef.Simple(alias.Name, alias.Location), _module);
         if (head is null) return null;
         var walk = WalkAliases(head);
