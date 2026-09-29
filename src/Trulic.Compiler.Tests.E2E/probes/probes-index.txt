@@ -291,6 +291,10 @@
 961-receiver-from-an-index
 961-refused-bytes-member-in-a-shape-check
 967-rejection-owner-behind-a-qualifier
+968-alias-chains-acyclic
+968-alias-self-cycle
+968-alias-three-cycle
+968-alias-two-cycle
 971-generic-runtime-name-parameter
 971-runtime-rejection-channel
 979-a-capitalised-receiver-parses-as-a-qualified-name

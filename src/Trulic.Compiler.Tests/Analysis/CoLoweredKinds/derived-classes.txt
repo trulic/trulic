@@ -35,7 +35,7 @@ ExpressionEmitter.Emit
 ExpressionEmitter.EmitCoerced
     ListExpr SomeExpr
       via CommonEmitter.ResolveType
-      reached by BytesConstructorAnalyzer ComplexityAnalyzer IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by BytesConstructorAnalyzer IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ManifestEmitter.RootSubjectMembers
     IdentifierExpr QualifiedIdentifierExpr
@@ -54,6 +54,7 @@ SiblingCallQualifier.Rewrite
 # rows: N    — N rows in half-reached-baseline.txt
 # outside    — reaches no member of any class; the reason is in
 #              AnalyzersOutsideEveryClass
+AliasCycleAnalyzer — outside
 AliasMixingAnalyzer — converged
 BoundaryParserTypeAnalyzer — rows: 1
 BuiltInConstructorAnalyzer — rows: 4
@@ -62,7 +63,7 @@ BytesReceiverAnalyzer — rows: 1
 CallCapabilityAnalyzer — rows: 1
 CheckLabelAnalyzer — outside
 ComparisonOperatorAnalyzer — rows: 1
-ComplexityAnalyzer — converged
+ComplexityAnalyzer — rows: 1
 DivisionGuardAnalyzer — converged
 EmitNamespaceCollisionAnalyzer — outside
 EntityIdentityAnalyzer — rows: 4

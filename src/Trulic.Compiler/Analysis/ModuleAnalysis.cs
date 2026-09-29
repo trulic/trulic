@@ -501,7 +501,8 @@ internal sealed class ModuleAnalysis
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var aliases = module.Declarations
             .OfType<TypeAliasDecl>()
-            .ToDictionary(a => a.Name, a => a, StringComparer.Ordinal);
+            .GroupBy(a => a.Name)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
         var fieldTypes = new Dictionary<(string, string), TypeRef>();
         var exampleTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
@@ -1490,7 +1491,37 @@ internal sealed class ModuleAnalysis
                 location),
         });
 
-    public ResolvedBoundType? ResolveBaseType(BoundType type)
+    public ResolvedBoundType? ResolveBaseType(BoundType type) =>
+        WalkAliases(type) is { Base: { } baseType } walk
+            ? new ResolvedBoundType(type, baseType, walk.Path)
+            : null;
+
+    /// <summary>
+    /// The alias cycle through <paramref name="alias"/>, a declaration of the
+    /// module this analysis is built for: its hops from <paramref name="alias"/>
+    /// back to <paramref name="alias"/>, or null when its chain ends. An alias
+    /// that only leads INTO a cycle is not on it and yields null, and so does a
+    /// duplicate declaration, which its name does not bind to.
+    /// </summary>
+    public IReadOnlyList<BoundType>? AliasCycleThrough(TypeAliasDecl alias)
+    {
+        if (!AliasesByName.TryGetValue(alias.Name, out var bound) || !ReferenceEquals(bound, alias))
+            return null;
+        var head = BindType(TypeRef.Simple(alias.Name, alias.Location), _module);
+        if (head is null) return null;
+        var walk = WalkAliases(head);
+        return walk.Cycle && walk.Path[walk.Path.Count - 1].Identity == head.Identity
+            ? walk.Path
+            : null;
+    }
+
+    /// <summary>
+    /// The one bound alias walk. It follows each alias to its declared base
+    /// until it reaches a type that is not an alias (<c>Base</c>), a type it
+    /// cannot bind (neither), or a hop it has already visited (<c>Cycle</c>,
+    /// with the repeat as the last hop of <c>Path</c>).
+    /// </summary>
+    private (List<BoundType> Path, BoundType? Base, bool Cycle) WalkAliases(BoundType type)
     {
         var path = new List<BoundType> { type };
         var seen = new HashSet<(string Module, string Name)>();
@@ -1498,20 +1529,20 @@ internal sealed class ModuleAnalysis
         while (true)
         {
             if (current.Identity is BoundTypeIdentity.BuiltIn)
-                return new ResolvedBoundType(type, current, path);
+                return (path, current, false);
             if (current.Identity is not BoundTypeIdentity.Declared declared
                 || !_moduleLookup.TryGetValue(declared.ModuleName, out var owner))
             {
-                return null;
+                return (path, null, false);
             }
-            if (!seen.Add((declared.ModuleName, declared.Name))) return null;
+            if (!seen.Add((declared.ModuleName, declared.Name))) return (path, null, true);
             var alias = owner.Declarations.OfType<TypeAliasDecl>()
                 .FirstOrDefault(candidate => string.Equals(
                     candidate.Name, declared.Name, StringComparison.Ordinal));
             if (alias is null)
-                return new ResolvedBoundType(type, current, path);
+                return (path, current, false);
             var next = BindType(alias.BaseType, owner);
-            if (next is null) return null;
+            if (next is null) return (path, null, false);
             path.Add(next);
             current = next;
         }
@@ -1854,9 +1885,9 @@ internal sealed class ModuleAnalysis
     /// Walk the alias chain to the underlying primitive (Integer, Decimal,
     /// Boolean, String, …) so type-mapping and sort-gate decisions don't
     /// silently degrade refined-type aliases to uninterpreted sorts.
-    /// No rule refuses a cyclic alias, so <paramref name="maxDepth"/> is what
-    /// ends the walk on a malformed <c>type A: B; type B: A</c>. It returns
-    /// the name it stopped on, which resolves nothing and degrades no further.
+    /// TRULIC2127 refuses a cyclic alias, but analysis still runs on the
+    /// refused module, so <paramref name="maxDepth"/> ends the walk on
+    /// <c>type A: B; type B: A</c>. It returns the name it stopped on.
     /// </summary>
     public string ResolveBaseTypeName(string typeName, int maxDepth = 32)
     {

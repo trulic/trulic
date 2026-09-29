@@ -209,6 +209,9 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               verify "keeps everything when n is positive" {
                 ([1, 2], 3) == [1, 2]
               }
+              verify "drops everything when n is negative" {
+                ([1, 2], -1) == []
+              }
             {
               return ns.filter(x => match n {
                 0 => true,
@@ -348,6 +351,9 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               verify "positive selection" {
                 (true, [1], [2]) == [1]
               }
+              verify "negative selection" {
+                (false, [1], [-2]) == []
+              }
             {
               return (if (flag) { left } else { right }).filter(n => match n {
                 _ when n >= 0 => true
@@ -358,6 +364,9 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             pure Hole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
               verify "positive selection" {
                 (true, [1], [2]) == [1]
+              }
+              verify "negative selection" {
+                (false, [1], [-2]) == []
               }
             {
               return (if (flag) { left } else { right }).filter(n => match n {
@@ -373,12 +382,26 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             diagnostic.Severity == DiagnosticSeverity.Error);
         Assert.Collection(
             run.Results.OrderBy(result => result.EntryName, StringComparer.Ordinal),
+            holeNegative =>
+            {
+                Assert.Equal("Hole_negative_selection", holeNegative.EntryName);
+                Assert.Equal(ModuleVcClaim.None, holeNegative.Claim);
+                Assert.Equal(VerificationState.Verified, holeNegative.State);
+                Assert.Null(holeNegative.Reason);
+            },
             hole =>
             {
                 Assert.Equal("Hole_positive_selection", hole.EntryName);
                 Assert.Equal(ModuleVcClaim.None, hole.Claim);
                 Assert.Equal(VerificationState.Verified, hole.State);
                 Assert.Null(hole.Reason);
+            },
+            totalNegative =>
+            {
+                Assert.Equal("Total_negative_selection", totalNegative.EntryName);
+                Assert.Equal(ModuleVcClaim.None, totalNegative.Claim);
+                Assert.Equal(VerificationState.Verified, totalNegative.State);
+                Assert.Null(totalNegative.Reason);
             },
             total =>
             {
@@ -389,14 +412,14 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             },
             holeVc =>
             {
-                Assert.Equal("vc.match.Hole.19_58", holeVc.EntryName);
+                Assert.Equal("vc.match.Hole.25_58", holeVc.EntryName);
                 Assert.Equal(ModuleVcClaim.MatchExhaustivenessUnderGuards, holeVc.Claim);
                 Assert.Equal(VerificationState.Failed, holeVc.State);
                 Assert.Equal(VerificationFailureReason.MatchInputUncovered, holeVc.Reason);
             },
             totalVc =>
             {
-                Assert.Equal("vc.match.Total.8_58", totalVc.EntryName);
+                Assert.Equal("vc.match.Total.11_58", totalVc.EntryName);
                 Assert.Equal(ModuleVcClaim.MatchExhaustivenessUnderGuards, totalVc.Claim);
                 Assert.Equal(VerificationState.Verified, totalVc.State);
                 Assert.Null(totalVc.Reason);
@@ -413,6 +436,9 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               verify "positive selection" {
                 (true, [1], [2]) == [1]
               }
+              verify "negative selection" {
+                (false, [1], [-2]) == []
+              }
             {
               return (match flag {
                 true => left
@@ -426,6 +452,9 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             pure MatchHole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
               verify "positive selection" {
                 (true, [1], [2]) == [1]
+              }
+              verify "negative selection" {
+                (false, [1], [-2]) == []
               }
             {
               return (match flag {
@@ -473,29 +502,31 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         Assert.DoesNotContain(run.Diagnostics, diagnostic =>
             diagnostic.Severity == DiagnosticSeverity.Error);
         var results = run.Results.ToDictionary(result => result.EntryName, StringComparer.Ordinal);
-        Assert.Equal(14, results.Count);
+        Assert.Equal(16, results.Count);
         AssertExact(results, "MatchTotal_positive_selection", VerificationState.Verified);
+        AssertExact(results, "MatchTotal_negative_selection", VerificationState.Verified);
         AssertExact(results, "MatchHole_positive_selection", VerificationState.Verified);
+        AssertExact(results, "MatchHole_negative_selection", VerificationState.Verified);
         AssertExact(results, "TableTotal_positive_selection_Case1", VerificationState.Verified);
         AssertExact(results, "TableTotal_positive_selection_Case2", VerificationState.Verified);
         AssertExact(results, "TableHole_positive_selection_Case1", VerificationState.Verified);
         AssertExact(results, "TableHole_positive_selection_Case2", VerificationState.Verified);
-        AssertExact(results, "vc.table.reach.TableTotal.38_5", VerificationState.Verified,
+        AssertExact(results, "vc.table.reach.TableTotal.44_5", VerificationState.Verified,
             ModuleVcClaim.DecisionTableReachability);
-        AssertExact(results, "vc.table.reach.TableTotal.39_5", VerificationState.Verified,
+        AssertExact(results, "vc.table.reach.TableTotal.45_5", VerificationState.Verified,
             ModuleVcClaim.DecisionTableReachability);
-        AssertExact(results, "vc.table.reach.TableHole.53_5", VerificationState.Verified,
+        AssertExact(results, "vc.table.reach.TableHole.59_5", VerificationState.Verified,
             ModuleVcClaim.DecisionTableReachability);
-        AssertExact(results, "vc.table.reach.TableHole.54_5", VerificationState.Verified,
+        AssertExact(results, "vc.table.reach.TableHole.60_5", VerificationState.Verified,
             ModuleVcClaim.DecisionTableReachability);
-        AssertExact(results, "vc.match.MatchTotal.11_18", VerificationState.Verified,
+        AssertExact(results, "vc.match.MatchTotal.14_18", VerificationState.Verified,
             ModuleVcClaim.MatchExhaustivenessUnderGuards);
-        AssertExact(results, "vc.match.MatchHole.25_18", VerificationState.Failed,
+        AssertExact(results, "vc.match.MatchHole.31_18", VerificationState.Failed,
             ModuleVcClaim.MatchExhaustivenessUnderGuards,
             VerificationFailureReason.MatchInputUncovered);
-        AssertExact(results, "vc.match.TableTotal.40_18", VerificationState.Verified,
+        AssertExact(results, "vc.match.TableTotal.46_18", VerificationState.Verified,
             ModuleVcClaim.MatchExhaustivenessUnderGuards);
-        AssertExact(results, "vc.match.TableHole.55_18", VerificationState.Failed,
+        AssertExact(results, "vc.match.TableHole.61_18", VerificationState.Failed,
             ModuleVcClaim.MatchExhaustivenessUnderGuards,
             VerificationFailureReason.MatchInputUncovered);
 

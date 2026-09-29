@@ -446,6 +446,13 @@ internal static class GateProvenanceAudit
             ["AliasChainDepthE2ETests"] = new(
                 NoClaim, "",
                 "one property over the chain lengths the defect was measured at"),
+            ["AliasCycleSilenceTests"] = new(
+                Derived, "AliasCycle_FiresOnlyWhereAProbePinsIt",
+                "the population is examples/, stdlib/, patterns/ and every probe directory, "
+                + "read from disk, and the expected firing set comes from each probe's "
+                + "expected.txt rather than from the rule. An empty program fails the read. "
+                + "Only the probes hold chains longer than one alias",
+                Owner.Filling("examples/, stdlib/, patterns/ and src/Trulic.Compiler.Tests.E2E/probes/")),
             ["AliasExpectationRefusalE2ETests"] = new(
                 NoClaim, "",
                 "a differential over one fixture: a true claim, a false claim the alias accepts, "

@@ -1370,8 +1370,8 @@ public static class NumericNarrowingAnalyzer
     private static NumericClass ClassifyType(TypeRef type, SymbolTable symbols)
     {
         var name = type.Name;
-        // Bounded walk: alias chains are acyclic after DuplicateDeclaration
-        // checks, but cap iterations defensively.
+        // TRULIC2127 refuses a cycle, but this phase still runs on the refused
+        // module, so the depth cap ends the walk.
         for (var depth = 0; depth < 32; depth++)
         {
             switch (name)
