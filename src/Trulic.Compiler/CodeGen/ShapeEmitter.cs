@@ -17,7 +17,7 @@ public static class ShapeEmitter
     /// read like the source (and match the Markdown/JSON doc artifacts, rendered
     /// from the un-rewritten AST). Defaults to the declaration's own checks.
     /// </param>
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyList<CheckClause>? docChecks = null, EmitContext? context = null)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyList<CheckClause>? docChecks = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null)
     {
         context ??= new EmitContext(
             traits is null
@@ -26,16 +26,17 @@ public static class ShapeEmitter
             tagDecls ?? new Dictionary<string, TagDecl>());
         var sb = new StringBuilder();
         var name = decl.Name;
-        var typeParamStr = decl.TypeParams.Count > 0
-            ? $"<{string.Join(", ", decl.TypeParams)}>"
-            : "";
+        genericParameterNames ??= GenericParameterEmission.For(decl, parserRegistry is not null);
+        var typeParamStr = GenericParameterEmission.TypeParameterList(decl.TypeParams, genericParameterNames);
+        string? SubstituteTypeParameter(string source) =>
+            GenericParameterEmission.Substitute(genericParameterNames, source);
 
         // Record parameters
         var paramList = string.Join(",\n    ",
             decl.Fields.Select(f =>
             {
                 var tagAttrs = CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls);
-                return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type)} {f.Name}";
+                return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}";
             }));
 
         // Base types (traits)
@@ -59,7 +60,7 @@ public static class ShapeEmitter
         EmitComparison(sb, name + typeParamStr, decl.Fields);
 
         // Explicit interface implementations for aliased trait fields
-        EmitAliasedTraitFields(sb, decl, traits, context);
+        EmitAliasedTraitFields(sb, decl, traits, context, SubstituteTypeParameter);
 
         // Validate method
         if (decl.Checks.Count > 0)
@@ -74,7 +75,7 @@ public static class ShapeEmitter
         }
 
         // Accumulating boundary parsers (#269/#270)
-        if (parserRegistry is not null && ParserEmitter.EmitMembers(decl, parserRegistry) is { } parsers)
+        if (parserRegistry is not null && ParserEmitter.EmitMembers(decl, parserRegistry, genericParameterNames) is { } parsers)
         {
             sb.AppendLine();
             sb.Append(parsers);
@@ -121,7 +122,8 @@ public static class ShapeEmitter
     ];
 
     private static void EmitAliasedTraitFields(
-        StringBuilder sb, ShapeDecl decl, IReadOnlyList<TraitDecl>? traits, EmitContext context)
+        StringBuilder sb, ShapeDecl decl, IReadOnlyList<TraitDecl>? traits, EmitContext context,
+        Func<string, string?> substituteTypeParameter)
     {
         if (traits is null || decl.ImplementBlocks.Count == 0)
             return;
@@ -140,7 +142,7 @@ public static class ShapeEmitter
                 if (!traitFieldTypes.TryGetValue(mapping.TraitField, out var fieldType))
                     continue;
 
-                var csharpType = CommonEmitter.ResolveType(fieldType);
+                var csharpType = CommonEmitter.ResolveType(fieldType, context, substituteTypeParameter);
                 var sourcePath = string.Join(".", mapping.SourcePath);
                 var traitType = decl.TraitImpls.FirstOrDefault(t =>
                     string.Equals(t.Name, impl.TraitName, StringComparison.Ordinal));

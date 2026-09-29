@@ -41,7 +41,18 @@ public static class CSharpEmitter
         HashSet<string>? eventUnionNames = null,
         TrulicProjectConfig? config = null,
         string? sourceFile = null,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
+        CommonEmitter.EnumerateWithOwnedContext(EmitCore(
+            module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
+
+    private static IEnumerable<(string HintName, string SourceText)> EmitCore(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        HashSet<string>? eventUnionNames,
+        TrulicProjectConfig? config,
+        string? sourceFile,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
     {
         // Deterministic per-emit temp naming (`__seqN`) — reset so golden output
         // does not depend on how many emits ran earlier on this thread.
@@ -360,8 +371,10 @@ public static class CSharpEmitter
             .ToDictionary(g => g.Key, g => g.First());
         foreach (var decl in shapes)
         {
+            var genericParameterNames = GenericParameterEmission.For(decl, parserRegistry is not null);
             var sb = new StringBuilder();
-            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name), emitContext));
+            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry,
+                DocChecks(sourceChecks, decl.Name), emitContext, genericParameterNames));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -370,7 +383,8 @@ public static class CSharpEmitter
                 sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
                 sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
-                sb.Append(TransitionEmitter.Emit(decl, emitContext, calleeCapabilities));
+                sb.Append(TransitionEmitter.Emit(
+                    decl, emitContext, calleeCapabilities, genericParameterNames));
                 sb.AppendLine("}");
             }
 
@@ -380,12 +394,14 @@ public static class CSharpEmitter
         // Emit entities with identity-based equality
         foreach (var decl in entities)
         {
+            var genericParameterNames = GenericParameterEmission.For(decl, parserRegistry is not null);
             // Resolve identity fields via the shared analyzer helper (single source of truth)
             var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(decl);
 
             var sb = new StringBuilder();
             sb.Append(EntityEmitter.Emit(
-                decl, identityFields, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name), emitContext));
+                decl, identityFields, traits, tagLookup, parserRegistry,
+                DocChecks(sourceChecks, decl.Name), emitContext, genericParameterNames));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -394,7 +410,8 @@ public static class CSharpEmitter
                 sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
                 sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
-                sb.Append(TransitionEmitter.Emit(decl, emitContext, calleeCapabilities));
+                sb.Append(TransitionEmitter.Emit(
+                    decl, emitContext, calleeCapabilities, genericParameterNames));
                 sb.AppendLine("}");
             }
 

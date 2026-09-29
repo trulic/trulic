@@ -6,11 +6,136 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 public class ProjectionEmitterTests
 {
+    private const string LifecycleProjection = """
+        module Test.P
+
+        union OrderEvent {
+          OrderSubmitted(OrderId: Uuid)
+        }
+
+        shape Dashboard {
+          OrderCount: Integer
+        }
+
+        projection Dashboard handles OrderEvent {
+          init {
+            OrderCount: 0,
+          }
+
+          when OrderSubmitted(evt) {
+            return state with { OrderCount: state.OrderCount + 1 };
+          }
+        }
+        """;
+
+    private const string LifecycleSeed = """
+        module Seed
+
+        union OrderEvent { Started }
+
+        pure Holds(): Boolean
+          verify "holds" { () == true }
+        {
+          return true;
+        }
+        """;
+
     private static string EmitProjection(string source)
     {
         var module = TrulicParser.Parse(source);
         var decl = module.Declarations.OfType<ProjectionDecl>().Single();
         return ProjectionEmitter.Emit(decl);
+    }
+
+    [Theory]
+    [InlineData("domain")]
+    [InlineData("manifest")]
+    public void StandaloneProjection_IsIndependentOfPriorTopLevelEmission(string priorEmitter)
+    {
+        var seed = TrulicParser.Parse(LifecycleSeed);
+        AssertStandaloneProjectionUnaffected(() =>
+        {
+            _ = priorEmitter == "domain"
+                ? CSharpEmitter.Emit(seed).ToList()
+                : ManifestEmitter.Emit(seed).ToList();
+        });
+    }
+
+    [Theory]
+    [InlineData("domain")]
+    [InlineData("manifest")]
+    public void DisposingTopLevelEmissionEarly_ReleasesItsContext(string priorEmitter)
+    {
+        var seed = TrulicParser.Parse(LifecycleSeed);
+        AssertStandaloneProjectionUnaffected(() =>
+        {
+            var pending = priorEmitter == "domain"
+                ? CSharpEmitter.Emit(seed)
+                : ManifestEmitter.Emit(seed);
+            Assert.True(ExpressionEmitter.RegistriesCleared);
+            Assert.True(CommonEmitter.EmissionContextCleared);
+            Assert.True(ManifestEmitter.EmissionContextCleared);
+            using var iterator = pending.GetEnumerator();
+            Assert.True(iterator.MoveNext());
+        });
+    }
+
+    [Fact]
+    public void ExceptionalTopLevelEmission_ReleasesItsContext()
+    {
+        var seed = TrulicParser.Parse(LifecycleSeed);
+        AssertStandaloneProjectionUnaffected(() =>
+        {
+            using var iterator = ThrowAfterFirst(ManifestEmitter.Emit(seed))
+                .GetEnumerator();
+            Assert.True(iterator.MoveNext());
+            Assert.Throws<InvalidOperationException>(() => iterator.MoveNext());
+        });
+    }
+
+    private static IEnumerable<T> ThrowAfterFirst<T>(IEnumerable<T> source)
+    {
+        using var iterator = source.GetEnumerator();
+        Assert.True(iterator.MoveNext());
+        yield return iterator.Current;
+        throw new InvalidOperationException("test emission failure");
+    }
+
+    [Fact]
+    public void ManifestLifecycleContext_CensusCoversAllThreadStaticFields()
+    {
+        var fields = typeof(ManifestEmitter)
+            .GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            .Where(field => field.IsDefined(typeof(ThreadStaticAttribute), inherit: false))
+            .Select(field => field.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(["_aliases", "_names"], fields);
+    }
+
+    private static void AssertStandaloneProjectionUnaffected(Action priorEmission)
+    {
+        ExpressionEmitter.ClearRegistries();
+        CommonEmitter.ClearEmissionContext();
+        ManifestEmitter.ClearEmissionContext();
+        try
+        {
+            var expected = EmitProjection(LifecycleProjection);
+            priorEmission();
+            var actual = EmitProjection(LifecycleProjection);
+
+            Assert.Equal(expected, actual);
+            Assert.True(ExpressionEmitter.RegistriesCleared);
+            Assert.True(CommonEmitter.EmissionContextCleared);
+            Assert.True(ManifestEmitter.EmissionContextCleared);
+        }
+        finally
+        {
+            ExpressionEmitter.ClearRegistries();
+            CommonEmitter.ClearEmissionContext();
+            ManifestEmitter.ClearEmissionContext();
+        }
     }
 
     [Fact]

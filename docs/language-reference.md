@@ -140,18 +140,22 @@ Finance.Common.Rates.Bracket.Low   // full module path
 ```
 
 The segments after the head are a type, a variant, or a member, each resolved by
-its own rules; a head that resolves to nothing at all is `TRULIC2002`. The head is
-what tells a **member path** from a module-qualified reference — `Contact.Email.length`
-reads identically whether `Contact` is a field or an imported module. When a name
-is both, the compiler does not pick a reading: it declines to reinterpret the
-path and emits it as written. Avoid the ambiguity rather than relying on it.
+its own rules; a head that resolves to nothing at all is `TRULIC2002`. The bound
+head tells a **member path** from a module-qualified reference —
+`Contact.Email.length` reads identically whether `Contact` is a field or an
+imported module. A parameter, lambda parameter, or match payload with that name
+takes the value-headed reading. A member that its bound type does not declare is
+`TRULIC2123`. If the value has the same declared type as its name, the established
+`Color Color` form such as `Tier: Tier` retains the static `Tier.Gold` reading.
+With no value binding, the head may resolve to a local or imported declaration.
 
-An `as` alias does not remove the ambiguity. An alias **adds** a spelling; the
+An `as` alias does not remove the collision. An alias **adds** a spelling; the
 module path's last segment and the full path keep naming the same import. So
 `import Finance.Common.Rates as R` still binds `Rates`, and a field named `Rates`
-still collides. Shadowing is judged on the head alone. So rename the field, or
-write a spelling whose head is not bound. The alias (`R.Bracket.Low`) works, and
-so does the full path (`Finance.Common.Rates.Bracket.Low`).
+makes a `Rates.…` path value-headed. Binding is judged on the head alone. Rename
+the field, or write a spelling whose head is not bound. The alias
+(`R.Bracket.Low`) works, and so does the full path
+(`Finance.Common.Rates.Bracket.Low`).
 
 ### Emit namespace
 
@@ -2660,6 +2664,12 @@ pure FirstPage(products: List<Product>): Page<Product> {
   };
 }
 ```
+
+Field names remain part of the generated public contract. A field may therefore
+use the same source name as one of its declaration's type parameters, as in
+`shape Box<T> { T: T }`. The field remains `T`; the generated host uses a
+collision-free spelling for the type parameter throughout its members and
+boundary parser. Documentation continues to show the source type parameter.
 
 **Semantic rules for generic envelopes.** Because a generic envelope is data, not logic, a type parameter `T` is *opaque* — the envelope is defined for every instantiation, so it may not assume any capability a particular `T` might have:
 

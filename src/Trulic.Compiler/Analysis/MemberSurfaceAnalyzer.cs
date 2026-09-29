@@ -117,19 +117,8 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> importedTypesByQualifier)
     {
         var valueHead = site.Scope.ContainsKey(path.Parts[0]) || site.Binders.Contains(path.Parts[0]);
-        IReadOnlyDictionary<string, string> declarationScope = site.Scope;
-        IReadOnlyDictionary<string, TypeRef> declarationTypes = site.Types;
         var firstValueCount = 1;
-        if (valueHead)
-        {
-            declarationScope = site.Scope
-                .Where(pair => pair.Key != path.Parts[0])
-                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-            declarationTypes = site.Types
-                .Where(pair => pair.Key != path.Parts[0])
-                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        }
-        else
+        if (!valueHead)
         {
             var emittedParts = CodeGen.ExpressionEmitter.StripImportQualifier(
                 path.Parts, importedTypesByQualifier);
@@ -156,9 +145,21 @@ internal static class MemberSurfaceAnalyzer
         if (MappedReceiverRefusal(
                 path, site, analysis, temporalMembers, builtInNamesOwnedInCSharp) is { } refusal)
             return refusal;
-        if (ExpressionTypes.ResolveDeclaredTypeRef(
-                path, declarationScope, declarationTypes, analysis) is not null)
+        if (ExpressionTypes.ResolveBoundType(
+                path, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not null)
             return null;
+        if (valueHead
+            && ValueHeadHasDeclarationType(path, site, analysis)
+            && ExpressionTypes.ResolveDeclaredTypeRef(
+                path,
+                site.Scope.Where(pair => pair.Key != path.Parts[0]).ToDictionary(
+                    pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
+                site.Types.Where(pair => pair.Key != path.Parts[0]).ToDictionary(
+                    pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
+                analysis) is not null)
+        {
+            return null;
+        }
         if (IntrinsicMemberCalls.IsReserved(path.Parts[^1])) return null;
         for (var count = firstValueCount + 1; count <= path.Parts.Count; count++)
         {
@@ -189,6 +190,20 @@ internal static class MemberSurfaceAnalyzer
                 return (path.Parts[count - 1], SegmentLocation(path, count - 1));
         }
         return null;
+    }
+
+    private static bool ValueHeadHasDeclarationType(
+        QualifiedIdentifierExpr path,
+        BoundSite site,
+        ModuleAnalysis analysis)
+    {
+        var head = new IdentifierExpr(path.Parts[0], path.Location);
+        var valueType = ExpressionTypes.ResolveBoundType(
+            head, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        var declarationType = analysis.BindType(TypeRef.Simple(path.Parts[0], path.Location));
+        return valueType is not null
+            && declarationType is not null
+            && ModuleAnalysis.SameType(valueType, declarationType);
     }
 
     private static int FirstValuePrefix(

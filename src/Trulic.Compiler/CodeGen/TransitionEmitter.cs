@@ -15,15 +15,21 @@ public static class TransitionEmitter
     /// These are generated as static methods that take the shape and return a Result.
     /// </summary>
     public static string Emit(ShapeDecl shape, EmitContext? context = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null) =>
-        EmitCore(shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, context, calleeCapabilities);
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
+        IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null) =>
+        EmitCore(shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, context,
+            calleeCapabilities,
+            declarationTypeParameterNames ?? GenericParameterEmission.For(shape, emitsParsers: true));
 
     /// <summary>
     /// Emits transition methods for an entity's transitions block.
     /// </summary>
     public static string Emit(EntityDecl entity, EmitContext? context = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null) =>
-        EmitCore(entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, context, calleeCapabilities);
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
+        IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null) =>
+        EmitCore(entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, context,
+            calleeCapabilities,
+            declarationTypeParameterNames ?? GenericParameterEmission.For(entity, emitsParsers: true));
 
     private static string EmitCore(
         string declName,
@@ -31,7 +37,8 @@ public static class TransitionEmitter
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock? transitions,
         EmitContext? context,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities,
+        IReadOnlyDictionary<string, string> declarationTypeParameterNames)
     {
         if (transitions is null) return "";
 
@@ -60,7 +67,8 @@ public static class TransitionEmitter
             // site therefore infers them from `self`. Each call site stays a
             // plain `{Name}Transitions.{Entry}(…)`. The verification manifest
             // holds one of those call sites.
-            var renames = RenamedTypeParams(typeParams, entry, trans.Capabilities);
+            var renames = RenamedTypeParams(
+                typeParams, entry, trans.Capabilities, declarationTypeParameterNames);
             var typeParamList = TypeParameterList(typeParams, renames);
             var selfType = declName + typeParamList;
             ExpressionEmitter.SetCapabilityContext(calleeCapabilities, trans.Capabilities);
@@ -123,7 +131,10 @@ public static class TransitionEmitter
     /// </para>
     /// </summary>
     private static Dictionary<string, string> RenamedTypeParams(
-        IReadOnlyList<string> typeParams, TransitionEntry entry, IReadOnlyList<string> capabilities)
+        IReadOnlyList<string> typeParams,
+        TransitionEntry entry,
+        IReadOnlyList<string> capabilities,
+        IReadOnlyDictionary<string, string> declarationTypeParameterNames)
     {
         var renames = new Dictionary<string, string>(StringComparer.Ordinal);
         if (typeParams.Count == 0) return renames;
@@ -132,8 +143,23 @@ public static class TransitionEmitter
         foreach (var p in entry.Params) locals.Add(p.Name);
         foreach (var cap in capabilities) locals.Add(CommonEmitter.CapabilityReference(cap));
 
+        var claimed = new HashSet<string>(locals, StringComparer.Ordinal);
+        claimed.UnionWith(typeParams.Select(typeParam =>
+            GenericParameterEmission.Emitted(declarationTypeParameterNames, typeParam)));
         foreach (var typeParam in typeParams)
-            if (locals.Contains(typeParam)) renames[typeParam] = "__" + typeParam;
+        {
+            var emitted = GenericParameterEmission.Emitted(declarationTypeParameterNames, typeParam);
+            if (locals.Contains(emitted))
+            {
+                var candidate = "__" + typeParam;
+                var suffix = 2;
+                while (!claimed.Add(candidate))
+                    candidate = "__" + typeParam + suffix++;
+                emitted = candidate;
+            }
+            if (!string.Equals(typeParam, emitted, StringComparison.Ordinal))
+                renames[typeParam] = emitted;
+        }
 
         return renames;
     }

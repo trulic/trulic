@@ -980,18 +980,8 @@ public class CheckHostScopeTests
     }
 
     [Fact]
-    public void TypeParamNamedLikeAField_IsBaselinedOn709()
+    public void TypeParamNamedLikeAField_Compiles()
     {
-        // BASELINED, both directions (#709). The same subject as the cells
-        // above, one emitter over: a type parameter that an emitted name
-        // claims. Here the claim is a FIELD, and a field reaches the record
-        // HEADER rather than a method body, so the entry method's `__` rename
-        // cannot reach it. A positional record parameter becomes a member, and
-        // a member may not share the type's own type parameter name.
-        //
-        // The grid above crosses the binder axis with the type-parameter axis
-        // and never crosses the FIELD-NAME axis with it, which is why it stays
-        // green on this program.
         var outcome = InvariantClassifier.ClassifySources(
             [("Cell.trulic", """
                 module Test.TypeParamFieldCollision
@@ -1001,8 +991,8 @@ public class CheckHostScopeTests
                 }
                 """)]);
 
-        Assert.Equal("invariant-violation", outcome.Status);
-        Assert.Equal(["CS0102"], outcome.DiagnosticCodes);
+        Assert.Equal("clean", outcome.Status);
+        Assert.Empty(outcome.DiagnosticCodes);
     }
 
     [Fact]

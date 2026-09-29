@@ -775,6 +775,11 @@ internal static class GateProvenanceAudit
                 Owner.Crossing(
                     "Trulic.Compiler.Tests.E2E.GateProvenanceAudit", "TestClasses",
                     typeof(GateProvenanceAudit), "Rows")),
+            ["GenericParameterFieldCollisionE2ETests"] = new(
+                StatedUnowned, "Axes_BoundTheCoveredSourceExpressibleSubcube",
+                "the host axis comes from SweepAxes, while the scenario axis is hand-kept. "
+                + "The class states that a new declaration scope or type-position consumer "
+                + "needs a scenario or an explicit omission"),
             ["GeneratedIngressNormalizationTests"] = new(
                 Unowned, "TheCorpus_ProducesEveryIngressShape",
                 "the completeness half is genuinely derived from the shipped corpus, and this "
@@ -1187,6 +1192,11 @@ internal static class GateProvenanceAudit
             ["ValueMatchExhaustivenessE2ETests"] = new(
                 NoClaim, "",
                 "the pipeline tier for two diagnostics, one program per claim"),
+            ["ValueHeadedDeclarationReferenceE2ETests"] = new(
+                StatedUnowned, "Axes_BoundTheSourceExpressibleCubeAndOutcomes",
+                "the roots are the three forms reported by #717, while the binding and "
+                + "resolution axes are hand-kept. The class states that a new root or binder "
+                + "does not enter this issue-bounded cube without an explicit addition"),
             ["VariantOwnershipRatchetTests"] = new(
                 Unowned, "VariantIndexBuilders_AreExactlyTheAllowListedSites",
                 "the allow list is crossed against a textual sweep, and the sweep's own "

@@ -363,6 +363,39 @@ public class MemberSurfaceAnalyzerTests
         Assert.Contains("'LocalDateTime'", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("pure Read(Tier: Integer): Tier { return Tier.Gold; }")]
+    [InlineData("pure Read(): Boolean { return [1].any(Tier => Tier.Gold == 1); }")]
+    [InlineData("pure Read(h: Holder): Boolean { return match h { Number(Tier) => Tier.Gold == 1 }; }")]
+    public void BoundHeadNamedAfterADeclaration_DoesNotBecomeAStaticReference(string body)
+    {
+        var errors = Analyze($$"""
+            module Test.MemberCollision
+            union Tier { Gold, Basic }
+            union Holder { Number(Value: Integer) }
+            {{body}}
+            """);
+
+        var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
+        Assert.Equal("Member 'Gold' is not declared for this value", error.Message);
+    }
+
+    [Theory]
+    [InlineData("pure Read(Tier: Tier): Tier { return Tier.Gold; }")]
+    [InlineData("pure Read(): Boolean { return [Tier.Basic].any(Tier => Tier.Gold == Tier.Gold); }")]
+    [InlineData("pure Read(h: Holder): Boolean { return match h { Tiered(Tier) => Tier.Gold == Tier.Gold }; }")]
+    public void BoundHeadWithTheDeclarationType_KeepsTheSameTypeStaticReference(string body)
+    {
+        var errors = Analyze($$"""
+            module Test.MemberSameType
+            union Tier { Gold, Basic }
+            union Holder { Tiered(Value: Tier) }
+            {{body}}
+            """);
+
+        Assert.DoesNotContain(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
+    }
+
     [Fact]
     public void DeclarationRootedValuePath_RejectsTheFirstUndeclaredHop()
     {
