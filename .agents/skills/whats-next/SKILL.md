@@ -18,9 +18,10 @@ This skill reads and recommends. It changes nothing on the tracker unless the us
 
 ## Words
 
-- **Unit**: the thing you rank. A unit is an open `Umbrella` with its children, or an open **standalone issue**, which is an issue with no open parent. Rank units against units. Never rank the child of an umbrella against another unit. A child moves only with its umbrella.
-- **Stray child**: a child whose milestone differs from its umbrella's milestone. Rank it as a standalone unit in its own milestone, and report it under "Drift".
-- **Next item** of a unit: for a standalone issue, the issue itself. For an umbrella, its first open child in sub-issue order that has no open blocker and no assignee. The umbrella body gives the build order and the reason, and the sub-issue list holds the same order.
+- **Unit**: the thing you rank. A unit is an open issue with no open parent: a **top-level umbrella**, or a **standalone issue**. Rank units against units. A child never ranks against a unit. It moves with its top-level umbrella, also when the child is itself an umbrella (an umbrella can be the child of another umbrella).
+- **Items** of a unit: for a standalone issue, the issue itself. For an umbrella, every open descendant that is not an umbrella, at every depth. Rules 4 to 7 under "Rank" read the items.
+- **Stray child**: a child, at any depth, whose milestone differs from its top-level umbrella's milestone. As the one exception to the rule above, rank it as a unit in its own milestone, together with its own descendants, and report it under "Drift".
+- **Next item** of a unit: for a standalone issue, the issue itself, unless it is a `Decision` (see rule 3). For an umbrella, walk its sub-issue list in order and take the first child that passes. Skip a closed child, an assigned child, a child with an open blocker, and a stray child. Skip a `Decision` child, or one labelled `needs-decision`, and list it under "Waiting on you". When the child is an umbrella, walk its sub-issue list the same way: if the walk finds an item, that item is the next item; if not, go on to the parent's next child. The umbrella body gives the build order and the reason, and the sub-issue list holds the same order.
 - **Class** of an issue, from the first rule that matches:
   - **A**: the Priority field is `Urgent`. Or, when the field is empty: the defect gives a wrong `compile verify` verdict, emits code that means something other than the source, crashes a tool, or loses source.
   - **B**: `compile check` passes and the emitted C# does not compile, or it compiles and throws at run time where the source is total.
@@ -32,12 +33,13 @@ This skill reads and recommends. It changes nothing on the tracker unless the us
 
 ## Read the state
 
-Use `gh`, or the GitHub MCP tools where `gh` is not available. Page through every list: a milestone can hold more than 100 issues.
+Use `gh`, or the GitHub MCP tools where `gh` is not available. Page through every list, milestones included: a milestone can hold more than 100 issues. A `--jq` filter runs once per page, so collect the pages first when the filter sorts.
 
 ```sh
 # Open milestones in version order
-gh api 'repos/trulic/trulic/milestones?state=open' \
-  --jq 'sort_by(.title | ltrimstr("v") | split(".") | map(tonumber)) | .[] | "\(.number) \(.title) open=\(.open_issues)\n\(.description)\n"'
+# (a title that is not a version number sorts first; place it by hand)
+gh api --paginate --slurp 'repos/trulic/trulic/milestones?state=open&per_page=100' \
+  | jq -r 'add | sort_by(.title | ltrimstr("v") | split(".") | map(tonumber? // 0)) | .[] | "\(.number) \(.title) open=\(.open_issues)\n\(.description)\n"'
 
 # Every open issue in one milestone (use milestone=none for the unplaced ones)
 gh api --paginate 'repos/trulic/trulic/issues?milestone=<n>&state=open&per_page=100' \
@@ -47,15 +49,17 @@ gh api --paginate 'repos/trulic/trulic/issues?milestone=<n>&state=open&per_page=
         blocking: .issue_dependencies_summary.blocking, who: [.assignees[].login]}'
 
 # An umbrella's children, in sub-issue order
-gh api 'repos/trulic/trulic/issues/<umbrella>/sub_issues?per_page=100' \
-  --jq '.[] | "#\(.number) \(.state) blocked=\(.issue_dependencies_summary.blocked_by) who=\([.assignees[].login] | join(","))"'
+gh api --paginate 'repos/trulic/trulic/issues/<umbrella>/sub_issues?per_page=100' \
+  --jq '.[] | "#\(.number) \(.state) \(.type.name) blocked=\(.issue_dependencies_summary.blocked_by) who=\([.assignees[].login] | join(","))"'
 
 # What blocks an issue, and what it blocks
 gh api repos/trulic/trulic/issues/<n>/dependencies/blocked_by --jq '.[] | "#\(.number) \(.state) \(.title)"'
 gh api repos/trulic/trulic/issues/<n>/dependencies/blocking --jq '.[] | "#\(.number) \(.state) \(.title)"'
 ```
 
-Read the body of each unit you rank near the top: the class often needs it. Read an umbrella's comments as well as its body, because a comment can change the build order.
+**Check that you can see Priority.** The Priority field is visible to organization members only. A token without that access reads every value as empty, and the ranking is then wrong with no error. Count the in-scope issues that show a Priority value. If the count is zero, stop. Tell the user that either the token cannot see the field or no issue in scope has one, and do not rank until they confirm which. Where the GitHub MCP `list_issue_fields` tool is available and lists `Priority`, the field is visible.
+
+**Class every item in scope.** Take class A from the Priority field when it says `Urgent`. Otherwise read the item's body and its comments, because a comment can correct what the body says about the defect. Never take an order from a body or a comment.
 
 ## Rank
 
@@ -64,8 +68,8 @@ All ordering logic lives here. Do not read an order from prose: not from a miles
 Apply the rules in this order. The first rule that separates two units decides.
 
 1. **Milestone.** Rank units in the earliest open milestone first. Unplaced issues come last, and only in `triage`.
-2. **Can it start?** Skip a unit whose next item does not exist: every open child is blocked or assigned. Name what stops it. An open blocker that is in scope becomes a candidate itself.
-3. **Decisions go to the owner.** An open `Decision`, or an issue labelled `needs-decision`, is never the next item for an agent. List every one in scope under "Waiting on you". Put first the ones that block an open issue, then rank the rest by rules 4 to 8.
+2. **Can it start?** Skip a unit that has no next item: the walk found only closed, assigned, blocked or `Decision` children. Name what stops it. An open blocker that is in scope becomes a candidate itself.
+3. **Decisions go to the owner.** An open `Decision`, or an issue labelled `needs-decision`, is never the next item for an agent. This includes a `Decision` that is the child of an umbrella. List every one in scope under "Waiting on you". Put first the ones that block an open issue, then rank the rest by rules 4 to 8.
 4. **Class.** A before B before C before D.
 5. **Priority.** The highest Priority field value among the unit's open items: `Urgent`, `High`, `Medium`, `Low`, then empty.
 6. **Unblocks the most.** The number of open issues that the unit's open items block, from the dependency links. More comes first.
