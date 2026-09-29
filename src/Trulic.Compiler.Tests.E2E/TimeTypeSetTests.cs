@@ -520,9 +520,10 @@ public class TimeTypeSetTests
     /// <c>Classify</c>'s bare-identifier test is the only guard left.
     /// <para>
     /// Measured: teaching <c>Classify</c> to read a dotted head's last segment
-    /// makes this fixture report TRULIC2105 on a legal program. The sibling
-    /// theory above stays green under the same edit, which is why this row
-    /// exists separately.
+    /// makes this fixture report TRULIC2105 as well. The sibling theory above
+    /// stays green under the same edit, which is why this row exists
+    /// separately. The fixture is not a legal program: the selective list does
+    /// not admit <c>Instant</c>, so TRULIC2002 refuses the call (#1036).
     /// </para>
     /// </summary>
     [Fact]

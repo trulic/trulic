@@ -196,9 +196,11 @@ public static class UndefinedReferenceAnalyzer
     ///   as <see cref="CheckMemberCall"/> judges one. A value of the built-in
     ///   type named like it keeps the static reading
     ///   (<see cref="Binding.BuiltInHeadedQualifiedNames"/>), and so does a
-    ///   value whose declared type declares a variant of that name. A value
-    ///   that shadows a union declaring the variant is a collision, which the
-    ///   capture rules own (TRULIC2104), so it is not reported here.</item>
+    ///   value whose declared type declares a variant of that name. A
+    ///   transition entry parameter that TRULIC2104 reports
+    ///   (<see cref="TransitionAnalyzer.CapturingParameters(ModuleDecl)"/>) is
+    ///   that rule's alone. Any other value that shadows a union is refused
+    ///   here.</item>
     ///   <item>A MODULE qualifier (an import spelling or this module's own path)
     ///   followed by one name is a function call. The call must name a function
     ///   <see cref="ModuleAnalysis.NamesAFunction"/> admits under that
@@ -213,6 +215,8 @@ public static class UndefinedReferenceAnalyzer
     {
         var builtInHeads = Binding.BuiltInHeadedQualifiedNames.Collect(module, analysis);
         var qualifiers = UfcsRewriter.ModuleQualifiers(module);
+        var captured = new HashSet<(string, string)>(
+            TransitionAnalyzer.CapturingParameters(module).Select(p => (p.Name, p.Type.Name)));
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module))
         foreach (var site in Binding.BoundSites.CollectEvaluated(
                      root,
@@ -224,10 +228,11 @@ public static class UndefinedReferenceAnalyzer
             var member = target.Parts[^1];
             if (site.Binders.Contains(head))
             {
+                var typed = site.Scope.TryGetValue(head, out var type);
                 if (builtInHeads.Contains(new(target.Location, target.End, head))
-                    || site.Scope.TryGetValue(head, out var type)
-                        && analysis.VisibleUnionDeclaresVariant(type, member)
-                    || analysis.VisibleUnionDeclaresVariant(head, member))
+                    || typed && analysis.VisibleUnionDeclaresVariant(type!, member)
+                    || typed && root.Scope.TryGetValue(head, out var entryType)
+                        && entryType == type && captured.Contains((head, type!)))
                     continue;
                 CheckMemberCall(member, target.Location, context);
                 continue;
@@ -243,7 +248,8 @@ public static class UndefinedReferenceAnalyzer
                 DiagnosticCodes.UndefinedSymbol,
                 $"'{string.Join(".", target.Parts)}' names no function: '{qualifier}' is a module "
                     + $"qualifier, and the module it names declares no function '{member}' this module "
-                    + "can see. A variant is written after its union.",
+                    + "can see, or the import's list does not name it. A variant is written after its "
+                    + "union.",
                 DiagnosticSeverity.Error,
                 target.Location));
         }

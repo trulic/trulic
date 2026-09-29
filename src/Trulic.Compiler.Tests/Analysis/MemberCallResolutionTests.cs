@@ -76,14 +76,14 @@ public sealed class MemberCallResolutionTests
     // A module qualifier whose module declares no such function, in each
     // spelling of the qualifier.
     [InlineData("v: Blob", "Foo.Missing(\"x\")", "TRULIC2002",
-        "'Foo.Missing' names no function: 'Foo' is a module qualifier, and the module it names declares no function 'Missing' this module can see. A variant is written after its union.")]
+        "'Foo.Missing' names no function: 'Foo' is a module qualifier, and the module it names declares no function 'Missing' this module can see, or the import's list does not name it. A variant is written after its union.")]
     [InlineData("v: Blob", "Test.Lib.Missing(\"x\")", "TRULIC2002",
-        "'Test.Lib.Missing' names no function: 'Test.Lib' is a module qualifier, and the module it names declares no function 'Missing' this module can see. A variant is written after its union.")]
+        "'Test.Lib.Missing' names no function: 'Test.Lib' is a module qualifier, and the module it names declares no function 'Missing' this module can see, or the import's list does not name it. A variant is written after its union.")]
     [InlineData("v: Blob", "Test.App.Missing(v)", "TRULIC2002",
-        "'Test.App.Missing' names no function: 'Test.App' is a module qualifier, and the module it names declares no function 'Missing' this module can see. A variant is written after its union.")]
+        "'Test.App.Missing' names no function: 'Test.App' is a module qualifier, and the module it names declares no function 'Missing' this module can see, or the import's list does not name it. A variant is written after its union.")]
     // A variant after a module qualifier has no lowering (CS0103 before).
     [InlineData("v: Blob", "Foo.Ready(1)", "TRULIC2002",
-        "'Foo.Ready' names no function: 'Foo' is a module qualifier, and the module it names declares no function 'Ready' this module can see. A variant is written after its union.")]
+        "'Foo.Ready' names no function: 'Foo' is a module qualifier, and the module it names declares no function 'Ready' this module can see, or the import's list does not name it. A variant is written after its union.")]
     [InlineData("v: Blob", "Test.App.Twice(v, 1)", "TRULIC2128",
         "'Twice' takes 3 arguments, and this call passes 2.")]
     // A declared function at the wrong argument count, in each call form.
@@ -142,9 +142,89 @@ public sealed class MemberCallResolutionTests
         var diagnostic = Assert.Single(errors);
         Assert.Equal("TRULIC2002", diagnostic.Code);
         Assert.Equal(
-            "'Foo.Hidden' names no function: 'Foo' is a module qualifier, and the module it names declares no function 'Hidden' this module can see. A variant is written after its union.",
+            "'Foo.Hidden' names no function: 'Foo' is a module qualifier, and the module it names declares no function 'Hidden' this module can see, or the import's list does not name it. A variant is written after its union.",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(10, 25), diagnostic.Location);
+    }
+
+    /// <summary>
+    /// A value that shadows a union and calls one of its variants reads the
+    /// value, which has no such member, so it is refused. A pure body and a
+    /// `reject` are both refusals (they were CS1061).
+    /// </summary>
+    [Theory]
+    [InlineData("pure G(Status: Blob): Status\n  verify \"g\" {\n    (Blob { A: 1 }) == Status.Draft\n  }\n{\n  return Status.Ready(1);\n}",
+        "Member call 'Ready' is not a Trulic intrinsic or a known function; did you mean 'head'?", 21)]
+    [InlineData("pure F(E: Blob): Integer\n  rejects E\n  verify \"f\" {\n    (Blob { A: 1 }) rejects E.Bad\n  }\n{\n  reject E.Bad(\"x\");\n}",
+        "Member call 'Bad' is not a Trulic intrinsic or a known function", 22)]
+    public void AValueThatShadowsAUnion_IsRefused(string function, string message, int line)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.Shadow
+
+            shape Blob {
+              A: Integer
+            }
+
+            union Status {
+              Draft
+              Ready(N: Integer)
+            }
+
+            error E {
+              Bad(Why: String)
+            }
+
+            {{function}}
+            """));
+
+        Assert.Equal("TRULIC2002", diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(line, diagnostic.Location.Line);
+    }
+
+    /// <summary>
+    /// A transition entry parameter that captures the block's error channel is
+    /// TRULIC2104's, so the variant it calls is not reported a second time.
+    /// </summary>
+    [Fact]
+    public void ATransitionParameterThatCapturesTheChannel_IsReportedOnce()
+    {
+        var codes = Errors("""
+            module Test.Capture
+
+            error OrderError {
+              BadPay(Amount: Integer)
+            }
+
+            union Status {
+              Confirmed
+              Paid
+            }
+
+            shape Order {
+              Total: Integer
+              Status: Status
+
+              example Draft {
+                Total: 5
+                Status: Status.Confirmed
+              }
+
+              transitions on Status {
+                verify "pay" {
+                  Pay(Order.Draft, 5) is { Status: Status.Paid }
+                }
+
+                Pay(OrderError: Integer) {
+                  Confirmed => Paid
+                    check OrderError >= 0 rejects OrderError.BadPay(OrderError)
+                }
+              }
+            }
+            """).Select(d => d.Code).Where(code => code != "TRULIC3002").ToList();
+
+        Assert.Equal(["TRULIC2104"], codes);
     }
 
     /// <summary>
