@@ -6,11 +6,124 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 public class ProjectionEmitterTests
 {
+    private const string LifecycleProjection = """
+        module Test.P
+
+        union OrderEvent {
+          OrderSubmitted(OrderId: Uuid)
+        }
+
+        shape Dashboard {
+          OrderCount: Integer
+        }
+
+        projection Dashboard handles OrderEvent {
+          init {
+            OrderCount: 0,
+          }
+
+          when OrderSubmitted(evt) {
+            return state with { OrderCount: state.OrderCount + 1 };
+          }
+        }
+        """;
+
+    private const string LifecycleSeed = """
+        module Seed
+
+        union OrderEvent { Started }
+
+        pure Holds(): Boolean
+          verify "holds" { () == true }
+        {
+          return true;
+        }
+        """;
+
     private static string EmitProjection(string source)
     {
         var module = TrulicParser.Parse(source);
         var decl = module.Declarations.OfType<ProjectionDecl>().Single();
         return ProjectionEmitter.Emit(decl);
+    }
+
+    [Theory]
+    [InlineData("domain")]
+    [InlineData("manifest")]
+    public void StandaloneProjection_IsIndependentOfPriorTopLevelEmission(string priorEmitter)
+    {
+        var seed = TrulicParser.Parse(LifecycleSeed);
+        AssertStandaloneProjectionUnaffected(() =>
+        {
+            _ = priorEmitter == "domain"
+                ? CSharpEmitter.Emit(seed).ToList()
+                : ManifestEmitter.Emit(seed).ToList();
+        });
+    }
+
+    [Theory]
+    [InlineData("domain")]
+    [InlineData("manifest")]
+    public void DisposingTopLevelEmissionEarly_ReleasesItsContext(string priorEmitter)
+    {
+        var seed = TrulicParser.Parse(LifecycleSeed);
+        AssertStandaloneProjectionUnaffected(() =>
+        {
+            var pending = priorEmitter == "domain"
+                ? CSharpEmitter.Emit(seed)
+                : ManifestEmitter.Emit(seed);
+            Assert.True(ExpressionEmitter.RegistriesCleared);
+            Assert.True(CommonEmitter.EmissionContextCleared);
+            using var iterator = pending.GetEnumerator();
+            Assert.True(iterator.MoveNext());
+        });
+    }
+
+    [Fact]
+    public void ExceptionalTopLevelEmission_ReleasesItsContext()
+    {
+        var seed = TrulicParser.Parse(LifecycleSeed);
+        AssertStandaloneProjectionUnaffected(() =>
+        {
+            using var iterator = CommonEmitter
+                .EnumerateWithOwnedContext(FailingEmission(seed))
+                .GetEnumerator();
+            Assert.True(iterator.MoveNext());
+            Assert.Throws<InvalidOperationException>(() => iterator.MoveNext());
+        });
+    }
+
+    private static IEnumerable<int> FailingEmission(ModuleDecl seed)
+    {
+        CommonEmitter.SetTypeAnalysis(
+            Trulic.Compiler.Analysis.ModuleAnalysis.Build(seed, [seed]),
+            new Dictionary<string, string>(StringComparer.Ordinal) { [seed.Name] = seed.Name },
+            qualifyCurrentModuleTypes: true);
+        ExpressionEmitter.SetConstructFieldTypes(
+            new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal));
+        yield return 0;
+        throw new InvalidOperationException("test emission failure");
+    }
+
+    private static void AssertStandaloneProjectionUnaffected(Action priorEmission)
+    {
+        ExpressionEmitter.ClearRegistries();
+        CommonEmitter.ClearEmissionContext();
+        try
+        {
+            var expected = EmitProjection(LifecycleProjection);
+            priorEmission();
+            var actual = EmitProjection(LifecycleProjection);
+
+            Assert.Equal(expected, actual);
+            Assert.True(ExpressionEmitter.RegistriesCleared);
+            Assert.True(CommonEmitter.EmissionContextCleared);
+        }
+        finally
+        {
+            ExpressionEmitter.ClearRegistries();
+            CommonEmitter.ClearEmissionContext();
+        }
     }
 
     [Fact]

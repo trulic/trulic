@@ -702,15 +702,18 @@ public static class ExpressionEmitter
     }
 
     /// <summary>
-    /// Clears the ThreadStatic construct-field and variant registries, releasing
-    /// the module AST they hold. Called by <see cref="CodeGenPipeline.EmitProject"/>
-    /// once a whole-project emit finishes — the registries are a cross-<c>Emit</c>
-    /// resource owned by the pipeline, so it clears them after the last emit
-    /// rather than any single (lazy, interleaved) emitter iterator doing so.
+    /// Clears the module-scoped thread-static registries, releasing the module
+    /// AST and bound-site maps they hold. Each top-level emitter owns one
+    /// enumeration; <see cref="CodeGenPipeline.EmitProject"/> also clears them
+    /// after the complete project as a final lifecycle guard.
     /// </summary>
     public static void ClearRegistries()
     {
         _constructFieldTypes = null;
+        _literalOperandTypes = null;
+        _literalSpellings = null;
+        _temporalMembers = null;
+        _temporalRejects = null;
         _variantFactories = null;
         _variantCalls = null;
         _ambiguousBareVariantNames = null;
@@ -728,15 +731,40 @@ public static class ExpressionEmitter
         _valueHeadedQualifiedNames = null;
         _bytesMembers = null;
         _intrinsicOperations = null;
+        _numericListElementTargets = null;
         _boundTypeNamespaces = null;
+        _namesOwnedInCSharp = null;
         _liftableAliases = null;
     }
 
-    /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
+    /// <summary>Test hook: true when every module-scoped registry is cleared.</summary>
     internal static bool RegistriesCleared =>
         _constructFieldTypes is null
+        && _literalOperandTypes is null
+        && _literalSpellings is null
+        && _temporalMembers is null
+        && _temporalRejects is null
         && _variantFactories is null
-        && _variantOwnerCSharpNames is null;
+        && _variantCalls is null
+        && _ambiguousBareVariantNames is null
+        && _importedTypesByQualifier is null
+        && _calleeCapabilities is null
+        && _enclosingCapabilities is null
+        && _calleeParams is null
+        && _visibleRejects is null
+        && _emittingDomains is null
+        && _calleeParamsFromBuild is null
+        && _aliasBases is null
+        && _aliasConstructorNames is null
+        && _declaredTypeNames is null
+        && _variantOwnerCSharpNames is null
+        && _valueHeadedQualifiedNames is null
+        && _bytesMembers is null
+        && _intrinsicOperations is null
+        && _numericListElementTargets is null
+        && _boundTypeNamespaces is null
+        && _namesOwnedInCSharp is null
+        && _liftableAliases is null;
 
     /// <summary>The declared type of <paramref name="fieldName"/> on the
     /// visible shape/entity <paramref name="typeName"/>, or <c>null</c>.</summary>

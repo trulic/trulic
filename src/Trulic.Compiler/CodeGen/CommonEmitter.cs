@@ -51,6 +51,24 @@ public static class CommonEmitter
         _namesOwnedInCSharp is null;
 
     /// <summary>
+    /// Enumerates one top-level emitter and releases every module-scoped
+    /// thread-static registry when enumeration completes or is disposed.
+    /// </summary>
+    internal static IEnumerable<T> EnumerateWithOwnedContext<T>(IEnumerable<T> source)
+    {
+        try
+        {
+            foreach (var item in source)
+                yield return item;
+        }
+        finally
+        {
+            ExpressionEmitter.ClearRegistries();
+            ClearEmissionContext();
+        }
+    }
+
+    /// <summary>
     /// Attribute stamped on every emitted type so IL-level coverage tools
     /// (dotnet-coverage, coverlet, VS) leave generated code out of an
     /// adopter's line/branch denominators. Coverage of the *logic* is

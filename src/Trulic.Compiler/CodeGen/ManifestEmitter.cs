@@ -92,7 +92,17 @@ public static class ManifestEmitter
         string sourceFile = "",
         TrulicProjectConfig? config = null,
         IReadOnlyDictionary<string, ulong>? precomputedTargetHashes = null,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
+        CommonEmitter.EnumerateWithOwnedContext(EmitCore(
+            module, importedModules, sourceFile, config, precomputedTargetHashes, calleeEmits));
+
+    private static IEnumerable<(string HintName, string SourceText)> EmitCore(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules,
+        string sourceFile,
+        TrulicProjectConfig? config,
+        IReadOnlyDictionary<string, ulong>? precomputedTargetHashes,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
     {
         // The rewrite scope is the IMPORT CLOSURE, not this module alone.
         // Every other index below is built from `importedModules`, and the
