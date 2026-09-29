@@ -135,6 +135,23 @@ public class AliasCycleTests
     }
 
     [Fact]
+    public void AliasNamedAfterABuiltIn_IsLeftToTheReservedNameRule()
+    {
+        // `Integer` binds to the alias itself, so the chain is a cycle as
+        // bound; TRULIC2003 is the one report for that declaration.
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Probe.Reserved
+
+            type Integer: Integer
+            """)]);
+
+        Assert.Equal(
+            [DiagnosticCodes.DuplicateDeclaration],
+            result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Code).ToArray());
+    }
+
+    [Fact]
     public void AcyclicChains_AreSilent()
     {
         // A three-hop chain, two aliases over one base, and an alias over a

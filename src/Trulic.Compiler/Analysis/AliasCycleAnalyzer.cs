@@ -9,6 +9,8 @@ namespace Trulic.Compiler.Analysis;
 /// Refuses a type alias chain that never ends (#968, TRULIC2127). The cycle is
 /// found by <see cref="ModuleAnalysis.AliasCycleThrough"/>, the bound alias walk
 /// every other alias consumer reads, and is reported once at each alias on it.
+/// An alias named after a built-in type binds its base to itself; TRULIC2003
+/// already refuses that name, so this rule stays silent on it.
 /// </summary>
 internal static class AliasCycleAnalyzer
 {
@@ -16,7 +18,8 @@ internal static class AliasCycleAnalyzer
     {
         foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
         {
-            if (analysis.AliasCycleThrough(alias) is not { } cycle)
+            if (SymbolTable.IsBuiltInTypeName(alias.Name, includeErrorTypes: true)
+                || analysis.AliasCycleThrough(alias) is not { } cycle)
                 continue;
             var path = string.Join(" → ", cycle.Select(hop => hop.Type.Name));
             yield return new Diagnostic(
