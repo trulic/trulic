@@ -94,12 +94,12 @@ public sealed record BranchSite(int Id, BranchKind Kind, SourceLocation Location
 /// trace-hash count could never satisfy the analyzer's required count —
 /// <see cref="AchievableDistinctTraces"/> is the count side of that contract.
 /// <para>
-/// Traversal walks every container expression (binary operators, calls,
-/// constructors, with-updates, lists, indexers, etc.) so a <c>match</c>
-/// or <c>table</c> nested inside <c>Some(match …)</c>, <c>f(match …)</c>,
-/// or <c>arr[match …]</c> is correctly counted. <see cref="LambdaExpr"/>
-/// bodies are deliberately NOT walked — their branches belong to the
-/// callee scope (modular-reasoning argument, #42 grilling Q5).
+/// Every node that is not a decision point is walked through
+/// <see cref="AstWalk.EvaluatedChildren"/>, so a <c>match</c> or
+/// <c>table</c> nested in any evaluated position counts, a
+/// <see cref="LambdaExpr"/> body included (#659): the emitter records its
+/// branches inline in the function's trace. Pattern positions are binders
+/// and never hold a site. A callee's body is not walked (#42 grilling Q5).
 /// </para>
 /// </summary>
 public static class BranchSites
@@ -114,7 +114,7 @@ public static class BranchSites
         if (func.Body is null) yield break;
 
         var collected = new List<BranchSite>();
-        CollectFromBlock(func.Body, collected);
+        CollectFromNode(func.Body, collected);
 
         for (int i = 0; i < collected.Count; i++)
         {
@@ -138,10 +138,9 @@ public static class BranchSites
     /// <list type="bullet">
     ///   <item>It can <i>undercount</i>. A guarded arm whose pattern is not
     ///   total also has a pattern-miss path, which records the arm without any
-    ///   guard outcome — a real fingerprint counted here as none. Branches
-    ///   inside a <see cref="LambdaExpr"/> body are excluded from the walk (a
-    ///   callee-scope decision, #42 grilling Q5) yet still record at runtime
-    ///   when the lambda runs inline.</item>
+    ///   guard outcome — a real fingerprint counted here as none. A
+    ///   <see cref="LambdaExpr"/> body is counted as one invocation, but a row
+    ///   whose list holds several elements records it once per element.</item>
     ///   <item>It can <i>overcount</i>. Statements in a block multiply, so a
     ///   body of early-return <c>if</c>s is credited combinations that its
     ///   control flow makes mutually exclusive. Reachability of an individual
@@ -159,7 +158,7 @@ public static class BranchSites
     {
         if (func is null) throw new System.ArgumentNullException(nameof(func));
         if (func.Body is null) return 1;
-        return (int)PathsInBlock(func.Body);
+        return (int)Paths(func.Body);
     }
 
     // Path counts multiply, so a pathological body could overflow; saturate at
@@ -172,16 +171,6 @@ public static class BranchSites
 
     private static long Add(long a, long b) => a + b > PathCap ? PathCap : a + b;
 
-    private static long PathsInBlock(Block block)
-    {
-        long paths = 1;
-        foreach (var stmt in block.Statements)
-            paths = Mul(paths, Paths(stmt));
-        if (block.TrailingExpr is not null)
-            paths = Mul(paths, Paths(block.TrailingExpr));
-        return paths;
-    }
-
     private static long Paths(AstNode node)
     {
         switch (node)
@@ -189,8 +178,8 @@ public static class BranchSites
             case IfStatement ifStmt:
                 return Mul(
                     Paths(ifStmt.Condition),
-                    Add(PathsInBlock(ifStmt.ThenBlock),
-                        ifStmt.ElseBlock is null ? 1 : PathsInBlock(ifStmt.ElseBlock)));
+                    Add(Paths(ifStmt.ThenBlock),
+                        ifStmt.ElseBlock is null ? 1 : Paths(ifStmt.ElseBlock)));
 
             case IfExpr ifExpr:
                 return Mul(
@@ -209,12 +198,9 @@ public static class BranchSites
                     rows = Add(rows, Paths(row.Result));
                 return Mul(inputs, rows);
 
-            case Block block:
-                return PathsInBlock(block);
-
             default:
                 long product = 1;
-                foreach (var child in BranchChildren(node))
+                foreach (var child in AstWalk.EvaluatedChildren(node))
                     product = Mul(product, Paths(child));
                 return product;
         }
@@ -273,14 +259,6 @@ public static class BranchSites
         return (nested, nested);
     }
 
-    private static void CollectFromBlock(Block block, List<BranchSite> sites)
-    {
-        foreach (var stmt in block.Statements)
-            CollectFromNode(stmt, sites);
-        if (block.TrailingExpr is not null)
-            CollectFromNode(block.TrailingExpr, sites);
-    }
-
     private static void CollectFromNode(AstNode node, List<BranchSite> sites)
     {
         switch (node)
@@ -288,14 +266,11 @@ public static class BranchSites
             case IfStatement ifStmt:
                 sites.Add(new BranchSite(0, BranchKind.If, ifStmt.Location));
                 CollectFromCondition(ifStmt.Condition, sites);
-                CollectFromBlock(ifStmt.ThenBlock, sites);
+                CollectFromNode(ifStmt.ThenBlock, sites);
+                // An else-if is a single IfStatement inside the else block, so
+                // walking the block yields its If site; a plain else adds none.
                 if (ifStmt.ElseBlock is not null)
-                {
-                    // else-if is a single IfStatement inside the else block;
-                    // recursing through CollectFromBlock handles both else-if
-                    // (which yields another If site) and plain else (no site).
-                    CollectFromBlock(ifStmt.ElseBlock, sites);
-                }
+                    CollectFromNode(ifStmt.ElseBlock, sites);
                 break;
 
             case IfExpr ifExpr:
@@ -342,118 +317,10 @@ public static class BranchSites
                 }
                 break;
 
-            case Block block:
-                CollectFromBlock(block, sites);
-                break;
-
             default:
-                // Statement wrappers and container expressions: recurse, but
-                // introduce no sites of their own.
-                foreach (var child in BranchChildren(node))
+                // Every other node introduces no site of its own.
+                foreach (var child in AstWalk.EvaluatedChildren(node))
                     CollectFromNode(child, sites);
-                break;
-        }
-    }
-
-    /// <summary>
-    /// The children a branch walk descends into for every node that is not
-    /// itself a decision point. Shared by the site collector and the
-    /// achievable-trace counter so the two cannot disagree about what a
-    /// container contains.
-    /// <para>
-    /// <see cref="LambdaExpr"/> bodies and callee bodies are deliberately
-    /// absent — branches inside them belong to the callee's scope, not the
-    /// lexical caller (#42 grilling Q5). A <c>CallExpr</c>'s arguments are the
-    /// caller's own expressions and are walked. Literals, identifiers,
-    /// qualified identifiers and <c>NoneExpr</c> have no children that could
-    /// carry branch sites.
-    /// </para>
-    /// </summary>
-    private static IEnumerable<AstNode> BranchChildren(AstNode node)
-    {
-        switch (node)
-        {
-            case LetStatement let:
-                yield return let.Value;
-                break;
-
-            case ReturnStatement ret:
-                yield return ret.Value;
-                break;
-
-            case RejectStatement rej:
-                yield return rej.Error;
-                break;
-
-            case EmitStatement emit:
-                yield return emit.Event;
-                break;
-
-            case ExprStatement expr:
-                yield return expr.Expression;
-                break;
-
-            case BinaryExpr bin:
-                // `&&` / `||` outside an if/while condition or arm guard do
-                // NOT add a branch site (TCC scopes boolean-short-circuit
-                // counting to conditions). Operands may still contain
-                // nested match / table / if-expressions.
-                yield return bin.Left;
-                yield return bin.Right;
-                break;
-
-            case UnaryExpr unary:
-                yield return unary.Operand;
-                break;
-
-            case CallExpr call:
-                yield return call.Target;
-                foreach (var arg in call.Arguments)
-                    yield return arg;
-                break;
-
-            case MemberAccessExpr m:
-                yield return m.Object;
-                break;
-
-            case IndexExpr ix:
-                yield return ix.Collection;
-                yield return ix.Index;
-                break;
-
-            case WithExpr with:
-                yield return with.Base;
-                foreach (var a in with.Assignments)
-                    yield return a;
-                break;
-
-            case FieldAssignment fa:
-                yield return fa.Value;
-                break;
-
-            case IndexedFieldAssignment ifa:
-                foreach (var seg in ifa.Segments)
-                    if (seg.Index is not null) yield return seg.Index;
-                yield return ifa.Value;
-                break;
-
-            case ConstructExpr ce:
-                foreach (var a in ce.Assignments)
-                    yield return a;
-                break;
-
-            case SomeExpr some:
-                yield return some.Value;
-                break;
-
-            case ListExpr list:
-                foreach (var el in list.Elements)
-                    yield return el;
-                break;
-
-            case RoundedDivisionExpr rd:
-                yield return rd.Left;
-                yield return rd.Right;
                 break;
         }
     }

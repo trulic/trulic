@@ -9,8 +9,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// `RequiredTracesAreDetermined` and `RequiredDistinctTraces` must answer over
-/// the SAME nodes. The count reads `MatchArmSubsumption.LiveArms` and does not
-/// recurse into `LambdaExpr.Body`; a determinability walk that visits more than
+/// the SAME nodes. The count reads `MatchArmSubsumption.LiveArms`, so it skips
+/// the arms that list drops; a determinability walk that visits more than
 /// that reports a function undetermined because of a match whose typing the
 /// count never consulted — and the caller then SKIPS a coverage obligation on a
 /// legal program whose requirement was exactly computable.
@@ -69,29 +69,29 @@ public class DeterminabilityScopeTests
     }
 
     /// <summary>
-    /// The same asymmetry through a lambda. `ComputeNodeComplexity` deliberately
-    /// does not recurse into `LambdaExpr.Body` (branches belong to the lambda's
-    /// own scope), so a match in there contributes nothing to the count and
-    /// cannot make it undetermined either.
+    /// A lambda body is a counted position (#659): the count enters
+    /// <c>LambdaExpr.Body</c>, so an undetermined closure there makes the
+    /// requirement undetermined, exactly as it does outside the lambda.
     /// </summary>
     [Fact]
-    public void AnUndeterminedClosureInALambdaBody_LeavesTheRequirementDetermined()
+    public void AnUndeterminedClosureInALambdaBody_LeavesTheRequirementUndetermined()
     {
         var func = Rewritten(
             "module Probe.App\n\nimport Probe.Mid { Flag }\n\n"
-            + "pure Pick(xs: List<Integer>, f: Flag): List<Integer>\n"
-            + "  verify \"row 1\" {\n    ([1], true) == [1]\n  }\n"
+            + "pure Pick(xs: List<Integer>, f: Flag, p: Boolean): List<Integer>\n"
+            + "  verify \"row 1\" {\n    ([1], true, false) == [1]\n  }\n"
             + "{\n"
             + "  return xs.map(x => match f {\n"
             + "    true => x\n"
             + "    false => x\n"
+            + "    _ when p => 3\n"
             + "  });\n"
             + "}\n",
             "Pick");
 
-        Assert.True(ComplexityAnalyzer.RequiredTracesAreDetermined(func),
-            "ComputeNodeComplexity does not recurse into a lambda body, so a match in there is "
-            + "not part of the count and must not be able to suppress the check.");
+        Assert.False(ComplexityAnalyzer.RequiredTracesAreDetermined(func),
+            "The count enters the lambda body, so the arm count there turns on the subject's "
+            + "unanswerable Boolean typing, as it does in the counted position outside a lambda.");
     }
 
     /// <summary>
@@ -172,9 +172,9 @@ public class DeterminabilityScopeTests
                 + "{\n  return match n {\n    _ => 0\n    1 => match f {\n"
                 + "      true => 1\n      false => 2\n    }\n  };\n}\n",
             "lambda" =>
-                "pure Pick(xs: List<Integer>, f: Flag): List<Integer>\n"
-                + "  verify \"row 1\" {\n    ([1], true) == [1]\n  }\n"
-                + "{\n  return xs.map(x => match f {\n    true => x\n    false => x\n  });\n}\n",
+                "pure Pick(xs: List<Integer>, f: Flag, p: Boolean): List<Integer>\n"
+                + "  verify \"row 1\" {\n    ([1], true, false) == [1]\n  }\n"
+                + "{\n  return xs.map(x => match f {\n    true => x\n    false => x\n    _ when p => 3\n  });\n}\n",
             _ =>
                 "pure Pick(f: Flag, p: Boolean): Integer\n"
                 + "  verify \"row 1\" {\n    (true, false) == 1\n  }\n"
