@@ -99,7 +99,9 @@ public static class UndefinedReferenceAnalyzer
             module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics,
             CodeGen.EmitContext.Build(allModules));
 
-        RefuseBareBuiltInCalls(module, allModules, context);
+        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
+        RefuseBareBuiltInCalls(module, analysis, context);
+        RefuseUnansweredQualifiedCalls(module, analysis, context);
 
         // The verify rows, `example` values and `@Tag(…)` arguments an emitter
         // lowers (#616, #600). An unresolvable name reaches Roslyn from here
@@ -156,10 +158,9 @@ public static class UndefinedReferenceAnalyzer
     /// </summary>
     private static void RefuseBareBuiltInCalls(
         ModuleDecl module,
-        IReadOnlyList<ModuleDecl> allModules,
+        ModuleAnalysis analysis,
         Context context)
     {
-        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
         var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module)
             .Concat(Binding.ExpressionRootEnumerator.ClaimRoots(module).Select(entry => entry.Root));
         foreach (var root in roots)
@@ -183,6 +184,72 @@ public static class UndefinedReferenceAnalyzer
             context.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UndefinedSymbol,
                 $"'{target.Name}' is a built-in type, not a function or constructor",
+                DiagnosticSeverity.Error,
+                target.Location));
+        }
+    }
+
+    /// <summary>
+    /// Refuses a call written on a qualified name that nothing answers (#1036).
+    /// <list type="bullet">
+    ///   <item>A VALUE head (<c>Blobby.FromHex(…)</c>) is a member call, judged
+    ///   as <see cref="CheckMemberCall"/> judges one. A value of the built-in
+    ///   type named like it keeps the static reading
+    ///   (<see cref="Binding.BuiltInHeadedQualifiedNames"/>), and so does a
+    ///   value whose declared type declares a variant of that name. A
+    ///   transition entry parameter that TRULIC2104 reports
+    ///   (<see cref="TransitionAnalyzer.CapturingParameters(ModuleDecl)"/>) is
+    ///   that rule's alone. Any other value that shadows a union is refused
+    ///   here.</item>
+    ///   <item>A MODULE qualifier (an import spelling or this module's own path)
+    ///   followed by one name is a function call. The call must name a function
+    ///   <see cref="ModuleAnalysis.NamesAFunction"/> admits under that
+    ///   spelling, which reads the import's selective list. A variant or an
+    ///   alias written after a module qualifier has no lowering (CS0103, and
+    ///   CS1955 for an alias, #692), so it is refused too.</item>
+    /// </list>
+    /// The argument count is <see cref="CallArityAnalyzer"/>'s.
+    /// </summary>
+    private static void RefuseUnansweredQualifiedCalls(
+        ModuleDecl module, ModuleAnalysis analysis, Context context)
+    {
+        var builtInHeads = Binding.BuiltInHeadedQualifiedNames.Collect(module, analysis);
+        var qualifiers = UfcsRewriter.ModuleQualifiers(module);
+        var captured = new HashSet<(string, string)>(
+            TransitionAnalyzer.CapturingParameters(module).Select(p => (p.Name, p.Type.Name)));
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var site in Binding.BoundSites.CollectEvaluated(
+                     root,
+                     analysis,
+                     static node => node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } }))
+        {
+            var target = (QualifiedIdentifierExpr)((CallExpr)site.Node).Target;
+            var head = target.Parts[0];
+            var member = target.Parts[^1];
+            if (site.Binders.Contains(head))
+            {
+                var typed = site.Scope.TryGetValue(head, out var type);
+                if (builtInHeads.Contains(new(target.Location, target.End, head))
+                    || typed && analysis.VisibleUnionDeclaresVariant(type!, member)
+                    || typed && root.Scope.TryGetValue(head, out var entryType)
+                        && entryType == type && captured.Contains((head, type!)))
+                    continue;
+                CheckMemberCall(member, target.Location, context);
+                continue;
+            }
+
+            var qualifier = string.Join(".", target.Parts.Take(target.Parts.Count - 1));
+            if (!qualifiers.Contains(qualifier)
+                || context.IsTypeName(head)
+                || analysis.NamesAFunction(target))
+                continue;
+
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UndefinedSymbol,
+                $"'{string.Join(".", target.Parts)}' names no function: '{qualifier}' is a module "
+                    + $"qualifier, and the module it names declares no function '{member}' this module "
+                    + "can see, or the import's list does not name it. A variant is written after its "
+                    + "union.",
                 DiagnosticSeverity.Error,
                 target.Location));
         }
@@ -1016,16 +1083,19 @@ public static class UndefinedReferenceAnalyzer
             target.Location));
     }
 
-    private static void CheckMemberCall(MemberAccessExpr member, Context context)
+    private static void CheckMemberCall(MemberAccessExpr member, Context context) =>
+        CheckMemberCall(member.MemberName, member.Location, context);
+
+    private static void CheckMemberCall(string memberName, SourceLocation location, Context context)
     {
         // Intrinsic member calls and UFCS calls to known functions (which may
         // stay member-shaped when the receiver type can't be inferred) are the
         // two legitimate member-call forms.
-        if (IntrinsicMemberCalls.IsReserved(member.MemberName) || context.IsFunction(member.MemberName))
+        if (IntrinsicMemberCalls.IsReserved(memberName) || context.IsFunction(memberName))
             return;
 
         string? suggestion;
-        if (LinqSynonyms.TryGetValue(member.MemberName, out var synonym))
+        if (LinqSynonyms.TryGetValue(memberName, out var synonym))
         {
             suggestion = synonym;
         }
@@ -1033,16 +1103,16 @@ public static class UndefinedReferenceAnalyzer
         {
             var candidates = new List<string>(IntrinsicMemberCalls.All);
             candidates.AddRange(context.FunctionNames);
-            suggestion = Suggestions.ClosestKeyword(member.MemberName, candidates);
+            suggestion = Suggestions.ClosestKeyword(memberName, candidates);
         }
 
         context.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UndefinedSymbol,
             suggestion is null
-                ? $"Member call '{member.MemberName}' is not a Trulic intrinsic or a known function"
-                : $"Member call '{member.MemberName}' is not a Trulic intrinsic or a known function; did you mean '{suggestion}'?",
+                ? $"Member call '{memberName}' is not a Trulic intrinsic or a known function"
+                : $"Member call '{memberName}' is not a Trulic intrinsic or a known function; did you mean '{suggestion}'?",
             DiagnosticSeverity.Error,
-            member.Location));
+            location));
     }
 
     /// <summary>

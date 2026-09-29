@@ -6,11 +6,9 @@
 # What a fix for each issue retires. Counts are derived from the rows below,
 # so this legend cannot claim a coverage the rows do not have.
 #   #629    3 cells  an alias-qualified variant value emits no member
-#   #810   38 cells  an intrinsic lowers on a receiver that has no such member
+#   #810    2 cells  an intrinsic lowers on a receiver that has no such member
 #   #822    5 cells  a tag names no C# type and stands in a type position
 #   #823    3 cells  a zero-arity intrinsic does not lower when the receiver path's root is a declaration name
-#   #830    1 cells  the emitter writes a member name that is a C# keyword, so the file does not parse
-#   #834   26 cells  an argument-taking intrinsic written without parentheses lowers as a host member access
 #
 # The legend's own `#810 N cells` line is the count; it is derived from the rows
 # and no sentence here restates it.
@@ -20,82 +18,19 @@
 # the parenless form of a time member, which TemporalMemberAnalyzer never saw
 # because it takes calls only.
 #
-# What is left under #810 is ONE axis: member/*/constructor-path. The receiver is
-# a path rooted in a declaration name, which the binder does not type, so the
-# rule declines and the emitter's fallthrough answers. #810's own second comment
-# names that root as the discriminator.
+# The call-form rule (TRULIC2120, #834) took the parenless spelling of every
+# argument-taking member off this list, on every receiver shape, because the call
+# form is syntactic.
 #
-# The member/{contains,split,toLower,toUpper}/* rows are a String receiver's own
-# members, red in the parenless spelling only, and they are #834's rather than
-# #810's: each takes an argument, so parenless it names no complete operation and
-# reaches the emitter's fallthrough on a receiver that DOES carry it.
-member/add/constructor-path | invariant-violation [CS1061] | #810
-member/all/bound-value | invariant-violation [CS1061] | #834
-member/all/call-result | invariant-violation [CS1061] | #834
-member/all/constructor-path | invariant-violation [CS1061] | #810
-member/any/bound-value | invariant-violation [CS1061] | #834
-member/any/call-result | invariant-violation [CS1061] | #834
-member/any/constructor-path | invariant-violation [CS1061] | #810
-member/at/constructor-path | invariant-violation [CS1061] | #810
-member/atEarlier/constructor-path | invariant-violation [CS1061] | #810
-member/atLater/constructor-path | invariant-violation [CS1061] | #810
-member/calendarDurationUntil/constructor-path | invariant-violation [CS1061] | #810
-member/contains/bound-value | invariant-violation [CS1061] | #810
-member/contains/call-result | invariant-violation [CS1061] | #810
-member/contains/constructor-path | invariant-violation [CS1061] | #810
-member/containsKey/constructor-path | invariant-violation [CS1061] | #810
-member/daysUntil/constructor-path | invariant-violation [CS1061] | #810
-member/drop/bound-value | invariant-violation [CS1061] | #834
-member/drop/call-result | invariant-violation [CS1061] | #834
-member/drop/constructor-path | invariant-violation [CS1061] | #810
-member/every/bound-value | invariant-violation [CS1061] | #834
-member/every/call-result | invariant-violation [CS1061] | #834
-member/every/constructor-path | invariant-violation [CS1061] | #810
-member/exists/bound-value | invariant-violation [CS1061] | #834
-member/exists/call-result | invariant-violation [CS1061] | #834
-member/exists/constructor-path | invariant-violation [CS1061] | #810
-member/filter/bound-value | invariant-violation [CS1061] | #834
-member/filter/call-result | invariant-violation [CS1061] | #834
-member/filter/constructor-path | invariant-violation [CS1061] | #810
+# What is left under #810 is ONE axis: member/*/constructor-path for a zero-arity
+# member the String receiver does not carry. The receiver is a path rooted in a
+# declaration name, which the binder does not type, so TRULIC2122 declines and
+# the emitter's fallthrough answers. #810's own second comment names that root as
+# the discriminator.
 member/firstOrNone/constructor-path | invariant-violation [CS1061] | #823
-member/fold/bound-value | invariant-violation [CS1061] | #834
-member/fold/call-result | invariant-violation [CS1061] | #834
-member/fold/constructor-path | invariant-violation [CS1061] | #810
-member/forall/bound-value | invariant-violation [CS1061] | #834
-member/forall/call-result | invariant-violation [CS1061] | #834
-member/forall/constructor-path | invariant-violation [CS1061] | #810
-member/get/constructor-path | invariant-violation [CS1061] | #810
 member/head/constructor-path | invariant-violation [CS1061] | #823
-member/in/constructor-path | invariant-violation [CS1001, CS1003] | #830
 member/keys/constructor-path | invariant-violation [CS1061] | #810
-member/map/bound-value | invariant-violation [CS1061] | #834
-member/map/call-result | invariant-violation [CS1061] | #834
-member/map/constructor-path | invariant-violation [CS1061] | #810
-member/plus/constructor-path | invariant-violation [CS1061] | #810
-member/plusClamping/constructor-path | invariant-violation [CS1061] | #810
-member/reduce/bound-value | invariant-violation [CS1061] | #834
-member/reduce/call-result | invariant-violation [CS1061] | #834
-member/reduce/constructor-path | invariant-violation [CS1061] | #810
 member/reverse/constructor-path | invariant-violation [CS1061] | #823
-member/set/constructor-path | invariant-violation [CS1061] | #810
-member/some/bound-value | invariant-violation [CS1061] | #834
-member/some/call-result | invariant-violation [CS1061] | #834
-member/some/constructor-path | invariant-violation [CS1061] | #810
-member/sort/bound-value | invariant-violation [CS1061] | #834
-member/sort/call-result | invariant-violation [CS1061] | #834
-member/sort/constructor-path | invariant-violation [CS1061] | #810
-member/split/bound-value | invariant-violation [CS1061] | #810
-member/split/call-result | invariant-violation [CS1061] | #810
-member/split/constructor-path | invariant-violation [CS1061] | #810
-member/take/bound-value | invariant-violation [CS1061] | #834
-member/take/call-result | invariant-violation [CS1061] | #834
-member/take/constructor-path | invariant-violation [CS1061] | #810
-member/toLower/bound-value | invariant-violation [CS1061] | #810
-member/toLower/call-result | invariant-violation [CS1061] | #810
-member/toLower/constructor-path | invariant-violation [CS1061] | #810
-member/toUpper/bound-value | invariant-violation [CS1061] | #810
-member/toUpper/call-result | invariant-violation [CS1061] | #810
-member/toUpper/constructor-path | invariant-violation [CS1061] | #810
 member/values/constructor-path | invariant-violation [CS1061] | #810
 position/tag/container-element | invariant-violation [CS0246] | #822
 position/tag/field | invariant-violation [CS0246] | #822

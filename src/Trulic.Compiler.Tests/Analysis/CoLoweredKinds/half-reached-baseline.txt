@@ -16,6 +16,7 @@ BytesConstructorAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr 
 BytesConstructorAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
 BytesConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
 BytesReceiverAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
+CallArityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 CallCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 ComparisonOperatorAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 ComplexityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690

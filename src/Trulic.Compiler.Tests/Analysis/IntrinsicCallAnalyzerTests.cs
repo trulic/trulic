@@ -816,6 +816,134 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(1, diagnostic.Length);
     }
 
+    // -------------------------------------------------------------------------
+    // A parenless spelling of an intrinsic that takes an argument names no
+    // complete operation (#834, #830). The refusal names the member and what
+    // it takes. Every receiver shape is refused, because the call form is
+    // syntactic.
+    // -------------------------------------------------------------------------
+
+    private const string ParenlessFixture = """
+        module Test.Parenless
+
+        shape Subject {
+          Label: String
+
+          example Sample { Label: "abc" }
+        }
+
+        pure Use(xs: List<Integer>, a: Date, at: Instant, s: String, m: Map<String, Integer>): String
+          verify "smoke" {
+            ([1], Date("2026-01-01"), Instant("2026-01-01T00:00:00Z"), "abc", Map<String, Integer> {}) == "ok"
+          }
+        {
+          let x = {EXPRESSION};
+          return "ok";
+        }
+        """;
+
+    [Theory]
+    [InlineData("xs.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
+    [InlineData("xs.map", "`map` must be called with parentheses: it takes 1 argument, such as `map(e => e)`.")]
+    [InlineData("xs.fold", "`fold` must be called with parentheses: it takes 2 arguments, such as `fold(0, acc => e => acc)`.")]
+    [InlineData("a.daysUntil", "`daysUntil` must be called with parentheses: it takes a `Date`.")]
+    [InlineData("at.in", "`in` must be called with parentheses: it takes a `Zone`.")]
+    [InlineData("s.split", "`split` must be called with parentheses: it takes 1 argument, such as `split(\",\")`.")]
+    [InlineData("s.toLower", "`toLower` must be called with parentheses: it takes 1 argument, such as `toLower(Locale.Invariant)`.")]
+    [InlineData("m.containsKey", "`containsKey` must be called with parentheses: it takes 1 argument, such as `containsKey(\"a\")`.")]
+    [InlineData("Subject.Sample.Label.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
+    [InlineData("Subject.Sample.Label.in", "`in` must be called with parentheses: it takes a `Zone`.")]
+    [InlineData("xs.take.length", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
+    public void AParenlessIntrinsicThatTakesAnArgument_IsRefused(string expression, string message)
+    {
+        var diagnostic = Assert.Single(Errors(ParenlessFixture.Replace("{EXPRESSION}", expression)));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(14, 11), diagnostic.Location);
+    }
+
+    [Theory]
+    [InlineData("xs.head")]
+    [InlineData("xs.firstOrNone")]
+    [InlineData("xs.length")]
+    [InlineData("xs.reverse")]
+    [InlineData("xs.text")]
+    [InlineData("s.text")]
+    [InlineData("m.keys")]
+    [InlineData("m.values")]
+    [InlineData("xs.take(1)")]
+    [InlineData("xs.take(1).length")]
+    [InlineData("a.daysUntil(a)")]
+    [InlineData("at.in(Zone.Utc)")]
+    [InlineData("Subject.Sample.Label.length")]
+    [InlineData("Subject.Sample.Label.split(\",\")")]
+    public void AParenlessZeroArityIntrinsicOrACall_IsSilent(string expression)
+    {
+        Assert.Empty(Errors(ParenlessFixture.Replace("{EXPRESSION}", expression)));
+    }
+
+    /// <summary>
+    /// One mistake earns one report. A byte string's parenless member stays
+    /// TRULIC2118's, in both spellings, and a member read off a built-in
+    /// constructor path stays TRULIC2110's.
+    /// </summary>
+    [Theory]
+    [InlineData("module Test.OneReport\n\nerror E {\n  Bad\n}\n\nshape H {\n  Data: Bytes\n  check Data.take == Data rejects E.Bad\n}\n",
+        "TRULIC2118", "'take' on a 'Bytes' takes 1 argument; this spelling passes 0 arguments.", 9)]
+    [InlineData("module Test.OneReport\n\npure F(b: Bytes): Integer {\n  let x = b.take;\n  return 0;\n}\n",
+        "TRULIC2118", "'take' on a 'Bytes' takes 1 argument; this spelling passes 0 arguments.", 4)]
+    [InlineData("module Test.OneReport\n\npure F(n: Integer): Integer {\n  let a = Zone.Utc.in;\n  return 0;\n}\n",
+        "TRULIC2110", null, 4)]
+    public void AParenlessMemberAnotherRuleOwns_IsReportedOnce(
+        string source, string code, string? message, int line)
+    {
+        var diagnostic = Assert.Single(Errors(source), d => d.Code != "TRULIC3001");
+
+        Assert.Equal(code, diagnostic.Code);
+        if (message is not null) Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(line, diagnostic.Location.Line);
+    }
+
+    /// <summary>
+    /// A declaration cannot claim an intrinsic name: a field name, a payload
+    /// field name and a function name start with an upper-case letter, and
+    /// every intrinsic name starts with a lower-case letter. So no declaration
+    /// competes with the parenless refusal.
+    /// </summary>
+    [Fact]
+    public void AFieldNamedLikeAnIntrinsic_IsNotADeclaration()
+    {
+        var error = Assert.Throws<ParseException>(() => TrulicParser.Parse("""
+            module Test.Claim
+
+            shape S {
+              take: Integer
+            }
+            """));
+
+        Assert.Contains("expected a name for the field name, found `take`", error.Message, StringComparison.Ordinal);
+        Assert.Equal(4, error.Line);
+
+        var function = Assert.Throws<ParseException>(() => TrulicParser.Parse("""
+            module Test.Claim
+
+            pure take(n: Integer): Integer {
+              return n;
+            }
+            """));
+        Assert.Contains("found `take`", function.Message, StringComparison.Ordinal);
+
+        var payload = Assert.Throws<ParseException>(() => TrulicParser.Parse("""
+            module Test.Claim
+
+            union U {
+              V(take: Integer)
+            }
+            """));
+        Assert.Contains("found `take`", payload.Message, StringComparison.Ordinal);
+    }
+
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(params string[] sources)
     {
         var modules = sources.Select(TrulicParser.Parse).ToList();

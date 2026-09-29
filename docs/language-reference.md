@@ -148,6 +148,18 @@ takes the value-headed reading. A member that its bound type does not declare is
 `TRULIC2123`. If the value has the same declared type as its name, the established
 `Color Color` form such as `Tier: Tier` retains the static `Tier.Gold` reading.
 With no value binding, the head may resolve to a local or imported declaration.
+A call on a qualified name must name something. When the head is a value, the
+last segment is a member call. A name that is not an intrinsic, a function, or a
+variant of the value's own type (the Color Color form) is `TRULIC2002`. A
+function that takes the value first claims the call before the static reading
+does, so `Bytes.FromHex(…)` over `Bytes: Bytes` calls a user function
+`FromHex(b: Bytes, …)` when one is visible. When the head is a module qualifier
+(an import spelling or the module's own path), the one name after it must be a
+function that the import admits, or `TRULIC2002` refuses the call. A variant
+there is written after its union (`Status.Ready(n)`). A call to a declared
+function passes the number of arguments the function declares, and a receiver
+written before the name is the first argument. Another count is
+**`TRULIC2128`**.
 A built-in's compile-time constructor, such as `Bytes.FromHex("00ff")`, applies
 only when the head is the built-in. A value named `Bytes` takes the value-headed
 reading, and an import spelled `Bytes` whose module declares `FromHex` owns the
@@ -2888,6 +2900,9 @@ specifies both. They are listed here because this table is the whole intrinsic
 member vocabulary, not because they are collection operations. A member with
 arguments requires parentheses. The zero-argument projections accept the
 property and call spellings, except `distinct`, which requires `x.distinct()`.
+A member written without parentheses that needs them is `TRULIC2120` on every
+receiver spelling, and the message names what the member takes: `xs.take`
+takes 1 argument, and `a.daysUntil` takes a `Date`.
 
 The compiler reports `TRULIC2120` when `startsWith`, `endsWith`, `slice`,
 `last`, `distinct`, `flatten`, or `remove` has a wrong argument, arity, call

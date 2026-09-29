@@ -301,7 +301,10 @@ public class ProseSeverityClaimTests
         // 90 until §3.7.5 recorded the same boundary for hidden declarations.
         // 91 until §3.3 stated that the compiler refuses an alias cycle. The
         // 92nd claim is TRULIC2127's severity.
-        Assert.Equal(92, harvest.Claims.Count());
+        // 92 until §2 "Qualified names" stated that TRULIC2002 refuses a module-qualified call
+        // that names no admitted function (#1036). The 93rd claim is its error
+        // severity.
+        Assert.Equal(93, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

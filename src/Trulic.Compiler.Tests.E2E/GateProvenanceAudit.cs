@@ -615,6 +615,10 @@ internal static class GateProvenanceAudit
                         ["Result"] = "an explicit `Result` slot is extern-only (TRULIC2044), so "
                             + "no function can take one as a parameter",
                     })),
+            ["MemberCallResolutionE2ETests"] = new(
+                NoClaim, "",
+                "named fixtures, one per call form and Color Color head; each runs its verify "
+                + "rows and asserts the exact row count"),
             ["BytesValueSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over named fixtures; each mutates a host array after "

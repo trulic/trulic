@@ -52,13 +52,8 @@ public class InvariantSweepTests
     /// would delete a legend written into it. The cell-id patterns are NOT
     /// declared. The regenerated header counts the rows for each issue, so the
     /// legend cannot claim a coverage the rows lack.
-    /// <para>
-    /// <c>IntrinsicReceiverGridTests</c> baselines cells against two of these
-    /// and reads the sentence from here, so one mechanism is stated once and
-    /// cited twice.
-    /// </para>
     /// </summary>
-    internal static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
+    private static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["#629"] = "an alias-qualified variant value emits no member",
@@ -66,15 +61,6 @@ public class InvariantSweepTests
             ["#822"] = "a tag names no C# type and stands in a type position",
             ["#823"] = "a zero-arity intrinsic does not lower when the receiver path's root "
                        + "is a declaration name",
-            // The only row family whose emitted C# fails the PARSER, not the
-            // semantic pass. Nothing downstream of it compiles either.
-            ["#830"] = "the emitter writes a member name that is a C# keyword, so the file "
-                       + "does not parse",
-            // This grid writes every member parenless, so an argument-taking
-            // member on a receiver that DOES carry it names no complete
-            // operation and reaches the emitter's fallthrough.
-            ["#834"] = "an argument-taking intrinsic written without parentheses lowers as a "
-                       + "host member access",
         };
 
     /// <summary>
@@ -98,15 +84,15 @@ public class InvariantSweepTests
         "the parenless form of a time member, which TemporalMemberAnalyzer never saw",
         "because it takes calls only.",
         "",
-        "What is left under #810 is ONE axis: member/*/constructor-path. The receiver is",
-        "a path rooted in a declaration name, which the binder does not type, so the",
-        "rule declines and the emitter's fallthrough answers. #810's own second comment",
-        "names that root as the discriminator.",
+        "The call-form rule (TRULIC2120, #834) took the parenless spelling of every",
+        "argument-taking member off this list, on every receiver shape, because the call",
+        "form is syntactic.",
         "",
-        "The member/{contains,split,toLower,toUpper}/* rows are a String receiver's own",
-        "members, red in the parenless spelling only, and they are #834's rather than",
-        "#810's: each takes an argument, so parenless it names no complete operation and",
-        "reaches the emitter's fallthrough on a receiver that DOES carry it.",
+        "What is left under #810 is ONE axis: member/*/constructor-path for a zero-arity",
+        "member the String receiver does not carry. The receiver is a path rooted in a",
+        "declaration name, which the binder does not type, so TRULIC2122 declines and",
+        "the emitter's fallthrough answers. #810's own second comment names that root as",
+        "the discriminator.",
     ];
 
     private static string SweepDir => Path.Combine(

@@ -446,27 +446,69 @@ public static class TransitionAnalyzer
                 declLocation);
         }
 
+        foreach (var (entry, p, where) in CapturingParameters(spelled, typeParams, transitions))
+        {
+            // The Color Color escape is only an escape when the name is not
+            // also a type parameter. There it would re-report identically,
+            // and this code is not overridable, so offering it would leave
+            // the author no exit at all.
+            var orDeclare = typeParams.Contains(p.Name, StringComparer.Ordinal)
+                ? ""
+                : $", or declare it '{p.Name}: {p.Name}'";
+            yield return new Diagnostic(
+                DiagnosticCodes.TransitionNameCapturesEmittedType,
+                $"Parameter '{p.Name}' of transition '{declName}.{entry.Name}' has a name the " +
+                $"generated entry method reads members off ({where}), and is not declared with " +
+                "that type; the parameter hides the name, so the generated code does not " +
+                $"compile — rename the parameter{orDeclare}",
+                DiagnosticSeverity.Error,
+                p.Location);
+        }
+    }
+
+    /// <summary>The entry parameters TRULIC2104 reports, with where the block
+    /// spells the name each one captures.</summary>
+    private static IEnumerable<(TransitionEntry Entry, ParamDecl Param, string Where)> CapturingParameters(
+        Dictionary<string, string> spelled,
+        IReadOnlyList<string> typeParams,
+        TransitionsBlock transitions)
+    {
         foreach (var entry in transitions.Entries)
             foreach (var p in entry.Params)
             {
-                if (!spelled.TryGetValue(p.Name, out var where)) continue;
-                if (IsColorColor(p, typeParams)) continue;
-                // The Color Color escape is only an escape when the name is not
-                // also a type parameter. There it would re-report identically,
-                // and this code is not overridable, so offering it would leave
-                // the author no exit at all.
-                var orDeclare = typeParams.Contains(p.Name, StringComparer.Ordinal)
-                    ? ""
-                    : $", or declare it '{p.Name}: {p.Name}'";
-                yield return new Diagnostic(
-                    DiagnosticCodes.TransitionNameCapturesEmittedType,
-                    $"Parameter '{p.Name}' of transition '{declName}.{entry.Name}' has a name the " +
-                    $"generated entry method reads members off ({where}), and is not declared with " +
-                    "that type; the parameter hides the name, so the generated code does not " +
-                    $"compile — rename the parameter{orDeclare}",
-                    DiagnosticSeverity.Error,
-                    p.Location);
+                if (spelled.TryGetValue(p.Name, out var where) && !IsColorColor(p, typeParams))
+                    yield return (entry, p, where);
             }
+    }
+
+    /// <summary>
+    /// Every transition entry parameter in <paramref name="module"/> that
+    /// TRULIC2104 reports: it captures a type name the emitted entry method
+    /// reads members off. A consumer that would report the same spelling a
+    /// second time asks this rather than re-deriving the rule.
+    /// </summary>
+    internal static IReadOnlyCollection<ParamDecl> CapturingParameters(ModuleDecl module)
+    {
+        var captured = new List<ParamDecl>();
+        foreach (var decl in module.Declarations)
+        {
+            var (typeParams, fields, transitions) = decl switch
+            {
+                ShapeDecl shape => (shape.TypeParams, shape.Fields, shape.Transitions),
+                EntityDecl entity => (entity.TypeParams, entity.Fields, entity.Transitions),
+                _ => ((IReadOnlyList<string>)[], (IReadOnlyList<FieldDecl>)[], (TransitionsBlock?)null),
+            };
+            if (transitions is null
+                || fields.FirstOrDefault(f => f.Name == transitions.TargetField) is not { } targetField)
+                continue;
+            var spelled = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [targetField.Type.Name] = "",
+                [TransitionRejections.BlockErrorType(transitions)] = "",
+            };
+            captured.AddRange(CapturingParameters(spelled, typeParams, transitions).Select(c => c.Param));
+        }
+        return captured;
     }
 
     /// <summary>

@@ -8,7 +8,9 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// and no function claims the spelling (#706, #976).
 /// <para>
 /// A match-arm pattern is no <see cref="BoundSites"/> site, so a path in one
-/// takes the enclosing site's answer.
+/// takes the enclosing site's answer. The UFCS rewrite runs before this
+/// answer is read: a user function that takes the value first claims a call
+/// written on it, Color Color or not (#1036 U1).
 /// </para>
 /// </summary>
 internal static class BuiltInHeadedQualifiedNames

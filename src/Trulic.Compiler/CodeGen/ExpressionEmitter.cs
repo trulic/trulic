@@ -1528,7 +1528,7 @@ public static class ExpressionEmitter
         // routed: parenless, it names no complete operation.
         MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName)
             => EmitZeroArgumentIntrinsic(ma),
-        MemberAccessExpr ma => $"{EmitReceiver(ma.Object)}.{ma.MemberName}",
+        MemberAccessExpr ma => $"{EmitReceiver(ma.Object)}.{CommonEmitter.EscapeCSharpIdentifier(ma.MemberName)}",
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
         MatchExpr match => EmitMatch(match),
@@ -2000,13 +2000,13 @@ public static class ExpressionEmitter
             {
                 lowered = TemporalShapeOf(qid, i) is { } shape
                     ? FormatTemporal(shape, lowered)
-                    : $"{lowered}.{qid.Parts[i]}";
+                    : $"{lowered}.{CommonEmitter.EscapeCSharpIdentifier(qid.Parts[i])}";
             }
             return lowered;
         }
         if (parts.Count >= 2 && parts[parts.Count - 1] == "length")
         {
-            var receiver = string.Join(".", parts.Skip(1).Take(parts.Count - 2).Prepend(head));
+            var receiver = VerbatimPath(head, parts.Skip(1).Take(parts.Count - 2));
             return $"{EmittedTypeNames.TrulicString}.Length({receiver})";
         }
         // Same shape for `.text`: a trailing intrinsic segment on a qualified
@@ -2014,11 +2014,16 @@ public static class ExpressionEmitter
         // must lower through the intrinsic, never as verbatim `.text`.
         if (parts.Count >= 2 && parts[parts.Count - 1] == "text")
         {
-            var receiver = string.Join(".", parts.Skip(1).Take(parts.Count - 2).Prepend(head));
+            var receiver = VerbatimPath(head, parts.Skip(1).Take(parts.Count - 2));
             return $"{EmittedTypeNames.TrulicText}.Of({receiver})";
         }
-        return string.Join(".", parts.Skip(1).Prepend(head));
+        return VerbatimPath(head, parts.Skip(1));
     }
+
+    /// <summary>A path the emitter writes as written. A segment that is a C#
+    /// keyword is escaped, so the generated file always parses (#830).</summary>
+    private static string VerbatimPath(string head, IEnumerable<string> segments) =>
+        string.Join(".", segments.Select(CommonEmitter.EscapeCSharpIdentifier).Prepend(head));
 
     private static bool HasTemporalSegment(QualifiedIdentifierExpr qid)
     {
