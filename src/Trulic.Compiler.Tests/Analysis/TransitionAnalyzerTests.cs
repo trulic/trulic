@@ -2532,6 +2532,26 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void Table_InLambdaBody_ShadowedRow_ProducesTRULIC2013()
+    {
+        // FindTables had no LambdaExpr case, the #610 defect in the table walk.
+        var func = ParseFunction("""
+            module Test.Table
+            pure Keep(ns: List<Integer>): List<Integer> {
+              return ns.filter(x => table (x) {
+                (_) => true
+                (2) => false
+              });
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckTableExhaustiveness(func);
+        var warning = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.UnreachableTableRow, warning.Code);
+        Assert.Contains("row 2", warning.Message);
+        Assert.Equal(5, warning.Location.Line);
+    }
+
+    [Fact]
     public void Table_InFunctionCheckClause_NonExhaustive_ProducesTRULIC2014()
     {
         // Check-clause expressions are lowered by codegen like any body code,

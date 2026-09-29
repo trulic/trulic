@@ -492,6 +492,63 @@ public class LiteralPatternTypingGridTests
     }
 
     /// <summary>
+    /// THE OPTION PAYLOAD POSITION (#683). The emitter lowers <c>Some(p)</c> to
+    /// <c>{ IsSome: true, Value: p }</c>, so a literal there is a constant
+    /// pattern over the Option's type argument, and Roslyn answers for it as it
+    /// does one level up. 
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(OptionPayloadCells))]
+    public void ALiteralInsideASomePattern_AgreesWithRoslyn(
+        string payloadType, string literalKind, string literal)
+    {
+        var source = $$"""
+            module Test.Grid
+            pure Pick(o: Option<{{payloadType}}>): Integer
+              verify "the wildcard" {
+                (None) == 2
+              }
+            {
+              return match o {
+                Some({{literal}}) => 1
+                _ => 2
+              };
+            }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        var refused = diagnostics.Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+
+        var otherErrors = diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != DiagnosticCodes.LiteralPatternTypeMismatch)
+            .ToList();
+        Assert.True(otherErrors.Count == 0,
+            $"{literalKind} in Some over {payloadType}: unrelated error(s) "
+            + string.Join(", ", otherErrors.Select(d => d.Code)));
+
+        var roslynErrors = RoslynErrors(module);
+
+        Assert.True(
+            refused == (roslynErrors.Length > 0),
+            $"{literalKind} literal {literal} in Some over {payloadType}: "
+            + $"TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
+            + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
+    }
+
+    public static TheoryData<string, string, string> OptionPayloadCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var (type, _) in Subjects)
+        {
+            foreach (var (kind, literal) in Literals)
+                data.Add(type, kind, literal);
+        }
+        return data;
+    }
+
+    /// <summary>
     /// THE OWNER DIMENSION. Every position cell above matches a UNION value, so
     /// none of them can ask whether an AGGREGATE value's field pattern is typed
     /// by the aggregate. It is the same literal in the same syntactic place,

@@ -1390,11 +1390,41 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
+    public void MatchInALambdaBody_IsLeftToTheSmtTier()
+    {
+        // The #610 repro. The per-match rules do not enter a lambda body; the
+        // SMT tier's MatchExhaustivenessUnderGuards owns this match. Whether
+        // TRULIC2097 takes it over is the open decision on #610, and this pin
+        // flips when that decision lands.
+        Assert.Empty(Analyze("""
+            module Repro
+            pure Keep(ns: List<Integer>, n: Integer): List<Integer> {
+              return ns.filter(x => match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              });
+            }
+            """));
+
+        // The identical match one level out is refused, so the walk reaches
+        // the enclosing positions and stops only at the lambda.
+        Assert.Equal(2, GuardedArmErrors("""
+            module Repro
+            pure Keep(flag: Boolean, n: Integer): Boolean {
+              return flag && match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              };
+            }
+            """).Count);
+    }
+
+    [Fact]
     public void LambdaParameterSubject_StaysSilent()
     {
-        // A lambda parameter is deliberately un-typed OUT of the binder scope: a
-        // fresh binding must not inherit an outer same-named type. The subject
-        // therefore does not resolve and the check declines.
+        // Silent because the per-match rules do not enter a lambda body, not
+        // because the subject is untyped: `s` takes the receiver's element
+        // type. See MatchInALambdaBody_IsLeftToTheSmtTier and #610.
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             union Status {

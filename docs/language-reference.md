@@ -3842,6 +3842,8 @@ match n {              // n: Integer
 
 Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind.
 
+The same rule reads a literal inside a `Some(…)` arm against the `Option`'s type argument, because `Some(p)` lowers to a property pattern over the payload: `Some(true)` over an `Option<Integer>` is `TRULIC2101`, and `Some(1)` is legal. A decision-table cell reads it the same way. A `Some(…)` one level down, inside a variant payload or a field pattern, is not typed yet (`probes/680-a-literal-in-a-nested-option-payload`).
+
 **What a match does not check.** Each row is a program `compile check` accepts whose emitted C# the host refuses, or a refusal whose reason is not the one the message gives. All four are the same defect underneath — a **name** identifies a type here and a name is unique only within its module. The compiler now preserves the declaring union for a bound imported payload and qualifies that union's emitted variant patterns. The original #644 emission defect is therefore fixed. These rows remain where literal and nested-field analysis does not yet carry the same owned fact (#691 and #1037).
 
 | the program | what happens | the shape |
@@ -3895,7 +3897,7 @@ A subject's declared type propagates through the constructs that carry one, so a
 | a call result (`StatusOf(n)`) | the callee's declared return type, local or imported |
 | a comparison or connective (`x > 0`, `a && b`, `!a`) | `Boolean`, whatever the operands are |
 | a `let` binding (`let t = s;`) | its annotation, else its initializer's type — through as many hops as it takes |
-| a collection lambda parameter (`items.map(item => match item { ... })`) | the receiver's declared element type |
+| a collection lambda parameter | the receiver's declared element type — but these rules do not enter a lambda body, so a `match` there is left to the guard-cover proof obligation (#610) |
 | a variant value or construction (`Status.Draft(1)`) | its union, when the head names exactly one visible union declaring that variant |
 
 A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a return type with an unresolved nested type argument, a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), an arithmetic expression whose operands do not carry built-in numeric identity, a division, a lambda parameter without a declared collection element type, or a `let` whose initializer is itself untypeable. A concrete generic result such as `Option<Integer>` and a literal carry full built-in identity, even when a rejected same-named declaration remains bound for stable downstream diagnostics. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.

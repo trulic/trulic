@@ -80,7 +80,7 @@ IntegerRangeAnalyzer — rows: 3
 IntrinsicCallAnalyzer — rows: 2
 IntrinsicReceiverAnalyzer — rows: 1
 MemberSurfaceAnalyzer — rows: 1
-NumericNarrowingAnalyzer — rows: 1
+NumericNarrowingAnalyzer — converged
 OrderabilityAnalyzer — rows: 3
 PropertyVerificationAnalyzer — outside
 RecursionAnalyzer — rows: 1
@@ -95,7 +95,7 @@ TaintAnalyzer — converged
 TemporalArithmeticAnalyzer — converged
 TemporalMemberAnalyzer — rows: 1
 TraitEqualityAnalyzer — rows: 3
-TransitionAnalyzer — converged
+TransitionAnalyzer — rows: 3
 TransitionGraphAnalyzer — rows: 2
 UndefinedReferenceAnalyzer — converged
 VariantConstructionAnalyzer — rows: 2
