@@ -19,9 +19,9 @@ This skill reads and recommends. It changes nothing on the tracker unless the us
 ## Words
 
 - **Unit**: the thing you rank. A unit is an open issue with no open parent: a **top-level umbrella**, or a **standalone issue**. Rank units against units. A child never ranks against a unit. It moves with its top-level umbrella, also when the child is itself an umbrella (an umbrella can be the child of another umbrella).
-- **Items** of a unit: for a standalone issue, the issue itself. For an umbrella, every open descendant that is not an umbrella, at every depth. Rules 4 to 7 under "Rank" read the items.
+- **Items** of a unit: for a standalone issue, the issue itself. For an umbrella, every open descendant that is not an umbrella, at every depth. Rules 3 to 6 under "Rank" read the items.
 - **Stray child**: a child, at any depth, whose milestone differs from its top-level umbrella's milestone. As the one exception to the rule above, rank it as a unit in its own milestone, together with its own descendants, and report it under "Drift".
-- **Next item** of a unit: for a standalone issue, the issue itself, unless it is a `Decision` (see rule 3). For an umbrella, walk its sub-issue list in order and take the first child that passes. Skip a closed child, an assigned child, a child with an open blocker, and a stray child. Skip a `Decision` child, or one labelled `needs-decision`, and list it under "Waiting on you". When the child is an umbrella, walk its sub-issue list the same way: if the walk finds an item, that item is the next item; if not, go on to the parent's next child. The umbrella body gives the build order and the reason, and the sub-issue list holds the same order.
+- **Next item** of a unit: for a standalone issue, the issue itself. For an umbrella, walk its sub-issue list in order and take the first child that passes. Skip a closed child, an assigned child, a child with an open blocker, and a stray child. When the child is an umbrella, walk its sub-issue list the same way: if the walk finds an item, that item is the next item; if not, go on to the parent's next child. The umbrella body gives the build order and the reason, and the sub-issue list holds the same order.
 - **Class** of an issue, from the first rule that matches:
   - **A**: the Priority field is `Urgent`. Or, when the field is empty: the defect gives a wrong `compile verify` verdict, emits code that means something other than the source, crashes a tool, or loses source.
   - **B**: `compile check` passes and the emitted C# does not compile, or it compiles and throws at run time where the source is total.
@@ -29,6 +29,7 @@ This skill reads and recommends. It changes nothing on the tracker unless the us
   - **D**: everything else: features, ergonomics, performance, refactors without a user-visible defect.
 
   These classes are the launch rule in `docs/planning/first-public-release.md`: A is T1, B is T2, and C is T3 and T4. When you set a class from the body and not from the Priority field, say so.
+- **Decision**: an open issue of type `Decision`, or one labelled `needs-decision`. A decision is work like any other item. It is never skipped and never blocked because it is a decision, and it can be the next item. The owner makes it, so the report marks it. A decision takes the highest class and the highest Priority among the open issues it blocks, when these are higher than its own: an unmade decision holds that work back.
 - **Class of a unit**: the highest class among its open items.
 
 ## Read the state
@@ -68,13 +69,12 @@ All ordering logic lives here. Do not read an order from prose: not from a miles
 Apply the rules in this order. The first rule that separates two units decides.
 
 1. **Milestone.** Rank units in the earliest open milestone first. Unplaced issues come last, and only in `triage`.
-2. **Can it start?** Skip a unit that has no next item: the walk found only closed, assigned, blocked or `Decision` children. Name what stops it. An open blocker that is in scope becomes a candidate itself.
-3. **Decisions go to the owner.** An open `Decision`, or an issue labelled `needs-decision`, is never the next item for an agent. This includes a `Decision` that is the child of an umbrella. List every one in scope under "Waiting on you". Put first the ones that block an open issue, then rank the rest by rules 4 to 8.
-4. **Class.** A before B before C before D.
-5. **Priority.** The highest Priority field value among the unit's open items: `Urgent`, `High`, `Medium`, `Low`, then empty.
-6. **Unblocks the most.** The number of open issues that the unit's open items block, from the dependency links. More comes first.
-7. **Smallest.** Fewer open items comes first, so units close sooner.
-8. **Oldest.** The lower issue number comes first.
+2. **Can it start?** Skip a unit that has no next item: the walk found only closed, assigned, blocked or stray children. Name what stops it. An open blocker that is in scope becomes a candidate itself.
+3. **Class.** A before B before C before D.
+4. **Priority.** The highest Priority field value among the unit's open items: `Urgent`, `High`, `Medium`, `Low`, then empty.
+5. **Unblocks the most.** The number of open issues that the unit's open items block, from the dependency links. More comes first. A decision that gates work often wins here.
+6. **Smallest.** Fewer open items comes first, so units close sooner.
+7. **Oldest.** The lower issue number comes first.
 
 A stray child ranks by these rules like any standalone unit.
 
@@ -107,18 +107,18 @@ Give the proposals as one table: issue, class, proposed parent, proposed milesto
 Keep it short. Use this shape and leave out any empty section.
 
 ```
-Next: #<n> <title> (<unit>, class <X>)
+Next: #<n> <title> (<unit>, class <X>)[, decision for the owner]
 Why: <one sentence: the rule that put it first>
 
 Then:
 1. <unit> — next item #<n>, class <X>, <one-line reason>
 2. …   (up to five)
 
-Waiting on you:
-- #<n> <decision> — frees #<n>, #<n>
+Open decisions, in rank order:
+- #<n> <decision> — class <X>, frees #<n>, #<n>
 
 Drift:
 - <one line per mismatch>
 ```
 
-Name each unit by its number and title the first time. Do not invent names for groups. When two units are equal under every rule, say so and give both.
+When the next item is a decision, give the options its body lists in one line each, so the owner can decide at once. Name each unit by its number and title the first time. Do not invent names for groups. When two units are equal under every rule, say so and give both.
