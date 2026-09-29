@@ -943,6 +943,8 @@ public class CoLoweredKindConvergenceTests
     private static readonly IReadOnlyDictionary<string, string> AnalyzersOutsideEveryClass =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["AliasCycleAnalyzer"] =
+                "walks alias declarations to their base types and looks for a cycle (#968)",
             ["CheckLabelAnalyzer"] =
                 "judges a check clause's LABEL, which is a string beside the condition (#210)",
             ["EmitNamespaceCollisionAnalyzer"] =

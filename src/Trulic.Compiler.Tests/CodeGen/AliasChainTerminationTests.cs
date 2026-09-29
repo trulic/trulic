@@ -17,10 +17,10 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// </para>
 /// <para>
 /// A StackOverflow cannot be observed from inside the process it kills, so the
-/// pin is the walk's own contract instead: <b>no element repeats</b>. That is
-/// the property the consumer depends on, asserted
-/// directly, and independently of which consumer happens to read the terminal
-/// today.
+/// pin is the walk's own contract instead: <b>no element repeats</b>. The
+/// contract is necessary, not sufficient: a three-alias cycle's terminal starts
+/// a rotated chain and still recurses, so analysis refuses every cycle
+/// (TRULIC2127, <c>AliasCycleTests</c>) before emit.
 /// </para>
 /// </summary>
 public class AliasChainTerminationTests

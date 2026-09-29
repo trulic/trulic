@@ -1655,6 +1655,16 @@ public static class DiagnosticCodes
     /// <summary>A relational operator has an aggregate or container operand.</summary>
     public const string NonScalarRelationalOperand = "TRULIC2126";
 
+    /// <summary>
+    /// A type alias chain returns to an alias it has already passed
+    /// (<c>type A: B; type B: A</c>, or <c>type A: A</c>), so it renames no
+    /// type. Reported at each alias on the cycle, naming the cycle. The
+    /// emitters and the alias walks in <see cref="Analysis.ModuleAnalysis"/>
+    /// assume every chain ends; <see cref="Analysis.AliasCycleAnalyzer"/>
+    /// owns the refusal.
+    /// </summary>
+    public const string AliasCycle = "TRULIC2127";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
