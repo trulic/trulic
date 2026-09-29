@@ -1,0 +1,3 @@
+module Probe.Cycle
+
+type A: A

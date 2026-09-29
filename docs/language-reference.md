@@ -1698,6 +1698,10 @@ identities can map to the same boundary code.
 `Parse` and `ParseDraft` retain their accumulating boundary-parser behavior.
 This construction rejection does not declare a function-style error channel.
 
+An alias chain must end at a type that is not an alias. A chain that returns
+to an alias it has passed, such as `type A: B` with `type B: A`, renames no
+type, and the compiler refuses it at each alias on the cycle (TRULIC2127).
+
 ### 3.3.1 Coercion Lattice (Nominal Isolation)
 
 A constrained alias is a **nominal** type: the name carries the meaning, so
