@@ -98,8 +98,9 @@ public sealed record BranchSite(int Id, BranchKind Kind, SourceLocation Location
 /// <see cref="AstWalk.EvaluatedChildren"/>, so a <c>match</c> or
 /// <c>table</c> nested in any evaluated position counts, a
 /// <see cref="LambdaExpr"/> body included (#659): the emitter records its
-/// branches inline in the function's trace. Pattern positions are binders
-/// and never hold a site. A callee's body is not walked (#42 grilling Q5).
+/// branches inline in the function's trace. The explicit <c>match</c> and
+/// <c>table</c> cases walk no pattern position, because a pattern is a binder.
+/// A callee's body is not walked (#42 grilling Q5).
 /// </para>
 /// </summary>
 public static class BranchSites

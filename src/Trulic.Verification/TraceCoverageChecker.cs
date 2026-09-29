@@ -127,8 +127,8 @@ public static class TraceCoverageChecker
                 //
                 // The question is asked of the ANSWER, not of the input set:
                 // `RequiredTracesAreDetermined` reports whether this function's
-                // arm-derived count turned on a Boolean typing the rewrite did
-                // not record. A membership predicate over the import closure
+                // requirement turns on a Boolean typing the rewrite did not
+                // record. A membership predicate over the import closure
                 // cannot express that — it skips every module behind an absent
                 // import, including the functions whose count the absent module
                 // has no bearing on, and reports nothing for them with no

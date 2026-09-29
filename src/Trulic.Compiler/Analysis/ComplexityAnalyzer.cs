@@ -25,7 +25,7 @@ public static class ComplexityAnalyzer
     public static int ComputeTCC(FunctionDecl func)
     {
         if (func.Body is null) return 1;
-        return 1 + ComputeNodeComplexity(func.Body, counted: null);
+        return 1 + ComputeNodeComplexity(func.Body, counted: null, assumeBoolean: false);
     }
 
     /// <summary>
@@ -50,11 +50,19 @@ public static class ComplexityAnalyzer
     public static int RequiredDistinctTraces(FunctionDecl func)
     {
         if (func.Body is null) return 0;
+        return RequiredUnder(func.Body, assumeBoolean: false);
+    }
 
+    /// <summary>
+    /// The requirement with each match's arms read as <see cref="MatchArmSubsumption.LiveArms(MatchExpr)"/>
+    /// reads them, or with every subject taken as Boolean.
+    /// </summary>
+    private static int RequiredUnder(Block body, bool assumeBoolean)
+    {
         var tables = new List<TableExpr>();
-        CollectTables(func.Body, tables);
+        CollectTables(body, tables, assumeBoolean);
 
-        var tcc = ComputeTCC(func);
+        var tcc = 1 + ComputeNodeComplexity(body, counted: null, assumeBoolean);
         var totalTableComplexity = 0;
         foreach (var table in tables)
             totalTableComplexity += ComputeTableComplexity(table);
@@ -79,13 +87,15 @@ public static class ComplexityAnalyzer
     /// rather than report a number it cannot stand behind (#602).
     /// </para>
     /// <para>
-    /// Answered by running the COUNTING walk and asking only about the matches
-    /// it counted — one traversal, two outputs, so the two cannot disagree
-    /// about which nodes the question is over. That is a property here, not a
-    /// promise: a second walk would have to be kept aligned with
-    /// <c>ComputeNodeComplexity</c>'s arm set (<c>LiveArms</c>, not every arm),
-    /// and a wider one reports a function undetermined over a match the count
-    /// never read.
+    /// Answered over the requirement itself, not over a proxy for it. The
+    /// counting walk reports the matches it read; when one of them has an arm
+    /// set that turns on the typing, the requirement is computed with every
+    /// subject left as annotated and with every subject taken as Boolean. A
+    /// Boolean reading only drops arms, and a dropped arm never raises TCC,
+    /// table complexity or <c>ObligationPolicy.RequiredTraces</c>, so these two
+    /// bound every mixed reading: equal bounds mean a determined requirement.
+    /// A moved arm set that leaves the requirement unchanged, such as TCC 4
+    /// against 2, is therefore determined.
     /// </para>
     /// <para>
     /// A skipped check is not free, which is why the width matters: it drops a
@@ -100,37 +110,39 @@ public static class ComplexityAnalyzer
     {
         if (func.Body is null) return true;
 
-        // The COUNTING walk, run for its second output. Its return value is
-        // discarded: what is wanted is the set of matches it counted.
         var counted = new List<MatchExpr>();
-        ComputeNodeComplexity(func.Body, counted);
+        ComputeNodeComplexity(func.Body, counted, assumeBoolean: false);
+        if (!counted.Any(MatchArmSubsumption.BooleanClosureUndetermined))
+            return true;
 
-        foreach (var match in counted)
-            if (MatchArmSubsumption.BooleanClosureUndetermined(match))
-                return false;
-
-        return true;
+        return RequiredUnder(func.Body, assumeBoolean: false)
+            == RequiredUnder(func.Body, assumeBoolean: true);
     }
+
+    private static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool assumeBoolean) =>
+        assumeBoolean
+            ? MatchArmSubsumption.LiveArms(match, subjectIsBoolean: true)
+            : MatchArmSubsumption.LiveArms(match);
 
     /// <summary>
     /// The counting walk. It classifies the decision points and leaves every
     /// other node, <c>table</c> included, to <see cref="AstWalk.EvaluatedChildren"/>.
     /// </summary>
-    private static int ComputeNodeComplexity(AstNode node, List<MatchExpr>? counted)
+    private static int ComputeNodeComplexity(AstNode node, List<MatchExpr>? counted, bool assumeBoolean)
     {
         switch (node)
         {
             case IfStatement ifStmt:
                 return 1
-                    + CountBranchingInCondition(ifStmt.Condition, counted)
-                    + ComputeNodeComplexity(ifStmt.ThenBlock, counted)
-                    + (ifStmt.ElseBlock is null ? 0 : ComputeNodeComplexity(ifStmt.ElseBlock, counted));
+                    + CountBranchingInCondition(ifStmt.Condition, counted, assumeBoolean)
+                    + ComputeNodeComplexity(ifStmt.ThenBlock, counted, assumeBoolean)
+                    + (ifStmt.ElseBlock is null ? 0 : ComputeNodeComplexity(ifStmt.ElseBlock, counted, assumeBoolean));
 
             case IfExpr ifExpr:
                 return 1
-                    + CountBranchingInCondition(ifExpr.Condition, counted)
-                    + ComputeNodeComplexity(ifExpr.ThenBranch, counted)
-                    + ComputeNodeComplexity(ifExpr.ElseBranch, counted);
+                    + CountBranchingInCondition(ifExpr.Condition, counted, assumeBoolean)
+                    + ComputeNodeComplexity(ifExpr.ThenBranch, counted, assumeBoolean)
+                    + ComputeNodeComplexity(ifExpr.ElseBranch, counted, assumeBoolean);
 
             case MatchExpr matchExpr:
                 // Count only the arms codegen emits (#377): a statically-dead arm
@@ -139,14 +151,14 @@ public static class ComplexityAnalyzer
                 // here, where the count reads this match, so determinability and
                 // the count come out of one traversal.
                 counted?.Add(matchExpr);
-                var liveArms = MatchArmSubsumption.LiveArms(matchExpr);
+                var liveArms = LiveArms(matchExpr, assumeBoolean);
                 int mc = liveArms.Count > 0 ? liveArms.Count - 1 : 0;
-                mc += ComputeNodeComplexity(matchExpr.Subject, counted);
+                mc += ComputeNodeComplexity(matchExpr.Subject, counted, assumeBoolean);
                 foreach (var (arm, _) in liveArms)
                 {
                     if (arm.Guard is not null)
-                        mc += 1 + CountBranchingInCondition(arm.Guard, counted);
-                    mc += ComputeNodeComplexity(arm.Body, counted);
+                        mc += 1 + CountBranchingInCondition(arm.Guard, counted, assumeBoolean);
+                    mc += ComputeNodeComplexity(arm.Body, counted, assumeBoolean);
                 }
                 return mc;
 
@@ -155,7 +167,7 @@ public static class ComplexityAnalyzer
                 // arguments count, its callee's body does not (#42 grilling Q5).
                 int c = 0;
                 foreach (var child in AstWalk.EvaluatedChildren(node))
-                    c += ComputeNodeComplexity(child, counted);
+                    c += ComputeNodeComplexity(child, counted, assumeBoolean);
                 return c;
         }
     }
@@ -166,22 +178,22 @@ public static class ComplexityAnalyzer
     /// nested branching expressions (match, if-expression, etc.) inside
     /// non-boolean operands contribute via <see cref="ComputeNodeComplexity"/>.
     /// </summary>
-    private static int CountBranchingInCondition(AstNode condition, List<MatchExpr>? counted)
+    private static int CountBranchingInCondition(AstNode condition, List<MatchExpr>? counted, bool assumeBoolean)
     {
         if (condition is BinaryExpr bin
             && (bin.Operator == "&&" || bin.Operator == "||"))
         {
             return 1
-                + CountBranchingInCondition(bin.Left, counted)
-                + CountBranchingInCondition(bin.Right, counted);
+                + CountBranchingInCondition(bin.Left, counted, assumeBoolean)
+                + CountBranchingInCondition(bin.Right, counted, assumeBoolean);
         }
         // Non-logical condition — walk it with the general node walker so
         // nested match / if-expression / table inside `if (f(match x …))`
         // still contributes to TCC.
-        return ComputeNodeComplexity(condition, counted);
+        return ComputeNodeComplexity(condition, counted, assumeBoolean);
     }
 
-    private static void CollectTables(AstNode node, List<TableExpr> tables)
+    private static void CollectTables(AstNode node, List<TableExpr> tables, bool assumeBoolean)
     {
         if (node is TableExpr table)
             tables.Add(table);
@@ -190,17 +202,17 @@ public static class ComplexityAnalyzer
         // table complexity: mirror the arm set the counting walk reads.
         if (node is MatchExpr match)
         {
-            CollectTables(match.Subject, tables);
-            foreach (var (arm, _) in MatchArmSubsumption.LiveArms(match))
+            CollectTables(match.Subject, tables, assumeBoolean);
+            foreach (var (arm, _) in LiveArms(match, assumeBoolean))
             {
-                if (arm.Guard is not null) CollectTables(arm.Guard, tables);
-                CollectTables(arm.Body, tables);
+                if (arm.Guard is not null) CollectTables(arm.Guard, tables, assumeBoolean);
+                CollectTables(arm.Body, tables, assumeBoolean);
             }
             return;
         }
 
         foreach (var child in AstWalk.EvaluatedChildren(node))
-            CollectTables(child, tables);
+            CollectTables(child, tables, assumeBoolean);
     }
 
     private static string NormalizeExpr(AstNode node)

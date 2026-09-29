@@ -159,12 +159,17 @@ public class LambdaBodyBranchCountTests
         """;
 
     /// <summary>
-    /// Pins the traversal choice: the count walks ride
-    /// <see cref="AstWalk.EvaluatedChildren"/>, not <see cref="AstWalk.Children"/>.
     /// A pattern is a binder, not a decision the emitted code records, so a
-    /// branch construct placed in a table-row pattern or a match-arm pattern
-    /// changes no measure. The injected node is reachable through
-    /// <see cref="AstWalk.Children"/>, so a walk that used it would count it.
+    /// branch construct in a table-row pattern or a match-arm pattern changes
+    /// no measure.
+    /// <para>
+    /// The table-row half pins the traversal choice. <c>ComputeTCC</c> and the
+    /// table collection hand a <c>table</c> to <see cref="AstWalk.EvaluatedChildren"/>;
+    /// with <see cref="AstWalk.Children"/> they count the injected match, and
+    /// this test fails. The arm-pattern half, and every <see cref="BranchSites"/>
+    /// measure, is a control: explicit <c>match</c> and <c>table</c> cases hold
+    /// it whichever traversal the default branch uses.
+    /// </para>
     /// </summary>
     [Fact]
     public void ABranchInAPatternPosition_ChangesNoMeasure()

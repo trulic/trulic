@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Xunit;
 
@@ -70,29 +71,47 @@ public class DeterminabilityScopeTests
 
     /// <summary>
     /// A lambda body is a counted position (#659): the count enters
-    /// <c>LambdaExpr.Body</c>, so an undetermined closure there makes the
-    /// requirement undetermined, exactly as it does outside the lambda.
+    /// <c>LambdaExpr.Body</c>. The guard <c>p &amp;&amp; q</c> makes the two
+    /// typings straddle the <c>/ 4</c> step (TCC 5 against 2), so the
+    /// requirement itself turns on the unanswerable typing.
     /// </summary>
     [Fact]
     public void AnUndeterminedClosureInALambdaBody_LeavesTheRequirementUndetermined()
     {
-        var func = Rewritten(
-            "module Probe.App\n\nimport Probe.Mid { Flag }\n\n"
-            + "pure Pick(xs: List<Integer>, f: Flag, p: Boolean): List<Integer>\n"
-            + "  verify \"row 1\" {\n    ([1], true, false) == [1]\n  }\n"
-            + "{\n"
-            + "  return xs.map(x => match f {\n"
-            + "    true => x\n"
-            + "    false => x\n"
-            + "    _ when p => 3\n"
-            + "  });\n"
-            + "}\n",
-            "Pick");
+        var func = Rewritten(LambdaPick("p && q"), "Pick");
 
         Assert.False(ComplexityAnalyzer.RequiredTracesAreDetermined(func),
-            "The count enters the lambda body, so the arm count there turns on the subject's "
-            + "unanswerable Boolean typing, as it does in the counted position outside a lambda.");
+            "The count enters the lambda body, and there the typing moves the requirement from 1 to 2.");
     }
+
+    /// <summary>
+    /// The control for the lambda fixture: the typings move the arm set and TCC
+    /// (4 against 2), but both give one required trace, so the requirement is
+    /// determined and the check must run.
+    /// </summary>
+    [Fact]
+    public void AnUndeterminedClosureInALambdaBody_ThatMovesNoRequirement_LeavesItDetermined()
+    {
+        var func = Rewritten(LambdaPick("p"), "Pick");
+
+        Assert.True(ComplexityAnalyzer.RequiredTracesAreDetermined(func),
+            "Both typings give the same required trace count. Declining suppresses a check whose "
+            + "answer was never in doubt.");
+    }
+
+    private const string AppHeader = "module Probe.App\n\nimport Probe.Mid { Flag }\n\n";
+
+    private static string LambdaPick(string guard) =>
+        AppHeader
+        + "pure Pick(xs: List<Integer>, f: Flag, p: Boolean, q: Boolean): List<Integer>\n"
+        + "  verify \"row 1\" {\n    ([1], true, false, false) == [1]\n  }\n"
+        + "{\n"
+        + "  return xs.map(x => match f {\n"
+        + "    true => x\n"
+        + "    false => x\n"
+        + "    _ when " + guard + " => 0 - x\n"
+        + "  });\n"
+        + "}\n";
 
     /// <summary>
     /// A TERMINAL unguarded <c>true</c>/<c>false</c> pair — nothing after it.
@@ -128,29 +147,65 @@ public class DeterminabilityScopeTests
 
     /// <summary>
     /// The anti-vacuity control, and the direction the decline exists for.
-    /// Without it, both assertions above would be satisfied by a method that
-    /// answered "determined" unconditionally.
+    /// The subject's Boolean typing is unanswerable, and it decides the
+    /// requirement: TCC 5 (two required traces) if the guarded arm is live,
+    /// TCC 2 (one) if the pair closes the match.
     /// </summary>
     [Fact]
     public void AnUndeterminedClosureInACountedPosition_LeavesTheRequirementUndetermined()
     {
-        var func = Rewritten(
-            "module Probe.App\n\nimport Probe.Mid { Flag }\n\n"
-            + "pure Pick(f: Flag, p: Boolean): Integer\n"
-            + "  verify \"row 1\" {\n    (true, false) == 1\n  }\n"
-            + "{\n"
-            + "  return match f {\n"
-            + "    true => 1\n"
-            + "    false => 2\n"
-            + "    _ when p => 3\n"
-            + "  };\n"
-            + "}\n",
-            "Pick");
+        var func = Rewritten(CountedPick("p && q", table: false), "Pick");
 
         Assert.False(ComplexityAnalyzer.RequiredTracesAreDetermined(func),
-            "The subject's Boolean typing is unanswerable from this module set and the pair WOULD "
-            + "close the match, so the arm count turns on it. This is the shape the decline is for.");
+            "The typing moves the requirement from 1 to 2. This is the shape the decline is for.");
     }
+
+    /// <summary>
+    /// The typing moves the arm set, but not the requirement: TCC 4 or 2 both
+    /// give one trace. Determinability is a property of the requirement, not of
+    /// the arm set it is computed from.
+    /// </summary>
+    [Fact]
+    public void AnUndeterminedClosureThatMovesNoRequirement_LeavesItDetermined()
+    {
+        var func = Rewritten(CountedPick("p", table: false), "Pick");
+
+        Assert.True(ComplexityAnalyzer.RequiredTracesAreDetermined(func),
+            "Both typings give the same required trace count.");
+    }
+
+    /// <summary>
+    /// The consequence at the diagnostic altitude. The table demands three
+    /// traces under either typing, so a false decline would also drop that
+    /// independent obligation. With one row, TRULIC3005 must fire from the
+    /// partial module set.
+    /// </summary>
+    [Fact]
+    public void AnIndependentTableObligation_SurvivesAnUndeterminedClosure()
+    {
+        var app = TrulicParser.Parse(CountedPick("p", table: true));
+        var errors = SemanticAnalyzer.Analyze([Mid(), app]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        Assert.Contains(errors, d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces
+            && d.Message.Contains("requires 3 distinct", System.StringComparison.Ordinal));
+    }
+
+    private static string CountedPick(string guard, bool table) =>
+        AppHeader
+        + "pure Pick(f: Flag, p: Boolean, q: Boolean, n: Integer): Integer\n"
+        + "  verify \"row 1\" {\n    (true, false, false, 1) == 1\n  }\n"
+        + "{\n"
+        + "  let k = match f {\n"
+        + "    true => 1\n"
+        + "    false => 2\n"
+        + "    _ when " + guard + " => 3\n"
+        + "  };\n"
+        + (table
+            ? "  let t = table (n) {\n    (> 5) => n - 5\n    (> 0) => n\n    (_) => 0 - n\n  };\n  return t + k;\n"
+            : "  return k;\n")
+        + "}\n";
 
     /// <summary>
     /// The same three shapes crossed against the resolved set: with
@@ -171,14 +226,8 @@ public class DeterminabilityScopeTests
                 + "  verify \"row 1\" {\n    (1, true) == 0\n  }\n"
                 + "{\n  return match n {\n    _ => 0\n    1 => match f {\n"
                 + "      true => 1\n      false => 2\n    }\n  };\n}\n",
-            "lambda" =>
-                "pure Pick(xs: List<Integer>, f: Flag, p: Boolean): List<Integer>\n"
-                + "  verify \"row 1\" {\n    ([1], true, false) == [1]\n  }\n"
-                + "{\n  return xs.map(x => match f {\n    true => x\n    false => x\n    _ when p => 3\n  });\n}\n",
-            _ =>
-                "pure Pick(f: Flag, p: Boolean): Integer\n"
-                + "  verify \"row 1\" {\n    (true, false) == 1\n  }\n"
-                + "{\n  return match f {\n    true => 1\n    false => 2\n    _ when p => 3\n  };\n}\n",
+            "lambda" => LambdaPick("p && q")[AppHeader.Length..],
+            _ => CountedPick("p && q", table: false)[AppHeader.Length..],
         };
 
         var deep = TrulicParser.Parse("module Probe.Deep\n\ntype Bit: Boolean\n");
