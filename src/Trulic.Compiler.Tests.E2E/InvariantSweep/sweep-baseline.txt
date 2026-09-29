@@ -6,9 +6,7 @@
 # What a fix for each issue retires. Counts are derived from the rows below,
 # so this legend cannot claim a coverage the rows do not have.
 #   #629    3 cells  an alias-qualified variant value emits no member
-#   #810    2 cells  an intrinsic lowers on a receiver that has no such member
 #   #822    5 cells  a tag names no C# type and stands in a type position
-#   #823    3 cells  a zero-arity intrinsic does not lower when the receiver path's root is a declaration name
 #
 # The legend's own `#810 N cells` line is the count; it is derived from the rows
 # and no sentence here restates it.
@@ -27,11 +25,6 @@
 # declaration name, which the binder does not type, so TRULIC2122 declines and
 # the emitter's fallthrough answers. #810's own second comment names that root as
 # the discriminator.
-member/firstOrNone/constructor-path | invariant-violation [CS1061] | #823
-member/head/constructor-path | invariant-violation [CS1061] | #823
-member/keys/constructor-path | invariant-violation [CS1061] | #810
-member/reverse/constructor-path | invariant-violation [CS1061] | #823
-member/values/constructor-path | invariant-violation [CS1061] | #810
 position/tag/container-element | invariant-violation [CS0246] | #822
 position/tag/field | invariant-violation [CS0246] | #822
 position/tag/parameter | invariant-violation [CS0246, CS1503] | #822

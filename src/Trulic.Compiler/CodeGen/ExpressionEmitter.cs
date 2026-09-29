@@ -1528,7 +1528,7 @@ public static class ExpressionEmitter
         // routed: parenless, it names no complete operation.
         MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName)
             => EmitZeroArgumentIntrinsic(ma),
-        MemberAccessExpr ma => $"{EmitReceiver(ma.Object)}.{CommonEmitter.EscapeCSharpIdentifier(ma.MemberName)}",
+        MemberAccessExpr ma => DeclaredMember(EmitReceiver(ma.Object), ma.MemberName),
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
         MatchExpr match => EmitMatch(match),
@@ -2004,26 +2004,70 @@ public static class ExpressionEmitter
             }
             return lowered;
         }
-        if (parts.Count >= 2 && parts[parts.Count - 1] == "length")
-        {
-            var receiver = VerbatimPath(head, parts.Skip(1).Take(parts.Count - 2));
-            return $"{EmittedTypeNames.TrulicString}.Length({receiver})";
-        }
-        // Same shape for `.text`: a trailing intrinsic segment on a qualified
-        // name (`Items.text` in a shape check, where `Items` parses as the head)
-        // must lower through the intrinsic, never as verbatim `.text`.
-        if (parts.Count >= 2 && parts[parts.Count - 1] == "text")
-        {
-            var receiver = VerbatimPath(head, parts.Skip(1).Take(parts.Count - 2));
-            return $"{EmittedTypeNames.TrulicText}.Of({receiver})";
-        }
-        return VerbatimPath(head, parts.Skip(1));
+        // Every segment after the head is a member access, whatever the root
+        // (#823, #809). A zero-argument intrinsic lowers as its parenless
+        // member-access spelling does, at any position, so `Zone.Utc.text.length`
+        // and `Subject.Sample.Label.head` read the same as `s.text.length` and
+        // `s.head`. A segment that takes an argument is refused in analysis
+        // (TRULIC2120), so it never reaches this loop.
+        var path = head;
+        foreach (var segment in parts.Skip(1))
+            path = LowerSegment(path, segment);
+        return path;
     }
 
-    /// <summary>A path the emitter writes as written. A segment that is a C#
-    /// keyword is escaped, so the generated file always parses (#830).</summary>
-    private static string VerbatimPath(string head, IEnumerable<string> segments) =>
-        string.Join(".", segments.Select(CommonEmitter.EscapeCSharpIdentifier).Prepend(head));
+    /// <summary>One member segment of a qualified path over the receiver
+    /// emitted so far: an intrinsic through its lowering, any other member
+    /// as the declared member it names.</summary>
+    private static string LowerSegment(string receiver, string segment) => segment switch
+    {
+        "length" => $"{EmittedTypeNames.TrulicString}.Length({receiver})",
+        "text" => $"{EmittedTypeNames.TrulicText}.Of({receiver})",
+        _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
+            => TryEmitMemberIntrinsic($"{receiver}.{segment}", "", [], null)
+               ?? $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(segment)}",
+        _ => DeclaredMember(receiver, segment),
+    };
+
+    [System.ThreadStatic]
+    private static int _callTargetDepth;
+
+    /// <summary>
+    /// A call's target, whose member name the call lowering reads as TEXT:
+    /// <see cref="TryEmitMemberIntrinsic"/> matches an intrinsic's suffix on
+    /// it. So an intrinsic name may pass <see cref="DeclaredMember"/> here, and
+    /// only here.
+    /// </summary>
+    private static string EmitCallTarget(AstNode target)
+    {
+        _callTargetDepth++;
+        try
+        {
+            return Emit(target);
+        }
+        finally
+        {
+            _callTargetDepth--;
+        }
+    }
+
+    /// <summary>
+    /// A member the emitter writes as the declared member it names: a field, a
+    /// variant or a function the analysis resolved (U2, #1036). An intrinsic
+    /// lowers through its owner before this point, and analysis refuses a
+    /// parenless intrinsic that takes an argument (TRULIC2120). So an
+    /// intrinsic name here, outside a call target, is an emitter defect and
+    /// fails loudly instead of reaching the host verbatim. The keyword escape
+    /// stays for a call target's text: <c>at.in(zone)</c> on a receiver the
+    /// time table has no row for is refused in analysis, and an emitter run on
+    /// that refused program must still produce a file the C# parser reads.
+    /// </summary>
+    private static string DeclaredMember(string receiver, string member)
+    {
+        if (_callTargetDepth == 0 && Analysis.IntrinsicMemberCalls.IsReserved(member))
+            throw new UnlowerableMemberException(member);
+        return $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(member)}";
+    }
 
     private static bool HasTemporalSegment(QualifiedIdentifierExpr qid)
     {
@@ -2460,11 +2504,11 @@ public static class ExpressionEmitter
         // ADR-0029). Lowered from the same table the parenless components come
         // from, so the type the analysis tier reads and the C# an author gets
         // cannot disagree.
-        if (call.Target is MemberAccessExpr projection
-            && TemporalShapeOf(call, 0) is { } projectionShape)
+        if (TemporalShapeOf(call, 0) is { } projectionShape
+            && IntrinsicReceiverOf(call.Target) is { } projectionReceiver)
         {
             return FormatTemporal(
-                projectionShape, Emit(projection.Object), Emit(call.Arguments[0]));
+                projectionShape, Emit(projectionReceiver), Emit(call.Arguments[0]));
         }
 
         // Property-style call syntax on the length intrinsic (`x.length()`):
@@ -2486,7 +2530,7 @@ public static class ExpressionEmitter
         var target = call.Target is MemberAccessExpr zeroArity
             && Analysis.IntrinsicMemberCalls.ZeroArgument(zeroArity.MemberName)
                 ? $"{Emit(zeroArity.Object)}.{zeroArity.MemberName}"
-                : Emit(call.Target);
+                : EmitCallTarget(call.Target);
         var constructorName = call.Target switch
         {
             IdentifierExpr id => id.Name,
@@ -3512,3 +3556,12 @@ public static class ExpressionEmitter
         return $"{path} = {Emit(fa.Value)}";
     }
 }
+
+/// <summary>
+/// An intrinsic member reached the emitter's verbatim member lowering. Analysis
+/// refuses every such spelling, so this is raised only when the emitter runs on
+/// a program analysis refused, or on an emitter defect (#1036 U2).
+/// </summary>
+internal sealed class UnlowerableMemberException(string member) : InvalidOperationException(
+    $"Intrinsic member '{member}' reached the verbatim member lowering; every intrinsic "
+    + "lowers through its owner or is refused in analysis (#1036).");

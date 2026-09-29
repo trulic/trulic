@@ -1,2 +1,2 @@
-status: invariant-violation CS1061
+status: invariant-violation CS0411
 issue: #961

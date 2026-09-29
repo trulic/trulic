@@ -635,6 +635,127 @@ public sealed class IntrinsicReceiverGridTests
             ? null
             : "the call-form refusal (TRULIC2120)";
 
+    /// <summary>
+    /// A value of each judged kind written as a Trulic literal, so an
+    /// <c>example</c> can hold one and a path can start at a declaration name.
+    /// <see cref="EveryJudgedKind_HasAnExampleValue"/> holds the coverage.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> ExampleValue =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["String"] = "\"abc\"",
+            ["List"] = "[1]",
+            ["Map"] = "Map<String, Integer> {}",
+            ["Option"] = "None",
+            ["Integer"] = "1",
+            ["Decimal"] = "1.0",
+            ["Boolean"] = "true",
+            ["Uuid"] = "\"6f9619ff-8b86-d011-b42d-00cf4fc964ff\"",
+            ["Instant"] = "\"2026-01-01T00:00:00Z\"",
+            ["Duration"] = "\"PT1H\"",
+            ["Date"] = "\"2026-01-01\"",
+            ["DateTime"] = "\"2026-01-01T00:00:00\"",
+            ["Time"] = "\"12:00:00\"",
+            ["Int32"] = "1",
+            ["Int64"] = "1",
+            ["Byte"] = "0x01",
+            ["Locale"] = "Locale.Invariant",
+            ["Zone"] = "Zone.Utc",
+            ["DayOfWeek"] = "DayOfWeek.Monday",
+            ["CalendarDuration"] = "CalendarDuration.Months(1)",
+        };
+
+    [Fact]
+    public void EveryJudgedKind_HasAnExampleValue() =>
+        Assert.Equal(
+            Declared.Keys.OrderBy(k => k, StringComparer.Ordinal),
+            ExampleValue.Keys.OrderBy(k => k, StringComparer.Ordinal));
+
+    /// <summary>The spellings a path adds to the value spelling: the member on
+    /// a path from a declaration name, and the member as an intermediate
+    /// segment of that path.</summary>
+    private static readonly string[] PathSpellingAxis = ["path-root", "intermediate"];
+
+    /// <summary>
+    /// Every intrinsic × every judged kind × every path spelling (#1036 U4).
+    /// Both vocabularies are derived: the members from
+    /// <see cref="IntrinsicMemberCalls.All"/> and the kinds from the table's
+    /// own rows. The intermediate spelling is crossed for zero-argument
+    /// members, because only those can stand in the middle of a path.
+    /// </summary>
+    public static TheoryData<string, string, string> PathSpellingCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var kind in Declared.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            foreach (var member in IntrinsicMemberCalls.All.OrderBy(m => m, StringComparer.Ordinal))
+                foreach (var spelling in PathSpellingAxis)
+                {
+                    if (spelling == "intermediate" && !IntrinsicMemberCalls.ZeroArgument(member)) continue;
+                    data.Add(kind, member, spelling);
+                }
+        return data;
+    }
+
+    /// <summary>
+    /// A path from a declaration name reads like a value (#823, #809). The
+    /// path spelling gets the same Trulic diagnostics as the value spelling,
+    /// and where analysis is clean the host decides both spellings alike.
+    /// Default clean: a cell that disagrees fails, and none is baselined.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PathSpellingCells))]
+    public void APathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling)
+    {
+        var declared = kind == "List" && member == "flatten" ? "List<List<Integer>>" : Declared[kind];
+        var example = kind == "List" && member == "flatten" ? "[[1]]" : ExampleValue[kind];
+        var way = IntrinsicMemberCalls.ZeroArgument(member)
+            ? member
+            : member + (IntrinsicReceivers.CompletionsFor(member) is [var first, ..] ? first.Arguments : "()");
+        var tail = spelling == "intermediate" ? ".text" : "";
+
+        var asValue = PathProgram(declared, example, $"r.{way}{tail}");
+        var asPath = PathProgram(declared, example, $"Holder.Sample.Value.{way}{tail}");
+
+        var valueCodes = Codes(asValue);
+        var pathCodes = Codes(asPath);
+        Assert.True(valueCodes.SequenceEqual(pathCodes),
+            $"`{way}{tail}` over a `{kind}`: the value spelling gives [{string.Join(", ", valueCodes)}], "
+            + $"the path spelling gives [{string.Join(", ", pathCodes)}].");
+        if (pathCodes.Count > 0) return;
+        // The host decides the same way for both spellings. A shape the host
+        // refuses on a value too (`m.contains(key)` over a `Map`, CS1929) is
+        // the value spelling's, and this grid does not re-judge it.
+        var valueCompiles = Compiles(TrulicParser.Parse(asValue));
+        Assert.True(Compiles(TrulicParser.Parse(asPath)) == valueCompiles,
+            $"`Holder.Sample.Value.{way}{tail}` over a `{kind}` passes analysis, and its C# "
+            + (valueCompiles ? "does not compile, while the value spelling does." : "compiles, while the value spelling does not."));
+    }
+
+    private static string PathProgram(string declared, string example, string expression) => $$"""
+        module Probe.PathRoot
+
+        shape Holder {
+          Value: {{declared}}
+
+          example Sample {
+            Value: {{example}}
+          }
+        }
+
+        pure F(r: {{declared}}, other: {{declared}}, dur: Duration): Integer {
+          let x = {{expression}};
+          return 0;
+        }
+        """;
+
+    private static List<string> Codes(string source) =>
+        Analyze(source)
+            .Where(d => d.Severity == DiagnosticSeverity.Error
+                && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Code)
+            .OrderBy(c => c, StringComparer.Ordinal)
+            .ToList();
+
     public static TheoryData<string, string> ParenlessCarriedCells()
     {
         var data = new TheoryData<string, string>();
@@ -1034,7 +1155,17 @@ public sealed class IntrinsicReceiverGridTests
 
     private static bool Compiles(Trulic.Compiler.Ast.ModuleDecl module)
     {
-        var emitted = CSharpEmitter.Emit(module).ToList();
+        // The emitter refuses to write an intrinsic as a host member (#1036
+        // U2). A program it will not lower does not compile either.
+        List<(string HintName, string SourceText)> emitted;
+        try
+        {
+            emitted = CSharpEmitter.Emit(module).ToList();
+        }
+        catch (UnlowerableMemberException)
+        {
+            return false;
+        }
         var compilation = CSharpCompilation.Create(
             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),

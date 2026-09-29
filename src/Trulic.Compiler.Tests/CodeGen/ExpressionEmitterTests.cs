@@ -16,15 +16,39 @@ public class ExpressionEmitterTests
 
     /// <summary>
     /// A member name the emitter writes as written is escaped when it is a C#
-    /// keyword, so the generated file always parses (#830).
+    /// keyword, so the generated file always parses (#830). An intrinsic name
+    /// outside a call target never reaches that lowering: analysis lowers or
+    /// refuses it first, so the emitter fails loudly (#1036 U2).
     /// </summary>
     [Fact]
     public void AVerbatimMemberThatIsACSharpKeyword_IsEscaped()
     {
-        Assert.Equal("value.@in", ExpressionEmitter.Emit(TrulicParser.ParseExpression("value.in")));
+        Assert.Equal("value.@in(zone)", ExpressionEmitter.Emit(TrulicParser.ParseExpression("value.in(zone)")));
+        var loud = Assert.Throws<InvalidOperationException>(
+            () => ExpressionEmitter.Emit(TrulicParser.ParseExpression("value.in")));
+        Assert.Equal(
+            "Intrinsic member 'in' reached the verbatim member lowering; every intrinsic lowers through its owner or is refused in analysis (#1036).",
+            loud.Message);
         Assert.Equal(
             "value.@event",
             ExpressionEmitter.Emit(new QualifiedIdentifierExpr(["value", "event"], new SourceLocation(1, 1))));
+    }
+
+    /// <summary>
+    /// Every segment of a qualified path is a member access, whatever the
+    /// path's root (#823, #809). A zero-argument intrinsic lowers at any
+    /// position, as it does on a value.
+    /// </summary>
+    [Theory]
+    [InlineData(new[] { "Zone", "Utc", "text", "length" },
+        "global::Trulic.Runtime.TrulicString.Length(global::Trulic.Runtime.TrulicText.Of(global::Trulic.Runtime.Zone.Utc))")]
+    [InlineData(new[] { "Subject", "Sample", "Label", "length" },
+        "global::Trulic.Runtime.TrulicString.Length(Subject.Sample.Label)")]
+    [InlineData(new[] { "Subject", "Sample", "Label", "reverse" },
+        "global::Trulic.Runtime.TrulicList.From(Subject.Sample.Label.Reverse())")]
+    public void EverySegmentOfAPath_LowersAsAMemberAccess(string[] parts, string expected)
+    {
+        Assert.Equal(expected, ExpressionEmitter.Emit(new QualifiedIdentifierExpr(parts, new SourceLocation(1, 1))));
     }
 
     private static string EmitFunction(string body)

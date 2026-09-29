@@ -57,10 +57,7 @@ public class InvariantSweepTests
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["#629"] = "an alias-qualified variant value emits no member",
-            ["#810"] = "an intrinsic lowers on a receiver that has no such member",
             ["#822"] = "a tag names no C# type and stands in a type position",
-            ["#823"] = "a zero-arity intrinsic does not lower when the receiver path's root "
-                       + "is a declaration name",
         };
 
     /// <summary>
@@ -76,23 +73,14 @@ public class InvariantSweepTests
     /// </summary>
     private static readonly string[] BaselineNotes =
     [
-        "The legend's own `#810 N cells` line is the count; it is derived from the rows",
-        "and no sentence here restates it.",
+        "The legend's own `#N cells` lines are the counts; they are derived from the",
+        "rows and no sentence here restates them.",
         "",
-        "TRULIC2122 (#810) took two groups off this list. A member the receiver's type",
-        "does not carry is refused in Trulic vocabulary, in either spelling — including",
-        "the parenless form of a time member, which TemporalMemberAnalyzer never saw",
-        "because it takes calls only.",
-        "",
-        "The call-form rule (TRULIC2120, #834) took the parenless spelling of every",
-        "argument-taking member off this list, on every receiver shape, because the call",
-        "form is syntactic.",
-        "",
-        "What is left under #810 is ONE axis: member/*/constructor-path for a zero-arity",
-        "member the String receiver does not carry. The receiver is a path rooted in a",
-        "declaration name, which the binder does not type, so TRULIC2122 declines and",
-        "the emitter's fallthrough answers. #810's own second comment names that root as",
-        "the discriminator.",
+        "No member/* row remains (#1036 U3). TRULIC2122 refuses a member the receiver's",
+        "type does not carry, TRULIC2120 refuses a parenless member that takes an",
+        "argument, and every segment of a qualified path lowers or is judged like a",
+        "member access on a value, whatever the path's root.",
+        "TheBaseline_CarriesNoMemberRow holds that.",
     ];
 
     private static string SweepDir => Path.Combine(
@@ -103,6 +91,21 @@ public class InvariantSweepTests
     private static string ClassificationPath => Path.Combine(SweepDir, "sweep-classification.txt");
 
     private static string DroppedPath => Path.Combine(SweepDir, "sweep-dropped.txt");
+
+    /// <summary>
+    /// Every intrinsic member on every receiver shape lowers or is refused in
+    /// Trulic vocabulary (#1036 U3), so a member row in the baseline is a
+    /// regression rather than a known gap.
+    /// </summary>
+    [Fact]
+    public void TheBaseline_CarriesNoMemberRow()
+    {
+        var members = LoadBaseline().Keys
+            .Where(id => id.StartsWith("member/", StringComparison.Ordinal))
+            .ToList();
+        Assert.True(members.Count == 0,
+            "The baseline carries member rows again:\n  " + string.Join("\n  ", members));
+    }
 
     [Fact]
     public void Sweep_CellIds_AreUnique()

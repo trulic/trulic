@@ -195,13 +195,15 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """);
 
+        // The path from the example is typed, so the receiver rule answers, as
+        // it does for the same member on a value (#823).
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "`startsWith` requires a `String` receiver, and `Subject.Sample.Items` has type `List<Integer>`.",
+            "'startsWith' is not a member of 'List'. 'List' carries add, all, any, contains, distinct, drop and 18 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(14, 10), diagnostic.Location);
-        Assert.Equal(36, diagnostic.Length);
+        Assert.Equal(1, diagnostic.Length);
     }
 
     [Fact]
@@ -543,12 +545,12 @@ public sealed class IntrinsicCallAnalyzerTests
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "`last` requires a `List<T>` receiver, and `Subject.Sample.Label` has type `String`.",
+            "'last' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(11, 10), diagnostic.Location);
-        Assert.Equal(25, diagnostic.Length);
+        Assert.Equal(1, diagnostic.Length);
     }
 
     [Fact]
@@ -852,7 +854,7 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("s.toLower", "`toLower` must be called with parentheses: it takes 1 argument, such as `toLower(Locale.Invariant)`.")]
     [InlineData("m.containsKey", "`containsKey` must be called with parentheses: it takes 1 argument, such as `containsKey(\"a\")`.")]
     [InlineData("Subject.Sample.Label.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
-    [InlineData("Subject.Sample.Label.in", "`in` must be called with parentheses: it takes a `Zone`.")]
+    [InlineData("Subject.Sample.Label.split", "`split` must be called with parentheses: it takes 1 argument, such as `split(\",\")`.")]
     [InlineData("xs.take.length", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
     public void AParenlessIntrinsicThatTakesAnArgument_IsRefused(string expression, string message)
     {
@@ -881,6 +883,32 @@ public sealed class IntrinsicCallAnalyzerTests
     public void AParenlessZeroArityIntrinsicOrACall_IsSilent(string expression)
     {
         Assert.Empty(Errors(ParenlessFixture.Replace("{EXPRESSION}", expression)));
+    }
+
+    /// <summary>
+    /// A path from a declaration name, or past a rendering, is judged like a
+    /// member access on a value (#823, #809): a member the path's type does not
+    /// carry is TRULIC2122, and a carried one is silent.
+    /// </summary>
+    [Theory]
+    [InlineData("Subject.Sample.Label.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
+    [InlineData("Zone.Utc.text.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.values.length", "'values' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.head", null)]
+    [InlineData("Subject.Sample.Label.firstOrNone", null)]
+    [InlineData("Zone.Utc.text.length", null)]
+    public void APathFromADeclarationOrARendering_IsJudgedLikeAValue(string expression, string? message)
+    {
+        var errors = Errors(ParenlessFixture.Replace("{EXPRESSION}", expression));
+        if (message is null)
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var diagnostic = Assert.Single(errors);
+        Assert.Equal("TRULIC2122", diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(14, 11), diagnostic.Location);
     }
 
     /// <summary>

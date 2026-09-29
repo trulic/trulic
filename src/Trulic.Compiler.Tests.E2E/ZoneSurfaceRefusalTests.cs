@@ -182,27 +182,29 @@ public class ZoneSurfaceRefusalTests
     }
 
     /// <summary>
-    /// The same tail on the PATH spelling is refused, and the refusal is
-    /// load-bearing. The emitter lowers the last segment of a qualified name
-    /// alone. So <c>.text</c> lands as a member of the runtime type.
+    /// The same tail on the PATH spelling lowers and runs, as the call
+    /// spelling does (#809). The emitter lowers every segment of a qualified
+    /// name, so <c>.text</c> is the rendering and <c>.length</c> counts it.
     /// </summary>
     [Fact]
-    public void TheTailPastTheRendering_IsRefusedOnThePathSpelling()
+    public void TheTailPastTheRendering_LowersOnThePathSpelling()
     {
         var module = TrulicParser.Parse(
             "module Test.Tail\n"
             + "pure Rule(): Integer\n"
+            + "  verify \"the rendered zone has 3 characters\" {\n"
+            + "    () == 3\n"
+            + "  }\n"
             + "{\n"
             + "  return Zone.Utc.text.length;\n"
             + "}");
 
-        var refusal = Assert.Single(
-            Errors(module), d => d.Code == DiagnosticCodes.InvalidBuiltInConstructor);
-        Assert.Contains("Zone.Utc.text.length", refusal.Message, StringComparison.Ordinal);
+        Assert.Empty(Errors(module));
 
-        Assert.False(
-            Compiles(module),
-            "'Zone.Utc.text.length' compiles, so the refusal on it is not load-bearing");
+        var rule = Build(module).GetType("Test.Tail.TailFunctions")!
+            .GetMethod("Rule", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Equal(3L, rule.Invoke(null, []));
     }
 
     /// <summary>
@@ -913,7 +915,17 @@ public class ZoneSurfaceRefusalTests
 
     private static bool Compiles(Ast.ModuleDecl module)
     {
-        var emitted = CSharpEmitter.Emit(module).ToList();
+        // The emitter refuses to write an intrinsic as a host member (#1036
+        // U2). A program it will not lower does not compile either.
+        List<(string HintName, string SourceText)> emitted;
+        try
+        {
+            emitted = CSharpEmitter.Emit(module).ToList();
+        }
+        catch (UnlowerableMemberException)
+        {
+            return false;
+        }
         var compilation = CSharpCompilation.Create(
             "Refusal_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
