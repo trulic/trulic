@@ -100,8 +100,8 @@ public static class IntegerRangeAnalyzer
         // The alias map is keyed by short name; a qualified reference
         // (`Lib.Quantity`) resolves through its last segment.
         var current = ShortName(typeName);
-        // Bounded by the alias count; the semantic analyzer rejects cycles, the
-        // depth cap is a defensive stop.
+        // TRULIC2127 refuses a cycle, but this phase still runs on the refused
+        // module, so the depth cap ends the walk.
         for (int i = 0; i < 64 && aliasBase.TryGetValue(current, out var next); i++)
             current = ShortName(next);
         return current;

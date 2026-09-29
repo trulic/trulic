@@ -249,6 +249,12 @@ public sealed class SemanticAnalyzer
         // BinderTierIndependenceTests hold those contracts.
         var analyses = ModuleAnalysisSet.Build(rewrittenModules);
 
+        // Phase 2.9: an alias chain must end (#968, TRULIC2127). The emitters
+        // and later phases assume it does.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                AliasCycleAnalyzer.Analyze(module, analyses.For(module)));
+
         // Phase 3: type checking
         foreach (var module in rewrittenModules)
         {

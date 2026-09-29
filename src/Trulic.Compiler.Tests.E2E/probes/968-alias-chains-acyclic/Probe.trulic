@@ -1,0 +1,24 @@
+module Probe.AcyclicChains
+
+union Status {
+  Draft
+  Active
+}
+
+type Stage: Status
+
+type Phase: Stage
+
+type Bit: Boolean
+
+type Flag: Bit
+
+type Toggle: Flag
+
+pure Current(p: Phase): Phase
+  verify "keeps the phase" {
+    (Status.Draft) == Status.Draft
+  }
+{
+  return p;
+}

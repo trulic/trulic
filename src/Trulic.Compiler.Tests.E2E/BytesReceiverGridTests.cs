@@ -154,9 +154,9 @@ public sealed class BytesReceiverGridTests
     }
 
     /// <summary>
-    /// A cyclic alias in front of the hop walk. Nothing above the walk refuses
-    /// the cycle, so the walk's own record of the names it reached is the only
-    /// thing that ends it. The cell asks first that analysis RETURNS — a walk
+    /// A cyclic alias in front of the hop walk. TRULIC2127 refuses the cycle, but
+    /// analysis continues, so the walk's own record of the names it reached is
+    /// what ends it. The cell asks first that analysis RETURNS — a walk
     /// that spins is a hang, the one failure with no diagnostic and no stack —
     /// and then that a receiver with no base draws no refusal.
     /// </summary>

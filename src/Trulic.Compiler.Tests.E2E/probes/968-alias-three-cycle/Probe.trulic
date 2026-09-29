@@ -1,0 +1,15 @@
+module Probe.Cycle3
+
+type A: B
+
+type B: C
+
+type C: A
+
+pure Id(n: A): A
+  verify "id" {
+    (1) == 1
+  }
+{
+  return n;
+}

@@ -610,19 +610,16 @@ public static class ExpressionEmitter
     /// <paramref name="target"/> itself and ending at the first type
     /// <paramref name="aliasBases"/> does not rename. A non-alias yields a
     /// single element, a one-hop alias two, a two-hop chain three.
-    /// <para>The walk owns termination: it stops on a name it has already
-    /// visited, so a malformed <c>type A: B; type B: A</c> ends rather than
-    /// spinning, and on an empty name, which names nothing to continue
+    /// <para>Analysis refuses an alias cycle (TRULIC2127), so an emitted
+    /// module's chains end. The walk still stops on a name it has already
+    /// visited, and on an empty name, which names nothing to continue
     /// into.</para>
     /// <para>
-    /// <b>No element repeats.</b> Bounding the walk is not enough: a hop is
-    /// appended before the guard sees it, so a cycle would END on the repeat
-    /// — <c>[A, B, A]</c> — and the terminal is precisely what
-    /// <see cref="EmitCoerced"/> RECURSES on. A bounded walk feeding an
-    /// unbounded recursion is a StackOverflowException, which .NET makes
-    /// uncatchable, so a cyclic alias would kill the source generator, the CLI
-    /// or the language server outright. The repeat is dropped instead: what a
-    /// cycle has is no terminal, and the honest chain is the prefix before it.
+    /// <b>No element repeats.</b> A cycle would otherwise END on the repeat
+    /// — <c>[A, B, A]</c> — and the terminal is what <see cref="EmitCoerced"/>
+    /// recurses on. This does not make a cycle safe to emit: the terminal of
+    /// <c>A</c> in <c>type A: B; type B: C; type C: A</c> is <c>C</c>, whose
+    /// own chain continues the recursion until the stack overflows.
     /// </para>
     /// </summary>
     public static IReadOnlyList<TypeRef> AliasChain(
