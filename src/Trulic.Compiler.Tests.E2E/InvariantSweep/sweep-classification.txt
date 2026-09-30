@@ -309,9 +309,9 @@ position/union/field | clean
 position/union/parameter | clean
 position/union/return | clean
 position/union/variant-payload | clean
-receiver/alias/bound-value | invariant-violation [CS0117, CS8619]
-receiver/alias/call-result | invariant-violation [CS0117]
-receiver/alias/constructor-path | invariant-violation [CS0117]
+receiver/alias/bound-value | clean
+receiver/alias/call-result | clean
+receiver/alias/constructor-path | clean
 receiver/entity/bound-value | clean
 receiver/entity/call-result | clean
 receiver/entity/constructor-path | clean

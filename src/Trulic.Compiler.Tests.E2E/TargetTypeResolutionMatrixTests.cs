@@ -316,68 +316,6 @@ public class TargetTypeResolutionMatrixTests
         // shapes fall through to Resolves like the one-hop alias always did.
         // The container-ELEMENT face below is a different mechanism and stays.
 
-        // #631: an aliased ELEMENT type loses its conversion in the positions
-        // that do not route through EmitCoerced (payload field, with-update),
-        // while return / annotated-let compile. Resolution is correct in all
-        // of them — the foreign element is refused — so the cells are recorded
-        // against the emit defect. A call ARGUMENT is not in this set: call
-        // arguments route through EmitCoerced against the callee's declared
-        // parameter type, so the targeted List path pins the aliased element
-        // type, and the cell compiles at every visibility.
-        if (shape.Name == ContainerOfAlias.Name
-            && position is "payload-field" or "with-update"
-                or "transition-arrow-with-update" or "nested-with-update")
-        {
-            return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
-                "#631 — a container of aliased elements loses the element conversion in this "
-                + "position (CS1503 / CS0029); resolution is correct and the foreign element "
-                + "is still refused",
-                foreign, legal);
-        }
-
-        // #632: a projection's `handles` clause naming an ALIAS emits handler
-        // dispatch through `SA.Variants.<Case>`, and the alias wrapper carries
-        // no nested `Variants` (CS0426). Resolution is correct — a foreign
-        // event is still refused — so the cell is baselined against the emit
-        // defect. The two-hop chain hits the same wrapper gap — the chain
-        // shapes behave exactly like the one-hop alias, per position.
-        if (position == "projection-verify-event"
-            && (shape.Name == AliasToUnion.Name || shape.Name == AliasChain.Name))
-        {
-            return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
-                "#632 — a projection over an aliased event union emits CS0426 (`Variants` does "
-                + "not exist on the alias wrapper); resolution is correct and the foreign event "
-                + "is still refused",
-                foreign, legal);
-        }
-
-        // #631: an ALIASED container emits a wrapper that does not forward the
-        // underlying container's members, so an indexed write has no SetItem
-        // to call — again while resolution itself is correct.
-        // The chain flavour hits the same missing forwarder now that its own
-        // conversion defect is fixed.
-        if ((shape.Name == AliasToContainer.Name || shape.Name == AliasChainToContainer.Name)
-            && position == "indexed-with-update")
-        {
-            return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
-                "#631 — an aliased container's wrapper does not forward SetItem, so an indexed "
-                + "write emits CS1061; resolution is correct and the foreign element is still "
-                + "refused",
-                foreign, legal);
-        }
-
-        // An alias over a container OF AN ALIAS is the same alias-lowering
-        // defect one shape further on: the one-hop alias resolves, but the
-        // emitted element conversion is missing, so the LEGAL twin fails while
-        // the foreign one is correctly refused (#630).
-        if (shape.Name == AliasToContainerOfAlias.Name)
-        {
-            return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
-                "#630 — an alias over a container of aliases emits CS0029 for the base union's "
-                + "elements; resolution is correct and the foreign element is still refused",
-                foreign, legal);
-        }
-
         // Declines that are TRUE TODAY, each recorded with its reason.
         if (position == "with-update" && shape.Name == GenericParam.Name)
         {

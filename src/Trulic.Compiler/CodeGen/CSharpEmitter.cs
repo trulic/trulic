@@ -78,6 +78,7 @@ public static class CSharpEmitter
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(module, sourceAnalysis);
         var sourceNumericListTargets = Analysis.Binding.ExpressionTypes.NumericListElementTargets(
             module, sourceAnalysis);
+        var sourceExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(module, sourceAnalysis);
         module = UfcsRewriter.RewriteModule(
             module,
             allModules: allModules,
@@ -142,6 +143,7 @@ public static class CSharpEmitter
         ExpressionEmitter.SetBytesMemberShapes(bytesMembers);
         ExpressionEmitter.SetIntrinsicOperations(sourceIntrinsicOperations);
         ExpressionEmitter.SetNumericListElementTargets(sourceNumericListTargets);
+        ExpressionEmitter.SetExpressionTypes(sourceAnalysis, sourceExpressionTypes);
         ExpressionEmitter.SetBoundTypeNamespaces(boundTypeNamespaces);
         // The question here is what the EMITTED C# resolves, so it asks who
         // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
@@ -152,12 +154,6 @@ public static class CSharpEmitter
         ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         CommonEmitter.SetTypeAnalysis(emissionAnalysis, boundTypeNamespaces);
-        // #645: register the module's OWN type aliases, so a value entering a
-        // multi-hop chain gets each hop's conversion spelled out. Local only —
-        // an intermediate hop is written into this module's file, and only a
-        // local declaration is guaranteed to be what that spelling denotes
-        // there.
-        ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
         var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
                 module, allModules, lookupForNamespaces)
             .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)

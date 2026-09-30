@@ -1363,9 +1363,18 @@ internal static class UfcsRewriter
                 return path;
             }
 
+            case QualifiedIdentifierExpr aliasVariant
+                when AliasVariantValue(aliasVariant.Parts, scope) is { } domain:
+                return new QualifiedIdentifierExpr(
+                    [EmittedUnionName(domain.UnionName, domain.DeclaringModule), aliasVariant.Parts[1]],
+                    aliasVariant.Location) { End = aliasVariant.End };
+
             case CallExpr call:
             {
-                var target = RewriteExpr(call.Target, scope, functionsByName, typeFieldsByName);
+                var target = call.Target is QualifiedIdentifierExpr aliasCall
+                             && AliasVariantValue(aliasCall.Parts, scope) is not null
+                    ? call.Target
+                    : RewriteExpr(call.Target, scope, functionsByName, typeFieldsByName);
                 // The types this call's callback parameters take, read off the
                 // one owner of "what does this intrinsic hand its lambda".
                 // Empty when the call is not a collection operation, when the
@@ -2422,6 +2431,20 @@ internal static class UfcsRewriter
             return null;
         }
         return TypeRef.Simple(union);
+    }
+
+    private static VariantSubjectDomain? AliasVariantValue(
+        IReadOnlyList<string> parts,
+        Dictionary<string, TypeRef> scope)
+    {
+        if (parts.Count != 2 || scope.ContainsKey(parts[0])
+            || _aliasBaseByName is null
+            || !_aliasBaseByName.TryGetValue(parts[0], out var alias))
+        {
+            return null;
+        }
+        var domain = TerminalDomain(alias);
+        return domain is not null && domain.Variants.Contains(parts[1]) ? domain : null;
     }
 
     /// <summary>

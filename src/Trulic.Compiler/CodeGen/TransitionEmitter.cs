@@ -75,7 +75,7 @@ public static class TransitionEmitter
             try
             {
                 EmitTransitionMethod(
-                    sb, selfType, typeParamList, statusField, statusFieldType, errorType,
+                    sb, selfType, typeParamList, fields, statusField, statusFieldType, errorType,
                     entry, trans.Capabilities, renames, context);
             }
             finally
@@ -182,6 +182,7 @@ public static class TransitionEmitter
         StringBuilder sb,
         string selfType,
         string typeParamList,
+        IReadOnlyList<FieldDecl> fields,
         string statusField,
         string statusUnionType,
         string errorType,
@@ -238,7 +239,10 @@ public static class TransitionEmitter
             var updates = new List<string> { $"{statusField} = {target}" };
             foreach (var update in arrow.WithUpdates)
             {
-                var value = ExpressionEmitter.Emit(update.Value);
+                var fieldType = update.Path.Count == 1
+                    ? fields.FirstOrDefault(field => field.Name == update.Path[0])?.Type
+                    : null;
+                var value = ExpressionEmitter.EmitCoerced(update.Value, fieldType);
                 if (update.Path.Count == 1)
                 {
                     updates.Add($"{update.Path[0]} = {value}");

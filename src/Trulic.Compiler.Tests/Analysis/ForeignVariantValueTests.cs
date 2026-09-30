@@ -1064,16 +1064,9 @@ public class ForeignVariantValueTests
     }
 
     [Fact]
-    public void AliasQualifiedValue_NeverFires_TheOwnershipClaimWouldBeFalse()
+    public void AliasQualifiedValue_FiresForACompetingUnion()
     {
-        // Sharing one resolver for the required TARGET and the value OWNER
-        // attributes an alias-qualified VALUE to the aliased union and fires
-        // TRULIC2099 claiming "'Draft' is a variant of 'Status'". That claim
-        // is FALSE: an alias
-        // emits as a wrapper with no static variant members, so `SA.Draft`
-        // denotes nothing — it is CS0117 whatever the target is (asserted by
-        // the sibling test below). A non-overridable error may not say it.
-        Assert.Empty(Foreign(Preamble + """
+        var diagnostic = Assert.Single(Foreign(Preamble + """
 
             type StatusAlias: Status
 
@@ -1081,14 +1074,12 @@ public class ForeignVariantValueTests
               return StatusAlias.Draft;
             }
             """));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantValue, diagnostic.Code);
     }
 
     [Fact]
-    public void AliasQualifiedValue_NeverFires_EvenWhenTheTargetIsTheAliasedUnion()
+    public void AliasQualifiedValue_StaysSilentForTheAliasedUnion()
     {
-        // The other direction of the same over-fire: with the target already
-        // `Status`, an alias-qualified value must stay silent too — the rule
-        // has nothing true to say about a qualifier that is not a union.
         Assert.Empty(Foreign(Preamble + """
 
             type StatusAlias: Status

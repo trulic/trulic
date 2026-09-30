@@ -3,4 +3,3 @@
 # UPDATE_GOLDENS=1 (issue links are preserved by cell id; new entries get #TODO
 # and must be filled in by hand). Fixing a bug retires its entries here.
 exhaustive/integer-literal/shape-named-money | expected=legal actual=invariant-violation [CS0029] | #1065
-value/alias-qualified-value/same-union | expected=legal actual=invariant-violation [CS0117] | #629

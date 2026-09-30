@@ -256,10 +256,8 @@ public class AliasExpectationRefusalE2ETests
     /// declared at the field's type — so when the alias refuses the value there
     /// is no expectation to compare against, and reporting a mismatch would
     /// state that the actual differs from a value the language will not
-    /// represent. This is the same answer
-    /// <see cref="AConstructExpectationWhoseFieldTheAliasRefuses_StaysUnverified"/>
-    /// already read one spelling over: the boundary that made two spellings of
-    /// one claim answer two ways is gone for this position.
+    /// represent. Event expectations therefore keep their slot-specific
+    /// refusal report.
     /// </para>
     /// </summary>
     [Fact]
@@ -282,33 +280,27 @@ public class AliasExpectationRefusalE2ETests
     }
 
     /// <summary>
-    /// The boundary, pinned rather than described. The guard reaches the
-    /// conversion the MANIFEST writes, and a construct expectation spells its
-    /// own field conversion, so the same claim answers two ways: the pattern
-    /// spelling reports the mismatch, and the construct spelling reports
-    /// Unverified. Both read that way at the merge-base too, so the boundary is
-    /// pre-existing rather than something this change drew
-    /// (<c>probes/961-construct-expectation-alias-field</c>).
+    /// A construct field conversion runs inside the same expectation guard as
+    /// a top-level alias conversion. A refusal reports the raw written value.
     /// </summary>
     [Fact]
-    public void AConstructExpectationWhoseFieldTheAliasRefuses_StaysUnverified()
+    public void AConstructExpectationWhoseFieldTheAliasRefuses_ReportsFailed()
     {
         var pattern = Run(RowOf("a field the alias refuses"));
         var construct = Run(RowOf("a construct expectation the alias refuses"));
 
         Assert.Equal(VerifyOutcome.Fail, pattern.Outcome);
-        Assert.Equal(VerifyOutcome.Unverified, construct.Outcome);
-        Assert.Equal("Value '0' is not a valid Positive (Parameter 'value')", construct.Message);
+        Assert.Equal(VerifyOutcome.Fail, construct.Outcome);
+        Assert.Equal("Ticket { Price = 1 }", construct.Actual);
+        Assert.Equal("Ticket { Price: 0 }", construct.Expected);
     }
 
     /// <summary>
-    /// The other half of the same boundary: a two-hop chain. The coercion
-    /// spells both hops into the expectation itself, so the manifest adds no
-    /// lift of its own and the outer hop's refusal is outside the guard. This
-    /// reads the same at the merge-base.
+    /// A three-hop chain uses the same guarded expectation lift as one hop. If
+    /// either alias refuses the expected value, the row compares raw values.
     /// </summary>
     [Fact]
-    public void AnExpectationATwoHopChainRefuses_StaysUnverified()
+    public void AnExpectationAThreeHopChainRefuses_ReportsFailedWithRawValues()
     {
         var entries = CompileManifest("""
             module Probe.Chain
@@ -319,19 +311,23 @@ public class AliasExpectationRefusalE2ETests
             type Big: Positive
               check value > 10 rejects InvalidBig("must be big")
 
-            pure Ten(): Big
+            type Huge: Big
+              check value > 100 rejects InvalidHuge("must be huge")
+
+            pure Ten(): Huge
               verify "an outer hop refuses the expectation" {
                 () == 5
               }
             {
-              return 20;
+              return 200;
             }
             """);
 
         var row = Run(Assert.Single(entries));
 
-        Assert.Equal(VerifyOutcome.Unverified, row.Outcome);
-        Assert.Equal("Value '5' is not a valid Big (Parameter 'value')", row.Message);
+        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
+        Assert.Equal("200", row.Actual);
+        Assert.Equal("5", row.Expected);
     }
 
     /// <summary>

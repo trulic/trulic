@@ -280,6 +280,7 @@
 881-an-option-payload-loses-qualified-variant-rooting
 882-an-option-payload-divisor-is-refused
 887-division-in-a-check-clause
+951-deep-string-alias-check
 956-equality-row-binding-scope
 961-alias-coercion-past-two-hops
 961-alias-intermediate-rebound-receiver

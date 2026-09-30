@@ -5,7 +5,6 @@
 #
 # What a fix for each issue retires. Counts are derived from the rows below,
 # so this legend cannot claim a coverage the rows do not have.
-#   #629    3 cells  an alias-qualified variant value emits no member
 #   #822    5 cells  a tag names no C# type and stands in a type position
 #
 # The legend's own `#N cells` lines are the counts; they are derived from the
@@ -21,6 +20,3 @@ position/tag/field | invariant-violation [CS0246] | #822
 position/tag/parameter | invariant-violation [CS0246, CS1503] | #822
 position/tag/return | invariant-violation [CS0246, CS1503] | #822
 position/tag/variant-payload | invariant-violation [CS0246] | #822
-receiver/alias/bound-value | invariant-violation [CS0117, CS8619] | #629
-receiver/alias/call-result | invariant-violation [CS0117] | #629
-receiver/alias/constructor-path | invariant-violation [CS0117] | #629

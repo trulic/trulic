@@ -311,6 +311,13 @@ internal static class ExpressionTypes
             && !scope.ContainsKey(qualified.Parts[0]))
             return null;
 
+        if (node is QualifiedIdentifierExpr variantValue
+            && !scope.ContainsKey(variantValue.Parts[0])
+            && VariantValueBoundType(variantValue.Parts, analysis, node.Location) is { } variantType)
+        {
+            return variantType;
+        }
+
         if (ResolveDeclaredType(node, scope, analysis) is { } declared)
             return analysis.BindType(TypeRef.Simple(declared, node.Location));
         return node is QualifiedIdentifierExpr longer && LastSegmentAsMember(longer) is { } lastMember
@@ -440,6 +447,37 @@ internal static class ExpressionTypes
         }
         return results;
     }
+
+    /// <summary>
+    /// The declared type of each expression that code generation can place
+    /// against a target type. The source location is stable across the C#
+    /// rewrite, so the emitter can consume the binder's conversion plan
+    /// without rebuilding expression scope or alias chains.
+    /// </summary>
+    internal static IReadOnlyDictionary<ExpressionSite, BoundType> ForEmission(
+        ModuleDecl module,
+        ModuleAnalysis analysis)
+    {
+        var results = new Dictionary<ExpressionSite, BoundType>();
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            foreach (var site in BoundSites.Collect(root, analysis, IsExpression))
+            {
+                var type = ResolveBoundType(
+                    site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+                var key = new ExpressionSite(site.Node.Location, site.Node.End);
+                if (type is not null && !results.ContainsKey(key))
+                    results.Add(key, type);
+            }
+        }
+        return results;
+    }
+
+    private static bool IsExpression(AstNode node) => node is
+        LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or BinaryExpr
+        or UnaryExpr or CallExpr or MemberAccessExpr or IndexExpr or WithExpr
+        or MatchExpr or TableExpr or ConstructExpr or SomeExpr or NoneExpr
+        or IfExpr or ListExpr or RoundedDivisionExpr or LambdaExpr or ExprStatement;
 
     private static BoundType? CollectionIntrinsicBoundResult(
         AstNode node,
@@ -929,17 +967,27 @@ internal static class ExpressionTypes
     /// </summary>
     private static string? VariantValueUnion(IReadOnlyList<string> parts, ModuleAnalysis analysis)
     {
+        return VariantValueBoundType(parts, analysis, new SourceLocation(0, 0))?.Type.Name;
+    }
+
+    private static BoundType? VariantValueBoundType(
+        IReadOnlyList<string> parts,
+        ModuleAnalysis analysis,
+        SourceLocation location)
+    {
         if (parts.Count != 2) return null;
-        var union = parts[0];
-        if (!analysis.VisibleUnionDeclaresVariant(union, parts[1])) return null;
-        if (analysis.AggregateEqualityFor(union) is not null
-            || analysis.IsAmbiguousAggregate(union)
-            || analysis.IsAliasName(union)
-            || analysis.FunctionsByName.ContainsKey(union))
+        var head = parts[0];
+        if (analysis.AggregateEqualityFor(head) is not null
+            || analysis.IsAmbiguousAggregate(head)
+            || analysis.FunctionsByName.ContainsKey(head)
+            || analysis.BindType(TypeRef.Simple(head, location)) is not { } declared
+            || analysis.ResolveBaseType(declared) is not { Base: var terminal }
+            || analysis.VariantDomainOf(declared, analysis.VariantInjectionScope()) is not { } domain
+            || !domain.EffectiveVariants.Any(variant => variant.Name == parts[1]))
         {
             return null;
         }
-        return union;
+        return analysis.Relocate(terminal, location);
     }
 
     /// <summary>The primitive base of <paramref name="node"/>'s declared type

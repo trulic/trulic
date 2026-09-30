@@ -17,6 +17,33 @@ namespace Trulic.Compiler.Tests.E2E;
 public class CodeGenExecutionTests
 {
     [Fact]
+    public void AliasPayloadBindings_RetainEveryWrapper()
+    {
+        var asm = CompileToAssembly("""
+            module Test.AliasPayloadBindings
+
+            type A1: Integer
+            type A2: A1
+            type A3: A2
+            union U { V(N: A3), W }
+
+            pure Named(u: U): Integer {
+              return match u { V { N: x } => x.Value.Value.Value, _ => 0 };
+            }
+
+            pure Positional(u: U): Integer {
+              return match u { V(x) => x.Value.Value.Value, _ => 0 };
+            }
+
+            pure RunNamed(): Integer { return Named(U.V(7)); }
+            pure RunPositional(): Integer { return Positional(U.V(9)); }
+            """);
+
+        Assert.Equal(7L, GetFunction(asm, "Test.AliasPayloadBindings", "RunNamed").Invoke(null, null));
+        Assert.Equal(9L, GetFunction(asm, "Test.AliasPayloadBindings", "RunPositional").Invoke(null, null));
+    }
+
+    [Fact]
     public void ListComposition_EmitsNumericWideningAndBothExplicitNominalTargets()
     {
         var asm = CompileToAssembly("""

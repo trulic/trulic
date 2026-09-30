@@ -31,7 +31,7 @@ public static class ProjectionEmitter
         var sb = new StringBuilder();
         var stateType = decl.Name;
         var className = EmittedTypeNames.ForProjection(decl.Name);
-        var eventType = CommonEmitter.ResolveType(decl.EventUnion);
+        var eventType = ExpressionEmitter.ResolveBaseType(decl.EventUnion);
         var errorType = decl.Rejects is null ? null : CommonEmitter.ResolveType(decl.Rejects);
         // The fold's step result: `State` when total, `Result<State, E>` when
         // the projection declares an error channel.
