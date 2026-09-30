@@ -17,6 +17,46 @@ namespace Trulic.Compiler.Tests.E2E;
 public class CodeGenExecutionTests
 {
     [Fact]
+    public void AliasLiteralPayloadPatterns_RunForDirectAndChainedAliases()
+    {
+        var asm = CompileToAssembly("""
+            module Test.AliasLiteralPayloadPatterns
+
+            type Direct: Integer
+            type Base: Integer
+            type Chained: Base
+            union DirectU { V(N: Direct), W }
+            union ChainedU { V(N: Chained), W }
+
+            pure DirectNamed(n: Integer): Integer {
+              return match DirectU.V(n) { V { N: 7 } => 1, _ => 0 };
+            }
+
+            pure DirectPositional(n: Integer): Integer {
+              return match DirectU.V(n) { V(7) => 1, _ => 0 };
+            }
+
+            pure ChainedNamed(n: Integer): Integer {
+              return match ChainedU.V(n) { V { N: 7 } => 1, _ => 0 };
+            }
+
+            pure ChainedPositional(n: Integer): Integer {
+              return match ChainedU.V(n) { V(7) => 1, _ => 0 };
+            }
+            """);
+
+        foreach (var name in new[]
+        {
+            "DirectNamed", "DirectPositional", "ChainedNamed", "ChainedPositional",
+        })
+        {
+            var function = GetFunction(asm, "Test.AliasLiteralPayloadPatterns", name);
+            Assert.Equal(1L, function.Invoke(null, [7L]));
+            Assert.Equal(0L, function.Invoke(null, [8L]));
+        }
+    }
+
+    [Fact]
     public void AliasPayloadBindings_RetainEveryWrapper()
     {
         var asm = CompileToAssembly("""

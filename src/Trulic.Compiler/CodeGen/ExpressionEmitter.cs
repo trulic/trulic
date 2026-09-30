@@ -602,85 +602,19 @@ public static class ExpressionEmitter
             ? (typeName, literal)
             : null;
 
-    /// <summary>
-    /// A compatibility registry for isolated emitter tests. Production emits
-    /// consume <see cref="Analysis.ModuleAnalysis.ResolveBaseType(Analysis.BoundType)"/>,
-    /// which preserves each alias declaration's module identity and owns the
-    /// chain for every consumer.
-    /// </summary>
-    [System.ThreadStatic]
-    private static IReadOnlyDictionary<string, TypeRef>? _aliasBases;
-
-    /// <summary>Sets (or clears) the visible type-alias registry.</summary>
-    public static void SetAliasBases(IReadOnlyDictionary<string, TypeRef>? aliasBases) =>
-        _aliasBases = aliasBases;
-
-    /// <summary>Indexes every type alias declared by <paramref name="modules"/>
-    /// by simple name, first declaration winning on a collision.</summary>
-    public static IReadOnlyDictionary<string, TypeRef> BuildAliasBases(IEnumerable<ModuleDecl> modules)
-    {
-        var bases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        foreach (var m in modules)
-            foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
-                if (!bases.ContainsKey(alias.Name))
-                    bases[alias.Name] = alias.BaseType;
-        return bases;
-    }
-
-    /// <summary>
-    /// The alias hops <paramref name="target"/> stands on, starting with
-    /// <paramref name="target"/> itself and ending at the first type
-    /// <paramref name="aliasBases"/> does not rename. A non-alias yields a
-    /// single element, a one-hop alias two, a two-hop chain three.
-    /// <para>Analysis refuses an alias cycle (TRULIC2127), so an emitted
-    /// module's chains end. The walk still stops on a name it has already
-    /// visited, and on an empty name, which names nothing to continue
-    /// into.</para>
-    /// <para>
-    /// <b>No element repeats.</b> A cycle would otherwise END on the repeat
-    /// — <c>[A, B, A]</c> — and the terminal is what <see cref="EmitCoerced"/>
-    /// recurses on. This does not make a cycle safe to emit: the terminal of
-    /// <c>A</c> in <c>type A: B; type B: C; type C: A</c> is <c>C</c>, whose
-    /// own chain continues the recursion until the stack overflows.
-    /// </para>
-    /// </summary>
-    public static IReadOnlyList<TypeRef> AliasChain(
-        TypeRef target, IReadOnlyDictionary<string, TypeRef> aliasBases)
-    {
-        var chain = new List<TypeRef> { target };
-        var seen = new HashSet<string>(StringComparer.Ordinal) { target.Name };
-        var current = target;
-        while (!string.IsNullOrEmpty(current.Name)
-               && aliasBases.TryGetValue(current.Name, out var next))
-        {
-            // Appended only once it is known NOT to close a cycle, so the
-            // returned list can never end where it has already been.
-            if (string.IsNullOrEmpty(next.Name) || !seen.Add(next.Name))
-                break;
-            chain.Add(next);
-            current = next;
-        }
-        return chain;
-    }
-
-    /// <summary>The alias hops above <paramref name="target"/> against the
-    /// registry set for this emit; a single element when no registry is
-    /// set.</summary>
-    private static IReadOnlyList<TypeRef> AliasChain(TypeRef target) =>
+    /// <summary>The alias hops above <paramref name="target"/> from the shared
+    /// module analysis; a single element when an isolated emitter test has no
+    /// analysis.</summary>
+    private static List<TypeRef> AliasChain(TypeRef target) =>
         _typeAnalysis?.BindType(target) is { } bound
         && _typeAnalysis.ResolveBaseType(bound) is { } resolved
             ? resolved.AliasPath.Select(hop => hop.Type).ToList()
-            : _aliasBases is null ? [target] : AliasChain(target, _aliasBases);
+            : [target];
 
     /// <summary>
     /// The names an emitted value may be LIFTED into: the one-hop aliases
-    /// visible to the module being emitted. Registered separately from
-    /// <see cref="SetAliasBases"/>, and never merged into it: that registry
-    /// resolves a CHAIN, and a chain resolved over the consumer's names
-    /// subjects an imported alias's internal link to a name the consumer
-    /// merely happens to share (probes/602-alias-chain-intermediate-collision).
-    /// A lift needs only the outermost name, and the cast it emits reads the
-    /// alias's own declared conversion.
+    /// visible to the module being emitted. A lift needs only the outermost
+    /// name, and the cast it emits reads the alias's own declared conversion.
     /// </summary>
     [System.ThreadStatic]
     private static IReadOnlyCollection<string>? _liftableAliases;
@@ -746,7 +680,6 @@ public static class ExpressionEmitter
         _visibleRejects = null;
         _emittingDomains = null;
         _calleeParamsFromBuild = null;
-        _aliasBases = null;
         _aliasConstructorNames = null;
         _declaredTypeNames = null;
         _variantOwnerCSharpNames = null;
@@ -779,7 +712,6 @@ public static class ExpressionEmitter
         && _visibleRejects is null
         && _emittingDomains is null
         && _calleeParamsFromBuild is null
-        && _aliasBases is null
         && _aliasConstructorNames is null
         && _declaredTypeNames is null
         && _variantOwnerCSharpNames is null

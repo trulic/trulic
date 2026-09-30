@@ -25,9 +25,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A PAYLOAD field — an <c>emits</c> event's or a <c>rejects</c> member's —
 /// does not. Its expectation local is declared at the field's declared type, so
 /// a refusal leaves no expectation to compare and the row DECLINES naming the
-/// field. That is the answer a construct expectation's alias-typed field
-/// already read (<c>probes/961-construct-expectation-alias-field</c>), so the
-/// two spellings of one claim no longer answer two ways.
+/// field. A construct on either side of the row comparison instead stays a
+/// value expression, so its guarded field conversion falls back to the raw
+/// construct value.
 /// </para>
 /// <para>
 /// A refusal is not a verdict of its own. The row compares the RAW value the
@@ -47,12 +47,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the values decide and a row that could not run.
 /// </para>
 /// <para>
-/// The guard reaches exactly the conversion the MANIFEST writes — the one-hop
-/// lift. A longer alias chain and a construct expectation's alias-typed field
-/// are conversions the coercion already spelled into the expectation itself,
-/// and both still report <c>Unverified</c>, identically at the merge-base
-/// (<c>probes/961-construct-expectation-alias-field</c>). The two cells below
-/// pin that boundary rather than leaving a reader to find it.
+/// The guard reaches every conversion the MANIFEST writes for the expectation.
+/// A longer alias chain and a construct expectation's alias-typed field both
+/// report <c>Failed</c> with raw values. The cells below pin those two routes.
 /// </para>
 /// <para>
 /// The differential is the point of the file: a true claim, a false claim the
