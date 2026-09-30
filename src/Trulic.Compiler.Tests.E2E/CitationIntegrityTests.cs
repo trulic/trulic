@@ -93,13 +93,13 @@ public class CitationIntegrityTests
 
         foreach (var (path, line, text) in Comments())
         {
-            foreach (Match match in TestTypeCitation.Matches(text))
+            foreach (var name in TestTypeCitations(text))
             {
                 cited++;
-                if (!declared.Contains(match.Groups[1].Value))
+                if (!declared.Contains(name))
                 {
                     report.AppendLine(
-                        $"{Show(path)}:{line} cites '{match.Groups[1].Value}', which no type declares.");
+                        $"{Show(path)}:{line} cites '{name}', which no type declares.");
                 }
             }
         }
@@ -110,6 +110,38 @@ public class CitationIntegrityTests
             + "The extractor stopped matching, so this gate proves nothing. Repair it before you lower the floor.");
 
         Assert.True(report.Length == 0, $"A cited test does not exist:\n{report}");
+    }
+
+    /// <summary>
+    /// A link to another repository: an external URL, or a Markdown link whose
+    /// target is one, label included. A test-type name there belongs to that
+    /// repository, as a <see cref="ForeignSpecification"/> section does.
+    /// </summary>
+    private static readonly Regex ForeignLink = new(
+        @"\[[^\]]*\]\(https?://[^)\s]*\)|https?://[^\s)>\]]+", RegexOptions.Compiled);
+
+    /// <summary>The test-type names <paramref name="text"/> cites, outside a
+    /// <see cref="ForeignLink"/>.</summary>
+    internal static IEnumerable<string> TestTypeCitations(string text)
+    {
+        var foreign = ForeignLink.Matches(text);
+        return TestTypeCitation.Matches(text)
+            .Where(match => !foreign.Any(link =>
+                match.Index >= link.Index && match.Index < link.Index + link.Length))
+            .Select(match => match.Groups[1].Value);
+    }
+
+    [Fact]
+    public void AForeignLink_CitesNoTestTypeAndBareProseStillDoes()
+    {
+        Assert.Empty(TestTypeCitations(
+            "See [NoSuchThingTests.cs](https://github.com/example/repo/blob/0/NoSuchThingTests.cs)."));
+        Assert.Empty(TestTypeCitations("See https://example.com/src/NoSuchThingTests/Case.cs for it."));
+        Assert.Equal(
+            ["NoSuchThingTests", "OtherTests"],
+            TestTypeCitations(
+                "NoSuchThingTests runs it; [OtherTests](docs/x.md) and "
+                + "[a link](https://example.com/NoSuchThingTests) sit beside it."));
     }
 
     [Fact]
