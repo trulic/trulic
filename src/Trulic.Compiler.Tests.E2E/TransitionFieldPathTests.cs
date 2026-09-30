@@ -19,11 +19,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The grid crosses two axes. <see cref="Spellings"/> is how the body names the
 /// field: bare, a dotted path, the receiver of an intrinsic, of a UFCS call or
-/// of a lambda-taking call, a field read inside a lambda, and the three Color
-/// Color forms of a field declared with its own type's name. The rewrite
-/// decides each one on the path's head, and a head that is a field is not
-/// always a field path: <c>Phase.Open</c> over <c>Phase: Phase</c> names a
-/// variant (docs/language-reference.md, "Qualified names").
+/// of a lambda-taking call, a field read inside a lambda, the three Color
+/// Color forms of a field declared with its own type's name, and a field named
+/// after a union but declared with another type. The rewrite decides each one
+/// on the path's head, and a head that is a field is not always a field path:
+/// <c>Phase.Open</c> over <c>Phase: Phase</c> names a variant, and
+/// <c>Gate.Open</c> over <c>Gate: Lever</c> names a member
+/// (docs/language-reference.md, "Qualified names").
 /// <see cref="Positions"/> is where the reference appears: each expression slot
 /// of a transition arrow, and three containers inside a <c>with</c> value.
 /// The containers are crossed at the <c>with</c> slot only, because every slot
@@ -69,6 +71,14 @@ public class TransitionFieldPathTests
         // type, so `Phase.Open` keeps the static reading.
         ["Color Color variant"] = "Phase == Phase.Open",
         ["Color Color variant construction"] = "Mark == Mark.Tagged(Level)",
+        // The other half of the Color Color rule: `Gate` names a visible union
+        // that declares `Open`, but the field `Gate: Lever` has another type,
+        // so the path is a member path and roots on the field.
+        ["field named after a union, of another type"] = "Gate.Open",
+        // #614 repro 2: a lambda on a parameter list that reads only a
+        // parameter, joined to a field, beside a `String` field.
+        ["field and a lambda on a parameter that reads a parameter"] =
+            "Level > 2 && tags.filter(q => q < amount).length > 0",
     };
 
     private sealed record Position(string Slot, string Arrow, string Rows);
@@ -150,6 +160,15 @@ public class TransitionFieldPathTests
               Live(Ok: Boolean)
             }
 
+            union Gate {
+              Open
+              Shut
+            }
+
+            shape Lever {
+              Open: Boolean
+            }
+
             shape Core {
               X: Integer
               Flags: List<Integer>
@@ -180,6 +199,8 @@ public class TransitionFieldPathTests
               Stage: Stage
               Phase: Phase
               Mark: Mark
+              Gate: Lever
+              Name: String
               Core: Core
               Meas: Core
               Lines: List<Integer>
@@ -192,6 +213,8 @@ public class TransitionFieldPathTests
                 Stage: Stage.Idle
                 Phase: Phase.Open
                 Mark: Mark.Tagged(3)
+                Gate: Lever { Open: true }
+                Name: "hi"
                 Core: Core { X: 7, Flags: [] }
                 Meas: Core { X: 500, Flags: [1] }
                 Lines: [1, 5, 9]
@@ -205,6 +228,8 @@ public class TransitionFieldPathTests
                 Stage: Stage.Idle
                 Phase: Phase.Shut
                 Mark: Mark.Plain
+                Gate: Lever { Open: false }
+                Name: "lo"
                 Core: Core { X: 2, Flags: [] }
                 Meas: Core { X: 5, Flags: [] }
                 Lines: [1]
@@ -315,6 +340,59 @@ public class TransitionFieldPathTests
             .ToList();
 
         Assert.Equal(derived, covered);
+    }
+
+    /// <summary>
+    /// The refusal half of the rule. <c>Phase.Open</c> over a field
+    /// <c>Phase: Stage</c> takes the value reading, and <c>Stage</c> has no
+    /// member <c>Open</c>, so analysis refuses the path before emit, in the
+    /// transition as elsewhere.
+    /// </summary>
+    [Fact]
+    public void FieldNamedAfterAUnion_WithoutTheMember_IsRefusedAtCheck()
+    {
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", """
+                module Test.OtherTypeNoMember
+
+                union Phase {
+                  Open
+                  Shut
+                }
+
+                union Stage {
+                  Idle
+                  Live
+                }
+
+                shape Crate {
+                  Phase: Stage
+                  Stage: Stage
+                  Ok: Boolean
+
+                  example Opened {
+                    Phase: Stage.Idle
+                    Stage: Stage.Idle
+                    Ok: false
+                  }
+
+                  transitions on Stage {
+                    Go() {
+                      Idle => Live
+                        with { Ok: Phase.Open == Phase.Open }
+                    }
+
+                    verify "go" {
+                      Go(Crate.Opened) is { Ok: true }
+                    }
+                  }
+                }
+                """)]);
+
+        Assert.Equal("rejected", outcome.Status);
+        Assert.Equal(
+            [Trulic.Compiler.Diagnostics.DiagnosticCodes.UndeclaredMember],
+            outcome.DiagnosticCodes);
     }
 
     /// <summary>
