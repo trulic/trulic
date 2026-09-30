@@ -97,4 +97,106 @@ public sealed class ColorColorCallE2ETests
             }
             """);
     }
+
+    /// <summary>
+    /// One member of each static kind (constructor, value, variant) beside a
+    /// function of its name whose first parameter takes another type: the
+    /// static reading runs. <c>ColorColorCallTests.OneReadingAcrossThePopulation_IsSilent</c>
+    /// holds the whole population at analysis.
+    /// </summary>
+    [Fact]
+    public void AFunctionOfAnotherFirstType_LeavesEachStaticKind()
+    {
+        BuiltInHeadE2ETests.AssertEveryRowPasses(7, """
+            module Test.Color
+
+            union Tier {
+              Basic
+              Gold(N: String)
+            }
+
+            pure Of(s: String): Integer
+              verify "the function" { ("a") == 1 }
+            {
+              return 1;
+            }
+
+            pure Empty(s: String): Integer
+              verify "the function" { ("a") == 2 }
+            {
+              return 2;
+            }
+
+            pure Gold(s: String): Integer
+              verify "the function" { ("a") == 3 }
+            {
+              return 3;
+            }
+
+            pure Days(s: String): Integer
+              verify "the function" { ("a") == 4 }
+            {
+              return 4;
+            }
+
+            pure UseOf(Zone: Zone): String
+              verify "the constructor" { (Zone.Utc) == "UTC" }
+            {
+              return Zone.Of("UTC").text;
+            }
+
+            pure UseDays(CalendarDuration: CalendarDuration): CalendarDuration
+              verify "the constructor" { (CalendarDuration.Days(1)) == CalendarDuration.Days(2) }
+            {
+              return CalendarDuration.Days(2);
+            }
+
+            pure UseGold(Tier: Tier): Tier
+              verify "the variant" { (Tier.Basic) == Tier.Gold("a") }
+            {
+              return Tier.Gold("a");
+            }
+            """);
+    }
+
+    /// <summary>
+    /// A value that is not Color Color, of a type with a static member of the
+    /// called name, beside a function that takes it first: UFCS runs.
+    /// </summary>
+    [Fact]
+    public void AValueThatIsNotColorColor_CallsTheFunction()
+    {
+        BuiltInHeadE2ETests.AssertEveryRowPasses(4, """
+            module Test.Color
+
+            union Tier {
+              Basic
+              Gold(N: String)
+            }
+
+            pure Of(v: Zone, s: String): String
+              verify "the function" { (Zone.Utc, "a") == "a" }
+            {
+              return s;
+            }
+
+            pure Gold(t: Tier, s: String): String
+              verify "the function" { (Tier.Basic, "b") == "b" }
+            {
+              return s;
+            }
+
+            pure UseOf(Home: Zone): String
+              verify "UFCS" { (Zone.Utc) == "x" }
+            {
+              return Home.Of("x");
+            }
+
+            pure UseGold(Rank: Tier): String
+              verify "UFCS" { (Tier.Basic) == "y" }
+            {
+              return Rank.Gold("y");
+            }
+            """);
+    }
 }

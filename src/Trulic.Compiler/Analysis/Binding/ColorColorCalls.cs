@@ -10,7 +10,10 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// union. The function reading is a function the bare member name calls whose
 /// first parameter takes the value. <c>TRULIC2129</c> refuses a call with
 /// both; the UFCS rewrite and <see cref="BuiltInHeadedQualifiedNames"/> read
-/// the same answer, so neither picks a winner.
+/// the same answer, so neither picks a winner. A member name that two imports
+/// declare with different signatures gives no function reading
+/// (<see cref="ModuleAnalysis.CallParameterSlots"/> declines it), so this
+/// owner is silent there and TRULIC2082 refuses the program.
 /// </summary>
 internal static class ColorColorCalls
 {

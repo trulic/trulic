@@ -171,6 +171,100 @@ public sealed class ColorColorCallTests
         Assert.Equal("TRULIC2129", diagnostic.Code);
     }
 
+    /// <summary>
+    /// Arguments the static member accepts, per member. A member missing here
+    /// fails <see cref="EveryStaticMemberHasArguments"/>, so a new member of
+    /// the population cannot drop out of the silence grid.
+    /// </summary>
+    private static readonly Dictionary<string, string> StaticArguments = new(StringComparer.Ordinal)
+    {
+        ["Bytes.FromHex"] = "\"00ff\"",
+        ["Bytes.FromString"] = "\"ab\"",
+        ["Zone.Of"] = "\"UTC\"",
+        ["Zone.FixedOffset"] = "1, 30",
+        ["CalendarDuration.Of"] = "1, 2, 3",
+        ["CalendarDuration.Years"] = "1",
+        ["CalendarDuration.Months"] = "1",
+        ["CalendarDuration.Days"] = "1",
+        ["Status.Ready"] = "\"a\"",
+        ["Tier.Gold"] = "\"a\"",
+    };
+
+    /// <summary>One silence cell: the member, how it is written (a call or a
+    /// value), and which competitor stands beside it.</summary>
+    public sealed record SilentCell(string Head, string Member, bool Called, string Competitor)
+    {
+        public override string ToString() => $"{Head}.{Member} {Competitor}";
+    }
+
+    /// <summary>The fire grid's population, each member crossed with the two
+    /// competitors that leave one reading: a function of the member's name
+    /// whose first parameter takes another type, and (for a call) a value that
+    /// is not Color Color with a function that takes it first (UFCS). A value
+    /// member and a nullary variant are written without parentheses.</summary>
+    internal static IEnumerable<SilentCell> SilentCells()
+    {
+        foreach (var c in Cells().Where(c => !c.Imported && c.CountAgrees))
+        {
+            var called = c.Kind != "value" && c.Written > 0;
+            yield return new SilentCell(c.Head, c.Member, called, "another first type");
+            // UFCS needs a call, so a value member has no such cell.
+            if (called) yield return new SilentCell(c.Head, c.Member, called, "not Color Color");
+        }
+    }
+
+    public static TheoryData<SilentCell> SilenceCells() => [.. SilentCells()];
+
+    [Fact]
+    public void EveryStaticMemberHasArguments()
+    {
+        var called = SilentCells().Where(c => c.Called).Select(c => $"{c.Head}.{c.Member}")
+            .Distinct().Order(StringComparer.Ordinal);
+        Assert.Equal(StaticArguments.Keys.Order(StringComparer.Ordinal), called);
+    }
+
+    [Theory]
+    [MemberData(nameof(SilenceCells))]
+    public void OneReadingAcrossThePopulation_IsSilent(SilentCell cell)
+    {
+        Assert.Empty(Errors(SilentProgram(cell), SilentLib));
+    }
+
+    internal const string SilentLib = """
+        module Test.Lib
+
+        union Status {
+          Draft
+          Ready(N: String)
+        }
+        """;
+
+    /// <summary>The program of a silence cell. The call returns the head's
+    /// type on either reading, so <c>Use</c> returns it.</summary>
+    internal static string SilentProgram(SilentCell cell)
+    {
+        var arguments = cell.Called ? StaticArguments[$"{cell.Head}.{cell.Member}"] : "";
+        var spelling = cell.Called ? $"({arguments})" : "";
+        var head = cell.Competitor == "not Color Color" ? "Other" : cell.Head;
+        var extra = string.Concat(arguments.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select((a, i) => $", a{i}: {(a.Trim().StartsWith('"') ? "String" : "Integer")}"));
+        var function = cell.Competitor == "not Color Color"
+            ? $"pure {cell.Member}(v: {cell.Head}{extra}): {cell.Head} {{\n  return v;\n}}\n"
+            : $"pure {cell.Member}(s: String): Integer {{\n  return 1;\n}}\n";
+        var tier = cell.Head == "Tier" ? "union Tier {\n  Basic\n  Gold(N: String)\n}\n\n" : "";
+        return $$"""
+            module Test.App
+
+            import Test.Lib
+
+            pure Use({{head}}: {{cell.Head}}): {{cell.Head}} {
+              return {{head}}.{{cell.Member}}{{spelling}};
+            }
+
+            {{tier}}{{function}}
+            """;
+    }
+
     /// <summary>A field read in a transition arrow, the head the transition
     /// rewrite keeps static for a variant (#1087).</summary>
     [Fact]
