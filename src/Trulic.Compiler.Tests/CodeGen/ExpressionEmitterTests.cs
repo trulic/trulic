@@ -51,6 +51,26 @@ public class ExpressionEmitterTests
         Assert.Equal(expected, ExpressionEmitter.Emit(new QualifiedIdentifierExpr(parts, new SourceLocation(1, 1))));
     }
 
+    /// <summary>
+    /// The call form of a zero-argument intrinsic at the end of a path lowers
+    /// as its parenless form does, as <c>s.head()</c> does on a value (#1036).
+    /// </summary>
+    [Theory]
+    [InlineData("Subject.Sample.Label.head")]
+    [InlineData("Subject.Sample.Label.firstOrNone")]
+    [InlineData("Subject.Sample.Label.reverse")]
+    [InlineData("Subject.Sample.Label.length")]
+    [InlineData("Zone.Utc.text.head")]
+    public void TheCallFormOfAZeroArityMemberOnAPath_LowersAsItsParenlessForm(string path)
+    {
+        static string Normalised(string emitted) =>
+            System.Text.RegularExpressions.Regex.Replace(emitted, "__seq[0-9]+", "__seq");
+
+        Assert.Equal(
+            Normalised(ExpressionEmitter.Emit(TrulicParser.ParseExpression(path))),
+            Normalised(ExpressionEmitter.Emit(TrulicParser.ParseExpression(path + "()"))));
+    }
+
     private static string EmitFunction(string body)
     {
         var source = $$"""

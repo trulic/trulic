@@ -1,0 +1,15 @@
+module Probe
+
+rationale {
+  `take` over a String lowers to the collection `TrulicTake`, which gives a
+  sequence of characters, not a String (CS0029 where a String is declared).
+  The path spelling reads the same (review of #1079).
+}
+
+pure FirstLetter(s: String): String
+  verify "the first letter" {
+    ("UTC") == "U"
+  }
+{
+  return s.take(1);
+}

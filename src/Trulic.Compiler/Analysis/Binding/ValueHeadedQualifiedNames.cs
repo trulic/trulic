@@ -36,12 +36,13 @@ internal static class ValueHeadedQualifiedNames
     /// <summary>
     /// A value whose declared type has its own name, followed by a variant of
     /// that type (<c>Status.Ready</c> over <c>Status: Status</c>), keeps the
-    /// static reading (Color Color). The emitter then names the variant's
-    /// owner, which an imported union needs.
+    /// static reading (Color Color), with or without members after the
+    /// variant (<c>Status.Ready.text</c>). The emitter then names the
+    /// variant's owner, which an imported union needs.
     /// </summary>
     private static bool IsColorColorVariant(
         QualifiedIdentifierExpr qualified, BoundSite site, ModuleAnalysis analysis) =>
-        qualified.Parts.Count == 2
+        qualified.Parts.Count >= 2
         && site.Scope.TryGetValue(qualified.Parts[0], out var type)
         && type == qualified.Parts[0]
         && analysis.VisibleUnionDeclaresVariant(type, qualified.Parts[1]);

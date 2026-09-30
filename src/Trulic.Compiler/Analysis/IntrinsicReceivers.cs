@@ -423,7 +423,7 @@ public static class IntrinsicReceivers
             {
                 if (site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr } call)
                     callTargets.Add(new BytesMembers.Site(call.Target.Location, call.Target.End));
-                Record(site.Node, site.Scope, analysis, sites);
+                Record(site.Node, site.Scope, site.Types, analysis, sites);
             }
         }
         foreach (var target in callTargets) sites.Remove(target);
@@ -444,37 +444,43 @@ public static class IntrinsicReceivers
     internal static bool WouldRefuse(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis)
     {
         if (!IsCandidate(node)) return false;
         var sites = new Dictionary<BytesMembers.Site, Refusal>();
-        Record(node, scope, analysis, sites);
+        Record(node, scope, types, analysis, sites);
         return sites.Count > 0;
     }
 
     private static void Record(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
         Dictionary<BytesMembers.Site, Refusal> sites)
     {
         var called = node is CallExpr;
         var target = node is CallExpr call ? call.Target : node;
-        if (!called && target is QualifiedIdentifierExpr { Parts.Count: > 2 } longer)
+        if (target is QualifiedIdentifierExpr { Parts.Count: > 2 } longer)
         {
             // Every segment of a longer path is a member access. The first one
-            // the receiver does not carry is the refusal (#823, #809).
-            foreach (var position in PathMembers(longer))
+            // the receiver does not carry is the refusal (#823, #809). A
+            // called path's segments before the called one are judged the same
+            // way (#1036), and the called one below, as a call.
+            var members = PathMembers(longer).ToList();
+            var parenless = called ? members.Count - 1 : members.Count;
+            for (var i = 0; i < parenless; i++)
             {
-                RecordMember(node, position, called, scope, analysis, sites);
+                RecordMember(node, members[i], called: false, scope, types, analysis, sites);
                 if (sites.ContainsKey(new BytesMembers.Site(node.Location, node.End))) return;
             }
-            return;
+            if (!called) return;
         }
         var spelled = BytesMembers.AsMemberPath(target, scope)
             ?? (target is QualifiedIdentifierExpr { Parts.Count: > 2 } path ? PathMembers(path).LastOrDefault() : null);
         if (spelled is null) return;
-        RecordMember(node, spelled, called, scope, analysis, sites);
+        RecordMember(node, spelled, called, scope, types, analysis, sites);
     }
 
     /// <summary>
@@ -502,6 +508,7 @@ public static class IntrinsicReceivers
         MemberAccessExpr spelled,
         bool called,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
         Dictionary<BytesMembers.Site, Refusal> sites)
     {
@@ -524,7 +531,7 @@ public static class IntrinsicReceivers
             return;
         }
 
-        if (ReceiverKind(spelled.Object, scope, analysis) is not { } receiver) return;
+        if (ReceiverKind(spelled.Object, scope, types, analysis) is not { } receiver) return;
         if (Carries(receiver.Kind, spelled.MemberName)) return;
 
         sites[new BytesMembers.Site(node.Location, node.End)] =
@@ -554,9 +561,17 @@ public static class IntrinsicReceivers
     /// </para>
     /// </summary>
     private static Receiver? ReceiverKind(
-        AstNode receiver, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        AstNode receiver,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis)
     {
-        var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis);
+        // A receiver that ends in a zero-arity intrinsic — `xs.head`,
+        // `Holder.Sample.Items.head` — names no declared member, so the
+        // declared reading gives nothing. The bound reading types it with the
+        // intrinsic's result (#1036).
+        var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis)
+            ?? IntrinsicResultName(receiver, scope, types, analysis);
         if (declared is null) return null;
         var name = BaseName(declared, analysis);
         return name is not null
@@ -564,6 +579,22 @@ public static class IntrinsicReceivers
                && !analysis.RebindsBuiltInName(name)
             ? new Receiver(name, Bare(declared))
             : null;
+    }
+
+    private static string? IntrinsicResultName(
+        AstNode receiver,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis)
+    {
+        var last = receiver switch
+        {
+            MemberAccessExpr member => member.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
+            _ => null,
+        };
+        if (last is null || !IntrinsicMemberCalls.IsReserved(last)) return null;
+        return ExpressionTypes.ResolveBoundType(receiver, scope, types, null, analysis)?.Type.Name;
     }
 
     /// <summary>

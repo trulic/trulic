@@ -605,8 +605,10 @@ public sealed class IntrinsicReceiverGridTests
         // for each, and asking only whether SOME way types lets the other one
         // rot: `contains(1)` types on a `List`, and a `contains("a")` that
         // types nowhere would still certify every refusal it produces.
-        var home = Carriers(member).FirstOrDefault(kind => Compiles(Probe(kind, applied)));
         var owner = UnloweredSpelling(member, spelling);
+        var home = Carriers(member).FirstOrDefault(kind => owner is null
+            ? Compiles(Probe(kind, applied))
+            : CompilesUnlessRefused(Probe(kind, applied)));
 
         if (owner is not null)
         {
@@ -671,64 +673,293 @@ public sealed class IntrinsicReceiverGridTests
             Declared.Keys.OrderBy(k => k, StringComparer.Ordinal),
             ExampleValue.Keys.OrderBy(k => k, StringComparer.Ordinal));
 
-    /// <summary>The spellings a path adds to the value spelling: the member on
-    /// a path from a declaration name, and the member as an intermediate
-    /// segment of that path.</summary>
-    private static readonly string[] PathSpellingAxis = ["path-root", "intermediate"];
+    /// <summary>
+    /// The spellings a path adds to the value spelling (#1036 U4):
+    /// <list type="bullet">
+    /// <item><c>member</c> — the member at the end of the path, parenless when
+    /// it takes no argument and called with its completion when it does;</item>
+    /// <item><c>call</c> — a zero-argument member in its call form;</item>
+    /// <item><c>then-text</c> — a zero-argument member as an intermediate
+    /// segment, rendered after it. <c>TrulicText.Of</c> takes any value, so this
+    /// tail sees a MISSING lowering and not a WRONG one;</item>
+    /// <item><c>then-length</c> — the same, with a tail whose host overloads
+    /// take only a string or a byte string, so a wrong lowering of the
+    /// segment before it fails too;</item>
+    /// <item><c>then-keys</c> — a second hop the result of most members does
+    /// not carry, so the refusal of a second hop is crossed as well;</item>
+    /// <item><c>parenless</c> — a member that takes an argument, written
+    /// without one. Analysis refuses it on a value (TRULIC2120), so a path
+    /// that analysis passes instead reaches the emitter, which refuses to
+    /// write an intrinsic verbatim;</item>
+    /// <item><c>then-call</c> — the member, parenless, before a called
+    /// <c>length()</c>: a segment of a CALL target, which is judged like any
+    /// other segment (#1036).</item>
+    /// </list>
+    /// </summary>
+    private static readonly string[] PathSpellingAxis =
+        ["member", "call", "then-text", "then-length", "then-keys", "parenless", "then-call"];
+
+    /// <summary>Whether <paramref name="spelling"/> is crossed for
+    /// <paramref name="member"/>: the tails and the empty call need a member
+    /// that takes no argument, and the parenless spelling one that takes
+    /// one.</summary>
+    private static bool Crossed(string member, string spelling) => spelling switch
+    {
+        "member" or "then-call" => true,
+        "parenless" => !IntrinsicMemberCalls.ZeroArgument(member),
+        _ => IntrinsicMemberCalls.ZeroArgument(member),
+    };
+
+    /// <summary>The receiver kinds the path theory crosses: every kind the
+    /// receiver table judges, and the byte string, whose members
+    /// <see cref="BytesMembers"/> owns (TRULIC2118).</summary>
+    private static IEnumerable<string> PathKinds =>
+        Declared.Keys.Append("Bytes").OrderBy(k => k, StringComparer.Ordinal);
+
+    private static string PathDeclared(string kind, string member) =>
+        kind == "Bytes" ? "Bytes"
+        : kind == "List" && member == "flatten" ? "List<List<Integer>>"
+        : Declared[kind];
+
+    private static string PathExample(string kind, string member) =>
+        kind == "Bytes" ? "Bytes.FromHex(\"0102\")"
+        : kind == "List" && member == "flatten" ? "[[1]]"
+        : ExampleValue[kind];
+
+    /// <summary>The member as the spelling writes it, with its tail.</summary>
+    private static string Spelling(string member, string spelling)
+    {
+        var way = IntrinsicMemberCalls.ZeroArgument(member)
+            ? member
+            : member + (IntrinsicReceivers.CompletionsFor(member) is [var first, ..] ? first.Arguments : "()");
+        return spelling switch
+        {
+            "member" => way,
+            "call" => member + "()",
+            "then-text" => member + ".text",
+            "then-length" => member + ".length",
+            "then-keys" => member + ".keys",
+            "parenless" => member,
+            "then-call" => member + ".length()",
+            _ => throw new ArgumentOutOfRangeException(nameof(spelling)),
+        };
+    }
 
     /// <summary>
-    /// Every intrinsic × every judged kind × every path spelling (#1036 U4).
+    /// Every intrinsic × every receiver kind × every path spelling (#1036 U4).
     /// Both vocabularies are derived: the members from
-    /// <see cref="IntrinsicMemberCalls.All"/> and the kinds from the table's
-    /// own rows. The intermediate spelling is crossed for zero-argument
-    /// members, because only those can stand in the middle of a path.
+    /// <see cref="IntrinsicMemberCalls.All"/> and the kinds from the tables'
+    /// own rows. <see cref="Crossed"/> says which spellings each member
+    /// takes.
     /// </summary>
     public static TheoryData<string, string, string> PathSpellingCells()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var kind in Declared.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        foreach (var kind in PathKinds)
             foreach (var member in IntrinsicMemberCalls.All.OrderBy(m => m, StringComparer.Ordinal))
                 foreach (var spelling in PathSpellingAxis)
                 {
-                    if (spelling == "intermediate" && !IntrinsicMemberCalls.ZeroArgument(member)) continue;
+                    if (!Crossed(member, spelling)) continue;
                     data.Add(kind, member, spelling);
                 }
         return data;
     }
 
+    [Fact]
+    public void TheBytesRow_CoversEveryMemberAByteStringCarries() =>
+        Assert.Empty(BytesMembers.Names.Except(IntrinsicMemberCalls.All, StringComparer.Ordinal));
+
     /// <summary>
     /// A path from a declaration name reads like a value (#823, #809). The
-    /// path spelling gets the same Trulic diagnostics as the value spelling,
-    /// and where analysis is clean the host decides both spellings alike.
-    /// Default clean: a cell that disagrees fails, and none is baselined.
+    /// path spelling gets the same Trulic diagnostics as the value spelling.
+    /// Where analysis is clean, BOTH spellings must compile: an emitter that
+    /// throws fails the cell, and a host error fails it unless
+    /// <see cref="KnownRed"/> names it, with its issue and the exact host
+    /// errors, which the cell asserts are still there.
     /// </summary>
     [Theory]
     [MemberData(nameof(PathSpellingCells))]
     public void APathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling)
     {
-        var declared = kind == "List" && member == "flatten" ? "List<List<Integer>>" : Declared[kind];
-        var example = kind == "List" && member == "flatten" ? "[[1]]" : ExampleValue[kind];
-        var way = IntrinsicMemberCalls.ZeroArgument(member)
-            ? member
-            : member + (IntrinsicReceivers.CompletionsFor(member) is [var first, ..] ? first.Arguments : "()");
-        var tail = spelling == "intermediate" ? ".text" : "";
+        var declared = PathDeclared(kind, member);
+        var example = PathExample(kind, member);
+        var written = Spelling(member, spelling);
 
-        var asValue = PathProgram(declared, example, $"r.{way}{tail}");
-        var asPath = PathProgram(declared, example, $"Holder.Sample.Value.{way}{tail}");
+        var asValue = PathProgram(declared, example, $"r.{written}");
+        var asPath = PathProgram(declared, example, $"Holder.Sample.Value.{written}");
 
+        AgreesAndCompiles(("path", kind, member, spelling), asValue, asPath,
+            $"`{written}` over a `{kind}`");
+    }
+
+    /// <summary>
+    /// The roots a built-in constructor writes, derived from
+    /// <see cref="BuiltInConstructors.All"/>: a value (<c>Zone.Utc</c>) and a
+    /// call (<c>Zone.Of("UTC")</c>). A member read after the RENDERING of one
+    /// is a member of that <c>String</c> (#809), so the root is crossed through
+    /// <c>.text</c>. The arguments are a string literal for <c>Zone.Of</c>,
+    /// which reads a zone name at compile time, and a count everywhere else.
+    /// </summary>
+    private static IEnumerable<(string Owner, string Root)> ConstructorRoots() =>
+        BuiltInConstructors.All.SelectMany(owner => owner.Constructors.Select(constructor =>
+            (owner.Name, constructor.IsValue
+                ? $"{owner.Name}.{constructor.Name}"
+                : $"{owner.Name}.{constructor.Name}("
+                    + (owner.Name == "Zone" && constructor.Name == "Of"
+                        ? "\"UTC\""
+                        : string.Join(", ", Enumerable.Repeat("1", constructor.Arity)))
+                    + ")")));
+
+    public static TheoryData<string, string, string> ConstructorRootCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var (_, root) in ConstructorRoots())
+            foreach (var member in IntrinsicMemberCalls.All.OrderBy(m => m, StringComparer.Ordinal))
+                foreach (var spelling in PathSpellingAxis)
+                {
+                    if (!Crossed(member, spelling)) continue;
+                    data.Add(root, member, spelling);
+                }
+        return data;
+    }
+
+    [Fact]
+    public void TheConstructorRootAxis_CoversEveryConstructor() =>
+        Assert.Equal(
+            BuiltInConstructors.All.Sum(owner => owner.Constructors.Count),
+            ConstructorRoots().Select(r => r.Root).Distinct(StringComparer.Ordinal).Count());
+
+    /// <summary>
+    /// A member after the rendering of a built-in constructor reads like the
+    /// same member after the rendering of a value of that type (#809, #1036):
+    /// the same Trulic diagnostics, and a clean program compiles.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ConstructorRootCells))]
+    public void AMemberPastAConstructorRendering_ReadsLikeAValue(string root, string member, string spelling)
+    {
+        var owner = ConstructorRoots().First(r => r.Root == root).Owner;
+        var written = Spelling(member, spelling);
+        var program = (string expression) => $$"""
+            module Probe.RenderedRoot
+
+            pure F(r: {{owner}}, other: String, dur: Duration): Integer {
+              let x = {{expression}};
+              return 0;
+            }
+            """;
+
+        AgreesAndCompiles(("rendered", root, member, spelling),
+            program($"r.text.{written}"), program($"{root}.text.{written}"),
+            $"`{root}.text.{written}`");
+    }
+
+    /// <summary>
+    /// The clean cells whose C# the host still refuses, each with the probe
+    /// that records its defect and the exact host errors of the value and the
+    /// path spelling. A cell here must stay red with those errors, so a fix
+    /// moves it out of the list.
+    /// <para>
+    /// Every entry is red on the VALUE spelling too, with the same host error:
+    /// none is a path defect. Two gaps own them:
+    /// </para>
+    /// <list type="bullet">
+    /// <item><c>probes/1079-a-member-after-head-is-not-judged</c> — the shared
+    /// binder gives the result of <c>head</c> and <c>firstOrNone</c>, and of
+    /// <c>reverse</c> over a <c>String</c> or a <c>Map</c>, no type. So the hop
+    /// after one is judged by no rule, and a hop the result does not carry
+    /// reaches the host.</item>
+    /// <item><c>probes/1079-an-intrinsic-argument-of-the-wrong-type</c> — an
+    /// argument of the wrong type to a member the receiver carries passes
+    /// analysis: <c>contains(1)</c> over a <c>String</c>, <c>get(0)</c> over a
+    /// <c>Map&lt;String, Integer&gt;</c>, <c>add(1)</c> over an
+    /// <c>Instant</c>.</item>
+    /// </list>
+    /// </summary>
+    private static readonly Dictionary<(string Axis, string Kind, string Member, string Spelling), (string Value, string Path, string Issue)> KnownRed =
+        BuildKnownRed();
+
+    private static Dictionary<(string, string, string, string), (string, string, string)> BuildKnownRed()
+    {
+        const string UntypedResult = "1079-a-member-after-head-is-not-judged";
+        const string ArgumentType = "1079-an-intrinsic-argument-of-the-wrong-type";
+        var red = new Dictionary<(string, string, string, string), (string, string, string)>();
+        void Add(string axis, string kind, string member, string spelling, string host, string issue) =>
+            red.Add((axis, kind, member, spelling), (host, host, issue));
+
+        var strings = new[] { ("path", "String") }
+            .Concat(ConstructorRoots().Select(root => ("rendered", root.Root)))
+            .ToList();
+        foreach (var (axis, kind) in strings.Append(("path", "List")).Append(("path", "Map")))
+        {
+            foreach (var member in new[] { "head", "firstOrNone" })
+            {
+                Add(axis, kind, member, "then-length", "CS1503", UntypedResult);
+                Add(axis, kind, member, "then-keys", "CS1061", UntypedResult);
+                Add(axis, kind, member, "then-call", "CS1503", UntypedResult);
+            }
+        }
+        foreach (var (axis, kind) in strings.Append(("path", "Map")))
+            Add(axis, kind, "reverse", "then-keys", "CS1061", UntypedResult);
+
+        foreach (var (axis, kind) in strings)
+            Add(axis, kind, "contains", "member", "CS1503", ArgumentType);
+        Add("path", "Map", "contains", "member", "CS0411", ArgumentType);
+        Add("path", "Map", "get", "member", "CS1503", ArgumentType);
+        Add("path", "Map", "set", "member", "CS1503", ArgumentType);
+        foreach (var kind in new[] { "DateTime", "Duration", "Instant", "Time" })
+            Add("path", kind, "add", "member", "CS1503", ArgumentType);
+        return red;
+    }
+
+    /// <summary>
+    /// Every known-red entry names a cell one of the two path theories runs,
+    /// and a committed probe that records its defect. An entry no cell reads
+    /// would otherwise excuse nothing and go stale unseen.
+    /// </summary>
+    [Fact]
+    public void EveryKnownRedEntry_IsACellWithAProbe()
+    {
+        var cells = PathSpellingCells().Select(row => ("path", (string)row[0], (string)row[1], (string)row[2]))
+            .Concat(ConstructorRootCells().Select(row => ("rendered", (string)row[0], (string)row[1], (string)row[2])))
+            .ToHashSet();
+        var probes = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes");
+        Assert.All(KnownRed, entry =>
+        {
+            Assert.Contains(entry.Key, cells);
+            Assert.True(Directory.Exists(Path.Combine(probes, entry.Value.Issue)),
+                $"{entry.Key} cites probes/{entry.Value.Issue}, which does not exist.");
+        });
+    }
+
+    private static void AgreesAndCompiles(
+        (string Axis, string Kind, string Member, string Spelling) cell,
+        string asValue, string asPath, string described)
+    {
         var valueCodes = Codes(asValue);
         var pathCodes = Codes(asPath);
         Assert.True(valueCodes.SequenceEqual(pathCodes),
-            $"`{way}{tail}` over a `{kind}`: the value spelling gives [{string.Join(", ", valueCodes)}], "
+            $"{described}: the value spelling gives [{string.Join(", ", valueCodes)}], "
             + $"the path spelling gives [{string.Join(", ", pathCodes)}].");
-        if (pathCodes.Count > 0) return;
-        // The host decides the same way for both spellings. A shape the host
-        // refuses on a value too (`m.contains(key)` over a `Map`, CS1929) is
-        // the value spelling's, and this grid does not re-judge it.
-        var valueCompiles = Compiles(TrulicParser.Parse(asValue));
-        Assert.True(Compiles(TrulicParser.Parse(asPath)) == valueCompiles,
-            $"`Holder.Sample.Value.{way}{tail}` over a `{kind}` passes analysis, and its C# "
-            + (valueCompiles ? "does not compile, while the value spelling does." : "compiles, while the value spelling does not."));
+        if (pathCodes.Count > 0)
+        {
+            Assert.False(KnownRed.ContainsKey(cell), $"{described} is refused in analysis; remove it from KnownRed.");
+            return;
+        }
+        // Analysis is clean, so the emitter must lower both spellings. An
+        // `UnlowerableMemberException` here is a compiler crash, and it fails
+        // the cell rather than reading as "does not compile".
+        var value = string.Join(" ", HostRefusals(TrulicParser.Parse(asValue)));
+        var path = string.Join(" ", HostRefusals(TrulicParser.Parse(asPath)));
+        if (KnownRed.TryGetValue(cell, out var known))
+        {
+            Assert.True(known.Value == value && known.Path == path,
+                $"{described} is known red ({known.Issue}) with value [{known.Value}] and path "
+                + $"[{known.Path}], and now gives value [{value}] and path [{path}]. Move the entry.");
+            return;
+        }
+        Assert.True(value.Length == 0 && path.Length == 0,
+            $"{described} passes analysis, and the host refuses it: value [{value}], path [{path}].");
     }
 
     private static string PathProgram(string declared, string example, string expression) => $$"""
@@ -1156,16 +1387,9 @@ public sealed class IntrinsicReceiverGridTests
     private static bool Compiles(Trulic.Compiler.Ast.ModuleDecl module)
     {
         // The emitter refuses to write an intrinsic as a host member (#1036
-        // U2). A program it will not lower does not compile either.
-        List<(string HintName, string SourceText)> emitted;
-        try
-        {
-            emitted = CSharpEmitter.Emit(module).ToList();
-        }
-        catch (UnlowerableMemberException)
-        {
-            return false;
-        }
+        // U2). Every caller passes an analysis-clean program, so that refusal
+        // is a compiler crash, and it propagates.
+        var emitted = CSharpEmitter.Emit(module).ToList();
         var compilation = CSharpCompilation.Create(
             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
@@ -1174,6 +1398,24 @@ public sealed class IntrinsicReceiverGridTests
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
         return compilation.Emit(peStream).Success;
+    }
+
+    /// <summary>
+    /// <see cref="Compiles"/> for a program analysis REFUSES. The emitter is
+    /// not required to lower a refused program, so its refusal to write an
+    /// intrinsic as a host member reads as "does not compile" here, and only
+    /// here.
+    /// </summary>
+    private static bool CompilesUnlessRefused(Trulic.Compiler.Ast.ModuleDecl module)
+    {
+        try
+        {
+            return Compiles(module);
+        }
+        catch (UnlowerableMemberException)
+        {
+            return false;
+        }
     }
 
     private static IReadOnlyList<Diagnostic> Analyze(string source) =>

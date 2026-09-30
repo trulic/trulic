@@ -1,9 +1,9 @@
 module Probe.QualifiedReceiver
 
-// The receiver is a qualified name — here the built-in constructor the rule
-// states elsewhere. The binder does not resolve it, so no site is recorded and
-// the emitter writes the member name into C# unchanged. #810 owns that
-// fallthrough.
+// The receiver is a qualified name: the built-in constructor the rule
+// states elsewhere. The byte-string sites key the called member by the call,
+// and the receiver `Bytes.Empty` types through the binder, so `take` lowers
+// through the byte-string table (#810, #1036).
 
 pure First(): Bytes
   verify "the first byte of nothing" {

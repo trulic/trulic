@@ -2,15 +2,9 @@ module Probe.ParenlessHop
 
 // A PARENLESS hop inside a check clause's chain. `Data.reverse.length()` is
 // one three-segment qualified name, and its prefix `Data.reverse` is no node
-// at all — so there is no span to key a lowering on, and the member path rule
-// reads one hop per segment because that is what the emitter can answer.
-//
-// The call spelling of the same chain lowers correctly, and so does a member
-// path rooted in a value. The emitter now lowers every segment of a dotted
-// name (#1036), so the hop no longer reaches the host verbatim (CS1061). But
-// the byte-string lowering is keyed on a node's span, and the prefix has none,
-// so `reverse` takes the collection lowering over a byte string (CS0411).
-// #961 owns the typed hop.
+// at all. The byte-string sites key such a segment by the path's span and the
+// segment's index, so `reverse` takes the byte-string lowering and the chain
+// runs (#1036).
 
 error BadBlob {
   Empty

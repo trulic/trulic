@@ -1,0 +1,16 @@
+module Probe
+
+rationale {
+  `length` lowers to `TrulicString.Length`, which returns a C# int. In a
+  lambda the host infers the element type from that int, so the mapped list
+  is a list of int where the declared `List<Integer>` is a list of long
+  (CS0029) (review of #1079).
+}
+
+pure Lengths(xs: List<String>): List<Integer>
+  verify "one string of three" {
+    (["abc"]) == [3]
+  }
+{
+  return xs.map(s => s.length);
+}

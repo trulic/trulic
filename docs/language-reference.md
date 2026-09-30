@@ -811,8 +811,10 @@ supported rendering. `z.Id`, `z.length`, and any other host member are
 resolved Trulic functions.
 
 **A segment past the rendering is a member of that `String`.** So
-`Zone.Utc.text.length` and `Zone.Of("UTC").text.length` are both legal, and
-a member a `String` does not carry is `TRULIC2122`, as on any string value.
+`Zone.Utc.text.length` and `Zone.Of("UTC").text.length` are both legal. Every
+segment after `.text` is judged as on any string value: an intrinsic a `String`
+does not carry is `TRULIC2122`, an intrinsic that takes an argument written
+without parentheses is `TRULIC2120`, and any other name is `TRULIC2123`.
 
 **A value named `Zone` does not take the name.** A parameter, a field, a lambda
 parameter or a match-arm binding called `Zone` is such a value, unless its
@@ -1115,7 +1117,8 @@ text you hand such a consumer from the components instead.
 
 The surface is closed on the `CalendarDuration.` spelling exactly as the
 `Zone.` one is: those four constructors plus `.text`, and every other member
-there is `TRULIC2110`.
+there is `TRULIC2110`. A segment after `.text` is a member of that `String`, as
+on the `Zone.` spelling.
 
 **A measured span cannot be taken apart on the supported surface.** `.text` and
 `==` are the whole of what a span-typed value offers. `span.Months` and

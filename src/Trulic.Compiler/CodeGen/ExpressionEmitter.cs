@@ -1952,7 +1952,17 @@ public static class ExpressionEmitter
     /// emit as <c>Guid.Empty</c>; union names are left untouched because they
     /// are not built-in type names.
     /// </summary>
-    private static string EmitQualifiedIdentifier(QualifiedIdentifierExpr qid)
+    private static string EmitQualifiedIdentifier(QualifiedIdentifierExpr qid) =>
+        EmitPath(qid, qid.Parts.Count);
+
+    /// <summary>
+    /// The first <paramref name="count"/> parts of a dotted name. A call over a
+    /// path asks for the path before its called member, and that prefix is no
+    /// node of its own, so its segments are lowered here with the identity of
+    /// the whole path (#1036): the site maps key a segment by the path's span
+    /// and the segment's index.
+    /// </summary>
+    private static string EmitPath(QualifiedIdentifierExpr qid, int count)
     {
         if (qid.Parts.Count == 0)
             return "";
@@ -1961,72 +1971,87 @@ public static class ExpressionEmitter
         // value-headed reading, because a Color Color value (`Uuid: Uuid`)
         // keeps the static reading and C# refuses a static member read
         // through an instance (CS0176).
-        if (qid.Parts.Count == 2
+        var start = 1;
+        string path;
+        if (count >= 2
             && IntrinsicValueDenotes(qid.Parts[0], qid.Parts[1]) is { } denotes
             && HeadIsTheBuiltIn(qid))
         {
-            return denotes == "Bytes"
+            path = denotes == "Bytes"
                 ? EmittedTypeNames.TrulicBytes + ".Empty"
                 : $"{CommonEmitter.MapType(qid.Parts[0])}.{qid.Parts[1]}";
+            start = 2;
         }
-        var parts = StripImportQualifier(qid.Parts);
-        var valueHeaded = _valueHeadedQualifiedNames?.Contains(
-            new Analysis.Binding.ValueHeadedQualifiedNames.Site(
-                qid.Location, qid.End, qid.Parts[0])) == true;
-        // The head names a type/value; trailing segments are member accesses, so
-        // a trailing `.length` (e.g. `Items.length` in a shape check, where
-        // `Items` parses as the head of a qualified name) lowers through the
-        // same TrulicString.Length intrinsic as the MemberAccessExpr path —
-        // never the invalid verbatim `.length`. Union variants are untouched.
-        var head = valueHeaded
-            ? CommonEmitter.EscapeCSharpIdentifier(parts[0])
-            : parts.Count >= 2
-            && ResolveVariantFactory($"{parts[0]}.{parts[1]}") is not null
-                ? MapVariantOwner(parts[0])
-                : _declaredTypeNames is not null
-                  && _declaredTypeNames.TryGetValue(parts[0], out var declaredType)
-                    ? declaredType
-                    : CommonEmitter.MapType(parts[0]);
-        // A dotted name whose head is a VALUE can carry time components —
-        // `local.Date.DayOfWeek` (#795, ADR-0029). The parser folds those
-        // segments into one node, so each is lowered in turn. Nothing was
-        // stripped when a component was found (the strip needs an import
-        // qualifier as the head, and a component needs a value), and the guard
-        // says so rather than assuming it.
-        if (parts.Count == qid.Parts.Count && HasTemporalSegment(qid))
+        else
         {
-            var lowered = head;
-            for (var i = 1; i < qid.Parts.Count; i++)
-            {
-                lowered = TemporalShapeOf(qid, i) is { } shape
-                    ? FormatTemporal(shape, lowered)
-                    : $"{lowered}.{CommonEmitter.EscapeCSharpIdentifier(qid.Parts[i])}";
-            }
-            return lowered;
+            var parts = StripImportQualifier(qid.Parts);
+            var stripped = qid.Parts.Count - parts.Count;
+            var valueHeaded = _valueHeadedQualifiedNames?.Contains(
+                new Analysis.Binding.ValueHeadedQualifiedNames.Site(
+                    qid.Location, qid.End, qid.Parts[0])) == true;
+            // The head names a type/value; trailing segments are member
+            // accesses. Union variants are untouched. A value head is the
+            // name standing alone, so a contextual capability is its
+            // host-supplied parameter.
+            path = valueHeaded
+                ? EmitName(parts[0])
+                : parts.Count >= 2
+                && ResolveVariantFactory($"{parts[0]}.{parts[1]}") is not null
+                    ? MapVariantOwner(parts[0])
+                    : _declaredTypeNames is not null
+                      && _declaredTypeNames.TryGetValue(parts[0], out var declaredType)
+                        ? declaredType
+                        : CommonEmitter.MapType(parts[0]);
+            start = stripped + 1;
         }
         // Every segment after the head is a member access, whatever the root
-        // (#823, #809). A zero-argument intrinsic lowers as its parenless
-        // member-access spelling does, at any position, so `Zone.Utc.text.length`
-        // and `Subject.Sample.Label.head` read the same as `s.text.length` and
-        // `s.head`. A segment that takes an argument is refused in analysis
-        // (TRULIC2120), so it never reaches this loop.
-        var path = head;
-        foreach (var segment in parts.Skip(1))
-            path = LowerSegment(path, segment);
+        // (#823, #809), and each one is lowered in turn: a time component
+        // (`local.Date.DayOfWeek`, #795, ADR-0029) and a byte string's member
+        // from the tables Analysis owns, a zero-argument intrinsic as its
+        // parenless member-access spelling does, and any other name as the
+        // declared member it names. A segment that takes an argument is
+        // refused in analysis (TRULIC2120), so it never reaches this loop.
+        for (var i = start; i < count; i++)
+            path = LowerSegment(qid, i, path);
         return path;
     }
 
     /// <summary>One member segment of a qualified path over the receiver
-    /// emitted so far: an intrinsic through its lowering, any other member
-    /// as the declared member it names.</summary>
-    private static string LowerSegment(string receiver, string segment) => segment switch
+    /// emitted so far: a time component or a byte string's member through
+    /// its table, an intrinsic through its lowering, any other member as the
+    /// declared member it names.</summary>
+    private static string LowerSegment(QualifiedIdentifierExpr path, int index, string receiver)
     {
-        "length" => $"{EmittedTypeNames.TrulicString}.Length({receiver})",
-        "text" => $"{EmittedTypeNames.TrulicText}.Of({receiver})",
-        _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
-            => TryEmitMemberIntrinsic($"{receiver}.{segment}", "", [], null)
-               ?? $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(segment)}",
-        _ => DeclaredMember(receiver, segment),
+        if (TemporalShapeOf(path, index) is { } temporal)
+            return FormatTemporal(temporal, receiver);
+        if (_bytesMembers is { } bytes
+            && bytes.TryGetValue(
+                new Analysis.BytesMembers.Site(path.Location, path.End, index), out var bytesShape))
+        {
+            return FormatTemporal(bytesShape, receiver);
+        }
+        var segment = path.Parts[index];
+        return segment switch
+        {
+            "length" => $"{EmittedTypeNames.TrulicString}.Length({receiver})",
+            "text" => $"{EmittedTypeNames.TrulicText}.Of({receiver})",
+            _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
+                => TryEmitMemberIntrinsic($"{receiver}.{segment}", "", [], null)
+                   ?? $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(segment)}",
+            _ => DeclaredMember(receiver, segment),
+        };
+    }
+
+    /// <summary>The receiver of a call whose target is a member of something:
+    /// the object of a member access, or the path before the called segment,
+    /// lowered with its own segments' identity.</summary>
+    private static string? EmitCallReceiver(AstNode target) => target switch
+    {
+        MemberAccessExpr member => Emit(member.Object),
+        QualifiedIdentifierExpr { Parts.Count: 2 } path =>
+            Emit(new IdentifierExpr(path.Parts[0], path.Location)),
+        QualifiedIdentifierExpr { Parts.Count: > 2 } path => EmitPath(path, path.Parts.Count - 1),
+        _ => null,
     };
 
     [System.ThreadStatic]
@@ -2069,14 +2094,11 @@ public static class ExpressionEmitter
         return $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(member)}";
     }
 
-    private static bool HasTemporalSegment(QualifiedIdentifierExpr qid)
-    {
-        for (var i = 1; i < qid.Parts.Count; i++)
-            if (TemporalShapeOf(qid, i) is not null) return true;
-        return false;
-    }
+    private static string EmitIdentifier(IdentifierExpr id) => EmitName(id.Name);
 
-    private static string EmitIdentifier(IdentifierExpr id) => id.Name switch
+    /// <summary>A name that denotes a value: standing alone, or as the head
+    /// of a value-headed path.</summary>
+    private static string EmitName(string name) => name switch
     {
         "None" => "default",
         "true" => "true",
@@ -2084,9 +2106,9 @@ public static class ExpressionEmitter
         // Contextual capabilities lower to the
         // required host-supplied parameter directly (ADR-0011). Seed is not a
         // capability (withdrawn, ADR-0017).
-        _ when Analysis.Capabilities.Resolve(id.Name) is { } capability =>
+        _ when Analysis.Capabilities.Resolve(name) is { } capability =>
             CommonEmitter.CapabilityReference(capability),
-        _ => CommonEmitter.EscapeCSharpIdentifier(id.Name)
+        _ => CommonEmitter.EscapeCSharpIdentifier(name)
     };
 
     private static string EmitBinary(BinaryExpr bin)
@@ -2486,11 +2508,11 @@ public static class ExpressionEmitter
         // the intrinsic dispatch below, which reads the emitted target's
         // suffix and so cannot tell a byte string from a list.
         if (BytesShapeOf(call) is { } bytesShape
-            && BytesReceiverOf(call.Target) is { } bytesReceiver)
+            && EmitCallReceiver(call.Target) is { } bytesReceiver)
         {
             return FormatTemporal(
                 bytesShape,
-                Emit(bytesReceiver),
+                bytesReceiver,
                 call.Arguments.Count == 1 ? Emit(call.Arguments[0]) : null);
         }
 
@@ -2505,10 +2527,10 @@ public static class ExpressionEmitter
         // from, so the type the analysis tier reads and the C# an author gets
         // cannot disagree.
         if (TemporalShapeOf(call, 0) is { } projectionShape
-            && IntrinsicReceiverOf(call.Target) is { } projectionReceiver)
+            && EmitCallReceiver(call.Target) is { } projectionReceiver)
         {
             return FormatTemporal(
-                projectionShape, Emit(projectionReceiver), Emit(call.Arguments[0]));
+                projectionShape, projectionReceiver, Emit(call.Arguments[0]));
         }
 
         // Property-style call syntax on the length intrinsic (`x.length()`):
@@ -2527,10 +2549,16 @@ public static class ExpressionEmitter
         // `xs.head` lowers to on its own. Emitting it through the general path
         // would consume the suffix and leave this call with nothing to match,
         // which is CS0149 on the call form of every zero-argument intrinsic.
+        // A path whose last segment is such a member is the same call over
+        // the path before it, so it keeps that last segment verbatim too
+        // (#1036): `Subject.Sample.Label.head()` reads as `s.head()`.
         var target = call.Target is MemberAccessExpr zeroArity
             && Analysis.IntrinsicMemberCalls.ZeroArgument(zeroArity.MemberName)
                 ? $"{Emit(zeroArity.Object)}.{zeroArity.MemberName}"
-                : EmitCallTarget(call.Target);
+                : call.Target is QualifiedIdentifierExpr { Parts.Count: > 2 } zeroArityPath
+                  && Analysis.IntrinsicMemberCalls.ZeroArgument(zeroArityPath.Parts[^1])
+                    ? $"{EmitPath(zeroArityPath, zeroArityPath.Parts.Count - 1)}.{zeroArityPath.Parts[^1]}"
+                    : EmitCallTarget(call.Target);
         var constructorName = call.Target switch
         {
             IdentifierExpr id => id.Name,

@@ -77,7 +77,10 @@ internal static class ExpressionTypes
             for (var i = 2; i < examplePath.Parts.Count; i++)
             {
                 var memberType = analysis.MemberTypeOf(current, examplePath.Parts[i]);
-                if (memberType is null) return null;
+                if (memberType is null)
+                    return LastSegmentAsMember(examplePath) is { } chained
+                        ? ResolveBoundType(chained, scope, types, boundTypes, analysis, binders)
+                        : null;
                 current = memberType;
             }
             return analysis.Relocate(current, node.Location);
@@ -308,10 +311,28 @@ internal static class ExpressionTypes
             && !scope.ContainsKey(qualified.Parts[0]))
             return null;
 
-        return ResolveDeclaredType(node, scope, analysis) is { } declared
-            ? analysis.BindType(TypeRef.Simple(declared, node.Location))
+        if (ResolveDeclaredType(node, scope, analysis) is { } declared)
+            return analysis.BindType(TypeRef.Simple(declared, node.Location));
+        return node is QualifiedIdentifierExpr longer && LastSegmentAsMember(longer) is { } lastMember
+            ? ResolveBoundType(lastMember, scope, types, boundTypes, analysis, binders)
             : null;
     }
+
+    /// <summary>
+    /// A dotted name with an intrinsic after its head, read as a member access
+    /// on the path before its last segment (#1036). Each segment after the
+    /// head is a member access, and an intrinsic is no declared member, so the
+    /// member index alone cannot type <c>Holder.Sample.Items.head</c>. Read
+    /// this way, the member-access reading above types each segment with the
+    /// result of the one before it, as it does for <c>xs.head</c>.
+    /// </summary>
+    private static MemberAccessExpr? LastSegmentAsMember(QualifiedIdentifierExpr path) =>
+        path.Parts.Count >= 3 && path.Parts.Skip(1).Any(IntrinsicMemberCalls.IsReserved)
+            ? new MemberAccessExpr(
+                new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+                path.Parts[^1],
+                path.Location) { End = path.End }
+            : null;
 
     public static bool OwnsBoundResult(
         AstNode node,

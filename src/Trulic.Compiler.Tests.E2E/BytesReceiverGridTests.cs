@@ -620,9 +620,10 @@ public sealed class BytesReceiverGridTests
                   return e.take(1);
                 }
                 """),
-            ["QualifiedIdentifierExpr"] = new("untyped",
-                "a qualified name, including the built-in constructor `Bytes.Empty` — a value "
-                + "whose type the rule states elsewhere and this binder does not resolve here.",
+            ["QualifiedIdentifierExpr"] = new("typed",
+                "a qualified name, including the built-in constructor `Bytes.Empty`. Each "
+                + "segment types over the path before it, and the byte-string sites key a "
+                + "segment by the path and its index (#1036).",
                 """
                 module Probe.KindQualified
 
@@ -1024,7 +1025,7 @@ public sealed class BytesReceiverGridTests
     [
         "parameter", "let", "field", "call-result", "alias-chain", "check-clause",
         "lambda-parameter", "index", "let-over-index", "field-over-index", "if-result",
-        "match-result", "table-result", "with-result",
+        "match-result", "table-result", "with-result", "qualified-name",
     ];
 
     /// <summary>The provenance roots the binder does not type. Baselined, not
@@ -1033,7 +1034,7 @@ public sealed class BytesReceiverGridTests
     /// </summary>
     public static readonly string[] UntypedProvenances =
     [
-        "arm-binding", "qualified-name",
+        "arm-binding",
     ];
 
     /// <summary>The issue that owns the lowering a declined site falls to.
@@ -1067,8 +1068,8 @@ public sealed class BytesReceiverGridTests
         var all = TypedProvenances.Concat(UntypedProvenances).ToList();
 
         Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(14, TypedProvenances.Length);
-        Assert.Equal(2, UntypedProvenances.Length);
+        Assert.Equal(15, TypedProvenances.Length);
+        Assert.Single(UntypedProvenances);
         foreach (var provenance in all) Assert.NotNull(ProvenanceFixture(provenance));
     }
 
