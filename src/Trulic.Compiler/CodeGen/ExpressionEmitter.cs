@@ -2103,13 +2103,19 @@ public static class ExpressionEmitter
         "None" => "default",
         "true" => "true",
         "false" => "false",
-        // Contextual capabilities lower to the
-        // required host-supplied parameter directly (ADR-0011). Seed is not a
-        // capability (withdrawn, ADR-0017).
-        _ when Analysis.Capabilities.Resolve(name) is { } capability =>
+        // A capability the enclosing body declares lowers to the required
+        // host-supplied parameter directly (ADR-0011). Elsewhere the same
+        // spelling is an ordinary binding, such as a parameter named `Moment`.
+        // Seed is not a capability (withdrawn, ADR-0017).
+        _ when Analysis.Capabilities.Resolve(name) is { } capability
+               && EnclosingBodyDeclares(capability) =>
             CommonEmitter.CapabilityReference(capability),
         _ => CommonEmitter.EscapeCSharpIdentifier(name)
     };
+
+    private static bool EnclosingBodyDeclares(string capability) =>
+        _enclosingCapabilities is { } held
+        && held.Any(declared => Analysis.Capabilities.Resolve(declared) == capability);
 
     private static string EmitBinary(BinaryExpr bin)
     {

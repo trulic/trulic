@@ -214,4 +214,28 @@ public sealed class PathSegmentLoweringTests : IDisposable
             }
             """));
     }
+
+    /// <summary>
+    /// A parameter spelled like a capability, in a function that declares no
+    /// capability, is the parameter: at the head of a path and standing alone.
+    /// The spelling alone mapped both to a capability parameter the function
+    /// does not have (CS0103).
+    /// </summary>
+    [Theory]
+    [InlineData("return Moment.text == other.text;")]
+    [InlineData("return Moment == other;")]
+    public void AParameterSpelledLikeACapability_IsTheParameter(string body)
+    {
+        AssertRuns(1, ("M.trulic", $$"""
+            module Test.CapabilitySpelling
+
+            pure Same(Moment: Instant, other: Instant): Boolean
+              verify "the parameter is read" {
+                (Instant("2026-01-01T00:00:00Z"), Instant("2026-01-01T00:00:00Z")) == true
+              }
+            {
+              {{body}}
+            }
+            """));
+    }
 }

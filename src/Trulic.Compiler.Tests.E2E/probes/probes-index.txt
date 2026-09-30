@@ -6,6 +6,7 @@
 1032-variant-pattern-over-a-map-callback
 1033-a-map-walked-through-values
 1034-framework-date-name-capture
+1036-a-member-after-an-intrinsic-on-a-path
 1036-color-color-value-of-an-imported-union
 1045-an-out-of-range-integer-literal-reaches-the-host
 1057-same-name-facade-alias
