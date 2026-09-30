@@ -941,6 +941,9 @@ internal static class GateProvenanceAudit
                 + "sample of the shapes a reading meets and no test asserts it is all of them: a "
                 + "shape absent from it costs a DECLINE, which the gate that asked turns into a "
                 + "failure naming the member, not a wrong name"),
+            ["PathSegmentLoweringTests"] = new(
+                NoClaim, "",
+                "nine fixtures, each its own program run end to end: one per spelling whose path segment needs the identity of its path to lower, and a parameter spelled like a capability. The set of such spellings is IntrinsicReceiverGridTests' claim; these rows take one of each to execution"),
             ["PatternTemplatesTests"] = new(
                 Derived, "PatternTemplate_CompilesWithoutAnyDiagnostics",
                 "the templates are read from patterns/, so a new template is gated on the day it "

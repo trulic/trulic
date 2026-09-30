@@ -203,7 +203,8 @@ public static class BuiltInConstructorAnalyzer
                     { Parts.Count: >= 2 } path } read
                 when path.Parts[0] == owner.Name
                     && !nameIsBound
-                    && !IntrinsicMemberCalls.UniversalProjection(read.MemberName):
+                    && !IntrinsicMemberCalls.UniversalProjection(read.MemberName)
+                    && !RendersTheValue(owner, path):
                 diagnostics.Add(Refuse(
                     MemberOfAValue(owner, $"{string.Join(".", path.Parts)}.{read.MemberName}"),
                     read.Location));
@@ -248,26 +249,21 @@ public static class BuiltInConstructorAnalyzer
 
     /// <summary>
     /// Whether the path is a constructor plus the RENDERING §3.12 gives every
-    /// value — <c>Zone.Utc.text</c>, and nothing longer.
+    /// value — <c>Zone.Utc.text</c> — followed by any members of that
+    /// <c>String</c>. The members after the rendering are the string's, so the
+    /// intrinsic rules judge them (#809).
     /// <para>
     /// Read from <see cref="IntrinsicMemberCalls.UniversalProjection"/>, which
     /// answers "does this name lower without reading the receiver's type".
     /// The wider "is this name an intrinsic" answers a DIFFERENT question. It
     /// says yes for <c>length</c>, <c>map</c> and <c>in</c> as well.
-    /// <c>Zone.Utc.length</c> then emits <c>TrulicString.Length</c> over a
-    /// zone, and <c>Zone.Utc.in</c> emits a C# keyword.
-    /// </para>
-    /// <para>
-    /// ONE tail segment, and this rule reaches the PATH spelling alone. The
-    /// emitter lowers the last segment of a qualified name alone, so
-    /// <c>Zone.Utc.text.length</c> emits <c>.text</c> as a host member. A
-    /// constructor call keeps its receiver, so
-    /// <c>Zone.Of("UTC").text.length</c> lowers and stays legal.
+    /// <c>Zone.Utc.length</c> would emit <c>TrulicString.Length</c> over a
+    /// zone.
     /// </para>
     /// </summary>
     private static bool RendersTheValue(
         BuiltInConstructors.Owner owner, QualifiedIdentifierExpr value) =>
-        value.Parts.Count == 3
+        value.Parts.Count >= 3
         && BuiltInConstructors.Named(owner.Name, value.Parts[1]) is { IsValue: true }
         && IntrinsicMemberCalls.UniversalProjection(value.Parts[2]);
 

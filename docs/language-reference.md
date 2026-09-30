@@ -140,7 +140,10 @@ Finance.Common.Rates.Bracket.Low   // full module path
 ```
 
 The segments after the head are a type, a variant, or a member, each resolved by
-its own rules; a head that resolves to nothing at all is `TRULIC2002`. The bound
+its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
+segment reads the same at any position and from any root: `Subject.Sample.Label.head`
+and `Zone.Utc.text.length` lower as `s.head` and `s.text.length` do on a value,
+and a member the path's type does not carry is `TRULIC2122`. The bound
 head tells a **member path** from a module-qualified reference —
 `Contact.Email.length` reads identically whether `Contact` is a field or an
 imported module. A parameter, lambda parameter, or match payload with that name
@@ -807,15 +810,16 @@ supported rendering. `z.Id`, `z.length`, and any other host member are
 `TRULIC2123`, because they are not declared Trulic fields, intrinsics, or
 resolved Trulic functions.
 
-**A second segment past the rendering is `TRULIC2110` on the `Zone.<value>`
-path spelling**, such as `Zone.Utc.text.length`. The emitter lowers the last
-segment of such a path alone, so `.text` becomes a host member there. A
-constructor CALL keeps its receiver, so `Zone.Of("UTC").text.length` is legal.
+**A segment past the rendering is a member of that `String`.** So
+`Zone.Utc.text.length` and `Zone.Of("UTC").text.length` are both legal. Every
+segment after `.text` is judged as on any string value: an intrinsic a `String`
+does not carry is `TRULIC2122`, an intrinsic that takes an argument written
+without parentheses is `TRULIC2120`, and any other name is `TRULIC2123`.
 
 **A value named `Zone` does not take the name.** A parameter, a field, a lambda
-parameter or a match-arm binding called `Zone` is such a value. The emitted head
-reads the built-in type there. So a path rooted on such a binding is
-`TRULIC2110`. The message names the collision rather than the zone surface.
+parameter or a match-arm binding called `Zone` is such a value, unless its
+declared type is `Zone` (the Color Color form). A path rooted on such a binding
+is `TRULIC2110`. The message names the collision rather than the zone surface.
 Rename the binding.
 
 **A module that wants the name for itself DECLARES a type of it.** A `shape`,
@@ -1113,7 +1117,8 @@ text you hand such a consumer from the components instead.
 
 The surface is closed on the `CalendarDuration.` spelling exactly as the
 `Zone.` one is: those four constructors plus `.text`, and every other member
-there is `TRULIC2110`.
+there is `TRULIC2110`. A segment after `.text` is a member of that `String`, as
+on the `Zone.` spelling.
 
 **A measured span cannot be taken apart on the supported surface.** `.text` and
 `==` are the whole of what a span-typed value offers. `span.Months` and

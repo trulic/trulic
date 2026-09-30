@@ -134,6 +134,9 @@ internal static class MemberSurfaceAnalyzer
             if (SymbolTable.IsBuiltInTypeName(emittedHead)
                 && !emitterOwnsHead)
             {
+                var offset = path.Parts.Count - emittedParts.Count;
+                if (RenderedSuffixRefusal(path, emittedParts, offset, site, analysis) is { } rendered)
+                    return rendered;
                 return StaticRefusal(
                     path, emittedParts, path.Parts.Count - emittedParts.Count,
                     called, declaredStaticValue, analysis);
@@ -328,6 +331,46 @@ internal static class MemberSurfaceAnalyzer
             if (!IntrinsicMemberCalls.IsReserved(parts[index]))
                 return (parts[index], SegmentLocation(path, sourceOffset + index));
         return null;
+    }
+
+    /// <summary>
+    /// A name after the RENDERING of a built-in constructor value —
+    /// <c>Zone.Utc.text.Unknown</c> — that the <c>String</c> path does not
+    /// declare. Every segment after <c>.text</c> is a member of that string
+    /// (#809), so it is judged as on a value (#1036). An intrinsic segment is
+    /// the intrinsic rules'. Any other segment must type over the path before
+    /// it, which is what <c>s.text.Unknown</c> asks of a value. A receiver the
+    /// binder does not type is not judged.
+    /// <see cref="BuiltInConstructorAnalyzer"/> no longer refuses this suffix,
+    /// so without this reading it reached the host.
+    /// </summary>
+    private static (string Member, SourceLocation Location)? RenderedSuffixRefusal(
+        QualifiedIdentifierExpr path,
+        IReadOnlyList<string> parts,
+        int sourceOffset,
+        BoundSite site,
+        ModuleAnalysis analysis)
+    {
+        if (parts.Count < 4
+            || BuiltInConstructors.Named(parts[0], parts[1]) is not { IsValue: true }
+            || !IntrinsicMemberCalls.UniversalProjection(parts[2]))
+        {
+            return null;
+        }
+        for (var index = 3; index < parts.Count; index++)
+        {
+            // Determined, or absent: a receiver the binder cannot type is not
+            // judged, so a false refusal cannot come from a gap in the binder.
+            if (Typed(index) is null) return null;
+            if (IntrinsicMemberCalls.IsReserved(parts[index])) continue;
+            if (Typed(index + 1) is null)
+                return (parts[index], SegmentLocation(path, sourceOffset + index));
+        }
+        return null;
+
+        BoundType? Typed(int count) => ExpressionTypes.ResolveBoundType(
+            new QualifiedIdentifierExpr([.. path.Parts.Take(sourceOffset + count)], path.Location),
+            site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
     }
 
     private static bool BuiltInVariant(string head, string member) =>

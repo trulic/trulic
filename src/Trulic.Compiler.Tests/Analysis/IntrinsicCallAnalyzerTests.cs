@@ -195,13 +195,15 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """);
 
+        // The path from the example is typed, so the receiver rule answers, as
+        // it does for the same member on a value (#823).
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "`startsWith` requires a `String` receiver, and `Subject.Sample.Items` has type `List<Integer>`.",
+            "'startsWith' is not a member of 'List'. 'List' carries add, all, any, contains, distinct, drop and 18 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(14, 10), diagnostic.Location);
-        Assert.Equal(36, diagnostic.Length);
+        Assert.Equal(1, diagnostic.Length);
     }
 
     [Fact]
@@ -543,12 +545,12 @@ public sealed class IntrinsicCallAnalyzerTests
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "`last` requires a `List<T>` receiver, and `Subject.Sample.Label` has type `String`.",
+            "'last' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(11, 10), diagnostic.Location);
-        Assert.Equal(25, diagnostic.Length);
+        Assert.Equal(1, diagnostic.Length);
     }
 
     [Fact]
@@ -852,8 +854,12 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("s.toLower", "`toLower` must be called with parentheses: it takes 1 argument, such as `toLower(Locale.Invariant)`.")]
     [InlineData("m.containsKey", "`containsKey` must be called with parentheses: it takes 1 argument, such as `containsKey(\"a\")`.")]
     [InlineData("Subject.Sample.Label.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
-    [InlineData("Subject.Sample.Label.in", "`in` must be called with parentheses: it takes a `Zone`.")]
+    [InlineData("Subject.Sample.Label.split", "`split` must be called with parentheses: it takes 1 argument, such as `split(\",\")`.")]
     [InlineData("xs.take.length", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
+    [InlineData("Zone.Utc.text.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
+    [InlineData("Zone.Of(\"UTC\").text.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
+    [InlineData("CalendarDuration.Days(1).text.split", "`split` must be called with parentheses: it takes 1 argument, such as `split(\",\")`.")]
+    [InlineData("Zone.Utc.text.reverse.map", "`map` must be called with parentheses: it takes 1 argument, such as `map(e => e)`.")]
     public void AParenlessIntrinsicThatTakesAnArgument_IsRefused(string expression, string message)
     {
         var diagnostic = Assert.Single(Errors(ParenlessFixture.Replace("{EXPRESSION}", expression)));
@@ -879,6 +885,108 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("Subject.Sample.Label.length")]
     [InlineData("Subject.Sample.Label.split(\",\")")]
     public void AParenlessZeroArityIntrinsicOrACall_IsSilent(string expression)
+    {
+        Assert.Empty(Errors(ParenlessFixture.Replace("{EXPRESSION}", expression)));
+    }
+
+    /// <summary>
+    /// A path from a declaration name, or past a rendering, is judged like a
+    /// member access on a value (#823, #809): a member the path's type does not
+    /// carry is TRULIC2122, and a carried one is silent.
+    /// </summary>
+    [Theory]
+    [InlineData("Subject.Sample.Label.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
+    [InlineData("Zone.Utc.text.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.values.length", "'values' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.head", null)]
+    [InlineData("Subject.Sample.Label.firstOrNone", null)]
+    [InlineData("Zone.Utc.text.length", null)]
+    public void APathFromADeclarationOrARendering_IsJudgedLikeAValue(string expression, string? message)
+    {
+        var errors = Errors(ParenlessFixture.Replace("{EXPRESSION}", expression));
+        if (message is null)
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var diagnostic = Assert.Single(errors);
+        Assert.Equal("TRULIC2122", diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(14, 11), diagnostic.Location);
+    }
+
+    /// <summary>
+    /// A receiver that ends in a zero-arity intrinsic is typed by the result the
+    /// shared binder gives that intrinsic, on a value and on a path alike
+    /// (#1036). So the member after it is judged against that result:
+    /// <c>last</c> gives an <c>Option</c>, which carries no <c>keys</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("xs.last.keys")]
+    [InlineData("Holder.Sample.Items.last.keys")]
+    [InlineData("Holder.Sample.Items.reverse.last.keys")]
+    public void AMemberAfterAZeroArityIntrinsic_IsJudgedOnItsResult(string expression)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.SecondHop
+
+            shape Holder {
+              Items: List<Integer>
+
+              example Sample { Items: [1] }
+            }
+
+            pure Use(xs: List<Integer>): Integer {
+              let x = {{expression}};
+              return 0;
+            }
+            """), d => d.Code != "TRULIC3001");
+
+        Assert.Equal("TRULIC2122", diagnostic.Code);
+        Assert.StartsWith("'keys' is not a member of 'Option", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(new Ast.SourceLocation(10, 11), diagnostic.Location);
+    }
+
+    /// <summary>
+    /// The segments of a called path before the called one are member accesses,
+    /// judged as on a value (#1036): a member the receiver does not carry is
+    /// TRULIC2122, and a parenless one that takes an argument is TRULIC2120.
+    /// The called member is judged once, as the call.
+    /// </summary>
+    [Theory]
+    [InlineData("Subject.Sample.Label.keys.length()", "TRULIC2122", "'keys' is not a member of 'String'")]
+    [InlineData("Subject.Sample.Label.split.length()", "TRULIC2120", "`split` must be called with parentheses")]
+    [InlineData("Zone.Utc.text.keys.length()", "TRULIC2122", "'keys' is not a member of 'String'")]
+    [InlineData("Subject.Sample.Label.keys()", "TRULIC2122", "'keys' is not a member of 'String'")]
+    public void AMemberBeforeTheCalledOne_IsJudged(string expression, string code, string message)
+    {
+        var diagnostic = Assert.Single(Errors(ParenlessFixture.Replace("{EXPRESSION}", expression)));
+
+        Assert.Equal(code, diagnostic.Code);
+        Assert.StartsWith(message, diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Every segment after the rendering of a built-in constructor is a member
+    /// of that <c>String</c>, so a name the <c>String</c> does not declare is
+    /// the member-surface refusal, as on a value (#1036).
+    /// </summary>
+    [Theory]
+    [InlineData("s.text.Unknown", "Unknown")]
+    [InlineData("Zone.Utc.text.Unknown", "Unknown")]
+    [InlineData("Zone.Utc.text.length.Unknown", "Unknown")]
+    public void AnUndeclaredNameAfterARendering_IsTheMemberSurfaceRefusal(string expression, string member)
+    {
+        var diagnostic = Assert.Single(Errors(ParenlessFixture.Replace("{EXPRESSION}", expression)));
+
+        Assert.Equal("TRULIC2123", diagnostic.Code);
+        Assert.Contains($"'{member}'", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Zone.Utc.text.head.Value")]
+    [InlineData("Zone.Utc.text.reverse.length")]
+    public void ADeclaredMemberAfterARendering_IsSilent(string expression)
     {
         Assert.Empty(Errors(ParenlessFixture.Replace("{EXPRESSION}", expression)));
     }

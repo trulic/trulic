@@ -283,7 +283,6 @@ public class BuiltInConstructorAnalyzerTests
         {
             "Zone.Utc.Id",
             "Zone.Utc.Id.text",
-            "Zone.Utc.text.length",
             "Zone.Of(\"UTC\").Id",
             "Zone.Of(\"UTC\").Id.text",
             "Zone.FixedOffset(1, 0).Id",

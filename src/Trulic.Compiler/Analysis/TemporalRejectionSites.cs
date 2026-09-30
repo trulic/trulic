@@ -61,7 +61,7 @@ internal static class TemporalRejectionSites
             foreach (var site in BoundSites.Collect(root, analysis, IsMemberCall))
             {
                 var call = (CallExpr)site.Node;
-                var target = (MemberAccessExpr)call.Target;
+                if (TemporalMembers.CalledMember(call, site.Scope, analysis) is not { } target) continue;
                 var receiver = ExpressionTypes.BaseTypeOf(target.Object, site.Scope, analysis);
                 if (TemporalMembers.Of(receiver, target.MemberName) is not
                     { Rejects: not null } member)
@@ -97,5 +97,7 @@ internal static class TemporalRejectionSites
 
     private static bool IsMemberCall(AstNode node) =>
         node is CallExpr { Target: MemberAccessExpr member }
-        && TemporalMembers.CallNames.Contains(member.MemberName);
+            && TemporalMembers.CallNames.Contains(member.MemberName)
+        || node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path }
+            && TemporalMembers.CallNames.Contains(path.Parts[^1]);
 }

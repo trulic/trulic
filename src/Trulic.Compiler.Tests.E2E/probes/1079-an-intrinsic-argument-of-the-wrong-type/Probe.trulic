@@ -1,0 +1,16 @@
+module Probe
+
+rationale {
+  TRULIC2122 reads the receiver, not the argument. A `String` carries
+  `contains`, so `contains(1)` passes analysis, and the host refuses the
+  Integer argument (CS1503). The same holds for `get(0)` over a
+  `Map<String, Integer>` and `add(1)` over an `Instant` (review of #1079).
+}
+
+pure HasOne(s: String): Boolean
+  verify "no digit one" {
+    ("abc") == false
+  }
+{
+  return s.contains(1);
+}

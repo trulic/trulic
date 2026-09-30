@@ -58,8 +58,10 @@ public static class BytesMembers
     }
 
     /// <summary>Where a member is spelled: the node's span. The emitter reads
-    /// no names, so it asks by position.</summary>
-    public readonly record struct Site(SourceLocation Location, SourceLocation? End);
+    /// no names, so it asks by position. A member written as a segment of a
+    /// longer dotted name has no node of its own, so it is the path's span and
+    /// the index of its segment (#1036); every other site is segment 0.</summary>
+    public readonly record struct Site(SourceLocation Location, SourceLocation? End, int Segment = 0);
 
     private static readonly Member[] Table =
     [
@@ -210,8 +212,8 @@ public static class BytesMembers
     // is a branch nothing reaches.
     private static bool IsCandidate(AstNode node) =>
         node is MemberAccessExpr
-            or QualifiedIdentifierExpr { Parts.Count: 2 }
-            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: 2 } };
+            or QualifiedIdentifierExpr { Parts.Count: >= 2 }
+            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
 
     /// <summary>
     /// The member path a node spells, in either spelling, or null when it
@@ -236,9 +238,9 @@ public static class BytesMembers
     /// absent, so this rule declines that root.
     /// </para>
     /// <para>
-    /// The path is ONE member deep, because that is what the emitter can key a
-    /// lowering on — a longer dotted name's prefix is no node and has no span
-    /// (<c>probes/961-parenless-hop-in-a-check-chain</c>).
+    /// A longer dotted name spells its LAST member over the path before it,
+    /// whatever its head: every segment after the head is a member access
+    /// (#823, #1036). <see cref="PathSegments"/> gives the others.
     /// </para>
     /// </summary>
     internal static MemberAccessExpr? AsMemberPath(
@@ -246,8 +248,33 @@ public static class BytesMembers
     {
         MemberAccessExpr member => member,
         QualifiedIdentifierExpr { Parts.Count: 2 } qualified => MemberPath(qualified, scope),
+        QualifiedIdentifierExpr { Parts.Count: > 2 } longer => Segment(longer, longer.Parts.Count - 1),
         _ => null,
     };
+
+    /// <summary>
+    /// Every member segment of a dotted name longer than two parts, with its
+    /// index, each over the path before it. The second segment is a member
+    /// only when the head is a value in scope; otherwise the head names a
+    /// declaration and the second segment names its example or variant. A
+    /// longer name's prefix is no node and has no span, so a site on one of
+    /// these segments is keyed by the path and the segment index
+    /// (<c>probes/961-parenless-hop-in-a-check-chain</c>).
+    /// </summary>
+    internal static IEnumerable<(int Index, MemberAccessExpr Member)> PathSegments(
+        QualifiedIdentifierExpr path, IReadOnlyDictionary<string, string> scope)
+    {
+        if (path.Parts.Count <= 2) yield break;
+        for (var i = scope.ContainsKey(path.Parts[0]) ? 1 : 2; i < path.Parts.Count; i++)
+            yield return (i, Segment(path, i));
+    }
+
+    private static MemberAccessExpr Segment(QualifiedIdentifierExpr path, int index) =>
+        new(index == 1
+                ? new IdentifierExpr(path.Parts[0], path.Location)
+                : new QualifiedIdentifierExpr([.. path.Parts.Take(index)], path.Location),
+            path.Parts[index],
+            path.Location) { End = path.End };
 
     private static MemberAccessExpr? MemberPath(
         QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, string> scope) =>
@@ -268,10 +295,28 @@ public static class BytesMembers
         switch (node)
         {
             case CallExpr call when AsMemberPath(call.Target, scope) is { } callPath:
-                Add(call, callPath, call.Arguments.Count, called: true, scope, types, analysis, sites);
+                Add(new Site(call.Location, call.End), callPath, call.Arguments.Count, called: true,
+                    scope, types, analysis, sites);
+                // The segments before the called one are members too, and
+                // the call target is no site of its own.
+                if (call.Target is QualifiedIdentifierExpr { Parts.Count: > 2 } calledPath)
+                {
+                    foreach (var (index, segment) in PathSegments(calledPath, scope))
+                    {
+                        if (index == calledPath.Parts.Count - 1) break;
+                        Add(new Site(calledPath.Location, calledPath.End, index), segment, 0,
+                            called: false, scope, types, analysis, sites);
+                    }
+                }
+                return;
+            case QualifiedIdentifierExpr { Parts.Count: > 2 } longer:
+                foreach (var (index, segment) in PathSegments(longer, scope))
+                    Add(new Site(longer.Location, longer.End, index), segment, 0,
+                        called: false, scope, types, analysis, sites);
                 return;
             case QualifiedIdentifierExpr qualified when AsMemberPath(qualified, scope) is { } path:
-                Add(qualified, path, 0, called: false, scope, types, analysis, sites);
+                Add(new Site(qualified.Location, qualified.End), path, 0, called: false,
+                    scope, types, analysis, sites);
                 return;
             case MemberAccessExpr access:
                 // Every parenless spelling is a site at zero arguments, and the
@@ -280,13 +325,14 @@ public static class BytesMembers
                 // carry is refused whether or not it is spelled as a call. The
                 // receiver decides which sites exist at all — `Add` records
                 // nothing above a type that is not a byte string.
-                Add(access, access, 0, called: false, scope, types, analysis, sites);
+                Add(new Site(access.Location, access.End), access, 0, called: false,
+                    scope, types, analysis, sites);
                 return;
         }
     }
 
     private static void Add(
-        AstNode site,
+        Site site,
         MemberAccessExpr access,
         int arguments,
         bool called,
@@ -307,7 +353,7 @@ public static class BytesMembers
         if (resolved?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Bytes" }) return;
         var hops = resolved.AliasHops;
         var member = Of(access.MemberName);
-        sites[new Site(site.Location, site.End)] = new Found(
+        sites[site] = new Found(
             access.MemberName,
             member,
             arguments,
