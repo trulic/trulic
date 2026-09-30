@@ -286,7 +286,7 @@ public class CoLoweredKindConvergenceTests
     /// the stack and jumps past it, and both meet at <c>stloc; ldloc; brfalse</c>.
     /// Read literally, the body is dominated by that merge block and by nothing
     /// above it, so the case that opened the chain guards no call — which is
-    /// how <c>EmitCoerced</c>'s <c>SomeExpr</c> and <c>ListExpr</c> arms read as
+    /// how <c>EmitCoercedCore</c>'s <c>SomeExpr</c> and <c>ListExpr</c> arms read as
     /// reaching nothing in Debug while Release saw both reach
     /// <c>CommonEmitter.ResolveType</c>, and the goldens disagreed by
     /// configuration. The IL below is hand-built in the two Debug shapes, so the

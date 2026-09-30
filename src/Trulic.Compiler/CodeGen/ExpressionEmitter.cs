@@ -445,15 +445,10 @@ public static class ExpressionEmitter
     {
         if (_intrinsicOperations is not { } operations)
             return null;
-        if (operations.TryGetValue(
-                new Analysis.IntrinsicOperations.Site(node.Location, node.End), out var exact))
-        {
-            return exact;
-        }
-        foreach (var pair in operations)
-            if (pair.Key.Location == node.Location)
-                return pair.Value;
-        return null;
+        return operations.TryGetValue(
+            new Analysis.IntrinsicOperations.Site(node.Location, node.End), out var exact)
+            ? exact
+            : null;
     }
 
     /// <summary>The C# shape this node lowers to as a member on a byte string,
@@ -1446,9 +1441,13 @@ public static class ExpressionEmitter
 
         if (targetType is not null
             && _typeAnalysis is { } targetAnalysis
-            && (SourceTypeOf(value) is null || value is ListExpr or SomeExpr)
             && targetAnalysis.BindType(targetType) is { } boundTarget
-            && targetAnalysis.ResolveBaseType(boundTarget) is { AliasHops: > 0 } targetResolution)
+            && targetAnalysis.ResolveBaseType(boundTarget) is { AliasHops: > 0 } targetResolution
+            && (SourceTypeOf(value) is null
+                || value is ListExpr or SomeExpr
+                || value is LiteralExpr { Kind: LiteralKind.String } literal
+                && CommonEmitter.EmitStringLiteralScalar(
+                    targetResolution.Base.Type.Name, EmitLiteral(literal)) is not null))
         {
             var converted = EmitCoercedCore(value, targetResolution.Base.Type, typeUntypedNone);
             for (var i = targetResolution.AliasPath.Count - 2; i >= 0; i--)
@@ -1480,15 +1479,10 @@ public static class ExpressionEmitter
     {
         if (_expressionTypes is not { } expressionTypes)
             return null;
-        if (expressionTypes.TryGetValue(
-                new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End), out var exact))
-        {
-            return exact;
-        }
-        foreach (var pair in expressionTypes)
-            if (pair.Key.Location == value.Location)
-                return pair.Value;
-        return null;
+        return expressionTypes.TryGetValue(
+            new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End), out var exact)
+            ? exact
+            : null;
     }
 
     private static string EmitCoercedCore(
@@ -2827,7 +2821,8 @@ public static class ExpressionEmitter
     private static string EmitIntrinsicArgument(
         AstNode argument, Analysis.BoundTypeConversion conversion)
     {
-        var value = EmitCoerced(argument, conversion.SourceResolution.Base.Type);
+        var value = EmitCoercedCore(
+            argument, conversion.SourceResolution.Base.Type, typeUntypedNone: false);
         value = UnwrapAlias(value, conversion.SourceUnwrapHops);
         foreach (var landing in conversion.TargetLandings)
             value = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({value})";

@@ -87,7 +87,7 @@ public static class MatchUfcsSubjectFunctions
     public static Flag Flagged(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
-        return (n > 0);
+        return (global::Test.MatchUfcsSubject.Flag)((n > 0));
     }
 
     /// <summary>

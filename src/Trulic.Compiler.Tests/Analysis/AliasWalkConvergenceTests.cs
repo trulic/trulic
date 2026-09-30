@@ -205,7 +205,8 @@ public class AliasWalkConvergenceTests
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
                 (3, 6, "the owner itself"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
-                (5, 3, "routes both variant-domain walks through the owner; the added alias mention "
+                (5, 2, "routes the target and value-owner walks through ResolveUnionEntry; the "
+                    + "value side no longer performs a separate direct domain lookup. The added alias mention "
                     + "pairs a direct verify-row value with the alias declaration's BaseType through "
                     + "ModuleAnalysis, and its own remaining "
                     + "loops are ResolveContainerShape, whose destination is a type carrying TYPE "

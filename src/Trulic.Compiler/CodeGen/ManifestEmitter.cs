@@ -2024,7 +2024,7 @@ public static class ManifestEmitter
         }
 
         sb.AppendLine($"                    var {local}Raw = {expectation.Raw};");
-        sb.AppendLine($"                    {expectation.AliasType} {local} = default;");
+        sb.AppendLine($"                    {expectation.AliasType} {local} = default!;");
         sb.AppendLine($"                    var {local}Refused = false;");
         sb.AppendLine("                    try");
         sb.AppendLine("                    {");

@@ -981,7 +981,9 @@ internal static class ExpressionTypes
             || analysis.IsAmbiguousAggregate(head)
             || analysis.FunctionsByName.ContainsKey(head)
             || analysis.BindType(TypeRef.Simple(head, location)) is not { } declared
-            || analysis.ResolveBaseType(declared) is not { Base: var terminal }
+            || analysis.ResolveBaseType(declared) is not { Base: var terminal } resolved
+            || resolved.AliasHops == 0
+                && !analysis.VisibleUnionDeclaresVariant(head, parts[1])
             || analysis.VariantDomainOf(declared, analysis.VariantInjectionScope()) is not { } domain
             || !domain.EffectiveVariants.Any(variant => variant.Name == parts[1]))
         {

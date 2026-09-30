@@ -167,16 +167,10 @@ public class MatchCoverageAgreementGridTests
             // computes no product. Same cost as the relational decline.
             ["closure/Cross/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
-            // EVERY closure form over an ALIAS-typed field. A subject unwraps
-            // its alias before the match and a sub-pattern does not, so the
-            // emitter lowers the alias as a wrapper record struct and the
-            // sub-pattern reaches Roslyn as CS9135 (or CS0117 for `Option`,
-            // whose `IsSome` the wrapper does not carry). The owner therefore
-            // credits nothing through an alias — the credit follows what
-            // codegen lowers — and the whole route is one recorded gap that
-            // flips when #679 unwraps an alias at sub-pattern position.
-            ["closure/Boolean/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
-            ["closure/Boolean/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
+            // Primitive alias sub-patterns now emit through their base value.
+            // The closed relational and cross forms retain the coverage
+            // owner's existing inability to credit a complete constrained set.
+            ["closure/Boolean/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
             ["closure/Option/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
             ["closure/Option/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
             ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
@@ -186,10 +180,8 @@ public class MatchCoverageAgreementGridTests
             // compiles and answers wrongly exactly as the direct spelling does.
             ["closure/NestedUnionBare/ViaAlias/Closed"] = (Verdict.WrongAnswer, 990),
             ["closure/NestedUnionBare/ViaAlias/OneValueMissing"] = (Verdict.WrongAnswer, 990),
-            ["closure/Relational/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
-            ["closure/Relational/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
-            ["closure/Cross/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
-            ["closure/Cross/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
+            ["closure/Relational/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
+            ["closure/Cross/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
         };
 
     /// <summary>
@@ -463,7 +455,7 @@ public class MatchCoverageAgreementGridTests
             .OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(KnownDisagreements,
             entry => Assert.Contains(entry.Value.Issue, CitableIssues));
-        Assert.Equal(21, KnownDisagreements.Count);
+        Assert.Equal(18, KnownDisagreements.Count);
     }
 
     /// <summary>

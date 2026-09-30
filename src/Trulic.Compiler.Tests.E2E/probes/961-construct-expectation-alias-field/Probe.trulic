@@ -1,22 +1,13 @@
 module Probe.ConstructExpectation
 
-// The same claim, spelled two ways, answered two ways. A verify row's
-// expectation is lifted into the alias its function returns, and the manifest
-// guards that lift: where it refuses the expectation, the row compares the raw
-// value and the operator decides. A CONSTRUCT expectation carries its own
-// field conversions — `EmitCoerced` writes them into the expectation itself —
-// so a refused field throws outside the guard and the row reports Unverified,
-// while the pattern spelling of the same field reports the mismatch.
+// The same false claim, spelled as a construct and as a pattern. A verify
+// expectation guards every alias conversion in the construct: where a field
+// refuses its written value, the row compares the raw construct rendering and
+// reports Failed. The pattern spelling reports its field mismatch.
 //
-// The corpus classifies a compile-time outcome and both rows compile, so this
-// entry is the repro and not the pin: the verdicts are pinned by
-// AliasExpectationRefusalE2ETests.AConstructExpectationWhoseFieldTheAliasRefuses_StaysUnverified.
-//
-// Each spelling reports what it reported at the merge base — the construct
-// row Unverified, the pattern row the mismatch — so the boundary between them
-// is pre-existing. Closing it means guarding the conversions the coercion
-// writes, in `ExpressionEmitter.EmitCoerced`, which is the alias-coercion item
-// on the owner list rather than a manifest change.
+// AliasExpectationRefusalE2ETests.
+// AConstructExpectationWhoseFieldTheAliasRefuses_ReportsFailed pins both
+// outcomes and the raw construct values.
 
 type Positive: Integer
   check value > 0 rejects InvalidPositive("must be positive")
