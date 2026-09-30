@@ -51,6 +51,9 @@ internal sealed class DeclaredTypeSubjects(
 
     public PatternSubjectIdentity IdentityOf(DeclaredTypeSubject subject) => subject.Identity;
 
+    /// <summary>Declines: a declared type NAME carries no type argument.</summary>
+    public DeclaredTypeSubject? OptionPayload(DeclaredTypeSubject subject) => null;
+
     private static DeclaredTypeSubject Union(VariantDomain domain) =>
         new(new PatternSubjectIdentity(
             HasVariants: true,

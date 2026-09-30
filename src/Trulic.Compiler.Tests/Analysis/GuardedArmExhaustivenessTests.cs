@@ -1390,11 +1390,103 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
+    public void MatchInALambdaBody_IsLeftToTheSmtTier()
+    {
+        // The #610 repro. The coverage rules do not enter a lambda body; the
+        // SMT tier's MatchExhaustivenessUnderGuards owns this match until #605
+        // lets a proved guard cover close it. The rules that stand in for a
+        // host error do enter; see the two TRULIC2101 tests below.
+        Assert.Empty(Analyze("""
+            module Repro
+            pure Keep(ns: List<Integer>, n: Integer): List<Integer> {
+              return ns.filter(x => match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              });
+            }
+            """));
+
+        // The identical match one level out is refused, so the walk reaches
+        // the enclosing positions and stops only at the lambda.
+        Assert.Equal(2, GuardedArmErrors("""
+            module Repro
+            pure Keep(flag: Boolean, n: Integer): Boolean {
+              return flag && match n {
+                _ when n > 0 => true
+                _ when n < 0 => false
+              };
+            }
+            """).Count);
+    }
+
+    [Fact]
+    public void MatchInALambdaBody_ALiteralOfTheWrongTypeInASomePayload_IsTRULIC2101()
+    {
+        // TRULIC2101 stands in for a Roslyn error, which the lambda does not
+        // prevent: without it this program fails `compile verify` with CS0029.
+        var diagnostic = Assert.Single(Analyze("""
+            module Probe.LambdaSome
+            pure Count(os: List<Option<Integer>>): List<Integer> {
+              return os.map(o => match o {
+                Some(true) => 1
+                _ => 0
+              });
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.LiteralPatternTypeMismatch, diagnostic.Code);
+        Assert.Equal((4, 10), (diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.Equal(
+            "Match arm 1 uses a Boolean literal pattern, but 'Some(…)' has type Integer — "
+            + "the arm can never match. Use a literal of type Integer, a comparison pattern, "
+            + "a guard (_ when …), or a wildcard (_).",
+            diagnostic.Message);
+    }
+
+    [Fact]
+    public void MatchInALambdaBody_ALiteralArmOfTheWrongType_IsTRULIC2101()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Probe.LambdaLiteral
+            pure Count(ns: List<Integer>): List<Integer> {
+              return ns.map(n => match n {
+                true => 1
+                _ => 0
+              });
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.LiteralPatternTypeMismatch, diagnostic.Code);
+        Assert.Equal((4, 5), (diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.Equal(
+            "Match arm 1 uses a Boolean literal pattern, but 'n' has type Integer — "
+            + "the arm can never match. Use a literal of type Integer, a comparison pattern, "
+            + "a guard (_ when …), or a wildcard (_).",
+            diagnostic.Message);
+    }
+
+    [Fact]
+    public void MatchInAPatternPosition_IsNotJudged()
+    {
+        // The per-match rules ride EvaluatedChildren, not Children: a match
+        // written in an arm pattern is not a match the emitter runs.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Pick(x: Integer, p: Boolean): Integer {
+              return match x {
+                match x { _ when p => 1 } => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
     public void LambdaParameterSubject_StaysSilent()
     {
-        // A lambda parameter is deliberately un-typed OUT of the binder scope: a
-        // fresh binding must not inherit an outer same-named type. The subject
-        // therefore does not resolve and the check declines.
+        // Silent because the coverage rules do not enter a lambda body, not
+        // because the subject is untyped: `s` takes the receiver's element
+        // type. See MatchInALambdaBody_IsLeftToTheSmtTier and #610.
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             union Status {

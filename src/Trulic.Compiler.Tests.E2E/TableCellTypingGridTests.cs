@@ -73,8 +73,12 @@ public class TableCellTypingGridTests
         Table,
     }
 
-    private static string Source(Construct construct, string type, string sample, string pattern)
+    private static string Source(
+        Construct construct, string type, string sample, string pattern, bool inLambdaBody = false)
     {
+        if (inLambdaBody)
+            return LambdaSource(construct, type, sample, pattern);
+
         var body = construct == Construct.Match
             ? $$"""
                   return match v {
@@ -93,6 +97,37 @@ public class TableCellTypingGridTests
             pure Pick(v: {{type}}): Integer
               verify "the catch-all" {
                 ({{sample}}) == 2
+              }
+            {
+            {{body}}
+            }
+            """;
+    }
+
+    /// <summary>The same two constructs as the body of a lambda whose parameter
+    /// is the subject. The lambda answers with a <c>Boolean</c>, because an
+    /// <c>Integer</c> lambda result mis-emits for a reason of its own
+    /// (#1075).</summary>
+    private static string LambdaSource(Construct construct, string type, string sample, string pattern)
+    {
+        var body = construct == Construct.Match
+            ? $$"""
+                  return vs.any(v => match v {
+                    {{pattern}} => false
+                    _ => false
+                  });
+                """
+            : $$"""
+                  return vs.any(v => table (v) {
+                    ({{pattern}}) => false
+                    (_) => false
+                  });
+                """;
+        return $$"""
+            module Test.Grid
+            pure Pick(vs: List<{{type}}>): Boolean
+              verify "the catch-all" {
+                ([{{sample}}]) == false
               }
             {
             {{body}}
@@ -119,6 +154,42 @@ public class TableCellTypingGridTests
         foreach (var (type, sample) in LiteralPatternTypingGridTests.Subjects)
             foreach (var (kind, literal) in LiteralPatternTypingGridTests.Literals)
                 data.Add(type, sample, kind, literal);
+        return data;
+    }
+
+    /// <summary>
+    /// THE CLASS HALF, CROSSED WITH TWO POSITION DIMENSIONS: the literal as the
+    /// payload of <c>Some(…)</c> (#683), and the construct as the body of a
+    /// lambda whose parameter is the subject. The cells above are the corner
+    /// with neither; this theory holds the other three corners of the square.
+    /// <para>
+    /// The <c>Some(…)</c> payload is one position the descent types for both
+    /// constructs, so they agree only if both reach it. In a lambda body the
+    /// match rules skip the coverage family (#610), and TRULIC2101 must still
+    /// run for both constructs.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PositionCells))]
+    public void TheClassVerdict_InEveryPosition_IsTheSameInBothConstructs_AndAgreesWithRoslyn(
+        string type, string sample, string literalKind, string literal, bool inSome, bool inLambdaBody)
+    {
+        var verdicts = Measure(
+            inSome ? $"Option<{type}>" : type,
+            inSome ? "None" : sample,
+            inSome ? $"Some({literal})" : literal,
+            $"{literalKind} literal {literal} over {type} (Some payload: {inSome}, lambda body: {inLambdaBody})",
+            inLambdaBody: inLambdaBody);
+        Assert.Equal(verdicts[Construct.Match], verdicts[Construct.Table]);
+    }
+
+    public static TheoryData<string, string, string, string, bool, bool> PositionCells()
+    {
+        var data = new TheoryData<string, string, string, string, bool, bool>();
+        foreach (var (inSome, inLambdaBody) in new[] { (true, false), (false, true), (true, true) })
+            foreach (var (type, sample) in LiteralPatternTypingGridTests.Subjects)
+                foreach (var (kind, literal) in LiteralPatternTypingGridTests.Literals)
+                    data.Add(type, sample, kind, literal, inSome, inLambdaBody);
         return data;
     }
 
@@ -176,12 +247,13 @@ public class TableCellTypingGridTests
     /// disqualifies the cell rather than deciding it.
     /// </summary>
     private static Dictionary<Construct, bool> Measure(
-        string type, string sample, string literal, string where, bool compareWithRoslyn = true)
+        string type, string sample, string literal, string where, bool compareWithRoslyn = true,
+        bool inLambdaBody = false)
     {
         var verdicts = new Dictionary<Construct, bool>();
         foreach (var construct in Enum.GetValues<Construct>())
         {
-            var module = TrulicParser.Parse(Source(construct, type, sample, literal));
+            var module = TrulicParser.Parse(Source(construct, type, sample, literal, inLambdaBody));
             var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
             var refused = diagnostics.Any(
                 d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);

@@ -240,11 +240,10 @@ public class ValueMatchExhaustivenessTests
     [Fact]
     public void UntypeableSubject_IsSkipped_NotGuessed()
     {
-        // The documented residual gap: a subject the binder cannot positively
-        // type. A LAMBDA PARAMETER has no declared type to read, so the rule
-        // DECLINES rather than assuming an open domain — this match still
-        // throws at run time, undiagnosed, exactly as TRULIC2097's own residual
-        // gap does. Asserted so the gap is a decision, not an accident.
+        // The documented residual gap. The coverage rules do not enter a
+        // lambda body (#610), so this match throws at run time for any value
+        // other than 1 or 2, undiagnosed at `compile check`. `x` itself is
+        // typed from the receiver, so the silence is the walk, not the typing.
         Assert.Empty(Unclosed("""
             module Test.Value
             pure Pick(ns: List<Integer>): Boolean {
