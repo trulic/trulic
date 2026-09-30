@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
@@ -12,149 +13,308 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Inside a transition, a subject field reaches the generated method's
-/// <c>self</c> whatever the path is spelled like (#652).
+/// Inside a transition, a reference to a subject field reaches the generated
+/// method's <c>self</c> whatever the reference is spelled like, and a path that
+/// only LOOKS rooted on a field keeps its static reading (#633, #652, #614).
 /// <para>
-/// The <c>self.</c> rewrite needs a case for a dotted path as well as for a
-/// bare identifier — a capitalized head parses as a
-/// <c>QualifiedIdentifierExpr</c>, its own node. A walk without that case
-/// rewrites a dotted path only as a side effect of the qualified-call UFCS
-/// branch, and only when that lowering SUCCEEDS, which makes a
-/// lowering-eligibility test stand in for a scoping question.
+/// The grid crosses two axes. <see cref="Spellings"/> is how the body names the
+/// field: bare, a dotted path, the receiver of an intrinsic, of a UFCS call or
+/// of a lambda-taking call, a field read inside a lambda, and the three Color
+/// Color forms of a field declared with its own type's name. The rewrite
+/// decides each one on the path's head, and a head that is a field is not
+/// always a field path: <c>Phase.Open</c> over <c>Phase: Phase</c> names a
+/// variant (docs/language-reference.md, "Qualified names").
+/// <see cref="Positions"/> is where the reference appears: each expression slot
+/// of a transition arrow, and three containers inside a <c>with</c> value.
+/// The containers are crossed at the <c>with</c> slot only, because every slot
+/// reaches them through the same recursive walk.
 /// </para>
 /// <para>
-/// The reported instance was an intrinsic on a field path. The axis is the
-/// POSITION the path appears in, and crossing it found three more: a plain
-/// nested field read, a nested read inside a guard, and an intrinsic on a
-/// depth-one field — each emitting its head verbatim into the transitions class
-/// (CS0103) on an analysis-clean program. The bare-field control beside them was
-/// always correct, which is what made the absence invisible.
+/// Each cell is compiled and its verify rows RUN. A spelling holds on
+/// <c>Gauge.Hi</c> and fails on <c>Gauge.Lo</c>, and every position has a row
+/// for each example that expects the opposite result, so a reference that
+/// compiles but reads the wrong value also fails.
+/// </para>
+/// <para>
+/// The spelling axis is hand-kept. No owner enumerates the ways an expression
+/// can name a field, so a spelling missing here is one this grid does not
+/// judge. The position axis is crossed against the AST by
+/// <see cref="ThePositionAxis_CoversEveryExpressionSlotOfAnArrow"/>.
 /// </para>
 /// </summary>
 public class TransitionFieldPathTests
 {
-    private static string Doc(string withBody, string extraFields = "", string extraExample = "") => $$"""
-        module App
-
-        union State {
-          Open
-          Closed
-        }
-
-        shape Inner {
-          Flags: List<Integer>
-          N: Integer
-        }
-
-        shape Doc {
-          Info: Inner
-          Status: State
-          Count: Integer
-        {{extraFields}}
-          example Ready {
-            Info: Inner { Flags: [1], N: 5 }
-            Status: State.Open
-            Count: 0
-        {{extraExample}}
-          }
-
-          transitions on Status {
-            verify "closing sets the count" {
-              Close(Doc.Ready) is { Count: 1 }
-            }
-
-            Close() {
-              Open => Closed
-                with {
-        {{withBody}}
-                }
-            }
-          }
-        }
-        """;
-
-    private static readonly Dictionary<string, string> Positions = new(StringComparer.Ordinal)
+    /// <summary>Each spelling is a Boolean that holds on <c>Gauge.Hi</c> and
+    /// fails on <c>Gauge.Lo</c>. <c>amount</c> is 4 in every row, and every
+    /// <c>tags</c> element is 2.</summary>
+    private static readonly Dictionary<string, string> Spellings = new(StringComparer.Ordinal)
     {
-        // The reported instance: an intrinsic whose RECEIVER is a field path.
-        // `TryRewriteUfcsCall` refuses reserved intrinsic names, so the only
-        // branch that rewrote a dotted path never fired.
-        ["an intrinsic on a nested field path"] = Doc("""
-                      Count: match Info.Flags.contains(1) {
-                        true => 1
-                        false => 2
-                      }
-            """),
-
-        // Not a call at all. No UFCS branch could ever have reached this one,
-        // which is what shows the defect is the missing node case rather than
-        // the intrinsic refusal.
-        ["a nested field read as a value"] = Doc("          Count: Info.N"),
-
-        // The same path inside a guard rather than a value position.
-        ["a nested field read inside a guard"] = Doc("""
-                      Count: match Info.N > 0 {
-                        true => 1
-                        false => 2
-                      }
-            """),
-
-        // Depth ONE — no nesting, just a capitalized head, which is enough to
-        // make the parser produce a qualified identifier instead of a member
-        // access. The reported instance held depth fixed at two.
-        ["an intrinsic on a depth-one field"] = Doc("""
-                      Count: match Tags.contains(1) {
-                        true => 1
-                        false => 2
-                      }
-            """, "  Tags: List<Integer>\n", "    Tags: [1]\n"),
-
-        // The control. A bare field was always rewritten correctly, so without
-        // this cell the grid could pass on a rewrite that had stopped running.
-        ["a bare field (control)"] = Doc("          Count: Count + 1"),
+        ["bare field"] = "Level > 2",
+        // #633: a capitalized head parses as a qualified identifier, not a
+        // member access.
+        ["dotted field path"] = "Meas.X > 100",
+        ["intrinsic on a field"] = "Lines.contains(9)",
+        // #652: an intrinsic is refused by the UFCS lowering, so the receiver
+        // rewrite cannot depend on that lowering.
+        ["intrinsic on a nested field path"] = "Meas.Flags.contains(1)",
+        ["UFCS call on a field"] = "Meas.Twice() > 100",
+        // #614 repros 1 and 3.
+        ["lambda call on a field"] = "Lines.filter(q => q > amount).length > 0",
+        // #614 repro 2: the receiver is a parameter, the field is in the lambda.
+        ["field inside a lambda on a parameter"] = "tags.filter(q => q > Cutoff).length > 0",
+        // Color Color: `Core: Core`. `X` is not a variant, so the path is a
+        // member path and roots on the field.
+        ["Color Color member path"] = "Core.X > 5",
+        // Color Color: `Phase: Phase`. `Open` is a variant of the field's own
+        // type, so `Phase.Open` keeps the static reading.
+        ["Color Color variant"] = "Phase == Phase.Open",
+        ["Color Color variant construction"] = "Mark == Mark.Tagged(Level)",
     };
 
-    public static TheoryData<string> PositionNames()
+    private sealed record Position(string Slot, string Arrow, string Rows);
+
+    /// <summary>The arrow for each position, with <c>{E}</c> standing for the
+    /// spelling, and the verify rows that decide it.</summary>
+    private static readonly Dictionary<string, Position> Positions = new(StringComparer.Ordinal)
     {
-        var data = new TheoryData<string>();
-        foreach (var name in Positions.Keys)
-            data.Add(name);
+        ["check condition"] = new("CheckClause.Condition", """
+            Idle => Live(true)
+              check {E}
+                rejects Err.Bad { Flag: false }
+            """, """
+            Go(Gauge.Hi, 4, [2]) is { Stage: Stage.Live(true) }
+            Go(Gauge.Lo, 4, [2]) rejects Err.Bad { Flag: false }
+            """),
+        ["rejects payload"] = new("CheckClause.RejectsExpr", """
+            Idle => Live(true)
+              check tags.length < 2
+                rejects Err.Bad { Flag: {E} }
+            """, """
+            Go(Gauge.Hi, 4, [2]) is { Stage: Stage.Live(true) }
+            Go(Gauge.Hi, 4, [2, 2]) rejects Err.Bad { Flag: true }
+            Go(Gauge.Lo, 4, [2, 2]) rejects Err.Bad { Flag: false }
+            """),
+        ["with value"] = new("TransitionArrow.WithUpdates", """
+            Idle => Live(true)
+              with { Ok: {E} }
+            """, WithRows),
+        ["target payload"] = new("TransitionArrow.TargetVariant", """
+            Idle => Live({E})
+            """, """
+            Go(Gauge.Hi, 4, [2]) is { Stage: Stage.Live(true) }
+            Go(Gauge.Lo, 4, [2]) is { Stage: Stage.Live(false) }
+            """),
+        ["match subject in a with value"] = new("TransitionArrow.WithUpdates", """
+            Idle => Live(true)
+              with {
+                Ok: match {E} {
+                  true => true
+                  false => false
+                }
+              }
+            """, WithRows),
+        ["lambda body in a with value"] = new("TransitionArrow.WithUpdates", """
+            Idle => Live(true)
+              with { Ok: [0].filter(z => {E}).length > 0 }
+            """, WithRows),
+        ["call argument in a with value"] = new("TransitionArrow.WithUpdates", """
+            Idle => Live(true)
+              with { Ok: Same({E}) }
+            """, WithRows),
+    };
+
+    private const string WithRows = """
+        Go(Gauge.Hi, 4, [2]) is { Ok: true }
+        Go(Gauge.Lo, 4, [2]) is { Ok: false }
+        """;
+
+    private static string Module(string spelling, string position)
+    {
+        var p = Positions[position];
+        var arrow = p.Arrow.Replace("{E}", Spellings[spelling], StringComparison.Ordinal);
+        return $$"""
+            module App
+
+            union Phase {
+              Open
+              Shut
+            }
+
+            union Mark {
+              Plain
+              Tagged(N: Integer)
+            }
+
+            union Stage {
+              Idle
+              Live(Ok: Boolean)
+            }
+
+            shape Core {
+              X: Integer
+              Flags: List<Integer>
+            }
+
+            error Err {
+              Bad(Flag: Boolean)
+            }
+
+            pure Twice(c: Core): Integer
+              verify "doubles" {
+                (Core { X: 2, Flags: [] }) is 4
+              }
+            {
+              return c.X * 2;
+            }
+
+            pure Same(b: Boolean): Boolean
+              verify "same" {
+                (true) is true
+              }
+            {
+              return b;
+            }
+
+            entity Gauge {
+              Id: Integer
+              Stage: Stage
+              Phase: Phase
+              Mark: Mark
+              Core: Core
+              Meas: Core
+              Lines: List<Integer>
+              Level: Integer
+              Cutoff: Integer
+              Ok: Boolean
+
+              example Hi {
+                Id: 1
+                Stage: Stage.Idle
+                Phase: Phase.Open
+                Mark: Mark.Tagged(3)
+                Core: Core { X: 7, Flags: [] }
+                Meas: Core { X: 500, Flags: [1] }
+                Lines: [1, 5, 9]
+                Level: 3
+                Cutoff: 1
+                Ok: false
+              }
+
+              example Lo {
+                Id: 2
+                Stage: Stage.Idle
+                Phase: Phase.Shut
+                Mark: Mark.Plain
+                Core: Core { X: 2, Flags: [] }
+                Meas: Core { X: 5, Flags: [] }
+                Lines: [1]
+                Level: 1
+                Cutoff: 5
+                Ok: true
+              }
+
+              transitions on Stage {
+                Go(amount: Integer, tags: List<Integer>) {
+            {{Indent(arrow, 6)}}
+                  Live => Live(true)
+                }
+
+                verify "arrow" {
+            {{Indent(p.Rows, 6)}}
+                }
+              }
+            }
+            """;
+    }
+
+    private static string Indent(string text, int spaces) =>
+        string.Join("\n", text.Split('\n').Select(line => new string(' ', spaces) + line));
+
+    public static TheoryData<string, string> Cells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var spelling in Spellings.Keys)
+            foreach (var position in Positions.Keys)
+                data.Add(spelling, position);
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(PositionNames))]
-    public void EveryFieldPathPositionReachesSelf(string position)
+    [MemberData(nameof(Cells))]
+    public void EveryFieldReferenceReadsTheSubject(string spelling, string position)
     {
-        var modules = new List<ModuleDecl> { TrulicParser.Parse(Positions[position]) };
-
-        var analysis = SemanticAnalyzer.Analyze(modules);
+        var source = Module(spelling, position);
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
         var analysisErrors = analysis.Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-            .Select(d => d.Code)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(c => c, StringComparer.Ordinal)
+            .Select(d => $"  {d.Code} {d.Location}: {d.Message}")
             .ToArray();
-        Assert.Equal(Array.Empty<string>(), analysisErrors);
+        Assert.True(analysisErrors.Length == 0,
+            "The cell must be analysis-clean, or the emit claim is vacuous:\n"
+            + string.Join(Environment.NewLine, analysisErrors) + "\n" + source);
 
-        var emitted = CodeGenPipeline.EmitProject(modules, ["App.trulic"], config: null).ToList();
-
+        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["App.trulic"], config: null).ToList();
         var compilation = CSharpCompilation.Create(
             "TransitionFieldPath_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-
         using var pe = new MemoryStream();
         var result = compilation.Emit(pe);
         var errors = result.Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .Select(d => $"{d.Id} {d.Location}: {d.GetMessage()}")
+            .Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")
             .ToArray();
-
         Assert.True(result.Success,
-            $"'{position}' names a field of the transition subject, which the generated method "
-            + "receives as `self`. A head left unrewritten is a name the transitions class does "
-            + "not have:\n" + string.Join(Environment.NewLine, errors));
+            $"'{spelling}' at '{position}' passed analysis and the emitted C# does not compile:\n"
+            + string.Join(Environment.NewLine, errors));
+
+        var rows = EmittedManifest.EntriesIn(Assembly.Load(pe.ToArray()))
+            .Where(entry => entry.Block == "arrow")
+            .Select(entry =>
+            {
+                var context = new RecordingRunContext();
+                entry.Run(context);
+                return (entry.Name, Context: context);
+            })
+            .ToList();
+        var expectedRows = Positions[position].Rows.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+        Assert.Equal(expectedRows, rows.Count);
+        var wrong = rows.Where(r => r.Context.Outcome != VerifyOutcome.Pass).ToList();
+        Assert.True(wrong.Count == 0,
+            $"'{spelling}' at '{position}' compiled and read the wrong value:\n"
+            + string.Join(Environment.NewLine, wrong.Select(r => $"  {r.Name}: {r.Context}")));
+    }
+
+    /// <summary>
+    /// The position axis names every expression slot of a transition arrow.
+    /// The slots are read from the AST records, so a slot added there is a
+    /// position this grid must gain.
+    /// </summary>
+    [Fact]
+    public void ThePositionAxis_CoversEveryExpressionSlotOfAnArrow()
+    {
+        static IEnumerable<string> ExpressionSlots(Type record) =>
+            record.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(p => typeof(AstNode).IsAssignableFrom(p.PropertyType)
+                    || p.PropertyType.IsGenericType
+                        && p.PropertyType.GetGenericTypeDefinition() == typeof(IReadOnlyList<>)
+                        && typeof(AstNode).IsAssignableFrom(p.PropertyType.GetGenericArguments()[0]))
+                .Select(p => $"{record.Name}.{p.Name}");
+
+        // `Checks` holds the clauses whose own slots are listed; it is not a
+        // slot an expression is written in.
+        var derived = ExpressionSlots(typeof(TransitionArrow))
+            .Concat(ExpressionSlots(typeof(CheckClause)))
+            .Where(slot => slot != "TransitionArrow.Checks")
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+        var covered = Positions.Values.Select(p => p.Slot).Distinct()
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(derived, covered);
     }
 
     /// <summary>

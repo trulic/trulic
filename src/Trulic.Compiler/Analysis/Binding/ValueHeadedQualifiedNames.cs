@@ -42,8 +42,17 @@ internal static class ValueHeadedQualifiedNames
     /// </summary>
     private static bool IsColorColorVariant(
         QualifiedIdentifierExpr qualified, BoundSite site, ModuleAnalysis analysis) =>
-        qualified.Parts.Count >= 2
-        && site.Scope.TryGetValue(qualified.Parts[0], out var type)
-        && type == qualified.Parts[0]
-        && analysis.VisibleUnionDeclaresVariant(type, qualified.Parts[1]);
+        IsColorColorVariant(
+            qualified.Parts, site.Scope.TryGetValue(qualified.Parts[0], out var type) ? type : null, analysis);
+
+    /// <summary>
+    /// The Color Color rule for a path whose head is a value of
+    /// <paramref name="headType"/>. The transition rewrite asks this too, so a
+    /// field path and the binder cannot disagree about which reading applies.
+    /// </summary>
+    internal static bool IsColorColorVariant(
+        IReadOnlyList<string> parts, string? headType, ModuleAnalysis analysis) =>
+        parts.Count >= 2
+        && headType == parts[0]
+        && analysis.VisibleUnionDeclaresVariant(headType, parts[1]);
 }

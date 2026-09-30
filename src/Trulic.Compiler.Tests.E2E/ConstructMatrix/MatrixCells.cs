@@ -803,9 +803,8 @@ internal static class MatrixCells
     //
     // Excluded, with reasons: a match inside a `verify` block body is not a
     // code root at all today (#600) — there is no defined classification to
-    // pin until that lands; a lambda inside a transition arrow does not lower
-    // (#614) and is that issue's whole subject, so its cells join the matrix
-    // with the fix.
+    // pin until that lands. A lambda inside a transition arrow (#614) has
+    // cells for both arrow roots, the `check` condition and the `with` value.
     // ---------------------------------------------------------------------
     private static IEnumerable<MatrixCell> HostingScopes()
     {
@@ -880,6 +879,70 @@ internal static class MatrixCells
                 }
                 """, expectLegal: true);
         }
+
+        var arrowRoots = new (string Root, string Arrow, string EmptyRow)[]
+        {
+            ("check",
+                "check Items.filter(x => (match S {\n        ARMS\n      }) >= 0).length > 0\n        rejects DocError.Bad(\"none\")",
+                "Go(Doc.Empty) rejects DocError.Bad(\"none\")"),
+            ("with",
+                "with { N: Items.map(x => match S {\n        ARMS\n      }).length }",
+                "Go(Doc.Empty) is { N: 0 }"),
+        };
+        foreach (var (root, arrow, emptyRow) in arrowRoots)
+            foreach (var (spelling, arms) in lambdaSpellings)
+            {
+                yield return new MatrixCell($"scope/transition-{root}-lambda-body/{spelling}", $$"""
+                    module Matrix.Cell
+
+                    union Status {
+                      Draft
+                      Active(Level: Integer)
+                    }
+
+                    union Stage {
+                      Idle
+                      Live
+                    }
+
+                    error DocError {
+                      Bad(Reason: String)
+                    }
+
+                    shape Doc {
+                      S: Status
+                      Items: List<Integer>
+                      N: Integer
+                      Stage: Stage
+
+                      example Ready {
+                        S: Status.Draft
+                        Items: [1]
+                        N: 0
+                        Stage: Stage.Idle
+                      }
+
+                      example Empty {
+                        S: Status.Draft
+                        Items: []
+                        N: 0
+                        Stage: Stage.Idle
+                      }
+
+                      transitions on Stage {
+                        Go() {
+                          Idle => Live
+                            {{arrow.Replace("ARMS", arms, StringComparison.Ordinal)}}
+                        }
+
+                        verify "go" {
+                          Go(Doc.Ready) is { Stage: Stage.Live }
+                          {{emptyRow}}
+                        }
+                      }
+                    }
+                    """, expectLegal: true);
+            }
 
         yield return new MatrixCell("scope/shape-check-clause/bare-nullary", """
             module Matrix.Cell

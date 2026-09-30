@@ -298,6 +298,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A transition keeps the static reading of a Color Color variant (#633).** Over a field `Phase: Phase`, `check Phase == Phase.Open` and `Mark.Tagged(n)` passed `compile check` and then failed Roslyn with `CS0176`, because the transition rewrite rooted every dotted path whose head is a field on `self`. The rewrite now asks the binder's Color Color rule, as the emitter does. `TransitionFieldPathTests` runs each spelling of a field reference in each expression slot of a transition arrow.
 - **An alias cycle is refused (`TRULIC2127`, #968).** `type A: B` with `type B: A`, or `type A: A`, passed `compile check` and then failed Roslyn; a three-alias cycle overflowed the compiler's stack in `compile emit`. Analysis now reports each alias on the cycle and names the cycle (`A → B → C → A`).
 - **A duplicate alias declaration is reported instead of crashing `compile check` (#968).** Two `type B: …` declarations in one module stopped analysis with "An item with the same key has already been added". TRULIC2003 now reports the second declaration.
 - Sampled counterexamples use invariant numeric text on every locale.
