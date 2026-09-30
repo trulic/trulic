@@ -767,10 +767,11 @@ public static class UndefinedReferenceAnalyzer
                 Walk(match.Subject, scope, context);
                 foreach (var arm in match.Arms)
                 {
-                    // Pattern names are variants (or bindings); payload
-                    // bindings (`Ok(score)`) are visible in guard and body.
+                    // Payload bindings (`Ok(score)`) are visible in guard and
+                    // body; a bare identifier arm is a variant and binds
+                    // nothing (#611).
                     var armScope = Scope(scope);
-                    AddPatternBindings(arm.Pattern, armScope);
+                    AddPayloadBindings(arm.Pattern, armScope);
                     if (arm.Guard is not null)
                         Walk(arm.Guard, armScope, context);
                     Walk(arm.Body, armScope, context);
@@ -1116,38 +1117,12 @@ public static class UndefinedReferenceAnalyzer
     }
 
     /// <summary>
-    /// Adds the value bindings a match-arm pattern introduces. The payload
-    /// bindings come from the binder — <see cref="Binding.ExpressionTypes.ArmBoundNames"/>,
-    /// the single owner of what an arm pattern binds — so BOTH destructuring
-    /// spellings are covered: positional (<c>Ok(score)</c>) and ADR-0013's
-    /// named record (<c>Rect { Width: w }</c>). Re-deriving them here covered
-    /// only the positional form and raised a false TRULIC2002 on every use of a
-    /// named-record binding (#586); extending the binder instead means every
-    /// consumer inherits the fix.
-    /// <para>
-    /// A bare identifier pattern additionally binds its own name — that is
-    /// binding-style arm scoping rather than payload destructuring, so it stays
-    /// here (and stays conservative: it never yields a false "undefined" in an
-    /// arm body).
-    /// </para>
-    /// </summary>
-    private static void AddPatternBindings(AstNode pattern, HashSet<string> scope)
-    {
-        if (pattern is IdentifierExpr { Name: var name } && name != "_")
-        {
-            scope.Add(name);
-            return;
-        }
-        AddPayloadBindings(pattern, scope);
-    }
-
-    /// <summary>
-    /// Adds only the payload values a destructuring pattern binds, from the
-    /// binder. Used for <c>table</c> row patterns, where — unlike a match arm —
-    /// a bare identifier is a variant or constant, never a binding: the grammar
-    /// has no binding-style row pattern. Taking only the payload keeps a row's
-    /// scope exactly as wide as the emitted tuple pattern makes it, so a name
-    /// the row did not bind still reports honestly.
+    /// Adds the values a <c>match</c> arm or <c>table</c> row pattern binds,
+    /// from the binder's single reader,
+    /// <see cref="Binding.ExpressionTypes.ArmBoundNames"/>. It covers both
+    /// destructuring spellings (#586) and nested payload positions. A bare
+    /// identifier pattern is a variant, not a binder (§4.7.6), so it adds
+    /// nothing and a reference to it reports (#611).
     /// </summary>
     private static void AddPayloadBindings(AstNode pattern, HashSet<string> scope)
     {

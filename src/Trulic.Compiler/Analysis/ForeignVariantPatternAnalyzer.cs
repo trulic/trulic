@@ -140,6 +140,42 @@ public static class ForeignVariantPatternAnalyzer
         return diagnostics;
     }
 
+    /// <summary>
+    /// The union each <c>match</c> subject and <c>table</c> input of
+    /// <paramref name="module"/> positively denotes, keyed by the subject node.
+    /// It is the reading TRULIC2098 and TRULIC2100 judge a pattern against, so a
+    /// consumer that resolves a bare variant pattern agrees with them. A subject
+    /// that types to no union is absent. The LSP symbol graph reads it (#611).
+    /// </summary>
+    internal static IReadOnlyDictionary<AstNode, VariantDomain> SubjectUnions(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
+        ModuleAnalysis analysis)
+    {
+        var unions = new Dictionary<AstNode, VariantDomain>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        if (roots.Count == 0)
+            return unions;
+
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
+        var injectionScope = VariantDomains.InjectionScope.Build(allModules);
+        foreach (var root in roots)
+            foreach (var site in BoundSites.Collect(root, analysis, IsPatternSite))
+            {
+                IReadOnlyList<AstNode> subjects = site.Node switch
+                {
+                    MatchExpr match => [match.Subject],
+                    TableExpr table => table.InputVars,
+                    _ => [],
+                };
+                foreach (var subject in subjects)
+                    if (SubjectUnionOf(
+                            subject, site.Scope, site.Types, site.BoundTypes, analysis, symbols,
+                            moduleLookup, module.Name, injectionScope) is { } union)
+                        unions[subject] = union;
+            }
+        return unions;
+    }
+
     private static bool IsPatternSite(AstNode node) => node is MatchExpr or TableExpr;
 
     private static void CheckSite(

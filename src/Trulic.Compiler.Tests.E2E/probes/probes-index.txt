@@ -79,6 +79,8 @@
 603-call-result-match-subject
 603-let-bound-match-subject
 603-total-call-result-match
+611-arm-reads-only-bound-names
+611-bare-identifier-arm-name-read-in-the-arm
 612-foreign-variant-value-position
 613-error-typed-match-subject
 619-state-in-init
