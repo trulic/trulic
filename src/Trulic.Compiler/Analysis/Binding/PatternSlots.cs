@@ -259,14 +259,15 @@ internal static class PatternSlots<TSubject>
             // `ExpressionEmitter.EmitPattern` lowers `Some(p)` to
             // `{ IsSome: true, Value: p }` (#729), so its payload is a real
             // typed position. The payload's subject is the Option's type
-            // argument, which only the resolver's subject model carries.
+            // argument, which only the resolver's subject model carries. The
+            // slot is named `Some(…)`, not `Some(1)`, which reads as a pattern.
             case SomeExpr some:
             {
                 var payload = subject is null ? null : resolver.OptionPayload(subject);
                 Collect(
                     some.Value,
                     payload,
-                    payload is null ? null : "Some(1)",
+                    payload is null ? null : "Some(…)",
                     analysis, resolver, scope, isLeaf, slots);
                 return;
             }

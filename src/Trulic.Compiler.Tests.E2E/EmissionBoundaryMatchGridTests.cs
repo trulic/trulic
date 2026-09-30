@@ -159,9 +159,34 @@ public class EmissionBoundaryMatchGridTests
         _ => throw new ArgumentOutOfRangeException(nameof(rule)),
     };
 
-    private static string Render(MatchRule rule, LoweredPosition position)
+    /// <summary>
+    /// Axis 3 — which side of the lambda split each rule takes. The rules the
+    /// arms and their types decide replace a host error or report a dead arm,
+    /// and run in a lambda body. The coverage rules stay out, because the SMT
+    /// tier's <c>MatchExhaustivenessUnderGuards</c> proves a guard cover there
+    /// (#610, waiting for #605). A rule moved to the wrong side fails
+    /// <see cref="EveryRule_TakesItsSideInALambdaBody"/>.
+    /// </summary>
+    private static bool RunsInALambdaBody(MatchRule rule) => rule switch
     {
-        var match = MatchOf(rule);
+        MatchRule.DeadArm => true,
+        MatchRule.RedundantVariantArm => true,
+        MatchRule.CollidingLiteralArms => true,
+        MatchRule.IllTypedLiteral => true,
+        MatchRule.UncoveredVariant => false,
+        MatchRule.GuardedArmCannotClose => false,
+        MatchRule.NothingCloses => false,
+        _ => throw new ArgumentOutOfRangeException(nameof(rule)),
+    };
+
+    /// <summary>The same match as the body of a lambda, in an expression that
+    /// still answers with an <c>Integer</c>.</summary>
+    private static string InALambdaBody(string match) =>
+        $"[1].fold(0, acc => z => {match})";
+
+    private static string Render(MatchRule rule, LoweredPosition position, bool inLambdaBody = false)
+    {
+        var match = inLambdaBody ? InALambdaBody(MatchOf(rule)) : MatchOf(rule);
         var body = position switch
         {
             LoweredPosition.FunctionBody => $$"""
@@ -260,7 +285,7 @@ public class EmissionBoundaryMatchGridTests
         };
 
         return $$"""
-            module Grid.{{rule}}{{position}}
+            module Grid.{{rule}}{{position}}{{(inLambdaBody ? "Lambda" : "")}}
 
             /// A traffic signal.
             union Light {
@@ -300,6 +325,50 @@ public class EmissionBoundaryMatchGridTests
 
         Assert.Equal([CodeOf(rule) + " x1"], reference);
         Assert.Equal(reference, RuleCodesOf(Render(rule, position)));
+    }
+
+    /// <summary>
+    /// The lambda dimension crossed with both axes above. The expected value is
+    /// the function-body measurement for a rule that runs in a lambda body, and
+    /// silence for a rule that stays out.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void EveryRule_TakesItsSideInALambdaBody(MatchRule rule, LoweredPosition position)
+    {
+        var reference = RuleCodesOf(Render(rule, LoweredPosition.FunctionBody));
+        Assert.Equal([CodeOf(rule) + " x1"], reference);
+
+        IReadOnlyList<string> expected = RunsInALambdaBody(rule) ? reference : [];
+        Assert.Equal(expected, RuleCodesOf(Render(rule, position, inLambdaBody: true)));
+    }
+
+    /// <summary>
+    /// The one code of the rule layer the grid does not cross takes its side
+    /// too: the comparison catch-all advisory is a coverage rule, so it stays
+    /// out of a lambda body.
+    /// </summary>
+    [Fact]
+    public void TheComparisonCatchAllAdvisory_StaysOutOfALambdaBody()
+    {
+        const string match = """
+            match 1 {
+                  > 0 => 1
+                  <= 0 => 0
+                }
+            """;
+        static int Advisories(string expression) => SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Grid.Advisory
+
+            /// Answers with a number.
+            pure Pick(n: Integer): Integer
+            {
+              return {{expression}};
+            }
+            """)]).Diagnostics.Count(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+
+        Assert.Equal(1, Advisories(match));
+        Assert.Equal(0, Advisories(InALambdaBody(match)));
     }
 
     private static IReadOnlyList<string> RuleCodesOf(string source)

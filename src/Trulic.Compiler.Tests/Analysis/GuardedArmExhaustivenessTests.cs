@@ -1392,10 +1392,10 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void MatchInALambdaBody_IsLeftToTheSmtTier()
     {
-        // The #610 repro. The per-match rules do not enter a lambda body; the
-        // SMT tier's MatchExhaustivenessUnderGuards owns this match. Whether
-        // TRULIC2097 takes it over is the open decision on #610, and this pin
-        // flips when that decision lands.
+        // The #610 repro. The coverage rules do not enter a lambda body; the
+        // SMT tier's MatchExhaustivenessUnderGuards owns this match until #605
+        // lets a proved guard cover close it. The rules that stand in for a
+        // host error do enter; see the two TRULIC2101 tests below.
         Assert.Empty(Analyze("""
             module Repro
             pure Keep(ns: List<Integer>, n: Integer): List<Integer> {
@@ -1420,6 +1420,52 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
+    public void MatchInALambdaBody_ALiteralOfTheWrongTypeInASomePayload_IsTRULIC2101()
+    {
+        // TRULIC2101 stands in for a Roslyn error, which the lambda does not
+        // prevent: without it this program fails `compile verify` with CS0029.
+        var diagnostic = Assert.Single(Analyze("""
+            module Probe.LambdaSome
+            pure Count(os: List<Option<Integer>>): List<Integer> {
+              return os.map(o => match o {
+                Some(true) => 1
+                _ => 0
+              });
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.LiteralPatternTypeMismatch, diagnostic.Code);
+        Assert.Equal((4, 10), (diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.Equal(
+            "Match arm 1 uses a Boolean literal pattern, but 'Some(…)' has type Integer — "
+            + "the arm can never match. Use a literal of type Integer, a comparison pattern, "
+            + "a guard (_ when …), or a wildcard (_).",
+            diagnostic.Message);
+    }
+
+    [Fact]
+    public void MatchInALambdaBody_ALiteralArmOfTheWrongType_IsTRULIC2101()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module Probe.LambdaLiteral
+            pure Count(ns: List<Integer>): List<Integer> {
+              return ns.map(n => match n {
+                true => 1
+                _ => 0
+              });
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.LiteralPatternTypeMismatch, diagnostic.Code);
+        Assert.Equal((4, 5), (diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.Equal(
+            "Match arm 1 uses a Boolean literal pattern, but 'n' has type Integer — "
+            + "the arm can never match. Use a literal of type Integer, a comparison pattern, "
+            + "a guard (_ when …), or a wildcard (_).",
+            diagnostic.Message);
+    }
+
+    [Fact]
     public void MatchInAPatternPosition_IsNotJudged()
     {
         // The per-match rules ride EvaluatedChildren, not Children: a match
@@ -1438,7 +1484,7 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void LambdaParameterSubject_StaysSilent()
     {
-        // Silent because the per-match rules do not enter a lambda body, not
+        // Silent because the coverage rules do not enter a lambda body, not
         // because the subject is untyped: `s` takes the receiver's element
         // type. See MatchInALambdaBody_IsLeftToTheSmtTier and #610.
         Assert.Empty(GuardedArmErrors("""

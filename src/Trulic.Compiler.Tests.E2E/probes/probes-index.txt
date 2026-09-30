@@ -79,6 +79,7 @@
 603-call-result-match-subject
 603-let-bound-match-subject
 603-total-call-result-match
+610-a-literal-in-a-lambda-body
 612-foreign-variant-value-position
 613-error-typed-match-subject
 619-state-in-init

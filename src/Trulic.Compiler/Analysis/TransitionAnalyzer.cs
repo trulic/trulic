@@ -1214,12 +1214,12 @@ public static class TransitionAnalyzer
         ModuleAnalysis? analysis = null,
         Dictionary<MatchExpr, Binding.BoundSite>? binderSites = null)
     {
-        foreach (var match in FindMatches(root))
+        foreach (var (match, inLambdaBody) in FindMatches(root))
         {
             Binding.BoundSite? binderSite = null;
             if (binderSites is not null && binderSites.TryGetValue(match, out var found))
                 binderSite = found;
-            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderSite);
+            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderSite, inLambdaBody);
         }
     }
 
@@ -1273,18 +1273,56 @@ public static class TransitionAnalyzer
     /// owning codes would go stale, and going stale here means reporting one
     /// defect twice in two vocabularies.
     /// </para>
+    /// <para>
+    /// In a lambda body only the rules decided by the arms and their types run:
+    /// TRULIC2049, TRULIC2086, TRULIC2087 and TRULIC2101. The coverage rules
+    /// (TRULIC2030, TRULIC2077, TRULIC2097, TRULIC2102) stay out, because the
+    /// SMT tier's <c>MatchExhaustivenessUnderGuards</c> proves a guard cover
+    /// there that they cannot see (#610, waiting for #605). That tier covers
+    /// only a named integer, <c>Decimal</c> or union subject.
+    /// <c>EmissionBoundaryMatchGridTests.EveryRule_TakesItsSideInALambdaBody</c>
+    /// holds the split per rule.
+    /// </para>
     /// </summary>
     private static void CheckMatch(
         MatchExpr match,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
-        ModuleAnalysis? analysis = null,
-        Binding.BoundSite? binderSite = null)
+        ModuleAnalysis? analysis,
+        Binding.BoundSite? binderSite,
+        bool inLambdaBody)
     {
+        if (inLambdaBody)
+        {
+            CheckArmReachability(match, diagnostics);
+            // Only the binder types a lambda parameter; the flat scope of the
+            // per-declaration overloads would read an outer name it shadows.
+            CheckLiteralPatternTyping(
+                match,
+                () => binderSite is { } site && analysis is not null
+                    ? DomainAtBinderSite(match.Subject, null, symbols, analysis, site)
+                    : null,
+                analysis, symbols, diagnostics);
+            return;
+        }
+
         var diagnosticsBefore = diagnostics.Count;
         var domain = CheckMatchRules(match, paramTypes, symbols, diagnostics, analysis, binderSite);
         CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore);
+    }
+
+    /// <summary>
+    /// The rules decided by the arms alone: an arm a wildcard shadows
+    /// (TRULIC2049), a repeated variant (TRULIC2086) and a repeated literal
+    /// (TRULIC2087). They run before the wildcard early return, because the
+    /// defect does not depend on whether the match is exhaustive.
+    /// </summary>
+    private static void CheckArmReachability(MatchExpr match, List<Diagnostic> diagnostics)
+    {
+        CheckMatchReachability(match, diagnostics);
+        CheckDuplicateVariantArms(match, diagnostics);
+        CheckLiteralPatternCollisions(match, diagnostics);
     }
 
     private static Func<SubjectDomain?> CheckMatchRules(
@@ -1298,13 +1336,7 @@ public static class TransitionAnalyzer
         // Reachability runs first — it must fire even when an (early) unguarded
         // wildcard makes the match exhaustive, because that very wildcard is
         // what shadows the later arms.
-        CheckMatchReachability(match, diagnostics);
-
-        // Redundant-arm and literal-collision detection also run before the
-        // wildcard early-return: a duplicate variant / colliding literal is a
-        // reachability defect independent of whether the match is exhaustive.
-        CheckDuplicateVariantArms(match, diagnostics);
-        CheckLiteralPatternCollisions(match, diagnostics);
+        CheckArmReachability(match, diagnostics);
 
         // A wildcard arm makes the match trivially exhaustive only when it
         // has no guard — a guarded `_` can fail to fire (the guard may be
@@ -2912,32 +2944,25 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// The matches the per-match rules judge, over
-    /// <see cref="AstWalk.EvaluatedChildren"/>: the edge set
-    /// <see cref="Binding.BoundSites.CollectEvaluated"/> keeps, so a pattern
-    /// position is never entered and a new node kind is inherited from the
-    /// walk rather than predicted here.
-    /// <para>
-    /// A lambda body is not entered. That exclusion is a stated decision, not
-    /// a missing case: the SMT tier's <c>MatchExhaustivenessUnderGuards</c>
-    /// owns the verdict there, and it proves a guard cover this syntactic tier
-    /// cannot see. Whether TRULIC2097 and its siblings take lambda bodies over
-    /// is open on #610.
-    /// </para>
+    /// <see cref="AstWalk.EvaluatedChildren"/>: a subset of the edges
+    /// <see cref="Binding.BoundSites.Collect"/> walks, so a pattern position is
+    /// never entered and a new node kind is inherited from the walk rather than
+    /// predicted here. Each match carries whether it sits in a lambda body,
+    /// which decides the rules <see cref="CheckMatch"/> runs on it.
     /// </summary>
-    private static List<MatchExpr> FindMatches(AstNode node)
+    private static List<(MatchExpr Match, bool InLambdaBody)> FindMatches(AstNode node)
     {
-        var results = new List<MatchExpr>();
-        Collect(node);
+        var results = new List<(MatchExpr, bool)>();
+        Collect(node, inLambdaBody: false);
         return results;
 
-        void Collect(AstNode current)
+        void Collect(AstNode current, bool inLambdaBody)
         {
-            if (current is LambdaExpr)
-                return;
+            inLambdaBody |= current is LambdaExpr;
             if (current is MatchExpr match)
-                results.Add(match);
+                results.Add((match, inLambdaBody));
             foreach (var child in AstWalk.EvaluatedChildren(current))
-                Collect(child);
+                Collect(child, inLambdaBody);
         }
     }
 

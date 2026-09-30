@@ -495,7 +495,9 @@ public class LiteralPatternTypingGridTests
     /// THE OPTION PAYLOAD POSITION (#683). The emitter lowers <c>Some(p)</c> to
     /// <c>{ IsSome: true, Value: p }</c>, so a literal there is a constant
     /// pattern over the Option's type argument, and Roslyn answers for it as it
-    /// does one level up. 
+    /// does one level up.
+    /// <c>TableCellTypingGridTests.TheClassVerdict_InEveryPosition_IsTheSameInBothConstructs_AndAgreesWithRoslyn</c>
+    /// crosses the same position over a table cell and over a lambda body.
     /// </summary>
     [Theory]
     [MemberData(nameof(OptionPayloadCells))]
