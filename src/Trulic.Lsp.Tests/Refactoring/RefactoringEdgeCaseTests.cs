@@ -50,7 +50,7 @@ public class RefactoringEdgeCaseTests
     }
 
     [Fact]
-    public void Walker_MatchOnUntypedSubject_BindsVariantsByUniqueSearch()
+    public void Walker_MatchOnUntypedSubject_BindsNothing()
     {
         var source = """
             module Edge.Untyped
@@ -72,11 +72,11 @@ public class RefactoringEdgeCaseTests
         var workspace = Workspace(("file:///m.trulic", source));
         var graph = workspace.GetSymbolGraph();
 
-        // The subject's type is unknown, but Red/Green are unique variant names
-        // workspace-wide, so they still bind
-        var redRefs = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Edge.Untyped", "Light", "Red"));
-        Assert.Single(redRefs);
-        Assert.Equal(UsageKind.InPattern, redRefs[0].Usage);
+        // The subject's type is unknown. A name that is unique in the workspace
+        // is still not evidence of the subject's union, so the arms bind
+        // nothing (#611): a guess can attach them to an unrelated declaration.
+        Assert.Empty(graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Edge.Untyped", "Light", "Red")));
+        Assert.Empty(graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Edge.Untyped", "Light", "Green")));
     }
 
     [Fact]
@@ -110,6 +110,273 @@ public class RefactoringEdgeCaseTests
         // binding would be a guess, so neither variant gets the reference
         Assert.Empty(graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Edge.Ambiguous", "TrafficLight", "Red")));
         Assert.Empty(graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Edge.Ambiguous", "Wine", "Red")));
+    }
+
+    // -------------------------------------------------------------------------
+    // A bare variant pattern answers to the subject's union, as the binder
+    // types it (#611). A name that only some other declaration carries is no
+    // evidence, so such a pattern references nothing.
+    // -------------------------------------------------------------------------
+
+    private static SymbolKey Variant(string module, string union, string name) =>
+        new(SymbolKind.Variant, module, union, name);
+
+    private static List<string> PatternRefs(SymbolGraph graph, SymbolKey key) =>
+        graph.GetReferences(key)
+            .Where(r => r.Usage == UsageKind.InPattern)
+            .Select(r => $"{r.Span.Uri}:{r.Span.Line}:{r.Span.Column}")
+            .ToList();
+
+    [Fact]
+    public void Walker_BareVariantOverAnAliasWithAHiddenBase_BindsTheBaseUnion_NotALocalNamesake()
+    {
+        // A legal program: the alias admits its base union's variants although
+        // the selective import hides the base. An edge to the local
+        // `Mine.Active` would let its rename rewrite this arm and break it.
+        var workspace = Workspace(
+            ("file:///lib.trulic", """
+                module A.Lib
+                union Status {
+                  Active
+                  Idle
+                }
+                type SA: Status
+                """),
+            ("file:///z.trulic", """
+                module Z.Consumer
+                import A.Lib { SA }
+                union Mine {
+                  Active
+                }
+                pure F(x: SA): Integer {
+                  return match x {
+                    Active => 1
+                    _ => 0
+                  };
+                }
+                """));
+        var graph = workspace.GetSymbolGraph();
+
+        Assert.Empty(PatternRefs(graph, Variant("Z.Consumer", "Mine", "Active")));
+        Assert.Equal(["file:///z.trulic:8:5"], PatternRefs(graph, Variant("A.Lib", "Status", "Active")));
+    }
+
+    [Fact]
+    public void Walker_BareVariantOverAnAliasSubject_BindsTheAliasedUnion_WhenTheNameIsShared()
+    {
+        // `Active` is declared twice, so only the alias chain says which one
+        // the arm names. Without the edge, a rename of `Status.Active` leaves
+        // the arm behind.
+        var workspace = Workspace(("file:///a.trulic", """
+            module Edge.Alias
+            union Status {
+              Active
+              Idle
+            }
+            type S: Status
+            union Mine {
+              Active
+            }
+            pure F(x: S): Integer {
+              return match x {
+                Active => 1
+                _ => 0
+              };
+            }
+            """));
+        var graph = workspace.GetSymbolGraph();
+
+        Assert.Equal(["file:///a.trulic:12:5"], PatternRefs(graph, Variant("Edge.Alias", "Status", "Active")));
+        Assert.Empty(PatternRefs(graph, Variant("Edge.Alias", "Mine", "Active")));
+    }
+
+    [Theory]
+    [InlineData("a variant of another union over a union subject", "s: Shape", "s", "Ghost", "Other", "Ghost")]
+    [InlineData("a positional variant of another union", "s: Shape", "s", "Haunt(h)", "Other", "Haunt")]
+    [InlineData("a variant name over an Integer subject", "n: Integer", "n", "Point", "Shape", "Point")]
+    public void Walker_PatternTheSubjectsTypeDoesNotDeclare_BindsNothing(
+        string form, string parameter, string subject, string arm, string union, string variant)
+    {
+        Assert.NotEmpty(form);
+        var workspace = Workspace(("file:///a.trulic", $$"""
+            module Edge.Foreign
+            union Shape {
+              Circle(Radius: Integer)
+              Point
+            }
+            union Other {
+              Ghost
+              Haunt(Level: Integer)
+            }
+            pure F({{parameter}}): Integer {
+              return match {{subject}} {
+                {{arm}} => 1
+                _ => 0
+              };
+            }
+            """));
+        var graph = workspace.GetSymbolGraph();
+
+        Assert.Empty(PatternRefs(graph, Variant("Edge.Foreign", union, variant)));
+    }
+
+    [Fact]
+    public void Walker_TransitionTargetTheFieldsUnionDoesNotDeclare_BindsNothing()
+    {
+        // The target answers to the transition field's union, which TRULIC2065
+        // requires to be declared directly, exactly as the source variants do.
+        var workspace = Workspace(("file:///a.trulic", """
+            module Edge.Arrow
+            union Status {
+              Draft
+              Active
+            }
+            union Other {
+              Ghost
+            }
+            entity Doc {
+              Id: Integer
+              State: Status
+              transitions on State {
+                Haunt() {
+                  Draft => Ghost
+                }
+              }
+            }
+            """));
+        var graph = workspace.GetSymbolGraph();
+
+        Assert.Empty(PatternRefs(graph, Variant("Edge.Arrow", "Other", "Ghost")));
+        Assert.Equal(["file:///a.trulic:14:7"], PatternRefs(graph, Variant("Edge.Arrow", "Status", "Draft")));
+    }
+
+    [Fact]
+    public void Walker_InjectedVariantArm_BindsNothing_ADeclaredOneBindsItsUnion()
+    {
+        // `Rej` is a transition rejection type, so its domain carries the
+        // injected `InvalidState`. No source declares it, so rename has no span
+        // to rewrite and the arm references nothing.
+        var workspace = Workspace(("file:///a.trulic", """
+            module Edge.Injected
+            error Rej {
+              Nope
+            }
+            union Ev {
+              Reset
+              Bump
+            }
+            shape Doc {
+              Level: Integer
+              State: Ev
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    check Level > 0
+                      rejects Rej.Nope
+                }
+              }
+            }
+            pure Describe(e: Rej): Integer {
+              return match e {
+                Nope => 1
+                InvalidState => 2
+              };
+            }
+            """));
+        var graph = workspace.GetSymbolGraph();
+
+        Assert.Equal(["file:///a.trulic:22:5"], PatternRefs(graph, Variant("Edge.Injected", "Rej", "Nope")));
+        Assert.Empty(PatternRefs(graph, Variant("Edge.Injected", "Rej", "InvalidState")));
+    }
+
+    [Fact]
+    public void Walker_TableCell_BindsTheColumnsUnion()
+    {
+        // A table column is its own subject. `Red` is declared by two unions,
+        // so only the column's type can say which one the cell names.
+        var workspace = Workspace(("file:///a.trulic", """
+            module Edge.Table
+            union Light {
+              Red
+              Green
+            }
+            union Wine {
+              Red
+              White
+            }
+            pure F(l: Light, urgent: Boolean): Integer {
+              return table (l, urgent) {
+                (Red, true) => 2
+                (Green, _) => 1
+                (_, _) => 0
+              };
+            }
+            """));
+        var graph = workspace.GetSymbolGraph();
+
+        Assert.Equal(["file:///a.trulic:12:6"], PatternRefs(graph, Variant("Edge.Table", "Light", "Red")));
+        Assert.Equal(["file:///a.trulic:13:6"], PatternRefs(graph, Variant("Edge.Table", "Light", "Green")));
+        Assert.Empty(PatternRefs(graph, Variant("Edge.Table", "Wine", "Red")));
+    }
+
+    [Fact]
+    public void Walker_ConjectureRowOverAnUnquantifiedParameter_BindsTheDeclaredUnion()
+    {
+        // The pattern rules read a conjecture row in its bindings' scope alone,
+        // so the binder does not type `s` here. The parameter's declared union
+        // still answers, and a rename of `Signal.Ready` must reach the row.
+        var workspace = Workspace(("file:///a.trulic", """
+            module Edge.Claim
+            union Signal {
+              Idle
+              Ready(Amount: Integer)
+            }
+            union Mine {
+              Ready
+            }
+            pure Rate(s: Signal, n: Integer): Integer
+              verify "idle" {
+                (Signal.Idle, 1) == 0
+              }
+              conjecture "rate is at or above zero" forall (n) where n >= 0 && n <= 8 {
+                (Signal.Idle, n) >= match s {
+                  Ready(a) => a
+                  _ => 0
+                }
+              }
+            {
+              return 0;
+            }
+            """));
+        var graph = workspace.GetSymbolGraph();
+
+        Assert.Equal(["file:///a.trulic:15:7"], PatternRefs(graph, Variant("Edge.Claim", "Signal", "Ready")));
+        Assert.Empty(PatternRefs(graph, Variant("Edge.Claim", "Mine", "Ready")));
+    }
+
+    [Fact]
+    public void Walker_LambdaParameterSubject_BindsItsElementUnion_WhenTheNameIsShared()
+    {
+        var workspace = Workspace(("file:///a.trulic", """
+            module Edge.Lambda
+            union Status {
+              Active
+              Idle
+            }
+            union Mine {
+              Active
+            }
+            pure F(xs: List<Status>): Boolean {
+              return xs.any(s => match s {
+                Active => true
+                _ => false
+              });
+            }
+            """));
+        var graph = workspace.GetSymbolGraph();
+
+        Assert.Equal(["file:///a.trulic:11:5"], PatternRefs(graph, Variant("Edge.Lambda", "Status", "Active")));
+        Assert.Empty(PatternRefs(graph, Variant("Edge.Lambda", "Mine", "Active")));
     }
 
     [Fact]
