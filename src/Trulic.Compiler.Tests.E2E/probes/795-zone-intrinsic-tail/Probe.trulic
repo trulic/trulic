@@ -12,10 +12,9 @@ rationale {
   does. The wider set admitted more names, and
   EveryIntrinsicOnAZone_IsSilentOrRefused crosses every one (#795, ADR-0029).
 
-  A second segment past the rendering is the same defect one step over, on the
-  PATH spelling. The emitter lowers the last segment of a qualified name alone,
-  so Zone.Utc.text.length reads `.text` as a host member. A constructor call
-  keeps its receiver, so Zone.Of("UTC").text.length is legal.
+  A segment past the rendering is a member of the rendered String, and it
+  lowers on the path spelling as on the call spelling (#809):
+  probes/809-a-member-past-the-rendering-on-a-path holds Zone.Utc.text.length.
 }
 
 /// A collection intrinsic over a zone.
@@ -34,13 +33,4 @@ pure ProjectionOffAZone(): String
   }
 {
   return Zone.Utc.in;
-}
-
-/// A second segment past the rendering.
-pure LengthOfTheRendering(): Integer
-  verify "unreachable — the path is refused" {
-    () == 3
-  }
-{
-  return Zone.Utc.text.length;
 }

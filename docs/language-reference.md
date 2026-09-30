@@ -140,7 +140,10 @@ Finance.Common.Rates.Bracket.Low   // full module path
 ```
 
 The segments after the head are a type, a variant, or a member, each resolved by
-its own rules; a head that resolves to nothing at all is `TRULIC2002`. The bound
+its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
+segment reads the same at any position and from any root: `Subject.Sample.Label.head`
+and `Zone.Utc.text.length` lower as `s.head` and `s.text.length` do on a value,
+and a member the path's type does not carry is `TRULIC2122`. The bound
 head tells a **member path** from a module-qualified reference —
 `Contact.Email.length` reads identically whether `Contact` is a field or an
 imported module. A parameter, lambda parameter, or match payload with that name
@@ -148,6 +151,22 @@ takes the value-headed reading. A member that its bound type does not declare is
 `TRULIC2123`. If the value has the same declared type as its name, the established
 `Color Color` form such as `Tier: Tier` retains the static `Tier.Gold` reading.
 With no value binding, the head may resolve to a local or imported declaration.
+A call on a qualified name must name something. When the head is a value, the
+last segment is a member call. A name that is not an intrinsic, a function, or a
+variant of the value's own type (the Color Color form) is `TRULIC2002`. A
+function that takes the value first claims the call before the static reading
+does, so `Bytes.FromHex(…)` over `Bytes: Bytes` calls a user function
+`FromHex(b: Bytes, …)` when one is visible. When the head is a module qualifier
+(an import spelling or the module's own path), the one name after it must be a
+function that the import admits, or `TRULIC2002` refuses the call. A variant
+there is written after its union (`Status.Ready(n)`). A call to a declared
+function passes the number of arguments the function declares, and a receiver
+written before the name is the first argument. Another count is
+**`TRULIC2128`**.
+A built-in's compile-time constructor, such as `Bytes.FromHex("00ff")`, applies
+only when the head is the built-in. A value named `Bytes` takes the value-headed
+reading, and an import spelled `Bytes` whose module declares `FromHex` owns the
+call.
 
 An `as` alias does not remove the collision. An alias **adds** a spelling; the
 module path's last segment and the full path keep naming the same import. So
@@ -791,15 +810,16 @@ supported rendering. `z.Id`, `z.length`, and any other host member are
 `TRULIC2123`, because they are not declared Trulic fields, intrinsics, or
 resolved Trulic functions.
 
-**A second segment past the rendering is `TRULIC2110` on the `Zone.<value>`
-path spelling**, such as `Zone.Utc.text.length`. The emitter lowers the last
-segment of such a path alone, so `.text` becomes a host member there. A
-constructor CALL keeps its receiver, so `Zone.Of("UTC").text.length` is legal.
+**A segment past the rendering is a member of that `String`.** So
+`Zone.Utc.text.length` and `Zone.Of("UTC").text.length` are both legal. Every
+segment after `.text` is judged as on any string value: an intrinsic a `String`
+does not carry is `TRULIC2122`, an intrinsic that takes an argument written
+without parentheses is `TRULIC2120`, and any other name is `TRULIC2123`.
 
 **A value named `Zone` does not take the name.** A parameter, a field, a lambda
-parameter or a match-arm binding called `Zone` is such a value. The emitted head
-reads the built-in type there. So a path rooted on such a binding is
-`TRULIC2110`. The message names the collision rather than the zone surface.
+parameter or a match-arm binding called `Zone` is such a value, unless its
+declared type is `Zone` (the Color Color form). A path rooted on such a binding
+is `TRULIC2110`. The message names the collision rather than the zone surface.
 Rename the binding.
 
 **A module that wants the name for itself DECLARES a type of it.** A `shape`,
@@ -1097,7 +1117,8 @@ text you hand such a consumer from the components instead.
 
 The surface is closed on the `CalendarDuration.` spelling exactly as the
 `Zone.` one is: those four constructors plus `.text`, and every other member
-there is `TRULIC2110`.
+there is `TRULIC2110`. A segment after `.text` is a member of that `String`, as
+on the `Zone.` spelling.
 
 **A measured span cannot be taken apart on the supported surface.** `.text` and
 `==` are the whole of what a span-typed value offers. `span.Months` and
@@ -2884,6 +2905,9 @@ specifies both. They are listed here because this table is the whole intrinsic
 member vocabulary, not because they are collection operations. A member with
 arguments requires parentheses. The zero-argument projections accept the
 property and call spellings, except `distinct`, which requires `x.distinct()`.
+A member written without parentheses that needs them is `TRULIC2120` on every
+receiver spelling, and the message names what the member takes: `xs.take`
+takes 1 argument, and `a.daysUntil` takes a `Date`.
 
 The compiler reports `TRULIC2120` when `startsWith`, `endsWith`, `slice`,
 `last`, `distinct`, `flatten`, or `remove` has a wrong argument, arity, call

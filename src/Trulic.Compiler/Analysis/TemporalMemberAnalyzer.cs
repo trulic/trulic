@@ -46,7 +46,9 @@ public static class TemporalMemberAnalyzer
             foreach (var site in BoundSites.Collect(root, analysis, IsTemporalMemberCall))
             {
                 var call = (CallExpr)site.Node;
-                Check(call, (MemberAccessExpr)call.Target, site.Scope, analysis, diagnostics);
+                if (TemporalMembers.CalledMember(call, site.Scope, analysis) is not { } target) continue;
+                if (!TemporalMembers.CallNames.Contains(target.MemberName)) continue;
+                Check(call, target, site.Scope, analysis, diagnostics);
             }
         }
         return diagnostics;
@@ -140,5 +142,7 @@ public static class TemporalMemberAnalyzer
 
     private static bool IsTemporalMemberCall(AstNode node) =>
         node is CallExpr { Target: MemberAccessExpr member }
-        && TemporalMembers.CallNames.Contains(member.MemberName);
+            && TemporalMembers.CallNames.Contains(member.MemberName)
+        || node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path }
+            && TemporalMembers.CallNames.Contains(path.Parts[^1]);
 }

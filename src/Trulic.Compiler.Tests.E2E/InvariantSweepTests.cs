@@ -52,29 +52,12 @@ public class InvariantSweepTests
     /// would delete a legend written into it. The cell-id patterns are NOT
     /// declared. The regenerated header counts the rows for each issue, so the
     /// legend cannot claim a coverage the rows lack.
-    /// <para>
-    /// <c>IntrinsicReceiverGridTests</c> baselines cells against two of these
-    /// and reads the sentence from here, so one mechanism is stated once and
-    /// cited twice.
-    /// </para>
     /// </summary>
-    internal static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
+    private static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["#629"] = "an alias-qualified variant value emits no member",
-            ["#810"] = "an intrinsic lowers on a receiver that has no such member",
             ["#822"] = "a tag names no C# type and stands in a type position",
-            ["#823"] = "a zero-arity intrinsic does not lower when the receiver path's root "
-                       + "is a declaration name",
-            // The only row family whose emitted C# fails the PARSER, not the
-            // semantic pass. Nothing downstream of it compiles either.
-            ["#830"] = "the emitter writes a member name that is a C# keyword, so the file "
-                       + "does not parse",
-            // This grid writes every member parenless, so an argument-taking
-            // member on a receiver that DOES carry it names no complete
-            // operation and reaches the emitter's fallthrough.
-            ["#834"] = "an argument-taking intrinsic written without parentheses lowers as a "
-                       + "host member access",
         };
 
     /// <summary>
@@ -90,23 +73,14 @@ public class InvariantSweepTests
     /// </summary>
     private static readonly string[] BaselineNotes =
     [
-        "The legend's own `#810 N cells` line is the count; it is derived from the rows",
-        "and no sentence here restates it.",
+        "The legend's own `#N cells` lines are the counts; they are derived from the",
+        "rows and no sentence here restates them.",
         "",
-        "TRULIC2122 (#810) took two groups off this list. A member the receiver's type",
-        "does not carry is refused in Trulic vocabulary, in either spelling — including",
-        "the parenless form of a time member, which TemporalMemberAnalyzer never saw",
-        "because it takes calls only.",
-        "",
-        "What is left under #810 is ONE axis: member/*/constructor-path. The receiver is",
-        "a path rooted in a declaration name, which the binder does not type, so the",
-        "rule declines and the emitter's fallthrough answers. #810's own second comment",
-        "names that root as the discriminator.",
-        "",
-        "The member/{contains,split,toLower,toUpper}/* rows are a String receiver's own",
-        "members, red in the parenless spelling only, and they are #834's rather than",
-        "#810's: each takes an argument, so parenless it names no complete operation and",
-        "reaches the emitter's fallthrough on a receiver that DOES carry it.",
+        "No member/* row remains (#1036 U3). TRULIC2122 refuses a member the receiver's",
+        "type does not carry, TRULIC2120 refuses a parenless member that takes an",
+        "argument, and every segment of a qualified path lowers or is judged like a",
+        "member access on a value, whatever the path's root.",
+        "TheBaseline_CarriesNoMemberRow holds that.",
     ];
 
     private static string SweepDir => Path.Combine(
@@ -117,6 +91,21 @@ public class InvariantSweepTests
     private static string ClassificationPath => Path.Combine(SweepDir, "sweep-classification.txt");
 
     private static string DroppedPath => Path.Combine(SweepDir, "sweep-dropped.txt");
+
+    /// <summary>
+    /// Every intrinsic member on every receiver shape lowers or is refused in
+    /// Trulic vocabulary (#1036 U3), so a member row in the baseline is a
+    /// regression rather than a known gap.
+    /// </summary>
+    [Fact]
+    public void TheBaseline_CarriesNoMemberRow()
+    {
+        var members = LoadBaseline().Keys
+            .Where(id => id.StartsWith("member/", StringComparison.Ordinal))
+            .ToList();
+        Assert.True(members.Count == 0,
+            "The baseline carries member rows again:\n  " + string.Join("\n  ", members));
+    }
 
     [Fact]
     public void Sweep_CellIds_AreUnique()

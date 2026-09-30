@@ -91,7 +91,7 @@ public sealed class SemanticAnalyzer
         // Runs on the original AST — these are literal forms, independent of
         // UFCS lowering.
         foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(module, modules));
 
         // Phase 0.1b: close the built-in constructor surfaces (TRULIC2110,
         // ADR-0029). A built-in type name is one nothing else reports a member
@@ -524,6 +524,13 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 IntrinsicCallAnalyzer.Analyze(module, analyses.For(module)));
+
+        // Phase 17d2: a call to a declared function with another argument
+        // count (TRULIC2128, #1036). The rewritten program is the one codegen
+        // lowers, so a call written on a receiver counts its receiver.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                CallArityAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 17e: close value-member access to the language surface (#739).
         // The binder supplies every root, scope and receiver type. The intrinsic

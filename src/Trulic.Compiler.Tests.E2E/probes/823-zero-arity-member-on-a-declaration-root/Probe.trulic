@@ -1,0 +1,26 @@
+module Probe
+
+rationale {
+  A zero-arity intrinsic on a path whose ROOT is a declaration name. The
+  example `Subject.Sample` roots the path, so no value binds its head. The
+  emitter wrote `.head` and `.reverse` as host members (CS1061) while the
+  same members on a value lowered (#823). Every segment now lowers, and a
+  member the String does not carry, such as `.keys`, is TRULIC2122.
+}
+
+shape Subject {
+  Label: String
+
+  example Sample { Label: "abc" }
+}
+
+pure Length(): Integer
+  verify "three characters" {
+    () == 3
+  }
+{
+  let first = Subject.Sample.Label.head;
+  let maybe = Subject.Sample.Label.firstOrNone;
+  let back = Subject.Sample.Label.reverse;
+  return Subject.Sample.Label.length;
+}

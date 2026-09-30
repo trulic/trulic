@@ -514,6 +514,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "two fixtures differing in one declaration, on the cell two predicates disagree "
                 + "about"),
+            ["BuiltInHeadE2ETests"] = new(
+                NoClaim, "",
+                "named fixtures, one per route to a built-in head; each runs its verify rows "
+                + "and asserts the exact row count"),
             ["BuiltInImportLocationGridTests"] = new(
                 Unowned, "EveryCell_HasItsExactGrammarOrReservationOutcome",
                 "the declaration-kind and built-in-name axes come from the invariant sweep, but "
@@ -611,6 +615,10 @@ internal static class GateProvenanceAudit
                         ["Result"] = "an explicit `Result` slot is extern-only (TRULIC2044), so "
                             + "no function can take one as a parameter",
                     })),
+            ["MemberCallResolutionE2ETests"] = new(
+                NoClaim, "",
+                "named fixtures, one per call form and Color Color head; each runs its verify "
+                + "rows and asserts the exact row count"),
             ["BytesValueSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over named fixtures; each mutates a host array after "
@@ -933,6 +941,9 @@ internal static class GateProvenanceAudit
                 + "sample of the shapes a reading meets and no test asserts it is all of them: a "
                 + "shape absent from it costs a DECLINE, which the gate that asked turns into a "
                 + "failure naming the member, not a wrong name"),
+            ["PathSegmentLoweringTests"] = new(
+                NoClaim, "",
+                "nine fixtures, each its own program run end to end: one per spelling whose path segment needs the identity of its path to lower, and a parameter spelled like a capability. The set of such spellings is IntrinsicReceiverGridTests' claim; these rows take one of each to execution"),
             ["PatternTemplatesTests"] = new(
                 Derived, "PatternTemplate_CompilesWithoutAnyDiagnostics",
                 "the templates are read from patterns/, so a new template is gated on the day it "

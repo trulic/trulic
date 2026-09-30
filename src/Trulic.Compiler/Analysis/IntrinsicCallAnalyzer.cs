@@ -12,14 +12,164 @@ public static class IntrinsicCallAnalyzer
         ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
+        var qualifiers = UfcsRewriter.ModuleQualifiers(module);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
-                Check(site, analysis, diagnostics);
+                if (ParenlessMember(site.Node, qualifiers) is { } parenless)
+                    CheckParenless(site, parenless, analysis, diagnostics);
+                else
+                    Check(site, analysis, diagnostics);
             }
         }
         return diagnostics;
+    }
+
+    /// <summary>
+    /// The first member of a parenless spelling that names an intrinsic which
+    /// needs parentheses, or null. A qualified name is read segment by
+    /// segment after its head, and after any import qualifier it starts with,
+    /// because every such segment is a member access.
+    /// </summary>
+    private static string? ParenlessMember(AstNode node, HashSet<string> qualifiers)
+    {
+        switch (node)
+        {
+            case MemberAccessExpr member:
+                return NeedsParentheses(member.MemberName) ? member.MemberName : null;
+            case QualifiedIdentifierExpr { Parts.Count: >= 2 } path:
+                return path.Parts.Skip(FirstMember(path, qualifiers)).FirstOrDefault(NeedsParentheses);
+            // The segments of a called path before the called one are member
+            // accesses too (#1036). The called member has its parentheses.
+            case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: > 2 } called }:
+                return called.Parts.Take(called.Parts.Count - 1)
+                    .Skip(FirstMember(called, qualifiers))
+                    .FirstOrDefault(NeedsParentheses);
+            default:
+                return null;
+        }
+    }
+
+    private static int FirstMember(QualifiedIdentifierExpr path, HashSet<string> qualifiers)
+    {
+        var first = 1;
+        for (var i = 1; i <= path.Parts.Count; i++)
+        {
+            if (qualifiers.Contains(string.Join(".", path.Parts.Take(i)))) first = i;
+        }
+        return first;
+    }
+
+    private static bool NeedsParentheses(string name) =>
+        IntrinsicMemberCalls.IsReserved(name) && !IntrinsicMemberCalls.ZeroArgument(name);
+
+    /// <summary>
+    /// Refuses a parenless intrinsic that needs parentheses (#834, #830). The
+    /// call form is syntactic, so every receiver shape is judged. A typed
+    /// receiver that does not carry the member stays TRULIC2122's, a byte
+    /// string stays TRULIC2118's, and a path from a built-in constructor stays
+    /// TRULIC2110's. One mistake earns one report.
+    /// </summary>
+    private static void CheckParenless(
+        BoundSite site, string member, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        if (IntrinsicReceivers.WouldRefuse(
+                ParenlessSpelling(site.Node, member), site.Scope, site.Types, analysis))
+            return;
+        if (BytesMembers.AsMemberPath(site.Node, site.Scope) is { } path
+            && BytesMembers.ReceiverIsAByteString(path.Object, site.Scope, analysis))
+        {
+            return;
+        }
+        if ((site.Node as QualifiedIdentifierExpr
+                ?? (site.Node as CallExpr)?.Target as QualifiedIdentifierExpr) is { } longer
+            && BytesMembers.PathSegments(longer, site.Scope).Any(segment =>
+                segment.Member.MemberName == member
+                && BytesMembers.ReceiverIsAByteString(segment.Member.Object, site.Scope, analysis)))
+        {
+            return;
+        }
+        if (ConstructorPathRoot(site.Node) is ({ } root, var segments)
+            && BuiltInConstructors.Of(root) is not null
+            && !site.Binders.Contains(root)
+            && !segments.TakeWhile(segment => segment != member)
+                .Any(IntrinsicMemberCalls.UniversalProjection))
+        {
+            return;
+        }
+
+        var end = site.Node.End;
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.IntrinsicCallTypeMismatch,
+            ParenlessMessage(member),
+            DiagnosticSeverity.Error,
+            site.Node.Location)
+        {
+            Length = end is not null && site.Node.Location.Line == end.Line
+                ? Math.Max(1, end.Column - site.Node.Location.Column)
+                : 1,
+        });
+    }
+
+    /// <summary>
+    /// The spelling the parenless member ends. On a called path it is the path
+    /// up to that member, as a value spelling writes it apart from the call:
+    /// <c>r.plus.length()</c> is the site <c>r.plus</c> and the call. So a
+    /// refusal of a later segment does not stand in for this one.
+    /// </summary>
+    private static AstNode ParenlessSpelling(AstNode node, string member)
+    {
+        if (node is not CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: > 2 } called })
+            return node;
+        for (var i = 1; i < called.Parts.Count - 1; i++)
+        {
+            if (called.Parts[i] == member)
+                return new QualifiedIdentifierExpr([.. called.Parts.Take(i + 1)], called.Location);
+        }
+        return node;
+    }
+
+    /// <summary>
+    /// The head of a path that starts at a built-in type name, such as
+    /// <c>Zone</c> in <c>Zone.Utc.in</c>, and the member names after it in
+    /// source order. <see cref="BuiltInConstructorAnalyzer"/> refuses every
+    /// member read off such a path (TRULIC2110), so this rule does not report
+    /// it a second time. A member past the RENDERING (<c>Zone.Utc.text.take</c>)
+    /// is a <c>String</c> member. TRULIC2110 does not refuse it, so this rule
+    /// does (#1036). The caller tests the rendering with the same
+    /// <see cref="IntrinsicMemberCalls.UniversalProjection"/> that
+    /// <see cref="IntrinsicReceivers"/> reads a path with.
+    /// </summary>
+    private static (string? Root, List<string> Segments) ConstructorPathRoot(AstNode node)
+    {
+        switch (node)
+        {
+            case QualifiedIdentifierExpr path:
+                return (path.Parts[0], path.Parts.Skip(1).ToList());
+            case MemberAccessExpr member:
+                var (root, segments) = ConstructorPathRoot(member.Object);
+                segments.Add(member.MemberName);
+                return (root, segments);
+            case CallExpr call:
+                return ConstructorPathRoot(call.Target);
+            default:
+                return (null, []);
+        }
+    }
+
+    /// <summary>
+    /// Names the member and what it takes: the argument type a time member
+    /// declares, or the argument count and a call that completes it.
+    /// </summary>
+    private static string ParenlessMessage(string member)
+    {
+        var takes = TemporalMembers.ArgumentOf(member) is { } argument
+            ? $": it takes a `{argument}`"
+            : IntrinsicReceivers.CompletionsFor(member) is [var way, ..] && way.Arity > 0
+                ? $": it takes {way.Arity} {Arguments(way.Arity)}, such as `{member}{way.Arguments}`"
+                : "";
+        return $"`{member}` must be called with parentheses{takes}.";
     }
 
     private static bool IsCandidate(AstNode node) => node is
@@ -40,7 +190,7 @@ public static class IntrinsicCallAnalyzer
 
         if (IntrinsicCallSignatures.IsCollatedSort(member.MemberName, arguments.Count))
         {
-            if (!IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, analysis))
+            if (!IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
                 CheckCollatedSort(site, analysis, attempt, diagnostics);
             return;
         }
@@ -55,7 +205,7 @@ public static class IntrinsicCallAnalyzer
 
         // Subtract the whole site when TRULIC2122 will report it. Arity and
         // parentheses are this rule's only on a kind that carries the member.
-        if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, analysis))
+        if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
             return;
 
         var signature = attempt.Signature;
@@ -65,12 +215,6 @@ public static class IntrinsicCallAnalyzer
             Add($"`{member.MemberName}` takes {expected} {Arguments(named[0].Arity)}, and this call passes {arguments.Count}.");
             return;
         }
-        if (!attempt.Called && !signature.AllowsProperty)
-        {
-            Add($"`{member.MemberName}` must be called with parentheses.");
-            return;
-        }
-
         var resolvedReceiver = attempt.ResolvedReceiver;
         if (receiver is not null && resolvedReceiver is null)
         {

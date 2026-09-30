@@ -78,4 +78,27 @@ public class VerifyGrammarCodegenTests
         Assert.True(ExpressionEmitter.RegistriesCleared);
         Assert.True(CommonEmitter.EmissionContextCleared);
     }
+
+    /// <summary>
+    /// A stale built-in head registry makes a later context-free emit on the
+    /// same thread miss its site and write the constructor verbatim.
+    /// </summary>
+    [Fact]
+    public void CSharpEmitter_ClearsTheBuiltInHeadRegistry_AfterEmit()
+    {
+        var module = TrulicParser.Parse("""
+            module M
+            pure F(): Bytes {
+              return Bytes.FromHex("00");
+            }
+            """);
+
+        _ = CSharpEmitter.Emit(module, [module]).ToList();
+        ExpressionEmitter.ClearRegistries();
+
+        Assert.True(ExpressionEmitter.RegistriesCleared);
+        Assert.Equal(
+            "global::Trulic.Runtime.TrulicBytes.FromUtf8(\"ff\")",
+            ExpressionEmitter.Emit(TrulicParser.ParseExpression("Bytes.FromString(\"ff\")")));
+    }
 }

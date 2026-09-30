@@ -40,12 +40,11 @@ namespace Trulic.Compiler.Analysis;
 /// code that reaches the run-time entry point.
 /// </para>
 /// <para>
-/// A VALUE of the name does not own the head either, for the same reason. So a
-/// path rooted on one is refused rather than passed. That refusal is truthful.
-/// The emitted head is the runtime type, so the value is never read and
-/// <c>Zone.Named("…")</c> reaches the run-time entry point.
-/// <c>probes/795-zone-bound-name/</c> records the emit half, which is the #693
-/// family.
+/// A VALUE of the name is refused rather than passed, unless its declared type
+/// is the built-in (Color Color keeps the static reading). No rule judges a
+/// member called on such a value (#1036), so <c>Zone.Named("…")</c> on it
+/// would reach the host compiler unchecked.
+/// <c>probes/795-zone-bound-name/</c> records the refusal.
 /// </para>
 /// <para>
 /// The binding question is asked PER SITE. A binder in one match arm does not
@@ -111,12 +110,16 @@ public static class BuiltInConstructorAnalyzer
         if (sites.Count == 0) return;
 
         var boundAt = new Dictionary<AstNode, bool>(ByReference.Instance);
-        foreach (var site in sites) boundAt[site.Node] = site.Binders.Contains(owner.Name);
+        // A value of the built-in type keeps the static reading (Color Color),
+        // which is the reading the emitter lowers.
+        foreach (var site in sites)
+            boundAt[site.Node] = site.Binders.Contains(owner.Name)
+                && !(site.Scope.TryGetValue(owner.Name, out var type) && type == owner.Name);
 
         // The walked tree, not the caller's. `BoundSites` reconstructs a
         // root that mentions `self`, and a reference lookup against the stale
         // tree matches nothing.
-        Walk(owner, sites[0].Root, root.Scope.ContainsKey(owner.Name), boundAt, diagnostics);
+        Walk(owner, sites[0].Root, root.Scope.ContainsKey(owner.Name), boundAt, analysis, diagnostics);
     }
 
     /// <summary>
@@ -156,13 +159,21 @@ public static class BuiltInConstructorAnalyzer
     /// </summary>
     private static void Walk(
         BuiltInConstructors.Owner owner, AstNode node, bool nameIsBound,
-        IReadOnlyDictionary<AstNode, bool> boundAt, List<Diagnostic> diagnostics)
+        IReadOnlyDictionary<AstNode, bool> boundAt, ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
     {
         if (boundAt.TryGetValue(node, out var here)) nameIsBound = here;
 
         AstNode? skip = null;
         switch (node)
         {
+            // A function the module names under this spelling owns the call,
+            // so the head is an import qualifier, not the built-in.
+            case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target }
+                when target.Parts[0] == owner.Name
+                    && BuiltInHeadedQualifiedNames.ClaimedByFunction(target, analysis):
+                skip = target;
+                break;
             case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target } call
                 when target.Parts[0] == owner.Name:
                 if (nameIsBound)
@@ -192,7 +203,8 @@ public static class BuiltInConstructorAnalyzer
                     { Parts.Count: >= 2 } path } read
                 when path.Parts[0] == owner.Name
                     && !nameIsBound
-                    && !IntrinsicMemberCalls.UniversalProjection(read.MemberName):
+                    && !IntrinsicMemberCalls.UniversalProjection(read.MemberName)
+                    && !RendersTheValue(owner, path):
                 diagnostics.Add(Refuse(
                     MemberOfAValue(owner, $"{string.Join(".", path.Parts)}.{read.MemberName}"),
                     read.Location));
@@ -201,7 +213,7 @@ public static class BuiltInConstructorAnalyzer
 
         foreach (var child in AstWalk.Children(node))
             if (!ReferenceEquals(child, skip))
-                Walk(owner, child, nameIsBound, boundAt, diagnostics);
+                Walk(owner, child, nameIsBound, boundAt, analysis, diagnostics);
     }
 
     private static void ValidateValue(
@@ -237,26 +249,21 @@ public static class BuiltInConstructorAnalyzer
 
     /// <summary>
     /// Whether the path is a constructor plus the RENDERING §3.12 gives every
-    /// value — <c>Zone.Utc.text</c>, and nothing longer.
+    /// value — <c>Zone.Utc.text</c> — followed by any members of that
+    /// <c>String</c>. The members after the rendering are the string's, so the
+    /// intrinsic rules judge them (#809).
     /// <para>
     /// Read from <see cref="IntrinsicMemberCalls.UniversalProjection"/>, which
     /// answers "does this name lower without reading the receiver's type".
     /// The wider "is this name an intrinsic" answers a DIFFERENT question. It
     /// says yes for <c>length</c>, <c>map</c> and <c>in</c> as well.
-    /// <c>Zone.Utc.length</c> then emits <c>TrulicString.Length</c> over a
-    /// zone, and <c>Zone.Utc.in</c> emits a C# keyword.
-    /// </para>
-    /// <para>
-    /// ONE tail segment, and this rule reaches the PATH spelling alone. The
-    /// emitter lowers the last segment of a qualified name alone, so
-    /// <c>Zone.Utc.text.length</c> emits <c>.text</c> as a host member. A
-    /// constructor call keeps its receiver, so
-    /// <c>Zone.Of("UTC").text.length</c> lowers and stays legal.
+    /// <c>Zone.Utc.length</c> would emit <c>TrulicString.Length</c> over a
+    /// zone.
     /// </para>
     /// </summary>
     private static bool RendersTheValue(
         BuiltInConstructors.Owner owner, QualifiedIdentifierExpr value) =>
-        value.Parts.Count == 3
+        value.Parts.Count >= 3
         && BuiltInConstructors.Named(owner.Name, value.Parts[1]) is { IsValue: true }
         && IntrinsicMemberCalls.UniversalProjection(value.Parts[2]);
 
@@ -452,9 +459,8 @@ public static class BuiltInConstructorAnalyzer
         + ". " + owner.MemberAlternative;
 
     /// <summary>
-    /// The refusal for a path rooted on a VALUE of a built-in's name. The value
-    /// does not own the head. The emitter maps a qualified head through the
-    /// scalar ABI, so the emitted path starts at the runtime type.
+    /// The refusal for a path rooted on a VALUE of a built-in's name whose type
+    /// is not that built-in.
     /// <para>
     /// Naming the collision is the whole point. The member message would send
     /// the author to the constructor surface. The fault is the name.
@@ -462,7 +468,8 @@ public static class BuiltInConstructorAnalyzer
     /// </summary>
     private static string Collides(BuiltInConstructors.Owner owner, string path) =>
         $"'{path}' starts at a value named `{owner.Name}`, and `{owner.Name}` is a built-in type "
-        + "name. The emitted code reads the built-in there, not the value. Rename the parameter, "
+        + $"name. A value of that name reads as the built-in only when its type is `{owner.Name}`. "
+        + "Rename the parameter, "
         + "the field or the binding. A module that wants the name for itself declares a `shape`, "
         + "`entity`, `union`, `error` or `type` of it.";
 

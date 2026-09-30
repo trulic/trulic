@@ -499,9 +499,9 @@ public class RefusalCensusTests
 
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
+            ("UnencodedCollectionMember", 3, 0, 3),
             ("DefectFreedomUnproven", 2, 0, 2),
             ("NonExactDecimalDivision", 2, 0, 1),
-            ("UnencodedCollectionMember", 2, 0, 2),
             ("CivilConversion", 1, 0, 1),
             ("UnencodableTableColumn", 1, 0, 1),
             ("StringRefinementBeyondEquality", 0, 0, 0),
@@ -525,17 +525,15 @@ public class RefusalCensusTests
     }
 
     /// <summary>
-    /// The modules the top cause reaches, by name. A count alone holds while a
-    /// refusal migrates from one module to another, and the module list is what
-    /// R2 asks for.
+    /// The top cause, and the modules the top LANGUAGE-INTENDED cause reaches,
+    /// by name. A count alone holds while a refusal migrates from one module to
+    /// another, and the module list is what R2 asks for.
     /// </summary>
     /// <remarks>
-    /// The top cause is now LANGUAGE-INTENDED. `StringRefinementBeyondEquality`
-    /// led this ranking with four rows over `examples/Core.trulic` until the
-    /// string hybrid gained a length projection; the corpus now reaches it
-    /// nowhere, and what is left at the head is a refusal the language means to
-    /// make. The top ENCODER-OWNED cause is `UnencodedCollectionMember`, whose
-    /// modules the next test pins.
+    /// The top cause is ENCODER-OWNED: `UnencodedCollectionMember`, whose
+    /// modules the next test pins. It moved ahead of `DefectFreedomUnproven`
+    /// when <c>probes/961-parenless-hop-in-a-check-chain</c> began to compile
+    /// (#1036) and its byte-string check joined the corpus.
     /// </remarks>
     [Fact]
     public void TheTopCause_ReachesTheseModules()
@@ -543,22 +541,23 @@ public class RefusalCensusTests
         var census = Taken.Value;
         var top = census.Ranking()[0];
 
-        Assert.Equal("DefectFreedomUnproven", NameOf(top.Cause));
+        Assert.Equal("UnencodedCollectionMember", NameOf(top.Cause));
+        var intended = census.Ranking().Single(r => NameOf(r.Cause) == "DefectFreedomUnproven");
         Assert.Equal(
             new[]
             {
                 "src/Trulic.Compiler.Tests.E2E/probes/716-unbounded-high-degree-polynomial/Probe.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/796-instant-shift-past-the-host-range/Probe.trulic",
             },
-            top.Modules.ToArray());
+            intended.Modules.ToArray());
     }
 
     /// <summary>
-    /// The two modules the ambiguous collection cause reaches, by name.
+    /// The three modules the ambiguous collection cause reaches, by name.
     /// </summary>
     /// <remarks>
-    /// The #893 reading rests on WHICH two rows these are: a `contains` on a
-    /// `String` and a `reverse` on `Bytes`, neither of them a `List` map or
+    /// The #893 reading rests on WHICH three rows these are: a `contains` on a
+    /// `String` and two `reverse` on `Bytes`, none of them a `List` map or
     /// fold. The count alone holds while one of them is replaced by a genuine
     /// `List.fold` refusal, which would make the #893 decline wrong and leave
     /// every other assertion green.
@@ -575,6 +574,7 @@ public class RefusalCensusTests
             {
                 "examples/Shared.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/961-bytes-member-in-a-shape-check/Probe.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/961-parenless-hop-in-a-check-chain/Probe.trulic",
             },
             ambiguous.Modules.ToArray());
     }
@@ -593,7 +593,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(3, byOwnership["EncoderOwned"]);
+        Assert.Equal(4, byOwnership["EncoderOwned"]);
         Assert.Equal(5, byOwnership["LanguageIntended"]);
     }
 
@@ -687,7 +687,7 @@ public class RefusalCensusTests
             new (string State, int Count)[]
             {
                 ("Verified", 108),
-                ("Refused", 3),
+                ("Refused", 4),
                 ("Failed", 2),
                 ("Unverified", 0),
             },

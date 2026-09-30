@@ -423,7 +423,7 @@ public static class IntrinsicReceivers
             {
                 if (site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr } call)
                     callTargets.Add(new BytesMembers.Site(call.Target.Location, call.Target.End));
-                Record(site.Node, site.Scope, analysis, sites);
+                Record(site.Node, site.Scope, site.Types, analysis, sites);
             }
         }
         foreach (var target in callTargets) sites.Remove(target);
@@ -432,8 +432,8 @@ public static class IntrinsicReceivers
 
     private static bool IsCandidate(AstNode node) =>
         node is MemberAccessExpr
-            or QualifiedIdentifierExpr { Parts.Count: 2 }
-            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: 2 } };
+            or QualifiedIdentifierExpr { Parts.Count: >= 2 }
+            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
 
     /// <summary>
     /// Whether <see cref="Collect"/> would refuse this site. The call-contract
@@ -444,27 +444,74 @@ public static class IntrinsicReceivers
     internal static bool WouldRefuse(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis)
     {
         if (!IsCandidate(node)) return false;
         var sites = new Dictionary<BytesMembers.Site, Refusal>();
-        Record(node, scope, analysis, sites);
+        Record(node, scope, types, analysis, sites);
         return sites.Count > 0;
     }
 
     private static void Record(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
         Dictionary<BytesMembers.Site, Refusal> sites)
     {
         var called = node is CallExpr;
-        var spelled = node switch
+        var target = node is CallExpr call ? call.Target : node;
+        if (target is QualifiedIdentifierExpr { Parts.Count: > 2 } longer)
         {
-            CallExpr call => BytesMembers.AsMemberPath(call.Target, scope),
-            _ => BytesMembers.AsMemberPath(node, scope),
-        };
+            // Every segment of a longer path is a member access. The first one
+            // the receiver does not carry is the refusal (#823, #809). A
+            // called path's segments before the called one are judged the same
+            // way (#1036), and the called one below, as a call.
+            var members = PathMembers(longer).ToList();
+            var parenless = called ? members.Count - 1 : members.Count;
+            for (var i = 0; i < parenless; i++)
+            {
+                RecordMember(node, members[i], called: false, scope, types, analysis, sites);
+                if (sites.ContainsKey(new BytesMembers.Site(node.Location, node.End))) return;
+            }
+            if (!called) return;
+        }
+        var spelled = BytesMembers.AsMemberPath(target, scope)
+            ?? (target is QualifiedIdentifierExpr { Parts.Count: > 2 } path ? PathMembers(path).LastOrDefault() : null);
         if (spelled is null) return;
+        RecordMember(node, spelled, called, scope, types, analysis, sites);
+    }
+
+    /// <summary>
+    /// The member accesses a qualified path spells after its head, one for each
+    /// segment from the second on, each over the path before it. A path that
+    /// starts at a built-in type name is TRULIC2110's until a rendering
+    /// (<c>.text</c>) turns it into a <c>String</c>, so only the segments after
+    /// that rendering are given.
+    /// </summary>
+    private static IEnumerable<MemberAccessExpr> PathMembers(QualifiedIdentifierExpr path)
+    {
+        var builtIn = SymbolTable.IsBuiltInTypeName(path.Parts[0]);
+        var rendered = false;
+        for (var i = 2; i < path.Parts.Count; i++)
+        {
+            rendered |= IntrinsicMemberCalls.UniversalProjection(path.Parts[i - 1]);
+            if (builtIn && !rendered) continue;
+            var receiver = new QualifiedIdentifierExpr([.. path.Parts.Take(i)], path.Location);
+            yield return new MemberAccessExpr(receiver, path.Parts[i], path.Location) { End = path.End };
+        }
+    }
+
+    private static void RecordMember(
+        AstNode node,
+        MemberAccessExpr spelled,
+        bool called,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis,
+        Dictionary<BytesMembers.Site, Refusal> sites)
+    {
         if (!IntrinsicMemberCalls.IsReserved(spelled.MemberName)) return;
         if (IntrinsicMemberCalls.UniversalProjection(spelled.MemberName)) return;
         // The time neighbour is subtracted by SPELLING, not by name.
@@ -477,12 +524,14 @@ public static class IntrinsicReceivers
         // TRULIC2110's, and §3.12 states that split. Its head names a type
         // rather than a binding, which is what tells the two apart.
         if (spelled.Object is QualifiedIdentifierExpr { Parts.Count: >= 1 } path
-            && !scope.ContainsKey(path.Parts[0]))
+            && !scope.ContainsKey(path.Parts[0])
+            && SymbolTable.IsBuiltInTypeName(path.Parts[0])
+            && !path.Parts.Skip(1).Any(IntrinsicMemberCalls.UniversalProjection))
         {
             return;
         }
 
-        if (ReceiverKind(spelled.Object, scope, analysis) is not { } receiver) return;
+        if (ReceiverKind(spelled.Object, scope, types, analysis) is not { } receiver) return;
         if (Carries(receiver.Kind, spelled.MemberName)) return;
 
         sites[new BytesMembers.Site(node.Location, node.End)] =
@@ -512,9 +561,17 @@ public static class IntrinsicReceivers
     /// </para>
     /// </summary>
     private static Receiver? ReceiverKind(
-        AstNode receiver, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        AstNode receiver,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis)
     {
-        var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis);
+        // A receiver that ends in a zero-arity intrinsic — `xs.head`,
+        // `Holder.Sample.Items.head` — names no declared member, so the
+        // declared reading gives nothing. The bound reading types it with the
+        // intrinsic's result (#1036).
+        var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis)
+            ?? IntrinsicResultName(receiver, scope, types, analysis);
         if (declared is null) return null;
         var name = BaseName(declared, analysis);
         return name is not null
@@ -522,6 +579,22 @@ public static class IntrinsicReceivers
                && !analysis.RebindsBuiltInName(name)
             ? new Receiver(name, Bare(declared))
             : null;
+    }
+
+    private static string? IntrinsicResultName(
+        AstNode receiver,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        ModuleAnalysis analysis)
+    {
+        var last = receiver switch
+        {
+            MemberAccessExpr member => member.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
+            _ => null,
+        };
+        if (last is null || !IntrinsicMemberCalls.IsReserved(last)) return null;
+        return ExpressionTypes.ResolveBoundType(receiver, scope, types, null, analysis)?.Type.Name;
     }
 
     /// <summary>

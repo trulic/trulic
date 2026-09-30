@@ -276,7 +276,23 @@ public static class TemporalMembers
 
     private static bool IsCandidate(AstNode node) =>
         node is MemberAccessExpr or QualifiedIdentifierExpr
-            or CallExpr { Target: MemberAccessExpr };
+            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
+
+    /// <summary>
+    /// The member a call names on its receiver, in either spelling. A call
+    /// written on a qualified path — <c>Holder.Sample.Day.plus(span)</c> — is
+    /// the same member call over the path before its last segment; the binder
+    /// types that path (#1036 U4).
+    /// </summary>
+    internal static MemberAccessExpr? CalledMember(
+        CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        call.Target switch
+        {
+            MemberAccessExpr member => member,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => ExpressionTypes.ResolveMemberPath(
+                path, scope, new Dictionary<string, TypeRef>(StringComparer.Ordinal), analysis),
+            _ => null,
+        };
 
     private static void Record(
         AstNode node,
@@ -286,7 +302,7 @@ public static class TemporalMembers
     {
         switch (node)
         {
-            case CallExpr { Target: MemberAccessExpr target } call:
+            case CallExpr call when CalledMember(call, scope, analysis) is { } target:
             {
                 var receiver = ExpressionTypes.BaseTypeOf(target.Object, scope, analysis);
                 if (Of(receiver, target.MemberName) is not { } member) return;
