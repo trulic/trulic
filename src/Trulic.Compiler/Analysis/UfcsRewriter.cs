@@ -2541,9 +2541,9 @@ internal static class UfcsRewriter
     /// <paramref name="fieldType"/>, the declared type of the payload field it
     /// sits in, bound in the module that declared that field (#627). A name
     /// leaf is left alone: a bare name in a field position binds, and a
-    /// qualified one is a constant the field's type does not unwrap. A field
-    /// typed through an alias declines, because a sub-pattern does not unwrap
-    /// one (#679).
+    /// qualified name lowers as a constant pattern (#688). A field typed
+    /// through an alias declines, because a sub-pattern does not unwrap one
+    /// (#679).
     /// </summary>
     private static AstNode QualifySubPattern(AstNode subPattern, TypeRef? fieldType)
     {
