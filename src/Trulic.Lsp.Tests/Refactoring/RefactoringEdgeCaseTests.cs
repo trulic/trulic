@@ -251,6 +251,45 @@ public class RefactoringEdgeCaseTests
     }
 
     [Fact]
+    public void Walker_InjectedVariantArm_BindsNothing_ADeclaredOneBindsItsUnion()
+    {
+        // `Rej` is a transition rejection type, so its domain carries the
+        // injected `InvalidState`. No source declares it, so rename has no span
+        // to rewrite and the arm references nothing.
+        var workspace = Workspace(("file:///a.trulic", """
+            module Edge.Injected
+            error Rej {
+              Nope
+            }
+            union Ev {
+              Reset
+              Bump
+            }
+            shape Doc {
+              Level: Integer
+              State: Ev
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    check Level > 0
+                      rejects Rej.Nope
+                }
+              }
+            }
+            pure Describe(e: Rej): Integer {
+              return match e {
+                Nope => 1
+                InvalidState => 2
+              };
+            }
+            """));
+        var graph = workspace.GetSymbolGraph();
+
+        Assert.Equal(["file:///a.trulic:22:5"], PatternRefs(graph, Variant("Edge.Injected", "Rej", "Nope")));
+        Assert.Empty(PatternRefs(graph, Variant("Edge.Injected", "Rej", "InvalidState")));
+    }
+
+    [Fact]
     public void Walker_TableCell_BindsTheColumnsUnion()
     {
         // A table column is its own subject. `Red` is declared by two unions,

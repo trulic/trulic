@@ -71,6 +71,7 @@ public sealed class SymbolGraph
             .Where(document => document.Module is not null)
             .ToList();
         var modules = documents.Select(document => document.Module!).ToList();
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
 
         foreach (var document in documents)
         {
@@ -83,7 +84,8 @@ public sealed class SymbolGraph
             var analysis = ModuleAnalysis.Build(module, modules);
             var walker = new DocumentSymbolWalker(
                 document.Uri, module, table, tokens, analysis,
-                ForeignVariantPatternAnalyzer.SubjectUnions(module, table, modules, analysis));
+                ForeignVariantPatternAnalyzer.SubjectUnions(module, table, modules, analysis),
+                moduleLookup);
             walker.Walk(definitions, references);
         }
 
@@ -149,6 +151,7 @@ internal sealed class DocumentSymbolWalker
     private readonly IReadOnlyList<Token> _tokens;
     private readonly ModuleAnalysis _analysis;
     private readonly IReadOnlyDictionary<AstNode, VariantDomain> _subjectUnions;
+    private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
 
     private List<SymbolDefinition> _definitions = null!;
     private List<SymbolReference> _references = null!;
@@ -174,7 +177,8 @@ internal sealed class DocumentSymbolWalker
         SymbolTable table,
         IReadOnlyList<Token> tokens,
         ModuleAnalysis analysis,
-        IReadOnlyDictionary<AstNode, VariantDomain> subjectUnions)
+        IReadOnlyDictionary<AstNode, VariantDomain> subjectUnions,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
         _uri = uri;
         _module = module;
@@ -182,6 +186,7 @@ internal sealed class DocumentSymbolWalker
         _tokens = tokens;
         _analysis = analysis;
         _subjectUnions = subjectUnions;
+        _moduleLookup = moduleLookup;
     }
 
     public void Walk(List<SymbolDefinition> definitions, List<SymbolReference> references)
@@ -1146,12 +1151,25 @@ internal sealed class DocumentSymbolWalker
             return null;
         if (!_subjectUnions.TryGetValue(subject, out var union))
             return InferType(subject) is { } declared ? VariantKeyOf(declared, name) : null;
-        return union.Declares(name)
-            && union.DeclaringModule is { } module
-            && module != VariantDomains.BuiltInModule
-                ? new SymbolKey(SymbolKind.Variant, module, union.Name, name)
-                : null;
+        return union.DeclaringModule is { } module && DeclaredInSource(module, union.Name, name)
+            ? new SymbolKey(SymbolKind.Variant, module, union.Name, name)
+            : null;
     }
+
+    /// <summary>
+    /// Whether the author wrote <paramref name="variant"/> in the declaration of
+    /// <paramref name="union"/>. An injected variant (<c>InvalidState</c>,
+    /// <c>Unexpected</c>) and a built-in union have no source span, so rename
+    /// has nothing to rewrite for them.
+    /// </summary>
+    private bool DeclaredInSource(string module, string union, string variant) =>
+        _moduleLookup.TryGetValue(module, out var declaring)
+        && declaring.Declarations.Any(declaration => declaration switch
+        {
+            UnionDecl u when u.Name == union => u.Variants.Any(v => v.Name == variant),
+            ErrorDecl e when e.Name == union => e.Variants.Any(v => v.Name == variant),
+            _ => false,
+        });
 
     private void WalkPattern(AstNode pattern, Func<string, SymbolKey?> variantOf)
     {
