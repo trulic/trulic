@@ -2208,6 +2208,80 @@ public class TaintAnalyzerTests
         Assert.Contains("Value", diag.Message);
     }
 
+    /// <summary>
+    /// Both destructuring spellings bind the same payload position, crossed
+    /// with a bare or union-qualified head and with the binder at the top
+    /// level or one sub-pattern down. The named-record spelling bound nothing,
+    /// so its binding carried no taint and the laundering was silent.
+    /// </summary>
+    [Theory]
+    [InlineData("Wrapped.Data(v)")]
+    [InlineData("Data(v)")]
+    [InlineData("Wrapped.Data { Value: v }")]
+    [InlineData("Data { Value: v }")]
+    [InlineData("Wrapped.Holds(Data { Value: v })")]
+    [InlineData("Holds { Slot: Data(v) }")]
+    [InlineData("Holds { Slot: Data { Value: v } }")]
+    public void MatchBinding_EverySpellingOfATaggedPayloadField_Produces_TRULIC2023(string pattern)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Wrapped {
+              Data(@PII Value: String)
+              Holds(Slot: Wrapped)
+            }
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(w: Wrapped): Publick
+            {
+              return match w {
+                {{pattern}} => Publick { Value: v }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Theory]
+    [InlineData("Data(v)")]
+    [InlineData("Data { Value: v }")]
+    [InlineData("Holds { Slot: Data { Value: v } }")]
+    public void MatchBinding_EverySpellingOfAnUntaggedPayloadField_IsSilent(string pattern)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Wrapped {
+              Data(Value: String)
+              Holds(Slot: Wrapped)
+            }
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Pass(w: Wrapped): Publick
+            {
+              return match w {
+                {{pattern}} => Publick { Value: v }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
     [Fact]
     public void MatchBinding_CatchAllBinding_CarriesSubjectTaint_Produces_TRULIC2023()
     {

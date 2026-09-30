@@ -1,0 +1,31 @@
+module Probe.AliasTypedUnionSubpattern
+
+// #679 over a union. A sub-pattern is qualified against the declared type of
+// the payload field it sits in (#627). Here that type is an alias over a
+// union, and a sub-pattern does not unwrap an alias, so the qualification
+// declines and the nested variant pattern reaches C# bare. The same pattern
+// over a field typed `Inner` directly compiles and executes; see
+// `NestedSubPatternQualificationE2ETests`.
+
+union Inner {
+  Box(X: Integer)
+  Empty
+}
+
+type Kept: Inner
+
+union Outer {
+  Holds(Slot: Kept)
+  Nothing
+}
+
+pure Named(o: Outer): Integer
+  verify "the wildcard" {
+    (Outer.Nothing) == 0
+  }
+{
+  return match o {
+    Holds { Slot: Box { X: r } } => r
+    _ => 0
+  };
+}

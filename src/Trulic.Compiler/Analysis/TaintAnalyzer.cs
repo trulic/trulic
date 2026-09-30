@@ -876,13 +876,19 @@ public static class TaintAnalyzer
                 BindVariantPattern(call, subjectTags, subjectType, ctx, scope);
                 break;
 
+            // The named-record spelling `Variant { Field: p, ... }` binds the
+            // same payload positions by field name.
+            case ConstructExpr ctor:
+                BindVariantPattern(ctor, subjectTags, subjectType, ctx, scope);
+                break;
+
             default:
                 break;
         }
     }
 
     /// <summary>
-    /// Bind a variant pattern's payload positions. Each position carries the
+    /// Bind a variant pattern's payload positions, positional or named. Each position carries the
     /// subject's taint together with the propagating tags declared on the
     /// corresponding variant field, so both a tagged subject and a tagged
     /// payload field flow into the binding; the recursion hands the field's
@@ -891,30 +897,47 @@ public static class TaintAnalyzer
     /// variant) through the subject's declared type.
     /// </summary>
     private static void BindVariantPattern(
-        CallExpr call,
+        AstNode pattern,
         HashSet<string> subjectTags,
         string? subjectType,
         TaintContext ctx,
         LocalScope scope)
     {
-        var fields = call.Target switch
+        IReadOnlyList<string>? head = pattern switch
         {
-            QualifiedIdentifierExpr qid when qid.Parts.Count >= 2 =>
-                ctx.GetVariantFields(
-                    string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)),
-                    qid.Parts[qid.Parts.Count - 1]),
-            IdentifierExpr vid when subjectType is not null =>
-                ctx.GetVariantFields(subjectType, vid.Name),
+            CallExpr { Target: QualifiedIdentifierExpr qid } => qid.Parts,
+            CallExpr { Target: IdentifierExpr vid } => new[] { vid.Name },
+            ConstructExpr ctor => ctor.Type.Name.Split('.'),
+            _ => null,
+        };
+        var fields = head switch
+        {
+            { Count: >= 2 } => ctx.GetVariantFields(
+                string.Join(".", head.Take(head.Count - 1)), head[head.Count - 1]),
+            { Count: 1 } when subjectType is not null => ctx.GetVariantFields(subjectType, head[0]),
             _ => null,
         };
 
-        for (var i = 0; i < call.Arguments.Count; i++)
+        IEnumerable<(FieldDecl? Field, AstNode Pattern)> positions = pattern switch
+        {
+            CallExpr call => call.Arguments
+                .Select((argument, i) => (
+                    Field: fields is not null && i < fields.Count ? fields[i] : (FieldDecl?)null,
+                    Pattern: argument)),
+            ConstructExpr ctor => ctor.Assignments
+                .Where(assignment => assignment.Path.Count == 1)
+                .Select(assignment => (
+                    Field: fields?.FirstOrDefault(f => string.Equals(f.Name, assignment.Path[0], StringComparison.Ordinal)),
+                    Pattern: assignment.Value)),
+            _ => Enumerable.Empty<(FieldDecl?, AstNode)>(),
+        };
+
+        foreach (var (field, subPattern) in positions)
         {
             var tags = subjectTags;
             string? fieldType = null;
-            if (fields is not null && i < fields.Count)
+            if (field is not null)
             {
-                var field = fields[i];
                 fieldType = field.Type.Name;
                 foreach (var tag in field.Tags)
                 {
@@ -929,7 +952,7 @@ public static class TaintAnalyzer
             // The binding's taint is entirely inherited (subject ∪ field): its
             // direct taint equals its full taint — there is no structural
             // containment to strip, as with a fresh construct.
-            BindArmPattern(call.Arguments[i], tags, tags, fieldType, ctx, scope);
+            BindArmPattern(subPattern, tags, tags, fieldType, ctx, scope);
         }
     }
 

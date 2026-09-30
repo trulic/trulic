@@ -916,13 +916,20 @@ internal static class GateProvenanceAudit
                 Owner.Resolving(
                     "Trulic.Compiler.Analysis.Mutation.MutationVariantGenerator", "Generate")),
             ["NestedArmPayloadMatchE2ETests"] = new(
-                NoClaim, "",
-                "round-trip pins over fixtures chosen so a wrong re-binding changes the answer"),
+                StatedUnowned, "TheBindingGrid_IsTheFullCross",
+                "round-trip pins over fixtures chosen so a wrong re-binding changes the answer, "
+                + "and a binding grid whose site, spelling and binder-depth axes are hand-kept. "
+                + "The class states that a new binding construct or spelling needs a value"),
             ["NestedCalleeKindGridTests"] = new(
                 Closed, "EveryKindTheSharedWalkDescendsInto_IsCrossedOrReasoned",
                 "the cells are hand-written and the kinds are read from AstWalk.Children's own "
                 + "IL, with every uncrossed kind carrying a reason",
                 Owner.Resolving("Trulic.Compiler.Analysis.AstWalk", "Children")),
+            ["NestedSubPatternQualificationE2ETests"] = new(
+                StatedUnowned, "TheGrid_IsTheFullCross",
+                "the spelling, depth, site, head and collision axes are hand-kept, and the class "
+                + "states that a new pattern spelling, site or field-type route needs a value or "
+                + "a named cell"),
             ["OperandTypeGridTests"] = new(
                 Closed, "EverySiteTheSlotOwnerWalks_IsCoveredByAPosition",
                 "the grid runs over position and feed tables the class keeps, and this test "
