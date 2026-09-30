@@ -1031,10 +1031,7 @@ public static class TransitionAnalyzer
             if (sites.Count == 0)
             {
                 // No match anywhere under this root, so there is nothing to
-                // correlate. Still walked, so a FindMatches case that ever
-                // outruns the binder's selector degrades to the pre-#603
-                // flat-scope reader rather than being skipped silently.
-                CheckMatchesIn(root.Node, root.Scope, symbols, diagnostics);
+                // judge: FindMatches reads a subset of the binder's edges.
                 continue;
             }
 
@@ -1118,7 +1115,7 @@ public static class TransitionAnalyzer
         var anyLiteral = false;
         foreach (var row in table.Rows)
             foreach (var pattern in row.Patterns)
-                anyLiteral |= PatternCarriesALiteral(pattern);
+                anyLiteral |= CarriesALiteral(pattern, symbols);
         if (!anyLiteral)
             return;
 
@@ -1217,12 +1214,12 @@ public static class TransitionAnalyzer
         ModuleAnalysis? analysis = null,
         Dictionary<MatchExpr, Binding.BoundSite>? binderSites = null)
     {
-        foreach (var match in FindMatches(root))
+        foreach (var (match, inLambdaBody) in FindMatches(root))
         {
             Binding.BoundSite? binderSite = null;
             if (binderSites is not null && binderSites.TryGetValue(match, out var found))
                 binderSite = found;
-            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderSite);
+            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderSite, inLambdaBody);
         }
     }
 
@@ -1276,18 +1273,56 @@ public static class TransitionAnalyzer
     /// owning codes would go stale, and going stale here means reporting one
     /// defect twice in two vocabularies.
     /// </para>
+    /// <para>
+    /// In a lambda body only the rules decided by the arms and their types run:
+    /// TRULIC2049, TRULIC2086, TRULIC2087 and TRULIC2101. The coverage rules
+    /// (TRULIC2030, TRULIC2077, TRULIC2097, TRULIC2102) stay out, because the
+    /// SMT tier's <c>MatchExhaustivenessUnderGuards</c> proves a guard cover
+    /// there that they cannot see (#610, waiting for #605). That tier covers
+    /// only a named integer, <c>Decimal</c> or union subject.
+    /// <c>EmissionBoundaryMatchGridTests.EveryRule_TakesItsSideInALambdaBody</c>
+    /// holds the split per rule.
+    /// </para>
     /// </summary>
     private static void CheckMatch(
         MatchExpr match,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
-        ModuleAnalysis? analysis = null,
-        Binding.BoundSite? binderSite = null)
+        ModuleAnalysis? analysis,
+        Binding.BoundSite? binderSite,
+        bool inLambdaBody)
     {
+        if (inLambdaBody)
+        {
+            CheckArmReachability(match, diagnostics);
+            // Only the binder types a lambda parameter; the flat scope of the
+            // per-declaration overloads would read an outer name it shadows.
+            CheckLiteralPatternTyping(
+                match,
+                () => binderSite is { } site && analysis is not null
+                    ? DomainAtBinderSite(match.Subject, null, symbols, analysis, site)
+                    : null,
+                analysis, symbols, diagnostics);
+            return;
+        }
+
         var diagnosticsBefore = diagnostics.Count;
         var domain = CheckMatchRules(match, paramTypes, symbols, diagnostics, analysis, binderSite);
         CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore);
+    }
+
+    /// <summary>
+    /// The rules decided by the arms alone: an arm a wildcard shadows
+    /// (TRULIC2049), a repeated variant (TRULIC2086) and a repeated literal
+    /// (TRULIC2087). They run before the wildcard early return, because the
+    /// defect does not depend on whether the match is exhaustive.
+    /// </summary>
+    private static void CheckArmReachability(MatchExpr match, List<Diagnostic> diagnostics)
+    {
+        CheckMatchReachability(match, diagnostics);
+        CheckDuplicateVariantArms(match, diagnostics);
+        CheckLiteralPatternCollisions(match, diagnostics);
     }
 
     private static Func<SubjectDomain?> CheckMatchRules(
@@ -1301,13 +1336,7 @@ public static class TransitionAnalyzer
         // Reachability runs first — it must fire even when an (early) unguarded
         // wildcard makes the match exhaustive, because that very wildcard is
         // what shadows the later arms.
-        CheckMatchReachability(match, diagnostics);
-
-        // Redundant-arm and literal-collision detection also run before the
-        // wildcard early-return: a duplicate variant / colliding literal is a
-        // reachability defect independent of whether the match is exhaustive.
-        CheckDuplicateVariantArms(match, diagnostics);
-        CheckLiteralPatternCollisions(match, diagnostics);
+        CheckArmReachability(match, diagnostics);
 
         // A wildcard arm makes the match trivially exhaustive only when it
         // has no guard — a guarded `_` can fail to fire (the guard may be
@@ -1780,7 +1809,7 @@ public static class TransitionAnalyzer
         // Boolean answer, which resolving is what produces.
         var anyLiteral = false;
         for (var i = 0; i < match.Arms.Count && !anyLiteral; i++)
-            anyLiteral = PatternCarriesALiteral(match.Arms[i].Pattern);
+            anyLiteral = CarriesALiteral(match.Arms[i].Pattern, symbols);
         if (!anyLiteral)
             return;
 
@@ -1934,26 +1963,28 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// The pre-scan. Must descend into the same shapes as
-    /// <see cref="CollectLiteralSites"/>, or it silences the report. Both walks
-    /// are private to this consumer and outside the binder convergence gate,
-    /// which is #683.
+    /// The pre-scan: whether <see cref="CollectLiteralSites"/> would find any
+    /// literal, asked before the subject's domain is resolved. It is the same
+    /// <see cref="PatternSlots{TSubject}"/> descent with no subject, so it
+    /// enters exactly the positions the report enters and cannot silence it
+    /// (#683).
     /// </summary>
-    private static bool PatternCarriesALiteral(AstNode pattern)
+    private static bool CarriesALiteral(AstNode pattern, SymbolTable symbols)
     {
-        if (LiteralPatternKind(pattern) is not null)
-            return true;
-
-        return pattern switch
-        {
-            BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } cmp
-                => PatternCarriesALiteral(cmp.Right),
-            CallExpr call => call.Arguments.Any(PatternCarriesALiteral),
-            ConstructExpr ctor => ctor.Assignments.Any(
-                a => a is FieldAssignment fa && PatternCarriesALiteral(fa.Value)),
-            _ => false,
-        };
+        var slots = new List<PatternSlots<SubjectDomain>.Slot>();
+        PatternSlots<SubjectDomain>.Collect(
+            pattern,
+            subject: null,
+            describes: null,
+            analysis: null,
+            new SubjectDomainResolver(symbols),
+            new PatternScope(null, null),
+            IsLiteralLeaf,
+            slots);
+        return slots.Count > 0;
     }
+
+    private static bool IsLiteralLeaf(AstNode node) => LiteralPatternKind(node) is not null;
 
     /// <summary>
     /// Every literal in a pattern, paired with the domain of the POSITION it
@@ -2001,7 +2032,7 @@ public static class TransitionAnalyzer
             analysis,
             new SubjectDomainResolver(symbols),
             new PatternScope(_moduleLookup, _consumingModule),
-            static node => LiteralPatternKind(node) is not null,
+            IsLiteralLeaf,
             slots);
 
         foreach (var slot in slots)
@@ -2034,6 +2065,8 @@ public static class TransitionAnalyzer
                 subject.UnionName,
                 subject.UnionDeclaringModule,
                 subject.TerminalTypeName);
+
+        public SubjectDomain? OptionPayload(SubjectDomain subject) => subject.OptionPayload;
     }
 
     /// <summary>
@@ -2258,6 +2291,11 @@ public static class TransitionAnalyzer
         string? UnionName = null,
         string? UnionDeclaringModule = null)
     {
+        /// <summary>The domain of an <c>Option</c> subject's type argument,
+        /// which a <c>Some(…)</c> pattern's payload matches. Null for every
+        /// other subject, and for an Option whose argument does not type.</summary>
+        public SubjectDomain? OptionPayload { get; init; }
+
         public static SubjectDomain Terminal(string? terminalTypeName, bool terminalIsBuiltIn) =>
             new(VariantNames: null,
                 IsBoolean: string.Equals(terminalTypeName, "Boolean", StringComparison.Ordinal),
@@ -2435,7 +2473,7 @@ public static class TransitionAnalyzer
             {
                 var domain = BoundVariantDomain(
                     builtIn.Name, VariantDomains.BuiltInModule, symbols);
-                return domain is null
+                var subject = domain is null
                     ? SubjectDomain.OwnedTerminal(
                         builtIn.Name,
                         terminalIsBuiltIn: true,
@@ -2445,6 +2483,14 @@ public static class TransitionAnalyzer
                         domain.Name,
                         domain.EffectiveVariants.Select(v => v.Name).ToList(),
                         VariantDomains.BuiltInModule);
+                return string.Equals(builtIn.Name, "Option", StringComparison.Ordinal)
+                       && resolved.Base.TypeArguments.Count == 1
+                    ? subject with
+                    {
+                        OptionPayload = DomainOfBoundType(
+                            resolved.Base.TypeArguments[0], analysis, symbols),
+                    }
+                    : subject;
             }
 
             case BoundTypeIdentity.Declared declared:
@@ -2896,116 +2942,27 @@ public static class TransitionAnalyzer
         }
     }
 
-    private static List<MatchExpr> FindMatches(AstNode node)
+    /// <summary>
+    /// The matches the per-match rules judge, over
+    /// <see cref="AstWalk.EvaluatedChildren"/>: a subset of the edges
+    /// <see cref="Binding.BoundSites.Collect"/> walks, so a pattern position is
+    /// never entered and a new node kind is inherited from the walk rather than
+    /// predicted here. Each match carries whether it sits in a lambda body,
+    /// which decides the rules <see cref="CheckMatch"/> runs on it.
+    /// </summary>
+    private static List<(MatchExpr Match, bool InLambdaBody)> FindMatches(AstNode node)
     {
-        var results = new List<MatchExpr>();
-        CollectMatches(node, results);
+        var results = new List<(MatchExpr, bool)>();
+        Collect(node, inLambdaBody: false);
         return results;
-    }
 
-    private static void CollectMatches(AstNode node, List<MatchExpr> results)
-    {
-        switch (node)
+        void Collect(AstNode current, bool inLambdaBody)
         {
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    CollectMatches(stmt, results);
-                if (block.TrailingExpr is not null)
-                    CollectMatches(block.TrailingExpr, results);
-                break;
-            case ReturnStatement ret:
-                CollectMatches(ret.Value, results);
-                break;
-            case LetStatement let:
-                CollectMatches(let.Value, results);
-                break;
-            case IfStatement ifs:
-                CollectMatches(ifs.Condition, results);
-                CollectMatches(ifs.ThenBlock, results);
-                if (ifs.ElseBlock is not null)
-                    CollectMatches(ifs.ElseBlock, results);
-                break;
-            case ExprStatement expr:
-                CollectMatches(expr.Expression, results);
-                break;
-            case RejectStatement reject:
-                CollectMatches(reject.Error, results);
-                break;
-            case EmitStatement emit:
-                CollectMatches(emit.Event, results);
-                break;
-            case MatchExpr match:
-                CollectMatches(match.Subject, results);
-                results.Add(match);
-                foreach (var arm in match.Arms)
-                {
-                    if (arm.Guard is not null)
-                        CollectMatches(arm.Guard, results);
-                    CollectMatches(arm.Body, results);
-                }
-                break;
-            case CallExpr call:
-                CollectMatches(call.Target, results);
-                foreach (var arg in call.Arguments)
-                    CollectMatches(arg, results);
-                break;
-            case BinaryExpr bin:
-                CollectMatches(bin.Left, results);
-                CollectMatches(bin.Right, results);
-                break;
-            case UnaryExpr un:
-                CollectMatches(un.Operand, results);
-                break;
-            case MemberAccessExpr ma:
-                CollectMatches(ma.Object, results);
-                break;
-            case IndexExpr idx:
-                CollectMatches(idx.Collection, results);
-                CollectMatches(idx.Index, results);
-                break;
-            case WithExpr with:
-                CollectMatches(with.Base, results);
-                foreach (var assignment in with.Assignments)
-                    CollectMatches(assignment, results);
-                break;
-            case ConstructExpr cons:
-                foreach (var assign in cons.Assignments)
-                    CollectMatches(assign, results);
-                break;
-            case FieldAssignment fa:
-                CollectMatches(fa.Value, results);
-                break;
-            case IndexedFieldAssignment ifa:
-                foreach (var seg in ifa.Segments)
-                    if (seg.Index is not null)
-                        CollectMatches(seg.Index, results);
-                CollectMatches(ifa.Value, results);
-                break;
-            case IfExpr ife:
-                CollectMatches(ife.Condition, results);
-                CollectMatches(ife.ThenBranch, results);
-                CollectMatches(ife.ElseBranch, results);
-                break;
-            case ListExpr list:
-                foreach (var el in list.Elements)
-                    CollectMatches(el, results);
-                break;
-            case SomeExpr some:
-                CollectMatches(some.Value, results);
-                break;
-            case RoundedDivisionExpr rd:
-                CollectMatches(rd.Left, results);
-                CollectMatches(rd.Right, results);
-                break;
-            case TableExpr table:
-                foreach (var row in table.Rows)
-                    CollectMatches(row, results);
-                break;
-            case TableRow row:
-                foreach (var pattern in row.Patterns)
-                    CollectMatches(pattern, results);
-                CollectMatches(row.Result, results);
-                break;
+            inLambdaBody |= current is LambdaExpr;
+            if (current is MatchExpr match)
+                results.Add((match, inLambdaBody));
+            foreach (var child in AstWalk.EvaluatedChildren(current))
+                Collect(child, inLambdaBody);
         }
     }
 
@@ -3272,152 +3229,17 @@ public static class TransitionAnalyzer
             : a.DecimalValue == b.DecimalValue);
 
     /// <summary>
-    /// Yields every <see cref="TableExpr"/> reachable from <paramref name="node"/>.
-    /// Mirrors <see cref="CollectMatches"/> so both analyses reach the same
-    /// positions: a decision table placed in a match-arm body or an
-    /// if-expression branch must trip the TRULIC2013/2014 the identical table
-    /// trips in direct return position.
+    /// Yields every <see cref="TableExpr"/> under <paramref name="node"/>, over
+    /// <see cref="AstWalk.EvaluatedChildren"/>. A table in a lambda body, a
+    /// match-arm body or a row result trips the TRULIC2013/2014 the identical
+    /// table trips in direct return position.
     /// </summary>
     private static IEnumerable<TableExpr> FindTables(AstNode node)
     {
-        switch (node)
-        {
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    foreach (var t in FindTables(stmt))
-                        yield return t;
-                if (block.TrailingExpr is not null)
-                    foreach (var t in FindTables(block.TrailingExpr))
-                        yield return t;
-                break;
-            case ReturnStatement ret:
-                foreach (var t in FindTables(ret.Value))
-                    yield return t;
-                break;
-            case LetStatement let:
-                foreach (var t in FindTables(let.Value))
-                    yield return t;
-                break;
-            case IfStatement ifs:
-                foreach (var t in FindTables(ifs.Condition))
-                    yield return t;
-                foreach (var t in FindTables(ifs.ThenBlock))
-                    yield return t;
-                if (ifs.ElseBlock is not null)
-                    foreach (var t in FindTables(ifs.ElseBlock))
-                        yield return t;
-                break;
-            case ExprStatement expr:
-                foreach (var t in FindTables(expr.Expression))
-                    yield return t;
-                break;
-            case RejectStatement reject:
-                foreach (var t in FindTables(reject.Error))
-                    yield return t;
-                break;
-            case EmitStatement emit:
-                foreach (var t in FindTables(emit.Event))
-                    yield return t;
-                break;
-            case MatchExpr match:
-                foreach (var t in FindTables(match.Subject))
-                    yield return t;
-                foreach (var arm in match.Arms)
-                {
-                    if (arm.Guard is not null)
-                        foreach (var t in FindTables(arm.Guard))
-                            yield return t;
-                    foreach (var t in FindTables(arm.Body))
-                        yield return t;
-                }
-                break;
-            case IfExpr ife:
-                foreach (var t in FindTables(ife.Condition))
-                    yield return t;
-                foreach (var t in FindTables(ife.ThenBranch))
-                    yield return t;
-                foreach (var t in FindTables(ife.ElseBranch))
-                    yield return t;
-                break;
-            case CallExpr call:
-                foreach (var t in FindTables(call.Target))
-                    yield return t;
-                foreach (var arg in call.Arguments)
-                    foreach (var t in FindTables(arg))
-                        yield return t;
-                break;
-            case BinaryExpr bin:
-                foreach (var t in FindTables(bin.Left))
-                    yield return t;
-                foreach (var t in FindTables(bin.Right))
-                    yield return t;
-                break;
-            case UnaryExpr un:
-                foreach (var t in FindTables(un.Operand))
-                    yield return t;
-                break;
-            case MemberAccessExpr ma:
-                foreach (var t in FindTables(ma.Object))
-                    yield return t;
-                break;
-            case IndexExpr idx:
-                foreach (var t in FindTables(idx.Collection))
-                    yield return t;
-                foreach (var t in FindTables(idx.Index))
-                    yield return t;
-                break;
-            case WithExpr with:
-                foreach (var t in FindTables(with.Base))
-                    yield return t;
-                foreach (var assignment in with.Assignments)
-                    foreach (var t in FindTables(assignment))
-                        yield return t;
-                break;
-            case ConstructExpr cons:
-                foreach (var assign in cons.Assignments)
-                    foreach (var t in FindTables(assign))
-                        yield return t;
-                break;
-            case FieldAssignment fa:
-                foreach (var t in FindTables(fa.Value))
-                    yield return t;
-                break;
-            case IndexedFieldAssignment ifa:
-                foreach (var seg in ifa.Segments)
-                    if (seg.Index is not null)
-                        foreach (var t in FindTables(seg.Index))
-                            yield return t;
-                foreach (var t in FindTables(ifa.Value))
-                    yield return t;
-                break;
-            case ListExpr list:
-                foreach (var el in list.Elements)
-                    foreach (var t in FindTables(el))
-                        yield return t;
-                break;
-            case SomeExpr some:
-                foreach (var t in FindTables(some.Value))
-                    yield return t;
-                break;
-            case RoundedDivisionExpr rd:
-                foreach (var t in FindTables(rd.Left))
-                    yield return t;
-                foreach (var t in FindTables(rd.Right))
-                    yield return t;
-                break;
-            case TableExpr table:
-                yield return table;
-                // A table's result cells can themselves contain tables (e.g. a
-                // nested table in a row result), so keep walking.
-                foreach (var row in table.Rows)
-                {
-                    foreach (var pattern in row.Patterns)
-                        foreach (var t in FindTables(pattern))
-                            yield return t;
-                    foreach (var t in FindTables(row.Result))
-                        yield return t;
-                }
-                break;
-        }
+        if (node is TableExpr table)
+            yield return table;
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            foreach (var t in FindTables(child))
+                yield return t;
     }
 }

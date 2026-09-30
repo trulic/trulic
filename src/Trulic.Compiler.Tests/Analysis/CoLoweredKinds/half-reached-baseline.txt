@@ -44,7 +44,6 @@ IntrinsicCallAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr 
 IntrinsicCallAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 IntrinsicReceiverAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 MemberSurfaceAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
-NumericNarrowingAnalyzer | ExpressionEmitter.EmitCoerced | ListExpr SomeExpr | reaches ListExpr | #970
 OrderabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches BinaryExpr QualifiedIdentifierExpr | #791
 OrderabilityAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #791
 OrderabilityAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #690
@@ -54,6 +53,9 @@ TemporalMemberAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr Qu
 TraitEqualityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
 TraitEqualityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
 TraitEqualityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
+TransitionAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
+TransitionAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
+TransitionAnalyzer | ExpressionEmitter.EmitCoerced | ListExpr SomeExpr | reaches SomeExpr | #690
 TransitionGraphAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
 TransitionGraphAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
 VariantConstructionAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036

@@ -1146,6 +1146,100 @@ public class BindingWalkConvergenceTests
         Assert.Equal(AstWalk.Children(binary).ToList(), AstWalk.EvaluatedChildren(binary).ToList());
     }
 
+    /// <summary>
+    /// Pattern kinds <c>ExpressionEmitter.EmitPattern</c> lowers as a pattern
+    /// that the shared descent <c>PatternSlots.Collect</c> does not enter, each
+    /// with the reason it holds no position to type.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> PatternLeavesTheDescentSkips =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["IdentifierExpr"] = "a binding or a discard: it names a value, it holds no literal",
+            ["QualifiedIdentifierExpr"] = "a variant or constant name: it holds no literal",
+            ["LiteralExpr"] = "the literal itself: each consumer's stopping rule answers it before any descent",
+            ["NoneExpr"] = "a payload-free case: it has no position",
+        };
+
+    /// <summary>
+    /// #683: every pattern kind the EMITTER lowers as a pattern is one the
+    /// shared descent enters, or a leaf listed with a reason. The emitter side
+    /// is read from <c>EmitPattern</c>'s IL and the descent side from
+    /// <c>PatternSlots.Collect</c>'s, so a new case in the emitter fails here
+    /// until the descent names it. TRULIC2101's pre-scan and its report both
+    /// ride that one descent, so they cannot disagree.
+    /// <para>
+    /// The population is the emitter's dispatch, not the parser's. A pattern is
+    /// parsed with the full expression grammar, and a kind <c>EmitPattern</c>
+    /// does not name falls to <c>Emit(pattern)</c>: it lowers as an expression,
+    /// holds no typed pattern position, and needs a probe rather than a case.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryPatternKindTheEmitterLowers_IsDescendedOrALeaf()
+    {
+        var emitted = PatternKindsTheEmitterLowers();
+        var descended = PatternKindsTheDescentEnters();
+
+        // Not vacuous: an IL reader that stopped seeing either switch would
+        // make the containment below pass on nothing.
+        Assert.Contains("SomeExpr", emitted);
+        Assert.Contains("ConstructExpr", emitted);
+        Assert.Contains("CallExpr", descended);
+
+        var undescended = Undescended(emitted, descended, PatternLeavesTheDescentSkips.Keys);
+        Assert.True(undescended.Count == 0,
+            "ExpressionEmitter.EmitPattern lowers these pattern kinds, and PatternSlots.Collect "
+            + "does not enter them, so a literal inside is typed by no rule: "
+            + string.Join(", ", undescended)
+            + ".\nAdd a case to PatternSlots.Collect, or a leaf entry with a reason.");
+
+        var stale = PatternLeavesTheDescentSkips.Keys
+            .Where(k => !emitted.Contains(k) || descended.Contains(k))
+            .ToList();
+        Assert.True(stale.Count == 0,
+            "Leaf entries the emitter no longer dispatches, or the descent now enters: "
+            + string.Join(", ", stale));
+    }
+
+    /// <summary>The comparison above detects drift: the descent as it stood
+    /// before #683 omitted <c>SomeExpr</c>, and the gate names exactly it.</summary>
+    [Fact]
+    public void ThePatternKindGate_NamesAKindTheDescentDropped()
+    {
+        var emitted = PatternKindsTheEmitterLowers();
+        var before683 = PatternKindsTheDescentEnters()
+            .Where(k => k != "SomeExpr")
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.Equal(["SomeExpr"], Undescended(emitted, before683, PatternLeavesTheDescentSkips.Keys));
+    }
+
+    private static HashSet<string> PatternKindsTheEmitterLowers() =>
+        DispatchedTypes(
+                typeof(Trulic.Compiler.CodeGen.ExpressionEmitter).GetMethod(
+                    "EmitPattern", BindingFlags.NonPublic | BindingFlags.Static)
+                ?? throw new InvalidOperationException("ExpressionEmitter.EmitPattern not found."))
+            .Select(t => t.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+    private static HashSet<string> PatternKindsTheDescentEnters() =>
+        DispatchedTypes(
+                typeof(PatternSlots<DeclaredTypeSubject>).GetMethod(
+                    "Collect", BindingFlags.Public | BindingFlags.Static)
+                ?? throw new InvalidOperationException("PatternSlots.Collect not found."))
+            .Select(t => t.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+    private static List<string> Undescended(
+        HashSet<string> emitted, HashSet<string> descended, IEnumerable<string> leaves)
+    {
+        var skipped = leaves.ToHashSet(StringComparer.Ordinal);
+        return emitted
+            .Where(k => !descended.Contains(k) && !skipped.Contains(k))
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
+    }
+
     // ---- Walker method lookup ------------------------------------------------
 
     private static MethodInfo WalkerMethod(string walker) => walker switch

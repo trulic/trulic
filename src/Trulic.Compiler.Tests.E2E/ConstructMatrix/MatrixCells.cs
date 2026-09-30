@@ -328,9 +328,9 @@ internal static class MatrixCells
     // Excluded, with reasons: an ALIAS-typed union subject is deliberately
     // declined (see `TransitionAnalyzer.ResolveSubjectDomain`) and already
     // pinned by `GuardedArm_AliasOfUnionSubject_IsSkipped_WhetherTotalOrNot`;
-    // a lambda-parameter subject is un-typed out of the binder scope by design
-    // and covered by `GuardedArm_LambdaParameterSubject_StaysSilent`. Neither
-    // adds a lowering path this family would exercise.
+    // a match in a lambda body is outside the coverage rules (#610) and
+    // covered by `LambdaParameterSubject_StaysSilent`. Neither adds a lowering
+    // path this family would exercise.
     // ---------------------------------------------------------------------
     private static IEnumerable<MatrixCell> SubjectTyping()
     {

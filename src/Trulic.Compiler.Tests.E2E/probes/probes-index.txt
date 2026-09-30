@@ -79,6 +79,7 @@
 603-call-result-match-subject
 603-let-bound-match-subject
 603-total-call-result-match
+610-a-literal-in-a-lambda-body
 611-arm-reads-only-bound-names
 611-bare-identifier-arm-name-read-in-the-arm
 612-foreign-variant-value-position
@@ -131,8 +132,10 @@
 678-table-cell-literal-typing
 678-table-cell-temporal-literal
 679-alias-typed-subpattern
+680-a-literal-in-a-nested-option-payload
 680-pattern-head-not-the-subject
 680-payload-alias-out-of-scope
+683-a-literal-in-a-some-payload
 688-total-member-pattern-over-scalar
 698-trait-argument-conformance
 704-bare-call-foreign-rejecting-namesake
