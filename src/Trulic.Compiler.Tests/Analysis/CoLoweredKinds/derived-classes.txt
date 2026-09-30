@@ -86,6 +86,7 @@ NumericNarrowingAnalyzer — converged
 OrderabilityAnalyzer — rows: 3
 PropertyVerificationAnalyzer — outside
 RecursionAnalyzer — rows: 1
+RecursiveValueLayoutAnalyzer — outside
 RejectionRowAnalyzer — rows: 1
 ReservedVariantNameAnalyzer — outside
 ScalarArithmeticAnalyzer — converged

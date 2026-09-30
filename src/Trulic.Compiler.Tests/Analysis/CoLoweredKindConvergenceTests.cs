@@ -945,6 +945,8 @@ public class CoLoweredKindConvergenceTests
         {
             ["AliasCycleAnalyzer"] =
                 "walks alias declarations to their base types and looks for a cycle (#968)",
+            ["RecursiveValueLayoutAnalyzer"] =
+                "walks alias declarations and inline container arguments for a storage cycle (#1076)",
             ["CheckLabelAnalyzer"] =
                 "judges a check clause's LABEL, which is a string beside the condition (#210)",
             ["EmitNamespaceCollisionAnalyzer"] =
