@@ -2543,7 +2543,9 @@ internal static class UfcsRewriter
     /// leaf is left alone: a bare name in a field position binds, and a
     /// qualified name lowers as a constant pattern (#688). A field typed
     /// through an alias declines, because a sub-pattern does not unwrap one
-    /// (#679).
+    /// (#679). <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
+    /// leaf slots, not the interior variant nodes this rewrites, and its scope
+    /// condition declines a field union the consumer does not import.
     /// </summary>
     private static AstNode QualifySubPattern(AstNode subPattern, TypeRef? fieldType)
     {

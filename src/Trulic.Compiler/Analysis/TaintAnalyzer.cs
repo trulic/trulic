@@ -733,9 +733,13 @@ public static class TaintAnalyzer
                 break;
 
             case TableExpr table:
+            {
+                var columns = InferTableColumns(table, func, ctx, locals);
                 foreach (var row in table.Rows)
-                    WalkExpression(row.Result, func, ctx, locals, declaredReturnTags, diagnostics);
+                    WalkExpression(row.Result, func, ctx, RowScope(columns, row, ctx, locals),
+                        declaredReturnTags, diagnostics);
                 break;
+            }
 
             case RoundedDivisionExpr div:
                 WalkExpression(div.Left, func, ctx, locals, declaredReturnTags, diagnostics);
@@ -783,6 +787,36 @@ public static class TaintAnalyzer
     {
         var scope = new LocalScope(locals);
         BindArmPattern(arm.Pattern, subject.Tags, subject.DirectTags, subject.TypeName, ctx, scope);
+        return scope;
+    }
+
+    /// <summary>Infer each table column's taint and declared type, once per table.</summary>
+    private static List<MatchSubject> InferTableColumns(
+        TableExpr table,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals) =>
+        table.InputVars
+            .Select(column => new MatchSubject(
+                InferExpressionTags(column, func, ctx, locals),
+                InferDirectTags(column, func, ctx, locals),
+                ResolveSubjectTypeName(column, func, ctx, locals)))
+            .ToList();
+
+    /// <summary>
+    /// A table row's local scope: each column pattern binds that column's
+    /// taint exactly as a match arm binds its subject's. Columns bind left to
+    /// right, so a name repeated across columns takes its last column.
+    /// </summary>
+    private static LocalScope RowScope(
+        List<MatchSubject> columns,
+        TableRow row,
+        TaintContext ctx,
+        LocalScope locals)
+    {
+        var scope = new LocalScope(locals);
+        for (var i = 0; i < row.Patterns.Count && i < columns.Count; i++)
+            BindArmPattern(row.Patterns[i], columns[i].Tags, columns[i].DirectTags, columns[i].TypeName, ctx, scope);
         return scope;
     }
 
@@ -1342,9 +1376,12 @@ public static class TaintAnalyzer
                 break;
 
             case TableExpr table:
+            {
+                var columns = InferTableColumns(table, func, ctx, locals);
                 foreach (var row in table.Rows)
-                    tags.UnionWith(InferExpressionTags(row.Result, func, ctx, locals));
+                    tags.UnionWith(InferExpressionTags(row.Result, func, ctx, RowScope(columns, row, ctx, locals)));
                 break;
+            }
 
             case RoundedDivisionExpr div:
                 tags.UnionWith(InferExpressionTags(div.Left, func, ctx, locals));
