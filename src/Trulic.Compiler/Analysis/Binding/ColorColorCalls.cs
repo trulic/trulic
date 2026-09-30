@@ -34,7 +34,7 @@ internal static class ColorColorCalls
             return StaticMember.Value;
         if (ExpressionEmitter.IntrinsicConstructorNames.Contains((head, member)))
             return StaticMember.Constructor;
-        return analysis.VisibleUnionDeclaresVariant(head, member)
+        return ValueHeadedQualifiedNames.IsColorColorVariant([head, member], headType, analysis)
             ? StaticMember.Variant
             : StaticMember.None;
     }

@@ -20,8 +20,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// (<c>List.Repeat</c>: no value can be named <c>List</c>). The head is a
 /// function parameter in the grid; <see cref="AnotherBinder_IsRefusedToo"/>
 /// holds a lambda parameter and an arm payload for one member (a <c>let</c>
-/// cannot bind a capitalized name). A field read in a transition is not
-/// crossed.
+/// cannot bind a capitalized name), and <see cref="AFieldInATransition_IsRefusedToo"/>
+/// a field read in a transition arrow.
 /// <see cref="ThePopulation_OmitsOnlyTheReservedHead"/> holds that list.
 /// </para>
 /// </summary>
@@ -166,6 +166,45 @@ public sealed class ColorColorCallTests
 
             pure Use({{parameter}}): Integer {
               {{body}}
+            }
+            """, "module Test.Lib\n"));
+        Assert.Equal("TRULIC2129", diagnostic.Code);
+    }
+
+    /// <summary>A field read in a transition arrow, the head the transition
+    /// rewrite keeps static for a variant (#1087).</summary>
+    [Fact]
+    public void AFieldInATransition_IsRefusedToo()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.App
+
+            union Stage {
+              Idle
+              Live(Ok: Boolean)
+            }
+
+            union Mark {
+              Plain
+              Tagged(N: Integer)
+            }
+
+            pure Tagged(m: Mark, n: Integer): Mark {
+              return m;
+            }
+
+            entity Gauge {
+              Id: Integer
+              Stage: Stage
+              Mark: Mark
+              Level: Integer
+
+              transitions on Stage {
+                Go(amount: Integer) {
+                  Idle => Live(Mark == Mark.Tagged(Level))
+                  Live => Live(true)
+                }
+              }
             }
             """, "module Test.Lib\n"));
         Assert.Equal("TRULIC2129", diagnostic.Code);
