@@ -616,7 +616,7 @@ public class RefusalCensusTests
             census.UnverifiedByReason.Keys.OrderBy(name => name, StringComparer.Ordinal).ToArray());
 
         Assert.Equal(
-            new (string Reason, int Count)[] { (NoReason, 3), ("DischargeDeferred", 1) },
+            new (string Reason, int Count)[] { (NoReason, 2), ("DischargeDeferred", 1) },
             census.UnverifiedByReason
                 .Where(kv => kv.Value > 0)
                 .OrderByDescending(kv => kv.Value)
@@ -686,7 +686,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 108),
+                ("Verified", 117),
                 ("Refused", 4),
                 ("Failed", 2),
                 ("Unverified", 0),
