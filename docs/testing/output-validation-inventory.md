@@ -160,8 +160,8 @@ mention in a comment are none of those things.
 
 Every row has to name at least one pin, so a surface cannot be listed as
 validated by nothing, and no row may be shorter than the header, because every
-cell here is read by position. Every test type named anywhere in this file
-resolves to a type the projects compile
+cell here is read by position. Every test type named anywhere in this file,
+outside a link to another repository, resolves to a type the projects compile
 (`CitationIntegrityTests.EveryCitedTestTypeExists`). Extension test-file references
 resolve through `OutputValidationInventoryTests.EveryRow_NamesAPinThatResolves`;
 `OutputValidationInventoryTests.PinResolution_RequiresEveryExtensionReferenceToNameAKnownTest`

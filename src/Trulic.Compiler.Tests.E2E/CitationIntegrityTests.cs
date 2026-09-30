@@ -22,7 +22,8 @@ namespace Trulic.Compiler.Tests.E2E;
 ///
 /// <para>This test closes those two gaps. It reads every comment-bearing file
 /// in the tree — source, probe modules, workflows, project files and Markdown
-/// alike — and collects each token naming a test type and each <c>probes/</c>
+/// alike — and collects each token naming a test type (outside a link to
+/// another repository, see <see cref="ForeignLink"/>) and each <c>probes/</c>
 /// path. It resolves them against what the projects actually compile and what
 /// the corpus actually runs. Those two sets are narrower than the files it
 /// reads, deliberately: see <see cref="CompiledFiles"/>.</para>
@@ -113,12 +114,20 @@ public class CitationIntegrityTests
     }
 
     /// <summary>
-    /// A link to another repository: an external URL, or a Markdown link whose
-    /// target is one, label included. A test-type name there belongs to that
-    /// repository, as a <see cref="ForeignSpecification"/> section does.
+    /// A link to another repository: an external URL, or an inline Markdown
+    /// link whose target is one, label included. A test-type name there belongs
+    /// to that repository, as a <see cref="ForeignSpecification"/> section does.
+    /// A URL of this repository (<c>github.com/trulic/trulic</c>) is not foreign.
+    /// Not covered, so still checked: the part of a URL after a parenthesis,
+    /// and the label of a reference-style link (<c>[label][ref]</c>; its
+    /// <c>[ref]: url</c> line is a bare URL and is skipped).
+    /// <see cref="TheUncoveredLinkForms_AreStillChecked"/> pins both.
     /// </summary>
     private static readonly Regex ForeignLink = new(
-        @"\[[^\]]*\]\(https?://[^)\s]*\)|https?://[^\s)>\]]+", RegexOptions.Compiled);
+        @"\[[^\]]*\]\(" + ForeignUrl + @"[^)\s]*\)|" + ForeignUrl + @"[^\s)>\]]+",
+        RegexOptions.Compiled);
+
+    private const string ForeignUrl = @"https?://(?!(?:www\.)?github\.com/trulic/trulic(?![\w.-]))";
 
     /// <summary>The test-type names <paramref name="text"/> cites, outside a
     /// <see cref="ForeignLink"/>.</summary>
@@ -142,6 +151,31 @@ public class CitationIntegrityTests
             TestTypeCitations(
                 "NoSuchThingTests runs it; [OtherTests](docs/x.md) and "
                 + "[a link](https://example.com/NoSuchThingTests) sit beside it."));
+    }
+
+    /// <summary>A link to this repository is ours, so a name in it is still
+    /// checked.</summary>
+    [Fact]
+    public void ALinkToThisRepository_StillCitesATestType()
+    {
+        Assert.Equal(
+            ["NoSuchThingTests", "NoSuchThingTests"],
+            TestTypeCitations(
+                "[NoSuchThingTests](https://github.com/trulic/trulic/blob/main/NoSuchThingTests.cs)"));
+        Assert.Equal(
+            ["NoSuchThingTests"],
+            TestTypeCitations("See https://github.com/trulic/trulic/tree/main/src/NoSuchThingTests."));
+    }
+
+    [Fact]
+    public void TheUncoveredLinkForms_AreStillChecked()
+    {
+        Assert.Equal(
+            ["NoSuchThingTests"],
+            TestTypeCitations("See https://example.com/a_(b)/NoSuchThingTests.cs."));
+        Assert.Equal(
+            ["NoSuchThingTests"],
+            TestTypeCitations("[NoSuchThingTests][r]\n[r]: https://example.com/OtherTests.cs"));
     }
 
     [Fact]

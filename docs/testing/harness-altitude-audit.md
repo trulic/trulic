@@ -182,8 +182,8 @@ helper the remediation guidance asks for cannot arrive unseen. The references
 themselves are read through the facade's own name and through any file-local
 `using` alias of it, so an aliased receiver is not an escape. Each extractor
 asserts a floor, because a walk that quietly stops matching would turn this gate
-green over an empty population. Every test type named anywhere in this file
-resolves to a type the projects compile
+green over an empty population. Every test type named anywhere in this file,
+outside a link to another repository, resolves to a type the projects compile
 (`CitationIntegrityTests.EveryCitedTestTypeExists`).
 
 **Cited, not gated.** The failure mode, the analysis-gate reasoning and the
