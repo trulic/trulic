@@ -72,7 +72,6 @@ public class GateProvenanceAuditTests
         "ScalarArithmeticGridTests",
         "TargetTypeResolutionMatrixTests",
         "TemporalArithmeticGridTests",
-        "TransitionFieldPathTests",
         "VariantOwnershipRatchetTests",
         "WorkflowCrashDumpTests",
         "ZoneSurfaceRefusalTests",
@@ -83,7 +82,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "81e52d0ea76bf762894311e44f81ea0ef252b746079e74dc3de1b19c9d82a15a";
+        "11c51dc5e5bcd20a12360c5f2cba3e8f335f5f776f8594e6a74b2735ae5a02ab";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -332,8 +331,8 @@ public class GateProvenanceAuditTests
             [GateProvenance.NoClaim] = 69,
             [GateProvenance.Derived] = 36,
             [GateProvenance.Closed] = 20,
-            [GateProvenance.StatedUnowned] = 15,
-            [GateProvenance.Unowned] = 28,
+            [GateProvenance.StatedUnowned] = 16,
+            [GateProvenance.Unowned] = 27,
         };
 
         var actual = new SortedDictionary<GateProvenance, int>();

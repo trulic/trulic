@@ -1,0 +1,22 @@
+module Probe.BareIdentifierArmNameReadInTheArm
+
+// Trulic has no identifier binding pattern (§4.7.6): a bare identifier arm is
+// a variant reference and binds nothing. The undefined-reference rule bound
+// the name into the arm scope anyway, so the guard and the body below read a
+// name nothing declares, `compile check` passed, and the host reported CS0103.
+// TRULIC2002 now reports each read at its source position.
+//
+// The PATTERN itself, over a subject that declares no variants, is #674: it
+// stays unrefused, and an arm that never reads its name still reaches the
+// host.
+
+pure Positive(n: Integer): Integer
+  verify "the guard and the body read the pattern name" {
+    (1) == 1
+  }
+{
+  return match n {
+    m when m > 0 => m
+    _ => 0
+  };
+}

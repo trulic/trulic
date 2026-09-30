@@ -382,7 +382,7 @@ public class ConjectureSamplerMatchTests : IDisposable
               }
             {
               return match n {
-                m when m > 0 => 1
+                m when n > 0 => 1
                 _ => 0
               };
             }
@@ -390,6 +390,9 @@ public class ConjectureSamplerMatchTests : IDisposable
 
         // The analysis half is silent on this one, which is what makes it a
         // drive of the pipeline half rather than a repeat of the case above.
+        // The guard reads the subject, not `m`: a bare identifier arm binds
+        // nothing, so a read of `m` is TRULIC2002 (#611). The pattern itself
+        // still reaches the host unrefused (#674).
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(GuardedBareIdentifierArm)]).Diagnostics);
 
         var rejected = Assert.ThrowsAny<Xunit.Sdk.XunitException>(

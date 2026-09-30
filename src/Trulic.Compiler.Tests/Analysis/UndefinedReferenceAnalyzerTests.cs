@@ -491,6 +491,91 @@ public class UndefinedReferenceAnalyzerTests
         Assert.Equal(39, error.Location.Column);
     }
 
+    /// <summary>
+    /// Trulic has no identifier binding pattern (§4.7.6): a bare identifier arm
+    /// is a variant, and <see cref="Trulic.Compiler.Analysis.Binding.ExpressionTypes.ArmBoundNames"/>
+    /// binds nothing for it. A guard or body that reads the name reads nothing,
+    /// and without this report it reaches the host as CS0103 (#611). Each
+    /// reference reports, in the guard and in the body.
+    /// </summary>
+    [Theory]
+    [InlineData("m", "n: Integer", "n", "m when m > 0 => m\n    _ => 0", "5:12 5:21")]
+    [InlineData("other", "s: Shape", "s", "Point => 0\n    other when other == other => 1\n    _ => 0", "6:16 6:25")]
+    [InlineData("blk", "s: Shape", "s", "Point => 0\n    blk => {\n      return blk;\n    }", "7:14")]
+    public void BareIdentifierArmPattern_DoesNotBind_ReferencesProduceTRULIC2002(
+        string name, string parameter, string subject, string arms, string positions)
+    {
+        var diags = Analyze($$"""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Point }
+            pure A({{parameter}}): Integer {
+              return match {{subject}} {
+                {{arms}}
+              };
+            }
+            """);
+
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.UndefinedSymbol).ToList();
+        Assert.All(errors, e => Assert.StartsWith($"Value '{name}' is not defined", e.Message, StringComparison.Ordinal));
+        Assert.Equal(
+            positions,
+            string.Join(" ", errors
+                .OrderBy(e => e.Location.Line).ThenBy(e => e.Location.Column)
+                .Select(e => $"{e.Location.Line}:{e.Location.Column}")));
+    }
+
+    /// <summary>
+    /// The silence side of the same fix. A bare variant arm, a destructured
+    /// payload in either spelling, and nested payload positions all keep the
+    /// names they bind, and the body reads only real names.
+    /// </summary>
+    [Theory]
+    [InlineData("a bare variant arm reading the subject", "Point => s\n    Circle(r) => s")]
+    [InlineData("a positional payload", "Circle(r) when r > 0 => Shape.Circle(r)\n    _ => s")]
+    [InlineData("a named-record payload", "Circle { Radius: r } => Shape.Circle(r)\n    _ => s")]
+    [InlineData("a union-qualified bare variant", "Shape.Point => s\n    _ => s")]
+    public void BareVariantAndPayloadBindings_StayBound_NoDiagnostic(string form, string arms)
+    {
+        Assert.NotEmpty(form);
+        var diags = Analyze($$"""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Point }
+            pure A(s: Shape): Shape {
+              return match s {
+                {{arms}}
+              };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    /// <summary>
+    /// Nested patterns: a payload position binds its identifier at any depth, in
+    /// both spellings and through <c>Some</c>, while a bare nullary variant at
+    /// the top of the arm still binds nothing.
+    /// </summary>
+    [Fact]
+    public void NestedPayloadBindings_StayBound_TopLevelBareIdentifierDoesNot()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Box { Full(X: Integer), Empty }
+            union Holder { Holds(Slot: Box), Maybe(Slot: Option<Box>), Nothing }
+            pure A(h: Holder): Integer {
+              return match h {
+                Holds(Full(r)) => r
+                Holds { Slot: Full { X: q } } => q
+                Maybe(Some(Full(p))) => p
+                Nothing => 0
+                stray => stray
+              };
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal("Value 'stray' is not defined", error.Message);
+        Assert.Equal((10, 14), (error.Location.Line, error.Location.Column));
+    }
+
     [Fact]
     public void CapabilityReference_InContextualFunction_NoDiagnostic()
     {

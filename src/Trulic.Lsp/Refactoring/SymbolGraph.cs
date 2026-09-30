@@ -71,6 +71,7 @@ public sealed class SymbolGraph
             .Where(document => document.Module is not null)
             .ToList();
         var modules = documents.Select(document => document.Module!).ToList();
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
 
         foreach (var document in documents)
         {
@@ -80,8 +81,11 @@ public sealed class SymbolGraph
             if (table is null)
                 continue;
 
+            var analysis = ModuleAnalysis.Build(module, modules);
             var walker = new DocumentSymbolWalker(
-                document.Uri, module, table, tokens, ModuleAnalysis.Build(module, modules));
+                document.Uri, module, table, tokens, analysis,
+                ForeignVariantPatternAnalyzer.SubjectUnions(module, table, modules, analysis),
+                moduleLookup);
             walker.Walk(definitions, references);
         }
 
@@ -146,6 +150,8 @@ internal sealed class DocumentSymbolWalker
     private readonly SymbolTable _table;
     private readonly IReadOnlyList<Token> _tokens;
     private readonly ModuleAnalysis _analysis;
+    private readonly IReadOnlyDictionary<AstNode, VariantDomain> _subjectUnions;
+    private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
 
     private List<SymbolDefinition> _definitions = null!;
     private List<SymbolReference> _references = null!;
@@ -170,13 +176,17 @@ internal sealed class DocumentSymbolWalker
         ModuleDecl module,
         SymbolTable table,
         IReadOnlyList<Token> tokens,
-        ModuleAnalysis analysis)
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<AstNode, VariantDomain> subjectUnions,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
         _uri = uri;
         _module = module;
         _table = table;
         _tokens = tokens;
         _analysis = analysis;
+        _subjectUnions = subjectUnions;
+        _moduleLookup = moduleLookup;
     }
 
     public void Walk(List<SymbolDefinition> definitions, List<SymbolReference> references)
@@ -473,7 +483,9 @@ internal sealed class DocumentSymbolWalker
                 foreach (var arrow in entry.Arrows)
                 {
                     WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);
-                    WalkPattern(arrow.TargetVariant, unionTypeName);
+                    WalkPattern(
+                        arrow.TargetVariant,
+                        name => unionTypeName is null ? null : VariantKeyOf(unionTypeName, name));
 
                     foreach (var check in arrow.Checks)
                         WalkCheck(check);
@@ -748,8 +760,11 @@ internal sealed class DocumentSymbolWalker
                 }
                 foreach (var row in table.Rows)
                 {
-                    foreach (var pattern in row.Patterns)
-                        WalkPattern(pattern, subjectTypeName: null);
+                    for (var i = 0; i < row.Patterns.Count; i++)
+                    {
+                        var column = i < table.InputVars.Count ? table.InputVars[i] : null;
+                        WalkPattern(row.Patterns[i], name => SubjectVariantKey(column, name));
+                    }
                     WalkExpr(row.Result);
                 }
                 break;
@@ -1110,7 +1125,7 @@ internal sealed class DocumentSymbolWalker
             // Pattern variables (e.g. Cancelled(reason)) bind locals for the arm body
             var patternLocals = CollectPatternLocals(arm.Pattern, subjectType);
 
-            WalkPattern(arm.Pattern, subjectType);
+            WalkPattern(arm.Pattern, name => SubjectVariantKey(match.Subject, name));
 
             WithLocals(_containerFunction, patternLocals, () =>
             {
@@ -1121,7 +1136,42 @@ internal sealed class DocumentSymbolWalker
         }
     }
 
-    private void WalkPattern(AstNode pattern, string? subjectTypeName)
+    /// <summary>
+    /// The variant a bare pattern names over <paramref name="subject"/>. The
+    /// union the binder types the subject to answers first: it is the reading
+    /// TRULIC2098 and TRULIC2100 use, and it follows alias chains to a hidden
+    /// base. Where the binder has no union, as for a <c>conjecture</c> row that
+    /// reads an unquantified parameter, the subject's declared union answers.
+    /// Otherwise the pattern references nothing: a workspace name search could
+    /// attach it to an unrelated declaration (#611).
+    /// </summary>
+    private SymbolKey? SubjectVariantKey(AstNode? subject, string name)
+    {
+        if (subject is null)
+            return null;
+        if (!_subjectUnions.TryGetValue(subject, out var union))
+            return InferType(subject) is { } declared ? VariantKeyOf(declared, name) : null;
+        return union.DeclaringModule is { } module && DeclaredInSource(module, union.Name, name)
+            ? new SymbolKey(SymbolKind.Variant, module, union.Name, name)
+            : null;
+    }
+
+    /// <summary>
+    /// Whether the author wrote <paramref name="variant"/> in the declaration of
+    /// <paramref name="union"/>. An injected variant (<c>InvalidState</c>,
+    /// <c>Unexpected</c>) and a built-in union have no source span, so rename
+    /// has nothing to rewrite for them.
+    /// </summary>
+    private bool DeclaredInSource(string module, string union, string variant) =>
+        _moduleLookup.TryGetValue(module, out var declaring)
+        && declaring.Declarations.Any(declaration => declaration switch
+        {
+            UnionDecl u when u.Name == union => u.Variants.Any(v => v.Name == variant),
+            ErrorDecl e when e.Name == union => e.Variants.Any(v => v.Name == variant),
+            _ => false,
+        });
+
+    private void WalkPattern(AstNode pattern, Func<string, SymbolKey?> variantOf)
     {
         var wasInPattern = _inPattern;
         _inPattern = true;
@@ -1129,18 +1179,13 @@ internal sealed class DocumentSymbolWalker
         switch (pattern)
         {
             case IdentifierExpr id when id.Name != "_":
-                // Resolve against the subject's type when it's a known union;
-                // otherwise (unknown/unresolvable subject) fall back to a
-                // workspace-unique variant name search
-                var variantKey = (subjectTypeName is not null ? VariantKeyOf(subjectTypeName, id.Name) : null)
-                    ?? FindUniqueVariant(id.Name);
+                var variantKey = variantOf(id.Name);
                 if (variantKey is not null)
                     AddRefAt(variantKey, id.Location, id.Name, UsageKind.InPattern);
                 break;
 
             case CallExpr { Target: IdentifierExpr targetId } call:
-                var ctorKey = (subjectTypeName is not null ? VariantKeyOf(subjectTypeName, targetId.Name) : null)
-                    ?? FindUniqueVariant(targetId.Name);
+                var ctorKey = variantOf(targetId.Name);
                 if (ctorKey is not null)
                     AddRefAt(ctorKey, targetId.Location, targetId.Name, UsageKind.InPattern);
                 // Pattern args are bindings, not references — handled by CollectPatternLocals
@@ -1530,32 +1575,6 @@ internal sealed class DocumentSymbolWalker
             return null;
 
         return new SymbolKey(SymbolKind.Field, entry!.ModuleName, entry.Name, fieldName);
-    }
-
-    /// <summary>
-    /// Binds a bare variant pattern when the match subject's type is unknown:
-    /// only when exactly one union/error in scope declares that variant name.
-    /// </summary>
-    private SymbolKey? FindUniqueVariant(string variantName)
-    {
-        SymbolKey? found = null;
-        foreach (var entry in _table.AllTypes)
-        {
-            var variants = entry.Declaration switch
-            {
-                UnionDecl union => union.Variants,
-                ErrorDecl error => error.Variants,
-                _ => null,
-            };
-            if (variants is null || variants.All(v => v.Name != variantName))
-                continue;
-
-            if (found is not null)
-                return null; // Ambiguous
-
-            found = new SymbolKey(SymbolKind.Variant, entry.ModuleName, entry.Name, variantName);
-        }
-        return found;
     }
 
     // -------------------------------------------------------------------------
