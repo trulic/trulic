@@ -154,9 +154,13 @@ With no value binding, the head may resolve to a local or imported declaration.
 A call on a qualified name must name something. When the head is a value, the
 last segment is a member call. A name that is not an intrinsic, a function, or a
 variant of the value's own type (the Color Color form) is `TRULIC2002`. A
-function that takes the value first claims the call before the static reading
-does, so `Bytes.FromHex(…)` over `Bytes: Bytes` calls a user function
-`FromHex(b: Bytes, …)` when one is visible. When the head is a module qualifier
+Color Color call can have two readings: a static member of the value's type (a
+built-in constructor or value, or a variant of its union) and a visible
+function that takes the value first, at any argument count. Analysis picks
+neither and refuses the call with **`TRULIC2129`**: `Bytes.FromHex("00ff")` over
+`Bytes: Bytes` with a visible `FromHex(b: Bytes, s: String)`. Write
+`FromHex(Bytes, "00ff")` to call the function, or rename the value to read the
+member. When the head is a module qualifier
 (an import spelling or the module's own path), the one name after it must be a
 function that the import admits, or `TRULIC2002` refuses the call. A variant
 there is written after its union (`Status.Ready(n)`). A call to a declared

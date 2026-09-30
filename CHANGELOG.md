@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A call on a Color Color value with two readings is refused (`TRULIC2129`, #1088).** `Bytes.FromHex("00ff")` over `Bytes: Bytes` called a visible `FromHex(b: Bytes, s: String)` without a diagnostic. A call that both a static member of the value's type and a function taking the value first answer now gets `TRULIC2129`. **Breaking:** write `FromHex(Bytes, "00ff")` for the function, or rename the value.
 - **`compile verify` discharges proofs, conjectures and module VCs on a bounded SMT pool (#1014).** The CLI defaults to the available processor count; `verify.maxParallelSmt` overrides it. The LSP keeps its conservative default; see [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md#worker-pool--min8-processorcount---1-configurable-single-pool). Cache reads and write-back stay on the coordinating thread. Verdicts, states and result order stay the same; see `Examples_Corpus_ParallelDischarge_MatchesSequential_OrderAndVerdicts`.
 - **`compile mutate` accepts `--max-parallel <N>` (#1014).** The runner already bounded variant work by `ProcessorCount` with no CLI knob. The new option pins the bound; result order does not change. The default stays `ProcessorCount`.
 - **The member surface is closed (`TRULIC2123`, #739).** Member access now

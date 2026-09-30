@@ -196,7 +196,9 @@ public static class UndefinedReferenceAnalyzer
     ///   as <see cref="CheckMemberCall"/> judges one. A value of the built-in
     ///   type named like it keeps the static reading
     ///   (<see cref="Binding.BuiltInHeadedQualifiedNames"/>), and so does a
-    ///   value whose declared type declares a variant of that name. A
+    ///   value whose declared type declares a variant of that name. When a
+    ///   function that takes the value first answers such a call too
+    ///   (<see cref="Binding.ColorColorCalls"/>), <c>TRULIC2129</c> refuses it. A
     ///   transition entry parameter that TRULIC2104 reports
     ///   (<see cref="TransitionAnalyzer.CapturingParameters(ModuleDecl)"/>) is
     ///   that rule's alone. Any other value that shadows a union is refused
@@ -228,6 +230,13 @@ public static class UndefinedReferenceAnalyzer
             var member = target.Parts[^1];
             if (site.Binders.Contains(head))
             {
+                var reading = Binding.ColorColorCalls.TwoReadings(
+                    target, site.Types.TryGetValue(head, out var headType) ? headType : null, analysis);
+                if (reading != Binding.ColorColorCalls.StaticMember.None)
+                {
+                    context.Diagnostics.Add(TwoReadings(target, reading, ((CallExpr)site.Node).Arguments.Count));
+                    continue;
+                }
                 var typed = site.Scope.TryGetValue(head, out var type);
                 if (builtInHeads.Contains(new(target.Location, target.End, head))
                     || typed && analysis.VisibleUnionDeclaresVariant(type!, member)
@@ -253,6 +262,26 @@ public static class UndefinedReferenceAnalyzer
                 DiagnosticSeverity.Error,
                 target.Location));
         }
+    }
+
+    private static Diagnostic TwoReadings(
+        QualifiedIdentifierExpr target, Binding.ColorColorCalls.StaticMember reading, int written)
+    {
+        var (head, member) = (target.Parts[0], target.Parts[1]);
+        var staticReading = reading switch
+        {
+            Binding.ColorColorCalls.StaticMember.Constructor => $"the built-in constructor '{head}.{member}'",
+            Binding.ColorColorCalls.StaticMember.Value => $"the built-in value '{head}.{member}'",
+            _ => $"the variant '{member}' of '{head}'",
+        };
+        var arguments = written == 0 ? head : $"{head}, …";
+        return new Diagnostic(
+            DiagnosticCodes.ColorColorCallAmbiguity,
+            $"'{head}.{member}' has two readings: {staticReading}, and the function '{member}' "
+                + $"called with the value '{head}' first. Write '{member}({arguments})' to call the "
+                + "function, or rename the value to read the type's member.",
+            DiagnosticSeverity.Error,
+            target.Location);
     }
 
     private sealed record Context(

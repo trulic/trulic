@@ -1,0 +1,242 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// A call on a Color Color value (<c>Bytes: Bytes</c>) that both a static
+/// member of the value's type and a user function taking the value first
+/// answer is refused with <c>TRULIC2129</c> (#1088). The fire half is a grid:
+/// static member kind (built-in constructor, built-in value, union variant)
+/// × function source (local, imported) × argument count (the function's, or
+/// another). The built-in members are read from the tables the emitter
+/// lowers; the variants from a local and an imported union.
+/// <c>ColorColorCallE2ETests</c> holds the silence half, emitted and run.
+/// <para>
+/// Omitted cells: a local union with an imported function (the imported
+/// module cannot name the consumer's union), and a head the lexer reserves
+/// (<c>List.Repeat</c>: no value can be named <c>List</c>). The head is a
+/// function parameter in the grid; <see cref="AnotherBinder_IsRefusedToo"/>
+/// holds a lambda parameter and an arm payload for one member (a <c>let</c>
+/// cannot bind a capitalized name). A field read in a transition is not
+/// crossed.
+/// <see cref="ThePopulation_OmitsOnlyTheReservedHead"/> holds that list.
+/// </para>
+/// </summary>
+public sealed class ColorColorCallTests
+{
+    public sealed record Cell(
+        string Head, string Member, string Kind, int Written, bool Imported,
+        bool CountAgrees, string Union)
+    {
+        public override string ToString() =>
+            $"{Head}.{Member}({Written}) {Kind} {(Imported ? "imported" : "local")} fn "
+            + (CountAgrees ? "same count" : "another count");
+    }
+
+    /// <summary>The built-in static members, read from the lowering tables
+    /// and the surface table.</summary>
+    private static IEnumerable<(string Head, string Member, string Kind, int Written)> BuiltInMembers()
+    {
+        // The count the constructor lowers at where the surface table names one.
+        // The rule does not read the count, so one argument serves elsewhere.
+        foreach (var (head, member) in ExpressionEmitter.IntrinsicConstructorNames)
+            yield return (head, member, "constructor", BuiltInConstructors.Named(head, member)?.Arity ?? 1);
+        foreach (var (head, member) in ExpressionEmitter.IntrinsicValueNames)
+            yield return (head, member, "value", 0);
+        foreach (var owner in BuiltInConstructors.All)
+        foreach (var value in owner.Constructors.Where(c => c.IsValue))
+            yield return (owner.Name, value.Name, "value", 0);
+    }
+
+    private static readonly HashSet<string> Keywords = [.. Token.Keywords.Keys];
+
+    private static IEnumerable<Cell> Cells()
+    {
+        foreach (var imported in new[] { false, true })
+        foreach (var agrees in new[] { true, false })
+        {
+            foreach (var (head, member, kind, written) in BuiltInMembers().Distinct()
+                         .Where(m => !Keywords.Contains(m.Head)))
+                yield return new Cell(head, member, kind, written, imported, agrees, "");
+            // A variant with a payload and a nullary one, of an imported union.
+            yield return new Cell("Status", "Ready", "variant", 1, imported, agrees, "imported");
+            yield return new Cell("Status", "Draft", "variant", 0, imported, agrees, "imported");
+            if (imported) continue;
+            yield return new Cell("Tier", "Gold", "variant", 1, imported, agrees, "local");
+            yield return new Cell("Tier", "Basic", "variant", 0, imported, agrees, "local");
+        }
+    }
+
+    public static TheoryData<Cell> FireCells() => [.. Cells()];
+
+    [Fact]
+    public void ThePopulation_OmitsOnlyTheReservedHead()
+    {
+        var builtIns = BuiltInMembers().Distinct().ToList();
+        Assert.Equal(["List.Repeat"],
+            builtIns.Where(m => Keywords.Contains(m.Head)).Select(m => $"{m.Head}.{m.Member}"));
+        var cells = Cells().ToList();
+        Assert.Equal(4 * (builtIns.Count - 1) + 4 * 2 + 2 * 2, cells.Count);
+        Assert.Equal(["constructor", "value", "variant"], cells.Select(c => c.Kind).Distinct().Order());
+    }
+
+    [Theory]
+    [MemberData(nameof(FireCells))]
+    public void ACallBothReadingsAnswer_IsRefusedOnce(Cell cell)
+    {
+        var (app, lib) = Program(cell);
+        var diagnostics = Errors(app, lib);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("TRULIC2129", diagnostic.Code);
+        Assert.Equal(CallLine, diagnostic.Location.Line);
+        var reading = cell.Kind switch
+        {
+            "constructor" => $"the built-in constructor '{cell.Head}.{cell.Member}'",
+            "value" => $"the built-in value '{cell.Head}.{cell.Member}'",
+            _ => $"the variant '{cell.Member}' of '{cell.Head}'",
+        };
+        var arguments = cell.Written == 0 ? cell.Head : $"{cell.Head}, …";
+        Assert.Equal(
+            $"'{cell.Head}.{cell.Member}' has two readings: {reading}, and the function "
+                + $"'{cell.Member}' called with the value '{cell.Head}' first. Write "
+                + $"'{cell.Member}({arguments})' to call the function, or rename the value to "
+                + "read the type's member.",
+            diagnostic.Message);
+    }
+
+    private const int CallLine = 6;
+
+    private static (string App, string Lib) Program(Cell cell)
+    {
+        var extra = cell.Written + (cell.CountAgrees ? 0 : 1);
+        var parameters = string.Concat(Enumerable.Range(0, extra).Select(i => $", a{i}: String"));
+        var function = $$"""
+            pure {{cell.Member}}(v: {{cell.Head}}{{parameters}}): Integer {
+              return 1;
+            }
+
+            """;
+        var arguments = string.Join(", ", Enumerable.Range(0, cell.Written).Select(_ => "\"00\""));
+        const string tier = """
+            union Tier {
+              Basic
+              Gold(N: String)
+            }
+
+            """;
+        var app = $$"""
+            module Test.App
+
+            import Test.Lib
+
+            pure Use({{cell.Head}}: {{cell.Head}}): Integer {
+              return {{cell.Head}}.{{cell.Member}}({{arguments}});
+            }
+
+            {{(cell.Union == "local" ? tier : "")}}{{(cell.Imported ? "" : function)}}
+            """;
+        var lib = $$"""
+            module Test.Lib
+
+            union Status {
+              Draft
+              Ready(N: String)
+            }
+
+            {{(cell.Imported ? function : "")}}
+            """;
+        return (app, lib);
+    }
+
+    [Theory]
+    [InlineData("return xs.map(Bytes => Bytes.FromHex(\"00\")).length;", "xs: List<Bytes>")]
+    [InlineData("return match o {\n    Some(Bytes) => Bytes.FromHex(\"00\")\n    None => 0\n  };", "o: Option<Bytes>")]
+    public void AnotherBinder_IsRefusedToo(string body, string parameter)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.App
+
+            pure FromHex(v: Bytes, s: String): Integer {
+              return 1;
+            }
+
+            pure Use({{parameter}}): Integer {
+              {{body}}
+            }
+            """, "module Test.Lib\n"));
+        Assert.Equal("TRULIC2129", diagnostic.Code);
+    }
+
+    /// <summary>
+    /// Before this rule, the count decided a function of another count
+    /// (TRULIC2128). One cause gets one report, whatever the count.
+    /// </summary>
+    [Fact]
+    public void AFunctionOfAnotherCount_GetsTheAmbiguityAlone()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.App
+
+            import Test.Lib
+
+            pure Use(Bytes: Bytes): Integer {
+              return Bytes.FromHex("00ff");
+            }
+
+            pure FromHex(b: Bytes, x: Integer, y: Integer): Integer {
+              return x + y;
+            }
+            """, "module Test.Lib\n"));
+        Assert.Equal("TRULIC2129", diagnostic.Code);
+    }
+
+    /// <summary>
+    /// Silence at analysis. Each program is also emitted and run in
+    /// <c>ColorColorCallE2ETests</c>.
+    /// </summary>
+    [Theory]
+    // No competing function.
+    [InlineData("Bytes: Bytes", "Bytes.FromHex(\"00ff\").length", "")]
+    // A value that is not Color Color, with a user function (UFCS).
+    [InlineData("Blobby: Bytes", "Blobby.FromHex(\"00ff\")",
+        "pure FromHex(b: Bytes, s: String): Integer {\n  return 1;\n}\n")]
+    // The bare call.
+    [InlineData("Bytes: Bytes", "FromHex(Bytes, \"00ff\")",
+        "pure FromHex(b: Bytes, s: String): Integer {\n  return 1;\n}\n")]
+    // A function whose first parameter takes another type.
+    [InlineData("Bytes: Bytes", "Bytes.FromHex(\"00ff\").length",
+        "pure FromHex(s: String): Integer {\n  return 1;\n}\n")]
+    public void OneReadingOnly_IsSilent(string parameter, string expression, string function)
+    {
+        Assert.Empty(Errors($$"""
+            module Test.App
+
+            import Test.Lib
+
+            pure Use({{parameter}}): Integer {
+              return {{expression}};
+            }
+
+            {{function}}
+            """, "module Test.Lib\n"));
+    }
+
+    /// <summary>No severity knob picks a reading. Pinned through the
+    /// dogfooded policy, which places a code in its band by range.</summary>
+    [Fact]
+    public void TheRefusal_IsNonOverridable()
+    {
+        Assert.False(Trulic.Compiler.Config.ConfigSeverityPolicy
+            .ConfigSeverityPolicyFunctions.IsOverridable(2, DiagnosticCodes.ColorColorCallAmbiguity));
+        Assert.StartsWith("TRULIC2", DiagnosticCodes.ColorColorCallAmbiguity, StringComparison.Ordinal);
+    }
+
+    private static List<Diagnostic> Errors(string app, string lib) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(app), TrulicParser.Parse(lib)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3001")
+            .ToList();
+}

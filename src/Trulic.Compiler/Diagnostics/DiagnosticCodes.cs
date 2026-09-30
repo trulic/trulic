@@ -1668,6 +1668,15 @@ public static class DiagnosticCodes
     /// </summary>
     public const string FunctionCallArity = "TRULIC2128";
 
+    /// <summary>
+    /// A call on a Color Color value (<c>Bytes: Bytes</c>) has two readings: a
+    /// static member of the value's type and a function that takes the value
+    /// first (#1088). <see cref="Analysis.Binding.ColorColorCalls"/> owns the
+    /// answer. Hard error, band-2 non-overridable: no severity knob picks a
+    /// reading.
+    /// </summary>
+    public const string ColorColorCallAmbiguity = "TRULIC2129";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

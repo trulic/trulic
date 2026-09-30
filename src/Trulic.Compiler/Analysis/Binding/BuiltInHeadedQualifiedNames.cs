@@ -8,9 +8,10 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// and no function claims the spelling (#706, #976).
 /// <para>
 /// A match-arm pattern is no <see cref="BoundSites"/> site, so a path in one
-/// takes the enclosing site's answer. The UFCS rewrite runs before this
-/// answer is read: a user function that takes the value first claims a call
-/// written on it, Color Color or not (#1036 U1).
+/// takes the enclosing site's answer. A call target that
+/// <see cref="ColorColorCalls.TwoReadings"/> answers is not a site: a
+/// function that takes the value first answers it too, and
+/// <c>TRULIC2129</c> refuses it (#1088).
 /// </para>
 /// </summary>
 internal static class BuiltInHeadedQualifiedNames
@@ -50,7 +51,15 @@ internal static class BuiltInHeadedQualifiedNames
         }
 
         foreach (var child in AstWalk.Children(node))
+        {
+            if (node is CallExpr { Target: QualifiedIdentifierExpr target } && ReferenceEquals(child, target)
+                && ColorColorCalls.TwoReadings(
+                    target,
+                    enclosing.Types.TryGetValue(target.Parts[0], out var headType) ? headType : null,
+                    analysis) != ColorColorCalls.StaticMember.None)
+                continue;
             Walk(child, enclosing, byNode, analysis, sites);
+        }
     }
 
     private static bool HeadIsTheBuiltIn(

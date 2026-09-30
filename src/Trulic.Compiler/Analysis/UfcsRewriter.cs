@@ -1383,7 +1383,14 @@ internal static class UfcsRewriter
                 // DEPTH is an axis of this rewrite; the receiver-type guard in
                 // TryRewriteUfcsCall is what separates a value path from a module
                 // or type qualifier, and it does that at any length.
-                if (target is QualifiedIdentifierExpr { Parts.Count: >= 2 } qualifiedTarget)
+                // A call on a Color Color value that a static member also
+                // answers keeps its written spelling; TRULIC2129 refuses it.
+                if (target is QualifiedIdentifierExpr { Parts.Count: >= 2 } qualifiedTarget
+                    && (_moduleAnalysis is null
+                        || ColorColorCalls.TwoReadings(
+                            qualifiedTarget,
+                            scope.TryGetValue(qualifiedTarget.Parts[0], out var headType) ? headType : null,
+                            _moduleAnalysis) == ColorColorCalls.StaticMember.None))
                 {
                     // The receiver is TYPED from the raw identifier path — scope is
                     // keyed by the source name — but EMITTED through the

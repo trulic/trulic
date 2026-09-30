@@ -2382,6 +2382,12 @@ public static class ExpressionEmitter
     internal static string? IntrinsicValueDenotes(string head, string member) =>
         IntrinsicValues.TryGetValue((head, member), out var denotes) ? denotes : null;
 
+    /// <summary>The <c>(head, member)</c> pairs <see cref="IntrinsicValues"/>
+    /// lowers, read from the table itself, as
+    /// <see cref="IntrinsicConstructorNames"/> is.</summary>
+    internal static IReadOnlyCollection<(string Head, string Member)> IntrinsicValueNames { get; } =
+        new ReadOnlyCollection<(string, string)>([.. IntrinsicValues.Keys]);
+
     /// <summary>
     /// The built-in scalar a call of <c>head.member</c> with
     /// <paramref name="arguments"/> arguments is a value of, or null when this

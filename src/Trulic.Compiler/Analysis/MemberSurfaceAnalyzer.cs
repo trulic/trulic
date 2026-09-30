@@ -177,6 +177,14 @@ internal static class MemberSurfaceAnalyzer
             {
                 var member = path.Parts[^1];
                 if (IntrinsicMemberCalls.IsReserved(member)) return null;
+                // A Color Color value keeps the static reading; a function that
+                // answers the call too is TRULIC2129's.
+                if (count == 2
+                    && ColorColorCalls.StaticReading(
+                        path.Parts[0], member,
+                        site.Scope.TryGetValue(path.Parts[0], out var headType) ? headType : null,
+                        analysis) != ColorColorCalls.StaticMember.None)
+                    return null;
                 var function = symbols.ResolveFunction(member)?.Declaration as FunctionDecl;
                 if (function is null) return null;
                 var receiverPath = count == 2

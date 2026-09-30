@@ -619,6 +619,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "named fixtures, one per call form and Color Color head; each runs its verify "
                 + "rows and asserts the exact row count"),
+            ["ColorColorCallE2ETests"] = new(
+                NoClaim, "",
+                "named fixtures, one per reading that answers a Color Color call alone; each "
+                + "runs its verify rows and asserts the exact row count"),
             ["BytesValueSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over named fixtures; each mutates a host array after "

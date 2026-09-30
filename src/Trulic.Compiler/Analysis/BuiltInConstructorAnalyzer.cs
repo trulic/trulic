@@ -112,14 +112,24 @@ public static class BuiltInConstructorAnalyzer
         var boundAt = new Dictionary<AstNode, bool>(ByReference.Instance);
         // A value of the built-in type keeps the static reading (Color Color),
         // which is the reading the emitter lowers.
+        // A call with two readings is TRULIC2129's alone.
+        var twoReadings = new HashSet<AstNode>(ByReference.Instance);
         foreach (var site in sites)
+        {
             boundAt[site.Node] = site.Binders.Contains(owner.Name)
                 && !(site.Scope.TryGetValue(owner.Name, out var type) && type == owner.Name);
+            if (site.Node is CallExpr { Target: QualifiedIdentifierExpr target } call
+                && ColorColorCalls.TwoReadings(
+                    target, site.Types.TryGetValue(owner.Name, out var headType) ? headType : null,
+                    analysis) != ColorColorCalls.StaticMember.None)
+                twoReadings.Add(call);
+        }
 
         // The walked tree, not the caller's. `BoundSites` reconstructs a
         // root that mentions `self`, and a reference lookup against the stale
         // tree matches nothing.
-        Walk(owner, sites[0].Root, root.Scope.ContainsKey(owner.Name), boundAt, analysis, diagnostics);
+        Walk(owner, sites[0].Root, root.Scope.ContainsKey(owner.Name), boundAt, twoReadings, analysis,
+            diagnostics);
     }
 
     /// <summary>
@@ -159,7 +169,7 @@ public static class BuiltInConstructorAnalyzer
     /// </summary>
     private static void Walk(
         BuiltInConstructors.Owner owner, AstNode node, bool nameIsBound,
-        IReadOnlyDictionary<AstNode, bool> boundAt, ModuleAnalysis analysis,
+        IReadOnlyDictionary<AstNode, bool> boundAt, ISet<AstNode> twoReadings, ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
         if (boundAt.TryGetValue(node, out var here)) nameIsBound = here;
@@ -171,7 +181,8 @@ public static class BuiltInConstructorAnalyzer
             // so the head is an import qualifier, not the built-in.
             case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target }
                 when target.Parts[0] == owner.Name
-                    && BuiltInHeadedQualifiedNames.ClaimedByFunction(target, analysis):
+                    && (BuiltInHeadedQualifiedNames.ClaimedByFunction(target, analysis)
+                        || twoReadings.Contains(node)):
                 skip = target;
                 break;
             case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target } call
@@ -213,7 +224,7 @@ public static class BuiltInConstructorAnalyzer
 
         foreach (var child in AstWalk.Children(node))
             if (!ReferenceEquals(child, skip))
-                Walk(owner, child, nameIsBound, boundAt, analysis, diagnostics);
+                Walk(owner, child, nameIsBound, boundAt, twoReadings, analysis, diagnostics);
     }
 
     private static void ValidateValue(

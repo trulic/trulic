@@ -133,6 +133,7 @@ TRULIC2125	UnorderableKey
 TRULIC2126	NonScalarRelationalOperand
 TRULIC2127	AliasCycle
 TRULIC2128	FunctionCallArity
+TRULIC2129	ColorColorCallAmbiguity
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
