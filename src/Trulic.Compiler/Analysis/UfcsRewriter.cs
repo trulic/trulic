@@ -1100,6 +1100,23 @@ internal static class UfcsRewriter
         return entry with { Arrows = arrows };
     }
 
+    /// <summary>
+    /// Whether a path rooted on <paramref name="parts"/>'s head reads a field of
+    /// the transition subject, so the rewrite roots it on <c>self</c>. The head
+    /// must be a field that the walk has not shadowed, and the path must not be
+    /// the Color Color static reading: <c>Phase.Open</c> over <c>Phase: Phase</c>
+    /// names a variant (docs/language-reference.md, "Qualified names").
+    /// <see cref="Binding.ValueHeadedQualifiedNames.IsColorColorVariant(IReadOnlyList{string}, string?, ModuleAnalysis)"/>
+    /// owns that rule for the binder and the emitter.
+    /// </summary>
+    private static bool RootsOnTransitionField(
+        IReadOnlyList<string> parts, Dictionary<string, TypeRef> scope) =>
+        _transitionFieldRefs is not null
+        && _transitionFieldRefs.Contains(parts[0])
+        && !(_moduleAnalysis is not null
+            && Binding.ValueHeadedQualifiedNames.IsColorColorVariant(
+                parts, scope.TryGetValue(parts[0], out var type) ? type.Name : null, _moduleAnalysis));
+
     private static TransitionArrow RewriteTransitionArrow(
         TransitionArrow arrow,
         IReadOnlyDictionary<string, TypeRef> scope,
@@ -1330,13 +1347,12 @@ internal static class UfcsRewriter
             //
             // The head decides, exactly as everywhere else in this file: a name
             // bound in the transition's field scope makes the path a member
-            // path. `SelfFieldNormalizer`, which performs the INVERSE rewrite,
+            // path, except in the Color Color form (`RootsOnTransitionField`).
+            // `SelfFieldNormalizer`, which performs the INVERSE rewrite,
             // has handled both node shapes since it was written; this walk is
             // the side that was asymmetric.
             case QualifiedIdentifierExpr fieldPath
-                when _transitionFieldRefs is not null
-                    && fieldPath.Parts.Count >= 2
-                    && _transitionFieldRefs.Contains(fieldPath.Parts[0]):
+                when fieldPath.Parts.Count >= 2 && RootsOnTransitionField(fieldPath.Parts, scope):
             {
                 AstNode path = new MemberAccessExpr(
                     new IdentifierExpr("self", fieldPath.Location),

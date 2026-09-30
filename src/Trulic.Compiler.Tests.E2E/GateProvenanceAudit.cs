@@ -1175,10 +1175,11 @@ internal static class GateProvenanceAudit
                 + "and the stated reasons in both directions",
                 Owner.Resolving("Trulic.Compiler.Ast.ModuleDecl", "Declarations")),
             ["TransitionFieldPathTests"] = new(
-                Unowned, "EveryFieldPathPositionReachesSelf",
-                "Positions is the axis the fix turns on — where a field path appears — and it is "
-                + "hand-kept. The positions a transition body can hold belong to the self "
-                + "rewrite's own walk, which nothing here asks"),
+                StatedUnowned, "EveryFieldReferenceReadsTheSubject",
+                "the position axis is crossed against the expression slots of TransitionArrow "
+                + "and CheckClause by ThePositionAxis_CoversEveryExpressionSlotOfAnArrow; the "
+                + "spelling axis is hand-kept, and the class says that no owner enumerates the "
+                + "ways an expression names a field"),
             ["TransitionTargetPayloadScopeTests"] = new(
                 StatedUnowned, "UnresolvablePayload_IsRefusedInTrulic",
                 "the payload-shape grids are hand-kept, and the class says so: the target "
