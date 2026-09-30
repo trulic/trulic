@@ -1372,8 +1372,10 @@ internal static class UfcsRewriter
             case CallExpr call:
             {
                 var target = call.Target is QualifiedIdentifierExpr aliasCall
-                             && AliasVariantValue(aliasCall.Parts, scope) is not null
-                    ? call.Target
+                             && AliasVariantValue(aliasCall.Parts, scope) is { } aliasDomain
+                    ? new QualifiedIdentifierExpr(
+                        [EmittedUnionName(aliasDomain.UnionName, aliasDomain.DeclaringModule), aliasCall.Parts[1]],
+                        aliasCall.Location) { End = aliasCall.End }
                     : RewriteExpr(call.Target, scope, functionsByName, typeFieldsByName);
                 // The types this call's callback parameters take, read off the
                 // one owner of "what does this intrinsic hand its lambda".
@@ -1655,8 +1657,17 @@ internal static class UfcsRewriter
             case ListExpr list:
                 return list with { Elements = list.Elements.Select(e => RewriteExpr(e, scope, functionsByName, typeFieldsByName)).ToList() };
             case ConstructExpr construct:
+                var typeParts = construct.Type.Name.Split('.');
+                var aliasVariantDomain = AliasVariantValue(typeParts, scope);
                 return construct with
                 {
+                    Type = aliasVariantDomain is null
+                        ? construct.Type
+                        : construct.Type with
+                        {
+                            Name = $"{EmittedUnionName(aliasVariantDomain.UnionName, aliasVariantDomain.DeclaringModule)}"
+                                + $".Variants.{typeParts[1]}",
+                        },
                     Assignments = construct.Assignments
                         .Select(a => (FieldAssignment)RewriteExpr(a, scope, functionsByName, typeFieldsByName))
                         .ToList(),

@@ -57,6 +57,64 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
+    public void AliasQualifiedPayloadVariants_ConstructAndExecute()
+    {
+        var asm = CompileToAssembly("""
+            module Test.AliasQualifiedPayloadVariants
+
+            union Status { Draft, Active(Level: Integer) }
+            type StatusAlias: Status
+
+            pure Positional(): Integer {
+              return match StatusAlias.Active(7) { Active(level) => level, _ => 0 };
+            }
+
+            pure Named(): Integer {
+              return match StatusAlias.Active { Level: 9 } { Active(level) => level, _ => 0 };
+            }
+            """);
+
+        Assert.Equal(7L, GetFunction(
+            asm, "Test.AliasQualifiedPayloadVariants", "Positional").Invoke(null, null));
+        Assert.Equal(9L, GetFunction(
+            asm, "Test.AliasQualifiedPayloadVariants", "Named").Invoke(null, null));
+    }
+
+    [Fact]
+    public void ImportedAliasQualifiedPayloadVariants_UseTheDeclaringUnion()
+    {
+        var asm = CompileModulesToAssembly(
+            """
+            module Test.AliasVariantLibrary
+
+            union Status { Draft, Active(Level: Integer) }
+            type StatusAlias: Status
+            """,
+            """
+            module Test.AliasVariantConsumer
+
+            import Test.AliasVariantLibrary { Status, StatusAlias }
+
+            pure Positional(): Integer
+              verify "positional" { () == 11 }
+            {
+              return match StatusAlias.Active(11) { Status.Active(level) => level, _ => 0 };
+            }
+
+            pure Named(): Integer
+              verify "named" { () == 13 }
+            {
+              return match StatusAlias.Active { Level: 13 } { Status.Active(level) => level, _ => 0 };
+            }
+            """);
+
+        Assert.Equal(11L, GetFunction(
+            asm, "Test.AliasVariantConsumer", "Positional").Invoke(null, null));
+        Assert.Equal(13L, GetFunction(
+            asm, "Test.AliasVariantConsumer", "Named").Invoke(null, null));
+    }
+
+    [Fact]
     public void AliasPayloadBindings_RetainEveryWrapper()
     {
         var asm = CompileToAssembly("""

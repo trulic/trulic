@@ -1090,6 +1090,54 @@ public class ForeignVariantValueTests
             """));
     }
 
+    [Theory]
+    [InlineData("StatusAlias.Active(1)")]
+    [InlineData("StatusAlias.Active { Level: 1 }")]
+    public void AliasQualifiedPayloadValue_FiresForACompetingUnion(string value)
+    {
+        var source = Preamble + $$"""
+
+            union PayloadStatus { Active(Level: Integer) }
+            type StatusAlias: PayloadStatus
+
+            pure F(flag: Boolean): Other {
+              return {{value}};
+            }
+            """;
+
+        foreach (var diagnostics in new[] { Foreign(source), ForeignViaSemanticAnalyzer(source) })
+        {
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal(DiagnosticCodes.ForeignUnionVariantValue, diagnostic.Code);
+            Assert.Equal(
+                "Value 'Active' is a variant of 'PayloadStatus', not of 'Other' — the declared "
+                + "union of the return type of function 'F'. The value can never be a 'Other'; "
+                + "qualify it with 'Other'.",
+                diagnostic.Message);
+            Assert.Equal(18, diagnostic.Location.Line);
+            Assert.Equal(10, diagnostic.Location.Column);
+        }
+    }
+
+    [Theory]
+    [InlineData("StatusAlias.Active(1)")]
+    [InlineData("StatusAlias.Active { Level: 1 }")]
+    public void AliasQualifiedPayloadValue_StaysSilentForTheAliasedUnion(string value)
+    {
+        var source = Preamble + $$"""
+
+            union PayloadStatus { Active(Level: Integer) }
+            type StatusAlias: PayloadStatus
+
+            pure F(flag: Boolean): PayloadStatus {
+              return {{value}};
+            }
+            """;
+
+        Assert.Empty(Foreign(source));
+        Assert.Empty(ForeignViaSemanticAnalyzer(source));
+    }
+
     [Fact]
     public void NestedArmBinder_RootedValue_Declines_TrackingTheBindersOwnedSet()
     {
