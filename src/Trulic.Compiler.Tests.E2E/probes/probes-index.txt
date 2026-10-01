@@ -16,6 +16,7 @@
 1079-a-value-path-in-a-pattern
 1079-an-intrinsic-argument-of-the-wrong-type
 1079-take-over-a-string
+1092-staged-list-expectation
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

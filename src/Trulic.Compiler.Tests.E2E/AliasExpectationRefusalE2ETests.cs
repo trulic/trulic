@@ -367,6 +367,122 @@ public class AliasExpectationRefusalE2ETests
         Assert.Equal(VerifyOutcome.Unverified, row.Outcome);
     }
 
+    [Fact]
+    public void NestedListLandings_KeepTheExpectationBoundary()
+    {
+        var rows = CompileManifest("""
+            module Probe.StagedLists
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            type Positives: List<Positive>
+            type MorePositives: Positives
+
+            shape DirectList { Values: List<Positive> }
+            shape AliasedList { Values: Positives }
+            shape ChainedList { Values: MorePositives }
+            shape NestedList { Values: List<List<Positive>> }
+
+            pure Direct(): DirectList
+              verify "direct list refuses" { () == DirectList { Values: [0] } }
+              verify "direct list accepts" { () == DirectList { Values: [1] } }
+              verify "authored list index throws" { () == DirectList { Values: [[1][5]] } }
+              verify "authored list alias call refuses" { () == DirectList { Values: [Positive(0)] } }
+            { return DirectList { Values: [1] }; }
+
+            pure Aliased(): AliasedList
+              verify "aliased list refuses" { () == AliasedList { Values: [0] } }
+            { return AliasedList { Values: [1] }; }
+
+            pure Chained(): ChainedList
+              verify "chained list refuses" { () == ChainedList { Values: [0] } }
+            { return ChainedList { Values: [1] }; }
+
+            pure Nested(): NestedList
+              verify "nested list refuses" { () == NestedList { Values: [[0]] } }
+            { return NestedList { Values: [[1]] }; }
+            """).ToDictionary(row => row.Block, StringComparer.Ordinal);
+
+        AssertFailed(rows, "direct list refuses",
+            "DirectList { Values = [1] }", "DirectList { Values: [0] }");
+        AssertFailed(rows, "aliased list refuses",
+            "AliasedList { Values = [1] }", "AliasedList { Values: [0] }");
+        AssertFailed(rows, "chained list refuses",
+            "ChainedList { Values = [1] }", "ChainedList { Values: [0] }");
+        AssertFailed(rows, "nested list refuses",
+            "NestedList { Values = [[1]] }", "NestedList { Values: [[0]] }");
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored list index throws"]).Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored list alias call refuses"]).Outcome);
+        Assert.Equal(VerifyOutcome.Pass, Run(rows["direct list accepts"]).Outcome);
+    }
+
+    [Fact]
+    public void OptionPayloadLandings_KeepTheExpectationBoundary()
+    {
+        var rows = CompileManifest("""
+            module Probe.StagedOption
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            shape Optional { Value: Option<Positive> }
+
+            pure Maybe(): Optional
+              verify "option refuses" { () == Optional { Value: Some(0) } }
+              verify "option accepts" { () == Optional { Value: Some(1) } }
+              verify "authored option index throws" { () == Optional { Value: Some([1][5]) } }
+              verify "authored option alias call refuses" { () == Optional { Value: Some(Positive(0)) } }
+            { return Optional { Value: Some(Positive(1)) }; }
+            """).ToDictionary(row => row.Block, StringComparer.Ordinal);
+
+        AssertFailed(rows, "option refuses",
+            "Optional { Value = Some(1) }", "Optional { Value: Some(0) }");
+        Assert.Equal(VerifyOutcome.Pass, Run(rows["option accepts"]).Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored option index throws"]).Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored option alias call refuses"]).Outcome);
+    }
+
+    [Fact]
+    public void VariantAndMapPayloadLandings_KeepTheExpectationBoundary()
+    {
+        var rows = CompileManifest("""
+            module Probe.StagedPayloads
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            union Amount { Value(N: Positive) }
+            shape VariantBox { Value: Amount }
+            shape MapBox { Values: Map<Positive, Positive> }
+
+            pure Variant(): VariantBox
+              verify "positional variant refuses" { () == VariantBox { Value: Amount.Value(0) } }
+              verify "named variant refuses" { () == VariantBox { Value: Amount.Value { N: 0 } } }
+              verify "variant accepts" { () == VariantBox { Value: Amount.Value(1) } }
+              verify "authored variant index throws" { () == VariantBox { Value: Amount.Value([1][5]) } }
+              verify "authored variant alias call refuses" { () == VariantBox { Value: Amount.Value(Positive(0)) } }
+            { return VariantBox { Value: Amount.Value(1) }; }
+
+            pure Mapped(): MapBox
+              verify "map refuses" { () == MapBox { Values: Map<Positive, Positive> { 0: 0 } } }
+            { return MapBox { Values: Map<Positive, Positive> { 1: 1 } }; }
+            """).ToDictionary(row => row.Block, StringComparer.Ordinal);
+
+        AssertFailed(rows, "positional variant refuses",
+            "VariantBox { Value = Value { N = 1 } }",
+            "VariantBox { Value: Amount.Value(0) }");
+        AssertFailed(rows, "named variant refuses",
+            "VariantBox { Value = Value { N = 1 } }",
+            "VariantBox { Value: Amount.Value { N: 0 } }");
+        AssertFailed(rows, "map refuses",
+            "MapBox { Values = {1: 1} }",
+            "MapBox { Values: Map<Positive, Positive> { 0: 0 } }");
+        Assert.Equal(VerifyOutcome.Pass, Run(rows["variant accepts"]).Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored variant index throws"]).Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored variant alias call refuses"]).Outcome);
+    }
+
     /// <summary>
     /// A three-hop chain uses the same guarded expectation lift as one hop. If
     /// either alias refuses the expected value, the row compares raw values.
@@ -523,6 +639,18 @@ public class AliasExpectationRefusalE2ETests
         var ctx = new RecordingRunContext();
         entry.Run(ctx);
         return ctx;
+    }
+
+    private static void AssertFailed(
+        Dictionary<string, VerifyEntry> rows,
+        string block,
+        string actual,
+        string expected)
+    {
+        var result = Run(rows[block]);
+        Assert.Equal(VerifyOutcome.Fail, result.Outcome);
+        Assert.Equal(actual, result.Actual);
+        Assert.Equal(expected, result.Expected);
     }
 
     private static IReadOnlyList<VerifyEntry> CompileManifest(string source)

@@ -763,6 +763,12 @@ public static class ExpressionEmitter
         IReadOnlyList<string> Inputs,
         string Lift);
 
+    /// <summary>
+    /// Evaluates authored expectation leaves once before the refusal guard and
+    /// leaves only generated target conversions in <see cref="StagedConstructExpectation.Lift"/>.
+    /// <c>AliasExpectationRefusalE2ETests</c> covers nested containers and
+    /// owner-resolved variant construction at this boundary.
+    /// </summary>
     internal static StagedConstructExpectation? StageConstructExpectation(
         ConstructExpr construct, TypeRef targetType, string inputPrefix)
     {
@@ -783,8 +789,67 @@ public static class ExpressionEmitter
             if (target is not null
                 && _typeAnalysis is { } analysis
                 && analysis.BindType(target) is { } bound
-                && analysis.ResolveBaseType(bound) is { AliasHops: > 0 } resolved)
+                && analysis.ResolveBaseType(bound) is { } resolved)
             {
+                if (value is ListExpr list
+                    && resolved.Base is
+                    {
+                        Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" },
+                        TypeArguments.Count: 1,
+                    } listType)
+                {
+                    var element = listType.TypeArguments[0];
+                    var elementType = element.Type;
+                    var elementCs = CommonEmitter.ResolveBoundType(
+                        element, BoundTypeNamespace);
+                    var elements = string.Join(", ",
+                        list.Elements.Select(element => Value(element, elementType)));
+                    var lifted = $"{EmittedTypeNames.TrulicList}.Of<{elementCs}>({elements})";
+                    if (resolved.AliasHops > 0)
+                    {
+                        hasAliasLanding = true;
+                        lifted = RewrapAlias(lifted, resolved);
+                    }
+                    return lifted;
+                }
+
+                if (value is SomeExpr some
+                    && resolved.Base is
+                    {
+                        Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" },
+                        TypeArguments.Count: 1,
+                    } optionType)
+                {
+                    var element = optionType.TypeArguments[0];
+                    var elementType = element.Type;
+                    var elementCs = CommonEmitter.ResolveBoundType(
+                        element, BoundTypeNamespace);
+                    var lifted = $"{EmittedTypeNames.Option}.Some<{elementCs}>("
+                        + $"{Value(some.Value, elementType)})";
+                    if (resolved.AliasHops > 0)
+                    {
+                        hasAliasLanding = true;
+                        lifted = RewrapAlias(lifted, resolved);
+                    }
+                    return lifted;
+                }
+
+                if (value is CallExpr call
+                    && _variantCalls?.IsVariantConstruction(call.Target) == true)
+                {
+                    var emittedTarget = EmitCallTarget(call.Target);
+                    if (ResolveVariantFactory(emittedTarget) is { } factory
+                        && factory.Fields.Count == call.Arguments.Count)
+                    {
+                        var arguments = string.Join(", ", call.Arguments.Select(
+                            (argument, index) => Value(argument, factory.Fields[index].Type)));
+                        return $"{emittedTarget}({arguments})";
+                    }
+                }
+
+                if (resolved.AliasHops == 0)
+                    return Stage(EmitCoerced(value, target, typeUntypedNone: true));
+
                 if (SourceTypeOf(value) is { } source)
                 {
                     if (Analysis.ModuleAnalysis.SameType(source, bound))
