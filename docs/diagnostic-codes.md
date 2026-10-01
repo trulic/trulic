@@ -151,6 +151,7 @@
 | TRULIC2127 | AliasCycle |
 | TRULIC2128 | FunctionCallArity |
 | TRULIC2129 | RecursiveValueLayout |
+| TRULIC2130 | ColorColorCallAmbiguity |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

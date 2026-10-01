@@ -1410,7 +1410,14 @@ internal static class UfcsRewriter
                 // DEPTH is an axis of this rewrite; the receiver-type guard in
                 // TryRewriteUfcsCall is what separates a value path from a module
                 // or type qualifier, and it does that at any length.
-                if (target is QualifiedIdentifierExpr { Parts.Count: >= 2 } qualifiedTarget)
+                // A call on a Color Color value that a static member also
+                // answers keeps its written spelling; TRULIC2130 refuses it.
+                if (target is QualifiedIdentifierExpr { Parts.Count: >= 2 } qualifiedTarget
+                    && (_moduleAnalysis is null
+                        || ColorColorCalls.TwoReadings(
+                            qualifiedTarget,
+                            scope.TryGetValue(qualifiedTarget.Parts[0], out var headType) ? headType : null,
+                            _moduleAnalysis) == ColorColorCalls.StaticMember.None))
                 {
                     // The receiver is TYPED from the raw identifier path — scope is
                     // keyed by the source name — but EMITTED through the
@@ -3547,6 +3554,25 @@ internal static class UfcsRewriter
             }
         }
         return capabilities;
+    }
+
+    /// <summary>
+    /// The bare names whose visible function (first declaration wins, own
+    /// before imported, as the rewrite's function map reads them) passes
+    /// <see cref="LowersUfcsCallee"/>, so <see cref="ModuleAnalysis.TakesAReceiver"/>
+    /// answers from the rule the rewrite applies.
+    /// </summary>
+    internal static IReadOnlyCollection<string> VisibleReceiverCallees(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var callees = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (decl, _) in VisibleDeclarations(module, allModules, moduleLookup))
+            if (decl is FunctionDecl function && seen.Add(function.Name) && LowersUfcsCallee(function))
+                callees.Add(function.Name);
+        return callees;
     }
 
     /// <summary>

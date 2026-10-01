@@ -102,6 +102,7 @@ public static class UndefinedReferenceAnalyzer
         var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
         RefuseBareBuiltInCalls(module, analysis, context);
         RefuseUnansweredQualifiedCalls(module, analysis, context);
+        RefuseTwoReadingsInClaims(module, analysis, context);
 
         // The verify rows, `example` values and `@Tag(…)` arguments an emitter
         // lowers (#616, #600). An unresolvable name reaches Roslyn from here
@@ -196,7 +197,9 @@ public static class UndefinedReferenceAnalyzer
     ///   as <see cref="CheckMemberCall"/> judges one. A value of the built-in
     ///   type named like it keeps the static reading
     ///   (<see cref="Binding.BuiltInHeadedQualifiedNames"/>), and so does a
-    ///   value whose declared type declares a variant of that name. A
+    ///   value whose declared type declares a variant of that name. When a
+    ///   function that takes the value first answers such a call too
+    ///   (<see cref="Binding.ColorColorCalls"/>), <c>TRULIC2130</c> refuses it. A
     ///   transition entry parameter that TRULIC2104 reports
     ///   (<see cref="TransitionAnalyzer.CapturingParameters(ModuleDecl)"/>) is
     ///   that rule's alone. Any other value that shadows a union is refused
@@ -227,6 +230,11 @@ public static class UndefinedReferenceAnalyzer
             var member = target.Parts[^1];
             if (site.Binders.Contains(head))
             {
+                if (TwoReadings(site, analysis) is { } ambiguity)
+                {
+                    context.Diagnostics.Add(ambiguity);
+                    continue;
+                }
                 var typed = site.Scope.TryGetValue(head, out var type);
                 if (builtInHeads.Contains(new(target.Location, target.End, head))
                     || typed && analysis.VisibleUnionDeclaresVariant(type!, member)
@@ -253,6 +261,55 @@ public static class UndefinedReferenceAnalyzer
                 DiagnosticSeverity.Error,
                 target.Location));
         }
+    }
+
+    /// <summary>
+    /// TRULIC2130 in a <c>proof</c> or <c>conjecture</c> row. The UFCS rewrite
+    /// reads <see cref="Binding.ColorColorCalls"/> there too, so the refusal
+    /// reaches the claims; the other rules of this analyzer do not, because no
+    /// emitter lowers a claim.
+    /// </summary>
+    private static void RefuseTwoReadingsInClaims(
+        ModuleDecl module, ModuleAnalysis analysis, Context context)
+    {
+        foreach (var root in Binding.ExpressionRootEnumerator.ClaimValueRoots(module))
+        foreach (var site in Binding.BoundSites.CollectEvaluated(
+                     root,
+                     analysis,
+                     static node => node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } }))
+        {
+            if (TwoReadings(site, analysis) is { } ambiguity)
+                context.Diagnostics.Add(ambiguity);
+        }
+    }
+
+    /// <summary>TRULIC2130 for a call site whose value head has two readings,
+    /// or null. The fix names the function's own count: the value alone, or
+    /// the value and more.</summary>
+    private static Diagnostic? TwoReadings(Binding.BoundSite site, ModuleAnalysis analysis)
+    {
+        var target = (QualifiedIdentifierExpr)((CallExpr)site.Node).Target;
+        var (head, member) = (target.Parts[0], target.Parts[^1]);
+        if (!site.Binders.Contains(head)) return null;
+        var reading = Binding.ColorColorCalls.TwoReadings(
+            target, site.Types.TryGetValue(head, out var headType) ? headType : null, analysis);
+        if (reading == Binding.ColorColorCalls.StaticMember.None) return null;
+
+        var staticReading = reading switch
+        {
+            Binding.ColorColorCalls.StaticMember.Constructor => $"the built-in constructor '{head}.{member}'",
+            Binding.ColorColorCalls.StaticMember.Value => $"the built-in value '{head}.{member}'",
+            _ => $"the variant '{member}' of '{head}'",
+        };
+        var takesMore = analysis.CallParameterSlots(new IdentifierExpr(member, target.Location)) is { Count: > 1 };
+        var arguments = takesMore ? $"{head}, …" : head;
+        return new Diagnostic(
+            DiagnosticCodes.ColorColorCallAmbiguity,
+            $"'{head}.{member}' has two readings: {staticReading}, and the function '{member}' "
+                + $"called with the value '{head}' first. Write '{member}({arguments})' to call the "
+                + "function, or rename the value to read the type's member.",
+            DiagnosticSeverity.Error,
+            target.Location);
     }
 
     private sealed record Context(

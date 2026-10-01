@@ -335,7 +335,8 @@ public sealed class MemberCallResolutionTests
 
     /// <summary>
     /// A Color Color value whose same-named user function takes another count
-    /// is written on the receiver, and the count decides (#1036, A-B8).
+    /// has two readings, whatever the count: one cause, one report (#1088,
+    /// A-B8).
     /// </summary>
     [Fact]
     public void AColorColorValueWithAFunctionOfAnotherCount_IsRefused()
@@ -360,9 +361,9 @@ public sealed class MemberCallResolutionTests
             }
             """));
 
-        Assert.Equal("TRULIC2128", diagnostic.Code);
+        Assert.Equal("TRULIC2130", diagnostic.Code);
         Assert.Equal(
-            "'FromHex' takes 3 arguments, and this call passes 2. A receiver written before the name is the first argument.",
+            "'Bytes.FromHex' has two readings: the built-in constructor 'Bytes.FromHex', and the function 'FromHex' called with the value 'Bytes' first. Write 'FromHex(Bytes, …)' to call the function, or rename the value to read the type's member.",
             diagnostic.Message);
         Assert.Equal(16, diagnostic.Location.Line);
     }
