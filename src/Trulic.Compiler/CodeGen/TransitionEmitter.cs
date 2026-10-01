@@ -239,9 +239,7 @@ public static class TransitionEmitter
             var updates = new List<string> { $"{statusField} = {target}" };
             foreach (var update in arrow.WithUpdates)
             {
-                var fieldType = update.Path.Count == 1
-                    ? fields.FirstOrDefault(field => field.Name == update.Path[0])?.Type
-                    : null;
+                var fieldType = ExpressionEmitter.ResolveFieldPathType(fields, update.Path);
                 var value = ExpressionEmitter.EmitCoerced(update.Value, fieldType);
                 if (update.Path.Count == 1)
                 {
