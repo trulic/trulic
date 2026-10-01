@@ -367,7 +367,7 @@ can take is what a merge then DOES with those checks, and which of them a
 ruleset requires; that class's `What it does not hold` states each such fact
 beside the half of it the workflows do supply, rather than reasoning from it.
 Every test type named
-anywhere in this file resolves to a type the projects compile
+anywhere in this file, outside a link to another repository, resolves to a type the projects compile
 (`CitationIntegrityTests.EveryCitedTestTypeExists`), so a mechanism cited here
 cannot be renamed away.
 

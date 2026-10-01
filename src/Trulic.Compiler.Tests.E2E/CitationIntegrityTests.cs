@@ -22,12 +22,11 @@ namespace Trulic.Compiler.Tests.E2E;
 ///
 /// <para>This test closes those two gaps. It reads every comment-bearing file
 /// in the tree — source, probe modules, workflows, project files and Markdown
-/// alike — and collects each local token naming a test type and each
-/// <c>probes/</c> path. A test-shaped name inside a recognized external source
-/// link is foreign vocabulary. It resolves local names against what the
-/// projects actually compile and probe paths against what the corpus actually
-/// runs. Those two sets are narrower than the files it reads, deliberately:
-/// see <see cref="CompiledFiles"/>.</para>
+/// alike — and collects each token naming a test type (outside a link to
+/// another repository, see <see cref="ForeignLink"/>) and each <c>probes/</c>
+/// path. It resolves them against what the projects actually compile and what
+/// the corpus actually runs. Those two sets are narrower than the files it
+/// reads, deliberately: see <see cref="CompiledFiles"/>.</para>
 ///
 /// <para><b>The limit.</b> Every gate here resolves a POINTER. No gate here
 /// finds an uncited paraphrase; see <see cref="Citation_LimitIsRecordedNotHidden"/>
@@ -50,9 +49,6 @@ public class CitationIntegrityTests
     internal const string TreeMutatingCollection = "the repository working tree";
 
     private static readonly Regex TestTypeCitation = new(@"\b([A-Z]\w*Tests)\b", RegexOptions.Compiled);
-    private static readonly Regex ExplicitHttpMarkdownLink = new(
-        @"(?<![!\\])\[[^\]\r\n]*\]\((?<target>https?://[^\s()]+)\)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex DefaultItemExcludes = new(
         @"<DefaultItemExcludes>([^<]*)</DefaultItemExcludes>",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -98,7 +94,7 @@ public class CitationIntegrityTests
 
         foreach (var (path, line, text) in Comments())
         {
-            foreach (var name in TestTypeCitationsIn(text))
+            foreach (var name in TestTypeCitations(text))
             {
                 cited++;
                 if (!declared.Contains(name))
@@ -117,85 +113,85 @@ public class CitationIntegrityTests
         Assert.True(report.Length == 0, $"A cited test does not exist:\n{report}");
     }
 
-    [Fact]
-    public void ExternalSourceLink_DoesNotCreateLocalTestCitations()
+    /// <summary>A link to another repository (an external URL other than this
+    /// repository's, or an inline Markdown link to one, label included) cites
+    /// none of our test types. The part of a URL after a parenthesis and a
+    /// reference-style label stay checked (<see cref="TheUncoveredLinkForms_AreStillChecked"/>).</summary>
+    private static readonly Regex ForeignLink = new(
+        @"\[[^\]]*\]\(\s*<?" + ForeignUrl + @"[^)]*\)|" + ForeignUrl + @"[^\s)>\]]+",
+        RegexOptions.Compiled);
+
+    private const string ForeignUrl = @"https?://(?!(?i:(?:www\.)?github\.com/trulic/trulic)(?![\w.-]))";
+
+    /// <summary>The test-type names <paramref name="text"/> cites outside a
+    /// <see cref="ForeignLink"/>.</summary>
+    internal static IEnumerable<string> TestTypeCitations(string text)
     {
-        const string line =
-            "The [OrderSagaTests.cs](https://github.com/JasperFx/wolverine/blob/main/" +
-            "src/Persistence/MartenTests/Saga/OrderSagaTests.cs) checks the sample.";
-
-        Assert.Empty(TestTypeCitationsIn(line));
-    }
-
-    [Fact]
-    public void LocalTestCitationBesideAnExternalLink_RemainsChecked()
-    {
-        const string line =
-            "[ForeignTests](https://example.com/tests/ForeignTests.cs) and LocalGateTests.";
-
-        Assert.Equal(["LocalGateTests"], TestTypeCitationsIn(line));
-    }
-
-    [Fact]
-    public void RelativeAndRepositoryGithubLinks_RemainChecked()
-    {
-        Assert.Equal(
-            ["KnownLocalTests", "MissingLocalTests"],
-            TestTypeCitationsIn(
-                "[KnownLocalTests](../tests/MissingLocalTests.cs)"));
-        Assert.Equal(
-            ["CitationIntegrityTests", "MissingRepositoryTests"],
-            TestTypeCitationsIn(
-                "[CitationIntegrityTests](https://github.com/trulic/trulic/blob/main/" +
-                "src/MissingRepositoryTests.cs)"));
-    }
-
-    [Fact]
-    public void UnrecognizedOrMalformedLinks_RemainChecked()
-    {
-        Assert.Equal(
-            [
-                "FtpTests", "RemoteTests", "BrokenTests", "BrokenTests",
-                "ImageTests", "ImageTests", "EscapedTests", "EscapedTests",
-            ],
-            TestTypeCitationsIn(
-                "[FtpTests](ftp://example.com/RemoteTests.cs) " +
-                "[BrokenTests](https://example.com/BrokenTests.cs " +
-                "![ImageTests](https://example.com/ImageTests.cs) " +
-                @"\[EscapedTests](https://example.com/EscapedTests.cs)"));
-    }
-
-    /// <summary>
-    /// Test-shaped names outside a recognized inline HTTP(S) source link, and
-    /// names in links back into this repository. Other Markdown forms stay
-    /// conservative and produce local citations.
-    /// </summary>
-    private static string[] TestTypeCitationsIn(string text)
-    {
-        var external = ExplicitHttpMarkdownLink.Matches(text)
-            .Where(IsExternalSourceLink)
-            .Select(link => (link.Index, End: link.Index + link.Length))
-            .ToList();
-
+        var foreign = ForeignLink.Matches(text);
         return TestTypeCitation.Matches(text)
-            .Where(citation => !external.Any(link =>
-                citation.Index >= link.Index && citation.Index + citation.Length <= link.End))
-            .Select(citation => citation.Groups[1].Value)
-            .ToArray();
+            .Where(match => !foreign.Any(link =>
+                match.Index >= link.Index && match.Index < link.Index + link.Length))
+            .Select(match => match.Groups[1].Value);
     }
 
-    private static bool IsExternalSourceLink(Match link)
+    [Fact]
+    public void AForeignLink_CitesNoTestTypeAndBareProseStillDoes()
     {
-        if (!Uri.TryCreate(link.Groups["target"].Value, UriKind.Absolute, out var target)
-            || target.Scheme is not ("http" or "https"))
-        {
-            return false;
-        }
+        Assert.Empty(TestTypeCitations(
+            "See [NoSuchThingTests.cs](https://github.com/example/repo/blob/0/NoSuchThingTests.cs)."));
+        Assert.Empty(TestTypeCitations("See https://example.com/src/NoSuchThingTests/Case.cs for it."));
+        Assert.Equal(
+            ["NoSuchThingTests", "OtherTests"],
+            TestTypeCitations(
+                "NoSuchThingTests runs it; [OtherTests](docs/x.md) and "
+                + "[a link](https://example.com/NoSuchThingTests) sit beside it."));
+    }
 
-        return !string.Equals(target.Host, "github.com", StringComparison.OrdinalIgnoreCase)
-            || !(target.AbsolutePath.Equals("/trulic/trulic", StringComparison.OrdinalIgnoreCase)
-                || target.AbsolutePath.StartsWith(
-                    "/trulic/trulic/", StringComparison.OrdinalIgnoreCase));
+    /// <summary>A link to this repository is ours, so a name in it is still
+    /// checked.</summary>
+    [Fact]
+    public void ALinkToThisRepository_StillCitesATestType()
+    {
+        Assert.Equal(
+            ["NoSuchThingTests", "NoSuchThingTests"],
+            TestTypeCitations(
+                "[NoSuchThingTests](https://github.com/trulic/trulic/blob/main/NoSuchThingTests.cs)"));
+        Assert.Equal(
+            ["NoSuchThingTests"],
+            TestTypeCitations("See https://github.com/trulic/trulic/tree/main/src/NoSuchThingTests."));
+    }
+
+    /// <summary>GitHub reads the host, the owner and the repository without
+    /// case, so any casing of this repository's URL is still checked.</summary>
+    [Theory]
+    [InlineData("https://GitHub.com/trulic/trulic/blob/main/NoSuchThingTests.cs")]
+    [InlineData("https://github.com/Trulic/Trulic/blob/main/NoSuchThingTests.cs")]
+    [InlineData("https://WWW.GITHUB.COM/TRULIC/TRULIC/tree/main/NoSuchThingTests")]
+    public void ALinkToThisRepositoryInAnyCase_StillCitesATestType(string url)
+    {
+        Assert.Equal(["NoSuchThingTests"], TestTypeCitations($"See {url} for it."));
+    }
+
+    /// <summary>An inline link with an angle-bracket destination or a title
+    /// is foreign as a whole, label included.</summary>
+    [Theory]
+    [InlineData("[NoSuchThingTests](<https://example.com/x>)")]
+    [InlineData("[NoSuchThingTests](https://example.com/x \"title\")")]
+    [InlineData("[NoSuchThingTests](<https://example.com/a b> 'title')")]
+    public void AForeignLinkWithABracketOrATitle_CitesNoTestType(string link)
+    {
+        Assert.Empty(TestTypeCitations($"See {link}."));
+    }
+
+    [Fact]
+    public void TheUncoveredLinkForms_AreStillChecked()
+    {
+        Assert.Equal(
+            ["NoSuchThingTests"],
+            TestTypeCitations("See https://example.com/a_(b)/NoSuchThingTests.cs."));
+        Assert.Equal(
+            ["NoSuchThingTests"],
+            TestTypeCitations("[NoSuchThingTests][r]\n[r]: https://example.com/OtherTests.cs"));
     }
 
     [Fact]

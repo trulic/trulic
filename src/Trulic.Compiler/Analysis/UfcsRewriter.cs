@@ -1552,9 +1552,7 @@ internal static class UfcsRewriter
                         {
                             return arm with
                             {
-                                Pattern = QualifyVariantPattern(
-                                    arm.Pattern, domain?.UnionName, domain?.Variants,
-                                    domain?.DeclaringModule, domain?.AliasHops ?? 0),
+                                Pattern = QualifyVariantPattern(arm.Pattern, domain),
                                 Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, armScope, functionsByName, typeFieldsByName),
                                 Body = RewriteExpr(arm.Body, armScope, functionsByName, typeFieldsByName),
                             };
@@ -1632,11 +1630,7 @@ internal static class UfcsRewriter
                                         .Select((p, i) =>
                                         {
                                             var qualified = i < columns.Count
-                                                ? QualifyVariantPattern(
-                                                    p, columns[i]?.UnionName,
-                                                    columns[i]?.Variants,
-                                                    columns[i]?.DeclaringModule,
-                                                    columns[i]?.AliasHops ?? 0)
+                                                ? QualifyVariantPattern(p, columns[i])
                                                 : p;
                                             return ReferenceEquals(qualified, p)
                                                 ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
@@ -2473,14 +2467,18 @@ internal static class UfcsRewriter
     ///   with no C# counterpart and was spliced verbatim (CS0103).</item>
     /// </list>
     /// The wildcard <c>_</c> and patterns already routed through the
-    /// <c>Variants</c> holder are left untouched (idempotent).
+    /// <c>Variants</c> holder are left untouched (idempotent). A destructuring
+    /// pattern's sub-patterns are qualified against the declared type of the
+    /// field they sit in (<see cref="QualifySubPattern"/>), not against
+    /// <paramref name="domain"/>.
     /// </summary>
-    private static AstNode QualifyVariantPattern(
-        AstNode pattern, string? unionName, HashSet<string>? variants,
-        string? declaringModule, int aliasHops)
+    private static AstNode QualifyVariantPattern(AstNode pattern, VariantSubjectDomain? domain)
     {
-        if (unionName is null || variants is null)
+        if (domain is null)
             return pattern;
+        var unionName = domain.UnionName;
+        var variants = domain.Variants;
+        var declaringModule = domain.DeclaringModule;
         var emittedUnion = EmittedUnionName(unionName, declaringModule);
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
             return new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location);
@@ -2523,7 +2521,24 @@ internal static class UfcsRewriter
             var ownerMatches = parts.Length < 2
                 || (parts[^2] == unionName && QualifierNamesOwner(ctor, unionName, declaringModule));
             if (ownerMatches && variants.Contains(variant))
-                return ctor with { Type = ctor.Type with { Name = $"{emittedUnion}.Variants.{variant}" } };
+            {
+                var payload = domain.Owner?.PayloadOf(variant);
+                return ctor with
+                {
+                    Type = ctor.Type with { Name = $"{emittedUnion}.Variants.{variant}" },
+                    Assignments = ctor.Assignments
+                        .Select(a => a.Path.Count == 1
+                            ? a with
+                            {
+                                Value = QualifySubPattern(
+                                    a.Value,
+                                    payload?.FirstOrDefault(f => string.Equals(
+                                        f.Name, a.Path[0], StringComparison.Ordinal))?.Type),
+                            }
+                            : a)
+                        .ToList(),
+                };
+            }
         }
         // Positional destructuring pattern `Variant(binding)` /
         // `Union.Variant(binding)` (#586): qualify the TARGET by the same rules,
@@ -2532,16 +2547,66 @@ internal static class UfcsRewriter
         // unions resolved to whichever was declared first, and a match on the
         // other union emitted a type pattern the host rejects (CS8121) — while
         // the bare spelling of the same pattern was already correct here.
-        // Arguments are left untouched: they are sub-patterns, not variants of
-        // the subject's union.
+        // Arguments are sub-patterns, not variants of the subject's union.
         if (pattern is CallExpr call)
         {
-            var qualifiedTarget = QualifyVariantPattern(
-                call.Target, unionName, variants, declaringModule, aliasHops);
+            var qualifiedTarget = QualifyVariantPattern(call.Target, domain);
             if (!ReferenceEquals(qualifiedTarget, call.Target))
-                return call with { Target = qualifiedTarget };
+            {
+                var payload = MatchArmSubsumption.VariantName(call) is { } variant
+                    ? domain.Owner?.PayloadOf(variant)
+                    : null;
+                return call with
+                {
+                    Target = qualifiedTarget,
+                    Arguments = call.Arguments
+                        .Select((argument, i) => QualifySubPattern(
+                            argument, payload is not null && i < payload.Count ? payload[i].Type : null))
+                        .ToList(),
+                };
+            }
         }
         return pattern;
+    }
+
+    /// <summary>
+    /// Qualifies a destructuring sub-pattern (<c>Box { X: r }</c>,
+    /// <c>Box(r)</c>, or one inside <c>Some(…)</c>) against
+    /// <paramref name="fieldType"/>, the declared type of the payload field it
+    /// sits in, bound in the module that declared that field (#627). A name
+    /// leaf is left alone: a bare name in a field position binds, and a
+    /// qualified name lowers as a constant pattern (#688). A field typed
+    /// through an alias declines, because a sub-pattern does not unwrap one
+    /// (#679). <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
+    /// leaf slots, not the interior variant nodes this rewrites, and its scope
+    /// condition declines a field union the consumer does not import.
+    /// </summary>
+    private static AstNode QualifySubPattern(AstNode subPattern, TypeRef? fieldType)
+    {
+        if (fieldType is null || _moduleAnalysis is null)
+            return subPattern;
+        return subPattern is ConstructExpr or CallExpr or SomeExpr
+               && _moduleAnalysis.BindType(fieldType) is { } bound
+            ? QualifySubPattern(subPattern, bound)
+            : subPattern;
+    }
+
+    private static AstNode QualifySubPattern(AstNode subPattern, BoundType fieldType)
+    {
+        if (_moduleAnalysis?.ResolveBaseType(fieldType) is not { AliasHops: 0 } resolved)
+            return subPattern;
+        return subPattern switch
+        {
+            SomeExpr some when resolved.Base is
+                {
+                    Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                    TypeArguments.Count: 1,
+                }
+                && some.Value is ConstructExpr or CallExpr or SomeExpr =>
+                some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
+            ConstructExpr or CallExpr => QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
+            _ => subPattern,
+        };
     }
 
     private static string EmittedUnionName(

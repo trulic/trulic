@@ -1161,9 +1161,7 @@ public static class MatchArmShadowFunctions
 
     /// <summary>
     /// A NESTED binder position binds a name just as a top-level one does, so it
-    /// is renamed when it shadows. (The nested NAMED-RECORD spelling is not
-    /// owner-qualified at emit — #627 — so the nested positional form is used
-    /// here; `BindingSpaceMatrixTests` baselines the other one.)
+    /// is renamed when it shadows.
     /// </summary>
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>

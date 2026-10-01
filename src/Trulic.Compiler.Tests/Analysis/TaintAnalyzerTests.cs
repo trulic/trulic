@@ -2208,6 +2208,115 @@ public class TaintAnalyzerTests
         Assert.Contains("Value", diag.Message);
     }
 
+    /// <summary>
+    /// A destructuring pattern binds a payload position with that field's
+    /// taint. The cells cross the spelling (positional or named record), a
+    /// bare or union-qualified head, the binder depth (top level or one
+    /// sub-pattern down), and the site (a <c>match</c> arm or a <c>table</c>
+    /// row). <c>Pair</c> has two fields, so a named pattern that mapped its
+    /// fields by position would tag the wrong binding.
+    /// </summary>
+    public static TheoryData<string, string> TaggedPayloadCells() => Cross(
+        "Wrapped.Data(v)",
+        "Data(v)",
+        "Wrapped.Data { Value: v }",
+        "Data { Value: v }",
+        "Wrapped.Holds(Data { Value: v })",
+        "Holds { Slot: Data(v) }",
+        "Holds { Slot: Data { Value: v } }",
+        "Pair { Label: _, Value: v }",
+        "Holds { Slot: Pair { Label: _, Value: v } }");
+
+    public static TheoryData<string, string> UntaggedPositionCells() => Cross(
+        "Pair { Value: _, Label: v }",
+        "Holds { Slot: Pair { Label: v, Value: _ } }");
+
+    public static TheoryData<string, string> UntaggedUnionCells() => Cross(
+        "Data(v)",
+        "Data { Value: v }",
+        "Holds { Slot: Data { Value: v } }");
+
+    private static TheoryData<string, string> Cross(params string[] patterns)
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var site in new[] { "match", "table" })
+            foreach (var pattern in patterns)
+                data.Add(site, pattern);
+        return data;
+    }
+
+    private static string PayloadBindingModule(string union, string site, string pattern)
+    {
+        var body = site == "match"
+            ? $$"""
+                return match w {
+                  {{pattern}} => Publick { Value: v }
+                  _ => Publick { Value: "" }
+                };
+                """
+            : $$"""
+                return table (w, k) {
+                  ({{pattern}}, _) => Publick { Value: v }
+                  (_, _) => Publick { Value: "" }
+                };
+                """;
+        return $$"""
+            module Test.Taint
+
+            tag PII propagates
+
+            {{union}}
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(w: Wrapped, k: Integer): Publick
+            {
+              {{body}}
+            }
+            """;
+    }
+
+    private const string TaggedUnion = """
+        union Wrapped {
+          Data(@PII Value: String)
+          Pair(@PII Value: String, Label: String)
+          Holds(Slot: Wrapped)
+        }
+        """;
+
+    [Theory]
+    [MemberData(nameof(TaggedPayloadCells))]
+    public void PatternBinding_OfATaggedPayloadField_Produces_TRULIC2023(string site, string pattern)
+    {
+        var diags = AnalyzeModule(PayloadBindingModule(TaggedUnion, site, pattern));
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Theory]
+    [MemberData(nameof(UntaggedPositionCells))]
+    public void PatternBinding_OfAnUntaggedFieldBesideATaggedOne_IsSilent(string site, string pattern)
+    {
+        var diags = AnalyzeModule(PayloadBindingModule(TaggedUnion, site, pattern));
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Theory]
+    [MemberData(nameof(UntaggedUnionCells))]
+    public void PatternBinding_OfAnUntaggedPayloadField_IsSilent(string site, string pattern)
+    {
+        var diags = AnalyzeModule(PayloadBindingModule("""
+            union Wrapped {
+              Data(Value: String)
+              Holds(Slot: Wrapped)
+            }
+            """, site, pattern));
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
     [Fact]
     public void MatchBinding_CatchAllBinding_CarriesSubjectTaint_Produces_TRULIC2023()
     {
