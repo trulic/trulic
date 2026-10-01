@@ -132,6 +132,7 @@
 678-table-cell-literal-typing
 678-table-cell-temporal-literal
 679-alias-typed-subpattern
+679-alias-typed-union-subpattern
 680-a-literal-in-a-nested-option-payload
 680-pattern-head-not-the-subject
 680-payload-alias-out-of-scope
