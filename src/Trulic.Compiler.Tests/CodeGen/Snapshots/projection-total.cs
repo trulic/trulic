@@ -210,15 +210,15 @@ public static class CounterProjection
 {
     public static Counter Initial => new Counter(Total: 0);
 
-    public static Counter Apply(Counter state, CounterEvent @event)
+    public static Counter Apply(Counter state, global::Snapshot.Projections.CounterEvent @event)
     {
         switch (@event)
         {
-            case CounterEvent.Variants.Incremented evt:
+            case global::Snapshot.Projections.CounterEvent.Variants.Incremented evt:
             {
                 return (state with { Total = checked(state.Total + evt.By) });
             }
-            case CounterEvent.Variants.Reset evt:
+            case global::Snapshot.Projections.CounterEvent.Variants.Reset evt:
             {
                 return (state with { Total = 0 });
             }
@@ -227,7 +227,7 @@ public static class CounterProjection
         }
     }
 
-    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<CounterEvent> events)
+    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Snapshot.Projections.CounterEvent> events)
     {
         if (events is null) throw new global::System.ArgumentNullException(nameof(events));
         var __state = state;
@@ -238,7 +238,7 @@ public static class CounterProjection
         return __state;
     }
 
-    public static Counter Replay(global::System.Collections.Generic.IEnumerable<CounterEvent> events) => Replay(Initial, events);
+    public static Counter Replay(global::System.Collections.Generic.IEnumerable<global::Snapshot.Projections.CounterEvent> events) => Replay(Initial, events);
 }
 
 // ==========================================================================

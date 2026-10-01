@@ -395,6 +395,92 @@ public class TransitionFieldPathTests
             outcome.DiagnosticCodes);
     }
 
+    [Fact]
+    public void NestedWithUpdate_TargetTypesTextThroughAnAliasOverDate()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.NestedTransitionDate
+
+            type ReleaseDate: Date
+
+            union Stage {
+              Draft
+              Released
+            }
+
+            shape Audit {
+              ReleasedOn: ReleaseDate
+            }
+
+            type WrappedAudit: Audit
+
+            shape Record {
+              Stage: Stage
+              Audit: WrappedAudit
+
+              example Drafted {
+                Stage: Stage.Draft
+                Audit: Audit { ReleasedOn: "2026-09-30" }
+              }
+
+              transitions on Stage {
+                Release() {
+                  Draft => Released
+                    with { Audit.ReleasedOn: "2026-10-01" }
+                }
+
+                verify "release" {
+                  Release(Record.Drafted) is { Stage: Stage.Released }
+                }
+              }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var analysisErrors = analysis.Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"  {d.Code} {d.Location}: {d.Message}")
+            .ToArray();
+        Assert.True(analysisErrors.Length == 0,
+            "The fixture must be analysis-clean before its emitted C# is compiled:\n"
+            + string.Join(Environment.NewLine, analysisErrors));
+
+        var emitted = CodeGenPipeline.EmitProject(
+            analysis.Modules, ["Cell.trulic"], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "NestedTransitionDate_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        var result = compilation.Emit(pe);
+        var errors = result.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")
+            .ToArray();
+
+        Assert.True(result.Success,
+            "A nested transition update must coerce its value to the terminal field type:\n"
+            + string.Join(Environment.NewLine, errors));
+
+        var assembly = Assembly.Load(pe.ToArray());
+        var record = assembly.GetType("Test.NestedTransitionDate.Record")!;
+        var original = record.GetField("Drafted")!.GetValue(null)!;
+        var transition = assembly.GetType("Test.NestedTransitionDate.RecordTransitions")!
+            .GetMethod("Release")!;
+        var accepted = transition.Invoke(null, [original])!;
+        Assert.True((bool)Property(accepted, "IsOk"));
+        var updated = Property(accepted, "Value");
+
+        Assert.Equal(new DateOnly(2026, 10, 1), ReleasedOn(updated));
+        Assert.Equal(new DateOnly(2026, 9, 30), ReleasedOn(original));
+
+        static DateOnly ReleasedOn(object value) =>
+            (DateOnly)Property(
+                Property(Property(Property(value, "Audit"), "Value"), "ReleasedOn"), "Value");
+        static object Property(object value, string name) =>
+            value.GetType().GetProperty(name)!.GetValue(value)!;
+    }
+
     /// <summary>
     /// #710 RETIRED by #835's slot rule. The cells above cross where a `with`
     /// value's field path is SPELLED; this one crosses the value's TYPE.

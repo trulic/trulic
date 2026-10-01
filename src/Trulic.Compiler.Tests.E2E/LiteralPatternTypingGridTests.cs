@@ -646,22 +646,12 @@ public class LiteralPatternTypingGridTests
 
     /// <summary>
     /// THE ALIAS DIMENSION. A refined alias is a distinct type whose values a
-    /// literal of its base still matches — measured by execution at the SUBJECT
-    /// position, where the rewriter unwraps to the primitive. One level down it
-    /// does not: the emitter leaves the field as the wrapper record struct and
-    /// emits a constant pattern against it, which is <b>CS9135</b> on a program
-    /// analysis accepts.
-    /// <para>
-    /// That is codegen's, not this rule's — <b>#679</b> — and the exemption below
-    /// is written to expire with it. A cell is exempt only when Roslyn's errors
-    /// are EXACTLY <c>CS9135</c> and the analyzer was silent; every other
-    /// disagreement, in either direction, fails. When the emitter unwraps, those
-    /// cells go clean on both sides and the biconditional simply holds.
-    /// </para>
+    /// literal of its base still matches. Code generation unwraps each payload
+    /// position to the same primitive that the analyzer types.
     /// </summary>
     [Theory]
     [MemberData(nameof(AliasPositionCells))]
-    public void AnAliasTypedPosition_AgreesWithRoslyn_ExceptWhereTheEmitterLeavesTheWrapper(
+    public void AnAliasTypedPosition_AgreesWithRoslyn(
         string declarations, string fieldType, string sample, string shape,
         string literalKind, string literal)
     {
@@ -697,63 +687,10 @@ public class LiteralPatternTypingGridTests
         var roslynErrors = RoslynErrors(module);
         var where = $"{literalKind} literal {literal} in a {shape} {fieldType} payload";
 
-        // #679: the emitter did not unwrap the alias, so the ONLY error is the
-        // constant-pattern-against-a-wrapper one. Nothing about the literal's
-        // type is in dispute, and this rule has no claim to make.
-        if (!refused && roslynErrors is ["CS9135"])
-            return;
-
         Assert.True(
             refused == (roslynErrors.Length > 0),
             $"{where}: TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
-    }
-
-    /// <summary>
-    /// The SIZE of #679's gap, pinned. An exemption nobody counts is an
-    /// exemption that silently widens — and one that silently narrows never
-    /// gets removed. Ten of the thirty alias cells take it today: the two
-    /// integral spellings over each of the two Integer-based aliases, and the
-    /// String spelling over the String-based one, each in both the named and
-    /// positional shape. Every other cell is a class mismatch, which fires and
-    /// agrees with Roslyn regardless of the wrapper.
-    /// <para>
-    /// When the emitter unwraps, this count goes to zero and this test fails —
-    /// which is the point. Delete it together with the exemption.
-    /// </para>
-    /// </summary>
-    [Fact]
-    public void TheAliasExemption_CoversExactlyTheCellsWhereOnlyTheWrapperIsWrong()
-    {
-        var exempt = 0;
-        foreach (var row in AliasPositionCells())
-        {
-            var (declarations, fieldType, sample, shape, _, literal) =
-                ((string)row[0], (string)row[1], (string)row[2],
-                 (string)row[3], (string)row[4], (string)row[5]);
-            var pattern = shape == "named" ? $"V {{ N: {literal} }}" : $"V({literal})";
-            var module = TrulicParser.Parse($$"""
-                module Test.Grid
-                {{declarations}}
-                union U { V(N: {{fieldType}}), W }
-                pure Pick(u: U): Integer
-                  verify "the wildcard" {
-                    (U.V({{sample}})) == 2
-                  }
-                {
-                  return match u {
-                    {{pattern}} => 1
-                    _ => 2
-                  };
-                }
-                """);
-            var refused = SemanticAnalyzer.Analyze([module]).Diagnostics
-                .Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
-            if (!refused && RoslynErrors(module) is ["CS9135"])
-                exempt++;
-        }
-
-        Assert.Equal(10, exempt);
     }
 
     public static TheoryData<string, string, string, string, string, string> AliasPositionCells()

@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -211,5 +212,26 @@ public class AliasCycleTests
             """);
 
         Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void AcyclicChain_ResolvesEveryHopAtTheSharedOwner()
+    {
+        var module = TrulicParser.Parse("""
+            module Probe.Chains
+
+            type Flag: Bit
+            type Bit: Toggle
+            type Toggle: Boolean
+            """);
+        var analysis = ModuleAnalysis.Build(module);
+        var head = Assert.IsType<BoundType>(analysis.BindType(TypeRef.Simple("Flag")));
+
+        var resolved = Assert.IsType<ResolvedBoundType>(analysis.ResolveBaseType(head));
+
+        Assert.Equal(
+            ["Flag", "Bit", "Toggle", "Boolean"],
+            resolved.AliasPath.Select(type => type.Type.Name).ToArray());
+        Assert.Equal("Boolean", resolved.Base.Type.Name);
     }
 }

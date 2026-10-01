@@ -286,7 +286,7 @@ public class CoLoweredKindConvergenceTests
     /// the stack and jumps past it, and both meet at <c>stloc; ldloc; brfalse</c>.
     /// Read literally, the body is dominated by that merge block and by nothing
     /// above it, so the case that opened the chain guards no call — which is
-    /// how <c>EmitCoerced</c>'s <c>SomeExpr</c> and <c>ListExpr</c> arms read as
+    /// how <c>EmitCoercedCore</c>'s <c>SomeExpr</c> and <c>ListExpr</c> arms read as
     /// reaching nothing in Debug while Release saw both reach
     /// <c>CommonEmitter.ResolveType</c>, and the goldens disagreed by
     /// configuration. The IL below is hand-built in the two Debug shapes, so the
@@ -945,6 +945,8 @@ public class CoLoweredKindConvergenceTests
         {
             ["AliasCycleAnalyzer"] =
                 "walks alias declarations to their base types and looks for a cycle (#968)",
+            ["RecursiveValueLayoutAnalyzer"] =
+                "walks alias declarations and inline container arguments for a storage cycle (#1076)",
             ["CheckLabelAnalyzer"] =
                 "judges a check clause's LABEL, which is a string beside the condition (#210)",
             ["EmitNamespaceCollisionAnalyzer"] =

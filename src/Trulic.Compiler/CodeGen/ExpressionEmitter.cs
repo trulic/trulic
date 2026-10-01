@@ -415,9 +415,24 @@ public static class ExpressionEmitter
     private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>?
         _numericListElementTargets;
 
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>?
+        _expressionTypes;
+
+    [System.ThreadStatic]
+    private static Analysis.ModuleAnalysis? _typeAnalysis;
+
     internal static void SetNumericListElementTargets(
         IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? targets) =>
         _numericListElementTargets = targets;
+
+    internal static void SetExpressionTypes(
+        Analysis.ModuleAnalysis? analysis,
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? types)
+    {
+        _typeAnalysis = analysis;
+        _expressionTypes = types;
+    }
 
     [System.ThreadStatic]
     private static IReadOnlyDictionary<string, string>? _boundTypeNamespaces;
@@ -426,12 +441,15 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<string, string>? namespaces) =>
         _boundTypeNamespaces = namespaces;
 
-    private static Analysis.IntrinsicOperations.Found? IntrinsicOperationOf(AstNode node) =>
-        _intrinsicOperations is { } operations
-        && operations.TryGetValue(
-            new Analysis.IntrinsicOperations.Site(node.Location, node.End), out var operation)
-            ? operation
+    private static Analysis.IntrinsicOperations.Found? IntrinsicOperationOf(AstNode node)
+    {
+        if (_intrinsicOperations is not { } operations)
+            return null;
+        return operations.TryGetValue(
+            new Analysis.IntrinsicOperations.Site(node.Location, node.End), out var exact)
+            ? exact
             : null;
+    }
 
     /// <summary>The C# shape this node lowers to as a member on a byte string,
     /// or null when it names none.</summary>
@@ -537,10 +555,12 @@ public static class ExpressionEmitter
                 StringComparer.Ordinal);
 
     [System.ThreadStatic]
-    private static IReadOnlyDictionary<string, string>? _aliasConstructorNames;
+    private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundAliasCall>?
+        _aliasCalls;
 
-    internal static void SetAliasConstructorNames(IReadOnlyDictionary<string, string>? names) =>
-        _aliasConstructorNames = names;
+    internal static void SetAliasCalls(
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundAliasCall>? calls) =>
+        _aliasCalls = calls;
 
     [System.ThreadStatic]
     private static IReadOnlyDictionary<string, string>? _declaredTypeNames;
@@ -584,97 +604,19 @@ public static class ExpressionEmitter
             ? (typeName, literal)
             : null;
 
-    /// <summary>
-    /// The type aliases the emitting module DECLARES ITSELF, keyed by simple
-    /// name, holding the base type as WRITTEN — one hop, not the terminal. The
-    /// chain walk below is the only consumer, and it needs the intermediate
-    /// hops: an alias emits an implicit conversion from its IMMEDIATE base
-    /// only, and C# never chains user-defined conversions, so a value entering
-    /// a two-hop chain needs the hops spelled out (#645).
-    /// <para>Module-LOCAL, not visible-scope, and that is the whole safety
-    /// argument. Writing a hop out is a claim that the spelling denotes that
-    /// declaration at the emission site; for a local declaration it does, by
-    /// construction. A name-keyed index over imports (or the project) answers
-    /// for whichever module won the key — which is how a consumer's own
-    /// unrelated <c>Bit</c> got spliced into an imported chain, and how an
-    /// UNIMPORTED module's deeper <c>Amount</c> made the emitter name a type
-    /// nothing brings into scope. An imported chain therefore declines here and
-    /// keeps #630's CS1503; it needs the identity-keyed index and its per-hop
-    /// owners, which is owner-level work.</para>
-    /// <para>Set per emit by <see cref="CSharpEmitter"/> and
-    /// <see cref="ManifestEmitter"/>; <c>null</c> (isolated emitter tests)
-    /// leaves every target a non-alias.</para>
-    /// </summary>
-    [System.ThreadStatic]
-    private static IReadOnlyDictionary<string, TypeRef>? _aliasBases;
-
-    /// <summary>Sets (or clears) the visible type-alias registry.</summary>
-    public static void SetAliasBases(IReadOnlyDictionary<string, TypeRef>? aliasBases) =>
-        _aliasBases = aliasBases;
-
-    /// <summary>Indexes every type alias declared by <paramref name="modules"/>
-    /// by simple name, first declaration winning on a collision.</summary>
-    public static IReadOnlyDictionary<string, TypeRef> BuildAliasBases(IEnumerable<ModuleDecl> modules)
-    {
-        var bases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        foreach (var m in modules)
-            foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
-                if (!bases.ContainsKey(alias.Name))
-                    bases[alias.Name] = alias.BaseType;
-        return bases;
-    }
-
-    /// <summary>
-    /// The alias hops <paramref name="target"/> stands on, starting with
-    /// <paramref name="target"/> itself and ending at the first type
-    /// <paramref name="aliasBases"/> does not rename. A non-alias yields a
-    /// single element, a one-hop alias two, a two-hop chain three.
-    /// <para>Analysis refuses an alias cycle (TRULIC2127), so an emitted
-    /// module's chains end. The walk still stops on a name it has already
-    /// visited, and on an empty name, which names nothing to continue
-    /// into.</para>
-    /// <para>
-    /// <b>No element repeats.</b> A cycle would otherwise END on the repeat
-    /// — <c>[A, B, A]</c> — and the terminal is what <see cref="EmitCoerced"/>
-    /// recurses on. This does not make a cycle safe to emit: the terminal of
-    /// <c>A</c> in <c>type A: B; type B: C; type C: A</c> is <c>C</c>, whose
-    /// own chain continues the recursion until the stack overflows.
-    /// </para>
-    /// </summary>
-    public static IReadOnlyList<TypeRef> AliasChain(
-        TypeRef target, IReadOnlyDictionary<string, TypeRef> aliasBases)
-    {
-        var chain = new List<TypeRef> { target };
-        var seen = new HashSet<string>(StringComparer.Ordinal) { target.Name };
-        var current = target;
-        while (!string.IsNullOrEmpty(current.Name)
-               && aliasBases.TryGetValue(current.Name, out var next))
-        {
-            // Appended only once it is known NOT to close a cycle, so the
-            // returned list can never end where it has already been.
-            if (string.IsNullOrEmpty(next.Name) || !seen.Add(next.Name))
-                break;
-            chain.Add(next);
-            current = next;
-        }
-        return chain;
-    }
-
-    /// <summary>The alias hops above <paramref name="target"/> against the
-    /// registry set for this emit; a single element when no registry is
-    /// set.</summary>
-    private static IReadOnlyList<TypeRef> AliasChain(TypeRef target) =>
-        _aliasBases is null ? [target] : AliasChain(target, _aliasBases);
+    /// <summary>The alias hops above <paramref name="target"/> from the shared
+    /// module analysis; a single element when an isolated emitter test has no
+    /// analysis.</summary>
+    private static List<TypeRef> AliasChain(TypeRef target) =>
+        _typeAnalysis?.BindType(target) is { } bound
+        && _typeAnalysis.ResolveBaseType(bound) is { } resolved
+            ? resolved.AliasPath.Select(hop => hop.Type).ToList()
+            : [target];
 
     /// <summary>
     /// The names an emitted value may be LIFTED into: the one-hop aliases
-    /// visible to the module being emitted. Registered separately from
-    /// <see cref="SetAliasBases"/>, and never merged into it: that registry
-    /// resolves a CHAIN, and a chain resolved over the consumer's names
-    /// subjects an imported alias's internal link to a name the consumer
-    /// merely happens to share (probes/602-alias-chain-intermediate-collision).
-    /// A lift needs only the outermost name, and the cast it emits reads the
-    /// alias's own declared conversion.
+    /// visible to the module being emitted. A lift needs only the outermost
+    /// name, and the cast it emits reads the alias's own declared conversion.
     /// </summary>
     [System.ThreadStatic]
     private static IReadOnlyCollection<string>? _liftableAliases;
@@ -740,8 +682,7 @@ public static class ExpressionEmitter
         _visibleRejects = null;
         _emittingDomains = null;
         _calleeParamsFromBuild = null;
-        _aliasBases = null;
-        _aliasConstructorNames = null;
+        _aliasCalls = null;
         _declaredTypeNames = null;
         _variantOwnerCSharpNames = null;
         _valueHeadedQualifiedNames = null;
@@ -749,6 +690,8 @@ public static class ExpressionEmitter
         _bytesMembers = null;
         _intrinsicOperations = null;
         _numericListElementTargets = null;
+        _expressionTypes = null;
+        _typeAnalysis = null;
         _boundTypeNamespaces = null;
         _namesOwnedInCSharp = null;
         _liftableAliases = null;
@@ -771,8 +714,7 @@ public static class ExpressionEmitter
         && _visibleRejects is null
         && _emittingDomains is null
         && _calleeParamsFromBuild is null
-        && _aliasBases is null
-        && _aliasConstructorNames is null
+        && _aliasCalls is null
         && _declaredTypeNames is null
         && _variantOwnerCSharpNames is null
         && _valueHeadedQualifiedNames is null
@@ -780,6 +722,8 @@ public static class ExpressionEmitter
         && _bytesMembers is null
         && _intrinsicOperations is null
         && _numericListElementTargets is null
+        && _expressionTypes is null
+        && _typeAnalysis is null
         && _boundTypeNamespaces is null
         && _namesOwnedInCSharp is null
         && _liftableAliases is null;
@@ -791,6 +735,164 @@ public static class ExpressionEmitter
         && _constructFieldTypes.TryGetValue(typeName, out var fields)
             ? fields.FirstOrDefault(f => f.Name == fieldName)?.Type
             : null;
+
+    internal static string ResolveBaseType(TypeRef type)
+    {
+        if (_typeAnalysis?.BindType(type) is { } bound
+            && _typeAnalysis.ResolveBaseType(bound) is { } resolved)
+        {
+            return CommonEmitter.ResolveBoundType(resolved.Base, BoundTypeNamespace);
+        }
+        return CommonEmitter.ResolveType(type);
+    }
+
+    internal static (string Raw, string AliasType)? EmitAliasExpectation(
+        AstNode value, TypeRef targetType)
+    {
+        if (_typeAnalysis?.BindType(targetType) is not { } bound
+            || _typeAnalysis.ResolveBaseType(bound) is not { AliasHops: > 0 } resolved)
+        {
+            return null;
+        }
+        return (
+            EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true),
+            CommonEmitter.ResolveBoundType(bound, BoundTypeNamespace));
+    }
+
+    internal sealed record StagedConstructExpectation(
+        IReadOnlyList<string> Inputs,
+        string Lift);
+
+    /// <summary>
+    /// Evaluates authored expectation leaves once before the refusal guard and
+    /// leaves only generated target conversions in <see cref="StagedConstructExpectation.Lift"/>.
+    /// <c>AliasExpectationRefusalE2ETests</c> covers nested containers and
+    /// owner-resolved variant construction at this boundary.
+    /// </summary>
+    internal static StagedConstructExpectation? StageConstructExpectation(
+        ConstructExpr construct, TypeRef targetType, string inputPrefix)
+    {
+        var inputs = new List<string>();
+        var hasAliasLanding = false;
+
+        string Stage(string expression)
+        {
+            var name = inputPrefix + inputs.Count;
+            inputs.Add(expression);
+            return name;
+        }
+
+        string Value(AstNode value, TypeRef? target)
+        {
+            if (value is ConstructExpr nested)
+                return EmitConstruct(nested, Value);
+            if (target is not null
+                && _typeAnalysis is { } analysis
+                && analysis.BindType(target) is { } bound
+                && analysis.ResolveBaseType(bound) is { } resolved)
+            {
+                if (value is ListExpr list
+                    && resolved.Base is
+                    {
+                        Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" },
+                        TypeArguments.Count: 1,
+                    } listType)
+                {
+                    var element = listType.TypeArguments[0];
+                    var elementType = element.Type;
+                    var elementCs = CommonEmitter.ResolveBoundType(
+                        element, BoundTypeNamespace);
+                    var elements = string.Join(", ",
+                        list.Elements.Select(element => Value(element, elementType)));
+                    var lifted = $"{EmittedTypeNames.TrulicList}.Of<{elementCs}>({elements})";
+                    if (resolved.AliasHops > 0)
+                    {
+                        hasAliasLanding = true;
+                        lifted = RewrapAlias(lifted, resolved);
+                    }
+                    return lifted;
+                }
+
+                if (value is SomeExpr some
+                    && resolved.Base is
+                    {
+                        Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" },
+                        TypeArguments.Count: 1,
+                    } optionType)
+                {
+                    var element = optionType.TypeArguments[0];
+                    var elementType = element.Type;
+                    var elementCs = CommonEmitter.ResolveBoundType(
+                        element, BoundTypeNamespace);
+                    var lifted = $"{EmittedTypeNames.Option}.Some<{elementCs}>("
+                        + $"{Value(some.Value, elementType)})";
+                    if (resolved.AliasHops > 0)
+                    {
+                        hasAliasLanding = true;
+                        lifted = RewrapAlias(lifted, resolved);
+                    }
+                    return lifted;
+                }
+
+                if (value is CallExpr call
+                    && _variantCalls?.IsVariantConstruction(call.Target) == true)
+                {
+                    var emittedTarget = EmitCallTarget(call.Target);
+                    if (ResolveVariantFactory(emittedTarget) is { } factory
+                        && factory.Fields.Count == call.Arguments.Count)
+                    {
+                        var arguments = string.Join(", ", call.Arguments.Select(
+                            (argument, index) => Value(argument, factory.Fields[index].Type)));
+                        return $"{emittedTarget}({arguments})";
+                    }
+                }
+
+                if (resolved.AliasHops == 0)
+                    return Stage(EmitCoerced(value, target, typeUntypedNone: true));
+
+                if (SourceTypeOf(value) is { } source)
+                {
+                    if (Analysis.ModuleAnalysis.SameType(source, bound))
+                        return Stage(Emit(value));
+                    if (analysis.ConversionFrom(source, bound) is { } conversion
+                        && conversion.TargetLandings.Count > 0)
+                    {
+                        var staged = Stage(UnwrapAlias(
+                            Emit(value), conversion.SourceUnwrapHops));
+                        hasAliasLanding = true;
+                        foreach (var landing in conversion.TargetLandings)
+                        {
+                            staged = $"({CommonEmitter.ResolveBoundType(
+                                landing, BoundTypeNamespace)})({staged})";
+                        }
+                        return staged;
+                    }
+                }
+
+                var raw = Stage(EmitCoercedCore(
+                    value, resolved.Base.Type, typeUntypedNone: true));
+                hasAliasLanding = true;
+                return RewrapAlias(raw, resolved);
+            }
+            return Stage(EmitCoerced(value, target, typeUntypedNone: true));
+        }
+
+        var lifted = EmitConstruct(construct, Value);
+        if (_typeAnalysis?.BindType(targetType) is { } outer
+            && _typeAnalysis.ResolveBaseType(outer) is { AliasHops: > 0 } outerResolution
+            && SourceTypeOf(construct) is { } source
+            && !Analysis.ModuleAnalysis.SameType(source, outer)
+            && _typeAnalysis.ConversionFrom(source, outer) is { TargetLandings.Count: > 0 } conversion)
+        {
+            hasAliasLanding = true;
+            foreach (var landing in conversion.TargetLandings)
+            {
+                lifted = $"({CommonEmitter.ResolveBoundType(
+                    landing, BoundTypeNamespace)})({lifted})";
+            }
+        }
+        return hasAliasLanding ? new StagedConstructExpectation(inputs, lifted) : null;
+    }
 
     /// <summary>The declared payload of a union / error variant: its owning
     /// type's name and its fields in declaration order. Named-record variant
@@ -1367,13 +1469,45 @@ public static class ExpressionEmitter
     /// </summary>
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
-        // Applied without typing the VALUE, which this method cannot do — and
-        // it does not need to. Every hop's conversion is emitted in both
-        // directions (`Flag`→`Bit` and `Bit`→`Flag`), so writing the hops out
-        // is conversion-preserving whatever the value already is: a terminal
-        // value converts up, a value already at some hop converts down to the
-        // next and back. The claim the cast list makes is about the TARGET's
-        // chain, not about the value.
+        if (targetType is not null
+            && _typeAnalysis is { } analysis
+            && analysis.BindType(targetType) is { } target
+            && SourceTypeOf(value) is { } source
+            && analysis.ConversionFrom(source, target) is { } conversion
+            && (conversion.SourceResolution.AliasHops > 0
+                || conversion.TargetResolution.AliasHops > 0))
+        {
+            if (Analysis.ModuleAnalysis.SameType(source, target))
+                return Emit(value);
+
+            var converted = Emit(value);
+            converted = UnwrapAlias(converted, conversion.SourceUnwrapHops);
+            foreach (var landing in conversion.TargetLandings)
+                converted = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({converted})";
+            return converted;
+        }
+
+        if (targetType is not null
+            && _typeAnalysis is { } targetAnalysis
+            && targetAnalysis.BindType(targetType) is { } boundTarget
+            && targetAnalysis.ResolveBaseType(boundTarget) is { AliasHops: > 0 } targetResolution
+            && (SourceTypeOf(value) is null
+                || value is ListExpr or SomeExpr
+                || value is LiteralExpr { Kind: LiteralKind.String } literal
+                && CommonEmitter.EmitStringLiteralScalar(
+                    targetResolution.Base.Type.Name, EmitLiteral(literal)) is not null))
+        {
+            var converted = EmitCoercedCore(value, targetResolution.Base.Type, typeUntypedNone);
+            for (var i = targetResolution.AliasPath.Count - 2; i >= 0; i--)
+            {
+                converted = $"({CommonEmitter.ResolveBoundType(
+                    targetResolution.AliasPath[i], BoundTypeNamespace)})({converted})";
+            }
+            return converted;
+        }
+
+        // Legacy fallback for direct emitter tests that do not install the
+        // module analysis used by the production pipeline.
         if (targetType is not null && AliasChain(targetType) is { Count: > 2 } chain)
         {
             // Outermost-first: `(Flag)((Bit)(<terminal>))`. The outermost cast
@@ -1385,6 +1519,51 @@ public static class ExpressionEmitter
                 coerced = $"({CommonEmitter.ResolveType(chain[i])})({coerced})";
             return coerced;
         }
+
+        return EmitCoercedCore(value, targetType, typeUntypedNone);
+    }
+
+    private static string EmitCoerced(
+        AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
+    {
+        if (_typeAnalysis is { } analysis
+            && SourceTypeOf(value) is { } source
+            && analysis.ConversionFrom(source, target) is { } conversion
+            && (conversion.SourceResolution.AliasHops > 0
+                || conversion.TargetResolution.AliasHops > 0))
+        {
+            if (Analysis.ModuleAnalysis.SameType(source, target))
+                return Emit(value);
+            var converted = UnwrapAlias(Emit(value), conversion.SourceUnwrapHops);
+            foreach (var landing in conversion.TargetLandings)
+                converted = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({converted})";
+            return converted;
+        }
+
+        if (_typeAnalysis is { } targetAnalysis
+            && targetAnalysis.ResolveBaseType(target) is { AliasHops: > 0 } resolved)
+        {
+            var converted = EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone);
+            for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
+                converted = $"({CommonEmitter.ResolveBoundType(resolved.AliasPath[i], BoundTypeNamespace)})({converted})";
+            return converted;
+        }
+        return EmitCoercedCore(value, target.Type, typeUntypedNone);
+    }
+
+    private static Analysis.BoundType? SourceTypeOf(AstNode value)
+    {
+        if (_expressionTypes is not { } expressionTypes)
+            return null;
+        return expressionTypes.TryGetValue(
+            new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End), out var exact)
+            ? exact
+            : null;
+    }
+
+    private static string EmitCoercedCore(
+        AstNode value, TypeRef? targetType, bool typeUntypedNone)
+    {
         if (targetType is not null
             && value is LiteralExpr { Kind: LiteralKind.String } strLit
             && CommonEmitter.EmitStringLiteralScalar(targetType.Name, EmitLiteral(strLit)) is { } scalar)
@@ -1510,14 +1689,14 @@ public static class ExpressionEmitter
         // those two reasons.
         MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
             => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
-        MemberAccessExpr { MemberName: "length" } ma => $"{EmittedTypeNames.TrulicString}.Length({Emit(ma.Object)})",
+        MemberAccessExpr { MemberName: "length" } ma => $"{EmittedTypeNames.TrulicString}.Length({EmitResolvedReceiver(ma.Object)})",
         // `.text` is the EXPLICIT invariant rendering (#724); `String + T`
         // emits no implicit `ToString()`. Like
         // `.length` it is a compiler-known projection, not a host member: a
         // passthrough would emit `x.text` and reach CS1061, and on a mapped host
         // type it would be untyped passthrough (#739). One runtime owner, so a
         // value reads the same in a domain string and in a diagnostic.
-        MemberAccessExpr { MemberName: "text" } tx => $"{EmittedTypeNames.TrulicText}.Of({Emit(tx.Object)})",
+        MemberAccessExpr { MemberName: "text" } tx => $"{EmittedTypeNames.TrulicText}.Of({EmitResolvedReceiver(tx.Object)})",
         // Every OTHER zero-argument intrinsic, written without parentheses.
         // `length` and `text` are spelled out above because they lower to a
         // helper rather than through EmitCall; the rest lower exactly as their
@@ -1562,6 +1741,15 @@ public static class ExpressionEmitter
             $"ExpressionEmitter cannot lower {node.GetType().Name} as a C# expression; "
             + "it is not expression-emittable (see ExpressionEmitter.CanEmit / TRULIC2050)."),
     };
+
+    private static string EmitResolvedReceiver(AstNode receiver)
+    {
+        var emitted = Emit(receiver);
+        return SourceTypeOf(receiver) is { } source
+               && _typeAnalysis?.ResolveBaseType(source) is { } resolved
+            ? UnwrapAlias(emitted, resolved.AliasHops)
+            : emitted;
+    }
 
     /// <summary>Emits a block of statements as C# code lines.</summary>
     /// <param name="resultReturnType">The T in Result&lt;T,E&gt; when inside a function that rejects.</param>
@@ -2571,19 +2759,15 @@ public static class ExpressionEmitter
                   && Analysis.IntrinsicMemberCalls.ZeroArgument(zeroArityPath.Parts[^1])
                     ? $"{EmitPath(zeroArityPath, zeroArityPath.Parts.Count - 1)}.{zeroArityPath.Parts[^1]}"
                     : EmitCallTarget(call.Target);
-        var constructorName = call.Target switch
+        if (_aliasCalls is { } aliasCalls
+            && aliasCalls.TryGetValue(
+                new Analysis.Binding.ExpressionTypes.ExpressionSite(call.Location, call.End),
+                out var aliasCall))
         {
-            IdentifierExpr id => id.Name,
-            QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified => qualified.Parts[^1],
-            _ => null,
-        };
-        if (constructorName is not null
-            && _aliasConstructorNames is not null
-            && _aliasConstructorNames.TryGetValue(constructorName, out var aliasConstructor)
-            && (_calleeParams is null || !_calleeParams.ContainsKey(constructorName))
-            && (_variantCalls is null || !_variantCalls.IsVariantConstruction(call.Target)))
-        {
-            target = aliasConstructor;
+            target = CommonEmitter.ResolveBoundType(aliasCall.AliasType, BoundTypeNamespace) + ".Create";
+            var aliasArgs = string.Join(", ", call.Arguments.Select(
+                argument => EmitCoerced(argument, aliasCall.ParameterType)));
+            return $"{target}({aliasArgs})";
         }
         var args = string.Join(", ", call.Arguments.Select(Emit));
 
@@ -2715,7 +2899,8 @@ public static class ExpressionEmitter
     private static string EmitIntrinsicArgument(
         AstNode argument, Analysis.BoundTypeConversion conversion)
     {
-        var value = EmitCoerced(argument, conversion.SourceResolution.Base.Type);
+        var value = EmitCoercedCore(
+            argument, conversion.SourceResolution.Base.Type, typeUntypedNone: false);
         value = UnwrapAlias(value, conversion.SourceUnwrapHops);
         foreach (var landing in conversion.TargetLandings)
             value = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({value})";
@@ -2765,6 +2950,15 @@ public static class ExpressionEmitter
         };
         if (calleeName is not null)
         {
+            if (_variantCalls is not null
+                && _variantCalls.IsVariantConstruction(call.Target)
+                && ResolveVariantFactory(target) is { } factory)
+            {
+                args = string.Join(", ", call.Arguments.Select((argument, index) =>
+                    index < factory.Fields.Count
+                        ? EmitCoerced(argument, factory.Fields[index].Type)
+                        : Emit(argument)));
+            }
             // Coerce each written argument to the callee's DECLARED parameter
             // type — the same EmitCoerced targeted path a verify row's inputs
             // and a construct's fields use, so an all-integer-literal list
@@ -2944,13 +3138,14 @@ public static class ExpressionEmitter
     {
         var baseExpr = Emit(with.Base);
         var baseTypeName = WithBaseTypeName(with.Base);
+        var baseType = SourceTypeOf(with.Base);
         var assignments = new List<string>();
 
         foreach (var node in with.Assignments)
         {
             if (node is IndexedFieldAssignment indexed)
             {
-                assignments.Add(EmitIndexedFieldAssignment(baseExpr, indexed));
+                assignments.Add(EmitIndexedFieldAssignment(baseExpr, baseType, indexed));
             }
             else if (node is FieldAssignment a)
             {
@@ -2960,15 +3155,17 @@ public static class ExpressionEmitter
                     // unresolvable one passes null, which EmitCoerced treats as
                     // plain Emit — so this is additive, never a change in what
                     // an already-compiling assignment emits.
-                    var fieldType = baseTypeName is null
-                        ? null
-                        : LookupFieldType(baseTypeName, a.Path[0]);
+                    var fieldType = baseType is not null
+                        ? _typeAnalysis?.MemberTypeOf(baseType, a.Path[0])?.Type
+                        : baseTypeName is null ? null : LookupFieldType(baseTypeName, a.Path[0]);
                     assignments.Add($"{a.Path[0]} = {EmitCoerced(a.Value, fieldType)}");
                 }
                 else
                 {
                     // Deep path: Flags.Priority -> Flags = base.Flags with { Priority = value }
-                    var deepPath = BuildDeepWith(baseExpr, a.Path, Emit(a.Value));
+                    var target = ResolvePathType(baseType, a.Path);
+                    var deepPath = BuildDeepWith(
+                        baseExpr, baseType, a.Path, EmitCoerced(a.Value, target));
                     assignments.Add(deepPath);
                 }
             }
@@ -2985,46 +3182,157 @@ public static class ExpressionEmitter
         return $"({baseExpr} with {{ {string.Join(", ", assignments)} }})";
     }
 
-    private static string EmitIndexedFieldAssignment(string root, IndexedFieldAssignment indexed)
+    private static TypeRef? ResolvePathType(
+        Analysis.BoundType? root, IReadOnlyList<string> path)
     {
-        var segments = indexed.Segments;
-        var value = Emit(indexed.Value);
-        return EmitIndexedSegments(root, segments, 0, value);
+        var current = root;
+        foreach (var segment in path)
+        {
+            current = current is null ? null : _typeAnalysis?.MemberTypeOf(current, segment);
+            if (current is null) return null;
+        }
+        return current?.Type;
+    }
+
+    internal static TypeRef? ResolveFieldPathType(
+        IReadOnlyList<FieldDecl> rootFields, IReadOnlyList<string> path)
+    {
+        if (path.Count == 0)
+            return null;
+        var first = rootFields.FirstOrDefault(field => field.Name == path[0]);
+        if (first is null || path.Count == 1)
+            return first?.Type;
+        var current = _typeAnalysis?.BindType(first.Type);
+        for (var i = 1; i < path.Count && current is not null; i++)
+            current = _typeAnalysis?.MemberTypeOf(current, path[i]);
+        return current?.Type;
+    }
+
+    private static string EmitIndexedFieldAssignment(
+        string root, Analysis.BoundType? rootType, IndexedFieldAssignment indexed)
+    {
+        return EmitIndexedSegments(root, rootType, indexed.Segments, 0, indexed.Value);
     }
 
     private static string EmitIndexedSegments(
-        string root, IReadOnlyList<PathSegment> segments, int offset, string value)
+        string root,
+        Analysis.BoundType? rootType,
+        IReadOnlyList<PathSegment> segments,
+        int offset,
+        AstNode value)
     {
         if (offset >= segments.Count)
-            return value;
+            return Emit(value);
 
         var seg = segments[offset];
         var collectionName = seg.FieldName;
+        var fieldType = rootType is null
+            ? null
+            : _typeAnalysis?.MemberTypeOf(rootType, collectionName);
 
         if (seg.Index is not null)
         {
             var indexExpr = Emit(seg.Index);
+            var resolution = fieldType is null ? null : _typeAnalysis?.ResolveBaseType(fieldType);
+            if (resolution?.Base is
+                {
+                    Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" },
+                    TypeArguments.Count: 1,
+                } list)
+            {
+                var receiver = UnwrapAlias(
+                    $"{root}.{collectionName}", resolution.AliasHops);
+                string updated;
+                if (offset == segments.Count - 1)
+                {
+                    updated = $"{receiver}.SetItem({indexExpr}, "
+                        + $"{EmitCoerced(value, list.TypeArguments[0])})";
+                }
+                else
+                {
+                    var parameter = $"__{collectionName.ToLowerInvariant()}";
+                    var element = list.TypeArguments[0];
+                    var elementResolution = _typeAnalysis?.ResolveBaseType(element);
+                    var elementRoot = elementResolution is null
+                        ? parameter
+                        : UnwrapAlias(parameter, elementResolution.AliasHops);
+                    var listInner = EmitIndexedSegments(
+                        elementRoot, element, segments, offset + 1, value);
+                    var replaced = $"({elementRoot} with {{ {listInner} }})";
+                    if (elementResolution is not null)
+                        replaced = RewrapAlias(replaced, elementResolution);
+                    updated = $"{receiver}.UpdateItem({indexExpr}, {parameter} => {replaced})";
+                }
+                return $"{collectionName} = {RewrapAlias(updated, resolution)}";
+            }
+
+            if (resolution?.Base is
+                {
+                    Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Map" },
+                    TypeArguments.Count: 2,
+                } map)
+            {
+                var receiver = UnwrapAlias(
+                    $"{root}.{collectionName}", resolution.AliasHops);
+                var key = EmitCoerced(seg.Index, map.TypeArguments[0]);
+                string mapReplacement;
+                if (offset == segments.Count - 1)
+                {
+                    mapReplacement = EmitCoerced(value, map.TypeArguments[1]);
+                }
+                else
+                {
+                    var element = map.TypeArguments[1];
+                    var elementResolution = _typeAnalysis?.ResolveBaseType(element);
+                    var elementRoot = $"{receiver}.Get({key}).Value";
+                    if (elementResolution is not null)
+                        elementRoot = UnwrapAlias(elementRoot, elementResolution.AliasHops);
+                    var mapInner = EmitIndexedSegments(
+                        elementRoot, element, segments, offset + 1, value);
+                    mapReplacement = $"({elementRoot} with {{ {mapInner} }})";
+                    if (elementResolution is not null)
+                        mapReplacement = RewrapAlias(mapReplacement, elementResolution);
+                }
+                var updated = $"{receiver}.Set({key}, {mapReplacement})";
+                return $"{collectionName} = {RewrapAlias(updated, resolution)}";
+            }
 
             if (offset == segments.Count - 1)
             {
                 // Items[idx]: newItem — direct element replacement
-                return $"{collectionName} = {root}.{collectionName}.SetItem({indexExpr}, {value})";
+                return $"{collectionName} = {root}.{collectionName}.SetItem({indexExpr}, {Emit(value)})";
             }
 
             // Nested: Items[idx].Rest... — use UpdateItem with a lambda
             var lambdaParam = $"__{collectionName.ToLowerInvariant()}";
-            var inner = EmitIndexedSegments(lambdaParam, segments, offset + 1, value);
+            var inner = EmitIndexedSegments(lambdaParam, null, segments, offset + 1, value);
             return $"{collectionName} = {root}.{collectionName}.UpdateItem({indexExpr}, {lambdaParam} => {lambdaParam} with {{ {inner} }})";
         }
 
         // Non-indexed segment: plain field access
         if (offset == segments.Count - 1)
         {
-            return $"{collectionName} = {value}";
+            return $"{collectionName} = "
+                + (fieldType is null ? Emit(value) : EmitCoerced(value, fieldType));
         }
 
-        var remaining = EmitIndexedSegments($"{root}.{collectionName}", segments, offset + 1, value);
-        return $"{collectionName} = {root}.{collectionName} with {{ {remaining} }}";
+        var fieldResolution = fieldType is null ? null : _typeAnalysis?.ResolveBaseType(fieldType);
+        var fieldRoot = fieldResolution is null
+            ? $"{root}.{collectionName}"
+            : UnwrapAlias($"{root}.{collectionName}", fieldResolution.AliasHops);
+        var remaining = EmitIndexedSegments(
+            fieldRoot, fieldType, segments, offset + 1, value);
+        var replacement = $"({fieldRoot} with {{ {remaining} }})";
+        if (fieldResolution is not null)
+            replacement = RewrapAlias(replacement, fieldResolution);
+        return $"{collectionName} = {replacement}";
+    }
+
+    private static string RewrapAlias(string value, Analysis.ResolvedBoundType resolution)
+    {
+        for (var i = resolution.AliasPath.Count - 2; i >= 0; i--)
+            value = $"({CommonEmitter.ResolveBoundType(resolution.AliasPath[i], BoundTypeNamespace)})({value})";
+        return value;
     }
 
     internal static string BuildDeepWith(string root, IReadOnlyList<string> path, string value)
@@ -3035,6 +3343,55 @@ public static class ExpressionEmitter
         // For deeper paths, recurse
         var inner = BuildDeepWith($"{root}.{path[0]}", path.Skip(1).ToList(), value);
         return $"{path[0]} = {root}.{path[0]} with {{ {inner} }}";
+    }
+
+    internal static string BuildDeepWith(
+        string root,
+        IReadOnlyList<FieldDecl> rootFields,
+        IReadOnlyList<string> path,
+        string value)
+    {
+        if (path.Count < 2)
+            return BuildDeepWith(root, path, value);
+        var fieldType = rootFields.FirstOrDefault(field => field.Name == path[0])?.Type;
+        var bound = fieldType is null ? null : _typeAnalysis?.BindType(fieldType);
+        return bound is null
+            ? BuildDeepWith(root, path, value)
+            : BuildDeepWithField(root, bound, path, value);
+    }
+
+    private static string BuildDeepWith(
+        string root,
+        Analysis.BoundType? rootType,
+        IReadOnlyList<string> path,
+        string value)
+    {
+        if (rootType is null || path.Count < 2)
+            return BuildDeepWith(root, path, value);
+
+        var fieldType = _typeAnalysis?.MemberTypeOf(rootType, path[0]);
+        if (fieldType is null)
+            return BuildDeepWith(root, path, value);
+
+        return BuildDeepWithField(root, fieldType, path, value);
+    }
+
+    private static string BuildDeepWithField(
+        string root,
+        Analysis.BoundType fieldType,
+        IReadOnlyList<string> path,
+        string value)
+    {
+        var resolution = _typeAnalysis?.ResolveBaseType(fieldType);
+        if (resolution is null)
+            return BuildDeepWith(root, path, value);
+
+        var fieldRoot = UnwrapAlias($"{root}.{path[0]}", resolution.AliasHops);
+        var inner = path.Count == 2
+            ? $"{path[1]} = {value}"
+            : BuildDeepWith(fieldRoot, fieldType, path.Skip(1).ToList(), value);
+        var replacement = $"({fieldRoot} with {{ {inner} }})";
+        return $"{path[0]} = {RewrapAlias(replacement, resolution)}";
     }
 
     /// <summary>
@@ -3349,7 +3706,7 @@ public static class ExpressionEmitter
             ? typeName
             : EmitPropertyPattern(
                 typeName,
-                resolved.Fields.Select((f, i) => (f.Name, call.Arguments[i])));
+                resolved.Fields.Select((f, i) => (f.Name, (TypeRef?)f.Type, call.Arguments[i])));
     }
 
     /// <summary>
@@ -3365,18 +3722,30 @@ public static class ExpressionEmitter
         _ => null,
     };
 
-    private static string EmitVariantPropertyPattern(ConstructExpr ctor) =>
-        EmitPropertyPattern(
-            ctor.Type.Name.Contains(".Variants.", StringComparison.Ordinal)
-            && ResolveVariantFactory(ctor.Type.Name) is { } variant
-                ? ctor.Type.Name.StartsWith("global::", StringComparison.Ordinal)
-                    ? ctor.Type.Name
-                    : $"{MapVariantOwner(variant.OwnerName)}.Variants.{variant.VariantName}"
-                : CommonEmitter.ResolveType(ctor.Type),
-            // Pattern position matches record PROPERTIES, so the segment is a
-            // declared field name verbatim — the `.length` intrinsic cannot
-            // appear here and no name mapping applies.
-            ctor.Assignments.Select(a => (a.Path[a.Path.Count - 1], a.Value)));
+    private static string EmitVariantPropertyPattern(ConstructExpr ctor)
+    {
+        var variant = ctor.Type.Name.Contains(".Variants.", StringComparison.Ordinal)
+            ? ResolveVariantFactory(ctor.Type.Name)
+            : null;
+        var typeName = variant is { } resolvedVariant
+            ? ctor.Type.Name.StartsWith("global::", StringComparison.Ordinal)
+                ? ctor.Type.Name
+                : $"{MapVariantOwner(resolvedVariant.OwnerName)}.Variants.{resolvedVariant.VariantName}"
+            : CommonEmitter.ResolveType(ctor.Type);
+        var declaredFields = variant?.Fields
+            ?? (_constructFieldTypes is not null
+                && _constructFieldTypes.TryGetValue(ctor.Type.Name, out var aggregateFields)
+                    ? aggregateFields
+                    : Array.Empty<FieldDecl>());
+        return EmitPropertyPattern(
+            typeName,
+            ctor.Assignments.Select(a =>
+            {
+                var name = a.Path[a.Path.Count - 1];
+                var fieldType = declaredFields.FirstOrDefault(f => f.Name == name)?.Type;
+                return (name, fieldType, a.Value);
+            }));
+    }
 
     /// <summary>
     /// A C# property pattern <c>Type { Field: sub-pattern, … }</c> over
@@ -3386,7 +3755,7 @@ public static class ExpressionEmitter
     /// sub-pattern. Emitting <c>var 3</c> for a literal would be uncompilable.
     /// </summary>
     private static string EmitPropertyPattern(
-        string typeName, IEnumerable<(string Field, AstNode Pattern)> fields)
+        string typeName, IEnumerable<(string Field, TypeRef? Type, AstNode Pattern)> fields)
     {
         var parts = fields.Select(f =>
         {
@@ -3396,10 +3765,23 @@ public static class ExpressionEmitter
                 IdentifierExpr id => $"var {Emit(id)}",
                 _ => EmitPattern(f.Pattern),
             };
-            return $"{f.Field}: {pattern}";
+            var field = f.Field;
+            if (PatternNeedsPrimitive(f.Pattern)
+                && f.Type is not null
+                && _typeAnalysis?.BindType(f.Type) is { } bound
+                && _typeAnalysis.ResolveBaseType(bound) is { AliasHops: > 0 } resolved)
+            {
+                field += string.Concat(Enumerable.Repeat(".Value", resolved.AliasHops));
+            }
+            return $"{field}: {pattern}";
         });
         return $"{typeName} {{ {string.Join(", ", parts)} }}";
     }
+
+    private static bool PatternNeedsPrimitive(AstNode pattern) =>
+        ComparisonPatterns.IsLeadingOperatorPattern(pattern)
+        || pattern is LiteralExpr
+        || pattern is UnaryExpr { Operand: LiteralExpr };
 
     private static string EmitTable(TableExpr table)
     {
@@ -3431,7 +3813,11 @@ public static class ExpressionEmitter
         return sb.ToString();
     }
 
-    private static string EmitConstruct(ConstructExpr ctor)
+    private static string EmitConstruct(ConstructExpr ctor) =>
+        EmitConstruct(ctor, (value, target) => EmitCoerced(value, target));
+
+    private static string EmitConstruct(
+        ConstructExpr ctor, Func<AstNode, TypeRef?, string> emitValue)
     {
         // Named-record variant construction (ADR-0013): `E.Variant { F2: b, F1: a }`
         // lowers to the emitted factory call `E.Variant(a, b)`, reordering the
@@ -3455,7 +3841,7 @@ public static class ExpressionEmitter
             foreach (var f in vf.Fields)
             {
                 if (!byName.TryGetValue(f.Name, out var value)) { allFound = false; break; }
-                ordered.Add(EmitCoerced(value, f.Type));
+                ordered.Add(emitValue(value, f.Type));
             }
             if (allFound)
                 return $"{MapVariantOwner(vf.OwnerName)}.{vf.VariantName}"
@@ -3481,8 +3867,8 @@ public static class ExpressionEmitter
             var built = new StringBuilder($"new {typeName}()");
             foreach (var entry in ctor.Assignments)
             {
-                var key = keyType is null ? Emit(entry.Key!) : EmitCoerced(entry.Key!, ctor.Type.TypeArgs[0]);
-                var value = valueType is null ? Emit(entry.Value) : EmitCoerced(entry.Value, ctor.Type.TypeArgs[1]);
+                var key = keyType is null ? Emit(entry.Key!) : emitValue(entry.Key!, ctor.Type.TypeArgs[0]);
+                var value = valueType is null ? Emit(entry.Value) : emitValue(entry.Value, ctor.Type.TypeArgs[1]);
                 built.Append($".Set({key}, {value})");
             }
             return built.ToString();
@@ -3499,7 +3885,7 @@ public static class ExpressionEmitter
                 ? CommonEmitter.ResolveMemberType(ctor.Type, a.Path[0])
                     ?? LookupFieldType(ctor.Type.Name, a.Path[0])
                 : null;
-            return $"{path}: {EmitCoerced(a.Value, fieldType)}";
+            return $"{path}: {emitValue(a.Value, fieldType)}";
         });
         return $"new {typeName}({string.Join(", ", assignments)})";
     }

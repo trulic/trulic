@@ -906,11 +906,11 @@ public static class CounterProjection
 {
     public static Counter Initial => new Counter(Total: 0);
 
-    public static Counter Apply(Counter state, Ev @event)
+    public static Counter Apply(Counter state, global::Test.UfcsEmitTarget.Ev @event)
     {
         switch (@event)
         {
-            case Ev.Variants.Tick evt:
+            case global::Test.UfcsEmitTarget.Ev.Variants.Tick evt:
             {
                 var bumped = UfcsEmitTargetFunctions.Bump(state);
                 return new Counter(Total: checked(bumped.Total + UfcsEmitTargetFunctions.Double(evt.G)));
@@ -920,7 +920,7 @@ public static class CounterProjection
         }
     }
 
-    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<Ev> events)
+    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Test.UfcsEmitTarget.Ev> events)
     {
         if (events is null) throw new global::System.ArgumentNullException(nameof(events));
         var __state = state;
@@ -931,7 +931,7 @@ public static class CounterProjection
         return __state;
     }
 
-    public static Counter Replay(global::System.Collections.Generic.IEnumerable<Ev> events) => Replay(Initial, events);
+    public static Counter Replay(global::System.Collections.Generic.IEnumerable<global::Test.UfcsEmitTarget.Ev> events) => Replay(Initial, events);
 }
 
 // ==========================================================================

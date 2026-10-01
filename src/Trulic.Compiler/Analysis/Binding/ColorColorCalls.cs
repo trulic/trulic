@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// readings (#1088). The static reading is a member of the type the head
 /// spells: a built-in constructor or value, or a variant of the value's own
 /// union. The function reading is a function the bare member name calls whose
-/// first parameter takes the value. <c>TRULIC2129</c> refuses a call with
+/// first parameter takes the value. <c>TRULIC2130</c> refuses a call with
 /// both; the UFCS rewrite and <see cref="BuiltInHeadedQualifiedNames"/> read
 /// the same answer, so neither picks a winner. A member name that two imports
 /// declare with different signatures gives no function reading

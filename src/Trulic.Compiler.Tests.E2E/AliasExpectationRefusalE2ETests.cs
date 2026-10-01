@@ -25,9 +25,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A PAYLOAD field — an <c>emits</c> event's or a <c>rejects</c> member's —
 /// does not. Its expectation local is declared at the field's declared type, so
 /// a refusal leaves no expectation to compare and the row DECLINES naming the
-/// field. That is the answer a construct expectation's alias-typed field
-/// already read (<c>probes/961-construct-expectation-alias-field</c>), so the
-/// two spellings of one claim no longer answer two ways.
+/// field. A construct on either side of the row comparison instead stays a
+/// value expression, so its guarded field conversion falls back to the raw
+/// construct value.
 /// </para>
 /// <para>
 /// A refusal is not a verdict of its own. The row compares the RAW value the
@@ -47,12 +47,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the values decide and a row that could not run.
 /// </para>
 /// <para>
-/// The guard reaches exactly the conversion the MANIFEST writes — the one-hop
-/// lift. A longer alias chain and a construct expectation's alias-typed field
-/// are conversions the coercion already spelled into the expectation itself,
-/// and both still report <c>Unverified</c>, identically at the merge-base
-/// (<c>probes/961-construct-expectation-alias-field</c>). The two cells below
-/// pin that boundary rather than leaving a reader to find it.
+/// The guard reaches every conversion the MANIFEST writes for the expectation.
+/// A longer alias chain and a construct expectation's alias-typed field both
+/// report <c>Failed</c> with raw values. The cells below pin those two routes.
 /// </para>
 /// <para>
 /// The differential is the point of the file: a true claim, a false claim the
@@ -256,10 +253,8 @@ public class AliasExpectationRefusalE2ETests
     /// declared at the field's type — so when the alias refuses the value there
     /// is no expectation to compare against, and reporting a mismatch would
     /// state that the actual differs from a value the language will not
-    /// represent. This is the same answer
-    /// <see cref="AConstructExpectationWhoseFieldTheAliasRefuses_StaysUnverified"/>
-    /// already read one spelling over: the boundary that made two spellings of
-    /// one claim answer two ways is gone for this position.
+    /// represent. Event expectations therefore keep their slot-specific
+    /// refusal report.
     /// </para>
     /// </summary>
     [Fact]
@@ -282,33 +277,218 @@ public class AliasExpectationRefusalE2ETests
     }
 
     /// <summary>
-    /// The boundary, pinned rather than described. The guard reaches the
-    /// conversion the MANIFEST writes, and a construct expectation spells its
-    /// own field conversion, so the same claim answers two ways: the pattern
-    /// spelling reports the mismatch, and the construct spelling reports
-    /// Unverified. Both read that way at the merge-base too, so the boundary is
-    /// pre-existing rather than something this change drew
-    /// (<c>probes/961-construct-expectation-alias-field</c>).
+    /// A construct field conversion runs inside the same expectation guard as
+    /// a top-level alias conversion. A refusal reports the raw written value.
     /// </summary>
     [Fact]
-    public void AConstructExpectationWhoseFieldTheAliasRefuses_StaysUnverified()
+    public void AConstructExpectationWhoseFieldTheAliasRefuses_ReportsFailed()
     {
         var pattern = Run(RowOf("a field the alias refuses"));
         var construct = Run(RowOf("a construct expectation the alias refuses"));
 
         Assert.Equal(VerifyOutcome.Fail, pattern.Outcome);
-        Assert.Equal(VerifyOutcome.Unverified, construct.Outcome);
-        Assert.Equal("Value '0' is not a valid Positive (Parameter 'value')", construct.Message);
+        Assert.Equal(VerifyOutcome.Fail, construct.Outcome);
+        Assert.Equal("Ticket { Price = 1 }", construct.Actual);
+        Assert.Equal("Ticket { Price: 0 }", construct.Expected);
+    }
+
+    [Fact]
+    public void ANestedConstructExpectationWhoseFieldTheAliasRefuses_ReportsFailed()
+    {
+        var entries = CompileManifest("""
+            module Probe.NestedConstruct
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            shape Inner { Price: Positive }
+            shape Outer { Value: Inner }
+
+            pure Actual(): Outer
+              verify "nested alias field refuses" {
+                () == Outer { Value: Inner { Price: 0 } }
+              }
+            { return Outer { Value: Inner { Price: 1 } }; }
+            """);
+
+        var row = Run(Assert.Single(entries));
+
+        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
+        Assert.Equal("Outer { Value = Inner { Price = 1 } }", row.Actual);
+        Assert.Equal("Outer { Value: Inner { Price: 0 } }", row.Expected);
+    }
+
+    [Fact]
+    public void AConstructExpectationWhoseOrdinaryFieldThrows_StaysUnverified()
+    {
+        var entries = CompileManifest("""
+            module Probe.ConstructSibling
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            shape Ticket {
+              Label: String
+              Price: Positive
+            }
+
+            pure Actual(): Ticket
+              verify "ordinary sibling throws" {
+                () == Ticket { Label: ["x"][5], Price: 0 }
+              }
+            { return Ticket { Label: "ok", Price: 1 }; }
+            """);
+
+        var row = Run(Assert.Single(entries));
+
+        Assert.Equal(VerifyOutcome.Unverified, row.Outcome);
+    }
+
+    [Fact]
+    public void AConstructExpectationWhoseAuthoredAliasCallRefuses_StaysUnverified()
+    {
+        var entries = CompileManifest("""
+            module Probe.ConstructAliasCall
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            shape Ticket { Price: Positive }
+
+            pure Actual(): Ticket
+              verify "authored alias call refuses" {
+                () == Ticket { Price: Positive(0) }
+              }
+            { return Ticket { Price: 1 }; }
+            """);
+
+        var row = Run(Assert.Single(entries));
+
+        Assert.Equal(VerifyOutcome.Unverified, row.Outcome);
+    }
+
+    [Fact]
+    public void NestedListLandings_KeepTheExpectationBoundary()
+    {
+        var rows = CompileManifest("""
+            module Probe.StagedLists
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            type Positives: List<Positive>
+            type MorePositives: Positives
+
+            shape DirectList { Values: List<Positive> }
+            shape AliasedList { Values: Positives }
+            shape ChainedList { Values: MorePositives }
+            shape NestedList { Values: List<List<Positive>> }
+
+            pure Direct(): DirectList
+              verify "direct list refuses" { () == DirectList { Values: [0] } }
+              verify "direct list accepts" { () == DirectList { Values: [1] } }
+              verify "authored list index throws" { () == DirectList { Values: [[1][5]] } }
+              verify "authored list alias call refuses" { () == DirectList { Values: [Positive(0)] } }
+            { return DirectList { Values: [1] }; }
+
+            pure Aliased(): AliasedList
+              verify "aliased list refuses" { () == AliasedList { Values: [0] } }
+            { return AliasedList { Values: [1] }; }
+
+            pure Chained(): ChainedList
+              verify "chained list refuses" { () == ChainedList { Values: [0] } }
+            { return ChainedList { Values: [1] }; }
+
+            pure Nested(): NestedList
+              verify "nested list refuses" { () == NestedList { Values: [[0]] } }
+            { return NestedList { Values: [[1]] }; }
+            """).ToDictionary(row => row.Block, StringComparer.Ordinal);
+
+        AssertFailed(rows, "direct list refuses",
+            "DirectList { Values = [1] }", "DirectList { Values: [0] }");
+        AssertFailed(rows, "aliased list refuses",
+            "AliasedList { Values = [1] }", "AliasedList { Values: [0] }");
+        AssertFailed(rows, "chained list refuses",
+            "ChainedList { Values = [1] }", "ChainedList { Values: [0] }");
+        AssertFailed(rows, "nested list refuses",
+            "NestedList { Values = [[1]] }", "NestedList { Values: [[0]] }");
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored list index throws"]).Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored list alias call refuses"]).Outcome);
+        Assert.Equal(VerifyOutcome.Pass, Run(rows["direct list accepts"]).Outcome);
+    }
+
+    [Fact]
+    public void OptionPayloadLandings_KeepTheExpectationBoundary()
+    {
+        var rows = CompileManifest("""
+            module Probe.StagedOption
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            shape Optional { Value: Option<Positive> }
+
+            pure Maybe(): Optional
+              verify "option refuses" { () == Optional { Value: Some(0) } }
+              verify "option accepts" { () == Optional { Value: Some(1) } }
+              verify "authored option index throws" { () == Optional { Value: Some([1][5]) } }
+              verify "authored option alias call refuses" { () == Optional { Value: Some(Positive(0)) } }
+            { return Optional { Value: Some(Positive(1)) }; }
+            """).ToDictionary(row => row.Block, StringComparer.Ordinal);
+
+        AssertFailed(rows, "option refuses",
+            "Optional { Value = Some(1) }", "Optional { Value: Some(0) }");
+        Assert.Equal(VerifyOutcome.Pass, Run(rows["option accepts"]).Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored option index throws"]).Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored option alias call refuses"]).Outcome);
+    }
+
+    [Fact]
+    public void VariantAndMapPayloadLandings_KeepTheExpectationBoundary()
+    {
+        var rows = CompileManifest("""
+            module Probe.StagedPayloads
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            union Amount { Value(N: Positive) }
+            shape VariantBox { Value: Amount }
+            shape MapBox { Values: Map<Positive, Positive> }
+
+            pure Variant(): VariantBox
+              verify "positional variant refuses" { () == VariantBox { Value: Amount.Value(0) } }
+              verify "named variant refuses" { () == VariantBox { Value: Amount.Value { N: 0 } } }
+              verify "variant accepts" { () == VariantBox { Value: Amount.Value(1) } }
+              verify "authored variant index throws" { () == VariantBox { Value: Amount.Value([1][5]) } }
+              verify "authored variant alias call refuses" { () == VariantBox { Value: Amount.Value(Positive(0)) } }
+            { return VariantBox { Value: Amount.Value(1) }; }
+
+            pure Mapped(): MapBox
+              verify "map refuses" { () == MapBox { Values: Map<Positive, Positive> { 0: 0 } } }
+            { return MapBox { Values: Map<Positive, Positive> { 1: 1 } }; }
+            """).ToDictionary(row => row.Block, StringComparer.Ordinal);
+
+        AssertFailed(rows, "positional variant refuses",
+            "VariantBox { Value = Value { N = 1 } }",
+            "VariantBox { Value: Amount.Value(0) }");
+        AssertFailed(rows, "named variant refuses",
+            "VariantBox { Value = Value { N = 1 } }",
+            "VariantBox { Value: Amount.Value { N: 0 } }");
+        AssertFailed(rows, "map refuses",
+            "MapBox { Values = {1: 1} }",
+            "MapBox { Values: Map<Positive, Positive> { 0: 0 } }");
+        Assert.Equal(VerifyOutcome.Pass, Run(rows["variant accepts"]).Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored variant index throws"]).Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored variant alias call refuses"]).Outcome);
     }
 
     /// <summary>
-    /// The other half of the same boundary: a two-hop chain. The coercion
-    /// spells both hops into the expectation itself, so the manifest adds no
-    /// lift of its own and the outer hop's refusal is outside the guard. This
-    /// reads the same at the merge-base.
+    /// A three-hop chain uses the same guarded expectation lift as one hop. If
+    /// either alias refuses the expected value, the row compares raw values.
     /// </summary>
     [Fact]
-    public void AnExpectationATwoHopChainRefuses_StaysUnverified()
+    public void AnExpectationAThreeHopChainRefuses_ReportsFailedWithRawValues()
     {
         var entries = CompileManifest("""
             module Probe.Chain
@@ -319,19 +499,23 @@ public class AliasExpectationRefusalE2ETests
             type Big: Positive
               check value > 10 rejects InvalidBig("must be big")
 
-            pure Ten(): Big
+            type Huge: Big
+              check value > 100 rejects InvalidHuge("must be huge")
+
+            pure Ten(): Huge
               verify "an outer hop refuses the expectation" {
                 () == 5
               }
             {
-              return 20;
+              return 200;
             }
             """);
 
         var row = Run(Assert.Single(entries));
 
-        Assert.Equal(VerifyOutcome.Unverified, row.Outcome);
-        Assert.Equal("Value '5' is not a valid Big (Parameter 'value')", row.Message);
+        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
+        Assert.Equal("200", row.Actual);
+        Assert.Equal("5", row.Expected);
     }
 
     /// <summary>
@@ -455,6 +639,18 @@ public class AliasExpectationRefusalE2ETests
         var ctx = new RecordingRunContext();
         entry.Run(ctx);
         return ctx;
+    }
+
+    private static void AssertFailed(
+        Dictionary<string, VerifyEntry> rows,
+        string block,
+        string actual,
+        string expected)
+    {
+        var result = Run(rows[block]);
+        Assert.Equal(VerifyOutcome.Fail, result.Outcome);
+        Assert.Equal(actual, result.Actual);
+        Assert.Equal(expected, result.Expected);
     }
 
     private static IReadOnlyList<VerifyEntry> CompileManifest(string source)

@@ -157,7 +157,7 @@ variant of the value's own type (the Color Color form) is `TRULIC2002`. A
 Color Color call can have two readings: a static member of the value's type (a
 built-in constructor or value, or a variant of its union) and a visible
 function that takes the value first, at any argument count. Analysis picks
-neither and refuses the call with **`TRULIC2129`**: `Bytes.FromHex("00ff")` over
+neither and refuses the call with **`TRULIC2130`**: `Bytes.FromHex("00ff")` over
 `Bytes: Bytes` with a visible `FromHex(b: Bytes, s: String)`. Write
 `FromHex(Bytes, "00ff")` to call the function, or rename the value to read the
 member. When the head is a module qualifier
@@ -1709,6 +1709,13 @@ An alias can specify its construction boundary with attached `verify` blocks
 `Create(baseValue)` and a validating implicit conversion from the base type.
 Both use the same fail-fast construction path.
 
+Trulic exposes that boundary as `Alias(value)`. The call accepts exactly one
+value of the alias's direct base type and lowers to `Alias.Create(value)`.
+Local, imported, import-qualified, and full module spellings use the same
+binder resolution. An alias chain constructs and validates each direct base
+before it constructs the outer alias. A function that owns the spelling keeps
+ordinary function-call semantics; a lexical value binding shadows a type head.
+
 The first failed check throws `Trulic.Runtime.AliasValidationException`, an
 `ArgumentException` subtype. Its `Error` holds the `ValidationError` path, code,
 and message; `RejectionKind` holds the rejection identity, and `CheckLabel`
@@ -1722,6 +1729,17 @@ This construction rejection does not declare a function-style error channel.
 An alias chain must end at a type that is not an alias. A chain that returns
 to an alias it has passed, such as `type A: B` with `type B: A`, renames no
 type, and the compiler refuses it at each alias on the cycle (TRULIC2127).
+An alias must also have a finite inline value layout. `Option` and both
+channels of `Result` store their values inline, so they cannot close a cycle
+back to the alias; the compiler reports TRULIC2129. `List` and `Map` store
+their elements behind references and can break such a cycle.
+
+An alias over a union also renames its variant values. If `type SA: Status`,
+then `SA.Draft` denotes the same nullary value as `Status.Draft`. The compiler
+lowers the alias-qualified spelling to the underlying union and applies the
+same wrong-union diagnostic as it does to a union-qualified value.
+Nested destructuring follows the same rule. A payload typed through an alias
+matches its terminal union variant through the alias wrapper's `Value` field.
 
 ### 3.3.1 Coercion Lattice (Nominal Isolation)
 
@@ -1763,6 +1781,11 @@ a landing value and converts to the result type before comparison. Direct
 function-call arguments are checked only in executable roots with a resolvable
 callee. An operand the compiler cannot type stays silent. Constructor fields
 and other landing positions validate at their own seam.
+
+If an alias check refuses a concrete expected value, the verification row
+compares the raw written value instead of treating the refusal as an execution
+failure. This applies through alias chains and to alias-typed fields in a
+construct expectation, so a false claim reports `Failed` with both raw values.
 
 ## 3.4 Standard Library and Boundary Types
 
@@ -3720,7 +3743,10 @@ match s {                      // s: StatusAlias
 
 The same holds for an alias over an `error` union and for an alias-typed `table` column.
 
-**One boundary, and it is not a matching one.** Matching resolves through as many alias hops as the chain has, but a **value** cannot yet be produced for a type more than one hop from its base: C# does not chain user-defined implicit conversions, so passing `Status.Draft` where a `type SB: SA` over `type SA: Status` is required fails with a raw `CS1503` from the host compiler. Measured identical for an ordinary call argument with no `match` anywhere, so the limit constrains **construction**, not matching — but it is reached by a two-hop match in practice, because the `verify` rows that would exercise one have to construct the subject. Tracked as `#630`.
+Alias construction and widening follow the full chain. The emitter spells each
+landing and unwrap explicitly because C# does not chain user-defined
+conversions. Calls, returns, container elements, updates, and verification rows
+therefore use the same alias conversion plan at any depth.
 
 **Ordered first-match.** Arms evaluate strictly top-to-bottom and the **first** arm whose pattern matches — and whose guard, if any, holds — wins; no later arm is consulted. This one rule governs *every* arm, guarded or not:
 
@@ -3838,7 +3864,7 @@ A named-record pattern must assign **every** field the variant declares; `Rect {
 | two constrained fields, `{ L: true, R: true }` and its three siblings | no |
 | any of the above over a field declared through an **alias**, `type Yes: Boolean` | no |
 
-Each "no" is a decline the compiler states rather than approximates, and each has its own reason. A nested union's variants do not close a field because codegen lowers such a sub-pattern to a constant pattern the host refuses. A relational pair needs an interval solver. Two constrained fields need the **cross** of their domains, which the rule computes no product for. And an alias does not close a field **because a sub-pattern does not unwrap one** — the match SUBJECT unwraps its alias before the arms are read, and a field position does not, so a constant sub-pattern over an aliased field reaches the host as a constant of the wrapper type and is refused. The credit follows what codegen lowers, which is narrower than what the language means.
+Each "no" is a decline the compiler states rather than approximates, and each has its own reason. A nested union's variants do not close a field because the rule does not derive a finite cover for that nested domain. A relational pair needs an interval solver. Two constrained fields need the **cross** of their domains, which the rule computes no product for. Alias-typed payload literals and comparisons execute in their primitive base domain, while a binding retains the alias wrapper and its validation identity.
 
 > **A bare name in a field position always BINDS.** `A { P: X }` binds `X` to the payload, even when `X` names a variant of that field's union — so the arm matches every `A` and `A(Y)` takes it and returns the wrong arm's answer. ONE such arm draws nothing at all; write the pair and `TRULIC2086` reports arm 2 unreachable, which is the strongest signal the toolchain gives on this shape and says nothing about the binding. The qualified spelling `A { P: Inner.X }` is the one that means "constrain", and it does not compile today. There is therefore no working way to match on a nested union's variant inside a field, and a nested `match` on the bound payload is the shape to write instead.
 
@@ -4027,7 +4053,7 @@ return Other.Draft;          // TRULIC2099 — the function returns Status
 
 A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return` (explicit, or any implicit return — a trailing expression of the body, of an `if`-statement branch, or of a statement-position `match` arm block), an annotated `let`, a construction field, a call argument against a union-typed parameter, a variant payload field (positional or named record), a transition arrow's own `with { … }` update, verification inputs (a function verify row's arguments, a transition verify row's entry arguments, and a projection verify row's event list — all spliced into typed calls by the verify manifest), an `example` block's fields, and a projection's `init` fields. A value that reaches the position through result flow — a `match` arm's result, an `if`-expression branch, or a `table` row's result — answers to the same rule as one placed directly, and so does an element of a typed container: the compiler coerces a list literal into its declared `List<T>` element type and `Some(x)` into its `Option<T>`, so `return [Other.Nix];` from a `List<Status>` function is refused exactly as `return Other.Nix;` is (nesting unwraps one level at a time). A verify row's *expectation* side (`is` / `==` against the result) is deliberately not covered: it lowers to equality and pattern helpers that compile regardless, so a foreign variant there is a failing row, not a build break. An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
 
-Like its pattern twin it fires only where **both sides pin positively**. The target's declared type must resolve to a union — reached through type-alias chains (an alias renames the union, so it accepts exactly its variants), container element types, generic instantiation, and every segment of a field path. That resolution happens in the module that **declared** the type — a callee's parameter type means whatever *its* module's imports say it means — so a name a selective import hides is still read in the vocabulary it was written in, and a same-named declaration elsewhere in the analysis set is never a candidate. Two unions are the same union when they are the same declaration — declaring module **and** name — so a module's own `Status` is not a dependency's `Status` even where both spellings read alike; when a **symbol** is claimed by two visible declarations — a type, a called function, a module alias, a transition entry — the rule declines rather than choosing one, since the first-wins pick would otherwise make the verdict depend on declaration or import order. The value must be a union-qualified variant reference whose qualifier resolves **directly** to a union declaring that variant. What stays undiagnosed, and still reaches the host compiler, is a bare variant name; a target whose type is not a union at all; a variant the named union does not declare; an un-annotated `let` (its type is inferred, not written); an alias-*qualified* value such as `SA.Draft`, which denotes nothing at all; and a value whose own type would have to be inferred rather than read — a call result, an indexer read, an arbitrary computed expression. The rule never guesses, and a flow leaf rooted at a name an arm binder rebinds is refused judgement rather than typed.
+Like its pattern twin it fires only where **both sides pin positively**. The target's declared type must resolve to a union — reached through type-alias chains (an alias renames the union, so it accepts exactly its variants), container element types, generic instantiation, and every segment of a field path. That resolution happens in the module that **declared** the type — a callee's parameter type means whatever *its* module's imports say it means — so a name a selective import hides is still read in the vocabulary it was written in, and a same-named declaration elsewhere in the analysis set is never a candidate. Two unions are the same union when they are the same declaration — declaring module **and** name — so a module's own `Status` is not a dependency's `Status` even where both spellings read alike; when a **symbol** is claimed by two visible declarations — a type, a called function, a module alias, a transition entry — the rule declines rather than choosing one, since the first-wins pick would otherwise make the verdict depend on declaration or import order. The value must be a union-qualified or alias-qualified variant reference whose qualifier resolves to a union declaring that variant. What stays undiagnosed, and still reaches the host compiler, is a bare variant name; a target whose type is not a union at all; a variant the named union does not declare; an un-annotated `let` (its type is inferred, not written); and a value whose own type would have to be inferred rather than read — a call result, an indexer read, an arbitrary computed expression. The rule never guesses, and a flow leaf rooted at a name an arm binder rebinds is refused judgement rather than typed.
 
 **Duplicate literal patterns.** Two arms whose `Decimal` or `String` literal patterns denote the same value — `1.0` and `1.00` (Decimal equality is value-based and scale-insignificant, §3.1.3), or two ordinally-equal strings (§3.1.2) — are the *same* pattern, so the later arm can never match. The emitted constant patterns would also collide in the host compiler, so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. Remove the duplicate arm, make the literals distinct, or guard the earlier arm if it was meant to be conditional. Guarded value-equal literals coexist (guards keep both reachable) and are exempt.
 

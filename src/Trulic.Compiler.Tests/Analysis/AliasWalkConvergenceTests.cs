@@ -205,7 +205,8 @@ public class AliasWalkConvergenceTests
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
                 (3, 6, "the owner itself"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
-                (5, 3, "routes both variant-domain walks through the owner; the added alias mention "
+                (5, 2, "routes the target and value-owner walks through ResolveUnionEntry; the "
+                    + "value side no longer performs a separate direct domain lookup. The added alias mention "
                     + "pairs a direct verify-row value with the alias declaration's BaseType through "
                     + "ModuleAnalysis, and its own remaining "
                     + "loops are ResolveContainerShape, whose destination is a type carrying TYPE "
@@ -241,16 +242,16 @@ public class AliasWalkConvergenceTests
                     + "an aliased subject on exactly the terms TRULIC2097 already did. The eighth "
                     + "is BoundVariantDomain, which asks AliasedVariantDomain for the union the "
                     + "BINDER named when the arm-name resolver declined; it adds a caller, not a "
-                    + "route. Nothing walks a PAYLOAD FIELD's alias: the credit rule reads the "
-                    + "declared name, because a sub-pattern does not unwrap an alias the way a "
-                    + "subject does (probes/679-alias-typed-subpattern). The ninth is "
+                    + "route. A payload field's alias is resolved by UfcsRewriter through the "
+                    + "shared ModuleAnalysis owner before it qualifies a nested union pattern "
+                    + "(probes/679-alias-typed-union-subpattern). The ninth is "
                     + "BoundVariantDomain's own last resort, which reads the union out of the "
                     + "module that DECLARED it when a selective import hides it from the "
                     + "consumer — one lookup in a module the caller already holds, not a walk"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (12, 3, "two SEPARATE questions in one file, not one walk: the type-resolution family "
+                (13, 3, "two SEPARATE questions in one file, not one walk: the type-resolution family "
                     + "(base resolution, declared identity, slot compatibility and equality, all retaining each TypeRef's "
-                    + "declaring module, including the occurrence-bound conversion path) and the domain projections, "
+                    + "declaring module, including the occurrence-bound conversion path and AliasCall's direct-base binding) and the domain projections, "
                     + "which read either VisibleUnions or an already-resolved BoundType without walking aliases"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
@@ -295,17 +296,6 @@ public class AliasWalkConvergenceTests
                     + "over the CONSUMER's names re-binds an imported alias's internal link "
                     + "(probes/602-alias-chain-intermediate-collision), so the walk that stops "
                     + "at one hop is the correct one here"),
-            ["src/Trulic.Compiler/CodeGen/ExpressionEmitter.cs"] =
-                (1, 2, "two SEPARATE questions in one file, and the domain side walks no chain: the "
-                    + "alias mention builds the ONE-HOP base map AliasChain reads for coercion "
-                    + "hops (#645), while the two domain lookups are the ENDPOINTS of one "
-                    + "comparison — which declaration each side's `rejects` clause names, the "
-                    + "callee's resolved in its own module's index and the caller's in the "
-                    + "emitting module's (#634). Each is a single first-wins DomainOf, which is "
-                    + "the scope order the type checker resolves that clause by; a second rule "
-                    + "here would answer differently from the analyzer. An ALIAS-named error type "
-                    + "is simply not found, and the propagation declines — the conservative "
-                    + "answer, and the reason this side must not grow a walk of its own"),
         };
 
     private static readonly Regex OwnerCall = new(

@@ -178,7 +178,7 @@ internal static class MemberSurfaceAnalyzer
                 var member = path.Parts[^1];
                 if (IntrinsicMemberCalls.IsReserved(member)) return null;
                 // A Color Color value keeps the static reading; a function that
-                // answers the call too is TRULIC2129's.
+                // answers the call too is TRULIC2130's.
                 if (count == 2
                     && ColorColorCalls.StaticReading(
                         path.Parts[0], member,

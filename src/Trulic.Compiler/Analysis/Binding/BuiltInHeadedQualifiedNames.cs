@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// takes the enclosing site's answer. A call target that
 /// <see cref="ColorColorCalls.TwoReadings"/> answers is not a site: a
 /// function that takes the value first answers it too, and
-/// <c>TRULIC2129</c> refuses it (#1088).
+/// <c>TRULIC2130</c> refuses it (#1088).
 /// </para>
 /// </summary>
 internal static class BuiltInHeadedQualifiedNames

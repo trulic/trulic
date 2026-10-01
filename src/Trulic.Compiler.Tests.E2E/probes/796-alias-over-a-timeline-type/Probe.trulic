@@ -13,8 +13,8 @@ rationale {
   reads only the additive rows would leave the second one red.
 
   The alias wrapper breaks the verify rows too. A timeline literal in an alias
-  position gives CS1503 and CS0030 in the manifest, and the alias constructor
-  spelling gives CS1955 instead. There is no clean spelling, so the fingerprint
+  position gives CS1503 and CS0030 in the manifest. The callable alias factory
+  constructs the wrapper but does not add operators to it, so the fingerprint
   carries the whole state rather than pretending one surface is the only one.
 
   The proof tier is not the question. Neither function carries a `proof` block,

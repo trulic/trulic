@@ -112,7 +112,7 @@ public static class BuiltInConstructorAnalyzer
         var boundAt = new Dictionary<AstNode, bool>(ByReference.Instance);
         // A value of the built-in type keeps the static reading (Color Color),
         // which is the reading the emitter lowers.
-        // A call with two readings is TRULIC2129's alone.
+        // A call with two readings is TRULIC2130's alone.
         var twoReadings = new HashSet<AstNode>(ByReference.Instance);
         foreach (var site in sites)
         {

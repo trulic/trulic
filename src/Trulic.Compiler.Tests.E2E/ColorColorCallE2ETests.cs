@@ -1,7 +1,7 @@
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The silence half of <c>TRULIC2129</c> (#1088): a call with one reading.
+/// The silence half of <c>TRULIC2130</c> (#1088): a call with one reading.
 /// Each program is analysis-clean, and its emitted C# compiles and runs its
 /// verify rows, so the reading analysis accepts is the one that runs.
 /// <c>ColorColorCallTests</c> holds the fire half.

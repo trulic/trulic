@@ -613,11 +613,11 @@ public static class TallyProjection
 {
     public static Tally Initial => new Tally(Passed: 0, Failed: 0, Stage: Phase.Open);
 
-    public static Tally Apply(Tally state, ReviewEvent @event)
+    public static Tally Apply(Tally state, global::Test.ProjectionMatch.ReviewEvent @event)
     {
         switch (@event)
         {
-            case ReviewEvent.Variants.Scored evt:
+            case global::Test.ProjectionMatch.ReviewEvent.Variants.Scored evt:
             {
                 return evt.G switch
         {
@@ -626,7 +626,7 @@ public static class TallyProjection
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         };
             }
-            case ReviewEvent.Variants.Weighted evt:
+            case global::Test.ProjectionMatch.ReviewEvent.Variants.Weighted evt:
             {
                 return evt.G switch
         {
@@ -641,7 +641,7 @@ public static class TallyProjection
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         };
             }
-            case ReviewEvent.Variants.Tabled evt:
+            case global::Test.ProjectionMatch.ReviewEvent.Variants.Tabled evt:
             {
                 var g = evt.G;
                 var phase = state.Stage;
@@ -652,7 +652,7 @@ public static class TallyProjection
             (_, _) => state,
         };
             }
-            case ReviewEvent.Variants.Bound evt:
+            case global::Test.ProjectionMatch.ReviewEvent.Variants.Bound evt:
             {
                 var g = evt.G;
                 return g switch
@@ -662,7 +662,7 @@ public static class TallyProjection
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         };
             }
-            case ReviewEvent.Variants.Closed evt:
+            case global::Test.ProjectionMatch.ReviewEvent.Variants.Closed evt:
             {
                 switch (state.Stage)
                 {
@@ -683,7 +683,7 @@ public static class TallyProjection
         }
     }
 
-    public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<ReviewEvent> events)
+    public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ProjectionMatch.ReviewEvent> events)
     {
         if (events is null) throw new global::System.ArgumentNullException(nameof(events));
         var __state = state;
@@ -694,7 +694,7 @@ public static class TallyProjection
         return __state;
     }
 
-    public static Tally Replay(global::System.Collections.Generic.IEnumerable<ReviewEvent> events) => Replay(Initial, events);
+    public static Tally Replay(global::System.Collections.Generic.IEnumerable<global::Test.ProjectionMatch.ReviewEvent> events) => Replay(Initial, events);
 }
 
 // ==========================================================================

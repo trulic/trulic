@@ -273,7 +273,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2129", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
             "TRULIC3017",
         ];
 
@@ -304,7 +304,7 @@ public class ProseSeverityClaimTests
         // 92 until §2 "Qualified names" stated that TRULIC2002 refuses a module-qualified call
         // that names no admitted function (#1036). The 93rd claim is its error
         // severity.
-        // 93 until "Qualified names" stated that TRULIC2129 refuses a Color Color
+        // 93 until "Qualified names" stated that TRULIC2130 refuses a Color Color
         // call with two readings (#1088). The 94th claim is its error severity.
         Assert.Equal(94, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));

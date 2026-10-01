@@ -1208,14 +1208,9 @@ public sealed class IntrinsicReceiverGridTests
     /// the built-in rows above cannot express. Each cell is a member the base
     /// type CARRIES, written on an alias over it.
     /// <para>
-    /// This is a BASELINE, not a silence corpus. The general lowering peels no
-    /// alias wrapper: a member lowering to a static helper survives one hop
-    /// (C# spends its one user-defined conversion on the argument) and nothing
-    /// survives two, and an instance or extension call survives none, because
-    /// C# converts no invocation receiver. Every cell below is identical at the
-    /// merge-base, so this change moves none of it — what it adds is the axis
-    /// itself, which no gate crossed, so a fix for #631 fails here instead of
-    /// passing quietly.
+    /// This is a measured lowering grid. Members lowered by the shared alias
+    /// receiver path, including <c>length</c> and <c>text</c>, unwrap every hop.
+    /// Other instance and extension members retain their measured host result.
     /// </para>
     /// <para>
     /// Every judged kind that carries something appears: <c>String</c>,
@@ -1227,8 +1222,8 @@ public sealed class IntrinsicReceiverGridTests
     /// were written with the opposite value first and the ones that disagreed
     /// with the host are the ones recorded here. A one-hop alias over an
     /// <c>Instant</c> or a <c>DateTime</c> builds. A List <c>map</c> and a Map
-    /// <c>keys</c> member now build too; <c>length</c> and <c>get</c> on a
-    /// <c>List</c> still do not.
+    /// <c>keys</c> member build too. <c>length</c> unwraps its receiver, while
+    /// <c>get</c> does not.
     /// </para>
     /// </summary>
     public static TheoryData<string, string, string, bool> AliasCells()
@@ -1239,9 +1234,9 @@ public sealed class IntrinsicReceiverGridTests
         data.Add("type A: String", "A", "r.toLower(Locale.Invariant)", true);
         data.Add("type A: String", "A", "r.split(\",\")", true);
         data.Add("type A: String", "A", "r.contains(\"a\")", false);
-        data.Add("type A: String\ntype B: A", "B", "r.length", false);
+        data.Add("type A: String\ntype B: A", "B", "r.length", true);
         data.Add("type A: String\ntype B: A", "B", "r.contains(\"a\")", false);
-        data.Add("type A: List<Integer>", "A", "r.length", false);
+        data.Add("type A: List<Integer>", "A", "r.length", true);
         data.Add("type A: List<Integer>", "A", "r.map(x => x + 1)", true);
         data.Add("type A: List<Integer>", "A", "r.get(0)", false);
         data.Add("type A: Map<String, Integer>", "A", "r.containsKey(\"a\")", false);
@@ -1290,7 +1285,7 @@ public sealed class IntrinsicReceiverGridTests
 
     [Theory]
     [MemberData(nameof(AliasCells))]
-    public void AnAliasTypedReceiver_IsSilentAndBaselinedAgainst631(
+    public void AnAliasTypedReceiver_MatchesItsMeasuredLowering(
         string aliases, string declared, string apply, bool compiles)
     {
         var module = TrulicParser.Parse($$"""
@@ -1311,9 +1306,7 @@ public sealed class IntrinsicReceiverGridTests
             d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
 
         Assert.True(Compiles(module) == compiles,
-            $"`{apply}` over `{declared}` {(compiles ? "no longer compiles" : "now compiles")}. "
-            + "The alias hop is #631: the general lowering peels no wrapper. A cell that "
-            + "starts compiling is that issue closing — flip the expectation and re-cite it.");
+            $"`{apply}` over `{declared}` changed its measured host result.");
     }
 
     /// <summary>

@@ -390,12 +390,9 @@ public class ForeignVariantValueTests
     [Fact]
     public void IndexedWithPath_MapValue_ForeignVariant_IsDiagnosed()
     {
-        // A map index yields the VALUE type. NOTE: indexed `with` on a map does
-        // not compile today even for a legal same-union value (the emitted
-        // `.SetItem` has no TrulicMap counterpart — a pre-existing codegen
-        // defect, independent of this rule), so this is pinned at the analyzer
-        // and deliberately has no matrix cell: its legal twin would need a
-        // baselined issue of its own.
+        // A map index yields the VALUE type. The legal write and its runtime
+        // semantics are covered by
+        // CodeGenExecutionTests.IndexedUpdates_PreserveAliasContainersKeysValuesAndIntermediateRecords.
         var diag = Assert.Single(Foreign(IndexedPreamble + """
 
             pure Set(b: Box): Box {
@@ -1064,16 +1061,9 @@ public class ForeignVariantValueTests
     }
 
     [Fact]
-    public void AliasQualifiedValue_NeverFires_TheOwnershipClaimWouldBeFalse()
+    public void AliasQualifiedValue_FiresForACompetingUnion()
     {
-        // Sharing one resolver for the required TARGET and the value OWNER
-        // attributes an alias-qualified VALUE to the aliased union and fires
-        // TRULIC2099 claiming "'Draft' is a variant of 'Status'". That claim
-        // is FALSE: an alias
-        // emits as a wrapper with no static variant members, so `SA.Draft`
-        // denotes nothing — it is CS0117 whatever the target is (asserted by
-        // the sibling test below). A non-overridable error may not say it.
-        Assert.Empty(Foreign(Preamble + """
+        var diagnostic = Assert.Single(Foreign(Preamble + """
 
             type StatusAlias: Status
 
@@ -1081,14 +1071,12 @@ public class ForeignVariantValueTests
               return StatusAlias.Draft;
             }
             """));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantValue, diagnostic.Code);
     }
 
     [Fact]
-    public void AliasQualifiedValue_NeverFires_EvenWhenTheTargetIsTheAliasedUnion()
+    public void AliasQualifiedValue_StaysSilentForTheAliasedUnion()
     {
-        // The other direction of the same over-fire: with the target already
-        // `Status`, an alias-qualified value must stay silent too — the rule
-        // has nothing true to say about a qualifier that is not a union.
         Assert.Empty(Foreign(Preamble + """
 
             type StatusAlias: Status
@@ -1097,6 +1085,54 @@ public class ForeignVariantValueTests
               return StatusAlias.Draft;
             }
             """));
+    }
+
+    [Theory]
+    [InlineData("StatusAlias.Active(1)")]
+    [InlineData("StatusAlias.Active { Level: 1 }")]
+    public void AliasQualifiedPayloadValue_FiresForACompetingUnion(string value)
+    {
+        var source = Preamble + $$"""
+
+            union PayloadStatus { Active(Level: Integer) }
+            type StatusAlias: PayloadStatus
+
+            pure F(flag: Boolean): Other {
+              return {{value}};
+            }
+            """;
+
+        foreach (var diagnostics in new[] { Foreign(source), ForeignViaSemanticAnalyzer(source) })
+        {
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal(DiagnosticCodes.ForeignUnionVariantValue, diagnostic.Code);
+            Assert.Equal(
+                "Value 'Active' is a variant of 'PayloadStatus', not of 'Other' — the declared "
+                + "union of the return type of function 'F'. The value can never be a 'Other'; "
+                + "qualify it with 'Other'.",
+                diagnostic.Message);
+            Assert.Equal(18, diagnostic.Location.Line);
+            Assert.Equal(10, diagnostic.Location.Column);
+        }
+    }
+
+    [Theory]
+    [InlineData("StatusAlias.Active(1)")]
+    [InlineData("StatusAlias.Active { Level: 1 }")]
+    public void AliasQualifiedPayloadValue_StaysSilentForTheAliasedUnion(string value)
+    {
+        var source = Preamble + $$"""
+
+            union PayloadStatus { Active(Level: Integer) }
+            type StatusAlias: PayloadStatus
+
+            pure F(flag: Boolean): PayloadStatus {
+              return {{value}};
+            }
+            """;
+
+        Assert.Empty(Foreign(source));
+        Assert.Empty(ForeignViaSemanticAnalyzer(source));
     }
 
     [Fact]

@@ -55,7 +55,7 @@ TraitEqualityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches Matc
 TraitEqualityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | reaches MatchExpr | #690
 TransitionAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
 TransitionAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
-TransitionAnalyzer | ExpressionEmitter.EmitCoerced | ListExpr SomeExpr | reaches SomeExpr | #690
+TransitionAnalyzer | ExpressionEmitter.EmitCoercedCore | ListExpr SomeExpr | reaches SomeExpr | #690
 TransitionGraphAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
 TransitionGraphAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
 VariantConstructionAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036

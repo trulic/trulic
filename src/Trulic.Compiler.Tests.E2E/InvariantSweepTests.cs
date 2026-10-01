@@ -56,7 +56,6 @@ public class InvariantSweepTests
     private static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["#629"] = "an alias-qualified variant value emits no member",
             ["#822"] = "a tag names no C# type and stands in a type position",
         };
 

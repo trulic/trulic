@@ -5,7 +5,7 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Refuses a call to a declared function whose argument count differs from the
+/// Refuses a call to a declared callable whose argument count differs from the
 /// declaration (<c>TRULIC2128</c>, #1036). It runs on the rewritten program, so
 /// a call written on a receiver has become the call the emitter lowers, with
 /// the receiver as its first argument. <see cref="ModuleAnalysis.CallParameterSlots"/>
@@ -18,13 +18,26 @@ public static class CallArityAnalyzer
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
-            Walk(root.Node, analysis, diagnostics);
+        {
+            var binders = BoundSites.CollectEvaluated(
+                    root, analysis, node => node is CallExpr)
+                .ToDictionary(
+                    site => (site.Node.Location, site.Node.End),
+                    site => site.Binders);
+            Walk(root.Node, analysis, binders, diagnostics);
+        }
         return diagnostics;
     }
 
-    private static void Walk(AstNode node, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    private static void Walk(
+        AstNode node,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<(SourceLocation, SourceLocation?), ISet<string>> binders,
+        List<Diagnostic> diagnostics)
     {
-        if (node is CallExpr call && Declared(call, analysis) is { } declared
+        if (node is CallExpr call
+            && binders.TryGetValue((call.Location, call.End), out var atCall)
+            && Declared(call, analysis, atCall) is { } declared
             && declared.Count != Written(call))
         {
             diagnostics.Add(new Diagnostic(
@@ -34,15 +47,17 @@ public static class CallArityAnalyzer
                 call.Location));
         }
         foreach (var child in AstWalk.EvaluatedChildren(node))
-            Walk(child, analysis, diagnostics);
+            Walk(child, analysis, binders, diagnostics);
     }
 
     /// <summary>The parameters of the function the call names, from the
     /// owner. A member-access target counts its receiver.</summary>
-    private static IReadOnlyList<ParamDecl?>? Declared(CallExpr call, ModuleAnalysis analysis) =>
+    private static IReadOnlyList<ParamDecl?>? Declared(
+        CallExpr call, ModuleAnalysis analysis, ISet<string> binders) =>
         call.Target switch
         {
-            IdentifierExpr or QualifiedIdentifierExpr => analysis.CallParameterSlots(call.Target),
+            IdentifierExpr or QualifiedIdentifierExpr =>
+                analysis.CallParameterSlots(call.Target, binders),
             MemberAccessExpr member => analysis.ReceiverCallParameterSlots(member),
             _ => null,
         };

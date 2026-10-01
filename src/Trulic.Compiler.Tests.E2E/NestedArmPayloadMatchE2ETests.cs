@@ -110,6 +110,128 @@ public class NestedArmPayloadMatchE2ETests
     }
 
     // -----------------------------------------------------------------------
+    // #618: the same inner match, crossed over the site that binds the
+    // subject (a match arm or a table row), the spelling of the binding
+    // pattern, and the depth of the binder inside it. A nested binder
+    // (`Around(Wrapped(g))`) takes its type from the enclosing field, and its
+    // named-record spelling also needs #627's sub-pattern qualification.
+    // The axes are hand-kept, not derived: a new binding construct or pattern
+    // spelling is not covered until it gets a value here.
+    // -----------------------------------------------------------------------
+
+    [AxisWithNoOwner(
+        "the two constructs whose arm or row pattern binds names into a result: a match arm "
+        + "and a table row. A new binding construct needs a value")]
+    public enum BindingSite { Match, Table }
+
+    [AxisWithNoOwner(
+        "the two destructuring spellings ADR-0013 defines; no owner enumerates pattern spellings")]
+    public enum BindingSpelling { Positional, Named }
+
+    [AxisWithNoOwner(
+        "whether the binder sits in the top-level pattern or one sub-pattern down, the two "
+        + "routes ArmScope types a binding by. Deeper nesting takes the nested route again")]
+    public enum BinderDepth { Top, Nested }
+
+    public static TheoryData<BindingSite, BindingSpelling, BinderDepth> BindingCells()
+    {
+        var data = new TheoryData<BindingSite, BindingSpelling, BinderDepth>();
+        foreach (var site in Enum.GetValues<BindingSite>())
+            foreach (var spelling in Enum.GetValues<BindingSpelling>())
+                foreach (var depth in Enum.GetValues<BinderDepth>())
+                    data.Add(site, spelling, depth);
+        return data;
+    }
+
+    private const string BindingModule = "Test.ArmBindingSubject";
+
+    // One compilation per cell, so a cell fails only for its own emit.
+    private static string BindingSource(BindingSite site, BindingSpelling spelling, BinderDepth depth)
+    {
+        var wrapped = spelling == BindingSpelling.Positional ? "Wrapped(g)" : "Wrapped { G: g }";
+        var pattern = depth == BinderDepth.Top
+            ? wrapped
+            : spelling == BindingSpelling.Positional
+                ? $"Around({wrapped})"
+                : $"Around {{ W: {wrapped} }}";
+        var subject = depth == BinderDepth.Top ? "Wrapper" : "Shell";
+        const string inner = """
+            match g {
+                Pass => 1
+                Fail => 2
+              }
+            """;
+        var body = site == BindingSite.Match
+            ? $$"""
+                return match s {
+                  {{pattern}} => {{inner}}
+                  _ => 0
+                };
+                """
+            : $$"""
+                return table (s, k) {
+                  ({{pattern}}, _) => {{inner}}
+                  (_, _) => 0
+                };
+                """;
+        string Wrap(string wrapper) => depth == BinderDepth.Top ? wrapper : $"Shell.Around({wrapper})";
+        return $$"""
+            module {{BindingModule}}
+
+            union Grade {
+              Pass
+              Fail
+            }
+            union Wrapper {
+              Wrapped(G: Grade)
+              Empty
+            }
+            union Shell {
+              Around(W: Wrapper)
+              Hollow
+            }
+
+            pure {{site}}{{spelling}}{{depth}}(s: {{subject}}, k: Integer): Integer
+              verify "cell" {
+                ({{Wrap("Wrapper.Wrapped(Grade.Pass)")}}, 1) == 1
+                ({{Wrap("Wrapper.Wrapped(Grade.Fail)")}}, 1) == 2
+                ({{Wrap("Wrapper.Empty")}}, 1) == 0
+              }
+            {
+              {{body}}
+            }
+            """;
+    }
+
+    [Theory]
+    [MemberData(nameof(BindingCells))]
+    public void InnerMatch_OverABindingOfAnyArmOrRowPattern_TakesTheVariantArm(
+        BindingSite site, BindingSpelling spelling, BinderDepth depth)
+    {
+        var assembly = CompileToAssembly(BindingSource(site, spelling, depth));
+        object Make(string union, string variant, params object[] payload)
+        {
+            var type = assembly.GetType($"{BindingModule}.{union}")!;
+            return payload.Length == 0
+                ? type.GetField(variant, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!
+                : type.GetMethod(variant, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, payload)!;
+        }
+        object Wrap(object wrapper) => depth == BinderDepth.Top ? wrapper : Make("Shell", "Around", wrapper);
+        var function = assembly.GetType($"{BindingModule}.ArmBindingSubjectFunctions")!
+            .GetMethod($"{site}{spelling}{depth}", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Equal(1L, function.Invoke(null, [Wrap(Make("Wrapper", "Wrapped", Make("Grade", "Pass"))), 1L]));
+        Assert.Equal(2L, function.Invoke(null, [Wrap(Make("Wrapper", "Wrapped", Make("Grade", "Fail"))), 1L]));
+        Assert.Equal(0L, function.Invoke(null, [Wrap(Make("Wrapper", "Empty")), 1L]));
+    }
+
+    [Fact]
+    public void TheBindingGrid_IsTheFullCross()
+    {
+        Assert.Equal(8, BindingCells().Count);
+    }
+
+    // -----------------------------------------------------------------------
     // Silence corpus: matches whose subject is an ORDINARY binding — a
     // function parameter or a let-bound union value — already qualified
     // correctly and must keep doing so through the same emit, unchanged.

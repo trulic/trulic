@@ -108,27 +108,15 @@ public class BindingSpaceMatrixTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void MatchArm_NestedBinder_NamedRecord_IsBaselinedOn627(bool shadowing)
+    public void MatchArm_NestedBinder_NamedRecord(bool shadowing)
     {
-        // BASELINED, both directions (#627): the nested NAMED-RECORD
-        // sub-pattern is not owner-qualified, so it emits a bare `Box` type
-        // pattern that Roslyn cannot resolve. That is a QUALIFICATION defect,
-        // not a binding one: it reproduces at `shadowing: false`, where no
-        // binder is renamed at all, and its positional sibling above (which
-        // resolves the nested variant) is green. Asserted as an exact
-        // classification so the cell flips visibly when #627 is fixed —
-        // per the matrix rule, never deleted to get green.
-        var outcome = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", Cell(shadowing, "o: Outer", "Outer.Nothing",
-                "Outer.Holds(Inner.Box(4))", "4", """
-                return match o {
-                  Holds { Slot: Box { X: r } } => r
-                  _ => FALLBACK
-                };
-                """))]);
-
-        Assert.Equal("invariant-violation", outcome.Status);
-        Assert.Equal(["CS0246"], outcome.DiagnosticCodes);
+        AssertClean(Cell(shadowing, "o: Outer", "Outer.Nothing",
+            "Outer.Holds(Inner.Box(4))", "4", """
+            return match o {
+              Holds { Slot: Box { X: r } } => r
+              _ => FALLBACK
+            };
+            """));
     }
 
     // ---- table row: ALL columns share one tuple pattern --------------------
@@ -186,6 +174,20 @@ public class BindingSpaceMatrixTests
             "Outer.Holds(Inner.Box(4)), Side.Missing", "4", """
             return table (o, b) {
               (Holds(Box(r)), _) => r
+              (_, _) => FALLBACK
+            };
+            """));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TableRow_NestedBinderInAColumn_NamedRecord(bool shadowing)
+    {
+        AssertClean(Cell(shadowing, "o: Outer, b: Side", "Outer.Nothing, Side.Missing",
+            "Outer.Holds(Inner.Box(4)), Side.Missing", "4", """
+            return table (o, b) {
+              (Holds { Slot: Box { X: r } }, _) => r
               (_, _) => FALLBACK
             };
             """));

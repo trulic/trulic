@@ -1,25 +1,8 @@
 module Probe.AliasCtorNeverEmits
 
-// PRE-EXISTING, and measured while reviewing #794. It reproduces byte for byte
-// at ae95279b, the commit that tier branched from, and no time type takes part.
-//
-// An alias lowers to a wrapper `readonly record struct`. `Marker("nope")` reads
-// as the alias constructor, passes `compile check` with no diagnostic, and
-// emits a bare `Marker("nope")`. The wrapper is a TYPE, not a method, so Roslyn
-// reports CS1955.
-//
-// This contradicts a premise #677 states outright: "an alias constructor —
-// `type Quantity: Integer` genuinely gives you `Quantity(5)`". It does not.
-// #677 is about a call whose head is a BUILT-IN name; this is the user-declared
-// half, and #677's own reasoning rests on the user half working.
-//
-// Family: #692, alias wrapper lowering leaking into every consumer. Its four
-// sub-issues cover a qualified variant value (#629), containers (#631), a
-// `handles` clause (#632) and a subpattern (#679). The constructor call is a
-// fifth consumer position, and none of those cover it.
-//
-// #794 measured this and declined to fix it: it needs its own silence corpus
-// over every legitimate alias-constructor route, which is feature-sized.
+// #692: a call to an alias uses the same validating factory as an implicit
+// landing in an alias-typed slot. `EmittedCodeExecutionTests` checks the
+// factory call and its runtime value.
 type Marker: String
 
 pure Tag(): Marker

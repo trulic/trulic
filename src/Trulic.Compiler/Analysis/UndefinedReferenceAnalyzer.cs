@@ -198,7 +198,7 @@ public static class UndefinedReferenceAnalyzer
     ///   (<see cref="Binding.BuiltInHeadedQualifiedNames"/>), and so does a
     ///   value whose declared type declares a variant of that name. When a
     ///   function that takes the value first answers such a call too
-    ///   (<see cref="Binding.ColorColorCalls"/>), <c>TRULIC2129</c> refuses it. A
+    ///   (<see cref="Binding.ColorColorCalls"/>), <c>TRULIC2130</c> refuses it. A
     ///   transition entry parameter that TRULIC2104 reports
     ///   (<see cref="TransitionAnalyzer.CapturingParameters(ModuleDecl)"/>) is
     ///   that rule's alone. Any other value that shadows a union is refused
@@ -206,9 +206,8 @@ public static class UndefinedReferenceAnalyzer
     ///   <item>A MODULE qualifier (an import spelling or this module's own path)
     ///   followed by one name is a function call. The call must name a function
     ///   <see cref="ModuleAnalysis.NamesAFunction"/> admits under that
-    ///   spelling, which reads the import's selective list. A variant or an
-    ///   alias written after a module qualifier has no lowering (CS0103, and
-    ///   CS1955 for an alias, #692), so it is refused too.</item>
+    ///   spelling, which reads the import's selective list. A visible alias is
+    ///   also callable through the binder's alias-call plan (#692).</item>
     /// </list>
     /// The argument count is <see cref="CallArityAnalyzer"/>'s.
     /// </summary>
@@ -250,7 +249,8 @@ public static class UndefinedReferenceAnalyzer
             var qualifier = string.Join(".", target.Parts.Take(target.Parts.Count - 1));
             if (!qualifiers.Contains(qualifier)
                 || context.IsTypeName(head)
-                || analysis.NamesAFunction(target))
+                || analysis.NamesAFunction(target)
+                || analysis.AliasCall(target, site.Binders) is not null)
                 continue;
 
             context.Diagnostics.Add(new Diagnostic(

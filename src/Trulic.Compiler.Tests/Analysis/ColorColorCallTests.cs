@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// A call on a Color Color value (<c>Bytes: Bytes</c>) that both a static
 /// member of the value's type and a user function taking the value first
-/// answer is refused with <c>TRULIC2129</c> (#1088). The fire half is a grid:
+/// answer is refused with <c>TRULIC2130</c> (#1088). The fire half is a grid:
 /// static member kind (built-in constructor, built-in value, union variant)
 /// × function source (local, imported) × argument count (the function's, or
 /// another). The built-in members are read from the tables the emitter
@@ -91,7 +91,7 @@ public sealed class ColorColorCallTests
         var diagnostics = Errors(app, lib);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2129", diagnostic.Code);
+        Assert.Equal("TRULIC2130", diagnostic.Code);
         Assert.Equal(CallLine, diagnostic.Location.Line);
         var reading = cell.Kind switch
         {
@@ -168,7 +168,7 @@ public sealed class ColorColorCallTests
               {{body}}
             }
             """, "module Test.Lib\n"));
-        Assert.Equal("TRULIC2129", diagnostic.Code);
+        Assert.Equal("TRULIC2130", diagnostic.Code);
     }
 
     /// <summary>
@@ -315,7 +315,7 @@ public sealed class ColorColorCallTests
               }
             }
             """, "module Test.Lib\n"));
-        Assert.Equal("TRULIC2129", diagnostic.Code);
+        Assert.Equal("TRULIC2130", diagnostic.Code);
     }
 
     /// <summary>
@@ -338,7 +338,7 @@ public sealed class ColorColorCallTests
               return x + y;
             }
             """, "module Test.Lib\n"));
-        Assert.Equal("TRULIC2129", diagnostic.Code);
+        Assert.Equal("TRULIC2130", diagnostic.Code);
     }
 
     /// <summary>

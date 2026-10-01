@@ -1668,6 +1668,10 @@ public static class DiagnosticCodes
     /// </summary>
     public const string FunctionCallArity = "TRULIC2128";
 
+    /// <summary>An alias contains itself through inline value-type storage; see
+    /// <see cref="Analysis.RecursiveValueLayoutAnalyzer"/>.</summary>
+    public const string RecursiveValueLayout = "TRULIC2129";
+
     /// <summary>
     /// A call on a Color Color value (<c>Bytes: Bytes</c>) has two readings: a
     /// static member of the value's type and a function that takes the value
@@ -1675,7 +1679,7 @@ public static class DiagnosticCodes
     /// answer. Hard error, band-2 non-overridable: no severity knob picks a
     /// reading.
     /// </summary>
-    public const string ColorColorCallAmbiguity = "TRULIC2129";
+    public const string ColorColorCallAmbiguity = "TRULIC2130";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
