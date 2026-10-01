@@ -343,7 +343,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Reserve("ORD-7", 3);
+                    var __result = global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Reserve("ORD-7", (global::Snapshot.EmitOutcomes.Quantity)(3));
                     var __actual = __result.Result;
                     var __expected = "ORD-7";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))

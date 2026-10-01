@@ -330,15 +330,15 @@ public static class LedgerProjection
 {
     public static Ledger Initial => new Ledger(Balance: 0);
 
-    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Apply(Ledger state, LedgerEvent @event)
+    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Apply(Ledger state, global::Snapshot.RejectingProjections.LedgerEvent @event)
     {
         switch (@event)
         {
-            case LedgerEvent.Variants.Deposited evt:
+            case global::Snapshot.RejectingProjections.LedgerEvent.Variants.Deposited evt:
             {
                 return global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>((state with { Balance = checked(state.Balance + evt.Amount) }));
             }
-            case LedgerEvent.Variants.Withdrawn evt:
+            case global::Snapshot.RejectingProjections.LedgerEvent.Variants.Withdrawn evt:
             {
                 if ((evt.Amount > state.Balance))
                 {
@@ -351,7 +351,7 @@ public static class LedgerProjection
         }
     }
 
-    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(Ledger state, global::System.Collections.Generic.IEnumerable<LedgerEvent> events)
+    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(Ledger state, global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingProjections.LedgerEvent> events)
     {
         if (events is null) throw new global::System.ArgumentNullException(nameof(events));
         var __state = state;
@@ -364,7 +364,7 @@ public static class LedgerProjection
         return global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(__state);
     }
 
-    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(global::System.Collections.Generic.IEnumerable<LedgerEvent> events) => Replay(Initial, events);
+    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingProjections.LedgerEvent> events) => Replay(Initial, events);
 }
 
 // ==========================================================================

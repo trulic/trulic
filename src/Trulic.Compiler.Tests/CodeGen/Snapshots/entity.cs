@@ -246,7 +246,7 @@ public sealed record Order(
     public static readonly Order Draft = new(
         Id: new global::System.Guid("11111111-1111-1111-1111-111111111111"),
         Status: OrderStatus.Draft,
-        Total: 20.00m
+        Total: (global::Test.EntitySnapshot.Money)(20.00m)
     );
 
 

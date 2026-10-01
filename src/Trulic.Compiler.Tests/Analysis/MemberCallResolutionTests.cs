@@ -116,6 +116,53 @@ public sealed class MemberCallResolutionTests
         Assert.Empty(Errors(Use(parameters, expression)));
     }
 
+    [Theory]
+    [InlineData("Marker()")]
+    [InlineData("""Marker("a", "b")""")]
+    public void AnAliasCallAtTheWrongArity_IsRefused(string expression)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.AliasArity
+            type Marker: String
+            pure Make(): Marker
+              verify "marker" { () == Marker("a") }
+            { return {{expression}}; }
+            """));
+
+        Assert.Equal("TRULIC2128", diagnostic.Code);
+    }
+
+    [Fact]
+    public void AnAliasCallWithTheWrongScalarType_IsRefused()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.AliasArgument
+            type Marker: String
+            pure Make(): Marker
+              verify "marker" { () == Marker("a") }
+            { return Marker(1); }
+            """));
+
+        Assert.Equal("TRULIC2115", diagnostic.Code);
+    }
+
+    [Theory]
+    [InlineData("Marker()", "TRULIC2128")]
+    [InlineData("Marker(1 / 2)", "TRULIC2076")]
+    public void ALexicalBindingNamedAfterAnAlias_DoesNotUseTheAliasSlots(
+        string expression, string aliasSlotDiagnostic)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.AliasShadow
+            type Marker: Integer
+            pure Make(values: List<Integer>): List<Integer>
+              verify "marker" { ([1]) == [1] }
+            { return values.map(Marker => {{expression}}); }
+            """)]).Diagnostics;
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == aliasSlotDiagnostic);
+    }
+
     /// <summary>
     /// A selective import admits only the names it lists, so a qualified call
     /// to another function of that module names nothing here.

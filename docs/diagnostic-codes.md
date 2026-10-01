@@ -150,6 +150,7 @@
 | TRULIC2126 | NonScalarRelationalOperand |
 | TRULIC2127 | AliasCycle |
 | TRULIC2128 | FunctionCallArity |
+| TRULIC2129 | RecursiveValueLayout |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

@@ -1021,6 +1021,9 @@ internal static class GateProvenanceAudit
             ["ReadmeExampleTests"] = new(
                 NoClaim, "",
                 "four quotations in one README, each compared with the surface it quotes"),
+            ["RecursiveValueLayoutE2ETests"] = new(
+                NoClaim, "",
+                "the reference-backed List and Map controls plus the #1076 refusal probe"),
             ["RejectionHeadResolutionE2ETests"] = new(
                 StatedUnowned, "AHeadWhoseNameAnImportedFunctionShares_ResolvesAsTheMember",
                 "one program, chosen rather than swept: the three stages that rewrite calls "

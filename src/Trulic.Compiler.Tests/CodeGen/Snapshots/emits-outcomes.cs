@@ -495,7 +495,7 @@ public static class EmitOutcomesFunctions
         var __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
         string __Inner()
         {
-            __intents.Add(OrderEvent.Submitted(orderId, qty));
+            __intents.Add(OrderEvent.Submitted(orderId, (qty).Value));
             return orderId;
         }
 

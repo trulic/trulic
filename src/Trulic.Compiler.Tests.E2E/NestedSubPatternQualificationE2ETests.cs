@@ -19,13 +19,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="Cells"/> is the full cross of spelling (positional or named
 /// record), depth (one or two nested variant patterns), site (a <c>match</c>
 /// arm or a <c>table</c> row), head (bare or union-qualified), and whether a
-/// second visible union declares the same variant names. The field-type routes
-/// outside that cross are named cells: an <c>Option</c> field
+/// second visible union declares the same variant names. It also crosses the
+/// payload field's union route: plain, direct alias, or two-hop alias chain.
+/// The field-type routes outside that cross are named cells: an <c>Option</c> field
 /// (<see cref="SubPattern_InsideSome_TakesTheVariantArm"/>) and a union the
 /// consumer does not import
 /// (<see cref="SubPattern_OfAHiddenPayloadUnion_TakesTheVariantArm"/>). A
-/// field typed through an alias is omitted: a sub-pattern does not unwrap an
-/// alias (#679), and qualification declines there.
+/// A field typed through an alias is covered separately because the subject
+/// unwrap and the nested variant qualification must agree on the alias chain.
 /// </para>
 /// </summary>
 public class NestedSubPatternQualificationE2ETests
@@ -56,31 +57,44 @@ public class NestedSubPatternQualificationE2ETests
         + "state where a lookup by variant name alone has two answers")]
     public enum Collision { Unique, SharedWithRival }
 
-    public static TheoryData<Spelling, Depth, Site, Head, Collision> Cells()
+    [AxisWithNoOwner(
+        "the declared route from a payload field to its union: plain, one alias hop, "
+        + "or two alias hops. Three is the bounded subcube that distinguishes no wrapper "
+        + "from the first wrapper and chain continuation")]
+    public enum PayloadType { Plain, DirectAlias, ChainedAlias }
+
+    public static TheoryData<Spelling, Depth, Site, Head, Collision, PayloadType> Cells()
     {
-        var data = new TheoryData<Spelling, Depth, Site, Head, Collision>();
+        var data = new TheoryData<Spelling, Depth, Site, Head, Collision, PayloadType>();
         foreach (var spelling in Enum.GetValues<Spelling>())
             foreach (var depth in Enum.GetValues<Depth>())
                 foreach (var site in Enum.GetValues<Site>())
                     foreach (var head in Enum.GetValues<Head>())
                         foreach (var collision in Enum.GetValues<Collision>())
-                            data.Add(spelling, depth, site, head, collision);
+                            foreach (var payloadType in Enum.GetValues<PayloadType>())
+                                data.Add(spelling, depth, site, head, collision, payloadType);
         return data;
     }
 
     [Fact]
     public void TheGrid_IsTheFullCross()
     {
-        Assert.Equal(32, Cells().Count);
+        Assert.Equal(96, Cells().Count);
     }
 
-    private const string Prelude = """
+    private static string Prelude(PayloadType payloadType) => $$"""
         union Inner {
           Box(X: Integer)
           Empty
         }
+        {{(payloadType == PayloadType.Plain ? "" : "type Kept: Inner")}}
+        {{(payloadType == PayloadType.ChainedAlias ? "type Carried: Kept" : "")}}
         union Outer {
-          Holds(Slot: Inner)
+          Holds(Slot: {{payloadType switch {
+              PayloadType.Plain => "Inner",
+              PayloadType.DirectAlias => "Kept",
+              _ => "Carried",
+          }}})
           Nothing
         }
         union Top {
@@ -102,18 +116,28 @@ public class NestedSubPatternQualificationE2ETests
     [Theory]
     [MemberData(nameof(Cells))]
     public void NestedSubPattern_TakesTheVariantArm(
-        Spelling spelling, Depth depth, Site site, Head head, Collision collision)
+        Spelling spelling, Depth depth, Site site, Head head, Collision collision,
+        PayloadType payloadType)
     {
         // One compilation per cell, so a cell fails only for its own emit.
         const string ns = "Test.NestedSubCell";
-        var name = CellName(spelling, depth, site, head);
+        var name = CellName(spelling, depth, site, head, payloadType);
         var assembly = CompileSingle(
             ns,
-            Prelude + (collision == Collision.SharedWithRival ? Rival : "") + CellFunction(spelling, depth, site, head));
+            Prelude(payloadType) + (collision == Collision.SharedWithRival ? Rival : "")
+            + CellFunction(spelling, depth, site, head, payloadType));
 
         object Wrap(object outer) => depth == Depth.One ? outer : Value(assembly, ns, "Top", "Wraps", outer);
-        var hit = Wrap(Value(assembly, ns, "Outer", "Holds", Value(assembly, ns, "Inner", "Box", 4L)));
-        var nearMiss = Wrap(Value(assembly, ns, "Outer", "Holds", Value(assembly, ns, "Inner", "Empty")));
+        object Payload(object inner) => payloadType switch
+        {
+            PayloadType.Plain => inner,
+            PayloadType.DirectAlias => Activator.CreateInstance(assembly.GetType($"{ns}.Kept")!, inner)!,
+            _ => Activator.CreateInstance(
+                assembly.GetType($"{ns}.Carried")!,
+                Activator.CreateInstance(assembly.GetType($"{ns}.Kept")!, inner)!)!,
+        };
+        var hit = Wrap(Value(assembly, ns, "Outer", "Holds", Payload(Value(assembly, ns, "Inner", "Box", 4L))));
+        var nearMiss = Wrap(Value(assembly, ns, "Outer", "Holds", Payload(Value(assembly, ns, "Inner", "Empty"))));
         var outerMiss = Wrap(Value(assembly, ns, "Outer", "Nothing"));
 
         Assert.Equal(4L, Invoke(assembly, ns, name, hit, 1L));
@@ -121,8 +145,9 @@ public class NestedSubPatternQualificationE2ETests
         Assert.Equal(0L, Invoke(assembly, ns, name, outerMiss, 1L));
     }
 
-    private static string CellName(Spelling spelling, Depth depth, Site site, Head head) =>
-        $"{spelling}{depth}{site}{head}";
+    private static string CellName(
+        Spelling spelling, Depth depth, Site site, Head head, PayloadType payloadType) =>
+        $"{spelling}{depth}{site}{head}{payloadType}";
 
     private static string Pattern(Spelling spelling, Depth depth, Head head)
     {
@@ -137,7 +162,8 @@ public class NestedSubPatternQualificationE2ETests
             : $"Wraps {{ Slot: {holds} {{ Slot: {box} {{ X: r }} }} }}";
     }
 
-    private static string CellFunction(Spelling spelling, Depth depth, Site site, Head head)
+    private static string CellFunction(
+        Spelling spelling, Depth depth, Site site, Head head, PayloadType payloadType)
     {
         var subject = depth == Depth.One ? "Outer" : "Top";
         var pattern = Pattern(spelling, depth, head);
@@ -157,7 +183,7 @@ public class NestedSubPatternQualificationE2ETests
         string Wrap(string outer) => depth == Depth.One ? outer : $"Top.Wraps({outer})";
         return $$"""
 
-            pure {{CellName(spelling, depth, site, head)}}(s: {{subject}}, k: Integer): Integer
+            pure {{CellName(spelling, depth, site, head, payloadType)}}(s: {{subject}}, k: Integer): Integer
               verify "cell" {
                 ({{Wrap("Outer.Holds(Inner.Box(4))")}}, 1) == 4
                 ({{Wrap("Outer.Holds(Inner.Empty)")}}, 1) == 0
@@ -215,6 +241,42 @@ public class NestedSubPatternQualificationE2ETests
         Assert.Equal(0L, Invoke(assembly, ns, "Peek", Holds(empty), 1L));
         Assert.Equal(0L, Invoke(assembly, ns, "Peek", Holds(none), 1L));
         Assert.Equal(0L, Invoke(assembly, ns, "Peek", Value(assembly, ns, "Outer", "Nothing"), 1L));
+    }
+
+    [Theory]
+    [InlineData("Holds { Slot: Box { X: r } }")]
+    [InlineData("Holds(Box(r))")]
+    public void SubPattern_ThroughAnAliasOfAUnion_TakesTheVariantArm(string pattern)
+    {
+        const string ns = "Test.NestedSubAlias";
+        var assembly = CompileSingle(ns, $$"""
+            union Inner {
+              Box(X: Integer)
+              Empty
+            }
+            type Kept: Inner
+            union Outer {
+              Holds(Slot: Kept)
+              Nothing
+            }
+
+            pure Peek(s: Outer): Integer
+              verify "alias payload" {
+                (Outer.Nothing) == 0
+              }
+            {
+              return match s {
+                {{pattern}} => r
+                _ => 0
+              };
+            }
+            """);
+
+        var inner = Value(assembly, ns, "Inner", "Box", 4L);
+        var kept = Activator.CreateInstance(assembly.GetType($"{ns}.Kept")!, inner)!;
+        var hit = Value(assembly, ns, "Outer", "Holds", kept);
+        Assert.Equal(4L, Invoke(assembly, ns, "Peek", hit));
+        Assert.Equal(0L, Invoke(assembly, ns, "Peek", Value(assembly, ns, "Outer", "Nothing")));
     }
 
     /// <summary>

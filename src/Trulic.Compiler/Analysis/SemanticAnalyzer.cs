@@ -255,6 +255,12 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 AliasCycleAnalyzer.Analyze(module, analyses.For(module)));
 
+        // Phase 2.10: an emitted value type cannot contain itself through
+        // alias, Option, or Result storage (#1076, TRULIC2129).
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                RecursiveValueLayoutAnalyzer.Analyze(module, analyses.For(module)));
+
         // Phase 3: type checking
         foreach (var module in rewrittenModules)
         {

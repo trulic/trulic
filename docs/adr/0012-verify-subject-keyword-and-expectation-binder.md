@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-07-15
-amended: 2026-09-24
+amended: 2026-10-01
 ---
 
 # Verification rows: `it` subject keyword with tuple sugar; colon is the `is { }` field binder
@@ -30,8 +30,9 @@ mixed three assertion grammars with no rule for which applies (#383).
 - Transition and projection verify blocks use the same application rule.
 - Alias construction verification uses the restricted row form in
   [language reference §6.1.4](../language-reference.md#614-alias-construction-verification).
-  It exercises the existing factory without adding callable-alias syntax, so
-  the uniform application rule is limited to functions, transitions, and projections.
+  It exercises the same validating factory as the callable `Alias(value)`
+  syntax. The uniform `it` application rule remains limited to functions,
+  transitions, and projections.
 - Non-breaking: the corpus parses unchanged. Known accepted residual: moving a
   verify block between same-signature declarations retargets `it` silently —
   the price of not repeating the subject name, judged acceptable.

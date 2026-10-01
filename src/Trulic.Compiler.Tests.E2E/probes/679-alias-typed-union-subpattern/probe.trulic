@@ -2,10 +2,9 @@ module Probe.AliasTypedUnionSubpattern
 
 // #679 over a union. A sub-pattern is qualified against the declared type of
 // the payload field it sits in (#627). Here that type is an alias over a
-// union, and a sub-pattern does not unwrap an alias, so the qualification
-// declines and the nested variant pattern reaches C# bare. The same pattern
-// over a field typed `Inner` directly compiles and executes; see
-// `NestedSubPatternQualificationE2ETests`.
+// union. Qualification resolves the terminal union and preserves the alias
+// wrapper as a generated `Value` property pattern. Runtime coverage for both
+// destructuring spellings lives in `NestedSubPatternQualificationE2ETests`.
 
 union Inner {
   Box(X: Integer)

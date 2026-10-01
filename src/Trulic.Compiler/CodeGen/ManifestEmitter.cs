@@ -179,6 +179,10 @@ public static class ManifestEmitter
         // another module declares, and a chain read from the emitter's own
         // registry stops at the module boundary.
         _aliases = ModuleAnalysis.Build(module, [module, .. emissionImports]);
+        ExpressionEmitter.SetExpressionTypes(
+            _aliases, Analysis.Binding.ExpressionTypes.ForEmission(module, _aliases));
+        ExpressionEmitter.SetAliasCalls(
+            Analysis.Binding.ExpressionTypes.AliasCallsForEmission(module, _aliases));
         ExpressionEmitter.SetValueHeadedQualifiedNames(
             Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, _aliases));
         ExpressionEmitter.SetBuiltInHeadedQualifiedNames(
@@ -227,11 +231,6 @@ public static class ManifestEmitter
                 module, Analysis.UfcsRewriter.BuildModuleLookup([module, .. emissionImports]));
         ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
-        // #645: the module's own type aliases, for the same reason a verify row
-        // needs the field registry — a row's input is coerced to the
-        // parameter's declared type through the same EmitCoerced. Local only;
-        // see the registry's own remarks.
-        ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
         // The one-hop aliases a row may LIFT an expectation into. Two scopes
         // meet here and neither is the caller's whole project set. The NAME is
         // read through `VisibleDeclarations`, the walk the field index and the
@@ -244,7 +243,6 @@ public static class ManifestEmitter
         // `BytesValueSemanticsE2ETests.AVerifyRowOverAnAliasANonImportedModuleAlsoNames_StillPasses`
         // and reproduced by probes/961-alias-name-collision-lift.
         var visibleAliases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        var aliasConstructorNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var declaredTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (decl, _) in
                  UfcsRewriter.VisibleDeclarations(module, rewriteScope, importLookup))
@@ -264,19 +262,18 @@ public static class ManifestEmitter
             if (decl is TypeAliasDecl alias && !visibleAliases.ContainsKey(alias.Name))
             {
                 visibleAliases[alias.Name] = alias.BaseType;
-                aliasConstructorNames[alias.Name] = CommonEmitter.ResolveTypeName(alias.Name);
             }
         }
         foreach (var aliasName in visibleAliases.Keys)
             CommonEmitter.AddAliasReachableDeclaredTypeNames(
                 declaredTypeNames, TypeRef.Simple(aliasName));
         ExpressionEmitter.SetDeclaredTypeNames(declaredTypeNames);
-        ExpressionEmitter.SetAliasConstructorNames(aliasConstructorNames);
         ExpressionEmitter.SetLiftableAliases(
             new HashSet<string>(
                 visibleAliases
                     .Where(entry =>
-                        ExpressionEmitter.AliasChain(entry.Value, visibleAliases).Count == 1)
+                        _aliases.BindType(TypeRef.Simple(entry.Key)) is { } alias
+                        && _aliases.ResolveBaseType(alias) is { AliasHops: 1 })
                     .Select(entry => entry.Key),
                 StringComparer.Ordinal));
         // Declared parameter types of every VISIBLE callable, so a call NESTED
@@ -810,7 +807,8 @@ public static class ManifestEmitter
                 : "(object?)__expected";
 
             var refusedFlag = EmitExpectationLocal(
-                sb, "__expected", ExpectationOf(expected.EqualityValue, func.ReturnType));
+                sb, "__expected", ExpectationOf(
+                    expected.EqualityValue, func.ReturnType, "__expectedInput"));
             expectedCast = OrRaw(
                 refusedFlag,
                 expectedCast,
@@ -1278,7 +1276,8 @@ public static class ManifestEmitter
         EmitUnwrapSuccessValue(sb, callExpr, returnsResult, emits, "__actual");
 
         var refusedFlag = EmitExpectationLocal(
-            sb, "__expected", ExpectationOf(expectedValue, successType));
+            sb, "__expected", ExpectationOf(
+                expectedValue, successType, "__expectedInput"));
 
         // Match XUnitTestEmitter's cast-to-common-primitive — handles
         // constrained-alias equality (e.g. Money over Decimal) where boxed
@@ -1580,7 +1579,8 @@ public static class ManifestEmitter
                 // into DateTime/Uuid/etc. — matches what the equality check
                 // does at the top level.
                 var fieldType = ResolvePathType(module, subjectTypeName, field.Path);
-                var expectation = ExpectationOf(field.Value, fieldType);
+                var expectation = ExpectationOf(
+                    field.Value, fieldType, $"__patExp{itemIndex}Input");
                 var expectedCode = expectation.Raw;
                 string? patternRefused = null;
                 if (expectation.Lifts)
@@ -1940,7 +1940,11 @@ public static class ManifestEmitter
 
     /// <summary>The expectation before the lift, and the lift's target when
     /// the target type takes one. <see cref="Lifts"/> tells the two apart.</summary>
-    private readonly record struct Expectation(string Raw, string? AliasType)
+    private readonly record struct Expectation(
+        string Raw,
+        string? AliasType,
+        string? Lift = null,
+        IReadOnlyList<string>? Inputs = null)
     {
         public bool Lifts => AliasType is not null;
     }
@@ -1964,8 +1968,26 @@ public static class ManifestEmitter
     /// (<c>probes/961-construct-expectation-alias-field</c>).
     /// </para>
     /// </summary>
-    private static Expectation ExpectationOf(AstNode value, TypeRef? targetType)
+    private static Expectation ExpectationOf(
+        AstNode value, TypeRef? targetType, string inputPrefix)
     {
+        if (targetType is not null
+            && value is ConstructExpr construct
+            && ExpressionEmitter.StageConstructExpectation(
+                construct, targetType, inputPrefix) is { } staged)
+        {
+            var rendered = TrulicExpressionFormatter.Format(value);
+            return new Expectation(
+                $"\"{CommonEmitter.EscapeStringLiteral(rendered)}\"",
+                CommonEmitter.ResolveType(targetType),
+                staged.Lift,
+                staged.Inputs);
+        }
+        if (targetType is not null
+            && ExpressionEmitter.EmitAliasExpectation(value, targetType) is { } alias)
+        {
+            return new Expectation(alias.Raw, alias.AliasType);
+        }
         var raw = ExpressionEmitter.EmitCoerced(value, targetType, typeUntypedNone: true);
         var lifted = ExpressionEmitter.EmitAliasLift(raw, targetType);
         return string.Equals(lifted, raw, StringComparison.Ordinal)
@@ -2010,12 +2032,18 @@ public static class ManifestEmitter
             return null;
         }
 
+        if (expectation.Inputs is not null)
+        {
+            for (var i = 0; i < expectation.Inputs.Count; i++)
+                sb.AppendLine($"                    var {local}Input{i} = {expectation.Inputs[i]};");
+        }
         sb.AppendLine($"                    var {local}Raw = {expectation.Raw};");
-        sb.AppendLine($"                    {expectation.AliasType} {local} = default;");
+        sb.AppendLine($"                    {expectation.AliasType} {local} = default!;");
         sb.AppendLine($"                    var {local}Refused = false;");
         sb.AppendLine("                    try");
         sb.AppendLine("                    {");
-        sb.AppendLine($"                        {local} = ({expectation.AliasType})({local}Raw);");
+        var lifted = expectation.Lift ?? $"({expectation.AliasType})({local}Raw)";
+        sb.AppendLine($"                        {local} = {lifted};");
         sb.AppendLine("                    }");
         sb.AppendLine($"                    catch ({EmittedFrameworkTypeNames.Exception} __refusal) "
             + $"when (__refusal is not {EmittedFrameworkTypeNames.OperationCanceledException})");

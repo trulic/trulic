@@ -51,7 +51,7 @@ A read-only data contract — a named subset of fields a shape/entity must posse
 _Avoid_: interface, mixin, protocol.
 
 **Constrained alias** (also: **type alias**, **alias**):
-A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`. Its construction boundary can carry verification rows; see [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
+A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`. The expression `Name(value)` invokes its validating construction boundary. That boundary can carry verification rows; see [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
 _Avoid_: newtype, branded type, refinement type.
 
 **Union**:

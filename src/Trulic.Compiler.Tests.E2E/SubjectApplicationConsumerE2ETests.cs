@@ -77,7 +77,10 @@ public class SubjectApplicationConsumerE2ETests
             """;
 
         var manifest = AssertRowClassifies(source, "clean", fallbacks: 0);
-        Assert.Contains("AppFunctions.Flip(true).Value switch", manifest, StringComparison.Ordinal);
+        Assert.Contains(
+            "AppFunctions.Flip((global::App.Flag)(true)).Value switch",
+            manifest,
+            StringComparison.Ordinal);
     }
 
     /// <summary>

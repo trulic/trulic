@@ -1668,6 +1668,10 @@ public static class DiagnosticCodes
     /// </summary>
     public const string FunctionCallArity = "TRULIC2128";
 
+    /// <summary>An alias contains itself through inline value-type storage; see
+    /// <see cref="Analysis.RecursiveValueLayoutAnalyzer"/>.</summary>
+    public const string RecursiveValueLayout = "TRULIC2129";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

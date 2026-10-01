@@ -894,7 +894,17 @@ internal sealed class DocumentSymbolWalker
         {
             case IdentifierExpr id:
                 var functionKey = ResolveFunctionKey(id.Name);
-                if (_predicateSubjectBindings is null)
+                var aliasCall = !_locals.ContainsKey(id.Name)
+                                && _predicateSubjectBindings?.IsLexicallyBound(id) != true
+                    ? _analysis.AliasCall(id)
+                    : null;
+                if (aliasCall?.AliasType.Identity is BoundTypeIdentity.Declared alias)
+                {
+                    AddRefAt(
+                        new SymbolKey(SymbolKind.Type, alias.ModuleName, "", alias.Name),
+                        id.Location, id.Name, Effective(UsageKind.ValuePosition));
+                }
+                else if (_predicateSubjectBindings is null)
                 {
                     WalkIdentifier(id);
                 }

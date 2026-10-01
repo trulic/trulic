@@ -148,11 +148,7 @@ public class CivilLiteralTextTests
         var data = new TheoryData<string, string>();
         foreach (var position in OperandTypeGrid.Positions)
         {
-            // A transition `with` does not target-type a bare literal at all,
-            // so even a text that NAMES a value fails there. That half of the
-            // route disagreement is the emitter's and is pinned on its own at
-            // AValidTextAtATransitionWith_IsStillNotTargetTyped.
-            if (position is "branch-merge" or "where-clause" or "transition-update") continue;
+            if (position is "branch-merge" or "where-clause") continue;
             foreach (var type in ValueNamingNames) data.Add(position, type);
         }
         return data;
@@ -171,38 +167,6 @@ public class CivilLiteralTextTests
         Assert.True(outcome.Render() == "clean",
             $"`\"{Names(type)}\"` at a `{type}` slot in the {position} position is "
             + $"'{outcome.Render()}' but names a value of that type.\n" + outcome.Detail);
-    }
-
-    /// <summary>
-    /// The other half of #854's route disagreement, which this change does NOT
-    /// close and which is not the text rule's to close. An <c>example</c>
-    /// emitter spells a bare literal through the string-literal scalar table;
-    /// the transition emitter does not, so a text that NAMES a value is a
-    /// CS0029 at a transition <c>with</c> and clean at an <c>example</c>.
-    /// <para>
-    /// Refusal parity is what the text rule buys, and it now holds:
-    /// <see cref="ATextNamingNoValue_IsRefusedAtEveryRoute"/> covers
-    /// <c>transition-update</c> along with every other route. ACCEPTANCE parity
-    /// is an emitter question, so it is measured here rather than assumed
-    /// closed.
-    /// </para>
-    /// </summary>
-    [Theory]
-    [InlineData("Date")]
-    [InlineData("Time")]
-    [InlineData("Uuid")]
-    public void AValidTextAtATransitionWith_IsStillNotTargetTyped(string type)
-    {
-        var outcome = InvariantClassifier.ClassifySources(
-            OperandTypeGrid.Build("transition-update", "String", type, "literal")
-                .Select(f => (f.Name,
-                    f.Source.Replace("\"abc\"", $"\"{Names(type)}\"", StringComparison.Ordinal)))
-                .ToList());
-
-        Assert.True(outcome.Render() == "invariant-violation [CS0029]",
-            $"`\"{Names(type)}\"` at a transition `with` is '{outcome.Render()}'. If it went "
-            + "clean, the transition emitter learned to target-type a bare literal and this "
-            + "row belongs in the accepting theory above.\n" + outcome.Detail);
     }
 
     /// <summary>

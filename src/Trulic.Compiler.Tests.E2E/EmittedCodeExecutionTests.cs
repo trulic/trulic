@@ -138,6 +138,83 @@ public class EmittedCodeExecutionTests
     }
 
     [Fact]
+    public void AliasCalls_ValidateEveryHopAndReturnTheDeclaredAlias()
+    {
+        var assembly = LoadAssembly("""
+            module Test.AliasCalls
+
+            error QuantityError { NotPositive }
+            type Positive: Integer
+              check value > 0 rejects QuantityError.NotPositive
+            type Quantity: Positive
+
+            pure Make(n: Integer): Quantity
+              verify "constructs" { (4) == 4 }
+            { return Quantity(n); }
+            """);
+
+        var make = assembly.GetType("Test.AliasCalls.AliasCallsFunctions")!
+            .GetMethod("Make", BindingFlags.Public | BindingFlags.Static)!;
+        var valid = make.Invoke(null, [4L]);
+        var positive = valid!.GetType().GetProperty("Value")!.GetValue(valid)!;
+        Assert.Equal(4L, positive.GetType().GetProperty("Value")!.GetValue(positive));
+
+        var invalid = Assert.Throws<TargetInvocationException>(() => make.Invoke(null, [0L]));
+        Assert.IsType<AliasValidationException>(invalid.InnerException);
+    }
+
+    [Fact]
+    public void ImportedAliasCalls_UseEveryVisibleSpelling()
+    {
+        var assembly = LoadAssembly(
+            """
+            module Test.AliasLibrary
+            type Marker: String
+            """,
+            """
+            module Test.AliasConsumer
+            import Test.AliasLibrary as Lib
+
+            pure Bare(): Marker
+              verify "bare" { () == Marker("bare") }
+            { return Marker("bare"); }
+            pure Short(): Marker
+              verify "short" { () == Lib.Marker("short") }
+            { return Lib.Marker("short"); }
+            pure Full(): Marker
+              verify "full" { () == Test.AliasLibrary.Marker("full") }
+            { return Test.AliasLibrary.Marker("full"); }
+            """);
+
+        var functions = assembly.GetType("Test.AliasConsumer.AliasConsumerFunctions")!;
+        Assert.Equal("bare", functions.GetMethod("Bare")!.Invoke(null, null)!.ToString());
+        Assert.Equal("short", functions.GetMethod("Short")!.Invoke(null, null)!.ToString());
+        Assert.Equal("full", functions.GetMethod("Full")!.Invoke(null, null)!.ToString());
+    }
+
+    [Fact]
+    public void ALocalFunction_OwnsACallSpellingSharedWithALocalAlias()
+    {
+        var assembly = LoadAssembly("""
+            module Test.AliasFunctionCollision
+            type Marker: String
+
+            pure Marker(value: String): String
+              verify "function" { ("x") == "function:x" }
+            { return "function:" + value; }
+
+            pure Use(): String
+              verify "call" { () == "function:x" }
+            { return Marker("x"); }
+            """);
+
+        var use = assembly.GetType(
+                "Test.AliasFunctionCollision.AliasFunctionCollisionFunctions")!
+            .GetMethod("Use", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal("function:x", use.Invoke(null, null));
+    }
+
+    [Fact]
     public void ConstrainedAlias_ComparedToOutOfDomainLiteral_DoesNotThrow()
     {
         // A `Quantity` is `> 0`, so 0 is outside its domain. An ordering guard
@@ -952,17 +1029,17 @@ public class EmittedCodeExecutionTests
         return method!;
     }
 
-    private static Assembly LoadAssembly(string source)
+    private static Assembly LoadAssembly(params string[] sources)
     {
-        var module = TrulicParser.Parse(source);
-        var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        var analysisErrors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
             .ToList();
         Assert.True(analysisErrors.Count == 0,
             "Semantic analysis reported errors:\n" + string.Join(
                 Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
 
-        var emitted = CSharpEmitter.Emit(module).ToList();
+        var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
         Assert.NotEmpty(emitted);
 
         return CompileEmitted(emitted);

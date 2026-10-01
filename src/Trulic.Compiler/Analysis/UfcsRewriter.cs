@@ -1363,9 +1363,20 @@ internal static class UfcsRewriter
                 return path;
             }
 
+            case QualifiedIdentifierExpr aliasVariant
+                when AliasVariantValue(aliasVariant.Parts, scope) is { } domain:
+                return new QualifiedIdentifierExpr(
+                    [EmittedUnionName(domain.UnionName, domain.DeclaringModule), aliasVariant.Parts[1]],
+                    aliasVariant.Location) { End = aliasVariant.End };
+
             case CallExpr call:
             {
-                var target = RewriteExpr(call.Target, scope, functionsByName, typeFieldsByName);
+                var target = call.Target is QualifiedIdentifierExpr aliasCall
+                             && AliasVariantValue(aliasCall.Parts, scope) is { } aliasDomain
+                    ? new QualifiedIdentifierExpr(
+                        [EmittedUnionName(aliasDomain.UnionName, aliasDomain.DeclaringModule), aliasCall.Parts[1]],
+                        aliasCall.Location) { End = aliasCall.End }
+                    : RewriteExpr(call.Target, scope, functionsByName, typeFieldsByName);
                 // The types this call's callback parameters take, read off the
                 // one owner of "what does this intrinsic hand its lambda".
                 // Empty when the call is not a collection operation, when the
@@ -1640,8 +1651,17 @@ internal static class UfcsRewriter
             case ListExpr list:
                 return list with { Elements = list.Elements.Select(e => RewriteExpr(e, scope, functionsByName, typeFieldsByName)).ToList() };
             case ConstructExpr construct:
+                var typeParts = construct.Type.Name.Split('.');
+                var aliasVariantDomain = AliasVariantValue(typeParts, scope);
                 return construct with
                 {
+                    Type = aliasVariantDomain is null
+                        ? construct.Type
+                        : construct.Type with
+                        {
+                            Name = $"{EmittedUnionName(aliasVariantDomain.UnionName, aliasVariantDomain.DeclaringModule)}"
+                                + $".Variants.{typeParts[1]}",
+                        },
                     Assignments = construct.Assignments
                         .Select(a => (FieldAssignment)RewriteExpr(a, scope, functionsByName, typeFieldsByName))
                         .ToList(),
@@ -2418,6 +2438,20 @@ internal static class UfcsRewriter
         return TypeRef.Simple(union);
     }
 
+    private static VariantSubjectDomain? AliasVariantValue(
+        IReadOnlyList<string> parts,
+        Dictionary<string, TypeRef> scope)
+    {
+        if (parts.Count != 2 || scope.ContainsKey(parts[0])
+            || _aliasBaseByName is null
+            || !_aliasBaseByName.TryGetValue(parts[0], out var alias))
+        {
+            return null;
+        }
+        var domain = TerminalDomain(alias);
+        return domain is not null && domain.Variants.Contains(parts[1]) ? domain : null;
+    }
+
     /// <summary>
     /// Rewrites a variant pattern that names a variant of the match subject's
     /// union into the qualified C# type pattern that reaches the variant's
@@ -2542,8 +2576,9 @@ internal static class UfcsRewriter
     /// sits in, bound in the module that declared that field (#627). A name
     /// leaf is left alone: a bare name in a field position binds, and a
     /// qualified name lowers as a constant pattern (#688). A field typed
-    /// through an alias declines, because a sub-pattern does not unwrap one
-    /// (#679). <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
+    /// through an alias wraps the qualified terminal pattern in the alias
+    /// chain's generated <c>Value</c> property patterns (#679).
+    /// <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
     /// leaf slots, not the interior variant nodes this rewrites, and its scope
     /// condition declines a field union the consumer does not import.
     /// </summary>
@@ -2559,9 +2594,9 @@ internal static class UfcsRewriter
 
     private static AstNode QualifySubPattern(AstNode subPattern, BoundType fieldType)
     {
-        if (_moduleAnalysis?.ResolveBaseType(fieldType) is not { AliasHops: 0 } resolved)
+        if (_moduleAnalysis?.ResolveBaseType(fieldType) is not { } resolved)
             return subPattern;
-        return subPattern switch
+        var qualified = subPattern switch
         {
             SomeExpr some when resolved.Base is
                 {
@@ -2573,6 +2608,14 @@ internal static class UfcsRewriter
             ConstructExpr or CallExpr => QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
             _ => subPattern,
         };
+        for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
+        {
+            qualified = new ConstructExpr(
+                resolved.AliasPath[i].Type,
+                [new FieldAssignment(["Value"], qualified, subPattern.Location)],
+                subPattern.Location) { End = subPattern.End };
+        }
+        return qualified;
     }
 
     private static string EmittedUnionName(

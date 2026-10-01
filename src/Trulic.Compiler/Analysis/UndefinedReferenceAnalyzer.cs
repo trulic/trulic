@@ -204,9 +204,8 @@ public static class UndefinedReferenceAnalyzer
     ///   <item>A MODULE qualifier (an import spelling or this module's own path)
     ///   followed by one name is a function call. The call must name a function
     ///   <see cref="ModuleAnalysis.NamesAFunction"/> admits under that
-    ///   spelling, which reads the import's selective list. A variant or an
-    ///   alias written after a module qualifier has no lowering (CS0103, and
-    ///   CS1955 for an alias, #692), so it is refused too.</item>
+    ///   spelling, which reads the import's selective list. A visible alias is
+    ///   also callable through the binder's alias-call plan (#692).</item>
     /// </list>
     /// The argument count is <see cref="CallArityAnalyzer"/>'s.
     /// </summary>
@@ -241,7 +240,8 @@ public static class UndefinedReferenceAnalyzer
             var qualifier = string.Join(".", target.Parts.Take(target.Parts.Count - 1));
             if (!qualifiers.Contains(qualifier)
                 || context.IsTypeName(head)
-                || analysis.NamesAFunction(target))
+                || analysis.NamesAFunction(target)
+                || analysis.AliasCall(target, site.Binders) is not null)
                 continue;
 
             context.Diagnostics.Add(new Diagnostic(

@@ -10,11 +10,13 @@
 1036-color-color-value-of-an-imported-union
 1045-an-out-of-range-integer-literal-reaches-the-host
 1057-same-name-facade-alias
+1076-recursive-option-alias
 1079-a-length-in-a-lambda
 1079-a-member-after-head-is-not-judged
 1079-a-value-path-in-a-pattern
 1079-an-intrinsic-argument-of-the-wrong-type
 1079-take-over-a-string
+1092-staged-list-expectation
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
@@ -281,6 +283,7 @@
 881-an-option-payload-loses-qualified-variant-rooting
 882-an-option-payload-divisor-is-refused
 887-division-in-a-check-clause
+951-deep-string-alias-check
 956-equality-row-binding-scope
 961-alias-coercion-past-two-hops
 961-alias-intermediate-rebound-receiver

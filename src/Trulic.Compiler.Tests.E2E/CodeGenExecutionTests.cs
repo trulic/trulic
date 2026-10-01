@@ -16,6 +16,201 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CodeGenExecutionTests
 {
+    /// <summary>
+    /// Covers the source-reachable later-path subcube: List container and
+    /// element aliases, Map key and value aliases, and an alias-wrapped record.
+    /// Direct container alias depth is crossed separately by
+    /// <see cref="CodeGenCompilationTests.IndexedUpdate_ContainerAndAliasDepthMatrix_Compiles"/>.
+    /// </summary>
+    [Fact]
+    public void IndexedUpdates_PreserveAliasContainersKeysValuesAndIntermediateRecords()
+    {
+        var asm = CompileToAssembly("""
+            module Test.IndexedAliasUpdates
+
+            type Key: String
+            type Count: Integer
+            type DirectMap: Map<Key, Count>
+            type ChainedMap: DirectMap
+            type Counts: List<Count>
+
+            shape Row { Values: Counts }
+            type WrappedRow: Row
+            shape Holder {
+              Plain: Map<Key, Count>
+              Direct: DirectMap
+              Chained: ChainedMap
+              Rows: List<WrappedRow>
+              ByRow: Map<Key, WrappedRow>
+            }
+
+            pure Run(): Holder {
+              let before = Holder {
+                Plain: Map<Key, Count> { "p": 1 },
+                Direct: Map<Key, Count> { "d": 1 },
+                Chained: Map<Key, Count> { "c": 1 },
+                Rows: [Row { Values: [1] }],
+                ByRow: Map<Key, WrappedRow> { "r": Row { Values: [1] } }
+              };
+              let after = before with {
+                Plain["p"]: 2,
+                Direct["new"]: 3,
+                Chained["c"]: 4,
+                Rows[0].Values[0]: 5,
+                ByRow["r"].Values[0]: 6
+              };
+              return after;
+            }
+
+            pure Missing(): Holder {
+              let before = Holder {
+                Plain: Map<Key, Count> { },
+                Direct: Map<Key, Count> { },
+                Chained: Map<Key, Count> { },
+                Rows: [],
+                ByRow: Map<Key, WrappedRow> { }
+              };
+              return before with { ByRow["missing"].Values[0]: 9 };
+            }
+            """);
+
+        var result = GetFunction(
+            asm, "Test.IndexedAliasUpdates", "Run").Invoke(null, null)!;
+
+        Assert.Equal(
+            "Holder { Plain = {p: 2}, Direct = {d: 1, new: 3}, Chained = {c: 4}, Rows = [Row { Values = [5] }], ByRow = {r: Row { Values = [6] }} }",
+            result.ToString());
+
+        var missing = Assert.Throws<TargetInvocationException>(() =>
+            GetFunction(asm, "Test.IndexedAliasUpdates", "Missing").Invoke(null, null));
+        Assert.IsType<InvalidOperationException>(missing.InnerException);
+    }
+
+    [Fact]
+    public void AliasLiteralPayloadPatterns_RunForDirectAndChainedAliases()
+    {
+        var asm = CompileToAssembly("""
+            module Test.AliasLiteralPayloadPatterns
+
+            type Direct: Integer
+            type Base: Integer
+            type Chained: Base
+            union DirectU { V(N: Direct), W }
+            union ChainedU { V(N: Chained), W }
+
+            pure DirectNamed(n: Integer): Integer {
+              return match DirectU.V(n) { V { N: 7 } => 1, _ => 0 };
+            }
+
+            pure DirectPositional(n: Integer): Integer {
+              return match DirectU.V(n) { V(7) => 1, _ => 0 };
+            }
+
+            pure ChainedNamed(n: Integer): Integer {
+              return match ChainedU.V(n) { V { N: 7 } => 1, _ => 0 };
+            }
+
+            pure ChainedPositional(n: Integer): Integer {
+              return match ChainedU.V(n) { V(7) => 1, _ => 0 };
+            }
+            """);
+
+        foreach (var name in new[]
+        {
+            "DirectNamed", "DirectPositional", "ChainedNamed", "ChainedPositional",
+        })
+        {
+            var function = GetFunction(asm, "Test.AliasLiteralPayloadPatterns", name);
+            Assert.Equal(1L, function.Invoke(null, [7L]));
+            Assert.Equal(0L, function.Invoke(null, [8L]));
+        }
+    }
+
+    [Fact]
+    public void AliasQualifiedPayloadVariants_ConstructAndExecute()
+    {
+        var asm = CompileToAssembly("""
+            module Test.AliasQualifiedPayloadVariants
+
+            union Status { Draft, Active(Level: Integer) }
+            type StatusAlias: Status
+
+            pure Positional(): Integer {
+              return match StatusAlias.Active(7) { Active(level) => level, _ => 0 };
+            }
+
+            pure Named(): Integer {
+              return match StatusAlias.Active { Level: 9 } { Active(level) => level, _ => 0 };
+            }
+            """);
+
+        Assert.Equal(7L, GetFunction(
+            asm, "Test.AliasQualifiedPayloadVariants", "Positional").Invoke(null, null));
+        Assert.Equal(9L, GetFunction(
+            asm, "Test.AliasQualifiedPayloadVariants", "Named").Invoke(null, null));
+    }
+
+    [Fact]
+    public void ImportedAliasQualifiedPayloadVariants_UseTheDeclaringUnion()
+    {
+        var asm = CompileModulesToAssembly(
+            """
+            module Test.AliasVariantLibrary
+
+            union Status { Draft, Active(Level: Integer) }
+            type StatusAlias: Status
+            """,
+            """
+            module Test.AliasVariantConsumer
+
+            import Test.AliasVariantLibrary { Status, StatusAlias }
+
+            pure Positional(): Integer
+              verify "positional" { () == 11 }
+            {
+              return match StatusAlias.Active(11) { Status.Active(level) => level, _ => 0 };
+            }
+
+            pure Named(): Integer
+              verify "named" { () == 13 }
+            {
+              return match StatusAlias.Active { Level: 13 } { Status.Active(level) => level, _ => 0 };
+            }
+            """);
+
+        Assert.Equal(11L, GetFunction(
+            asm, "Test.AliasVariantConsumer", "Positional").Invoke(null, null));
+        Assert.Equal(13L, GetFunction(
+            asm, "Test.AliasVariantConsumer", "Named").Invoke(null, null));
+    }
+
+    [Fact]
+    public void AliasPayloadBindings_RetainEveryWrapper()
+    {
+        var asm = CompileToAssembly("""
+            module Test.AliasPayloadBindings
+
+            type A1: Integer
+            type A2: A1
+            type A3: A2
+            union U { V(N: A3), W }
+
+            pure Named(u: U): Integer {
+              return match u { V { N: x } => x.Value.Value.Value, _ => 0 };
+            }
+
+            pure Positional(u: U): Integer {
+              return match u { V(x) => x.Value.Value.Value, _ => 0 };
+            }
+
+            pure RunNamed(): Integer { return Named(U.V(7)); }
+            pure RunPositional(): Integer { return Positional(U.V(9)); }
+            """);
+
+        Assert.Equal(7L, GetFunction(asm, "Test.AliasPayloadBindings", "RunNamed").Invoke(null, null));
+        Assert.Equal(9L, GetFunction(asm, "Test.AliasPayloadBindings", "RunPositional").Invoke(null, null));
+    }
+
     [Fact]
     public void ListComposition_EmitsNumericWideningAndBothExplicitNominalTargets()
     {
