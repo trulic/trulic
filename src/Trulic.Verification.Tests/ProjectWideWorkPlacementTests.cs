@@ -301,6 +301,9 @@ public class ProjectWideWorkPlacementTests
                 // same rebuild and the same obligation to be handed a lookup.
                 "UfcsRewriter.VisibleCalleeCapabilities",
                 "UfcsRewriter.VisibleDeclarations",
+                // The receiver-callee set ModuleAnalysis reads (TRULIC2130): it
+                // rides VisibleDeclarations too.
+                "UfcsRewriter.VisibleReceiverCallees",
                 "VariantDomains.BuildIndex",
             },
             RebuildingApis().Select(m => m.DeclaringType!.Name + "." + m.Name).ToArray());

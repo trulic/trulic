@@ -156,8 +156,9 @@ last segment is a member call. A name that is not an intrinsic, a function, or a
 variant of the value's own type (the Color Color form) is `TRULIC2002`. A
 Color Color call can have two readings: a static member of the value's type (a
 built-in constructor or value, or a variant of its union) and a visible
-function that takes the value first, at any argument count. Analysis picks
-neither and refuses the call with **`TRULIC2130`**: `Bytes.FromHex("00ff")` over
+function that takes the value first, at any argument count. An `extern` takes no
+receiver, so it is not a second reading. Analysis picks neither, in a body and in
+a `proof` or `conjecture` row, and refuses the call with **`TRULIC2130`**: `Bytes.FromHex("00ff")` over
 `Bytes: Bytes` with a visible `FromHex(b: Bytes, s: String)`. Write
 `FromHex(Bytes, "00ff")` to call the function, or rename the value to read the
 member. When the head is a module qualifier

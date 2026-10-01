@@ -99,7 +99,9 @@ public sealed class ColorColorCallTests
             "value" => $"the built-in value '{cell.Head}.{cell.Member}'",
             _ => $"the variant '{cell.Member}' of '{cell.Head}'",
         };
-        var arguments = cell.Written == 0 ? cell.Head : $"{cell.Head}, …";
+        // The fix names the function's own count: the value alone, or more.
+        var takesMore = cell.Written + (cell.CountAgrees ? 0 : 1) > 0;
+        var arguments = takesMore ? $"{cell.Head}, …" : cell.Head;
         Assert.Equal(
             $"'{cell.Head}.{cell.Member}' has two readings: {reading}, and the function "
                 + $"'{cell.Member}' called with the value '{cell.Head}' first. Write "
@@ -316,6 +318,76 @@ public sealed class ColorColorCallTests
             }
             """, "module Test.Lib\n"));
         Assert.Equal("TRULIC2130", diagnostic.Code);
+    }
+
+    /// <summary>The suggested fix carries the function's count, not the
+    /// written one: a function that takes the value alone gets the exact call,
+    /// and one that takes more keeps the ellipsis.</summary>
+    [Theory]
+    [InlineData("Bytes.FromHex(\"00\")", "pure FromHex(b: Bytes): Integer {\n  return 1;\n}",
+        "'Bytes.FromHex' has two readings: the built-in constructor 'Bytes.FromHex', and the function 'FromHex' called with the value 'Bytes' first. Write 'FromHex(Bytes)' to call the function, or rename the value to read the type's member.")]
+    [InlineData("Bytes.Empty()", "pure Empty(b: Bytes, s: String): Integer {\n  return 1;\n}",
+        "'Bytes.Empty' has two readings: the built-in value 'Bytes.Empty', and the function 'Empty' called with the value 'Bytes' first. Write 'Empty(Bytes, …)' to call the function, or rename the value to read the type's member.")]
+    public void TheFix_NamesTheFunctionsCount(string call, string function, string message)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.App
+
+            pure Use(Bytes: Bytes): Integer {
+              return {{call}};
+            }
+
+            {{function}}
+            """, "module Test.Lib\n"));
+        Assert.Equal("TRULIC2130", diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+    }
+
+    /// <summary>An <c>extern</c> takes no receiver (the UFCS rewrite does not
+    /// lower one), so it gives no second reading: the constructor answers. An
+    /// extern lives only in an <c>extern module</c>, which holds no function
+    /// that could write the call (TRULIC2040), so the extern is always
+    /// imported.</summary>
+    [Fact]
+    public void AnExternFunction_LeavesTheConstructor()
+    {
+        Assert.Empty(Errors(
+            "module Test.App\n\nimport Test.Lib\n\n"
+                + "pure Use(Bytes: Bytes): Integer {\n  return Bytes.FromHex(\"00ff\").length;\n}\n",
+            "extern module Test.Lib impl \"Lib.impl.cs\"\n\n"
+                + "public extern FromHex(b: Bytes, s: String): Integer\n"));
+    }
+
+    /// <summary>The UFCS rewrite reads the same answer in a <c>proof</c> and a
+    /// <c>conjecture</c> row, so the refusal reaches them too.</summary>
+    [Theory]
+    [InlineData("proof")]
+    [InlineData("conjecture")]
+    public void AClaim_IsRefusedToo(string claim)
+    {
+        var errors = Errors($$"""
+            module Test.App
+
+            union Tier {
+              Basic
+              Gold(N: Integer)
+            }
+
+            pure Gold(t: Tier, n: Integer): Tier {
+              return t;
+            }
+
+            pure Same(t: Tier): Tier
+              {{claim}} "stays" forall (Tier: Tier) {
+                (Tier) == Tier.Gold(1)
+              }
+            {
+              return t;
+            }
+            """, "module Test.Lib\n");
+        var diagnostic = Assert.Single(errors);
+        Assert.Equal("TRULIC2130", diagnostic.Code);
+        Assert.Equal(14, diagnostic.Location.Line);
     }
 
     /// <summary>

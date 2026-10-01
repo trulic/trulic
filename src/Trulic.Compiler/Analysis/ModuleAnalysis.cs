@@ -852,6 +852,7 @@ internal sealed class ModuleAnalysis
             BuildAliasCalls(module, byName))
         {
             _callSpellings = callSignatures.Spellings,
+            _receiverCallees = UfcsRewriter.VisibleReceiverCallees(module, allModules, byName),
         };
     }
 
@@ -1015,6 +1016,14 @@ internal sealed class ModuleAnalysis
     }
 
     private IReadOnlyCollection<string> _callSpellings = Array.Empty<string>();
+
+    private IReadOnlyCollection<string> _receiverCallees = Array.Empty<string>();
+
+    /// <summary>Whether the visible function a bare <paramref name="name"/>
+    /// names can take a receiver (<c>V.name(…)</c> lowers to <c>name(V, …)</c>),
+    /// by the UFCS rewrite's own rule (<c>UfcsRewriter.VisibleReceiverCallees</c>).
+    /// An <c>extern</c> never does.</summary>
+    internal bool TakesAReceiver(string name) => _receiverCallees.Contains(name);
 
     /// <summary>
     /// Whether some visible function answers this qualified spelling, under the

@@ -3557,6 +3557,25 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// The bare names whose visible function (first declaration wins, own
+    /// before imported, as the rewrite's function map reads them) passes
+    /// <see cref="LowersUfcsCallee"/>, so <see cref="ModuleAnalysis.TakesAReceiver"/>
+    /// answers from the rule the rewrite applies.
+    /// </summary>
+    internal static IReadOnlyCollection<string> VisibleReceiverCallees(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var callees = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (decl, _) in VisibleDeclarations(module, allModules, moduleLookup))
+            if (decl is FunctionDecl function && seen.Add(function.Name) && LowersUfcsCallee(function))
+                callees.Add(function.Name);
+        return callees;
+    }
+
+    /// <summary>
     /// The declared name of a kind the visibility indexes in this method key on
     /// — field owners, aliases and pure functions — or null for anything else,
     /// which the import filter then never admits.

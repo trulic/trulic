@@ -43,10 +43,12 @@ internal static class ColorColorCalls
     }
 
     /// <summary>Whether the bare call <c>member(value, …)</c> names a function
-    /// whose first parameter takes a value of <paramref name="headType"/>, at
-    /// any argument count.</summary>
+    /// that takes a receiver (<see cref="ModuleAnalysis.TakesAReceiver"/>; an
+    /// <c>extern</c> does not) and whose first parameter takes a value of
+    /// <paramref name="headType"/>, at any argument count.</summary>
     internal static bool FunctionReading(string member, TypeRef headType, ModuleAnalysis analysis) =>
         !IntrinsicMemberCalls.IsReserved(member)
+        && analysis.TakesAReceiver(member)
         && analysis.CallParameterSlots(new IdentifierExpr(member, headType.Location)) is [{ } first, ..]
         && analysis.BindType(first.Type) is { } slot
         && analysis.BindType(headType) is { } value
