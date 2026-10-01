@@ -113,23 +113,17 @@ public class CitationIntegrityTests
         Assert.True(report.Length == 0, $"A cited test does not exist:\n{report}");
     }
 
-    /// <summary>
-    /// A link to another repository: an external URL, or an inline Markdown
-    /// link whose target is one, label included. A test-type name there belongs
-    /// to that repository, as a <see cref="ForeignSpecification"/> section does.
-    /// A URL of this repository (<c>github.com/trulic/trulic</c>) is not foreign.
-    /// Not covered, so still checked: the part of a URL after a parenthesis,
-    /// and the label of a reference-style link (<c>[label][ref]</c>; its
-    /// <c>[ref]: url</c> line is a bare URL and is skipped).
-    /// <see cref="TheUncoveredLinkForms_AreStillChecked"/> pins both.
-    /// </summary>
+    /// <summary>A link to another repository (an external URL other than this
+    /// repository's, or an inline Markdown link to one, label included) cites
+    /// none of our test types. The part of a URL after a parenthesis and a
+    /// reference-style label stay checked (<see cref="TheUncoveredLinkForms_AreStillChecked"/>).</summary>
     private static readonly Regex ForeignLink = new(
-        @"\[[^\]]*\]\(" + ForeignUrl + @"[^)\s]*\)|" + ForeignUrl + @"[^\s)>\]]+",
+        @"\[[^\]]*\]\(\s*<?" + ForeignUrl + @"[^)]*\)|" + ForeignUrl + @"[^\s)>\]]+",
         RegexOptions.Compiled);
 
-    private const string ForeignUrl = @"https?://(?!(?:www\.)?github\.com/trulic/trulic(?![\w.-]))";
+    private const string ForeignUrl = @"https?://(?!(?i:(?:www\.)?github\.com/trulic/trulic)(?![\w.-]))";
 
-    /// <summary>The test-type names <paramref name="text"/> cites, outside a
+    /// <summary>The test-type names <paramref name="text"/> cites outside a
     /// <see cref="ForeignLink"/>.</summary>
     internal static IEnumerable<string> TestTypeCitations(string text)
     {
@@ -165,6 +159,28 @@ public class CitationIntegrityTests
         Assert.Equal(
             ["NoSuchThingTests"],
             TestTypeCitations("See https://github.com/trulic/trulic/tree/main/src/NoSuchThingTests."));
+    }
+
+    /// <summary>GitHub reads the host, the owner and the repository without
+    /// case, so any casing of this repository's URL is still checked.</summary>
+    [Theory]
+    [InlineData("https://GitHub.com/trulic/trulic/blob/main/NoSuchThingTests.cs")]
+    [InlineData("https://github.com/Trulic/Trulic/blob/main/NoSuchThingTests.cs")]
+    [InlineData("https://WWW.GITHUB.COM/TRULIC/TRULIC/tree/main/NoSuchThingTests")]
+    public void ALinkToThisRepositoryInAnyCase_StillCitesATestType(string url)
+    {
+        Assert.Equal(["NoSuchThingTests"], TestTypeCitations($"See {url} for it."));
+    }
+
+    /// <summary>An inline link with an angle-bracket destination or a title
+    /// is foreign as a whole, label included.</summary>
+    [Theory]
+    [InlineData("[NoSuchThingTests](<https://example.com/x>)")]
+    [InlineData("[NoSuchThingTests](https://example.com/x \"title\")")]
+    [InlineData("[NoSuchThingTests](<https://example.com/a b> 'title')")]
+    public void AForeignLinkWithABracketOrATitle_CitesNoTestType(string link)
+    {
+        Assert.Empty(TestTypeCitations($"See {link}."));
     }
 
     [Fact]
