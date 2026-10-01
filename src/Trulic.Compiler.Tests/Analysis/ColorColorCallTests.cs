@@ -197,10 +197,13 @@ public sealed class ColorColorCallTests
         public override string ToString() => $"{Head}.{Member} {Competitor}";
     }
 
-    /// <summary>The fire grid's population, each member crossed with the two
+    /// <summary>The fire grid's population, each member crossed with the
     /// competitors that leave one reading: a function of the member's name
     /// whose first parameter takes another type, and (for a call) a value that
-    /// is not Color Color with a function that takes it first (UFCS). A value
+    /// is not Color Color with a function that takes it first (UFCS). That
+    /// value is spelled two ways: under another name, and under the type's name
+    /// with another declared type (<c>Bytes: Blob</c>, the #706 shape), which
+    /// is the one that tells a Color Color value from any typed head. A value
     /// member and a nullary variant are written without parentheses.</summary>
     internal static IEnumerable<SilentCell> SilentCells()
     {
@@ -209,7 +212,9 @@ public sealed class ColorColorCallTests
             var called = c.Kind != "value" && c.Written > 0;
             yield return new SilentCell(c.Head, c.Member, called, "another first type");
             // UFCS needs a call, so a value member has no such cell.
-            if (called) yield return new SilentCell(c.Head, c.Member, called, "not Color Color");
+            if (!called) continue;
+            yield return new SilentCell(c.Head, c.Member, called, "not Color Color");
+            yield return new SilentCell(c.Head, c.Member, called, "named like the type");
         }
     }
 
@@ -227,7 +232,13 @@ public sealed class ColorColorCallTests
     [MemberData(nameof(SilenceCells))]
     public void OneReadingAcrossThePopulation_IsSilent(SilentCell cell)
     {
-        Assert.Empty(Errors(SilentProgram(cell), SilentLib));
+        var codes = Errors(SilentProgram(cell), SilentLib).Select(d => d.Code);
+        // A value named like a built-in with constructors, of another type, is
+        // that rule's collision (TRULIC2110), and the only report.
+        if (cell.Competitor == "named like the type" && BuiltInConstructors.Of(cell.Head) is not null)
+            Assert.Equal(["TRULIC2110"], codes);
+        else
+            Assert.Empty(codes);
     }
 
     internal const string SilentLib = """
@@ -246,22 +257,25 @@ public sealed class ColorColorCallTests
         var arguments = cell.Called ? StaticArguments[$"{cell.Head}.{cell.Member}"] : "";
         var spelling = cell.Called ? $"({arguments})" : "";
         var head = cell.Competitor == "not Color Color" ? "Other" : cell.Head;
+        var ufcs = cell.Competitor != "another first type";
+        var valueType = cell.Competitor == "named like the type" ? "Blob" : cell.Head;
         var extra = string.Concat(arguments.Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Select((a, i) => $", a{i}: {(a.Trim().StartsWith('"') ? "String" : "Integer")}"));
-        var function = cell.Competitor == "not Color Color"
-            ? $"pure {cell.Member}(v: {cell.Head}{extra}): {cell.Head} {{\n  return v;\n}}\n"
+        var function = ufcs
+            ? $"pure {cell.Member}(v: {valueType}{extra}): {valueType} {{\n  return v;\n}}\n"
             : $"pure {cell.Member}(s: String): Integer {{\n  return 1;\n}}\n";
+        var blob = valueType == "Blob" ? "shape Blob {\n  A: Integer\n}\n\n" : "";
         var tier = cell.Head == "Tier" ? "union Tier {\n  Basic\n  Gold(N: String)\n}\n\n" : "";
         return $$"""
             module Test.App
 
             import Test.Lib
 
-            pure Use({{head}}: {{cell.Head}}): {{cell.Head}} {
+            pure Use({{head}}: {{valueType}}): {{valueType}} {
               return {{head}}.{{cell.Member}}{{spelling}};
             }
 
-            {{tier}}{{function}}
+            {{tier}}{{blob}}{{function}}
             """;
     }
 

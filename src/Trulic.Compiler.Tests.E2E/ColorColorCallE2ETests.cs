@@ -107,7 +107,7 @@ public sealed class ColorColorCallE2ETests
     [Fact]
     public void AFunctionOfAnotherFirstType_LeavesEachStaticKind()
     {
-        BuiltInHeadE2ETests.AssertEveryRowPasses(7, """
+        BuiltInHeadE2ETests.AssertEveryRowPasses(8, """
             module Test.Color
 
             union Tier {
@@ -149,6 +149,12 @@ public sealed class ColorColorCallE2ETests
               verify "the constructor" { (CalendarDuration.Days(1)) == CalendarDuration.Days(2) }
             {
               return CalendarDuration.Days(2);
+            }
+
+            pure UseEmpty(Bytes: Bytes): Bytes
+              verify "the value" { (Bytes.FromHex("00ff")) == Bytes.FromHex("") }
+            {
+              return Bytes.Empty;
             }
 
             pure UseGold(Tier: Tier): Tier
