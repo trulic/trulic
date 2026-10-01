@@ -412,9 +412,11 @@ public class TransitionFieldPathTests
               ReleasedOn: ReleaseDate
             }
 
+            type WrappedAudit: Audit
+
             shape Record {
               Stage: Stage
-              Audit: Audit
+              Audit: WrappedAudit
 
               example Drafted {
                 Stage: Stage.Draft
@@ -473,7 +475,8 @@ public class TransitionFieldPathTests
         Assert.Equal(new DateOnly(2026, 9, 30), ReleasedOn(original));
 
         static DateOnly ReleasedOn(object value) =>
-            (DateOnly)Property(Property(Property(value, "Audit"), "ReleasedOn"), "Value");
+            (DateOnly)Property(
+                Property(Property(Property(value, "Audit"), "Value"), "ReleasedOn"), "Value");
         static object Property(object value, string name) =>
             value.GetType().GetProperty(name)!.GetValue(value)!;
     }

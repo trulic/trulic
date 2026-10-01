@@ -807,7 +807,8 @@ public static class ManifestEmitter
                 : "(object?)__expected";
 
             var refusedFlag = EmitExpectationLocal(
-                sb, "__expected", ExpectationOf(expected.EqualityValue, func.ReturnType));
+                sb, "__expected", ExpectationOf(
+                    expected.EqualityValue, func.ReturnType, "__expectedInput"));
             expectedCast = OrRaw(
                 refusedFlag,
                 expectedCast,
@@ -1275,7 +1276,8 @@ public static class ManifestEmitter
         EmitUnwrapSuccessValue(sb, callExpr, returnsResult, emits, "__actual");
 
         var refusedFlag = EmitExpectationLocal(
-            sb, "__expected", ExpectationOf(expectedValue, successType));
+            sb, "__expected", ExpectationOf(
+                expectedValue, successType, "__expectedInput"));
 
         // Match XUnitTestEmitter's cast-to-common-primitive — handles
         // constrained-alias equality (e.g. Money over Decimal) where boxed
@@ -1577,7 +1579,8 @@ public static class ManifestEmitter
                 // into DateTime/Uuid/etc. — matches what the equality check
                 // does at the top level.
                 var fieldType = ResolvePathType(module, subjectTypeName, field.Path);
-                var expectation = ExpectationOf(field.Value, fieldType);
+                var expectation = ExpectationOf(
+                    field.Value, fieldType, $"__patExp{itemIndex}Input");
                 var expectedCode = expectation.Raw;
                 string? patternRefused = null;
                 if (expectation.Lifts)
@@ -1937,7 +1940,11 @@ public static class ManifestEmitter
 
     /// <summary>The expectation before the lift, and the lift's target when
     /// the target type takes one. <see cref="Lifts"/> tells the two apart.</summary>
-    private readonly record struct Expectation(string Raw, string? AliasType, string? Lift = null)
+    private readonly record struct Expectation(
+        string Raw,
+        string? AliasType,
+        string? Lift = null,
+        IReadOnlyList<string>? Inputs = null)
     {
         public bool Lifts => AliasType is not null;
     }
@@ -1961,17 +1968,20 @@ public static class ManifestEmitter
     /// (<c>probes/961-construct-expectation-alias-field</c>).
     /// </para>
     /// </summary>
-    private static Expectation ExpectationOf(AstNode value, TypeRef? targetType)
+    private static Expectation ExpectationOf(
+        AstNode value, TypeRef? targetType, string inputPrefix)
     {
         if (targetType is not null
             && value is ConstructExpr construct
-            && ExpressionEmitter.ConstructContainsAliasField(construct))
+            && ExpressionEmitter.StageConstructExpectation(
+                construct, targetType, inputPrefix) is { } staged)
         {
             var rendered = TrulicExpressionFormatter.Format(value);
             return new Expectation(
                 $"\"{CommonEmitter.EscapeStringLiteral(rendered)}\"",
                 CommonEmitter.ResolveType(targetType),
-                ExpressionEmitter.EmitCoerced(value, targetType, typeUntypedNone: true));
+                staged.Lift,
+                staged.Inputs);
         }
         if (targetType is not null
             && ExpressionEmitter.EmitAliasExpectation(value, targetType) is { } alias)
@@ -2022,6 +2032,11 @@ public static class ManifestEmitter
             return null;
         }
 
+        if (expectation.Inputs is not null)
+        {
+            for (var i = 0; i < expectation.Inputs.Count; i++)
+                sb.AppendLine($"                    var {local}Input{i} = {expectation.Inputs[i]};");
+        }
         sb.AppendLine($"                    var {local}Raw = {expectation.Raw};");
         sb.AppendLine($"                    {expectation.AliasType} {local} = default!;");
         sb.AppendLine($"                    var {local}Refused = false;");

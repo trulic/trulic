@@ -16,6 +16,76 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CodeGenExecutionTests
 {
+    /// <summary>
+    /// Covers the source-reachable later-path subcube: List container and
+    /// element aliases, Map key and value aliases, and an alias-wrapped record.
+    /// Direct container alias depth is crossed separately by
+    /// <see cref="CodeGenCompilationTests.IndexedUpdate_ContainerAndAliasDepthMatrix_Compiles"/>.
+    /// </summary>
+    [Fact]
+    public void IndexedUpdates_PreserveAliasContainersKeysValuesAndIntermediateRecords()
+    {
+        var asm = CompileToAssembly("""
+            module Test.IndexedAliasUpdates
+
+            type Key: String
+            type Count: Integer
+            type DirectMap: Map<Key, Count>
+            type ChainedMap: DirectMap
+            type Counts: List<Count>
+
+            shape Row { Values: Counts }
+            type WrappedRow: Row
+            shape Holder {
+              Plain: Map<Key, Count>
+              Direct: DirectMap
+              Chained: ChainedMap
+              Rows: List<WrappedRow>
+              ByRow: Map<Key, WrappedRow>
+            }
+
+            pure Run(): Holder {
+              let before = Holder {
+                Plain: Map<Key, Count> { "p": 1 },
+                Direct: Map<Key, Count> { "d": 1 },
+                Chained: Map<Key, Count> { "c": 1 },
+                Rows: [Row { Values: [1] }],
+                ByRow: Map<Key, WrappedRow> { "r": Row { Values: [1] } }
+              };
+              let after = before with {
+                Plain["p"]: 2,
+                Direct["new"]: 3,
+                Chained["c"]: 4,
+                Rows[0].Values[0]: 5,
+                ByRow["r"].Values[0]: 6
+              };
+              return after;
+            }
+
+            pure Missing(): Holder {
+              let before = Holder {
+                Plain: Map<Key, Count> { },
+                Direct: Map<Key, Count> { },
+                Chained: Map<Key, Count> { },
+                Rows: [],
+                ByRow: Map<Key, WrappedRow> { }
+              };
+              return before with { ByRow["missing"].Values[0]: 9 };
+            }
+            """);
+
+        var result = GetFunction(
+            asm, "Test.IndexedAliasUpdates", "Run").Invoke(null, null)!;
+
+        Assert.Equal(
+            "Holder { Plain = {p: 2}, Direct = {d: 1, new: 3}, Chained = {c: 4}, Rows = [Row { Values = [5] }], ByRow = {r: Row { Values = [6] }} }",
+            result.ToString());
+
+        var missing = Assert.Throws<TargetInvocationException>(() =>
+            GetFunction(asm, "Test.IndexedAliasUpdates", "Missing").Invoke(null, null));
+        Assert.IsType<InvalidOperationException>(missing.InnerException);
+    }
+
     [Fact]
     public void AliasLiteralPayloadPatterns_RunForDirectAndChainedAliases()
     {

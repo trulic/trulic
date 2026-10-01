@@ -193,6 +193,28 @@ public class EmittedCodeExecutionTests
     }
 
     [Fact]
+    public void ALocalFunction_OwnsACallSpellingSharedWithALocalAlias()
+    {
+        var assembly = LoadAssembly("""
+            module Test.AliasFunctionCollision
+            type Marker: String
+
+            pure Marker(value: String): String
+              verify "function" { ("x") == "function:x" }
+            { return "function:" + value; }
+
+            pure Use(): String
+              verify "call" { () == "function:x" }
+            { return Marker("x"); }
+            """);
+
+        var use = assembly.GetType(
+                "Test.AliasFunctionCollision.AliasFunctionCollisionFunctions")!
+            .GetMethod("Use", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal("function:x", use.Invoke(null, null));
+    }
+
+    [Fact]
     public void ConstrainedAlias_ComparedToOutOfDomainLiteral_DoesNotThrow()
     {
         // A `Quantity` is `> 0`, so 0 is outside its domain. An ordering guard

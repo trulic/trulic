@@ -314,6 +314,29 @@ public class SymbolGraphTests
     }
 
     [Fact]
+    public void References_LocalFunctionCall_WinsOverASameNamedAlias()
+    {
+        var graph = BuildGraph(("file:///alias-function-call.trulic", """
+            module Refs.AliasFunctionCall
+            type Marker: String
+            pure Marker(value: String): String { return value; }
+            pure Use(): String { return Marker("x"); }
+            """));
+
+        var aliasValues = graph.GetReferences(
+                new SymbolKey(SymbolKind.Type, "Refs.AliasFunctionCall", "", "Marker"))
+            .Where(reference => reference.Usage == UsageKind.ValuePosition)
+            .ToList();
+        var functionValues = graph.GetReferences(
+                new SymbolKey(SymbolKind.Function, "Refs.AliasFunctionCall", "", "Marker"))
+            .Where(reference => reference.Usage == UsageKind.ValuePosition)
+            .ToList();
+
+        Assert.Empty(aliasValues);
+        Assert.Single(functionValues);
+    }
+
+    [Fact]
     public void References_BuiltInType_TrackedUnderBuiltinModule()
     {
         var graph = BuildGraph(("file:///lib.trulic", LibModule));

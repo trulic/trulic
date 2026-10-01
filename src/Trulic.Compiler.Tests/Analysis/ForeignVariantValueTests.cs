@@ -390,12 +390,9 @@ public class ForeignVariantValueTests
     [Fact]
     public void IndexedWithPath_MapValue_ForeignVariant_IsDiagnosed()
     {
-        // A map index yields the VALUE type. NOTE: indexed `with` on a map does
-        // not compile today even for a legal same-union value (the emitted
-        // `.SetItem` has no TrulicMap counterpart — a pre-existing codegen
-        // defect, independent of this rule), so this is pinned at the analyzer
-        // and deliberately has no matrix cell: its legal twin would need a
-        // baselined issue of its own.
+        // A map index yields the VALUE type. The legal write and its runtime
+        // semantics are covered by
+        // CodeGenExecutionTests.IndexedUpdates_PreserveAliasContainersKeysValuesAndIntermediateRecords.
         var diag = Assert.Single(Foreign(IndexedPreamble + """
 
             pure Set(b: Box): Box {

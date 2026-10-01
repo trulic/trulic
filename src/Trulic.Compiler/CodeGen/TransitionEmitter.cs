@@ -247,7 +247,8 @@ public static class TransitionEmitter
                 }
                 else
                 {
-                    updates.Add(ExpressionEmitter.BuildDeepWith("self", update.Path, value));
+                    updates.Add(ExpressionEmitter.BuildDeepWith(
+                        "self", fields, update.Path, value));
                 }
             }
             var updatesStr = string.Join(", ", updates);

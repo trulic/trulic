@@ -57,6 +57,103 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
+    /// The complete direct-index subcube crosses the two writable containers
+    /// with plain, direct-alias, and chained-alias field types. The later-path
+    /// scenarios live in
+    /// <see cref="CodeGenExecutionTests.IndexedUpdates_PreserveAliasContainersKeysValuesAndIntermediateRecords"/>.
+    /// Map reads and an index after a plain segment are different grammar
+    /// surfaces and are outside this write grid.
+    /// </summary>
+    [Theory]
+    [InlineData("Map<Key, Count>", "Map<Key, Count> { \"k\": 1 }", "\"k\"")]
+    [InlineData("DirectMap", "Map<Key, Count> { \"k\": 1 }", "\"k\"")]
+    [InlineData("ChainedMap", "Map<Key, Count> { \"k\": 1 }", "\"k\"")]
+    [InlineData("List<Count>", "[1]", "0")]
+    [InlineData("DirectList", "[1]", "0")]
+    [InlineData("ChainedList", "[1]", "0")]
+    public void IndexedUpdate_ContainerAndAliasDepthMatrix_Compiles(
+        string fieldType, string initial, string index)
+    {
+        var expected = initial.Replace("1", "2", StringComparison.Ordinal);
+        AssertEmittedCodeCompiles($$"""
+            module Test.IndexedAliasMatrix
+
+            type Key: String
+            type Count: Integer
+            type DirectMap: Map<Key, Count>
+            type ChainedMap: DirectMap
+            type DirectList: List<Count>
+            type ChainedList: DirectList
+            shape Holder { Values: {{fieldType}} }
+
+            pure Replace(holder: Holder): Holder
+              verify "indexed update" {
+                (Holder { Values: {{initial}} }) is { Values: {{expected}} }
+              }
+            { return holder with { Values[{{index}}]: 2 }; }
+            """);
+    }
+
+    [Fact]
+    public void IndexedUpdate_ThroughAnAliasedMap_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.IndexedAliases
+
+            type Index: Map<String, Integer>
+
+            shape Holder {
+              ByKey: Index
+            }
+
+            pure ReplaceMapped(holder: Holder, key: String): Holder
+              verify "direct map" {
+                (Holder { ByKey: Map<String, Integer> { "a": 1 } }, "a")
+                  is { ByKey: Map<String, Integer> { "a": 2 } }
+              }
+            { return holder with { ByKey[key]: 2 }; }
+            """);
+    }
+
+    [Fact]
+    public void LaterIndexedSegment_ThroughAnAliasedList_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.NestedIndexedAlias
+
+            type Numbers: List<Integer>
+            shape Row { Values: Numbers }
+            shape Holder { Rows: List<Row> }
+
+            pure Replace(holder: Holder): Holder
+              verify "later aliased list" {
+                (Holder { Rows: [Row { Values: [1] }] })
+                  is { Rows: [Row { Values: [2] }] }
+              }
+            { return holder with { Rows[0].Values[0]: 2 }; }
+            """);
+    }
+
+    [Fact]
+    public void OrdinaryDeepUpdate_ThroughAnAliasedRecord_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.DeepAlias
+
+            shape Details { Count: Integer }
+            type WrappedDetails: Details
+            shape Holder { Details: WrappedDetails }
+
+            pure Replace(holder: Holder): Holder
+              verify "deep aliased record" {
+                (Holder { Details: Details { Count: 1 } })
+                  is { Details: Details { Count: 2 } }
+              }
+            { return holder with { Details.Count: 2 }; }
+            """);
+    }
+
+    /// <summary>
     /// Guards the #416 enforcement itself: the NRT-strict options must turn a
     /// null-free-guarantee violation into a build error *even on an
     /// <c>&lt;auto-generated/&gt;</c> file* (where the compiler suppresses plain

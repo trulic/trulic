@@ -292,6 +292,81 @@ public class AliasExpectationRefusalE2ETests
         Assert.Equal("Ticket { Price: 0 }", construct.Expected);
     }
 
+    [Fact]
+    public void ANestedConstructExpectationWhoseFieldTheAliasRefuses_ReportsFailed()
+    {
+        var entries = CompileManifest("""
+            module Probe.NestedConstruct
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            shape Inner { Price: Positive }
+            shape Outer { Value: Inner }
+
+            pure Actual(): Outer
+              verify "nested alias field refuses" {
+                () == Outer { Value: Inner { Price: 0 } }
+              }
+            { return Outer { Value: Inner { Price: 1 } }; }
+            """);
+
+        var row = Run(Assert.Single(entries));
+
+        Assert.Equal(VerifyOutcome.Fail, row.Outcome);
+        Assert.Equal("Outer { Value = Inner { Price = 1 } }", row.Actual);
+        Assert.Equal("Outer { Value: Inner { Price: 0 } }", row.Expected);
+    }
+
+    [Fact]
+    public void AConstructExpectationWhoseOrdinaryFieldThrows_StaysUnverified()
+    {
+        var entries = CompileManifest("""
+            module Probe.ConstructSibling
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            shape Ticket {
+              Label: String
+              Price: Positive
+            }
+
+            pure Actual(): Ticket
+              verify "ordinary sibling throws" {
+                () == Ticket { Label: ["x"][5], Price: 0 }
+              }
+            { return Ticket { Label: "ok", Price: 1 }; }
+            """);
+
+        var row = Run(Assert.Single(entries));
+
+        Assert.Equal(VerifyOutcome.Unverified, row.Outcome);
+    }
+
+    [Fact]
+    public void AConstructExpectationWhoseAuthoredAliasCallRefuses_StaysUnverified()
+    {
+        var entries = CompileManifest("""
+            module Probe.ConstructAliasCall
+
+            type Positive: Integer
+              check value > 0 rejects InvalidPositive("must be positive")
+
+            shape Ticket { Price: Positive }
+
+            pure Actual(): Ticket
+              verify "authored alias call refuses" {
+                () == Ticket { Price: Positive(0) }
+              }
+            { return Ticket { Price: 1 }; }
+            """);
+
+        var row = Run(Assert.Single(entries));
+
+        Assert.Equal(VerifyOutcome.Unverified, row.Outcome);
+    }
+
     /// <summary>
     /// A three-hop chain uses the same guarded expectation lift as one hop. If
     /// either alias refuses the expected value, the row compares raw values.
