@@ -67,6 +67,13 @@ internal readonly record struct ResolvedTypeRef(TypeRef Base, int AliasHops);
 /// </summary>
 internal readonly record struct CalleeCapabilities(string Name, IReadOnlyList<string> Capabilities);
 
+/// <summary>The declared alias factory selected for one call site, with each
+/// type bound to its declaring module.</summary>
+internal readonly record struct BoundAliasCall(
+    BoundType AliasType,
+    BoundType ParameterType,
+    BoundType ResultType);
+
 /// <summary>
 /// One effective variant of a union or error: its name and its payload field
 /// names in declaration order.
@@ -217,6 +224,7 @@ internal sealed class ModuleAnalysis
     // The built-in names a DECLARATION of ANY kind claims here, a function
     // included. `_reboundBuiltInNames` answers for type declarations only.
     private readonly IReadOnlyCollection<string> _declarationClaimedBuiltInNames;
+    private readonly IReadOnlyDictionary<string, (TypeAliasDecl Alias, ModuleDecl Owner)> _aliasCalls;
 
     private ModuleAnalysis(
         ModuleDecl module,
@@ -244,7 +252,8 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, IReadOnlyList<string>> callCapabilities,
         IReadOnlyDictionary<string, IReadOnlyList<string>> emittedCalleeCapabilities,
         IReadOnlyCollection<string> reboundBuiltInNames,
-        IReadOnlyCollection<string> declarationClaimedBuiltInNames)
+        IReadOnlyCollection<string> declarationClaimedBuiltInNames,
+        IReadOnlyDictionary<string, (TypeAliasDecl Alias, ModuleDecl Owner)> aliasCalls)
     {
         _module = module;
         _moduleLookup = moduleLookup;
@@ -272,6 +281,7 @@ internal sealed class ModuleAnalysis
         _emittedCalleeCapabilities = emittedCalleeCapabilities;
         _reboundBuiltInNames = reboundBuiltInNames;
         _declarationClaimedBuiltInNames = declarationClaimedBuiltInNames;
+        _aliasCalls = aliasCalls;
     }
 
     /// <summary>
@@ -838,14 +848,15 @@ internal sealed class ModuleAnalysis
             callSignatures.Capabilities,
             UfcsRewriter.VisibleCalleeCapabilities(module, allModules, byName),
             VariantDomains.ReboundBuiltInNames(module, byName),
-            VariantDomains.DeclarationClaimedBuiltInNames(module, byName))
+            VariantDomains.DeclarationClaimedBuiltInNames(module, byName),
+            BuildAliasCalls(module, byName))
         {
             _callSpellings = callSignatures.Spellings,
         };
     }
 
     /// <summary>
-    /// The declared PARAMETER slots of the function a call target names, or
+    /// The declared PARAMETER slots of the callable declaration a target names, or
     /// <see langword="null"/> when this module cannot resolve the spelling to
     /// exactly one function's signature. Declined, never guessed.
     /// <para>
@@ -887,15 +898,108 @@ internal sealed class ModuleAnalysis
     /// those rather than building a third owner.
     /// </para>
     /// </summary>
-    public IReadOnlyList<ParamDecl?>? CallParameterSlots(AstNode target) => target switch
+    public IReadOnlyList<ParamDecl?>? CallParameterSlots(
+        AstNode target, ISet<string>? binders = null) => target switch
     {
         IdentifierExpr id =>
-            _callParameterSlots.TryGetValue(id.Name, out var bare) ? bare : null,
+            AliasCall(target, binders) is { } alias
+                ? [new ParamDecl("value", alias.ParameterType.Type, [], target.Location)]
+                : _callParameterSlots.TryGetValue(id.Name, out var bare) ? bare : null,
         QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
-            _callParameterSlots.TryGetValue(string.Join(".", q.Parts), out var qualified)
-                ? qualified : null,
+            AliasCall(target, binders) is { } alias
+                ? [new ParamDecl("value", alias.ParameterType.Type, [], target.Location)]
+                : _callParameterSlots.TryGetValue(string.Join(".", q.Parts), out var qualified)
+                    ? qualified : null,
         _ => null,
     };
+
+    /// <summary>Resolves an alias call through local and imported spellings.
+    /// A lexical binder or an owning function keeps the spelling.</summary>
+    internal BoundAliasCall? AliasCall(AstNode target, ISet<string>? binders = null)
+    {
+        var (key, head) = target switch
+        {
+            IdentifierExpr id => (id.Name, id.Name),
+            QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
+                (string.Join(".", q.Parts), q.Parts[0]),
+            _ => (null, null),
+        };
+        var localAliasOwns = target switch
+        {
+            IdentifierExpr id => AliasesByName.ContainsKey(id.Name),
+            QualifiedIdentifierExpr q when q.Parts.Count >= 2
+                => q.Parts.Take(q.Parts.Count - 1).SequenceEqual(
+                       _module.Name.Split('.'), StringComparer.Ordinal)
+                   && AliasesByName.ContainsKey(q.Parts[^1]),
+            _ => false,
+        };
+        if (key is null || head is null || binders?.Contains(head) == true
+            || _callSpellings.Contains(key) && !localAliasOwns
+            || !_aliasCalls.TryGetValue(key, out var found))
+            return null;
+
+        var aliasType = BindType(TypeRef.Simple(found.Alias.Name, target.Location), found.Owner);
+        var parameter = BindType(found.Alias.BaseType, found.Owner);
+        if (aliasType is null || parameter is null) return null;
+        BoundType result = aliasType;
+        if (found.Alias.RejectsType is { } rejects
+            && BindType(rejects, found.Owner) is { } error)
+        {
+            result = BuiltInType("Result", [aliasType, error], target.Location);
+        }
+        return new BoundAliasCall(
+            Relocate(aliasType, target.Location),
+            Relocate(parameter, target.Location),
+            Relocate(result, target.Location));
+    }
+
+    private static Dictionary<string, (TypeAliasDecl Alias, ModuleDecl Owner)> BuildAliasCalls(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        var calls = new Dictionary<string, (TypeAliasDecl, ModuleDecl)>(StringComparer.Ordinal);
+        var poisoned = new HashSet<string>(StringComparer.Ordinal);
+        var local = new HashSet<string>(StringComparer.Ordinal);
+
+        void Offer(string key, TypeAliasDecl alias, ModuleDecl owner, bool isLocal)
+        {
+            if (poisoned.Contains(key)) return;
+            if (!calls.TryGetValue(key, out var prior))
+            {
+                calls[key] = (alias, owner);
+                if (isLocal) local.Add(key);
+                return;
+            }
+            if (local.Contains(key)) return;
+            if (!ReferenceEquals(prior.Item2, owner))
+            {
+                calls.Remove(key);
+                poisoned.Add(key);
+            }
+        }
+
+        foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+        {
+            Offer(alias.Name, alias, module, true);
+            Offer(module.Name + "." + alias.Name, alias, module, true);
+        }
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var owner)
+                || ReferenceEquals(owner, module))
+                continue;
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var alias in owner.Declarations.OfType<TypeAliasDecl>())
+            {
+                if (selected is not null && !selected.Contains(alias.Name)) continue;
+                Offer(alias.Name, alias, owner, false);
+                foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                    Offer(qualifier + "." + alias.Name, alias, owner, false);
+            }
+        }
+        return calls;
+    }
 
     private IReadOnlyCollection<string> _callSpellings = Array.Empty<string>();
 

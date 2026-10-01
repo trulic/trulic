@@ -79,6 +79,7 @@ public static class CSharpEmitter
         var sourceNumericListTargets = Analysis.Binding.ExpressionTypes.NumericListElementTargets(
             module, sourceAnalysis);
         var sourceExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(module, sourceAnalysis);
+        var sourceAliasCalls = Analysis.Binding.ExpressionTypes.AliasCallsForEmission(module, sourceAnalysis);
         module = UfcsRewriter.RewriteModule(
             module,
             allModules: allModules,
@@ -144,6 +145,7 @@ public static class CSharpEmitter
         ExpressionEmitter.SetIntrinsicOperations(sourceIntrinsicOperations);
         ExpressionEmitter.SetNumericListElementTargets(sourceNumericListTargets);
         ExpressionEmitter.SetExpressionTypes(sourceAnalysis, sourceExpressionTypes);
+        ExpressionEmitter.SetAliasCalls(sourceAliasCalls);
         ExpressionEmitter.SetBoundTypeNamespaces(boundTypeNamespaces);
         // The question here is what the EMITTED C# resolves, so it asks who
         // owns the C# name. A `trait DayOfWeek` lands as `IDayOfWeek` and a
@@ -178,14 +180,6 @@ public static class CSharpEmitter
                 visibleDeclaredTypes, TypeRef.Simple(aliasName));
         }
         ExpressionEmitter.SetDeclaredTypeNames(visibleDeclaredTypes);
-        ExpressionEmitter.SetAliasConstructorNames(
-            UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces)
-                .Where(entry => entry.Decl is TypeAliasDecl)
-                .GroupBy(entry => ((TypeAliasDecl)entry.Decl).Name, StringComparer.Ordinal)
-                .ToDictionary(
-                    group => group.Key,
-                    group => CommonEmitter.ResolveTypeName(group.Key),
-                    StringComparer.Ordinal));
         // ADR-0013: register every union/error variant VISIBLE to this module —
         // itself plus its imports, not the whole project. Two modules can
         // legitimately declare a same-named union with a different payload order;

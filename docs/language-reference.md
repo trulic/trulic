@@ -1705,6 +1705,13 @@ An alias can specify its construction boundary with attached `verify` blocks
 `Create(baseValue)` and a validating implicit conversion from the base type.
 Both use the same fail-fast construction path.
 
+Trulic exposes that boundary as `Alias(value)`. The call accepts exactly one
+value of the alias's direct base type and lowers to `Alias.Create(value)`.
+Local, imported, import-qualified, and full module spellings use the same
+binder resolution. An alias chain constructs and validates each direct base
+before it constructs the outer alias. A function that owns the spelling keeps
+ordinary function-call semantics; a lexical value binding shadows a type head.
+
 The first failed check throws `Trulic.Runtime.AliasValidationException`, an
 `ArgumentException` subtype. Its `Error` holds the `ValidationError` path, code,
 and message; `RejectionKind` holds the rejection identity, and `CheckLabel`
@@ -1727,6 +1734,8 @@ An alias over a union also renames its variant values. If `type SA: Status`,
 then `SA.Draft` denotes the same nullary value as `Status.Draft`. The compiler
 lowers the alias-qualified spelling to the underlying union and applies the
 same wrong-union diagnostic as it does to a union-qualified value.
+Nested destructuring follows the same rule. A payload typed through an alias
+matches its terminal union variant through the alias wrapper's `Value` field.
 
 ### 3.3.1 Coercion Lattice (Nominal Isolation)
 

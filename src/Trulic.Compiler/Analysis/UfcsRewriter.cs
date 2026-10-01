@@ -2576,8 +2576,9 @@ internal static class UfcsRewriter
     /// sits in, bound in the module that declared that field (#627). A name
     /// leaf is left alone: a bare name in a field position binds, and a
     /// qualified name lowers as a constant pattern (#688). A field typed
-    /// through an alias declines, because a sub-pattern does not unwrap one
-    /// (#679). <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
+    /// through an alias wraps the qualified terminal pattern in the alias
+    /// chain's generated <c>Value</c> property patterns (#679).
+    /// <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
     /// leaf slots, not the interior variant nodes this rewrites, and its scope
     /// condition declines a field union the consumer does not import.
     /// </summary>
@@ -2593,9 +2594,9 @@ internal static class UfcsRewriter
 
     private static AstNode QualifySubPattern(AstNode subPattern, BoundType fieldType)
     {
-        if (_moduleAnalysis?.ResolveBaseType(fieldType) is not { AliasHops: 0 } resolved)
+        if (_moduleAnalysis?.ResolveBaseType(fieldType) is not { } resolved)
             return subPattern;
-        return subPattern switch
+        var qualified = subPattern switch
         {
             SomeExpr some when resolved.Base is
                 {
@@ -2607,6 +2608,14 @@ internal static class UfcsRewriter
             ConstructExpr or CallExpr => QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
             _ => subPattern,
         };
+        for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
+        {
+            qualified = new ConstructExpr(
+                resolved.AliasPath[i].Type,
+                [new FieldAssignment(["Value"], qualified, subPattern.Location)],
+                subPattern.Location) { End = subPattern.End };
+        }
+        return qualified;
     }
 
     private static string EmittedUnionName(

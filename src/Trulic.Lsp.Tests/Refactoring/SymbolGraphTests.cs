@@ -295,6 +295,25 @@ public class SymbolGraphTests
     }
 
     [Fact]
+    public void References_LocalAliasCall_BindsToTheAlias()
+    {
+        var graph = BuildGraph(("file:///alias-call.trulic", """
+            module Refs.AliasCall
+            type Marker: String
+            pure Make(): Marker
+              verify "marker" { () == Marker("x") }
+            { return Marker("x"); }
+            """));
+
+        var refs = graph.GetReferences(
+            new SymbolKey(SymbolKind.Type, "Refs.AliasCall", "", "Marker"));
+
+        Assert.Equal(3, refs.Count);
+        Assert.Single(refs, reference => reference.Usage == UsageKind.ValuePosition);
+        Assert.Single(refs, reference => reference.Usage == UsageKind.InVerify);
+    }
+
+    [Fact]
     public void References_BuiltInType_TrackedUnderBuiltinModule()
     {
         var graph = BuildGraph(("file:///lib.trulic", LibModule));

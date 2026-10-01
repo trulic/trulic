@@ -748,7 +748,8 @@ public static class NumericNarrowingAnalyzer
             // of nodes to skip. A slot it declines individually is skipped
             // individually; the rest of the signature still answers.
             case CallExpr call when !ctx.NotCalls.Contains(call)
-                                    && ctx.Analysis?.CallParameterSlots(call.Target) is { } slots
+                                    && ctx.Analysis?.CallParameterSlots(
+                                        call.Target, ctx.BindersAt(call)) is { } slots
                                     && slots.Count == call.Arguments.Count:
             {
                 for (var i = 0; i < call.Arguments.Count; i++)

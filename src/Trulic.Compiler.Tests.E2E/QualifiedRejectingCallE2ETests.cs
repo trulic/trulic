@@ -234,12 +234,9 @@ public class QualifiedRejectingCallE2ETests
     // rejecting function, and asserts none of them is read as a rejecting call.
     //
     // The oracle is "no propagation emitted", because two of the four cells
-    // cannot be judged by compiling: an alias constructor and a bare payload
-    // variant construction do not lower at all today, with no rejecting
-    // namesake anywhere and no `rejects` context. Their pre-existing Roslyn
-    // codes are pinned in BOTH directions, so if either lowering is fixed this
-    // test fails and the cell is re-classified rather than silently absorbing
-    // the change.
+    // The bare payload variant construction still cannot be judged by
+    // compiling. Its pre-existing Roslyn codes remain pinned in both
+    // directions, so a later lowering changes the cell explicitly.
     // -----------------------------------------------------------------
 
     /// <param name="Roslyn">The exact Roslyn error ids the cell produces today.
@@ -343,8 +340,8 @@ public class QualifiedRejectingCallE2ETests
                   return q;
                 }
                 """],
-            ["Foreign.trulic", "App.trulic"], ["CS1955", "CS1955"],
-            "an alias constructor never lowers to `new Quantity(5)` — pre-existing, see probes/638-builtin-name-shadowed-by-alias and #661");
+            ["Foreign.trulic", "App.trulic"], [],
+            "the local alias owns Quantity(5), so the binder lowers it to the validating factory rather than the imported rejecting function");
 
         yield return new Denotation("bare-variant-construction",
             [Foreign("Ready"), $$"""

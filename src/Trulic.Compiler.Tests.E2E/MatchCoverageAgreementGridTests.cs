@@ -172,7 +172,9 @@ public class MatchCoverageAgreementGridTests
             // owner's existing inability to credit a complete constrained set.
             ["closure/Boolean/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
             ["closure/Option/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
-            ["closure/Option/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
+            // The missing-None form has no entry: it compiles through the alias
+            // wrapper and both tiers reject the omitted value. The closed twin
+            // still hits the separate unreachable-fallback host error.
             ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
             ["closure/NestedUnionQualified/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
             // The BARE nested spelling is the one route an alias does NOT
@@ -455,7 +457,7 @@ public class MatchCoverageAgreementGridTests
             .OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(KnownDisagreements,
             entry => Assert.Contains(entry.Value.Issue, CitableIssues));
-        Assert.Equal(18, KnownDisagreements.Count);
+        Assert.Equal(17, KnownDisagreements.Count);
     }
 
     /// <summary>

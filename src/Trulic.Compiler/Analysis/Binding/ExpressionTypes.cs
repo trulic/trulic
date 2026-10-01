@@ -301,6 +301,10 @@ internal static class ExpressionTypes
             return ufcsResult;
         }
 
+        if (node is CallExpr aliasCall
+            && analysis.AliasCall(aliasCall.Target, binders) is { } aliasPlan)
+            return analysis.Relocate(aliasPlan.ResultType, node.Location);
+
         if (node is CallExpr regularCall && analysis.CallReturnTypeRef(regularCall.Target) is { } result)
             return analysis.BindType(result) is { } callResult
                 ? analysis.Relocate(callResult, node.Location)
@@ -468,6 +472,23 @@ internal static class ExpressionTypes
                 var key = new ExpressionSite(site.Node.Location, site.Node.End);
                 if (type is not null && !results.ContainsKey(key))
                     results.Add(key, type);
+            }
+        }
+        return results;
+    }
+
+    internal static IReadOnlyDictionary<ExpressionSite, BoundAliasCall> AliasCallsForEmission(
+        ModuleDecl module,
+        ModuleAnalysis analysis)
+    {
+        var results = new Dictionary<ExpressionSite, BoundAliasCall>();
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            foreach (var site in BoundSites.CollectEvaluated(root, analysis, node => node is CallExpr))
+            {
+                var call = (CallExpr)site.Node;
+                if (analysis.AliasCall(call.Target, site.Binders) is { } plan)
+                    results[new ExpressionSite(call.Location, call.End)] = plan;
             }
         }
         return results;

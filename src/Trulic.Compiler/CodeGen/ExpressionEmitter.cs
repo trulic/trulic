@@ -555,10 +555,12 @@ public static class ExpressionEmitter
                 StringComparer.Ordinal);
 
     [System.ThreadStatic]
-    private static IReadOnlyDictionary<string, string>? _aliasConstructorNames;
+    private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundAliasCall>?
+        _aliasCalls;
 
-    internal static void SetAliasConstructorNames(IReadOnlyDictionary<string, string>? names) =>
-        _aliasConstructorNames = names;
+    internal static void SetAliasCalls(
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundAliasCall>? calls) =>
+        _aliasCalls = calls;
 
     [System.ThreadStatic]
     private static IReadOnlyDictionary<string, string>? _declaredTypeNames;
@@ -680,7 +682,7 @@ public static class ExpressionEmitter
         _visibleRejects = null;
         _emittingDomains = null;
         _calleeParamsFromBuild = null;
-        _aliasConstructorNames = null;
+        _aliasCalls = null;
         _declaredTypeNames = null;
         _variantOwnerCSharpNames = null;
         _valueHeadedQualifiedNames = null;
@@ -712,7 +714,7 @@ public static class ExpressionEmitter
         && _visibleRejects is null
         && _emittingDomains is null
         && _calleeParamsFromBuild is null
-        && _aliasConstructorNames is null
+        && _aliasCalls is null
         && _declaredTypeNames is null
         && _variantOwnerCSharpNames is null
         && _valueHeadedQualifiedNames is null
@@ -1405,6 +1407,34 @@ public static class ExpressionEmitter
         }
 
         return EmitCoercedCore(value, targetType, typeUntypedNone);
+    }
+
+    private static string EmitCoerced(
+        AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
+    {
+        if (_typeAnalysis is { } analysis
+            && SourceTypeOf(value) is { } source
+            && analysis.ConversionFrom(source, target) is { } conversion
+            && (conversion.SourceResolution.AliasHops > 0
+                || conversion.TargetResolution.AliasHops > 0))
+        {
+            if (Analysis.ModuleAnalysis.SameType(source, target))
+                return Emit(value);
+            var converted = UnwrapAlias(Emit(value), conversion.SourceUnwrapHops);
+            foreach (var landing in conversion.TargetLandings)
+                converted = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({converted})";
+            return converted;
+        }
+
+        if (_typeAnalysis is { } targetAnalysis
+            && targetAnalysis.ResolveBaseType(target) is { AliasHops: > 0 } resolved)
+        {
+            var converted = EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone);
+            for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
+                converted = $"({CommonEmitter.ResolveBoundType(resolved.AliasPath[i], BoundTypeNamespace)})({converted})";
+            return converted;
+        }
+        return EmitCoercedCore(value, target.Type, typeUntypedNone);
     }
 
     private static Analysis.BoundType? SourceTypeOf(AstNode value)
@@ -2609,19 +2639,15 @@ public static class ExpressionEmitter
                   && Analysis.IntrinsicMemberCalls.ZeroArgument(zeroArityPath.Parts[^1])
                     ? $"{EmitPath(zeroArityPath, zeroArityPath.Parts.Count - 1)}.{zeroArityPath.Parts[^1]}"
                     : EmitCallTarget(call.Target);
-        var constructorName = call.Target switch
+        if (_aliasCalls is { } aliasCalls
+            && aliasCalls.TryGetValue(
+                new Analysis.Binding.ExpressionTypes.ExpressionSite(call.Location, call.End),
+                out var aliasCall))
         {
-            IdentifierExpr id => id.Name,
-            QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified => qualified.Parts[^1],
-            _ => null,
-        };
-        if (constructorName is not null
-            && _aliasConstructorNames is not null
-            && _aliasConstructorNames.TryGetValue(constructorName, out var aliasConstructor)
-            && (_calleeParams is null || !_calleeParams.ContainsKey(constructorName))
-            && (_variantCalls is null || !_variantCalls.IsVariantConstruction(call.Target)))
-        {
-            target = aliasConstructor;
+            target = CommonEmitter.ResolveBoundType(aliasCall.AliasType, BoundTypeNamespace) + ".Create";
+            var aliasArgs = string.Join(", ", call.Arguments.Select(
+                argument => EmitCoerced(argument, aliasCall.ParameterType)));
+            return $"{target}({aliasArgs})";
         }
         var args = string.Join(", ", call.Arguments.Select(Emit));
 

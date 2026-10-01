@@ -649,12 +649,8 @@ public class TimeTypeSetTests
                 pure {T}(t: String): Option<String> { return Some(t); }
                 pure F(): Option<String> { return {T}("nope"); }
                 """,
-            // The alias OWNS the call, so the literal rule leaves it alone.
-            // That is all this row certifies. `Alias(value)` does not build:
-            // `type Marker: String` plus `Marker("x")` emits a bare
-            // `Marker("x")` and Roslyn reports CS1955, with no time type
-            // involved. `probes/794-alias-constructor-never-emits/` measures
-            // it, and it reproduces unchanged before this tier.
+            // The alias owns the call, so the literal rule leaves it to the
+            // binder's validating alias-call plan.
             ["TypeAliasDecl"] = """
                 type {T}: String
                 pure F(): {T} { return {T}("nope"); }

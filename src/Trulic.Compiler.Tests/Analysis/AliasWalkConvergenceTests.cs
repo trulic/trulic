@@ -242,16 +242,16 @@ public class AliasWalkConvergenceTests
                     + "an aliased subject on exactly the terms TRULIC2097 already did. The eighth "
                     + "is BoundVariantDomain, which asks AliasedVariantDomain for the union the "
                     + "BINDER named when the arm-name resolver declined; it adds a caller, not a "
-                    + "route. Nothing walks a PAYLOAD FIELD's alias: the credit rule reads the "
-                    + "declared name, because a sub-pattern does not unwrap an alias the way a "
-                    + "subject does (probes/679-alias-typed-subpattern). The ninth is "
+                    + "route. A payload field's alias is resolved by UfcsRewriter through the "
+                    + "shared ModuleAnalysis owner before it qualifies a nested union pattern "
+                    + "(probes/679-alias-typed-union-subpattern). The ninth is "
                     + "BoundVariantDomain's own last resort, which reads the union out of the "
                     + "module that DECLARED it when a selective import hides it from the "
                     + "consumer — one lookup in a module the caller already holds, not a walk"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (12, 3, "two SEPARATE questions in one file, not one walk: the type-resolution family "
+                (13, 3, "two SEPARATE questions in one file, not one walk: the type-resolution family "
                     + "(base resolution, declared identity, slot compatibility and equality, all retaining each TypeRef's "
-                    + "declaring module, including the occurrence-bound conversion path) and the domain projections, "
+                    + "declaring module, including the occurrence-bound conversion path and AliasCall's direct-base binding) and the domain projections, "
                     + "which read either VisibleUnions or an already-resolved BoundType without walking aliases"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "

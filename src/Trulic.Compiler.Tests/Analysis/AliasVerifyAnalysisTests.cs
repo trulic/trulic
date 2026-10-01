@@ -123,6 +123,48 @@ public class AliasVerifyAnalysisTests
     }
 
     [Fact]
+    public void ResultBearingAstAlias_CallKeepsTheFactoryResultType()
+    {
+        var parsed = TrulicParser.Parse("""
+            module Test.ResultAliasCall
+            error BoundaryError { NotPositive }
+            type Positive: Integer
+              check value > 0 rejects BoundaryError.NotPositive
+            """);
+        var alias = parsed.Declarations.OfType<Trulic.Compiler.Ast.TypeAliasDecl>().Single()
+            with { RejectsType = Trulic.Compiler.Ast.TypeRef.Simple("BoundaryError") };
+        var module = parsed with
+        {
+            Declarations = parsed.Declarations
+                .Select(declaration => declaration is Trulic.Compiler.Ast.TypeAliasDecl ? alias : declaration)
+                .ToList(),
+        };
+
+        var plan = ModuleAnalysis.Build(module).AliasCall(
+            new Trulic.Compiler.Ast.IdentifierExpr("Positive", alias.Location));
+
+        Assert.NotNull(plan);
+        Assert.Equal("Integer", plan.Value.ParameterType.Type.Name);
+        Assert.Equal("Result", plan.Value.ResultType.Type.Name);
+        Assert.Equal(["Positive", "BoundaryError"],
+            plan.Value.ResultType.TypeArguments.Select(argument => argument.Type.Name));
+    }
+
+    [Fact]
+    public void LexicalBinding_ShieldsAnAliasCallHead()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.AliasShadow
+            type Marker: String
+            """);
+        var target = new Trulic.Compiler.Ast.IdentifierExpr(
+            "Marker", new Trulic.Compiler.Ast.SourceLocation(2, 1));
+
+        Assert.Null(ModuleAnalysis.Build(module).AliasCall(
+            target, new HashSet<string>(StringComparer.Ordinal) { "Marker" }));
+    }
+
+    [Fact]
     public void EmptyAliasVerifyBlock_IsRefusedAtAnalysis()
     {
         var module = TrulicParser.Parse("""

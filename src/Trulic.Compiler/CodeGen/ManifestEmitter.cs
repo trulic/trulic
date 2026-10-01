@@ -181,6 +181,8 @@ public static class ManifestEmitter
         _aliases = ModuleAnalysis.Build(module, [module, .. emissionImports]);
         ExpressionEmitter.SetExpressionTypes(
             _aliases, Analysis.Binding.ExpressionTypes.ForEmission(module, _aliases));
+        ExpressionEmitter.SetAliasCalls(
+            Analysis.Binding.ExpressionTypes.AliasCallsForEmission(module, _aliases));
         ExpressionEmitter.SetValueHeadedQualifiedNames(
             Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, _aliases));
         ExpressionEmitter.SetBuiltInHeadedQualifiedNames(
@@ -241,7 +243,6 @@ public static class ManifestEmitter
         // `BytesValueSemanticsE2ETests.AVerifyRowOverAnAliasANonImportedModuleAlsoNames_StillPasses`
         // and reproduced by probes/961-alias-name-collision-lift.
         var visibleAliases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        var aliasConstructorNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var declaredTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (decl, _) in
                  UfcsRewriter.VisibleDeclarations(module, rewriteScope, importLookup))
@@ -261,14 +262,12 @@ public static class ManifestEmitter
             if (decl is TypeAliasDecl alias && !visibleAliases.ContainsKey(alias.Name))
             {
                 visibleAliases[alias.Name] = alias.BaseType;
-                aliasConstructorNames[alias.Name] = CommonEmitter.ResolveTypeName(alias.Name);
             }
         }
         foreach (var aliasName in visibleAliases.Keys)
             CommonEmitter.AddAliasReachableDeclaredTypeNames(
                 declaredTypeNames, TypeRef.Simple(aliasName));
         ExpressionEmitter.SetDeclaredTypeNames(declaredTypeNames);
-        ExpressionEmitter.SetAliasConstructorNames(aliasConstructorNames);
         ExpressionEmitter.SetLiftableAliases(
             new HashSet<string>(
                 visibleAliases
