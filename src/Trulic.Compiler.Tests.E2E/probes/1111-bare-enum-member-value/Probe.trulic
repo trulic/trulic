@@ -1,0 +1,38 @@
+module Probe.BareEnumMemberValue
+
+// Found by the review of PR #1111 (first-class `enum`, #353) and deferred
+// there. A bare member used as a VALUE, not as a `match` pattern, passes
+// analysis and is emitted unqualified:
+//
+//   ERR TRULIC0001: Generated C# compilation failed in
+//     BareEnumMemberValueFunctions.g.cs: The name 'Web' does not exist in
+//     the current context
+//
+// The same program with `union Channel { Web  Store }` fails identically, so
+// the gap belongs to the shared variant-domain binding, not to the enum.
+// `docs/language-reference.md` §3.5.2 states that the bare spelling is a
+// `match` pattern only; a value is `Channel.Web`.
+
+enum Channel {
+  Web
+  Store
+}
+
+/// A bare member as a return value.
+pure Default(): Channel
+  verify "the default channel" {
+    () == Channel.Web
+  }
+{
+  return Web;
+}
+
+/// A bare member as an equality operand.
+pure IsWeb(c: Channel): Boolean
+  verify "web is web" {
+    (Channel.Web) == true
+    (Channel.Store) == false
+  }
+{
+  return c == Web;
+}
