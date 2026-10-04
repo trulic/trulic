@@ -85,10 +85,11 @@ policy for futures.
   one piece (#921).
 
 **Rejected (recorded so they are not proposed again):**
-- **`average`** as a fifth aggregate (#750): a quotient has no result until
-  its rounding is stated (§3.3.1), and an intrinsic would have to pick one
-  silently. It is written as a `sum` divided by a `count` with the rounding
-  explicit, which is one line and says what it rounds.
+- **`average`** as a fifth aggregate (#750): a mean over `Integer` keys is
+  not an `Integer` (§4.8.4), an empty sequence makes the divisor zero
+  (§4.8.3), and an intrinsic would have to settle both silently. It is
+  written as a `sum` divided by a `count`, where the author states the
+  divisor guard and, where the result narrows, the rounding (§4.8.5).
 - **Dual LINQ naming** (`.Select` alias of `map`, …): two spellings of one
   operation is designed-in inconsistency. One lowercase vocabulary; unknown
   member calls are analyzer errors with "did you mean" suggestions.

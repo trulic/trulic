@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no number (`TRULIC2120`). `min` and `max` return `Option<T>` — `None` when
   empty, the first of equal keys — and order the key as `sort` does, with
   `TRULIC2125` at an unorderable one. §3.12 documents the set; `average` stays
-  out — divide a `sum` by a `count` and state the rounding.
+  out — divide a `sum` by a `count`, guarding the divisor (§4.8.3).
 
 ### Changed
 
