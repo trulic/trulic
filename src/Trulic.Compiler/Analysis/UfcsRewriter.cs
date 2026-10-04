@@ -2567,9 +2567,10 @@ internal static class UfcsRewriter
     /// Qualifies a destructuring sub-pattern (<c>Box { X: r }</c>,
     /// <c>Box(r)</c>, or one inside <c>Some(…)</c>) against
     /// <paramref name="fieldType"/>, the declared type of the payload field it
-    /// sits in, bound in the module that declared that field (#627). A name
-    /// leaf is left alone: a bare name in a field position binds, and a
-    /// qualified name lowers as a constant pattern (#688). A field typed
+    /// sits in, bound in the module that declared that field (#627). A bare
+    /// name leaf binds and is left alone. A qualified name naming a variant of
+    /// the field's union is a nullary variant head and is qualified like one;
+    /// any other qualified name lowers as a constant pattern (#688). A field typed
     /// through an alias wraps the qualified terminal pattern in the alias
     /// chain's generated <c>Value</c> property patterns (#679).
     /// <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
@@ -2580,7 +2581,7 @@ internal static class UfcsRewriter
     {
         if (fieldType is null || _moduleAnalysis is null)
             return subPattern;
-        return subPattern is ConstructExpr or CallExpr or SomeExpr
+        return subPattern is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr
                && _moduleAnalysis.BindType(fieldType) is { } bound
             ? QualifySubPattern(subPattern, bound)
             : subPattern;
@@ -2597,9 +2598,10 @@ internal static class UfcsRewriter
                     Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
                     TypeArguments.Count: 1,
                 }
-                && some.Value is ConstructExpr or CallExpr or SomeExpr =>
+                && some.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr =>
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
-            ConstructExpr or CallExpr => QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
+            ConstructExpr or CallExpr or QualifiedIdentifierExpr =>
+                QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
             _ => subPattern,
         };
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)

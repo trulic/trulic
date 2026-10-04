@@ -1690,14 +1690,23 @@ internal sealed class ModuleAnalysis
     /// the qualifier spells, so a same-named union of another module does not
     /// qualify. A null <paramref name="declaringModule"/> compares the name
     /// only, as <see cref="VariantDomain.SameAs"/> does.
+    /// <para>
+    /// An owner segment with no module prefix that binds NOTHING here — the
+    /// union reached through an imported alias, field or call whose own name
+    /// the module does not import — cannot name a competing declaration, so it
+    /// names the union at that position when the names agree.
+    /// </para>
     /// </summary>
     public bool PatternQualifierNames(AstNode pattern, string unionName, string? declaringModule)
     {
-        if (BindPatternQualifier(pattern) is not { } qualifier
-            || ResolveBaseType(qualifier)?.Base.Identity is not { } identity)
+        if (BindPatternQualifier(pattern) is not { } qualifier)
         {
-            return false;
+            return Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is null
+                   && string.Equals(
+                       Binding.ExpressionTypes.PatternUnionOwner(pattern), unionName, StringComparison.Ordinal);
         }
+        if (ResolveBaseType(qualifier)?.Base.Identity is not { } identity)
+            return false;
         var (module, name) = identity switch
         {
             BoundTypeIdentity.Declared declared => (declared.ModuleName, declared.Name),

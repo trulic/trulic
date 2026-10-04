@@ -20,9 +20,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="SilenceCells"/> are legal programs: every way to spell the right
 /// union crossed with depth, spelling and site. Each cell must analyse with no
 /// diagnostic, compile, and select the arm by execution.
-/// <see cref="RefusalCells"/> spell a different union that shares the name, at
-/// the same depths, spellings and sites. Each must be refused with exactly one
-/// TRULIC2098 at the head.
+/// <see cref="RefusalCells"/> spell a different union that shares the name, or a
+/// variant the field's union does not declare, at the same depths, spellings
+/// and sites. Each must be refused with exactly one TRULIC2098 or TRULIC2100 at
+/// the head.
 /// </para>
 /// </summary>
 public class QualifiedPatternHeadIdentityE2ETests
@@ -30,9 +31,10 @@ public class QualifiedPatternHeadIdentityE2ETests
     [AxisWithNoOwner(
         "the spellings that reach the payload union Inner from the consuming module: its "
         + "own declaration, a selective or whole import, a module alias, the module path's "
-        + "last segment or full path, a type alias declared here or imported, and a bare "
-        + "head over a field union the module does not import. They are the qualifier "
-        + "routes of docs/language-reference.md 'Qualified names' plus the alias rule")]
+        + "last segment or full path, a type alias declared here or imported, and a bare or "
+        + "qualified head over a field union the module does not import. They are the "
+        + "qualifier routes of docs/language-reference.md 'Qualified names' plus the alias "
+        + "rule and the unimported union")]
     public enum HeadRoute
     {
         Own,
@@ -44,6 +46,7 @@ public class QualifiedPatternHeadIdentityE2ETests
         TypeAliasHere,
         TypeAliasImported,
         HiddenBare,
+        HiddenQualified,
     }
 
     [AxisWithNoOwner(
@@ -53,9 +56,10 @@ public class QualifiedPatternHeadIdentityE2ETests
     public enum HeadDepth { Top, One, Two, OneInSome }
 
     [AxisWithNoOwner(
-        "the two destructuring spellings ADR-0013 defines; no owner enumerates pattern "
+        "the two destructuring spellings ADR-0013 defines, and a qualified nullary variant "
+        + "under a positional or a named outer pattern; no owner enumerates pattern "
         + "spellings, because a pattern parses through the whole expression grammar")]
-    public enum HeadSpelling { Positional, Named }
+    public enum HeadSpelling { Positional, Named, Nullary, NamedNullary }
 
     [AxisWithNoOwner(
         "the two constructs whose patterns the rewriter and TRULIC2098 judge against a "
@@ -63,10 +67,17 @@ public class QualifiedPatternHeadIdentityE2ETests
     public enum HeadSite { Match, Table }
 
     [AxisWithNoOwner(
-        "the ways a head can name a different union that shares the payload union's simple "
-        + "name: a union declared here, a type alias of that union, and a union of another "
-        + "module under its module alias")]
-    public enum WrongHeadRoute { LocalSameName, LocalAliasOfSameName, OtherModuleSameName }
+        "the ways a head can fail to name a variant of its position's union: a different "
+        + "union that shares the simple name (declared here, through a type alias of it, or "
+        + "in another module under its module alias), and the right union with a variant "
+        + "it does not declare")]
+    public enum RefusedHeadRoute
+    {
+        LocalSameName,
+        LocalAliasOfSameName,
+        OtherModuleSameName,
+        MissingVariant,
+    }
 
     private const string Lib = """
         module Probe.Lib
@@ -161,21 +172,25 @@ public class QualifiedPatternHeadIdentityE2ETests
 
         union Inner {
           Box(X: Integer)
-          Other
+          Empty
         }
         """;
 
     private const string LocalInner = """
         union Inner {
           Box(X: Integer)
-          Other
+          Empty
         }
         """;
 
     /// <summary>
-    /// The full cross, less the one cell the language cannot spell: a
-    /// <see cref="HeadRoute.HiddenBare"/> head at <see cref="HeadDepth.Top"/> needs a
-    /// parameter typed by a union the module does not import.
+    /// The full cross, less the cells the language cannot spell or spells twice:
+    /// a <see cref="HeadRoute.HiddenBare"/> head at <see cref="HeadDepth.Top"/>
+    /// needs a parameter typed by a union the module does not import; a bare
+    /// nullary leaf in a destructuring pattern binds a name rather than naming a
+    /// variant; and <see cref="HeadSpelling.NamedNullary"/> at
+    /// <see cref="HeadDepth.Top"/> has no outer pattern, so it is
+    /// <see cref="HeadSpelling.Nullary"/> again.
     /// </summary>
     public static TheoryData<HeadRoute, HeadDepth, HeadSpelling, HeadSite> SilenceCells()
     {
@@ -184,27 +199,39 @@ public class QualifiedPatternHeadIdentityE2ETests
             foreach (var depth in Enum.GetValues<HeadDepth>())
                 foreach (var spelling in Enum.GetValues<HeadSpelling>())
                     foreach (var site in Enum.GetValues<HeadSite>())
-                        if (!(route == HeadRoute.HiddenBare && depth == HeadDepth.Top))
+                        if (Spellable(depth, spelling)
+                            && !(route == HeadRoute.HiddenBare
+                                 && (depth == HeadDepth.Top || IsNullary(spelling))))
                             data.Add(route, depth, spelling, site);
         return data;
     }
 
-    public static TheoryData<WrongHeadRoute, HeadDepth, HeadSpelling, HeadSite> RefusalCells()
+    public static TheoryData<RefusedHeadRoute, HeadDepth, HeadSpelling, HeadSite> RefusalCells()
     {
-        var data = new TheoryData<WrongHeadRoute, HeadDepth, HeadSpelling, HeadSite>();
-        foreach (var route in Enum.GetValues<WrongHeadRoute>())
+        var data = new TheoryData<RefusedHeadRoute, HeadDepth, HeadSpelling, HeadSite>();
+        foreach (var route in Enum.GetValues<RefusedHeadRoute>())
             foreach (var depth in Enum.GetValues<HeadDepth>())
                 foreach (var spelling in Enum.GetValues<HeadSpelling>())
                     foreach (var site in Enum.GetValues<HeadSite>())
-                        data.Add(route, depth, spelling, site);
+                        if (Spellable(depth, spelling))
+                            data.Add(route, depth, spelling, site);
         return data;
     }
+
+    private static bool Spellable(HeadDepth depth, HeadSpelling spelling) =>
+        !(depth == HeadDepth.Top && spelling == HeadSpelling.NamedNullary);
+
+    private static bool IsNullary(HeadSpelling spelling) =>
+        spelling is HeadSpelling.Nullary or HeadSpelling.NamedNullary;
 
     [Fact]
     public void TheGrids_AreTheFullCrosses()
     {
-        Assert.Equal((9 * 4 * 2 * 2) - (1 * 2 * 2), SilenceCells().Count);
-        Assert.Equal(3 * 4 * 2 * 2, RefusalCells().Count);
+        // 10 routes x 4 depths x 4 spellings x 2 sites, less NamedNullary at Top
+        // (10 routes x 2 sites), the rest of HiddenBare at Top (3 spellings x 2
+        // sites) and HiddenBare nullary below Top (3 depths x 2 spellings x 2 sites).
+        Assert.Equal((10 * 4 * 4 * 2) - (10 * 2) - (3 * 2) - (3 * 2 * 2), SilenceCells().Count);
+        Assert.Equal((4 * 4 * 4 * 2) - (4 * 2), RefusalCells().Count);
     }
 
     // -----------------------------------------------------------------------
@@ -224,19 +251,21 @@ public class QualifiedPatternHeadIdentityE2ETests
             HeadRoute.ModuleAlias => ("import Probe.Lib as L", ""),
             HeadRoute.TypeAliasHere => ("import Probe.Lib { Inner, Outer, Maybe, Top, MAKER }", "type IB: Inner\n"),
             HeadRoute.TypeAliasImported => ("import Probe.Lib { IA, Outer, Maybe, Top, MAKER }", ""),
+            HeadRoute.HiddenQualified => ("import Probe.Lib { IA, Outer, Maybe, Top, MAKER }", ""),
             _ => ("import Probe.Lib { Outer, Maybe, Top, MAKER }", LocalInner),
         };
-        var head = route switch
+        var qualifier = route switch
         {
-            HeadRoute.ModuleAlias => "L.Inner.Box",
-            HeadRoute.ModuleLastSegment => "Lib.Inner.Box",
-            HeadRoute.ModulePath => "Probe.Lib.Inner.Box",
-            HeadRoute.TypeAliasHere => "IB.Box",
-            HeadRoute.TypeAliasImported => "IA.Box",
-            HeadRoute.HiddenBare => "Box",
-            _ => "Inner.Box",
+            HeadRoute.ModuleAlias => "L.Inner.",
+            HeadRoute.ModuleLastSegment => "Lib.Inner.",
+            HeadRoute.ModulePath => "Probe.Lib.Inner.",
+            HeadRoute.TypeAliasHere => "IB.",
+            HeadRoute.TypeAliasImported => "IA.",
+            HeadRoute.HiddenBare => "",
+            _ => "Inner.",
         };
-        var topType = route == HeadRoute.TypeAliasImported ? "IA" : "Inner";
+        var head = qualifier + (IsNullary(spelling) ? "Empty" : "Box");
+        var topType = route is HeadRoute.TypeAliasImported or HeadRoute.HiddenQualified ? "IA" : "Inner";
         var app = App(imports, local, depth, spelling, site, head, topType);
 
         var sources = route == HeadRoute.Own ? new[] { app } : [Lib, app];
@@ -251,7 +280,7 @@ public class QualifiedPatternHeadIdentityE2ETests
         object Inner(string variant, params object[] payload) => Value(assembly, ns, "Inner", variant, payload);
         object Subject(object inner) => depth switch
         {
-            HeadDepth.Top when route == HeadRoute.TypeAliasImported =>
+            HeadDepth.Top when topType == "IA" =>
                 Activator.CreateInstance(assembly.GetType($"{ns}.IA")!, inner)!,
             HeadDepth.Top => inner,
             HeadDepth.One => Value(assembly, ns, "Outer", "Holds", inner),
@@ -259,36 +288,35 @@ public class QualifiedPatternHeadIdentityE2ETests
             _ => Value(assembly, ns, "Maybe", "Has", SomeOf(assembly.GetType($"{ns}.Inner")!, inner)),
         };
 
-        Assert.Equal(4L, Invoke(assembly, Subject(Inner("Box", 4L))));
-        Assert.Equal(0L, Invoke(assembly, Subject(Inner("Empty"))));
+        Assert.Equal(IsNullary(spelling) ? 0L : 4L, Invoke(assembly, Subject(Inner("Box", 4L))));
+        Assert.Equal(IsNullary(spelling) ? 7L : 0L, Invoke(assembly, Subject(Inner("Empty"))));
     }
 
     // -----------------------------------------------------------------------
-    // Refusal: a different union that shares the name
+    // Refusal: a different union that shares the name, or no such variant
     // -----------------------------------------------------------------------
 
     [Theory]
     [MemberData(nameof(RefusalCells))]
-    public void HeadNamingADifferentSameNamedUnion_IsRefusedWithTrulic2098(
-        WrongHeadRoute route, HeadDepth depth, HeadSpelling spelling, HeadSite site)
+    public void HeadThatCannotMatchItsPosition_IsRefusedInTrulicVocabulary(
+        RefusedHeadRoute route, HeadDepth depth, HeadSpelling spelling, HeadSite site)
     {
-        var (imports, local, head, owner) = route switch
+        const string imports = "import Probe.Lib { IA, Outer, Maybe, Top, MAKER }";
+        var (routeImports, local, qualifier, owner) = route switch
         {
-            WrongHeadRoute.LocalSameName => (
-                "import Probe.Lib { IA, Outer, Maybe, Top, MAKER }", LocalInner, "Inner.Box", "Probe.App.Inner"),
-            WrongHeadRoute.LocalAliasOfSameName => (
-                "import Probe.Lib { IA, Outer, Maybe, Top, MAKER }", LocalInner + "\ntype IB: Inner\n", "IB.Box",
-                "Probe.App.Inner"),
-            _ => (
-                "import Probe.Lib { IA, Outer, Maybe, Top, MAKER }\nimport Probe.Other as O", "", "O.Inner.Box",
-                "Probe.Other.Inner"),
+            RefusedHeadRoute.LocalSameName => (imports, LocalInner, "Inner", "Probe.App.Inner"),
+            RefusedHeadRoute.LocalAliasOfSameName => (imports, LocalInner + "\ntype IB: Inner\n", "IB", "Probe.App.Inner"),
+            RefusedHeadRoute.OtherModuleSameName => (imports + "\nimport Probe.Other as O", "", "O.Inner", "Probe.Other.Inner"),
+            _ => ("import Probe.Lib as L { IA, Outer, Maybe, Top, Inner, MAKER }", "", "L.Inner", "Inner"),
         };
-        var app = App(imports, local, depth, spelling, site, head, topType: "IA");
+        var variant = route == RefusedHeadRoute.MissingVariant ? "Ghost"
+            : IsNullary(spelling) ? "Empty" : "Box";
+        var head = $"{qualifier}.{variant}";
+        var app = App(routeImports, local, depth, spelling, site, head, topType: "IA");
 
         var diagnostics = Analyze([Lib, Other, app]);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         var position = depth switch
         {
@@ -297,15 +325,67 @@ public class QualifiedPatternHeadIdentityE2ETests
             _ => "payload field 'Slot' of 'Holds'",
         };
         var siteNoun = site == HeadSite.Match ? "arm" : "row";
-        Assert.Equal(
-            $"Pattern 'Box' is a variant of '{owner}', not of 'Probe.Lib.Inner' — the declared union "
-            + $"of {position}. The {siteNoun} can never match; they are different declarations that "
-            + "share a name — the pattern must name a variant of 'Probe.Lib.Inner' or remove it.",
-            diagnostic.Message);
+        if (route == RefusedHeadRoute.MissingVariant)
+        {
+            Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diagnostic.Code);
+            Assert.Equal(
+                $"Pattern 'Ghost' is not a variant of '{owner}' — the declared union of {position}. "
+                + $"The {siteNoun} can never match; check the spelling or name a variant of '{owner}'.",
+                diagnostic.Message);
+        }
+        else
+        {
+            Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diagnostic.Code);
+            Assert.Equal(
+                $"Pattern '{variant}' is a variant of '{owner}', not of 'Probe.Lib.Inner' — the declared union "
+                + $"of {position}. The {siteNoun} can never match; they are different declarations that "
+                + "share a name — the pattern must name a variant of 'Probe.Lib.Inner' or remove it.",
+                diagnostic.Message);
+        }
         var lines = app.Split('\n');
-        var line = Array.FindIndex(lines, l => l.Contains(" => r", StringComparison.Ordinal));
+        var line = Array.FindIndex(
+            lines, l => l.Contains(head, StringComparison.Ordinal) && l.Contains("=>", StringComparison.Ordinal));
         Assert.Equal(line + 1, diagnostic.Location.Line);
         Assert.Equal(lines[line].IndexOf(head, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
+    }
+
+    /// <summary>
+    /// A nested head is judged against the payload of the variant its OUTER
+    /// head names. When the outer head's qualifier names nothing this module
+    /// can see, there is no such variant, so the nested head is not judged
+    /// against the subject's same-named variant.
+    /// </summary>
+    [Theory]
+    [InlineData("Gamma.Other.Outer.Holds(Inner.Box(r))")]
+    [InlineData("Gamma.Other.Outer.Holds { Slot: Inner.Box { X: r } }")]
+    public void NestedHead_UnderAnOuterHeadThatNamesNothing_IsNotJudged(string pattern)
+    {
+        var app = $$"""
+            module Probe.App
+
+            import Probe.Lib { Outer, MakeOuter }
+
+            {{LocalInner}}
+
+            pure Cell(s: Outer): Integer
+              verify "hit" {
+                (MakeOuter(4)) == 4
+                (MakeOuter(0)) == 0
+              }
+            {
+              return match s {
+                {{pattern}} => r
+                _ => 0
+              };
+            }
+            """;
+
+        var refusals = Analyze([Lib, app])
+            .Where(d => d.Code is DiagnosticCodes.ForeignUnionVariantPattern or DiagnosticCodes.UnknownVariantPattern)
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}")
+            .ToList();
+
+        Assert.Empty(refusals);
     }
 
     // -----------------------------------------------------------------------
@@ -314,6 +394,13 @@ public class QualifiedPatternHeadIdentityE2ETests
 
     private static string Pattern(HeadDepth depth, HeadSpelling spelling, string head) => (depth, spelling) switch
     {
+        (HeadDepth.Top, HeadSpelling.Nullary) => head,
+        (HeadDepth.One, HeadSpelling.Nullary) => $"Holds({head})",
+        (HeadDepth.Two, HeadSpelling.Nullary) => $"Wraps(Holds({head}))",
+        (HeadDepth.OneInSome, HeadSpelling.Nullary) => $"Has(Some({head}))",
+        (HeadDepth.One, HeadSpelling.NamedNullary) => $"Holds {{ Slot: {head} }}",
+        (HeadDepth.Two, HeadSpelling.NamedNullary) => $"Wraps {{ Slot: Holds {{ Slot: {head} }} }}",
+        (HeadDepth.OneInSome, HeadSpelling.NamedNullary) => $"Has {{ Slot: Some({head}) }}",
         (HeadDepth.Top, HeadSpelling.Positional) => $"{head}(r)",
         (HeadDepth.Top, _) => $"{head} {{ X: r }}",
         (HeadDepth.One, HeadSpelling.Positional) => $"Holds({head}(r))",
@@ -342,16 +429,18 @@ public class QualifiedPatternHeadIdentityE2ETests
             _ => "MakeMaybe",
         };
         var pattern = Pattern(depth, spelling, head);
+        var nullary = IsNullary(spelling);
+        var result = nullary ? "7" : "r";
         var body = site == HeadSite.Match
             ? $$"""
                 return match s {
-                  {{pattern}} => r
+                  {{pattern}} => {{result}}
                   _ => 0
                 };
                 """
             : $$"""
                 return table (s, k) {
-                  ({{pattern}}, _) => r
+                  ({{pattern}}, _) => {{result}}
                   (_, _) => 0
                 };
                 """;
@@ -364,8 +453,8 @@ public class QualifiedPatternHeadIdentityE2ETests
 
             pure Cell(s: {{subjectType}}, k: Integer): Integer
               verify "hit" {
-                ({{maker}}(4), 1) == 4
-                ({{maker}}(0), 1) == 0
+                ({{maker}}(4), 1) == {{(nullary ? 0 : 4)}}
+                ({{maker}}(0), 1) == {{(nullary ? 7 : 0)}}
               }
             {
               {{body}}

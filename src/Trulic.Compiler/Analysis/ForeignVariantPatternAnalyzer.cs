@@ -369,7 +369,12 @@ public static class ForeignVariantPatternAnalyzer
         var verdict = Classify(pattern, variant, subjectUnion, symbols, analysis, injectionScope);
         if (verdict.Kind == VerdictKind.Silent)
         {
-            if (subjectUnion.PayloadOf(variant) is { } payload)
+            // A Silent verdict also covers a qualifier that names nothing; its
+            // payload is then not the subject's, so the descent waits for a bare
+            // head or one the rewriter would re-root onto this union.
+            var namesSubjectUnion = ExpressionTypes.PatternUnionOwner(pattern) is null
+                || analysis.PatternQualifierNames(pattern, subjectUnion.Name, subjectUnion.DeclaringModule);
+            if (namesSubjectUnion && subjectUnion.PayloadOf(variant) is { } payload)
                 CheckSubPatterns(
                     pattern, variant, payload, symbols, analysis, injectionScope, site, diagnostics);
             return;
@@ -428,8 +433,9 @@ public static class ForeignVariantPatternAnalyzer
     /// the subject's union. The positions are the ones
     /// <c>UfcsRewriter.QualifySubPattern</c> qualifies: positional arguments,
     /// single-segment named fields, and a pattern inside <c>Some(…)</c> over an
-    /// <c>Option</c> field. A name leaf binds or is a constant, and a field
-    /// that types to no union has nothing to judge against.
+    /// <c>Option</c> field. A qualified nullary leaf (<c>Holds(Inner.Empty)</c>)
+    /// is a head too. A bare name leaf binds, and a field that types to no
+    /// union has nothing to judge against.
     /// </summary>
     private static void CheckSubPatterns(
         AstNode pattern,
@@ -486,7 +492,7 @@ public static class ForeignVariantPatternAnalyzer
                     some.Value, option.TypeArguments[0], fieldText,
                     symbols, analysis, injectionScope, site, diagnostics);
                 break;
-            case ConstructExpr or CallExpr
+            case ConstructExpr or CallExpr or QualifiedIdentifierExpr
                 when analysis.VariantDomainOf(fieldType, injectionScope) is { } union:
                 CheckPattern(
                     subPattern, union, fieldText, symbols, analysis, injectionScope, site, diagnostics);
