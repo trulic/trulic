@@ -27,8 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   binding pattern, so the name is a variant reference that nothing answers. It
   is now refused with `TRULIC2100` in `match` arms and `table` cells, over a
   built-in, a shape, an entity, or an alias over one of them. A subject that
-  may be a rejecting call is not judged (#860). The taint rule no longer binds
-  such a name to the subject's tags, so it cannot hide an outer tagged name.
+  may be a rejecting call, or a `Result` value, is not judged (#860). One
+  spelling compiled before: the subject's own shape or entity name (`Box =>`
+  over a `Box`) lowered to a host type pattern that matched every value. It is
+  now refused too, with a message that says to write `_`. The taint rule no
+  longer binds such a name to the subject's tags, so it cannot hide an outer
+  tagged name.
+- **A qualified name in a pattern over a subject with no variants is refused (`TRULIC2131`, #1080).** `match n { Holder.Sample.Count => 1  _ => 0 }` over an `Integer` passed `compile check` and failed in the generated C# (CS9135, CS1061 with an intrinsic segment, CS0029 for a variant of another union). Analysis now names the pattern, the subject and its type. Only programs the host already refused are affected.
 - **A qualified pattern head names a union declaration, not a name (#680,
   #696).** `Holds(Inner.Box(r))` over a field of a dependency's `Inner`, written
   in a module with its own `Inner`, compiled and matched the dependency's
@@ -49,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`TRULIC2122` refuses ten sequence members on a `String` and a `Map` (#1098).** On a `String`: `head`, `firstOrNone`, `filter`, `sort`, `map`, `min` and `max`. On a `Map`: `head`, `firstOrNone` and `reverse`. Each gave a character, an entry or a host sequence of them, which no Trulic type names, so the member after one reached the host. The other walks on those receivers still give or hand host values (#1103). **Breaking:** on a `Map`, read `keys` or `values`; on a `String`, use `take`, `drop`, `slice` or `length`, or take a `List<String>` parameter. The binder gives the call forms `text()`, `toLower(l)` and `toUpper(l)` a `String` result, so the rule refuses these members after them too, and `slice` and `startsWith` after them now lower. Over a `List`, `head` and `firstOrNone` now give an `Option` of the element, and the member after one is judged (#1081).
 - **A count is an `Integer` everywhere (`TRULIC2115`, #1083).** `length` lowered to a C# `int`, so `xs.map(s => s.length)` as a `List<Integer>` did not compile, and a count at an `Int32` slot compiled by accident. `length` now lowers to the C# type of `Integer`. **Breaking:** `s.length`, `xs.length()`, `xs.count(p)` and `s.length + 1` at an `Int32` slot (a return, an argument or a payload) get `TRULIC2115`; declare the slot `Integer`. `xs.count(p)` there failed in the generated C# before. A `fold` accumulates at the type the binder gives it: an integer-literal seed takes the slot the fold fills, and with no slot it is an `Integer` (or a `Decimal` when the callback gives one), so an `Int32` fold into an `Int32` slot still compiles and a seed past the `Int32` range no longer narrows.
 - **`take`, `drop` and `reverse` over a `String` give a `String` (#1084).** They gave a host sequence of characters, so `s.take(1)` as a `String` did not compile. They now count in code points, as `length` does.
 - **A call on a Color Color value with two readings is refused (`TRULIC2130`, #1088).** `Bytes.FromHex("00ff")` over `Bytes: Bytes` called a visible `FromHex(b: Bytes, s: String)` without a diagnostic. A call that both a static member of the value's type and a function taking the value first answer now gets `TRULIC2130`. **Breaking:** write `FromHex(Bytes, "00ff")` for the function, or rename the value.

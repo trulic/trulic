@@ -3153,11 +3153,10 @@ pure Route(x: Integer, y: Integer): Integer {
     }
 
     /// <summary>
-    /// A bare name is no catch-all. Over a column's primitive type it names no
-    /// variant, so analysis refuses it (TRULIC2100, #674) and no analysis-clean
-    /// program brings one to the narrowing. Fed one anyway, the later arm's table
-    /// Refuses: reading the name as "every value" excluded every value from the
-    /// `_` arm and reported its table Verified over an empty domain.
+    /// A bare name is no catch-all. Over a typed column it names no variant, so
+    /// analysis refuses it (TRULIC2100, #674). Fed one anyway, the later arm's
+    /// table Refuses: reading the name as "every value" excluded every value
+    /// from the `_` arm and reported its table Verified over an empty domain.
     /// </summary>
     [Fact]
     public void MatchArm_BareName_OverATableColumn_IsRefusedByAnalysis()
@@ -3174,6 +3173,60 @@ pure Route(x: Integer, y: Integer): Integer {
     public void MatchArm_BareName_OverATableColumn_NeverNarrows()
     {
         var cov = Assert.Single(Coverage(RunResults(BareNameOverAColumn)));
+        Assert.Equal(VerificationState.Refused, cov.State);
+    }
+
+    /// <summary>
+    /// The analysis-clean route to a bare name over a column: a <c>let</c> bound
+    /// from a rejecting call stays untyped, so TRULIC2100 declines
+    /// (<c>probes/1113-a-bare-name-over-a-let-from-a-rejecting-call</c>). The host
+    /// refuses the program, and the table claim is Refused, never Verified. The
+    /// base gave the same answer, so this pins the outcome, not the catch-all.
+    /// </summary>
+    [Fact]
+    public void MatchArm_BareName_OverAnUntypedLetColumn_IsAnalysisClean_AndNeverNarrows()
+    {
+        const string Source = @"
+module Test.Tables
+
+error MathError {
+  DivideByZero
+}
+
+pure Predecessor(n: Integer): Integer
+  rejects MathError
+  check n > 0 rejects MathError.DivideByZero
+  verify ""p"" {
+    (2) == 1
+    (0) rejects DivideByZero
+  }
+{
+  return n - 1;
+}
+
+pure Route(n: Integer): Integer
+  rejects MathError
+  verify ""rows"" {
+    (2) == 1
+    (100) == 2
+    (0) rejects DivideByZero
+  }
+{
+  let x = Predecessor(n);
+  return match x {
+    m => 0
+    _ => table (x) {
+      (< 50) => 1
+      (>= 50) => 2
+    }
+  };
+}
+";
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+
+        var cov = Assert.Single(Coverage(RunResults(Source)));
         Assert.Equal(VerificationState.Refused, cov.State);
     }
 

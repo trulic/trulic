@@ -1,0 +1,19 @@
+module Probe.Lib
+
+shape Holder {
+  Count: Integer
+
+  example Sample {
+    Count: 1
+  }
+}
+
+type Box: Holder
+
+pure Make(): Box
+  verify "the sample" {
+    () == Holder.Sample
+  }
+{
+  return Holder.Sample;
+}

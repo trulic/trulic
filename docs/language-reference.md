@@ -141,8 +141,8 @@ Finance.Common.Rates.Bracket.Low   // full module path
 
 The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
-segment reads the same at any position and from any root: `Subject.Sample.Label.head`
-and `Zone.Utc.text.length` lower as `s.head` and `s.text.length` do on a value,
+segment reads the same at any position and from any root: `Subject.Sample.Items.head`
+and `Zone.Utc.text.length` lower as `xs.head` and `s.text.length` do on a value,
 and a member the path's type does not carry is `TRULIC2122`. The bound
 head tells a **member path** from a module-qualified reference —
 `Contact.Email.length` reads identically whether `Contact` is a field or an
@@ -3003,11 +3003,11 @@ sequence of entries. `length` is the one exception: it COUNTS a sequence into an
 `Integer` rather than walking one. `take`, `drop` and `reverse` are the other
 exceptions on a `String`: each gives a `String`, counted in code points as
 `length` counts it, so `"UTC".take(1)` is `"U"`. What any other walk hands back
-on those two receivers is **a host sequence, not a Trulic value**: `s.map(f)`
-yields a sequence of code units and `m.filter(p)` a sequence of entries, and no
-Trulic type names either, so such a result can be bound with `let` and passed on
-but cannot be declared as a field, a parameter or a return type. Reach for them
-on a `List`, whose results this language can name.
+on those two receivers is **a host sequence, not a Trulic value**: `m.filter(p)`
+yields a sequence of entries, and no Trulic type names it, so such a result can
+be bound with `let` and passed on but cannot be declared as a field, a parameter
+or a return type. Reach for them on a `List`, whose results this language can
+name.
 
 **And a callback over one of them has no Trulic value to match on.** A
 `Map` hands its lambda an ENTRY, which the paragraph above says no Trulic
@@ -3019,6 +3019,15 @@ parameter, qualifies its arms and runs. A `List` callback types from the
 element and was never in question. The sibling code `TRULIC2100` covers a
 variant a subject’s union does not declare; this one covers a subject with
 no union at all.
+
+**`TRULIC2122` refuses ten of these members.** On a `String` it refuses `head`,
+`firstOrNone`, `filter`, `sort`, `map`, `min` and `max`; on a `Map`, `head`,
+`firstOrNone` and `reverse`, on a value and on a path. Each one gives a
+character, an entry or a host sequence of them, or hands a character to its
+callback. The other walks on those two receivers still give a host value or hand
+the callback one, as the paragraphs above say (#1103 records the gap). Over a
+`List`, `head` and `firstOrNone` give an `Option` of the element, so the member
+after one is judged over that `Option`.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 
@@ -3040,29 +3049,29 @@ no union at all.
 | `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
 | `every` | List / Map / String | Alias of `all` |
 | `exists` | List / Map / String | Alias of `any` |
-| `filter` | List / Map / String | Keep elements matching a predicate → a sequence |
-| `firstOrNone` | List / Map / String | Alias of `head` |
+| `filter` | List / Map | Keep elements matching a predicate → a sequence |
+| `firstOrNone` | List | Alias of `head` |
 | `flatten` | List | Collapse exactly one level in outer-then-inner order → `List<T>`; terminates by the finite outer and inner lengths |
 | `fold` | List / Map / String | Left fold with a seed → scalar |
 | `forall` | List / Map / String | Alias of `all` |
 | `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Byte>` |
-| `head` | List / Map / String | First element → `Option<T>` over a `List`, a host optional elsewhere |
+| `head` | List | First element → `Option<T>` |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
 | `last` | List | Final element → `Option<T>`; an empty list returns `None` |
 | `length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.length` or `x.length()` |
-| `map` | List / Map / String | Transform each element → a sequence of results |
-| `max` | List / Map / String | The first element with the highest key → `Option<T>` over a `List`, a host optional elsewhere; `None` when empty, and the key orders as a `sort` key does (§3.12) |
-| `min` | List / Map / String | The first element with the lowest key → `Option<T>` over a `List`, a host optional elsewhere; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `map` | List / Map | Transform each element → a sequence of results |
+| `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
 | `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List / Map / String | Left fold without a seed → scalar |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
-| `reverse` | Bytes / List / Map / String | Elements, or bytes, in the opposite order → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a host sequence for a `Map`; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
+| `reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
-| `sort` | List / Map / String | Stable ascending order by a key selector → a sequence; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
+| `sort` | List / Map | Stable ascending order by a key selector → a sequence; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
 | `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it with `let` or index it (§3.1.2) |
 | `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
 | `sum` | List / Map / String | Total of a numeric selector → `Integer` for a whole-number selector, `Decimal` for a decimal one; an empty sequence totals to zero, and an `Integer` total overflows as `Integer` arithmetic does (§3.11) |
@@ -3765,7 +3774,7 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
-**A bare name is a variant, not a binding.** Trulic has no binding pattern. A bare name at the top of an arm or a `table` cell names a variant of the subject's union. Over a subject whose type declares no variants — a built-in such as `Integer`, `String`, `Date`, `Option` or `List`, a shape, an entity, or an alias over one of them — no variant answers the name, so `TRULIC2100` (error, non-overridable) refuses it. Write `_`, a literal or a comparison instead, and read the subject in a guard. A bare name in a payload position, as in `Circle(r)` or `Some(v)`, still binds. Three subjects are not judged: a subject the binder cannot type, and a call that can reject or a `Result` value, whose arms may name the rejection kinds ([#860](https://github.com/trulic/trulic/issues/860)).
+**A bare name is a variant, not a binding.** Trulic has no binding pattern. A bare name at the top of an arm or a `table` cell names a variant of the subject's union. Over a subject whose type declares no variants — a built-in such as `Integer`, `String`, `Date`, `Option` or `List`, a shape, an entity, or an alias over one of them — no variant answers the name, so `TRULIC2100` (error, non-overridable) refuses it. In a `match` arm, write `_`, a literal or a comparison instead, and read the subject in a guard. In a `table` cell, write `_`, a literal or a comparison, and read the input in the row's result. A name that spells the subject's own type, such as `Box =>` over a `Box`, is refused with a message of its own: Trulic has no type pattern, so write `_`. A bare name in a payload position, as in `Circle(r)` or `Some(v)`, still binds. Three subjects are not judged: a subject the binder cannot type, which includes a `let` bound from a rejecting call (`probes/1113-a-bare-name-over-a-let-from-a-rejecting-call`), and a call that can reject or a `Result` value, whose arms may name the rejection kinds ([#860](https://github.com/trulic/trulic/issues/860)).
 
 ```trulic ignore
 match n {                      // n: Integer
@@ -4079,7 +4088,7 @@ match s {                      // s: Shape
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
-`TRULIC2100` also refuses a bare name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. There is no union to answer the name, and Trulic has no binding pattern, so the arm can never match (§4.7.6). The rule does not judge a subject that may be a rejecting call: a call to a function that declares `rejects`, an alias construction, or a member call such as `day.plus(span)`. The binder types such a call by its success type, while its arms may name the rejection kinds ([#860](https://github.com/trulic/trulic/issues/860)). A `Result` value is not judged for the same reason.
+`TRULIC2100` also refuses a bare name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. There is no union to answer the name, and Trulic has no binding pattern, so the arm can never match (§4.7.6). The rule does not judge a subject that may be a rejecting call: a call to a function that declares `rejects`, an alias construction, or a member call that rejects, such as `day.plus(span)`. A member call that cannot reject, such as `s.length()`, is judged. The binder types such a call by its success type, while its arms may name the rejection kinds ([#860](https://github.com/trulic/trulic/issues/860)). A `Result` value is not judged for the same reason.
 
 Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — an unresolved nested return type, an ambiguous callee, a callee whose return type name means a different declaration in the calling module (`probes/680-unpinned-subject-same-named-qualified-head`), or a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
 
@@ -4088,6 +4097,18 @@ Both fire only where the subject's union is **positively typed** — the analyze
 Both are checked in every expression an emitter lowers, not only in executable code: function bodies and `check` clauses, transition arrows, projection `init` and handler bodies, and also `proof` / `conjecture` rows, `verify` inputs, and `example` values — including on a declaration that lowers no executable code at all, such as a shape with examples and no functions. A claim row is read in the scope **its own tier discharges it in**, and the two tiers differ. A `proof` row is written in the enclosing function's scope — every parameter, with the `forall` bindings over the top, which is the scope the SMT encoder builds — so a pattern there is checked like one in a body, whether the row quantified its subject, left the binding's type to be inherited, or never quantified it at all. A `conjecture` is sampled within each binding's domain (§6.10), so a parameter it never quantified has no domain to draw from and is `unbound` at discharge; its rows are read in the bindings' scope alone, and a pattern whose subject is such a parameter is left undiagnosed rather than typed against a name the tier cannot bind. a `verify` input or an `example` value is a closed expression with nothing in scope, so its subject can only be a variant literal, which does not type today (that limitation is `#646`, and it is why patterns there stay undiagnosed).
 
 The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`.
+
+**A pattern over a subject with no variants.** A subject whose type has no variants is a built-in scalar such as `Integer`, `String` or `Bytes`, or a shape or an entity. The literal and comparison patterns a scalar takes are in the per-class table under **Literal arms are typed against the subject** above; a shape or an entity takes neither. Every position also takes `_`, and a payload position also takes a name that binds it, such as `W(h)`. A qualified name there is a value or a variant of another union, and neither can match:
+
+```trulic ignore
+match n {                      // n: Integer
+  Holder.Sample.Count => 1     // TRULIC2131 — a value, not a variant
+  Status.Draft => 2            // TRULIC2131 — 'Integer' has no variants
+  _ => 0
+}
+```
+
+It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. The rule reads a `match` arm, a `table` row, and a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`. It fires only where the position's type is positively a built-in scalar or a shape or entity; an untyped subject, a type parameter, an `Option` payload and a comparison's operand stay with the host compiler. Two more subjects stay with the host compiler, because the declared-type resolver gives them no type ([#1108](https://github.com/trulic/trulic/issues/1108)): an alias whose base shape a selective import hides (`probes/1080-a-value-path-over-an-alias-of-a-hidden-shape`), and an intrinsic result such as `s.length` (`probes/1080-a-value-path-over-an-intrinsic-result`). To compare with a value, write an `if`.
 
 **A value from the wrong union.** The third face of the family is a variant used as a **value** where another union's type is required — an assignability question rather than a pattern one, so it carries its own code:
 

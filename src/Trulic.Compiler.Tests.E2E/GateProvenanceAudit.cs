@@ -1247,6 +1247,13 @@ internal static class GateProvenanceAudit
                 "the roots are the three forms reported by #717, while the binding and "
                 + "resolution axes are hand-kept. The class states that a new root or binder "
                 + "does not enter this issue-bounded cube without an explicit addition"),
+            ["ValuePathPatternTests"] = new(
+                StatedUnowned, "EveryPatternPosition_IsJudged",
+                "the built-in subjects are derived from SymbolTable.BuiltInTypeNames and the "
+                + "variant-domain owner, and the shape and entity subjects are hand-kept; the "
+                + "spelling and position axes are hand-kept and crossed with one subject of each "
+                + "remedy class, and the class states that a new pattern position is not crossed "
+                + "until a cell names it"),
             ["VariantOwnershipRatchetTests"] = new(
                 Unowned, "VariantIndexBuilders_AreExactlyTheAllowListedSites",
                 "the allow list is crossed against a textual sweep, and the sweep's own "

@@ -1236,6 +1236,9 @@ internal static class DecisionTableGenerator
             }
 
             if (guards.Count == 0) return;
+            // A subject or prior-row pattern encodes as a table cell does. One the
+            // column cannot be predicated on throws, so the table Refuses rather
+            // than narrow unsoundly. A bare name is no catch-all (#674).
             foreach (var g in guards)
             {
                 if (g.RowPatterns is { } rowPairs)
@@ -1249,7 +1252,7 @@ internal static class DecisionTableGenerator
                     foreach (var (var, pat) in rowPairs)
                     {
                         if (!byLabel.TryGetValue(var, out var rcol)) { drop = true; break; }
-                        var pe = EncodeSubjectPattern(rcol, pat); // may throw → Refused
+                        var pe = EncodePattern(rcol, pat); // may throw → Refused
                         conj = conj is null ? pe : _ctx.MkAnd(conj, pe);
                     }
                     if (drop) continue;
@@ -1262,7 +1265,7 @@ internal static class DecisionTableGenerator
                     // Same-variable only: narrows a table column that IS the match
                     // subject; an independent column isn't constrained by it.
                     if (!byLabel.TryGetValue(v, out var col)) continue;
-                    var pat = EncodeSubjectPattern(col, g.Node); // may throw → Refused
+                    var pat = EncodePattern(col, g.Node); // may throw → Refused
                     if (g.CompanionGuard is { } companion)
                     {
                         // Guarded prior arm: exclude only "pattern ∧ guard". The
@@ -1399,12 +1402,6 @@ internal static class DecisionTableGenerator
                 "literal; format, `matches`, `startsWith`, ordering, and cross-column comparisons " +
                 "are not modelled");
 
-        // Encode "the subject column matches this arm pattern" with the encoder
-        // table rows use. A pattern the column cannot be predicated on throws →
-        // the table's VC Refuses rather than narrow unsoundly. A bare name is no
-        // catch-all: over a column's primitive type it is TRULIC2100 (#674).
-        private BoolExpr EncodeSubjectPattern(Column col, AstNode pattern) =>
-            EncodePattern(col, pattern);
 
 
         public BoolExpr Coverage(TableExpr table, IReadOnlyList<Column> columns)

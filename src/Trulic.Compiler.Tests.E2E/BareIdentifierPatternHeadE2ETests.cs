@@ -84,10 +84,24 @@ public class BareIdentifierPatternHeadE2ETests
 
     [AxisWithNoOwner(
         "the binder routes a subject types through other than a parameter: a let, a member "
-        + "path, a call to a function that cannot reject, a lambda parameter and an arm "
+        + "path, a call that cannot reject (a function, a UFCS call, an intrinsic member and a "
+        + "temporal member), a temporal member that rejects, a lambda parameter and an arm "
         + "payload binding. A table column is a name, so only the let and the payload binding "
         + "reach a column")]
-    public enum SubjectRoute { Let, MemberPath, TotalCall, LambdaParameter, ArmPayload, TableLet, TableArmPayload }
+    public enum SubjectRoute
+    {
+        Let,
+        MemberPath,
+        TotalCall,
+        UfcsCall,
+        IntrinsicMemberCall,
+        TotalTemporalMemberCall,
+        RejectingTemporalMemberCall,
+        LambdaParameter,
+        ArmPayload,
+        TableLet,
+        TableArmPayload,
+    }
 
     private sealed record Family(
         string Decls, string Type, string Make, string[] Arms, long Hit, long Miss, string? Lib = null, string Imports = "");
@@ -237,7 +251,7 @@ public class BareIdentifierPatternHeadE2ETests
     {
         Assert.Equal(13 * 2, SilenceCells().Count);
         Assert.Equal(15 * 3 * 2, RefusalCells().Count);
-        Assert.Equal(7, RouteCells().Count);
+        Assert.Equal(11, RouteCells().Count);
     }
 
     // -----------------------------------------------------------------------
@@ -287,18 +301,58 @@ public class BareIdentifierPatternHeadE2ETests
     }
 
     /// <summary>
-    /// The subject routes other than a parameter, each over an Integer. The
-    /// binder types every one, so each is refused at the name.
+    /// The subject's own shape or entity name lowered to a host type pattern,
+    /// which compiled and matched every value. Trulic has no type pattern, so it
+    /// is refused, with a message that does not claim the arm never matches.
+    /// </summary>
+    [Theory]
+    [InlineData(NoVariantType.Shape, "Box", PatternSite.Match)]
+    [InlineData(NoVariantType.Shape, "Box", PatternSite.Table)]
+    [InlineData(NoVariantType.Entity, "Acc", PatternSite.Match)]
+    [InlineData(NoVariantType.Entity, "Acc", PatternSite.Table)]
+    [InlineData(NoVariantType.ImportedShape, "Box", PatternSite.Match)]
+    public void TheSubjectsOwnTypeName_IsRefused_AsNoTypePattern(NoVariantType type, string name, PatternSite site)
+    {
+        var family = NoVariants(type);
+        var app = App(family, [$"{name} => 1", "_ => 0"], site,
+            extraParam: "k: Integer", rowsSuffix: ", 1", expectHit: 0, expectMiss: 0);
+        var sources = family.Lib is null ? new[] { app } : [family.Lib, app];
+
+        var diagnostics = Analyze(sources);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diagnostic.Code);
+        var noun = site == PatternSite.Match ? "match subject" : "table input";
+        Assert.Equal(
+            $"Pattern '{name}' names the type of the {noun}, not a variant: {noun} 's' has type '{name}', "
+            + "and Trulic has no type pattern. Write `_` to match every value.",
+            diagnostic.Message);
+        var marker = site == PatternSite.Match ? $"{name} =>" : $"({name},";
+        var lines = app.Split('\n');
+        var line = Array.FindIndex(lines, l => l.TrimStart().StartsWith(marker, StringComparison.Ordinal));
+        Assert.Equal((line + 1, lines[line].IndexOf(marker, StringComparison.Ordinal) + (site == PatternSite.Match ? 1 : 2)),
+            (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    /// <summary>
+    /// The subject routes other than a parameter. The binder types every one,
+    /// so each is refused at the name, except a member call that rejects: its
+    /// arms may name the rejection kinds (#860), so the rule declines.
     /// </summary>
     [Theory]
     [MemberData(nameof(RouteCells))]
-    public void BareName_OverAnIntegerReachedThroughEachRoute_IsRefused(SubjectRoute route)
+    public void BareName_ReachedThroughEachRoute_IsRefused_UnlessTheCallRejects(SubjectRoute route)
     {
+        string Over(string subject) => $"return match {subject} {{\n    m => 1\n    _ => 0\n  }};";
+        var type = "Integer";
         var (body, subject, subjectNoun, site) = route switch
         {
             SubjectRoute.Let => ("let t = s.Width;\n  return match t {\n    m => 1\n    _ => 0\n  };", "t", "match subject", PatternSite.Match),
-            SubjectRoute.MemberPath => ("return match s.Width {\n    m => 1\n    _ => 0\n  };", "s.Width", "match subject", PatternSite.Match),
-            SubjectRoute.TotalCall => ("return match Twice(s.Width) {\n    m => 1\n    _ => 0\n  };", "Twice(s.Width)", "match subject", PatternSite.Match),
+            SubjectRoute.MemberPath => (Over("s.Width"), "s.Width", "match subject", PatternSite.Match),
+            SubjectRoute.TotalCall => (Over("Twice(s.Width)"), "Twice(s.Width)", "match subject", PatternSite.Match),
+            SubjectRoute.UfcsCall => (Over("s.Width.Twice()"), "Twice(s.Width)", "match subject", PatternSite.Match),
+            SubjectRoute.IntrinsicMemberCall => (Over("[s.Width].count(x => x > 0)"), "[s.Width].count(x => x > 0)", "match subject", PatternSite.Match),
+            SubjectRoute.TotalTemporalMemberCall => (Over("day.plusClamping(span)"), "day.plusClamping(span)", "match subject", PatternSite.Match),
+            SubjectRoute.RejectingTemporalMemberCall => (Over("day.plus(span)"), "", "match subject", PatternSite.Match),
             SubjectRoute.LambdaParameter => (
                 "let hit = [s.Width].any(x => match x {\n    m => true\n    _ => false\n  });\n  if (hit) {\n    return 1;\n  }\n  return 0;",
                 "x", "match subject", PatternSite.Match),
@@ -344,17 +398,24 @@ public class BareIdentifierPatternHeadE2ETests
               return Slot.Empty;
             }
 
-            pure Classify(s: Box, k: Integer): Integer
+            pure Classify(s: Box, k: Integer, day: Date, span: CalendarDuration): Integer
               verify "rows" {
-                (Box { Width: 4 }, 1) == 0
-                (Box { Width: 0 }, 1) == 0
+                (Box { Width: 4 }, 1, Date("2026-01-31"), CalendarDuration.Months(1)) == 0
+                (Box { Width: 0 }, 1, Date("2026-01-31"), CalendarDuration.Months(1)) == 0
               }
             {
               {{body}}
             }
             """;
 
-        AssertSoleRefusal(Analyze([app]), app, "m", subjectNoun, subject, "Integer", site);
+        var diagnostics = Analyze([app]);
+        if (route == SubjectRoute.RejectingTemporalMemberCall)
+        {
+            Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UnknownVariantPattern);
+            return;
+        }
+        if (route == SubjectRoute.TotalTemporalMemberCall) type = "Date";
+        AssertSoleRefusal(diagnostics, app, "m", subjectNoun, subject, type, site);
     }
 
     // -----------------------------------------------------------------------
