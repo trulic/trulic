@@ -26,9 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   guard (`owner == CauseId.text`) now gets `TRULIC2085`, as `Moment.in(z)`
   does. A field path compared with a literal that its integer type cannot
   hold (`check Inner.Count < 2147483648`, `check o.Count > 2147483647`) now
-  gets `TRULIC2054`, as a bare field does. A trait-typed `table` row binding
-  compared with `==` now gets `TRULIC2079`, and a row binding of another type
-  that shadows an outer trait-typed name no longer does. The language server
+  gets `TRULIC2054`, as a bare field does, and each operand takes the type its
+  own scope gives it, so a lambda parameter or an arm binder that shadows a
+  field no longer gets a false `TRULIC2054`. A guard binder spelled like a
+  capability (`Wrap(CauseId) when CauseId == "x"`) no longer gets a false
+  `TRULIC2085`, and an `if`-reject guard that reads `CauseId.text` no longer gets
+  a precondition advisory. A trait-typed constructor or named-record `table` row
+  binding compared with `==` now gets `TRULIC2079`, and a row or `Some(x)`
+  binding of another type that shadows an outer trait-typed name no longer does
+  (a trait-typed `Some(x)` payload is #1121). The language server
   refuses to rename an entity when a qualified arm head (`Outcome.Done(ProductId)`),
   a named-record sub-pattern or a `table` row binds the name of its identity
   field.
