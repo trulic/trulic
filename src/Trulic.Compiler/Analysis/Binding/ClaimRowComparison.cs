@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// the proof or conjecture bindings.</summary>
 internal static class ClaimRowComparison
 {
-    private const string SubjectBinding = "it!";
+    internal const string SubjectBinding = "it!";
 
     public static BinaryExpr Lower(VerifyAssertion assertion) =>
         new(

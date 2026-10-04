@@ -1,0 +1,31 @@
+module Probe.OptionPayloadLiteral
+
+type Age: Integer
+
+/// `Some(0)` against an `Option<Byte>` operand: the payload reads as a
+/// `Byte`, so `Option.Some<byte>(0)` meets `Option<byte>`. Unpinned, the
+/// payload took its own `int` and `TrulicEquality.AreEqual<T>` had no `T`
+/// (CS0411).
+pure FirstIsZero(d: Bytes): Boolean
+  verify "the first byte is zero" {
+    (Bytes.FromHex("00ff")) == true
+  }
+  verify "the first byte is not zero" {
+    (Bytes.FromHex("ff00")) == false
+  }
+{
+  return d.get(0) == Some(0);
+}
+
+/// The same payload in a row INPUT over an alias element: `Option<Age>`
+/// takes `Option.Some<Age>((Age)(0))`, not an `Option<int>` (CS1503).
+pure IsZero(o: Option<Age>): Boolean
+  verify "zero" {
+    (Some(0)) == true
+  }
+  verify "one" {
+    (Some(1)) == false
+  }
+{
+  return o == Some(0);
+}

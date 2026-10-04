@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// The literals a comparison target-types against the OTHER operand
-/// (#794, #789). <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> reads
+/// (#794, #789), bare or as a <c>Some</c> payload (#970). <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> reads
 /// the string as a <c>Duration</c>. <c>price == 0</c> over a <c>Decimal</c>
 /// reads <c>0</c> as a <c>Decimal</c> the same way.
 /// <para>
@@ -63,7 +63,8 @@ public static class ScalarLiteralOperands
             {
                 if (site.Node is not BinaryExpr binary) continue;
                 if (ExpressionTypes.TargetTypedLiteralOperand(
-                        binary, site.Scope, analysis) is not { } hit)
+                        binary, site.Scope, site.Types, site.BoundTypes, analysis,
+                        site.Binders) is not { } hit)
                 {
                     continue;
                 }

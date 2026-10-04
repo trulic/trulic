@@ -3,6 +3,9 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using PayloadSite = (System.Collections.Generic.IReadOnlyDictionary<string, Trulic.Compiler.Ast.TypeRef> Types,
+    System.Collections.Generic.IReadOnlyDictionary<string, Trulic.Compiler.Analysis.BoundType> BoundTypes,
+    System.Collections.Generic.ISet<string> Binders);
 
 namespace Trulic.Compiler.Analysis;
 
@@ -56,39 +59,47 @@ public static class ScalarEqualityAnalyzer
             foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
                 if (site.Node is BinaryExpr binary)
-                    CheckBinary(binary, site.Scope, analysis, diagnostics);
+                {
+                    CheckBinary(
+                        binary, site.Scope, analysis, diagnostics,
+                        payloadSite: (site.Types, site.BoundTypes, site.Binders));
+                }
             }
         }
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
         {
-            var success = ExternContracts.GetSuccessType(fn).Name;
+            var successType = ExternContracts.GetSuccessType(fn);
+            var success = successType.Name;
+            var subject = SubjectSite(successType);
             foreach (var block in fn.VerifyBlocks)
                 CheckAssertions(
                     block.Assertions, ClaimRowComparison.Scope(success, [], fn, null), null,
-                    analysis, diagnostics);
+                    analysis, diagnostics, subject);
             foreach (var block in fn.ConjectureBlocks)
                 CheckAssertions(
                     block.Assertions,
                     ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Conjecture),
                     ClaimKind.Conjecture,
-                    analysis, diagnostics);
+                    analysis, diagnostics, subject);
             foreach (var block in fn.ProofBlocks)
                 CheckAssertions(
                     block.Assertions,
                     ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Proof),
                     ClaimKind.Proof,
-                    analysis, diagnostics);
+                    analysis, diagnostics, subject);
         }
 
         foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
         {
             var scope = new Dictionary<string, string>(System.StringComparer.Ordinal)
             {
-                ["it!"] = alias.BaseType.Name,
+                [ClaimRowComparison.SubjectBinding] = alias.BaseType.Name,
             };
             foreach (var block in alias.VerifyBlocks)
-                CheckAssertions(block.Assertions, scope, null, analysis, diagnostics);
+                CheckAssertions(
+                    block.Assertions, scope, null, analysis, diagnostics,
+                    SubjectSite(alias.BaseType));
         }
 
         return diagnostics;
@@ -97,12 +108,24 @@ public static class ScalarEqualityAnalyzer
     private static bool IsCandidate(AstNode node) =>
         node is BinaryExpr binary && Operators.Contains(binary.Operator);
 
+    /// <summary>The row subject's declared type, by the binding a lowered row
+    /// names it with, so a <c>Some(&lt;literal&gt;)</c> expectation has an
+    /// element to read (#970). A name-keyed scope carries <c>Option</c> alone.</summary>
+    private static PayloadSite SubjectSite(TypeRef subject) =>
+        (new Dictionary<string, TypeRef>(System.StringComparer.Ordinal)
+            {
+                [ClaimRowComparison.SubjectBinding] = subject,
+            },
+            new Dictionary<string, BoundType>(System.StringComparer.Ordinal),
+            new HashSet<string>(System.StringComparer.Ordinal));
+
     private static void CheckAssertions(
         IReadOnlyList<VerifyAssertion> assertions,
         IReadOnlyDictionary<string, string> scope,
         ClaimKind? kind,
         ModuleAnalysis analysis,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        PayloadSite subject)
     {
         foreach (var assertion in assertions)
         {
@@ -114,7 +137,8 @@ public static class ScalarEqualityAnalyzer
             CheckBinary(
                 ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics,
                 checkAliasOwner: ClaimRowComparison.DispatchesAliasOwner(
-                    assertion, kind, scope, analysis));
+                    assertion, kind, scope, analysis),
+                payloadSite: subject);
         }
     }
 
@@ -123,9 +147,15 @@ public static class ScalarEqualityAnalyzer
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
-        bool checkAliasOwner = false)
+        bool checkAliasOwner = false,
+        PayloadSite? payloadSite = null)
     {
-        var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
+        // The bound types a `Some(<literal>)` payload is read against (#970):
+        // a body site carries its own, and a lowered row carries its subject.
+        var (left, right) = payloadSite is { } site
+            ? ExpressionTypes.OperandBaseTypes(
+                node, scope, site.Types, site.BoundTypes, analysis, site.Binders)
+            : ExpressionTypes.OperandBaseTypes(node, scope, analysis);
         var leftDeclared = ExpressionTypes.ResolveDeclaredType(node.Left, scope, analysis);
         var rightDeclared = ExpressionTypes.ResolveDeclaredType(node.Right, scope, analysis);
         if (checkAliasOwner)

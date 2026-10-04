@@ -1551,6 +1551,26 @@ public static class ExpressionEmitter
         return EmitCoercedCore(value, target.Type, typeUntypedNone);
     }
 
+    /// <summary>
+    /// The C# element type a <c>Some(x)</c> in an <c>Option</c> slot is
+    /// pinned to: a host-mapped scalar, or an alias whose chain ends in one.
+    /// Null where the value's own type is the right answer.
+    /// </summary>
+    private static string? OptionElementPin(TypeRef element)
+    {
+        if (element.TypeArgs.Count > 0)
+            return null;
+        if (CommonEmitter.MapType(element.Name) != element.Name)
+            return CommonEmitter.ResolveType(element);
+        if (_typeAnalysis?.BindType(element) is { } bound
+            && _typeAnalysis.ResolveBaseType(bound) is { AliasHops: > 0 } resolved
+            && CommonEmitter.MapType(resolved.Base.Type.Name) != resolved.Base.Type.Name)
+        {
+            return CommonEmitter.ResolveBoundType(bound, BoundTypeNamespace);
+        }
+        return null;
+    }
+
     private static Analysis.BoundType? SourceTypeOf(AstNode value)
     {
         if (_expressionTypes is not { } expressionTypes)
@@ -1582,15 +1602,14 @@ public static class ExpressionEmitter
         // for an integer literal is `int` — not the `long`/`decimal` the
         // declared target carries. A boxed Option<int> never equals an
         // Option<long>, so pin the element type — but only for scalar
-        // elements: user types infer correctly from the value, and trait
-        // names would need the EmitContext interface renaming this method
-        // does not have.
+        // elements and aliases over one (#970): user types infer correctly
+        // from the value, and trait names would need the EmitContext
+        // interface renaming this method does not have.
         if (value is SomeExpr someValue
             && targetType is { Name: "Option", TypeArgs.Count: 1 }
-            && targetType.TypeArgs[0] is { TypeArgs.Count: 0 } scalarElement
-            && CommonEmitter.MapType(scalarElement.Name) != scalarElement.Name)
+            && OptionElementPin(targetType.TypeArgs[0]) is { } element)
         {
-            return $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveType(scalarElement)}>({EmitCoerced(someValue.Value, scalarElement)})";
+            return $"{EmittedTypeNames.Option}.Some<{element}>({EmitCoerced(someValue.Value, targetType.TypeArgs[0])})";
         }
         // The one spelling of a `Bytes` literal: a list of byte values in a
         // Bytes slot (language reference §10.1). The array the construction
@@ -2307,8 +2326,8 @@ public static class ExpressionEmitter
 
     private static string EmitBinary(BinaryExpr bin)
     {
-        var left = EmitOperand(bin.Left);
-        var right = EmitOperand(bin.Right);
+        var left = EmitOperand(bin.Left, bin.Right);
+        var right = EmitOperand(bin.Right, bin.Left);
         var op = CommonEmitter.MapOperator(bin.Operator);
         // C# has no `==` for an unconstrained type parameter (#738). The
         // helper applies declared equality, and C# infers the operand type
@@ -2347,11 +2366,27 @@ public static class ExpressionEmitter
     /// An operand, with a target-typed literal lowered to the scalar it
     /// denotes (#794, #789). The map holds only the literals the binder typed
     /// positively, so every other operand takes the ordinary path.
+    /// <para>
+    /// A <c>Some(&lt;literal&gt;)</c> operand is coerced to
+    /// <paramref name="other"/>'s declared type (#970), the slot path every
+    /// other <c>Option</c> position takes. <c>Option.Some(0)</c> infers
+    /// <c>Option&lt;int&gt;</c>, and no <c>Option&lt;T&gt;</c> converts to
+    /// another, so the envelope is pinned, not only the payload.
+    /// </para>
     /// </summary>
-    private static string EmitOperand(AstNode operand)
+    private static string EmitOperand(AstNode operand, AstNode? other = null)
     {
         if (_literalOperandTypes is not { } types)
             return Emit(operand);
+
+        if (operand is SomeExpr some
+            && PayloadLiteral(some) is { } payload
+            && types.TryGetValue(payload.Location, out var elementType))
+        {
+            if (other is not null && SourceTypeOf(other) is { } target)
+                return EmitCoerced(operand, target);
+            return $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveTypeName(elementType)}>({EmitOperand(some.Value)})";
+        }
 
         // A target-typed bare numeric/string literal.
         if (operand is LiteralExpr literal
@@ -2363,7 +2398,7 @@ public static class ExpressionEmitter
                 return scalar;
             }
 
-            if (literal.Kind is LiteralKind.Integer or LiteralKind.Decimal
+            if (literal.Kind is LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.HexByte
                 && Analysis.ScalarSlotFit.IsNumeric(trulicType))
             {
                 return EmitNumericLiteralForTarget(trulicType, literal);
@@ -2382,6 +2417,13 @@ public static class ExpressionEmitter
         return Emit(operand);
     }
 
+    private static LiteralExpr? PayloadLiteral(SomeExpr some) => some.Value switch
+    {
+        LiteralExpr literal => literal,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr negated } => negated,
+        _ => null,
+    };
+
     /// <summary>
     /// A numeric literal the binder target-typed to a numeric scalar. A
     /// <c>Decimal</c> target needs the <c>m</c> suffix so
@@ -2390,6 +2432,7 @@ public static class ExpressionEmitter
     /// </summary>
     private static string EmitNumericLiteralForTarget(string trulicType, LiteralExpr lit) =>
         string.Equals(trulicType, "Decimal", System.StringComparison.Ordinal)
+        && lit.Kind != LiteralKind.HexByte
             ? lit.RawValue + "m"
             : EmitLiteral(lit);
 

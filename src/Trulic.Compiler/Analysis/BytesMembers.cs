@@ -55,6 +55,11 @@ public static class BytesMembers
         /// counts bytes, so the slot is an <c>Integer</c>; the narrowing rule
         /// reads it and states what a wider number does to it.</summary>
         public string? Parameter => Arity == 1 ? "Integer" : null;
+
+        /// <summary>The result as a type reference. <c>get</c> gives an
+        /// <c>Option&lt;Byte&gt;</c>, a composition the name-keyed readers
+        /// decline, and the bound reader needs the whole shape (#970).</summary>
+        public TypeRef ResultType => Syntax.TrulicParser.ParseTypeRef(Result);
     }
 
     /// <summary>Where a member is spelled: the node's span. The emitter reads

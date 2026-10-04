@@ -932,7 +932,11 @@ over a `Decimal` states one amount against another and `n != 0` guards an
 `Int32` divisor. A whole number spells any numeric base and a fractional one
 spells only `Decimal`, so `count == 1.5` over an `Integer` is still refused. A
 text spells whatever a literal spelling names, which is why
-`d == "180.00:00:00"` over a `Duration` compares two windows.
+`d == "180.00:00:00"` over a `Duration` compares two windows. A `Some` payload
+is the same literal one envelope in: `o == Some(0)` over an `Option<Byte>`
+reads the `0` as the element, so it states one byte against another, and
+`o == Some(1.5)` over an `Option<Integer>` is refused as `Integer == Decimal`
+is. The element is the one the slot declares, through an alias.
 
 The rule answers only where both sides ARE a governed built-in scalar. An
 untyped operand, a shape, a union, a generic envelope, or a name with no ABI
