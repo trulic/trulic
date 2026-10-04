@@ -246,6 +246,28 @@ public static class TraitEqualityAnalyzer
                 return;
             }
 
+            case TableExpr tableExpr:
+            {
+                // A row binds its payload names as an arm does, one column
+                // at a time against that column's union, and the row result
+                // reads them.
+                var unions = tableExpr.InputVars
+                    .Select(input => ResolveTypeName(input, scope, table) is { } columnType
+                        ? table.ResolveType(columnType)?.Declaration as UnionDecl
+                        : null)
+                    .ToList();
+                foreach (var input in tableExpr.InputVars)
+                    Walk(input, scope, table, diagnostics);
+                foreach (var row in tableExpr.Rows)
+                {
+                    var rowScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
+                    for (var i = 0; i < row.Patterns.Count; i++)
+                        BindArmPattern(row.Patterns[i], i < unions.Count ? unions[i] : null, rowScope);
+                    Walk(row.Result, rowScope, table, diagnostics);
+                }
+                return;
+            }
+
             case BinaryExpr b when EqualityOperators.Contains(b.Operator):
             {
                 var trait = TraitOperand(b.Left, scope, table) ?? TraitOperand(b.Right, scope, table);

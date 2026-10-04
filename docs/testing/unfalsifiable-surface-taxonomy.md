@@ -227,6 +227,17 @@ was that its taint rule treated a construction and did not treat a `with`
 update. A rule that reaches a node kind and decides the wrong thing about it is
 outside this axis altogether.
 
+**A type test in a helper the rule never asks reads as a half-reached class.**
+Measured in the #690 triage: `OrderabilityAnalyzer` and `RejectionRowAnalyzer`
+"reach" `ExprStatement` only through `NumericNarrowingAnalyzer`'s constant
+test, and an analyzer that builds a `ModuleAnalysis` "reaches" the dotted-name
+kinds inside it. The crossing cannot tell such a row from a defect, so a row
+the triage reads as a PASS-THROUGH is not taken on trust:
+`CoLoweredKindConvergenceTests.EveryPassThroughExemption_StillReachesTheUnhandledSibling`
+writes the analyzer's violation inside the member it does not classify and
+requires the diagnostic. One row failed that test when it was first written, and
+it was a defect (#1118), not a pass-through.
+
 **An analyzer that CONSTRUCTS the partner kind emits no type test.** This is the
 mirror of the name-keyed dispatch above, arriving from the analyzer side, and it
 produced a row in the shipped baseline. Measured: `ComparisonOperatorAnalyzer`

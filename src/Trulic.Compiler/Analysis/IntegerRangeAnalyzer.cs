@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
@@ -52,6 +54,7 @@ public static class IntegerRangeAnalyzer
                 aliasBase[a.Name] = a.BaseType.Name;
 
         var diagnostics = new List<Diagnostic>();
+        var context = new Context(ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules), aliasBase);
 
         foreach (var decl in module.Declarations)
         {
@@ -62,21 +65,21 @@ public static class IntegerRangeAnalyzer
                     // `value` binding, typed as the alias's base.
                     var aliasScope = new Dictionary<string, string>(System.StringComparer.Ordinal)
                     {
-                        ["value"] = ResolveBase(alias.BaseType.Name, aliasBase),
+                        ["value"] = alias.BaseType.Name,
                     };
-                    WalkChecks(alias.Checks, aliasScope, diagnostics);
+                    WalkChecks(alias.Checks, aliasScope, context, diagnostics);
                     break;
                 case ShapeDecl shape:
-                    WalkChecks(shape.Checks, FieldScope(shape.Fields, aliasBase), diagnostics);
+                    WalkChecks(shape.Checks, FieldScope(shape.Fields), context, diagnostics);
                     break;
                 case EntityDecl entity:
-                    WalkChecks(entity.Checks, FieldScope(entity.Fields, aliasBase), diagnostics);
+                    WalkChecks(entity.Checks, FieldScope(entity.Fields), context, diagnostics);
                     break;
                 case FunctionDecl func:
                     var paramScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
                     foreach (var p in func.Params)
-                        paramScope[p.Name] = ResolveBase(p.Type.Name, aliasBase);
-                    WalkChecks(func.Checks, paramScope, diagnostics);
+                        paramScope[p.Name] = p.Type.Name;
+                    WalkChecks(func.Checks, paramScope, context, diagnostics);
                     break;
             }
         }
@@ -84,14 +87,16 @@ public static class IntegerRangeAnalyzer
         return diagnostics;
     }
 
-    private static Dictionary<string, string> FieldScope(
-        IReadOnlyList<FieldDecl> fields, IReadOnlyDictionary<string, string> aliasBase)
+    /// <summary>The binder's facts and the alias map one module's walk reads.</summary>
+    private sealed record Context(ModuleAnalysis Analysis, IReadOnlyDictionary<string, string> AliasBase);
+
+    private static Dictionary<string, string> FieldScope(IReadOnlyList<FieldDecl> fields)
     {
         // Defensive against duplicate field names (reported elsewhere); see the
         // alias-map note in Analyze.
         var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var f in fields)
-            scope[f.Name] = ResolveBase(f.Type.Name, aliasBase);
+            scope[f.Name] = f.Type.Name;
         return scope;
     }
 
@@ -122,79 +127,69 @@ public static class IntegerRangeAnalyzer
     private static void WalkChecks(
         IReadOnlyList<CheckClause> checks,
         IReadOnlyDictionary<string, string> scope,
+        Context context,
         List<Diagnostic> diagnostics)
     {
         // Thread the check's optional label (#210) so a diagnostic about a
         // labelled check names it (`check 'within-cap' …`) rather than pointing
         // only at a line.
         foreach (var check in checks)
-            Walk(check.Condition, scope, diagnostics, check.Label);
+            Walk(check.Condition, scope, context, diagnostics, check.Label);
     }
 
     private static void Walk(
-        AstNode? node, IReadOnlyDictionary<string, string> scope, List<Diagnostic> diagnostics, string? label)
+        AstNode? node, IReadOnlyDictionary<string, string> scope, Context context,
+        List<Diagnostic> diagnostics, string? label)
     {
-        switch (node)
-        {
-            case null:
-                return;
-            case BinaryExpr b:
-                if (IsComparison(b.Operator))
-                    CheckComparison(b, scope, diagnostics, label);
-                // A comparison's operands are still walked so a nested
-                // comparison (rare, but `&&`/`||` chains are common) is covered.
-                Walk(b.Left, scope, diagnostics, label);
-                Walk(b.Right, scope, diagnostics, label);
-                return;
-            case UnaryExpr u:
-                Walk(u.Operand, scope, diagnostics, label);
-                return;
-            case IfExpr ife:
-                Walk(ife.Condition, scope, diagnostics, label);
-                Walk(ife.ThenBranch, scope, diagnostics, label);
-                Walk(ife.ElseBranch, scope, diagnostics, label);
-                return;
-            default:
-                // Any other expression form a check condition may contain
-                // (match arms/guards, calls, indexing, list/table, with, …)
-                // is traversed generically so a nested comparison is not
-                // silently skipped.
-                foreach (var child in AstWalk.Children(node))
-                    Walk(child, scope, diagnostics, label);
-                return;
-        }
+        if (node is null) return;
+        if (node is BinaryExpr b && IsComparison(b.Operator))
+            CheckComparison(b, scope, context, diagnostics, label);
+        // Every child is walked, so a comparison nested in an `&&` chain, a
+        // call, a match arm, an `if` or a table is not skipped.
+        foreach (var child in AstWalk.Children(node))
+            Walk(child, scope, context, diagnostics, label);
     }
 
     private static bool IsComparison(string op) =>
         op is ">" or ">=" or "<" or "<=" or "==" or "!=";
 
     private static void CheckComparison(
-        BinaryExpr b, IReadOnlyDictionary<string, string> scope, List<Diagnostic> diagnostics, string? label)
+        BinaryExpr b, IReadOnlyDictionary<string, string> scope, Context context,
+        List<Diagnostic> diagnostics, string? label)
     {
-        // Recognise `name OP literal` or `literal OP name`, normalising so the
+        // Recognise `operand OP literal` or `literal OP operand`, normalising so the
         // bounded-integer operand is on the left.
-        if (TryOperand(b.Left, scope, out var name, out var typeName) && IsIntegerLiteral(b.Right, out var lit))
+        if (TryOperand(b.Left, scope, context, out var name, out var typeName) && IsIntegerLiteral(b.Right, out var lit))
         {
             Evaluate(name, typeName, b.Operator, lit, b, diagnostics, label);
         }
-        else if (TryOperand(b.Right, scope, out name, out typeName) && IsIntegerLiteral(b.Left, out lit))
+        else if (TryOperand(b.Right, scope, context, out name, out typeName) && IsIntegerLiteral(b.Left, out lit))
         {
             Evaluate(name, typeName, Mirror(b.Operator), lit, b, diagnostics, label);
         }
     }
 
+    /// <summary>
+    /// A bounded-integer operand: any expression the binder types, through its
+    /// alias chain, to <c>Integer</c>, <c>Int64</c> or <c>Int32</c>. A bare name, a
+    /// dotted field path (<c>Inner.Count</c>) and a member access
+    /// (<c>o.Count</c>) are one question to <see cref="ExpressionTypes.ResolveDeclaredType"/>.
+    /// </summary>
     private static bool TryOperand(
-        AstNode node, IReadOnlyDictionary<string, string> scope, out string name, out string typeName)
+        AstNode node, IReadOnlyDictionary<string, string> scope, Context context,
+        out string name, out string typeName)
     {
         name = "";
         typeName = "";
-        if (node is IdentifierExpr id && scope.TryGetValue(id.Name, out var t) && IsBoundedInteger(t))
-        {
-            name = id.Name;
-            typeName = t;
-            return true;
-        }
-        return false;
+        if (node is LiteralExpr or UnaryExpr) return false;
+        var operand = ExpressionTypes.PeelValueAccess(node, scope, context.Analysis);
+        if (ExpressionTypes.ResolveDeclaredType(operand, scope, context.Analysis) is not { } declared)
+            return false;
+        var resolved = ResolveBase(declared, context.AliasBase);
+        if (!IsBoundedInteger(resolved)) return false;
+        name = TrulicExpressionFormatter.Format(operand);
+        typeName = resolved;
+        return true;
     }
 
     private static bool IsIntegerLiteral(AstNode node, out BigInteger value)

@@ -135,6 +135,72 @@ shape Counter {
         Assert.Single(d);
     }
 
+    // A field PATH is the same bounded-integer operand as a bare field. The
+    // parser spells `Inner.Count` as a dotted name and `o.Count` as a member
+    // access; the binder types both, so neither spelling escapes the rule.
+    [Theory]
+    [InlineData("Inner.Count < 2147483648")]
+    [InlineData("Inner.Qty > 2147483647")]
+    public void Flags_FieldPathComparison_InAShapeCheck(string condition)
+    {
+        var d = Analyze($@"
+module T
+type Small: Int32
+shape Inner {{
+  Count: Int32
+  Qty: Small
+}}
+shape Outer {{
+  Inner: Inner
+  check {condition} rejects E(""x"")
+}}
+");
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
+        Assert.Contains("Int32", hit.Message);
+        Assert.Contains(condition.Split(' ')[0], hit.Message);
+    }
+
+    [Fact]
+    public void Flags_MemberAccessPathComparison_InAFunctionCheck()
+    {
+        var d = Analyze(@"
+module T
+shape Inner {
+  Count: Int32
+}
+pure F(o: Inner): Int32
+  check o.Count > 2147483647 rejects E(""x"")
+{ return o.Count; }
+");
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
+        Assert.Contains("o.Count", hit.Message);
+    }
+
+    // The silence side of the path rule: an in-range bound, a Decimal field,
+    // and a path the binder cannot type all stay silent.
+    [Theory]
+    [InlineData("Inner.Count < 2147483647")]
+    [InlineData("Inner.Amount < 99999999999999999999999999")]
+    [InlineData("Missing.Count < 2147483648")]
+    [InlineData("Inner.Nope < 2147483648")]
+    public void DoesNotFlag_FieldPath_ThatCanHold_OrDoesNotType(string condition)
+    {
+        var d = Analyze($@"
+module T
+shape Inner {{
+  Count: Int32
+  Amount: Decimal
+}}
+shape Outer {{
+  Inner: Inner
+  check {condition} rejects E(""x"")
+}}
+");
+        Assert.Empty(d);
+    }
+
     [Fact]
     public void Flags_ComparisonNestedInCall()
     {

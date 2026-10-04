@@ -109,16 +109,18 @@ public static class GuardCapabilityAnalyzer
             : char.ToLowerInvariant(capability[0]) + capability.Substring(1);
 
     /// <summary>
-    /// Every identifier reference to a capability within a guard expression.
-    /// <c>Moment</c> and <c>Moment.foo</c> both surface as an
-    /// <see cref="IdentifierExpr"/> node (member access / call wrap it), so
-    /// walking for the identifier catches direct reads and any access on it.
+    /// Every reference to a capability within a guard expression. The read is
+    /// the HEAD of a reference: <c>Moment</c> alone, <c>Moment.in(zone)</c>
+    /// over an identifier, and <c>CauseId.text</c>, which the parser spells as
+    /// one dotted name. <see cref="Binding.FreeIdentifiers.HeadReferences"/>
+    /// answers all three.
     /// </summary>
-    private static IEnumerable<IdentifierExpr> CapabilityAccesses(AstNode guard, HashSet<string> capSet)
+    private static IEnumerable<(string Name, SourceLocation Location)> CapabilityAccesses(
+        AstNode guard, HashSet<string> capSet)
     {
-        foreach (var node in Descendants(guard))
-            if (node is IdentifierExpr id && capSet.Contains(id.Name))
-                yield return id;
+        foreach (var (head, site) in Binding.FreeIdentifiers.HeadReferences(guard))
+            if (capSet.Contains(head))
+                yield return (head, site.Location);
     }
 
     private static IEnumerable<AstNode> Descendants(AstNode node)

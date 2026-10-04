@@ -682,6 +682,59 @@ public class TraitConformanceIssue397Tests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
     }
 
+    // A decision-table row binds its payload names exactly as a match arm does
+    // (BoundSites threads both), and the emitter lowers both through one case.
+    // So a trait-typed row binding is flagged, and a row binding of another
+    // type shadows an outer trait-typed name of the same spelling.
+    [Fact]
+    public void EqualityOnTraitTypedTableRowBinding_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            union Box {
+              Empty
+              Holds(Value: Auditable)
+            }
+            pure F(box: Box): Boolean {
+              return table (box) {
+                (Box.Holds(x)) => x == x
+                (_) => false
+              };
+            }
+            """);
+
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(11, diag.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("Holds(Value: Integer)", "x: Auditable")]
+    [InlineData("Holds(Value: Integer)", "y: Integer")]
+    public void EqualityOnNonTraitTableRowBinding_NotFlagged(string variant, string parameter)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            union Box {
+              Empty
+              {{variant}}
+            }
+            pure F(box: Box, {{parameter}}): Boolean {
+              return table (box) {
+                (Box.Holds(x)) => x == x
+                (_) => false
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
     // A `check`'s rejection payload is emitted by FunctionEmitter, so trait `==`
     // in the rejects expression (not just the condition) must be flagged.
     [Fact]
