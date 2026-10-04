@@ -190,6 +190,10 @@ public static class ForeignVariantPatternAnalyzer
         {
             case MatchExpr match:
             {
+                foreach (var arm in match.Arms)
+                    CheckValuePaths(
+                        arm.Pattern, match.Subject, site, analysis, symbols, moduleLookup,
+                        consumingModule, Site.MatchArm, diagnostics);
                 var union = SubjectUnionOf(
                     match.Subject, site.Scope, site.Types, site.BoundTypes,
                     analysis, symbols, moduleLookup, consumingModule, injectionScope);
@@ -226,6 +230,10 @@ public static class ForeignVariantPatternAnalyzer
                 {
                     var width = Math.Min(row.Patterns.Count, columns.Count);
                     for (var col = 0; col < width; col++)
+                        CheckValuePaths(
+                            row.Patterns[col], columns[col].Subject, site, analysis, symbols,
+                            moduleLookup, consumingModule, Site.TableRow, diagnostics);
+                    for (var col = 0; col < width; col++)
                         if (columns[col].Union is { } union)
                             CheckPattern(
                                 row.Patterns[col], union,
@@ -235,6 +243,94 @@ public static class ForeignVariantPatternAnalyzer
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// Refuse a qualified name at a pattern position whose subject has no
+    /// variants (TRULIC2131). The positions and their types are
+    /// <see cref="PatternSlots{TSubject}"/>'s: the subject itself, and each
+    /// payload a variant pattern destructures. A position is judged only where
+    /// its type is positively a built-in scalar or a declared shape or entity,
+    /// so an untyped subject, a type parameter and a generic type decline. A
+    /// comparison's operand is a value and not a pattern; this rule does not
+    /// read it.
+    /// </summary>
+    private static void CheckValuePaths(
+        AstNode pattern,
+        AstNode subjectExpr,
+        BoundSite site,
+        ModuleAnalysis analysis,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        string consumingModule,
+        Site where,
+        List<Diagnostic> diagnostics)
+    {
+        if (ExpressionTypes.ResolveDeclaredType(subjectExpr, site.Scope, analysis) is not { } declared)
+            return;
+        var resolver = new DeclaredTypeSubjects(symbols, moduleLookup, consumingModule);
+        if (resolver.Resolve(declared) is not { } subject)
+            return;
+
+        var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
+        PatternSlots<DeclaredTypeSubject>.Collect(
+            pattern, subject, describes: null, analysis, resolver,
+            new PatternScope(moduleLookup, consumingModule),
+            static node => node is QualifiedIdentifierExpr or BinaryExpr or LiteralExpr or IdentifierExpr,
+            slots);
+
+        foreach (var slot in slots)
+        {
+            if (slot.Node is not QualifiedIdentifierExpr path) continue;
+            if (slot.Subject?.Identity is not { HasVariants: false, TerminalTypeName: { } type }) continue;
+            var atTopLevel = ReferenceEquals(slot.Node, pattern);
+            if (RemedyFor(type, atTopLevel, symbols) is not { } remedy) continue;
+
+            var position = atTopLevel
+                ? $"the {(where == Site.MatchArm ? "match subject" : "table input")} "
+                  + $"'{TransitionAnalyzer.DescribeSubject(subjectExpr)}'"
+                : $"the pattern position '{slot.Describes}'";
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.QualifiedPatternOverNonUnion,
+                $"Pattern '{string.Join(".", path.Parts)}' is not a variant of {position}, whose type "
+                + $"'{type}' has no variants. A pattern over a value of type '{type}' is {remedy}; "
+                + "compare with a value in an `if` instead.",
+                DiagnosticSeverity.Error,
+                path.Location));
+        }
+    }
+
+    /// <summary>The patterns a value of <paramref name="typeName"/> takes, when
+    /// the type positively has no variants: a built-in scalar, whose literal and
+    /// comparison remedies are <c>MatchPatternPolicy.RemediesFor</c>'s, or a
+    /// shape or entity the module can see. A payload position also binds a
+    /// name; the top level of an arm does not. Null for every other type.</summary>
+    private static string? RemedyFor(string typeName, bool atTopLevel, SymbolTable symbols)
+    {
+        var forms = new List<string>();
+        if (!atTopLevel) forms.Add("a name that binds it");
+        if (SymbolTable.BuiltInTypeNames.Contains(typeName))
+        {
+            switch (MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(
+                MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(typeName)))
+            {
+                case MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison:
+                    forms.Add("a literal");
+                    forms.Add("a comparison");
+                    break;
+                case MatchPatternPolicy.LiteralRemedy.Variants.LiteralOnly:
+                    forms.Add("a literal");
+                    break;
+            }
+        }
+        else if (symbols.ResolveType(typeName)?.Declaration is not (ShapeDecl or EntityDecl))
+        {
+            return null;
+        }
+        forms.Add("`_`");
+        return forms.Count == 1
+            ? "only `_`"
+            : string.Join(", ", forms.Take(forms.Count - 1)) + " or " + forms[forms.Count - 1];
     }
 
     /// <summary>

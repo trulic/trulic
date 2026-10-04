@@ -1,0 +1,29 @@
+module Probe.App
+
+import Probe.Lib { Box, Make }
+
+rationale {
+  The alias Box is imported, and its base shape Holder is not. The resolver
+  cannot see the base of the alias, so TRULIC2131 does not know that the
+  subject has no variants. The host refuses the emitted pattern, because a
+  value path is not a constant of the alias type (CS0029).
+}
+
+shape Local {
+  Count: Integer
+
+  example Sample {
+    Count: 1
+  }
+}
+
+pure Classify(b: Box): Integer
+  verify "the sample" {
+    (Make()) == 1
+  }
+{
+  return match b {
+    Local.Sample.Count => 1
+    _ => 0
+  };
+}
