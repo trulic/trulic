@@ -496,6 +496,13 @@ public static class ForeignVariantPatternAnalyzer
                 declared, symbols, moduleLookup, consumingModule), null);
     }
 
+    /// <summary>Whether a call is a member call: its target is a member access,
+    /// or a dotted name whose head is a value.</summary>
+    private static bool IsMemberCall(AstNode subject, IReadOnlyDictionary<string, string> scope) =>
+        subject is CallExpr { Target: MemberAccessExpr }
+        || subject is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path }
+            && scope.ContainsKey(path.Parts[0]);
+
     /// <summary>
     /// Whether a match subject may be a call that rejects. Its arms can then name
     /// the rejection kinds, which #860 means to be legal, while the binder types the
@@ -515,22 +522,17 @@ public static class ForeignVariantPatternAnalyzer
     {
         if (subject is not CallExpr call)
             return false;
-        switch (call.Target)
+        if (IsMemberCall(call, scope))
+            return conversions.ContainsKey(call);
+        var (qualifier, name) = call.Target switch
         {
-            case IdentifierExpr id:
-                return FunctionMayReject(null, id.Name);
-            // A dotted name is a member path exactly when its head is a value.
-            case QualifiedIdentifierExpr { Parts.Count: >= 2 } path when !scope.ContainsKey(path.Parts[0]):
-                return FunctionMayReject(
-                    string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.Parts[path.Parts.Count - 1]);
-            case QualifiedIdentifierExpr or MemberAccessExpr:
-                return conversions.ContainsKey(call);
-            default:
-                return true;
-        }
-
-        bool FunctionMayReject(string? qualifier, string name) =>
-            RejectionSites.ResolveCallee(qualifier, name, symbols, functions) is not { } callee
+            IdentifierExpr id => (null, id.Name),
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path =>
+                (string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.Parts[path.Parts.Count - 1]),
+            _ => ((string?)null, (string?)null),
+        };
+        return name is null
+            || RejectionSites.ResolveCallee(qualifier, name, symbols, functions) is not { } callee
             || ExternContracts.GetEffectiveRejects(callee) is not null;
     }
 

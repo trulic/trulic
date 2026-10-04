@@ -85,7 +85,8 @@ public class BareIdentifierPatternHeadE2ETests
     [AxisWithNoOwner(
         "the binder routes a subject types through other than a parameter: a let, a member "
         + "path, a call that cannot reject (a function, a UFCS call, an intrinsic member and a "
-        + "temporal member), a temporal member that rejects, a lambda parameter and an arm "
+        + "temporal member), a temporal member that rejects, an intrinsic call the binder does "
+        + "not type, a lambda parameter and an arm "
         + "payload binding. A table column is a name, so only the let and the payload binding "
         + "reach a column")]
     public enum SubjectRoute
@@ -95,6 +96,7 @@ public class BareIdentifierPatternHeadE2ETests
         TotalCall,
         UfcsCall,
         IntrinsicMemberCall,
+        UntypedIntrinsicCall,
         TotalTemporalMemberCall,
         RejectingTemporalMemberCall,
         LambdaParameter,
@@ -251,7 +253,7 @@ public class BareIdentifierPatternHeadE2ETests
     {
         Assert.Equal(13 * 2, SilenceCells().Count);
         Assert.Equal(15 * 3 * 2, RefusalCells().Count);
-        Assert.Equal(11, RouteCells().Count);
+        Assert.Equal(12, RouteCells().Count);
     }
 
     // -----------------------------------------------------------------------
@@ -335,8 +337,10 @@ public class BareIdentifierPatternHeadE2ETests
 
     /// <summary>
     /// The subject routes other than a parameter. The binder types every one,
-    /// so each is refused at the name, except a member call that rejects: its
-    /// arms may name the rejection kinds (#860), so the rule declines.
+    /// so each is refused at the name, with two exceptions that decline. A member
+    /// call that rejects may have arms that name the rejection kinds (#860). The
+    /// binder gives an intrinsic call such as <c>[s.Width].length()</c> no type
+    /// (<c>probes/1113-a-bare-name-over-an-untyped-intrinsic-call</c>).
     /// </summary>
     [Theory]
     [MemberData(nameof(RouteCells))]
@@ -351,6 +355,7 @@ public class BareIdentifierPatternHeadE2ETests
             SubjectRoute.TotalCall => (Over("Twice(s.Width)"), "Twice(s.Width)", "match subject", PatternSite.Match),
             SubjectRoute.UfcsCall => (Over("s.Width.Twice()"), "Twice(s.Width)", "match subject", PatternSite.Match),
             SubjectRoute.IntrinsicMemberCall => (Over("[s.Width].count(x => x > 0)"), "[s.Width].count(x => x > 0)", "match subject", PatternSite.Match),
+            SubjectRoute.UntypedIntrinsicCall => (Over("[s.Width].length()"), "[s.Width].length()", "match subject", PatternSite.Match),
             SubjectRoute.TotalTemporalMemberCall => (Over("day.plusClamping(span)"), "day.plusClamping(span)", "match subject", PatternSite.Match),
             SubjectRoute.RejectingTemporalMemberCall => (Over("day.plus(span)"), "", "match subject", PatternSite.Match),
             SubjectRoute.LambdaParameter => (
@@ -409,7 +414,7 @@ public class BareIdentifierPatternHeadE2ETests
             """;
 
         var diagnostics = Analyze([app]);
-        if (route == SubjectRoute.RejectingTemporalMemberCall)
+        if (route is SubjectRoute.RejectingTemporalMemberCall or SubjectRoute.UntypedIntrinsicCall)
         {
             Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UnknownVariantPattern);
             return;
