@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A qualified name in a pattern over a subject that has no variants is
 /// refused (#1080, TRULIC2131). A C# <c>switch</c> pattern takes a constant,
 /// and a Trulic qualified name there is a value or a variant of another union,
-/// so the host refused every such program: CS0150 for a value path, CS1061 for
+/// so the host refused every such program: CS9135 for a value path, CS1061 for
 /// one with an intrinsic segment, CS0029 for a variant.
 /// <para>
 /// Three axes: the subject type, derived from the built-in type table plus a
