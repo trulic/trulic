@@ -340,7 +340,7 @@ public class BareIdentifierPatternHeadE2ETests
     /// so each is refused at the name, with two exceptions that decline. A member
     /// call that rejects may have arms that name the rejection kinds (#860). The
     /// binder gives an intrinsic call such as <c>[s.Width].length()</c> no type
-    /// (<c>probes/1113-a-bare-name-over-an-untyped-intrinsic-call</c>).
+    /// (<c>probes/1109-a-bare-name-over-an-untyped-intrinsic-call</c>).
     /// </summary>
     [Theory]
     [MemberData(nameof(RouteCells))]

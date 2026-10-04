@@ -24,8 +24,8 @@
 1092-staged-list-expectation
 1103-a-member-on-a-map-entry-result
 1103-a-member-on-a-string-callback-element
-1113-a-bare-name-over-a-let-from-a-rejecting-call
-1113-a-bare-name-over-an-untyped-intrinsic-call
+1109-a-bare-name-over-a-let-from-a-rejecting-call
+1109-a-bare-name-over-an-untyped-intrinsic-call
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

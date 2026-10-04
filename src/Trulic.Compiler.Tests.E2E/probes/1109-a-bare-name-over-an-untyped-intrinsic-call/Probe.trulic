@@ -4,7 +4,7 @@ module Probe.BareNameOverAnUntypedIntrinsicCall
 // only where the binder types the subject. The binder owns the result of an
 // intrinsic call and gives `s.length()` no type, while it types `s.length` as
 // `Integer`. So the rule declines here, and the arm reaches the host as a
-// constant pattern naming nothing (CS0103). PR #1113 found this route.
+// constant pattern naming nothing (CS0103). PR #1113 found this route; the binder owns the gap (#1109).
 
 pure Pick(s: String): Integer
   verify "the wildcard" {

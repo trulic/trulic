@@ -3179,7 +3179,7 @@ pure Route(x: Integer, y: Integer): Integer {
     /// <summary>
     /// The analysis-clean route to a bare name over a column: a <c>let</c> bound
     /// from a rejecting call stays untyped, so TRULIC2100 declines
-    /// (<c>probes/1113-a-bare-name-over-a-let-from-a-rejecting-call</c>). The host
+    /// (<c>probes/1109-a-bare-name-over-a-let-from-a-rejecting-call</c>). The host
     /// refuses the program, and the table claim is Refused, never Verified. The
     /// base gave the same answer, so this pins the outcome, not the catch-all.
     /// </summary>
