@@ -167,7 +167,7 @@ public class ScalarSlotFitTests
     /// at an <c>Int32</c> slot and the host refuses them: <c>count</c> and
     /// <c>sum</c> over a <c>String</c> or a <c>Map</c>. The binder reads those
     /// receivers through a <c>List</c> contract, and their element has no Trulic
-    /// type (#1098). Each entry names its probe.
+    /// type (#1103). Each entry names its probe.
     /// </summary>
     private static readonly Dictionary<string, string> IntegerResultSlotKnownRed = new(StringComparer.Ordinal)
     {
