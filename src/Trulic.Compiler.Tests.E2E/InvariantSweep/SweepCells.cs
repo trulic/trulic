@@ -180,6 +180,11 @@ internal static class SweepCells
             tag RuntimeMarker
             shape RuntimeMarked { @RuntimeMarker Value: Integer }
             """,
+        "TrulicSequence" => """
+            pure First(value: String): String
+              verify "takes one code point" { ("ab") == "a" }
+            { return value.take(1); }
+            """,
         "TrulicText" => """
             pure Render(value: Integer): String
               verify "renders" { (1) == "1" }

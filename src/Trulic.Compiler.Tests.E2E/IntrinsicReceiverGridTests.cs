@@ -105,9 +105,6 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "reduce")] = SequenceResult,
             [("String", "head")] = SequenceResult,
             [("String", "firstOrNone")] = SequenceResult,
-            [("String", "take")] = SequenceResult,
-            [("String", "drop")] = SequenceResult,
-            [("String", "reverse")] = SequenceResult,
             [("String", "min")] = SequenceResult,
             [("String", "max")] = SequenceResult,
             [("Map", "map")] = SequenceResult,
@@ -123,7 +120,7 @@ public sealed class IntrinsicReceiverGridTests
             [("Map", "max")] = SequenceResult,
         };
 
-    /// <summary>The reason eighteen cells share: the member binds and runs over
+    /// <summary>The reason nineteen cells share: the member binds and runs over
     /// the host's own sequence, and what it gives back — a sequence of code
     /// units or of entries — is a value no Trulic type names, so it can be bound
     /// and passed on and not declared. §3.12 says so beside the table.</summary>
@@ -154,9 +151,9 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "every")] = ("Boolean", "r.every(c => true)"),
             [("String", "head")] = (Unslotted, "r.head"),
             [("String", "firstOrNone")] = (Unslotted, "r.firstOrNone"),
-            [("String", "take")] = (Unslotted, "r.take(1)"),
-            [("String", "drop")] = (Unslotted, "r.drop(1)"),
-            [("String", "reverse")] = (Unslotted, "r.reverse"),
+            [("String", "take")] = ("String", "r.take(1)"),
+            [("String", "drop")] = ("String", "r.drop(1)"),
+            [("String", "reverse")] = ("String", "r.reverse"),
             [("String", "sum")] = ("Integer", "r.sum(c => 1)"),
             [("String", "count")] = ("Integer", "r.count(c => true)"),
             [("String", "min")] = (Unslotted, "r.min(c => 1)"),
@@ -292,6 +289,142 @@ public sealed class IntrinsicReceiverGridTests
             d => d.Severity == DiagnosticSeverity.Error
                  && d.Code != DiagnosticCodes.MissingHappyPathVerification);
         CompileOrFail(module, $"`{apply}` on a `{kind}` does not compile");
+    }
+
+    /// <summary>
+    /// Every intrinsic whose result is an <c>Integer</c>, each as a receiver
+    /// type, the member's spelling, and the type of a second operand where it
+    /// takes one: every carried collection or string cell whose declared slot
+    /// is an <c>Integer</c>, and the <c>Integer</c> rows of
+    /// <see cref="BytesMembers"/> and <see cref="TemporalMembers"/>.
+    /// <see cref="TheIntegerResults_IncludeEveryCellTheBinderTypesAsAnInteger"/>
+    /// holds the carried half to the binder.
+    /// </summary>
+    internal static IReadOnlyList<(string Cell, string Receiver, string Apply, string Other)> IntegerResults() =>
+    [
+        .. Carried.Keys
+            .Where(cell => Carried[cell].Result == "Integer")
+            .Select(cell => ($"{cell.Kind}.{cell.Member}", Declared[cell.Kind], Carried[cell].Apply, "Duration")),
+        .. BytesMembers.Names
+            .Select(BytesMembers.Of)
+            .Where(member => member is { Result: "Integer" })
+            .Select(member => member!.Value)
+            .Select(member => ($"Bytes.{member.Name}", "Bytes",
+                member.Arity == 0 ? $"r.{member.Name}" : $"r.{member.Name}(1)", "Duration")),
+        .. TemporalMembers.All
+            .Where(member => member.Result == "Integer")
+            .Select(member => ($"{member.Receiver}.{member.Name}", member.Receiver,
+                member.Arity == 0 ? $"r.{member.Name}" : $"r.{member.Name}(other)",
+                member.Argument ?? "Duration")),
+    ];
+
+    /// <summary>Whether the binder types a carried cell's application as an
+    /// <c>Integer</c>, asked of the return value of a function over that
+    /// receiver.</summary>
+    private static bool BinderSaysInteger((string Kind, string Member) cell)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Probe.IntegerResultType
+
+            pure F(r: {{Declared[cell.Kind]}}, dur: Duration): Integer {
+              return {{Carried[cell].Apply}};
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var function = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single();
+        var returned = (Trulic.Compiler.Ast.ReturnStatement)function.Body!.Statements[^1];
+        var types = function.Params.ToDictionary(p => p.Name, p => p.Type);
+        var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+        var bound = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
+        var result = Trulic.Compiler.Analysis.Binding.ExpressionTypes.ResolveBoundType(
+            returned.Value, scope, types, bound, analysis);
+        return result?.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" };
+    }
+
+    public static TheoryData<string> IntegerResultCells()
+    {
+        var data = new TheoryData<string>();
+        foreach (var (cell, _, _, _) in IntegerResults()) data.Add(cell);
+        return data;
+    }
+
+    /// <summary>
+    /// An intrinsic whose result is an <c>Integer</c> lowers to the C# type of
+    /// <c>Integer</c>, a <c>long</c> (#1083). A slot declared <c>Integer</c>
+    /// cannot see an <c>int</c>, because C# widens it on assignment. A list a
+    /// lambda builds can: the host infers the element type from the lambda's
+    /// result, and a list of <c>int</c> is no <c>List&lt;Integer&gt;</c>
+    /// (CS0029).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(IntegerResultCells))]
+    public void AnIntegerResult_LowersToTheCSharpTypeOfInteger(string cell)
+    {
+        var (_, receiver, apply, other) = IntegerResults().Single(entry => entry.Cell == cell);
+        var module = TrulicParser.Parse($$"""
+            module Probe.IntegerResultLowering
+
+            pure F(xs: List<{{receiver}}>, dur: Duration, other: {{other}}): List<Integer> {
+              return xs.map(r => {{apply}});
+            }
+            """);
+
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error
+                 && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        if (IntegerResultKnownRed.TryGetValue(cell, out var known))
+        {
+            var host = string.Join(" ", HostRefusals(module));
+            Assert.True(host == known.Host,
+                $"`{apply}` over a `{receiver}` is known red ({known.Probe}) with [{known.Host}] and now "
+                + $"gives [{host}]. Move the entry.");
+            return;
+        }
+        CompileOrFail(module, $"`{apply}` over a `{receiver}` in a lambda does not build a `List<Integer>`");
+    }
+
+    /// <summary>
+    /// The integer-result cells whose C# the host still refuses, each with the
+    /// probe that records it and its exact host errors. A fold over a
+    /// <c>String</c> or a <c>Map</c> accumulates at the seed literal's
+    /// <c>int</c>: the binder gives those receivers no element type, so no
+    /// width reaches the seed.
+    /// </summary>
+    private static readonly Dictionary<string, (string Host, string Probe)> IntegerResultKnownRed = new()
+    {
+        ["String.fold"] = ("CS0029", "1036-a-fold-over-a-string-accumulates-at-int"),
+        ["Map.fold"] = ("CS0029", "1036-a-fold-over-a-string-accumulates-at-int"),
+    };
+
+    [Fact]
+    public void EveryIntegerResultKnownRedEntry_IsACellWithAProbe()
+    {
+        var cells = IntegerResults().Select(entry => entry.Cell).ToHashSet(StringComparer.Ordinal);
+        var probes = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes");
+        Assert.All(IntegerResultKnownRed, entry =>
+        {
+            Assert.Contains(entry.Key, cells);
+            Assert.True(Directory.Exists(Path.Combine(probes, entry.Value.Probe)),
+                $"{entry.Key} cites probes/{entry.Value.Probe}, which does not exist.");
+        });
+    }
+
+    /// <summary>
+    /// Every carried cell the binder types as an <c>Integer</c> is in the
+    /// population, so a member the signature tables give an <c>Integer</c>
+    /// result cannot leave the theory by a slot written otherwise. The binder
+    /// types fewer cells than the slots name: a sequence member over a
+    /// <c>String</c> or a <c>Map</c> reads a <c>List</c> receiver contract.
+    /// The exact count holds the population.
+    /// </summary>
+    [Fact]
+    public void TheIntegerResults_IncludeEveryCellTheBinderTypesAsAnInteger()
+    {
+        var population = IntegerResults().Select(entry => entry.Cell).ToHashSet(StringComparer.Ordinal);
+        foreach (var cell in Carried.Keys.Where(BinderSaysInteger))
+            Assert.Contains($"{cell.Kind}.{cell.Member}", population);
+        Assert.Equal(23, IntegerResults().Count);
     }
 
     /// <summary>
@@ -887,7 +1020,7 @@ public sealed class IntrinsicReceiverGridTests
     /// <list type="bullet">
     /// <item><c>probes/1079-a-member-after-head-is-not-judged</c> — the shared
     /// binder gives the result of <c>head</c> and <c>firstOrNone</c>, and of
-    /// <c>reverse</c> over a <c>String</c> or a <c>Map</c>, no type. So the hop
+    /// <c>reverse</c> over a <c>Map</c>, no type. So the hop
     /// after one is judged by no rule, and a hop the result does not carry
     /// reaches the host.</item>
     /// <item><c>probes/1079-an-intrinsic-argument-of-the-wrong-type</c> — an
@@ -920,11 +1053,8 @@ public sealed class IntrinsicReceiverGridTests
                 Add(axis, kind, member, "then-call", "CS1503", UntypedResult);
             }
         }
-        foreach (var (axis, kind) in strings.Append(("path", "Map")))
-        {
-            Add(axis, kind, "reverse", "then-keys", "CS1061", UntypedResult);
-            Add(axis, kind, "reverse", "then-value", "CS1061", UntypedResult);
-        }
+        Add("path", "Map", "reverse", "then-keys", "CS1061", UntypedResult);
+        Add("path", "Map", "reverse", "then-value", "CS1061", UntypedResult);
 
         foreach (var (axis, kind) in strings)
             Add(axis, kind, "contains", "member", "CS1503", ArgumentType);

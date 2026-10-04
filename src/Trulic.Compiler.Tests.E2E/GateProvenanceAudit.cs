@@ -786,6 +786,9 @@ internal static class GateProvenanceAudit
             ["ForeignVariantValueE2ETests"] = new(
                 NoClaim, "",
                 "the corrected module and the offending one, for one diagnostic"),
+            ["FoldAccumulatorTests"] = new(
+                NoClaim, "",
+                "ten fixtures, each its own program run end to end: one per accumulator case the binder's fold rule distinguishes (seed kind, slot, element width, Decimal callback) and one refusal"),
             ["FormatterIdempotenceTests"] = new(
                 Derived, "Format_IsIdempotent",
                 "every module under examples/ and stdlib/, read from those directories",
