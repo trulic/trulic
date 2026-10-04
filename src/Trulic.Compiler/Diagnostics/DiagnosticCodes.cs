@@ -1700,6 +1700,14 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IntrinsicArgumentType = "TRULIC2132";
 
+    /// <summary>
+    /// A variant written without its union in a value position that gives no
+    /// single union, such as an un-annotated <c>let</c> or an <c>Integer</c>
+    /// position. The emitted C# would name nothing. Hard error, band-2
+    /// non-overridable: no severity knob gives the value a union.
+    /// </summary>
+    public const string BareVariantValueWithoutUnion = "TRULIC2133";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

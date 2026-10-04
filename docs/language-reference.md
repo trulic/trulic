@@ -1845,6 +1845,63 @@ How a variant is constructed follows from its payload **arity**:
 - The same arity rule governs **patterns**: destructuring a multi-field variant in
   `match` binds by field name, closing the mirror-image swap bug.
 
+**A bare variant takes its union from the slot it fills.** A variant written
+without its union (`Pending`, `InvalidZipCode("…")`,
+`TooManyItems { Count: n, Max: 10 }`) is a value wherever the position gives
+one union. The positions are the slots `TRULIC2099` reads (§4.7.6): a
+`return`, an annotated `let`, a field, a parameter, a variant payload, a
+transition `with` update, a verify input, an `example` field, a projection
+`init` field, and a value that flows to one of them through `match`, `if` or
+`table`, or as an element of a `List<T>` or a `Some(x)`. An intrinsic's
+argument is a slot where §3.12 gives its type (a list's element in `contains`),
+and a `fold` seed fills the position the fold's result fills. Two more positions
+take the union of the other side: an operand of `==` or `!=` whose other
+operand's declared type is a union, and the expected side of a verify row
+(`== value`, `is value`, `is { Field: value }`, a `rejects` payload). A `proof`
+or `conjecture` row reads the same slots in the scope its `forall` binds. The
+compiler writes the union in, so `return Nothing;` in a function that returns
+`Holder` is `return Holder.Nothing;`.
+
+```trulic emit
+module Docs.BareVariant
+
+union Holder {
+  Holds(Slot: Integer)
+  Nothing
+}
+
+pure Clear(h: Holder): Holder
+  verify "a holding value is cleared" {
+    (Holder.Holds(3)) == Nothing
+    (Nothing) == Nothing
+  }
+{
+  return match h {
+    Holds(_) => Nothing
+    _ => h
+  };
+}
+
+pure IsEmpty(h: Holder): Boolean
+  verify "only Nothing is empty" {
+    (Nothing) == true
+    (Holds(3)) == false
+  }
+{
+  return h == Nothing;
+}
+```
+
+A name bound at the position (a parameter, a `let`, a lambda parameter, an arm
+binding, a `forall` binding, or a subject member in an `is { … }` predicate) is
+that value, and a function, a transition entry or a type of the same name is
+that function, entry or type. A slot whose union does not declare the variant refuses it
+with `TRULIC2099`, as it refuses the qualified spelling. A position that gives
+no single union refuses it with `TRULIC2133` (error, non-overridable): an
+un-annotated `let`, a lambda body, an `Integer` position, a comparison with no
+union-typed operand, or a slot whose type is undetermined. The message names the
+unions that declare the variant; write the union qualifier.
+
 The named record form is legal at any arity, and construction
 (`{ Field: value }`), immutable update (`with { Field: value }`), and verification
 expectations (`is { Field: expectation }`, §6.3.1) share one
@@ -4133,9 +4190,9 @@ d with { S: Other.Active }   // TRULIC2099 — field S is Status-typed
 return Other.Draft;          // TRULIC2099 — the function returns Status
 ```
 
-A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return` (explicit, or any implicit return — a trailing expression of the body, of an `if`-statement branch, or of a statement-position `match` arm block), an annotated `let`, a construction field, a call argument against a union-typed parameter, a variant payload field (positional or named record), a transition arrow's own `with { … }` update, verification inputs (a function verify row's arguments, a transition verify row's entry arguments, and a projection verify row's event list — all spliced into typed calls by the verify manifest), an `example` block's fields, and a projection's `init` fields. A value that reaches the position through result flow — a `match` arm's result, an `if`-expression branch, or a `table` row's result — answers to the same rule as one placed directly, and so does an element of a typed container: the compiler coerces a list literal into its declared `List<T>` element type and `Some(x)` into its `Option<T>`, so `return [Other.Nix];` from a `List<Status>` function is refused exactly as `return Other.Nix;` is (nesting unwraps one level at a time). A verify row's *expectation* side (`is` / `==` against the result) is deliberately not covered: it lowers to equality and pattern helpers that compile regardless, so a foreign variant there is a failing row, not a build break. An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
+A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return` (explicit, or any implicit return — a trailing expression of the body, of an `if`-statement branch, or of a statement-position `match` arm block), an annotated `let`, a construction field, a call argument against a union-typed parameter, a variant payload field (positional or named record), a transition arrow's own `with { … }` update, verification inputs (a function verify row's arguments, a transition verify row's entry arguments, and a projection verify row's event list — all spliced into typed calls by the verify manifest), an `example` block's fields, and a projection's `init` fields. A value that reaches the position through result flow — a `match` arm's result, an `if`-expression branch, or a `table` row's result — answers to the same rule as one placed directly, and so does an element of a typed container: the compiler coerces a list literal into its declared `List<T>` element type and `Some(x)` into its `Option<T>`, so `return [Other.Nix];` from a `List<Status>` function is refused exactly as `return Other.Nix;` is (nesting unwraps one level at a time). A verify row's *expectation* side (`is` / `==` against the result) is deliberately not covered for a qualified variant: it lowers to equality and pattern helpers that compile regardless, so a foreign qualified variant there is a failing row, not a build break. An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
 
-Like its pattern twin it fires only where **both sides pin positively**. The target's declared type must resolve to a union — reached through type-alias chains (an alias renames the union, so it accepts exactly its variants), container element types, generic instantiation, and every segment of a field path. That resolution happens in the module that **declared** the type — a callee's parameter type means whatever *its* module's imports say it means — so a name a selective import hides is still read in the vocabulary it was written in, and a same-named declaration elsewhere in the analysis set is never a candidate. Two unions are the same union when they are the same declaration — declaring module **and** name — so a module's own `Status` is not a dependency's `Status` even where both spellings read alike; when a **symbol** is claimed by two visible declarations — a type, a called function, a module alias, a transition entry — the rule declines rather than choosing one, since the first-wins pick would otherwise make the verdict depend on declaration or import order. The value must be a union-qualified or alias-qualified variant reference whose qualifier resolves to a union declaring that variant. What stays undiagnosed, and still reaches the host compiler, is a bare variant name; a target whose type is not a union at all; a variant the named union does not declare; an un-annotated `let` (its type is inferred, not written); and a value whose own type would have to be inferred rather than read — a call result, an indexer read, an arbitrary computed expression. The rule never guesses, and a flow leaf rooted at a name an arm binder rebinds is refused judgement rather than typed.
+Like its pattern twin it fires only where **both sides pin positively**. The target's declared type must resolve to a union — reached through type-alias chains (an alias renames the union, so it accepts exactly its variants), container element types, generic instantiation, and every segment of a field path. That resolution happens in the module that **declared** the type — a callee's parameter type means whatever *its* module's imports say it means — so a name a selective import hides is still read in the vocabulary it was written in, and a same-named declaration elsewhere in the analysis set is never a candidate. Two unions are the same union when they are the same declaration — declaring module **and** name — so a module's own `Status` is not a dependency's `Status` even where both spellings read alike; when a **symbol** is claimed by two visible declarations — a type, a called function, a module alias, a transition entry — the rule declines rather than choosing one, since the first-wins pick would otherwise make the verdict depend on declaration or import order. The value is a union-qualified or alias-qualified variant reference whose qualifier resolves to a union declaring that variant, or a bare variant name, which takes the slot's union (§3.5.1) — so a bare name the slot's union does not declare is refused in the same words, and a bare name in an operand of `==` / `!=` or on a verify row's expected side answers to the union of the other side. What stays undiagnosed, and still reaches the host compiler, is a target whose type is not a union at all; a variant the named union does not declare; an un-annotated `let` (its type is inferred, not written); and a value whose own type would have to be inferred rather than read — a call result, an indexer read, an arbitrary computed expression. The rule never guesses, and a flow leaf rooted at a name an arm binder rebinds is refused judgement rather than typed.
 
 **Duplicate literal patterns.** Two arms whose `Decimal` or `String` literal patterns denote the same value — `1.0` and `1.00` (Decimal equality is value-based and scale-insignificant, §3.1.3), or two ordinally-equal strings (§3.1.2) — are the *same* pattern, so the later arm can never match. The emitted constant patterns would also collide in the host compiler, so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. Remove the duplicate arm, make the literals distinct, or guard the earlier arm if it was meant to be conditional. Guarded value-equal literals coexist (guards keep both reachable) and are exempt.
 

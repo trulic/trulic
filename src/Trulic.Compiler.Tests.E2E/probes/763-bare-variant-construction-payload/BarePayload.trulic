@@ -1,21 +1,10 @@
 module Probe.BarePayload
 
-// A BARE variant construction names no owner. Two unions may declare the same
-// variant name with different payload types, so the bare key is poisoned across
-// unions by design and the payload slot declines rather than guessing which
-// union was meant.
-//
-// This is an instance of #763 — every value sits in a position with a declared
-// type, and neither stage reliably asks what it is. Here the emitter never
-// resolves the bare name at all, the same family as its sub-issue #712.
-//
-// The decline is never a false positive. It is not free either: TRULIC2076
-// exists to uphold "if `compile check` passes, the emitted C# compiles", and a
-// decline on an EMITTED position lets that break quietly. This probe records
-// which side of that line this decline lands on, so the decline set is visible
-// rather than a gap nobody can enumerate.
-//
-// The qualified spelling `Signal.Ready(a / 2)` IS checked, and is refused.
+// A BARE variant construction takes its union from the slot it fills (#1116):
+// the return type gives `Signal`, so `Ready(a / 2)` is `Signal.Ready(a / 2)`
+// and its payload answers to `Ready`'s declared field. The division produces a
+// Decimal where the field is an Integer, so the bare spelling is refused with
+// TRULIC2076, exactly as the qualified spelling `Signal.Ready(a / 2)` is.
 
 union Signal {
   Idle

@@ -7,19 +7,19 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// Which handlers a projection's verify rows EXERCISE, and therefore which of
-/// them still owe a row. The tally reads an event list, and an event spelling
-/// only says which handler ran when it carries its OWNER.
+/// them still owe a row. The tally reads an event list. An event spelling says
+/// which handler ran when it carries its OWNER, or when the event list's slot
+/// resolved a bare spelling to the event union (#1116).
 /// <para>
-/// A bare head is the case both directions turn on: <c>A(1)</c> is equally a
-/// call to a module function, so crediting handler <c>A</c> for it silences
-/// that handler's obligation over a row which ran a different one — and the
-/// emitter does not lower the bare spelling either, so the credit would rest on
-/// code that never compiles.
+/// A bare head is the case both directions turn on: <c>A(1)</c> is a call when
+/// the module declares a function <c>A</c>, so crediting handler <c>A</c> for
+/// it would silence that handler's obligation over a row which ran a different
+/// one.
 /// </para>
 /// </summary>
 public class ProjectionEventTallyTests
 {
-    private static string Module(string eventList) => $$"""
+    private static string Module(string eventList, bool functionA = true) => $$"""
         module Probe.Tally
 
         union Ev {
@@ -31,11 +31,7 @@ public class ProjectionEventTallyTests
           Total: Integer
         }
 
-        pure A(n: Integer): Ev
-          verify "names B" { (1) is Ev.B { N: 1 } }
-        {
-          return Ev.B { N: n };
-        }
+        {{(functionA ? FunctionA : "")}}
 
         projection Ledger handles Ev {
           init {
@@ -56,6 +52,14 @@ public class ProjectionEventTallyTests
         }
         """;
 
+    private const string FunctionA = """
+        pure A(n: Integer): Ev
+          verify "names B" { (1) is Ev.B { N: 1 } }
+        {
+          return Ev.B { N: n };
+        }
+        """;
+
     private static List<Diagnostic> Analyze(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.ToList();
 
@@ -73,6 +77,22 @@ public class ProjectionEventTallyTests
             .ToList();
 
         Assert.Contains(missing, m => m.Contains("'A'", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A BARE head that no function claims takes the event union from the
+    /// event list, so the handler it names is credited.
+    /// </summary>
+    [Fact]
+    public void ABareEventHeadTheSlotResolves_CreditsItsHandler()
+    {
+        var missing = Analyze(Module("A(1)", functionA: false))
+            .Where(d => d.Code == DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Message)
+            .ToList();
+
+        Assert.DoesNotContain(missing, m => m.Contains("'A'", StringComparison.Ordinal));
+        Assert.Contains(missing, m => m.Contains("'B'", StringComparison.Ordinal));
     }
 
     /// <summary>

@@ -255,8 +255,9 @@ internal static class RejectionForms
     /// <para>
     /// The line is the OWNER's, not each consumer's: a spelling that names its
     /// type is one no scope can re-root, which is the property both the tally
-    /// and the emitter need. Widening it means typing an event list in the
-    /// consuming scope, and lowering the bare spelling with it (#600, #689).
+    /// and the emitter need. A bare spelling the event list's slot resolves
+    /// reaches the tally already qualified: the analysis rewrite writes in the
+    /// union <see cref="TypeChecker.BareVariantValues"/> gives it.
     /// </para>
     /// </summary>
     public static string? QualifiedVariantOf(AstNode node) =>

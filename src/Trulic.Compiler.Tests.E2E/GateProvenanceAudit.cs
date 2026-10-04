@@ -493,6 +493,10 @@ internal static class GateProvenanceAudit
                 "every node of every module under examples/ and stdlib/, walked from the parsed "
                 + "tree rather than from a list of node kinds",
                 Owner.Filling("examples/ and stdlib/")),
+            ["BareVariantValueTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the spelling, slot-route and outcome axes are hand-kept, and the class states "
+                + "that a slot the language adds is not crossed until a route names it"),
             ["BadSamplesDiagnosticTests"] = new(
                 Derived, "NoOrphanedGoldens",
                 "the corpus comes from samples/bad/ and is crossed against samples/bad/expected/ "

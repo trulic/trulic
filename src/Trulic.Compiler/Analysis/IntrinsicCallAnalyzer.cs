@@ -298,6 +298,36 @@ public static class IntrinsicCallAnalyzer
     }
 
     /// <summary>
+    /// The argument slots of an intrinsic call, from the policy row keyed by the
+    /// receiver's kind and the member: each argument with the type its slot
+    /// takes. Empty when the call has no row, the argument count differs, or the
+    /// receiver does not give a slot its type.
+    /// </summary>
+    internal static IReadOnlyList<(AstNode Argument, BoundType Slot, string Member)> ArgumentSlots(
+        BoundSite site, ModuleAnalysis analysis)
+    {
+        if (KeyedRow(site, analysis) is not var (call, member, baseType, kind, expected)
+            || expected.Count != call.Arguments.Count)
+        {
+            return [];
+        }
+        var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
+        var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
+            ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
+            : ((BoundType?)null, (BoundType?)null);
+        var slots = new List<(AstNode, BoundType, string)>();
+        for (var i = 0; i < expected.Count; i++)
+        {
+            if (IntrinsicCallSignatures.ArgumentSlot(
+                    expected[i], element, mapKey, mapValue, analysis, call.Location) is { } slot)
+            {
+                slots.Add((call.Arguments[i], slot, member.MemberName));
+            }
+        }
+        return slots;
+    }
+
+    /// <summary>
     /// Judges the arguments of a call against the policy row keyed by the
     /// receiver's kind and the member (<see cref="IntrinsicCallSignatures.ArgumentsOf"/>).
     /// Another argument count is TRULIC2120. An argument that does not fit its

@@ -348,7 +348,7 @@
 979-taint-with-update-untyped-base
 979-transition-target-payload-unresolved
 979-verify-row-edge-closes-a-cycle
-989-bare-event-head-is-not-credited
+989-bare-event-head-is-credited
 989-bare-head-at-a-foreign-slot
 989-bare-head-at-an-alias-typed-union-slot
 989-bare-head-below-a-payload-root
