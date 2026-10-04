@@ -35,7 +35,7 @@ ExpressionEmitter.Emit
 ExpressionEmitter.EmitCoercedCore
     ListExpr SomeExpr
       via CommonEmitter.ResolveType
-      reached by IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ManifestEmitter.RootSubjectMembers
     IdentifierExpr QualifiedIdentifierExpr
@@ -90,7 +90,7 @@ RecursiveValueLayoutAnalyzer — outside
 RejectionRowAnalyzer — rows: 1
 ReservedVariantNameAnalyzer — outside
 ScalarArithmeticAnalyzer — converged
-ScalarEqualityAnalyzer — converged
+ScalarEqualityAnalyzer — rows: 1
 ScalarLiteralSpellingAnalyzer — converged
 SemanticAnalyzer — converged
 SubjectKeywordAnalyzer — outside
