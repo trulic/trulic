@@ -20,14 +20,21 @@ internal static class ClaimRowComparison
 
     public static bool HasTargetTypedLiteralComparand(
         VerifyAssertion assertion, ModuleAnalysis analysis) =>
-        assertion.Expected.EqualityValue is LiteralExpr
+        IsTargetTypedLiteral(assertion.Expected.EqualityValue)
+        // A `Some(<literal>)` expectation is the same literal one envelope in
+        // (#970): the slot target-types the payload exactly as it does the
+        // bare literal.
+        || assertion.Expected.EqualityValue is SomeExpr some && IsTargetTypedLiteral(some.Value)
+        || assertion.Expected.EqualityValue is CallExpr call
+        && ScalarLiteralConstructors.Classify(call, analysis) is not null;
+
+    private static bool IsTargetTypedLiteral(AstNode? value) =>
+        value is LiteralExpr
         or UnaryExpr
         {
             Operator: "-",
             Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal },
-        }
-        || assertion.Expected.EqualityValue is CallExpr call
-        && ScalarLiteralConstructors.Classify(call, analysis) is not null;
+        };
 
     public static bool DispatchesAliasOwner(
         VerifyAssertion assertion,

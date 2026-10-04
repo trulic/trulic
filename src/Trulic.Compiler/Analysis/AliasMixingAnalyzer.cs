@@ -87,11 +87,11 @@ public static class AliasMixingAnalyzer
         // `o == Some(0)` over an `Option<Age>` is `a == 0` over an `Age` one
         // envelope in (#970): the payload has not passed the alias's
         // validation either, so the same refusal answers both spellings.
-        if (ExpressionTypes.OptionPayloadElement(comparison, scope, site, analysis) is { } payload
+        if (ExpressionTypes.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
             && analysis.IsAliasName(payload.Element.Type.Name))
         {
             diagnostics.Add(AliasBaseComparison(
-                comparison, payload.Element.Type.Name, PayloadBase(payload.Literal)));
+                comparison, payload.Element.Type.Name, payload.ElementBase));
             return;
         }
 
@@ -140,14 +140,6 @@ public static class AliasMixingAnalyzer
             Help = $"unwrap the alias explicitly (`.Value`) to compare raw `{other}` values, or " +
                    $"widen it first through a `{other}`-annotated `let`",
         };
-
-    /// <summary>The base a payload literal denotes on its own.</summary>
-    private static string PayloadBase(LiteralExpr literal) => literal.Kind switch
-    {
-        LiteralKind.String => "String",
-        LiteralKind.Decimal => "Decimal",
-        _ => "Integer",
-    };
 
     internal static bool OwnsDistinctAliasComparison(
         string? left, string? right, ModuleAnalysis analysis)

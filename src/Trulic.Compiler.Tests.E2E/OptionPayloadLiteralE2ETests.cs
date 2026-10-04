@@ -314,6 +314,62 @@ public class OptionPayloadLiteralE2ETests
         Assert.Equal(expected, errors);
     }
 
+    /// <summary>
+    /// A claim row is a slot: its expectation is target-typed by the subject,
+    /// so <c>(a) == Some(0)</c> over an <c>Option&lt;Age&gt;</c> is accepted in
+    /// every claim kind, as the bare <c>(a) == 0</c> over an <c>Age</c> is.
+    /// Only a body comparison crosses the alias boundary.
+    /// </summary>
+    [Theory]
+    [InlineData("verify \"zero\" { (0) == Some(0) }")]
+    [InlineData("conjecture \"zero\" forall (a: Age) { (a) == Some(0) }")]
+    [InlineData("proof \"zero\" forall (a: Age) { (a) == Some(0) }")]
+    public void AnAliasElement_IsAcceptedInEveryClaimKind(string row)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.OptionAliasClaim
+
+            type Age: Integer
+
+            pure Pick(a: Age): Option<Age>
+              verify "smoke" { (1) == Some(1) }
+              {{row}}
+            {
+              return Some(a);
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Message}")
+            .ToList();
+
+        Assert.Equal([], errors);
+    }
+
+    /// <summary>A payload that does not spell an alias element is the
+    /// element's base against the literal's own, one refusal and not two.</summary>
+    [Fact]
+    public void APayloadThatDoesNotSpellAnAliasElement_IsRefusedOnce()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.OptionAliasFraction
+
+            type Age: Integer
+
+            pure IsHalf(o: Option<Age>): Boolean
+              verify "none" { (None) == false }
+            {
+              return o == Some(1.5);
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .ToList();
+
+        Assert.Equal([DiagnosticCodes.MismatchedScalarEquality], errors);
+    }
+
     private static RecordingRunContext Run(VerifyEntry entry)
     {
         var context = new RecordingRunContext();

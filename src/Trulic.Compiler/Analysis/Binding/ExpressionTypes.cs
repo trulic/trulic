@@ -1206,18 +1206,20 @@ internal static class ExpressionTypes
         bool OnLeft);
 
     /// <summary>
-    /// The <c>Some(&lt;literal&gt;)</c> operand of a comparison and the element
-    /// it is read against, declared (an alias stays an alias). Null when the
-    /// comparison has no such operand.
+    /// The <c>Some(&lt;literal&gt;)</c> operand of a comparison whose payload
+    /// SPELLS the element, with the element as declared (an alias stays an
+    /// alias) and the base it resolves to. Null when the comparison has no
+    /// such operand; a payload that does not spell the element is the
+    /// equality rule's refusal, not an alias crossing.
     /// </summary>
-    internal static (LiteralExpr Literal, BoundType Element)? OptionPayloadElement(
+    internal static (BoundType Element, string ElementBase)? SpelledOptionPayloadElement(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         SiteTypes site,
         ModuleAnalysis analysis) =>
         OptionPayloadLiteral(node, scope, site.Types, site.BoundTypes, analysis, site.Binders)
-            is { } payload
-            ? (payload.Literal, payload.Element)
+            is { Spells: true } payload
+            ? (payload.Element, payload.ElementBase)
             : null;
 
     /// <summary>
