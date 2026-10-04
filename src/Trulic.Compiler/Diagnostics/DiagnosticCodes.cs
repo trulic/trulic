@@ -1715,6 +1715,14 @@ public static class DiagnosticCodes
     /// </summary>
     public const string EnumDiscriminantOutOfRange = "TRULIC2134";
 
+    /// <summary>
+    /// An <c>enum</c> member is applied as a constructor, <c>Channel.Web()</c>
+    /// or <c>Channel.Web { }</c> (#353). A member is a constant with no payload,
+    /// so the only spelling of the value is <c>Channel.Web</c>; the emitted C#
+    /// would otherwise invoke an enum field (CS1955).
+    /// </summary>
+    public const string EnumMemberApplied = "TRULIC2135";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

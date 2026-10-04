@@ -33,7 +33,7 @@ public static class CompletionProvider
 
     private static readonly string[] TopLevelKeywords =
     [
-        "module", "import", "type", "shape", "union", "trait", "error",
+        "module", "import", "type", "shape", "union", "enum", "trait", "error",
         "pure", "contextual", "extern", "tag", "projection", "verify",
         "example", "transitions", "rationale"
     ];
@@ -66,6 +66,11 @@ public static class CompletionProvider
 
             case CompletionContext.MemberAccess:
                 AddMemberCompletions(completions, workspace, uri, tokens, line, column);
+                break;
+
+            case CompletionContext.EnumBody:
+                // Only member names are legal here, and they are the author's
+                // to invent: no keyword, type or function applies (#353).
                 break;
 
             case CompletionContext.FunctionBody:
@@ -117,8 +122,11 @@ public static class CompletionProvider
                 && (line > bodyLocation.Line
                     || (line == bodyLocation.Line && column >= bodyLocation.Column)))
                 return CompletionContext.FunctionBody;
-            // An enum body has no type slot (members are bare names), so it is
-            // not a type position and falls through to the token heuristic.
+            // An enum body has no type slot and no statements: members are bare
+            // names, so nothing is offered inside the braces (#353).
+            if (enclosing is EnumDecl en && en.Location.Line < line
+                && (en.End is not { } end || line < end.Line || (line == end.Line && column <= end.Column)))
+                return CompletionContext.EnumBody;
             if (enclosing is ShapeDecl or UnionDecl or TraitDecl)
                 return CompletionContext.TypePosition;
         }
@@ -345,5 +353,6 @@ public static class CompletionProvider
         TypePosition,
         FunctionBody,
         MemberAccess,
+        EnumBody,
     }
 }

@@ -181,6 +181,42 @@ public sealed class EnumDeclarationTests
     }
 
     [Fact]
+    public void SelfNamedMember_IsRefused()
+    {
+        // `enum Channel { Channel }` would emit a C# member named after its
+        // enclosing type (CS0542); the same rule a union variant answers to.
+        var d = Assert.Single(Errors("""
+            module Test.Enums
+            enum Channel {
+              Web
+              Channel
+            }
+            """), e => e.Code == DiagnosticCodes.SelfNamedVariant);
+        Assert.Contains("enum 'Channel' declares a member named 'Channel'", d.Message, StringComparison.Ordinal);
+        Assert.Equal(4, d.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("Channel.Web()", "a call")]
+    [InlineData("Channel.Web {}", "a record")]
+    public void MemberApplied_IsRefused(string expression, string form)
+    {
+        // A member is a constant: applying it would emit an invocation of a
+        // C# enum field (CS1955).
+        var d = Assert.Single(Errors($$"""
+            module Test.Enums
+            enum Channel {
+              Web
+              Store
+            }
+            pure Pick(): Channel { return {{expression}}; }
+            """), e => e.Code == DiagnosticCodes.EnumMemberApplied);
+        Assert.Contains("'Channel.Web'", d.Message, StringComparison.Ordinal);
+        Assert.Contains(form, d.Message, StringComparison.Ordinal);
+        Assert.Equal(6, d.Location.Line);
+    }
+
+    [Fact]
     public void Match_MissingAMember_IsNotExhaustive()
     {
         // The same coverage rule a union has: TRULIC2077, a warning naming the

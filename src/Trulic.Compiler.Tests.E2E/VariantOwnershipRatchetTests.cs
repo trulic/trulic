@@ -95,7 +95,7 @@ public class VariantOwnershipRatchetTests
 
             // Raw is right — author-facing validation and rendering (#613 table 1).
             ["src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs"] =
-                (2, "raw is right: validates the names the author declared"),
+                (3, "raw is right: validates the names the author declared (union, error and enum members)"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.cs"] =
                 (2, "raw is right: checks declared variant fields"),
             // TypeChecker.ForeignVariantValues.cs (#612) is intentionally

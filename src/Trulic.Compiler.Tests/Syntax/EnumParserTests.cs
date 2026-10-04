@@ -146,4 +146,28 @@ public class EnumParserTests
         var (module, diagnostics) = TrulicParser.TryParse("module Test.Enums\n\nshape S {\n  enum: String\n}\n");
         Assert.True(module is null || diagnostics.Count > 0);
     }
+
+    [Fact]
+    public void Enum_AfterAMalformedDeclaration_IsReachedByRecovery()
+    {
+        // Recovery after a broken declaration synchronises on the next
+        // declaration keyword. `enum` is one, so the enum after the broken
+        // shape is parsed and reports its own diagnostic (TRULIC1011) instead
+        // of being skipped with the shape's remains.
+        var (module, diagnostics) = TrulicParser.TryParse("""
+            module Test.Enums
+
+            shape Broken {
+              Field:
+            }
+
+            enum Status {
+              Idle(x: Integer)
+            }
+            """);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.EnumMemberPayload);
+        Assert.True(diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error) >= 2);
+        _ = module;
+    }
 }

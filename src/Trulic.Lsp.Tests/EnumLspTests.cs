@@ -52,11 +52,28 @@ public class EnumLspTests
         var result = HoverProvider.GetHover(Open(), "file:///enums.trulic", 4, 6);
 
         Assert.NotNull(result);
-        Assert.Contains("enum Channel", result!.Markdown, StringComparison.Ordinal);
-        Assert.Contains("Web", result.Markdown, StringComparison.Ordinal);
-        Assert.Contains("Store = 5", result.Markdown, StringComparison.Ordinal);
-        Assert.Contains("Phone as \"call_center\"", result.Markdown, StringComparison.Ordinal);
-        Assert.Contains("Where an order was placed.", result.Markdown, StringComparison.Ordinal);
+        // The whole hover, so a malformed fence, a reordered or duplicated
+        // member, or stray text cannot pass.
+        Assert.Equal(
+            "```trulic\n"
+            + "enum Channel\n"
+            + "  Web\n"
+            + "  Store = 5\n"
+            + "  Phone as \"call_center\"\n"
+            + "```\n"
+            + "---\n"
+            + "Where an order was placed.\n",
+            result!.Markdown.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Completion_InsideTheEnumBody_OffersNothing()
+    {
+        // Between `Web` and `Store`: only a new member name is legal, and no
+        // keyword, type or function is one.
+        var completions = CompletionProvider.GetCompletions(Open(), "file:///enums.trulic", 5, 9);
+
+        Assert.Empty(completions);
     }
 
     [Fact]

@@ -157,6 +157,7 @@
 | TRULIC2132 | DuplicateEnumDiscriminant |
 | TRULIC2133 | DuplicateEnumAlias |
 | TRULIC2134 | EnumDiscriminantOutOfRange |
+| TRULIC2135 | EnumMemberApplied |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 
