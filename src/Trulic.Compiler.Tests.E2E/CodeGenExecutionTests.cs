@@ -570,7 +570,7 @@ public class CodeGenExecutionTests
             extern module Test.Ext impl "Ext.impl.cs"
 
             error HashError {
-              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+              WeakSalt(ActualLength: Integer, MinimumLength: Integer)
             }
 
             public extern Derive(password: String, salt: Bytes): Result<String, HashError>
@@ -593,8 +593,8 @@ public class CodeGenExecutionTests
         Assert.True((bool)PropertyOf(rejected, "IsError")!);
         var error = PropertyOf(rejected, "Error")!;
         Assert.Equal("WeakSalt", error.GetType().Name);
-        Assert.Equal(4, PropertyOf(error, "ActualLength"));
-        Assert.Equal(8, PropertyOf(error, "MinimumLength"));
+        Assert.Equal(4L, PropertyOf(error, "ActualLength"));
+        Assert.Equal(8L, PropertyOf(error, "MinimumLength"));
 
         // At the floor: the impl executes normally.
         var accepted = method.Invoke(null, ["pw", Trulic.Runtime.TrulicBytes.From(new byte[8])])!;
@@ -611,7 +611,7 @@ public class CodeGenExecutionTests
             extern module Test.Ext impl "Ext.impl.cs"
 
             error HashError {
-              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+              WeakSalt(ActualLength: Integer, MinimumLength: Integer)
             }
 
             public extern Derive(password: String, salt: Bytes): Result<String, HashError>

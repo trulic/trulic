@@ -34,7 +34,7 @@ public sealed class StringSemanticsE2ETests
         var len = LoadFunction("""
             module Test.StrLen
 
-            pure Len(s: String): Int32
+            pure Len(s: String): Integer
               verify "length counts code points" {
                 ("abc") == 3
               }
@@ -43,15 +43,15 @@ public sealed class StringSemanticsE2ETests
             }
             """, "Test.StrLen.StrLenFunctions", "Len");
 
-        Assert.Equal(0, (int)len.Invoke(null, new object[] { "" })!);
-        Assert.Equal(3, (int)len.Invoke(null, new object[] { "abc" })!);
+        Assert.Equal(0, (long)len.Invoke(null, new object[] { "" })!);
+        Assert.Equal(3, (long)len.Invoke(null, new object[] { "abc" })!);
         // One astral code point is one, not two (UTF-16 units).
-        Assert.Equal(1, (int)len.Invoke(null, new object[] { ThumbsUp })!);
+        Assert.Equal(1, (long)len.Invoke(null, new object[] { ThumbsUp })!);
         // Mixed astral + BMP.
-        Assert.Equal(3, (int)len.Invoke(null, new object[] { ThumbsUp + ThumbsUp + "a" })!);
+        Assert.Equal(3, (long)len.Invoke(null, new object[] { ThumbsUp + ThumbsUp + "a" })!);
         // Values handed over host-side bypass boundary normalization, so an NFD
         // combining mark counts as its own code point (documented caveat).
-        Assert.Equal(5, (int)len.Invoke(null, new object[] { CafeNfd })!);
+        Assert.Equal(5, (long)len.Invoke(null, new object[] { CafeNfd })!);
     }
 
     [Fact]
@@ -60,13 +60,13 @@ public sealed class StringSemanticsE2ETests
         var assembly = LoadAssembly("""
             module Test.LenKinds
 
-            pure Count(items: List<Integer>): Int32
+            pure Count(items: List<Integer>): Integer
               verify "counts elements" { ([1, 2, 3]) == 3 }
             {
               return items.length;
             }
 
-            pure Parts(s: String, sep: String): Int32
+            pure Parts(s: String, sep: String): Integer
               verify "counts split parts" { ("a,b", ",") == 2 }
             {
               return s.split(sep).length;
@@ -75,10 +75,10 @@ public sealed class StringSemanticsE2ETests
         var functions = assembly.GetType("Test.LenKinds.LenKindsFunctions")!;
 
         var count = functions.GetMethod("Count", BindingFlags.Public | BindingFlags.Static)!;
-        Assert.Equal(2, (int)count.Invoke(null, new object[] { TrulicList.Of(1L, 2L) })!);
+        Assert.Equal(2, (long)count.Invoke(null, new object[] { TrulicList.Of(1L, 2L) })!);
 
         var parts = functions.GetMethod("Parts", BindingFlags.Public | BindingFlags.Static)!;
-        Assert.Equal(3, (int)parts.Invoke(null, new object[] { "a,b,c", "," })!);
+        Assert.Equal(3, (long)parts.Invoke(null, new object[] { "a,b,c", "," })!);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public sealed class StringSemanticsE2ETests
         var assembly = LoadAssembly("""
             module Test.StrOps
 
-            pure PartCount(s: String, sep: String): Int32
+            pure PartCount(s: String, sep: String): Integer
               verify "split part count" { ("a,b", ",") == 2 }
             {
               return s.split(sep).length;
@@ -325,11 +325,11 @@ public sealed class StringSemanticsE2ETests
         var has = functions.GetMethod("Has")!;
 
         // Adjacent separators keep empty parts; nothing is trimmed or collapsed.
-        Assert.Equal(3, (int)partCount.Invoke(null, new object[] { "a,,b", "," })!);
+        Assert.Equal(3, (long)partCount.Invoke(null, new object[] { "a,,b", "," })!);
         // Empty separator: the whole string comes back as the single part.
-        Assert.Equal(1, (int)partCount.Invoke(null, new object[] { "abc", "" })!);
+        Assert.Equal(1, (long)partCount.Invoke(null, new object[] { "abc", "" })!);
         // Splitting the empty string yields one empty part.
-        Assert.Equal(1, (int)partCount.Invoke(null, new object[] { "", "," })!);
+        Assert.Equal(1, (long)partCount.Invoke(null, new object[] { "", "," })!);
         Assert.Equal("b", (string)second.Invoke(null, new object[] { "a@b", "@" })!);
 
         // contains is ordinal: no linguistic folding ("ß" never matches "ss").

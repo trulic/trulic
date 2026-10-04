@@ -426,4 +426,44 @@ public sealed class PathSegmentLoweringTests : IDisposable
             }
             """));
     }
+
+    /// <summary>
+    /// A member a <c>String</c> shares with a collection and whose result is
+    /// its receiver gives a <c>String</c>, counted in code points as
+    /// <c>length</c> is (#1084): on a value, on a path from an example, after
+    /// the rendering of a constructor, and as an intermediate segment. The
+    /// collection lowering gave a sequence of characters (CS0029).
+    /// </summary>
+    [Theory]
+    [InlineData("s.take(2)", "ab")]
+    [InlineData("s.drop(2)", "c👍")]
+    [InlineData("s.reverse", "👍cba")]
+    [InlineData("s.reverse()", "👍cba")]
+    [InlineData("s.take(0) + s.drop(9)", "")]
+    [InlineData("Subject.Sample.Label.take(1)", "a")]
+    [InlineData("Subject.Sample.Label.reverse", "👍cba")]
+    [InlineData("Subject.Sample.Label.reverse.take(1)", "👍")]
+    [InlineData("Zone.Utc.text.take(1)", "U")]
+    public void AStringMemberWhoseResultIsItsReceiver_GivesAString(string expression, string expected)
+    {
+        AssertRuns(1, ("M.trulic", $$"""
+            module Test.StringSequence
+
+            shape Subject {
+              Label: String
+
+              example Sample {
+                Label: "abc👍"
+              }
+            }
+
+            pure Part(s: String): String
+              verify "a string" {
+                ("abc👍") == "{{expected}}"
+              }
+            {
+              return {{expression}};
+            }
+            """));
+    }
 }

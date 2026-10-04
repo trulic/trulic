@@ -1,0 +1,17 @@
+module Probe
+
+rationale {
+  A count is an Integer, and an Integer does not fit an Int32 slot
+  (TRULIC2115). The binder reads a String receiver through a List contract,
+  and a String's element has no Trulic type, so it gives `s.count(p)` no
+  type, no rule judges the slot, and the host refuses the long it gets
+  (CS0266). `sum` over a String and both members over a Map read the same.
+}
+
+pure Letters(s: String): Int32
+  verify "two letters" {
+    ("ab") == 2
+  }
+{
+  return s.count(c => true);
+}
