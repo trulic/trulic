@@ -30,6 +30,7 @@ ExternTaintAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr Quali
 ForeignVariantPatternAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
 ForeignVariantPatternAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 ForeignVariantPatternAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
+ForeignVariantPatternAnalyzer | ExpressionEmitter.EmitCoercedCore | ListExpr SomeExpr | reaches SomeExpr | #690
 GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches MatchExpr | #690
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | reaches MatchExpr | #690
 GuardCapabilityAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reaches IdentifierExpr | #690

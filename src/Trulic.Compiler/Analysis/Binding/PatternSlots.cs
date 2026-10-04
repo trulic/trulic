@@ -332,29 +332,21 @@ internal static class PatternSlots<TSubject>
             if (identity.UnionName is not { } union)
                 return null;
 
-            // The owner is the COMPLETE one: `Gamma.Other.Ev.Started` and a
-            // local `Ev.Started` agree on every segment but the prefix while
-            // naming different declarations with different payload types.
-            // Decomposition and prefix resolution both go to the shared readers
-            // rather than being re-split here, so this rule, the foreign-variant
-            // rule and the emitter cannot disagree about a spelling.
+            // A qualified head must name the subject's union DECLARATION in
+            // this module, prefix included: `Gamma.Other.Ev.Started` and a local
+            // `Ev.Started` agree on every segment but the prefix while naming
+            // different declarations with different payload types. The binder
+            // answers it (`ModuleAnalysis.PatternQualifierNames`), so this rule,
+            // the foreign-variant rule and the rewriter cannot disagree about a
+            // spelling.
             //
             // Membership is not asked separately: the owner-qualified lookups
             // read the SAME (union, variant) index, so a head this union does
             // not declare already has no answer there.
-            var spelledOwner = ExpressionTypes.PatternUnionOwner(pattern);
-            if (spelledOwner is not null
-                && !string.Equals(spelledOwner, union, StringComparison.Ordinal))
-            {
-                return null;
-            }
-
-            return scope.Bindings?.PrefixNames(
-                       ExpressionTypes.PatternOwnerPrefix(pattern),
-                       union,
-                       identity.UnionDeclaringModule) is false
-                ? null
-                : (union, true);
+            return ExpressionTypes.PatternUnionOwner(pattern) is null
+                   || analysis.PatternQualifierNames(pattern, union, identity.UnionDeclaringModule)
+                ? (union, true)
+                : null;
         }
 
         // An aggregate value: the head names the aggregate itself, and the

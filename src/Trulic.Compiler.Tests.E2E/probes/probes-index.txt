@@ -140,6 +140,7 @@
 680-a-literal-in-a-nested-option-payload
 680-pattern-head-not-the-subject
 680-payload-alias-out-of-scope
+680-unpinned-subject-same-named-qualified-head
 683-a-literal-in-a-some-payload
 688-total-member-pattern-over-scalar
 698-trait-argument-conformance
