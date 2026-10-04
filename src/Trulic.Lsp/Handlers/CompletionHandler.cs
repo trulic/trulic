@@ -117,6 +117,8 @@ public static class CompletionProvider
                 && (line > bodyLocation.Line
                     || (line == bodyLocation.Line && column >= bodyLocation.Column)))
                 return CompletionContext.FunctionBody;
+            // An enum body has no type slot (members are bare names), so it is
+            // not a type position and falls through to the token heuristic.
             if (enclosing is ShapeDecl or UnionDecl or TraitDecl)
                 return CompletionContext.TypePosition;
         }
@@ -256,6 +258,12 @@ public static class CompletionProvider
         {
             foreach (var variant in union.Variants)
                 completions.Add(new CompletionItem(variant.Name, CompletionItemKind.EnumMember));
+            return;
+        }
+        if (typeEntry?.Declaration is EnumDecl en)
+        {
+            foreach (var member in en.Members)
+                completions.Add(new CompletionItem(member.Name, CompletionItemKind.EnumMember));
             return;
         }
 

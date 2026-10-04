@@ -116,13 +116,15 @@ public class LspPolicyAdapterTests
             [Lsp.LspPolicy.OutlineDecl.Projection] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Event,
             [Lsp.LspPolicy.OutlineDecl.Field] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Field,
             [Lsp.LspPolicy.OutlineDecl.Variant] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.EnumMember,
+            [Lsp.LspPolicy.OutlineDecl.Enum] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Enum,
+            [Lsp.LspPolicy.OutlineDecl.Member] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.EnumMember,
         };
         foreach (var (decl, expected) in lsp)
             Assert.Equal(expected, Lsp.Handlers.DocumentSymbolExtractor.KindFor(decl));
 
-        // Exactly the 11 outline constructs above exist in the policy union;
+        // Exactly the 13 outline constructs above exist in the policy union;
         // a 12th would need an explicit mapping here and in the policy.
-        Assert.Equal(11, lsp.Count);
-        Assert.Equal(11, typeof(Lsp.LspPolicy.OutlineDecl.Variants).GetNestedTypes().Length);
+        Assert.Equal(13, lsp.Count);
+        Assert.Equal(13, typeof(Lsp.LspPolicy.OutlineDecl.Variants).GetNestedTypes().Length);
     }
 }

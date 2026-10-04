@@ -62,6 +62,12 @@ internal static class Orderability
                         domain.EffectiveVariants, domain.TypeParameters,
                         resolved, analysis, injectionScope, visiting, classifyArguments);
                 break;
+            case EnumDecl:
+                // Ordinal comparison over enum members is deferred (#353): no
+                // order is defined between a declaration's position and its
+                // discriminant yet, so no ordering is claimed.
+                result = new(false, $"enum `{resolved.Type.Format()}` is not orderable");
+                break;
             case EntityDecl:
                 result = new(false, $"entity `{resolved.Type.Format()}` is not orderable");
                 break;

@@ -17,6 +17,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [3.3 Constrained Aliases](#33-constrained-aliases-validated-types)
   - [3.4 Standard Library and Boundary Types](#34-standard-library-and-boundary-types)
   - [3.5 Unions](#35-unions-sum-types)
+    - [3.5.2 Enums](#352-enums-closed-constant-sets)
   - [3.6 Shapes](#36-shapes-domain-records)
   - [3.7 Entities](#37-entities-identity-bearing-records)
   - [3.8 Traits](#38-traits-polymorphic-contracts)
@@ -1856,6 +1857,58 @@ through a field (`Info.Code: 7`). All three are `TRULIC2070`, in the same words,
 because the run pairs each written field with one declared field — a condition
 it cannot pair would be dropped in silence while the row still reported a
 verdict.
+
+### 3.5.2 Enums (Closed Constant Sets)
+
+An `enum` is a closed set of named constants. It is the union whose variants
+carry nothing, given its own keyword so that the host mapping can be a real
+host `enum` (a C# `enum` here) rather than a hierarchy of payload-less classes
+(#353). A `match` over an enum is exhaustive exactly as a `match` over a union
+is. A member value is always written qualified, `Channel.Web`; the bare
+spelling `Web` is accepted only as a `match` pattern.
+
+```trulic ignore
+/// Where an order was placed.
+enum Channel {
+  Web
+  Store = 5
+  Phone as "call_center"
+}
+```
+
+- **Syntax**: `enum <Name> { Member [= <integer>] [as "<alias>"] ... }`, one
+  member per line, each with an optional `///` doc comment.
+- **Discriminant** (`= <integer>`): the host value of the member, a
+  non-negative integer no larger than `2147483647` (a C# `int`). Numbering
+  follows the host: the first member is `0` unless written, and every later
+  member is the previous member's value plus one. Writing a value that another
+  member already holds, written or implied, is `TRULIC2132`; a value above the
+  bound, written or implied by the previous member plus one, is `TRULIC2134`.
+- **Alias** (`as "<alias>"`): the wire string for the member. The boundary
+  accepts it, `.text` renders it, and the generated documentation lists it
+  under "Wire string". A member without an alias uses its own name. An alias
+  that collides with another member's name or alias, or is empty, is
+  `TRULIC2133`; a member declared twice is `TRULIC2131`.
+- **No payload.** A member followed by `(` is `TRULIC1011`: a case that carries
+  data is a union variant, so the fix is to declare a `union`.
+- **Not orderable.** `<` and `>` over enum values are refused as they are over
+  unions; compare with `==` or `match`.
+- **Not a transition subject.** A `transitions on Field` block (§3.6.1) still
+  keys on a union-typed status field.
+
+**Host mapping and the boundary.** Each enum compiles to a C# `enum` of the
+same name whose members carry the declared discriminants, plus a static
+companion `<Name>Boundary` — a C# `enum` cannot hold members — with the same
+`Parse`, `ParseDraft` and `ParseAt` surface a shape has. The parser accepts a
+JSON string holding the member name or its alias, or a JSON integer holding a
+declared discriminant, and nothing else: an unrecognised string or integer is
+the structural parse code `UnknownEnumValue`, whose `Meta.availableValues`
+lists every accepted name and alias; a value of any other JSON kind is
+`InvalidFormat`. Inside Trulic, `value.text` renders the alias where one is
+declared and the member name otherwise. The host-side escape hatches a C#
+`enum` carries — a cast from an undeclared integer, `default(T)` on an enum
+whose members do not include `0` — are host defects, outside what the
+boundary guarantees.
 
 ## 3.6 Shapes (Domain Records)
 

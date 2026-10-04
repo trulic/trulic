@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/parse-result.schema.json",
   "title": "Trulic Parse Result",
-  "description": "Schema for the accumulating boundary-parse result (`ParseResult`) and its errors (`ParseError`) produced by generated `Parse` / `ParseDraft` parsers. Frozen at version 0.4; hosts and tooling can rely on the shape described here. Any change MUST bump the schema version in the description and add an entry to the accompanying CHANGELOG (`parse-result.CHANGELOG.md`). Schema version: 0.4.",
+  "description": "Schema for the accumulating boundary-parse result (`ParseResult`) and its errors (`ParseError`) produced by generated `Parse` / `ParseDraft` parsers. Frozen at version 0.5; hosts and tooling can rely on the shape described here. Any change MUST bump the schema version in the description and add an entry to the accompanying CHANGELOG (`parse-result.CHANGELOG.md`). Schema version: 0.5.",
   "type": "object",
   "required": ["Errors", "IsSuccess"],
   "additionalProperties": false,
@@ -33,7 +33,7 @@
         },
         "Code": {
           "type": "string",
-          "pattern": "^(MissingRequired|InvalidFormat|MissingTimeZone|OutOfRange|InvalidLength|EmptyList|UnknownUnionTag|Invalid[A-Z][A-Za-z0-9]*|Custom:[A-Za-z_][A-Za-z0-9_]*)$",
+          "pattern": "^(MissingRequired|InvalidFormat|MissingTimeZone|OutOfRange|InvalidLength|EmptyList|UnknownUnionTag|UnknownEnumValue|Invalid[A-Z][A-Za-z0-9]*|Custom:[A-Za-z_][A-Za-z0-9_]*)$",
           "description": "Stable error code. Either a standard vocabulary entry (see docs/parse-codes.md) or a user rejection kind prefixed `Custom:`. The `Code` is the contract handle a host pattern-matches on; `Message` is not."
         },
         "Message": {
@@ -43,7 +43,7 @@
         "Meta": {
           "type": ["object", "null"],
           "additionalProperties": { "type": "string" },
-          "description": "Optional structured payload, a flat string→string map. Recommended (not required) shapes: `{ \"expected\": ..., \"actual\": ... }` for range / format / length errors, `{ \"availableTags\": ... }` for `UnknownUnionTag`. Values of `@PII`-tagged fields are never carried here."
+          "description": "Optional structured payload, a flat string→string map. Recommended (not required) shapes: `{ \"expected\": ..., \"actual\": ... }` for range / format / length errors, `{ \"availableTags\": ... }` for `UnknownUnionTag`, `{ \"availableValues\": ... }` for `UnknownEnumValue`. Values of `@PII`-tagged fields are never carried here."
         }
       }
     }

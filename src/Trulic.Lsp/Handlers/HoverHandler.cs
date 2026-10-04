@@ -27,6 +27,7 @@ public static class HoverProvider
         {
             ShapeDecl s => FormatShape(s),
             UnionDecl u => FormatUnion(u),
+            EnumDecl en => FormatEnum(en),
             ErrorDecl e => FormatError(e),
             TraitDecl t => FormatTrait(t),
             TypeAliasDecl a => FormatTypeAlias(a),
@@ -72,6 +73,26 @@ public static class HoverProvider
 
         sb.Append("```");
         AppendDocComment(sb, u.Doc);
+        return sb.ToString();
+    }
+
+    private static string FormatEnum(EnumDecl en)
+    {
+        var sb = new StringBuilder();
+        sb.Append("```trulic\nenum ").AppendLine(en.Name);
+
+        foreach (var m in en.Members)
+        {
+            sb.Append("  ").Append(m.Name);
+            if (m.Discriminant is { } discriminant)
+                sb.Append(" = ").Append(discriminant.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (m.Alias is not null)
+                sb.Append(" as \"").Append(m.Alias.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append('"');
+            sb.AppendLine();
+        }
+
+        sb.Append("```");
+        AppendDocComment(sb, en.Doc);
         return sb.ToString();
     }
 

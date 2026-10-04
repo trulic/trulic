@@ -1,5 +1,5 @@
 {
-  "version": "0.17",
+  "version": "0.18",
   "modules": [
     {
       "name": "Trulic.Verification.MutationPolicy",
@@ -173,6 +173,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -1497,6 +1498,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],

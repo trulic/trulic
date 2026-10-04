@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.17; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.18; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.17",
-      "description": "Artifact schema version. Pinned to `0.17` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.18",
+      "description": "Artifact schema version. Pinned to `0.18` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -40,7 +40,7 @@
   "$defs": {
     "module": {
       "type": "object",
-      "required": ["name", "imports", "tags", "types", "traits", "unions", "errors", "shapes", "entities", "functions", "projections"],
+      "required": ["name", "imports", "tags", "types", "traits", "unions", "enums", "errors", "shapes", "entities", "functions", "projections"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "description": "The module's identity: its fully-qualified dotted name (e.g. `Examples.Core`). Under folder-derived names (`module_names`, ADR-0014) this is the derived FQN." },
@@ -70,6 +70,7 @@
         "types": { "type": "array", "items": { "$ref": "#/$defs/typeAlias" } },
         "traits": { "type": "array", "items": { "$ref": "#/$defs/trait" } },
         "unions": { "type": "array", "items": { "$ref": "#/$defs/union" } },
+        "enums": { "type": "array", "items": { "$ref": "#/$defs/enumDecl" }, "description": "Closed constant sets (`enum`, #353). Always present; empty when the module declares none." },
         "errors": { "type": "array", "items": { "$ref": "#/$defs/errorDecl" } },
         "shapes": { "type": "array", "items": { "$ref": "#/$defs/shape" } },
         "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } },
@@ -133,6 +134,27 @@
         "docs": { "type": "string" },
         "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the declaration (e.g. `[\"T\"]` for `union Result<T>`). Omitted for a non-generic declaration. Type parameters are introduced only by shape/union/entity declarations; functions never carry them (generic functions are forbidden)." },
         "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" } }
+      }
+    },
+    "enumDecl": {
+      "type": "object",
+      "required": ["name", "members"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "docs": { "type": "string" },
+        "members": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/enumMember" } }
+      }
+    },
+    "enumMember": {
+      "type": "object",
+      "required": ["name", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "docs": { "type": "string" },
+        "value": { "type": "integer", "description": "The member's discriminant: the written `= n`, or the host numbering (the previous member's value plus one, starting at 0). This is the stored value the emitted C# enum carries and the integer the boundary `Parse` accepts." },
+        "alias": { "type": "string", "description": "The declared wire string (`as \"past_due\"`). Present only when the member declares one; the member name is the wire string otherwise. `Parse` accepts both the name and the alias; `Format` and `.text` return the alias." }
       }
     },
     "errorDecl": {

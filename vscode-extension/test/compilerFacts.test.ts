@@ -251,6 +251,7 @@ describe("top-level declaration keywords", () => {
     expect([...words].sort()).toEqual([
       "contextual",
       "entity",
+      "enum",
       "error",
       "extern",
       "import",

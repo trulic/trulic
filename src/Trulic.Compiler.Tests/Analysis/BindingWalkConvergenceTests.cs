@@ -77,6 +77,8 @@ public class BindingWalkConvergenceTests
             ["UnionDecl"] = "union variants carry no expression body",
             ["UnionVariant"] = "variant payload fields carry no expression body",
             ["ErrorDecl"] = "error variants carry no expression body",
+            ["EnumDecl"] = "enum members carry no expression body",
+            ["EnumMember"] = "member discriminant and alias are literals; no expression body",
             ["TraitDecl"] = "trait fields carry no expression body",
             ["FieldDecl"] = "field default/type are not walker code roots",
             ["ParamDecl"] = "parameter type only; no expression body",
@@ -877,7 +879,7 @@ public class BindingWalkConvergenceTests
         Assert.Equal(
             new[]
             {
-                "CSharpEmitter", "CommonEmitter", "EntityEmitter", "ExpressionEmitter",
+                "CSharpEmitter", "CommonEmitter", "EntityEmitter", "EnumEmitter", "ExpressionEmitter",
                 "FacadeEmitter", "FunctionEmitter", "ManifestEmitter", "ParserEmitter",
                 "ProjectionEmitter", "ShapeEmitter", "TransitionEmitter", "TypeEmitter",
                 "UnionEmitter",

@@ -251,6 +251,7 @@ internal sealed class DocumentSymbolWalker
                     entity.Transitions, entity.Examples, entity.Tags, entity.ImplementBlocks);
                 break;
             case UnionDecl union: WalkUnion(union, union.Name, union.Variants); break;
+            case EnumDecl en: WalkEnum(en); break;
             case ErrorDecl error: WalkUnion(error, error.Name, error.Variants); break;
             case TraitDecl trait: WalkTrait(trait); break;
             case FunctionDecl function: WalkFunction(function); break;
@@ -351,6 +352,13 @@ internal sealed class DocumentSymbolWalker
                 WalkTags(field.Tags);
             }
         }
+    }
+
+    private void WalkEnum(EnumDecl en)
+    {
+        AddDefinition(SymbolKind.Type, "", en.Name, en, en.Location);
+        foreach (var member in en.Members)
+            AddDefinition(SymbolKind.Variant, en.Name, member.Name, member, member.Location);
     }
 
     private void WalkTrait(TraitDecl trait)
@@ -1177,6 +1185,7 @@ internal sealed class DocumentSymbolWalker
         && declaring.Declarations.Any(declaration => declaration switch
         {
             UnionDecl u when u.Name == union => u.Variants.Any(v => v.Name == variant),
+            EnumDecl en when en.Name == union => en.Members.Any(m => m.Name == variant),
             ErrorDecl e when e.Name == union => e.Variants.Any(v => v.Name == variant),
             _ => false,
         });
@@ -1511,6 +1520,7 @@ internal sealed class DocumentSymbolWalker
         var variants = entry?.Declaration switch
         {
             UnionDecl union => union.Variants,
+            EnumDecl en => en.Variants,
             ErrorDecl error => error.Variants,
             _ => null,
         };
@@ -1546,6 +1556,7 @@ internal sealed class DocumentSymbolWalker
         var variants = entry?.Declaration switch
         {
             UnionDecl union => union.Variants,
+            EnumDecl en => en.Variants,
             ErrorDecl error => error.Variants,
             _ => null,
         };

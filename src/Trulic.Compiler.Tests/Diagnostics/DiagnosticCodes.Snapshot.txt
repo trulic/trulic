@@ -12,6 +12,7 @@ TRULIC1007	InvalidStringEscape
 TRULIC1008	DoubleUnderscoreIdentifier
 TRULIC1009	UnterminatedBlockComment
 TRULIC1010	NamespaceClauseRemoved
+TRULIC1011	EnumMemberPayload
 TRULIC2001	UndefinedType
 TRULIC2002	UndefinedSymbol
 TRULIC2003	DuplicateDeclaration
@@ -135,6 +136,10 @@ TRULIC2127	AliasCycle
 TRULIC2128	FunctionCallArity
 TRULIC2129	RecursiveValueLayout
 TRULIC2130	ColorColorCallAmbiguity
+TRULIC2131	DuplicateEnumMember
+TRULIC2132	DuplicateEnumDiscriminant
+TRULIC2133	DuplicateEnumAlias
+TRULIC2134	EnumDiscriminantOutOfRange
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

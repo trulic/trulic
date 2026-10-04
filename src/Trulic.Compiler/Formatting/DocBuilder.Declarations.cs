@@ -14,6 +14,7 @@ internal sealed partial class DocBuilder
         ShapeDecl s => BuildShape(s),
         EntityDecl e => BuildEntity(e),
         UnionDecl u => BuildUnion(u),
+        EnumDecl en => BuildEnum(en),
         ErrorDecl e => BuildError(e),
         TraitDecl tr => BuildTrait(tr),
         TagDecl tag => BuildTagDecl(tag),
@@ -41,11 +42,13 @@ internal sealed partial class DocBuilder
         ShapeDecl s => s.Doc,
         EntityDecl e => e.Doc,
         UnionDecl u => u.Doc,
+        EnumDecl en => en.Doc,
         ErrorDecl e => e.Doc,
         TraitDecl tr => tr.Doc,
         FunctionDecl f => f.Doc,
         FieldDecl fd => fd.Doc,
         UnionVariant v => v.Doc,
+        EnumMember m => m.Doc,
         _ => null,
     };
 
@@ -199,6 +202,27 @@ internal sealed partial class DocBuilder
             .ToList();
         var body = BracedMembers(header, u.Location.Line, members, u.End?.Line ?? u.Location.Line);
         return WithDocAndTags(u.Doc, Array.Empty<TagApplication>(), body);
+    }
+
+    private Doc BuildEnum(EnumDecl en)
+    {
+        var header = T("enum " + en.Name);
+        var members = en.Members
+            .Select(m => new MemberItem(EffectiveTopLine(m), m.Location.Line, () => BuildEnumMember(m)))
+            .ToList();
+        var body = BracedMembers(header, en.Location.Line, members, en.End?.Line ?? en.Location.Line);
+        return WithDocAndTags(en.Doc, Array.Empty<TagApplication>(), body);
+    }
+
+    private Doc BuildEnumMember(EnumMember m)
+    {
+        var text = m.Name;
+        if (m.Discriminant is { } discriminant)
+            text += " = " + discriminant.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var body = m.Alias is null
+            ? T(text)
+            : T(text + " as " + Quote(m.Alias));
+        return WithDocAndTags(m.Doc, Array.Empty<TagApplication>(), body);
     }
 
     private Doc BuildError(ErrorDecl e)

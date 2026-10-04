@@ -1,5 +1,5 @@
 {
-  "version": "0.17",
+  "version": "0.18",
   "modules": [
     {
       "name": "Trulic.Cli.CliPolicy",
@@ -153,6 +153,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],

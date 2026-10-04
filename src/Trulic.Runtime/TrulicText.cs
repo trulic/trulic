@@ -78,6 +78,10 @@ public static class TrulicText
         // `.text` yields the VALUE's text, not its source spelling.
         string s => s,
 
+        // A Trulic enum member renders as its declared wire string: the alias
+        // when the member carries one, else the member name (#353).
+        Enum e => TrulicEnumAliasAttribute.TextOf(e),
+
         _ => InvariantFormat.FormatValue(value, FormatFor(value), CultureInfo.InvariantCulture),
     };
 

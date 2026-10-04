@@ -24,6 +24,7 @@
 | TRULIC1008 | DoubleUnderscoreIdentifier |
 | TRULIC1009 | UnterminatedBlockComment |
 | TRULIC1010 | NamespaceClauseRemoved |
+| TRULIC1011 | EnumMemberPayload |
 
 ## 2xxx — Semantic analysis (types, traits, transitions, entities)
 
@@ -152,6 +153,10 @@
 | TRULIC2128 | FunctionCallArity |
 | TRULIC2129 | RecursiveValueLayout |
 | TRULIC2130 | ColorColorCallAmbiguity |
+| TRULIC2131 | DuplicateEnumMember |
+| TRULIC2132 | DuplicateEnumDiscriminant |
+| TRULIC2133 | DuplicateEnumAlias |
+| TRULIC2134 | EnumDiscriminantOutOfRange |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

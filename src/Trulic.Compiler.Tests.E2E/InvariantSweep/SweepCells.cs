@@ -180,6 +180,13 @@ internal static class SweepCells
             tag RuntimeMarker
             shape RuntimeMarked { @RuntimeMarker Value: Integer }
             """,
+        "TrulicEnumAliasAttribute" => """
+            enum RuntimeChannel {
+              Web
+              Phone as "call_center"
+            }
+            shape RuntimeChannelHolder { Channel: RuntimeChannel }
+            """,
         "TrulicText" => """
             pure Render(value: Integer): String
               verify "renders" { (1) == "1" }

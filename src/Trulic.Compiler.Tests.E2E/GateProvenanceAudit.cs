@@ -619,6 +619,11 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "named fixtures, one per call form and Color Color head; each runs its verify "
                 + "rows and asserts the exact row count"),
+            ["EnumE2ETests"] = new(
+                NoClaim, "",
+                "one compiled enum fixture; each test invokes one emitted member (the C# enum, "
+                + "its Boundary companion, a function over it) and asserts the exact value or "
+                + "parse error"),
             ["ColorColorCallE2ETests"] = new(
                 NoClaim, "",
                 "named fixtures, one per reading that answers a Color Color call alone; each "

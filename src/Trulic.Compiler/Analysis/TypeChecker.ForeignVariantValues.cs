@@ -1397,6 +1397,7 @@ public sealed partial class TypeChecker
                     ShapeDecl sh => sh.Name,
                     EntityDecl e => e.Name,
                     UnionDecl u => u.Name,
+                    EnumDecl en => en.Name,
                     ErrorDecl er => er.Name,
                     _ => null,
                 };

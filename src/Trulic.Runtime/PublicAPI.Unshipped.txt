@@ -317,3 +317,7 @@ static Trulic.Runtime.TrulicBytes.operator !=(Trulic.Runtime.TrulicBytes left, T
 override Trulic.Runtime.TrulicBytes.ToString() -> string!
 Trulic.Runtime.TrulicBytes.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 static Trulic.Runtime.TrulicString.Length(Trulic.Runtime.TrulicBytes bytes) -> int
+Trulic.Runtime.TrulicEnumAliasAttribute
+Trulic.Runtime.TrulicEnumAliasAttribute.TrulicEnumAliasAttribute(string! alias) -> void
+Trulic.Runtime.TrulicEnumAliasAttribute.Alias.get -> string!
+static Trulic.Runtime.TrulicEnumAliasAttribute.TextOf(System.Enum! value) -> string!

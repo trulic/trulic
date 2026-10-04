@@ -1,5 +1,5 @@
 {
-  "version": "0.17",
+  "version": "0.18",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -27,6 +27,7 @@
       ],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [
         {
@@ -379,6 +380,7 @@
       ],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [
         {
           "name": "RadiusError",
@@ -403,6 +405,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -644,6 +647,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -763,6 +767,30 @@
                   "type": "String"
                 }
               ]
+            }
+          ]
+        }
+      ],
+      "enums": [
+        {
+          "name": "Channel",
+          "docs": "Where an order was placed. No member carries data, so this is an enum\nrather than a union: it compiles to a C# enum with a `ChannelBoundary`\nparser that accepts member names, aliases and the declared integers.",
+          "members": [
+            {
+              "name": "Web",
+              "docs": "Placed in the web shop.",
+              "value": 0
+            },
+            {
+              "name": "Store",
+              "docs": "Placed at a till; `5` is the till system's own code.",
+              "value": 5
+            },
+            {
+              "name": "Phone",
+              "docs": "Placed by phone; `call_center` is the wire string partners send.",
+              "value": 6,
+              "alias": "call_center"
             }
           ]
         }
@@ -1189,6 +1217,53 @@
         }
       ],
       "functions": [
+        {
+          "name": "ChannelLabel",
+          "docs": "A label per channel. `.text` renders the alias where one is declared.",
+          "kind": "pure",
+          "returns": "String",
+          "params": [
+            {
+              "name": "channel",
+              "type": "Channel"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "every channel has a label",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Channel.Web"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"online\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "Channel.Store"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"in store\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "Channel.Phone"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"call_center\""
+                  }
+                }
+              ]
+            }
+          ]
+        },
         {
           "name": "AddItem",
           "kind": "pure",
@@ -1701,6 +1776,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [
         {
           "name": "OrderError",
@@ -2087,6 +2163,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -2249,6 +2326,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [
         {
           "name": "SecurityError",
@@ -2510,6 +2588,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [
         {
@@ -2894,6 +2973,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -2957,6 +3037,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -3047,6 +3128,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [
         {
           "name": "OrderError",
@@ -3352,6 +3434,7 @@
       ],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [
         {
           "name": "AmountError",
@@ -3721,6 +3804,7 @@
       ],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],

@@ -73,6 +73,7 @@ public class CodegenSnapshotTests
     [Theory]
     [InlineData("shape")]
     [InlineData("union")]
+    [InlineData("enum")]
     [InlineData("type")]
     [InlineData("function-plain")]
     [InlineData("function-rejects")]
