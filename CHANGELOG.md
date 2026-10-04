@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Four analyzers read a node kind that the emitter lowers with one they
+  already read (#690).** A capability that heads a dotted name in a `when`
+  guard (`owner == CauseId.text`) now gets `TRULIC2085`, as `Moment.in(z)`
+  does. A field path compared with a literal that its integer type cannot
+  hold (`check Inner.Count < 2147483648`, `check o.Count > 2147483647`) now
+  gets `TRULIC2054`, as a bare field does. A trait-typed `table` row binding
+  compared with `==` now gets `TRULIC2079`, and a row binding of another type
+  that shadows an outer trait-typed name no longer does. The language server
+  refuses to rename an entity when a qualified arm head (`Outcome.Done(ProductId)`),
+  a named-record sub-pattern or a `table` row binds the name of its identity
+  field.
 - **A bare variant value takes its union from the slot it fills (#1116).**
   `return Nothing;` and `Holds(3)` passed `compile check` and failed in the
   host compiler (CS0103). The compiler now qualifies a bare variant from the
