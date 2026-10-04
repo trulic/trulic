@@ -35,7 +35,7 @@ ExpressionEmitter.Emit
 ExpressionEmitter.EmitCoercedCore
     ListExpr SomeExpr
       via CommonEmitter.ResolveType
-      reached by IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by ForeignVariantPatternAnalyzer IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ManifestEmitter.RootSubjectMembers
     IdentifierExpr QualifiedIdentifierExpr
@@ -72,7 +72,7 @@ ExamplesImportAnalyzer — outside
 ExpressionPositionMatchAnalyzer — rows: 2
 ExternModuleAnalyzer — outside
 ExternTaintAnalyzer — rows: 1
-ForeignVariantPatternAnalyzer — rows: 3
+ForeignVariantPatternAnalyzer — rows: 4
 GenericCheckVisibilityAnalyzer — converged
 GuardCapabilityAnalyzer — rows: 4
 IfRejectPreconditionAnalyzer — rows: 3

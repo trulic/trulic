@@ -663,6 +663,14 @@ public class ExpressionEmitterTests
         Assert.DoesNotContain(".containsKey(", code);
     }
 
+    /// <summary>The whole lowering of <c>items.head()</c> and
+    /// <c>items.firstOrNone()</c>: the receiver is evaluated once, and LINQ is
+    /// called statically, so a user <c>First</c> or <c>Any</c> cannot capture
+    /// the call (#1102).</summary>
+    private const string OptionWrappedFirst =
+        "return (items is var __seq0 && global::System.Linq.Enumerable.Any(__seq0) "
+        + "? global::Trulic.Runtime.Option.Some(global::System.Linq.Enumerable.First(__seq0)) : default);";
+
     [Fact]
     public void Head_EmitsOptionWrappedFirst_EvaluatesReceiverOnce()
     {
@@ -676,11 +684,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("is var __seq0", code);
-        Assert.Contains("global::System.Linq.Enumerable.Any(__seq0)", code);
-        Assert.Contains("Option.Some(global::System.Linq.Enumerable.First(__seq0))", code);
-        Assert.Contains("default", code);
-        Assert.DoesNotContain("Option.None<", code);
+        Assert.Equal(OptionWrappedFirst, Assert.Single(code.Split('\n'), line => line.Contains("__seq")).Trim());
     }
 
     [Fact]
@@ -696,10 +700,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("is var __seq0", code);
-        Assert.Contains("global::System.Linq.Enumerable.Any(__seq0)", code);
-        Assert.Contains("Option.Some(global::System.Linq.Enumerable.First(__seq0))", code);
-        Assert.Contains("default", code);
+        Assert.Equal(OptionWrappedFirst, Assert.Single(code.Split('\n'), line => line.Contains("__seq")).Trim());
     }
 
     // =========================================================================

@@ -101,13 +101,22 @@ public class IntrinsicReceiverAnalyzerTests
     /// <summary>
     /// A receiver an intrinsic CALL produces is typed as the parenless one is
     /// (#1102): <c>slice</c> gives a <c>String</c>, which carries no
-    /// <c>filter</c>, and <c>head()</c> gives an <c>Option</c>.
+    /// <c>filter</c>, and <c>head()</c> gives an <c>Option</c>. The call forms
+    /// <c>toLower(l)</c>, <c>toUpper(l)</c> and <c>text()</c> give a
+    /// <c>String</c>, so a refused <c>head</c> after them is refused here and
+    /// does not reach the emitter's fallback for an untyped receiver.
     /// </summary>
     [Theory]
     [InlineData("s: String", "s.slice(0, 1).filter(c => true)",
-        "'filter' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+        "'filter' is not a member of 'String'. " + StringCarries)]
     [InlineData("xs: List<Map<String, Integer>>", "xs.head().keys",
         "'keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'text'.")]
+    [InlineData("s: String", "s.toLower(Locale.Invariant).head.text == \"a\"",
+        "'head' is not a member of 'String'. " + StringCarries)]
+    [InlineData("s: String", "s.toUpper(Locale.Invariant).firstOrNone",
+        "'firstOrNone' is not a member of 'String'. " + StringCarries)]
+    [InlineData("n: Integer", "n.text().head()",
+        "'head' is not a member of 'String'. " + StringCarries)]
     public void AReceiverAnIntrinsicCallProduces_IsJudged(string parameter, string expression, string message)
     {
         var refusal = Assert.Single(Analyze($$"""
@@ -121,7 +130,36 @@ public class IntrinsicReceiverAnalyzerTests
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
         Assert.Equal(message, refusal.Message);
         Assert.Equal(4, refusal.Location.Line);
+        Assert.Equal(11, refusal.Location.Column);
     }
+
+    /// <summary>
+    /// The other side of the cells above: a member that a <c>String</c>
+    /// carries stays legal after <c>toLower(l)</c>, <c>toUpper(l)</c> and
+    /// <c>text()</c>. The analysis gives no error at all.
+    /// </summary>
+    [Theory]
+    [InlineData("s: String", "s.toLower(Locale.Invariant).length")]
+    [InlineData("s: String", "s.toLower(Locale.Invariant).take(1)")]
+    [InlineData("s: String", "s.toUpper(Locale.Invariant).slice(0, 1)")]
+    [InlineData("s: String", "s.toUpper(Locale.Invariant).startsWith(\"A\")")]
+    [InlineData("n: Integer", "n.text().length")]
+    [InlineData("n: Integer", "n.text().toLower(Locale.Invariant).reverse()")]
+    public void AStringACallProduces_KeepsTheStringMembers(string parameter, string expression)
+    {
+        var errors = Analyze($$"""
+            module Probe.CallResult
+
+            pure F({{parameter}}): Integer {
+              let x = {{expression}};
+              return 0;
+            }
+            """).Where(d => d.Code != DiagnosticCodes.MissingHappyPathVerification).ToList();
+        Assert.Empty(errors);
+    }
+
+    private const string StringCarries =
+        "'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).";
 
     /// <summary>
     /// A sequence member whose result or callback element no Trulic type names

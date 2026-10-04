@@ -1003,6 +1003,11 @@ internal static class GateProvenanceAudit
             ["NonLocalTypeQualificationPreparationTests"] = new(
                 NoClaim, "",
                 "focused regression fixtures, each over its own import, framework, or alias route"),
+            ["QualifiedPatternHeadIdentityE2ETests"] = new(
+                StatedUnowned, "TheGrids_AreTheFullCrosses",
+                "the route, depth, spelling and site axes are hand-kept; the route axis is the "
+                + "qualifier spellings the reference lists plus the alias rule and the "
+                + "unimported union, and the class names the cells the language cannot spell"),
             ["QualifiedRejectingCallE2ETests"] = new(
                 Unowned, "EveryCallSpelling_EmitsCompilableCSharp",
                 "the import forms and the hosts are hand-kept. A call spelling reaches emit "

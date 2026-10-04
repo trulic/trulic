@@ -131,11 +131,10 @@ public static class ForeignVariantPatternAnalyzer
             return diagnostics;
 
         var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
-        var bindings = ImportBindings.For(module, moduleLookup);
         var injectionScope = VariantDomains.InjectionScope.Build(allModules);
         foreach (var root in roots)
             foreach (var site in BoundSites.Collect(root, analysis, IsPatternSite))
-                CheckSite(site, analysis, symbols, bindings, moduleLookup, module.Name,
+                CheckSite(site, analysis, symbols, moduleLookup, module.Name,
                     injectionScope, diagnostics);
         return diagnostics;
     }
@@ -182,7 +181,6 @@ public static class ForeignVariantPatternAnalyzer
         BoundSite site,
         ModuleAnalysis analysis,
         SymbolTable symbols,
-        ImportBindings bindings,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
         VariantDomains.InjectionScope injectionScope,
@@ -204,9 +202,11 @@ public static class ForeignVariantPatternAnalyzer
                     CheckUntypedCallback(match, site, diagnostics);
                     return;
                 }
+                var subjectText =
+                    $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
                 foreach (var arm in match.Arms)
                     CheckPattern(
-                        arm.Pattern, union, match.Subject, symbols, bindings,
+                        arm.Pattern, union, subjectText, symbols, analysis, injectionScope,
                         Site.MatchArm, diagnostics);
                 return;
             }
@@ -228,8 +228,9 @@ public static class ForeignVariantPatternAnalyzer
                     for (var col = 0; col < width; col++)
                         if (columns[col].Union is { } union)
                             CheckPattern(
-                                row.Patterns[col], union, columns[col].Subject, symbols,
-                                bindings, Site.TableRow, diagnostics);
+                                row.Patterns[col], union,
+                                $"table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
+                                symbols, analysis, injectionScope, Site.TableRow, diagnostics);
                 }
                 return;
             }
@@ -350,9 +351,10 @@ public static class ForeignVariantPatternAnalyzer
     private static void CheckPattern(
         AstNode pattern,
         VariantDomain subjectUnion,
-        AstNode subjectExpr,
+        string subjectText,
         SymbolTable symbols,
-        ImportBindings bindings,
+        ModuleAnalysis analysis,
+        VariantDomains.InjectionScope injectionScope,
         Site site,
         List<Diagnostic> diagnostics)
     {
@@ -364,15 +366,21 @@ public static class ForeignVariantPatternAnalyzer
         if (variant is null)
             return;
 
-        var verdict = Classify(pattern, variant, subjectUnion, symbols, bindings);
+        var verdict = Classify(pattern, variant, subjectUnion, symbols, analysis, injectionScope);
         if (verdict.Kind == VerdictKind.Silent)
+        {
+            // A Silent verdict also covers a qualifier that names nothing; its
+            // payload is then not the subject's, so the descent waits for a bare
+            // head or one the rewriter would re-root onto this union.
+            var namesSubjectUnion = ExpressionTypes.PatternUnionOwner(pattern) is null
+                || analysis.PatternQualifierNames(pattern, subjectUnion.Name, subjectUnion.DeclaringModule);
+            if (namesSubjectUnion && subjectUnion.PayloadOf(variant) is { } payload)
+                CheckSubPatterns(
+                    pattern, variant, payload, symbols, analysis, injectionScope, site, diagnostics);
             return;
+        }
 
-        var (subjectNoun, siteNoun) = site == Site.MatchArm
-            ? ("match subject", "arm")
-            : ("table input", "row");
-        var subjectText =
-            $"{subjectNoun} '{TransitionAnalyzer.DescribeSubject(subjectExpr)}'";
+        var siteNoun = site == Site.MatchArm ? "arm" : "row";
 
         if (verdict.Kind == VerdictKind.Foreign)
         {
@@ -416,6 +424,80 @@ public static class ForeignVariantPatternAnalyzer
             $"'{claimed}'.",
             DiagnosticSeverity.Error,
             pattern.Location));
+    }
+
+    /// <summary>
+    /// Judges each nested variant pattern against the declared type of the
+    /// payload field it sits in, read in the module that declared the field:
+    /// <c>Holds(Inner.Box(r))</c> answers to <c>Holds</c>'s field type, not to
+    /// the subject's union. The positions are the ones
+    /// <c>UfcsRewriter.QualifySubPattern</c> qualifies: positional arguments,
+    /// single-segment named fields, and a pattern inside <c>Some(…)</c> over an
+    /// <c>Option</c> field. A qualified nullary leaf (<c>Holds(Inner.Empty)</c>)
+    /// is a head too. A bare name leaf binds, and a field that types to no
+    /// union has nothing to judge against.
+    /// </summary>
+    private static void CheckSubPatterns(
+        AstNode pattern,
+        string variant,
+        IReadOnlyList<FieldDecl> payload,
+        SymbolTable symbols,
+        ModuleAnalysis analysis,
+        VariantDomains.InjectionScope injectionScope,
+        Site site,
+        List<Diagnostic> diagnostics)
+    {
+        void Check(AstNode subPattern, FieldDecl? field)
+        {
+            if (field is not null && analysis.BindType(field.Type) is { } fieldType)
+                CheckSubPattern(
+                    subPattern, fieldType, $"payload field '{field.Name}' of '{variant}'",
+                    symbols, analysis, injectionScope, site, diagnostics);
+        }
+
+        switch (pattern)
+        {
+            case CallExpr call:
+                for (var i = 0; i < call.Arguments.Count && i < payload.Count; i++)
+                    Check(call.Arguments[i], payload[i]);
+                break;
+            case ConstructExpr ctor:
+                foreach (var assignment in ctor.Assignments)
+                    if (assignment.Path.Count == 1)
+                        Check(assignment.Value, payload.FirstOrDefault(f =>
+                            string.Equals(f.Name, assignment.Path[0], StringComparison.Ordinal)));
+                break;
+        }
+    }
+
+    private static void CheckSubPattern(
+        AstNode subPattern,
+        BoundType fieldType,
+        string fieldText,
+        SymbolTable symbols,
+        ModuleAnalysis analysis,
+        VariantDomains.InjectionScope injectionScope,
+        Site site,
+        List<Diagnostic> diagnostics)
+    {
+        switch (subPattern)
+        {
+            case SomeExpr some
+                when analysis.ResolveBaseType(fieldType)?.Base is
+                {
+                    Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                    TypeArguments.Count: 1,
+                } option:
+                CheckSubPattern(
+                    some.Value, option.TypeArguments[0], fieldText,
+                    symbols, analysis, injectionScope, site, diagnostics);
+                break;
+            case ConstructExpr or CallExpr or QualifiedIdentifierExpr
+                when analysis.VariantDomainOf(fieldType, injectionScope) is { } union:
+                CheckPattern(
+                    subPattern, union, fieldText, symbols, analysis, injectionScope, site, diagnostics);
+                break;
+        }
     }
 
     /// <summary>What a pattern is, once judged against the subject's union.</summary>
@@ -490,8 +572,9 @@ public static class ForeignVariantPatternAnalyzer
     /// Judges one pattern against the subject's union. Both refusals are
     /// positively determined; everything else is silent.
     /// <list type="bullet">
-    ///   <item>A QUALIFIED pattern answers to the union its qualifier names.
-    ///   That union declaring the variant makes it correct (same union) or dead
+    ///   <item>A QUALIFIED pattern answers to the union its qualifier names in
+    ///   this module, compared by declaration; a type alias names the union it
+    ///   renames. That union declaring the variant makes it correct (same union) or dead
     ///   (foreign, TRULIC2098); that union NOT declaring it makes the pattern
     ///   unknown (TRULIC2100) — the qualifier itself is the evidence, so the
     ///   claim holds whichever union the subject has.</item>
@@ -501,18 +584,17 @@ public static class ForeignVariantPatternAnalyzer
     /// </list>
     /// SILENT cases, each for a reason that is true rather than merely
     /// convenient: a qualifier that resolves to no union at all (a shape, an
-    /// alias, a module path, an unimported module) — nothing attributes an
-    /// owner, and the alias-qualified spelling in particular denotes nothing in
-    /// the emitted C# rather than the aliased union's variant, exactly as the
-    /// VALUE rule records for <c>SA.Draft</c>; and a wildcard / literal /
-    /// comparison pattern, which names no variant and never reaches here.
+    /// alias of a non-union, a module path, an unimported module) — nothing
+    /// attributes an owner; and a wildcard / literal / comparison pattern,
+    /// which names no variant and never reaches here.
     /// </summary>
     private static Verdict Classify(
         AstNode pattern,
         string variant,
         VariantDomain subjectUnion,
         SymbolTable symbols,
-        ImportBindings bindings)
+        ModuleAnalysis analysis,
+        VariantDomains.InjectionScope injectionScope)
     {
         // The owner comes from the SAME extractor the verification tier's
         // `ExtendWithArmBindings` uses to type the arm's payload bindings, so
@@ -521,29 +603,18 @@ public static class ForeignVariantPatternAnalyzer
         var qualifier = ExpressionTypes.PatternUnionOwner(pattern);
         if (qualifier is not null)
         {
-            var owner = VariantDomains.DomainOf(
-                symbols.ResolveType(qualifier, includeErrorTypes: true), symbols);
+            // The prefix and the owner are ONE question, answered in this
+            // module by the binder (`ModuleAnalysis.BindPatternQualifier`): a
+            // prefix must bind the module that declares the owner, and a type
+            // alias resolves to the union it renames. The rewriter re-roots a
+            // pattern on the same answer, so the two cannot disagree about
+            // which declaration a spelling names.
+            var owner = analysis.BindPatternQualifier(pattern) is { } bound
+                ? analysis.VariantDomainOf(bound, injectionScope)
+                : null;
             if (owner is null)
                 return Verdict.Silent;
 
-            // THE PREFIX AND THE OWNER ARE ONE QUESTION. `PatternUnionOwner`
-            // reads `Gamma.Other.Ev.Missing` as owner `Ev` and DROPS
-            // `Gamma.Other`; resolving that bare name finds whatever `Ev` THIS
-            // module happens to see. Checking the prefix as a STRING and the
-            // owner by NAME lets the two answer about different modules — with
-            // `import Gamma.Other { Helper }` and a local `Ev`, the string is
-            // real and the name resolves locally, so a reference to a union the
-            // module cannot legally see reads as one it can.
-            //
-            // So the prefix must BIND the module that DECLARED the owner. The
-            // binding also decides which prefixes are spellable at all,
-            // including the implicit alias a plain `import Probe.Lib` creates
-            // (`Lib`) — one source for both halves, which is what stops them
-            // disagreeing. The emitter asks the same question of the same
-            // object before it re-roots a pattern.
-            var prefix = ExpressionTypes.PatternOwnerPrefix(pattern);
-            if (!bindings.PrefixNames(prefix, qualifier, owner.DeclaringModule))
-                return Verdict.Silent;
             // NOMINAL IDENTITY IS NOT ENOUGH. The qualifier resolves in the
             // CONSUMER's scope while an alias-typed subject resolves in the
             // module that declared the alias, so the two lookups can reach

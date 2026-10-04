@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A qualified pattern head names a union declaration, not a name (#680,
+  #696).** `Holds(Inner.Box(r))` over a field of a dependency's `Inner`, written
+  in a module with its own `Inner`, compiled and matched the dependency's
+  variant. It is now refused with `TRULIC2098` at the top level and inside a
+  destructuring pattern, in `match` arms and `table` rows, where the subject
+  types. A type alias in the head now names the union it renames, so
+  `IA.Box(r)` over an imported alias compiles instead of failing in the host
+  compiler. A qualified nullary variant inside a destructuring pattern
+  (`Holds(Inner.Empty)`) now compiles, and is refused with `TRULIC2098` when it
+  names another union.
 - **Collection calls that only the host refused (#750 review).** A collection
   member called with the wrong number of arguments (`xs.map()`) and a
   predicate that returns no `Boolean` (`rows.filter(row => row.Name)`) now
@@ -32,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **An intrinsic argument of the wrong type is refused (`TRULIC2132`, #1082); a `Map` takes no `contains` (#1099).** The dogfooded intrinsic policy states each member's argument types per receiver kind, and `s.contains(1)`, `m.get(0)` over a `Map<String, Integer>` and `at.add(1)` over an `Instant` get `TRULIC2132` instead of a host error. The argument mismatches of `startsWith`, `endsWith`, `slice` and `remove` move from `TRULIC2120` to `TRULIC2132`. **Breaking:** `m.contains(x)` over a `Map` is `TRULIC2122`; test a key with `containsKey`.
-- **`TRULIC2122` refuses ten sequence members on a `String` and a `Map` (#1098).** On a `String`: `head`, `firstOrNone`, `filter`, `sort`, `map`, `min` and `max`. On a `Map`: `head`, `firstOrNone` and `reverse`. Each gave a character, an entry or a host sequence of them, which no Trulic type names, so the member after one reached the host. The other walks on those receivers still give or hand host values (#1103). **Breaking:** on a `Map`, read `keys` or `values`; on a `String`, use `take`, `drop`, `slice` or `length`, or take a `List<String>` parameter. Over a `List`, `head` and `firstOrNone` now give an `Option` of the element, and the member after one is judged (#1081).
+- **`TRULIC2122` refuses ten sequence members on a `String` and a `Map` (#1098).** On a `String`: `head`, `firstOrNone`, `filter`, `sort`, `map`, `min` and `max`. On a `Map`: `head`, `firstOrNone` and `reverse`. Each gave a character, an entry or a host sequence of them, which no Trulic type names, so the member after one reached the host. The other walks on those receivers still give or hand host values (#1103). **Breaking:** on a `Map`, read `keys` or `values`; on a `String`, use `take`, `drop`, `slice` or `length`, or take a `List<String>` parameter. The binder gives the call forms `text()`, `toLower(l)` and `toUpper(l)` a `String` result, so the rule refuses these members after them too, and `slice` and `startsWith` after them now lower. Over a `List`, `head` and `firstOrNone` now give an `Option` of the element, and the member after one is judged (#1081).
 - **A count is an `Integer` everywhere (`TRULIC2115`, #1083).** `length` lowered to a C# `int`, so `xs.map(s => s.length)` as a `List<Integer>` did not compile, and a count at an `Int32` slot compiled by accident. `length` now lowers to the C# type of `Integer`. **Breaking:** `s.length`, `xs.length()`, `xs.count(p)` and `s.length + 1` at an `Int32` slot (a return, an argument or a payload) get `TRULIC2115`; declare the slot `Integer`. `xs.count(p)` there failed in the generated C# before. A `fold` accumulates at the type the binder gives it: an integer-literal seed takes the slot the fold fills, and with no slot it is an `Integer` (or a `Decimal` when the callback gives one), so an `Int32` fold into an `Int32` slot still compiles and a seed past the `Int32` range no longer narrows.
 - **`take`, `drop` and `reverse` over a `String` give a `String` (#1084).** They gave a host sequence of characters, so `s.take(1)` as a `String` did not compile. They now count in code points, as `length` does.
 - **A call on a Color Color value with two readings is refused (`TRULIC2130`, #1088).** `Bytes.FromHex("00ff")` over `Bytes: Bytes` called a visible `FromHex(b: Bytes, s: String)` without a diagnostic. A call that both a static member of the value's type and a function taking the value first answer now gets `TRULIC2130`. **Breaking:** write `FromHex(Bytes, "00ff")` for the function, or rename the value.
